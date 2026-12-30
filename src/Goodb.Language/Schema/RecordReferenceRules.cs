@@ -89,7 +89,8 @@ internal static class RecordReferenceRules
         }
 
         // 'shared' on a record reference was already reported as ORM633 by RecordReader.
-        if (reference.KeyParts.Any(x => x.IsShared))
+        // What the parser refused of a part was reported as ORM628.
+        if (reference.KeyParts.Any(x => x.IsShared || x.RefusedAt is not null))
         {
             return null;
         }

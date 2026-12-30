@@ -297,6 +297,78 @@ reference — including `Room by (tenant_id, code)` parameters, `select b { id; 
 by parts (`b.room.code = code`), and `insert` `with` bindings — is in
 [references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
 
+#### Sharing A Whole Reference
+
+When the key of the target has a reference that the owner has too, share the whole of it: `contract shared`, or
+`contract shared with deal` where the owner calls its reference `deal`. No column is added for it, and the database
+refuses a term of another contract:
+
+```goql
+entity Contract {
+  id: Uuid @primary
+  tenant_id: Uuid
+
+  rules {
+    unique(tenant_id, id)
+  }
+}
+
+entity Term {
+  id: Uuid @primary
+  tenant_id: Uuid
+  contract: Contract by (tenant_id shared, id)
+
+  rules {
+    unique(tenant_id, contract, id)
+  }
+}
+
+entity Bill {
+  id: Uuid @primary
+  tenant_id: Uuid
+  contract: Contract by (tenant_id shared, id)
+  term: Term? by (tenant_id shared, contract shared, id)  # FOREIGN KEY (tenant_id, contract_id, term_id) REFERENCES term (tenant_id, contract_id, id)
+}
+```
+
+`term` may be optional, and `contract` may not (`ORM351`): with a null in `contract_id` the database would take any
+`term_id`. There is no `contract.id shared`, and the error says what to write instead.
+
+`contract shared` needs a reference of the owner to the same entity. Where there is none that can be shared, as with an
+optional one, hold the column in a value member and share it in both references, naming the part down to its value:
+
+```goql
+entity Contract {
+  id: Uuid @primary
+  tenant_id: Uuid
+
+  rules {
+    unique(tenant_id, id)
+  }
+}
+
+entity Term {
+  id: Uuid @primary
+  tenant_id: Uuid
+  contract: Contract by (tenant_id shared, id)
+
+  rules {
+    unique(tenant_id, contract, id)
+  }
+}
+
+entity Bill {
+  id: Uuid @primary
+  tenant_id: Uuid
+  contract_id: Uuid
+  contract: Contract by (tenant_id shared, id shared with contract_id)
+  term: Term by (tenant_id shared, contract.id shared with contract_id, id)
+}
+```
+
+A reference that owns columns takes no optional shared member (`ORM351`). So `contract_id: Uuid?` goes only with
+references that share every part.
+
 #### Sharing A Part That Is A Reference
 
 When `Room` keys on a reference `year: Year` and `Mark` holds the year and room ids as plain members (the same dotted form

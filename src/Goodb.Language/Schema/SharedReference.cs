@@ -180,6 +180,11 @@ internal sealed class SharedReference<TEntity>(
     {
         var referredModel = model(referred);
 
+        if (item.RefusedAt is { } refusedAt)
+        {
+            return RefusedPart(owner, reference, referred, item, refusedAt);
+        }
+
         if (item.IsShared && item.SharedWith == reference.Name)
         {
             return UnfitMember(item, "it is the reference itself");
@@ -187,7 +192,17 @@ internal sealed class SharedReference<TEntity>(
 
         if (PartName.PartOf(item.Part) is not null)
         {
-            return ResolveDottedPart(owner, referred, referredModel, item, isAllShared, held, own);
+            var dotted = ResolveDottedPart(
+                owner,
+                referred,
+                referredModel,
+                item,
+                isAllShared,
+                held,
+                own
+            );
+
+            return WithWayToShare(dotted, owner, reference, referred, item);
         }
 
         if (referredModel.Properties.FirstOrDefault(x => x.Name == item.Part) is { } property)
@@ -298,6 +313,136 @@ internal sealed class SharedReference<TEntity>(
         RecordOwnColumns(partReference.Name, named, own);
 
         return null;
+    }
+
+    // A part of a reference shared in a way that the language does not have, which the parser refused (#144).
+    private SharedProblem RefusedPart(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        ReferenceByPart item,
+        LocationInfo refusedAt
+    ) =>
+        WayToShare(owner, reference, referred, item) is { } way
+            ? ProblemOf(SharedProblemKind.Unreadable, refusedAt, way.Said)
+            : ProblemOf(SharedProblemKind.ToldByParser, refusedAt);
+
+    // To a holder that is no value member, the error adds how the part is shared.
+    private SharedProblem? WithWayToShare(
+        SharedProblem? problem,
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        ReferenceByPart item
+    )
+    {
+        var members = model(owner);
+
+        if (
+            problem is not { Kind: SharedProblemKind.UnfitMember, HoldsColumns: false }
+            || !item.IsShared
+            || members.Properties.Any(x => x.Name == item.SharedWith)
+            || WayToShare(owner, reference, referred, item) is not { } way
+            || (!way.IsWhole && EntityColumns.ToOne(members).All(x => x.Name != item.SharedWith))
+        )
+        {
+            return problem;
+        }
+
+        return problem with
+        {
+            Said = new EquatableArray<string>([
+                item.Part,
+                item.SharedWith!,
+                $"{problem.Said[2]}; {way.Said}",
+            ]),
+        };
+    }
+
+    // How 'ref.part' of the target is shared: the whole of 'ref', with a reference of the owner to the same entity that
+    // can hold it, or else its value, in a member of the owner. Null where the part is no part of a reference.
+    private SharingWay? WayToShare(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        ReferenceByPart item
+    )
+    {
+        if (PartName.PartOf(item.Part) is null)
+        {
+            return null;
+        }
+
+        var memberName = PartName.MemberOf(item.Part);
+
+        var partReference = EntityColumns
+            .ToOne(model(referred))
+            .FirstOrDefault(x => x.Name == memberName);
+
+        var next = partReference is null ? null : target(referred, partReference);
+
+        if (
+            partReference is null
+            || next is null
+            || !partReference.IsRequired
+            || resolution.KeyOf(next).Problem == KeyProblem.Cycle
+        )
+        {
+            return null;
+        }
+
+        var columns = resolution.ColumnsOf(referred, partReference, next);
+
+        if (
+            columns.Problem is { IsCircular: true }
+            || !PartName.Named(item.Part, columns.Columns).Any()
+        )
+        {
+            return null;
+        }
+
+        var isAllShared = reference.KeyParts.All(x => x.IsShared || x.RefusedAt is not null);
+
+        var forms = EntityColumns
+            .ToOne(model(owner))
+            .Where(x => x.Name != reference.Name && target(owner, x) == next)
+            .Where(x =>
+                HoldReference(
+                    owner,
+                    referred,
+                    partReference,
+                    next,
+                    item with
+                    {
+                        Part = memberName,
+                        SharedWith = x.Name,
+                    },
+                    isAllShared,
+                    new Dictionary<string, ReferenceColumn>(StringComparer.Ordinal)
+                )
+                    is null
+            )
+            .Select(x =>
+                x.Name == memberName
+                    ? $"'{memberName} shared'"
+                    : $"'{memberName} shared with {x.Name}'"
+            )
+            .ToList();
+
+        if (forms.Count > 0)
+        {
+            return new SharingWay(
+                $"'{item.Part}' is not shared by itself: write {string.Join(" or ", forms)}, which shares the whole of '{memberName}'",
+                IsWhole: true
+            );
+        }
+
+        var member = item.Part.Replace('.', '_');
+
+        return new SharingWay(
+            $"to share '{item.Part}', hold it in a value member of '{model(owner).Name}': write '{item.Part} shared with {member}', and share '{member}' in the reference of '{model(owner).Name}' to '{model(next).Name}' too",
+            IsWhole: false
+        );
     }
 
     private SharedProblem? ResolveValuePart(
@@ -837,6 +982,8 @@ internal sealed class SharedReference<TEntity>(
             item.SharedLocation ?? item.Location,
             new EquatableArray<string>([item.Part, item.SharedWith ?? item.Part, why])
         );
+
+    private readonly record struct SharingWay(string Said, bool IsWhole);
 
     private readonly record struct TargetColumn(
         string Column,

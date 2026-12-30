@@ -1,0 +1,41 @@
+# A reference that shares a whole reference with the key of its target, so that both are of one contract (086, #144).
+module shared_whole
+
+entity Contract {
+  id: Int @primary
+  tenant_id: Int
+
+  rules {
+    unique(tenant_id, id)
+  }
+}
+
+entity Term {
+  id: Int @primary
+  tenant_id: Int
+  contract: Contract by (tenant_id shared, id)
+
+  rules {
+    unique(tenant_id, contract, id)
+  }
+}
+
+entity Bill {
+  id: Int @primary
+  tenant_id: Int
+  contract: Contract by (tenant_id shared, id)
+  term: Term? by (tenant_id shared, contract shared, id)
+}
+
+mutation add_contract(tenant_id: Int, id: Int) {
+  insert Contract c { c.tenant_id = tenant_id; c.id = id } returning c
+}
+
+mutation add_term(tenant_id: Int, id: Int, contract: Int) {
+  insert Term t { t.tenant_id = tenant_id; t.id = id; t.contract.id = contract } returning t
+}
+
+mutation add_bill(tenant_id: Int, id: Int, contract: Int, term: Int) {
+  insert Bill b { b.tenant_id = tenant_id; b.id = id; b.contract.id = contract; b.term.id = term }
+  returning b
+}

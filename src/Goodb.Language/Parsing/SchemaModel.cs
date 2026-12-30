@@ -622,6 +622,12 @@ internal sealed record ReferenceByPart(
 {
     public bool IsShared => SharedWith is not null;
 
+    /// <summary>
+    /// Where the parser refused how the part is shared, which the rules of the schema may say better (#144); null
+    /// otherwise.
+    /// </summary>
+    public LocationInfo? RefusedAt { get; init; }
+
     /// <summary>Canonical written form of this part inside <c>by (…)</c>.</summary>
     public string Written =>
         !IsShared ? Part

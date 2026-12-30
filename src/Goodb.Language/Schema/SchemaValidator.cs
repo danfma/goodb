@@ -230,6 +230,7 @@ internal static class SchemaValidator
                 RemovedReferenceForm.Diagnose(x.Reference, referred.Target(x.Reference))
                 ?? (
                     referred.SharedProblemOf(x.Entity, x.Reference, convention) is { } problem
+                    && problem.Kind != SharedProblemKind.ToldByParser
                     && (problem.HoldsColumns || !refused.FollowsFromAnother(x.Entity, x.Reference))
                         ? new DiagnosticInfo(
                             DescriptorOf(problem.Kind),

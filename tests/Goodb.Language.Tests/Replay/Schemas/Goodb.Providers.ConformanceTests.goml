@@ -2619,3 +2619,28 @@ create entity Price {
   status: String
 }
 create entity PriceLabel { id: Int @primary; price: Price; text: String }
+
+create module shared_whole
+create entity Contract {
+  id: Int @primary
+  tenant_id: Int
+
+  rules {
+    unique(tenant_id, id)
+  }
+}
+create entity Term {
+  id: Int @primary
+  tenant_id: Int
+  contract: Contract by (tenant_id shared, id)
+
+  rules {
+    unique(tenant_id, contract, id)
+  }
+}
+create entity Bill {
+  id: Int @primary
+  tenant_id: Int
+  contract: Contract by (tenant_id shared, id)
+  term: Term? by (tenant_id shared, contract shared, id)
+}

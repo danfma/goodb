@@ -40,6 +40,12 @@
   column. Now they ask once for each table, as on SQLite, which matters on a database that is far. What they say is the
   same.
 
+### Errors — a part of a reference says how it is shared (#144)
+
+- `contract.id shared`, and `contract.id shared with contract.id`, are one `ORM628` that says what to write: `contract
+  shared` (or `contract shared with <reference>`) where the owner has a reference to the same entity, and otherwise
+  `contract.id shared with <value member>`. `ORM351` adds the same where `with` names no value member. No syntax is new.
+
 ### Foreign keys — the name of the key of a reference: `@foreign_key(name: "…")` (091)
 
 - `student: Student @foreign_key(name: "fk_booking_student") @when_deleted(delete)` names the foreign key of a to-one

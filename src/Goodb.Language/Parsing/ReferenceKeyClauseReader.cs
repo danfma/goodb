@@ -251,6 +251,9 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
                     partLocation,
                     shared.SharedLocation
                 )
+                {
+                    RefusedAt = shared.RefusedAt,
+                }
             );
         }
 
@@ -400,7 +403,9 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
                 $"'{partText}' is a part of a reference and needs 'with', as in '{partText} shared with member'"
             );
 
-            return SharedModifierResult.Failed;
+            return EndsPart()
+                ? SharedModifierResult.Refused(sharedLocation)
+                : SharedModifierResult.Failed;
         }
 
         // The word is the part of the target, said where it was read, and the member of the owner of that name.
@@ -449,8 +454,48 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
         var holderLocation = tokens.LocationOf(holderToken);
         tokens.Said?.MemberOf(context.Owner, holderLocation, holderToken.Text);
 
+        if (tokens.Current.Kind == TokenKind.Dot)
+        {
+            return ReadDottedHolder(context, holderToken, holderLocation);
+        }
+
         return SharedModifierResult.Shared(holderToken.Text, holderLocation);
     }
+
+    // 'with' takes one member: a dotted name is refused, and the parts that follow it are still read.
+    private SharedModifierResult ReadDottedHolder(
+        ByClauseContext context,
+        Token holder,
+        LocationInfo holderLocation
+    )
+    {
+        tokens.Advance(); // '.'
+
+        if (tokens.IsAtCursor)
+        {
+            tokens.Advance();
+
+            return SharedModifierResult.CursorStop;
+        }
+
+        var written =
+            tokens.Current.Kind == TokenKind.Identifier
+                ? $"{holder.Text}.{tokens.Advance().Text}"
+                : $"{holder.Text}.";
+
+        ReportInvalidBy(
+            context.Reference.Name,
+            context.ResolvedTarget,
+            holderLocation,
+            $"'with' takes a member of '{context.Owner}', and '{written}' is no name of one"
+        );
+
+        return EndsPart()
+            ? SharedModifierResult.Refused(holderLocation)
+            : SharedModifierResult.Failed;
+    }
+
+    private bool EndsPart() => tokens.Current.Kind is TokenKind.Comma or TokenKind.RightParen;
 
     private bool ConsumeTrailingQuestion(string memberName, Token typeToken)
     {
@@ -602,7 +647,8 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
         bool Continue,
         bool IsCursorStop,
         string? SharedWith,
-        LocationInfo? SharedLocation
+        LocationInfo? SharedLocation,
+        LocationInfo? RefusedAt = null
     )
     {
         public static SharedModifierResult Own => new(true, false, null, null);
@@ -610,6 +656,9 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
         public static SharedModifierResult Failed => new(false, false, null, null);
 
         public static SharedModifierResult CursorStop => new(true, true, null, null);
+
+        public static SharedModifierResult Refused(LocationInfo at) =>
+            new(true, false, null, null, at);
 
         public static SharedModifierResult Shared(string holder, LocationInfo location) =>
             new(true, false, holder, location);

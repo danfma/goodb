@@ -33,6 +33,9 @@ internal enum SharedProblemKind
 
     /// <summary>Parts written in a way that cannot be held (<c>ORM628</c>).</summary>
     Unreadable,
+
+    /// <summary>What the parser refused and said all there is of: the reference has no columns, and nothing is added.</summary>
+    ToldByParser,
 }
 
 /// <summary>Why the shared parts of a reference cannot be held.</summary>

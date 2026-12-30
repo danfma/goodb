@@ -144,18 +144,24 @@ internal sealed class SchemaLinker
         // Without the members that a broken alias or a refused trait leaves out, the rules would find only what follows from that.
         if (!file.LeavesMembersOut)
         {
-            diagnostics.AddRange(
-                SchemaValidator.Validate(
-                    file.Entities,
-                    file.Reached,
-                    convention,
-                    pending.Traits,
-                    [.. file.Sessions],
-                    database,
-                    isEntity,
-                    isRecord
-                )
+            var ofSchema = SchemaValidator.Validate(
+                file.Entities,
+                file.Reached,
+                convention,
+                pending.Traits,
+                [.. file.Sessions],
+                database,
+                isEntity,
+                isRecord
             );
+
+            // What the schema says of a 'by (…)' that the parser refused takes the place of what the parser said (#144).
+            diagnostics.RemoveAll(x =>
+                x.Descriptor == DiagnosticDescriptors.InvalidReferenceKeyClause
+                && ofSchema.Any(y => y.Descriptor == x.Descriptor && y.Location == x.Location)
+            );
+
+            diagnostics.AddRange(ofSchema);
 
             diagnostics.AddRange(EntityMemberNames.Problems(file.Records, convention));
 
@@ -394,6 +400,7 @@ internal sealed class SchemaLinker
                                 {
                                     Location = nowhere,
                                     SharedLocation = null,
+                                    RefusedAt = p.RefusedAt is null ? null : nowhere,
                                 }
                             ),
                         ]),
