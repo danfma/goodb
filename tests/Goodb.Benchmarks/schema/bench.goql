@@ -1,19 +1,19 @@
-module bench;
+module bench
 
 entity Product {
-  id: Uuid @primary;
-  name: String(100);
-  category: String(50);
-  price: Decimal(18, 2);
-  quantity: Int;
+  id: Uuid @primary
+  name: String(100)
+  category: String(50)
+  price: Decimal(18, 2)
+  quantity: Int
 }
 
 record NewProduct {
-  id: Uuid;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 # Filtered multi-row read: all products in a category.

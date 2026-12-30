@@ -1,71 +1,71 @@
-module bench;
+module bench
 
 entity Product {
-  id: Uuid @primary;
-  name: String(100);
-  category: String(50);
-  price: Decimal(18, 2);
-  quantity: Int;
+  id: Uuid @primary
+  name: String(100)
+  category: String(50)
+  price: Decimal(18, 2)
+  quantity: Int
 }
 
 entity Author {
-  id: Uuid @primary;
-  name: String(100);
+  id: Uuid @primary
+  name: String(100)
 }
 
 entity Post {
-  id: Uuid @primary;
-  title: String(200);
-  category: String(50);
-  author: Author;
-  tags: Bag<Tag>;
-  comments: Bag<Comment>;
+  id: Uuid @primary
+  title: String(200)
+  category: String(50)
+  author: Author
+  tags: Bag<Tag>
+  comments: Bag<Comment>
 }
 
 entity Tag {
-  id: Uuid @primary;
-  post: Post;
-  label: String(50);
+  id: Uuid @primary
+  post: Post
+  label: String(50)
 }
 
 entity Comment {
-  id: Uuid @primary;
-  body: String(1000);
-  score: Int;
-  created_at: DateTime;
-  post: Post;
-  author: Author;
+  id: Uuid @primary
+  body: String(1000)
+  score: Int
+  created_at: DateTime
+  post: Post
+  author: Author
 }
 
 # A wide row, of which a projected read takes two columns.
 entity Document {
-  id: Uuid @primary;
-  category: String(50);
-  title: String(200);
-  subtitle: String(200);
-  summary: String(500);
-  body: String;
-  author_name: String(100);
-  language: String(10);
-  status: String(30);
-  source: String(50);
-  views: Int;
-  likes: Int;
-  words: Int;
-  revision: Int;
-  rating: Decimal(4, 2);
-  price: Decimal(18, 2);
-  published: Bool;
-  created_at: DateTime;
-  updated_at: DateTime;
+  id: Uuid @primary
+  category: String(50)
+  title: String(200)
+  subtitle: String(200)
+  summary: String(500)
+  body: String
+  author_name: String(100)
+  language: String(10)
+  status: String(30)
+  source: String(50)
+  views: Int
+  likes: Int
+  words: Int
+  revision: Int
+  rating: Decimal(4, 2)
+  price: Decimal(18, 2)
+  published: Bool
+  created_at: DateTime
+  updated_at: DateTime
 }
 
 record NewProduct {
-  id: Uuid;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 mutation create_product(id: Uuid, name: String, category: String, price: Decimal, quantity: Int) {
@@ -114,7 +114,7 @@ query list_products(size: Int, category: optional String, min_price: optional De
 query document_titles(category: String) {
   from d in Document
   where d.category == category
-  select { title = d.title, views = d.views }
+  select { title = d.title; views = d.views }
 }
 
 mutation update_product_quantity(id: Uuid, quantity: Int) {
@@ -149,8 +149,8 @@ query posts_with_comments(category: String) {
   from p in Post
   where p.category == category
   select p {
-    title,
-    comments: { body, score }
+    title
+    comments: { body; score }
   }
 }
 
@@ -159,10 +159,10 @@ query posts_deep(category: String) {
   from p in Post
   where p.category == category
   select p {
-    title,
-    author: { name },
-    tags: { label },
-    comments: { body, score, author: { name } }
+    title
+    author: { name }
+    tags: { label }
+    comments: { body; score; author: { name } }
   }
 }
 
@@ -171,9 +171,9 @@ query posts_with_latest_comments(category: String) {
   from p in Post
   where p.category == category
   select {
-    title = p.title,
-    latest = (from c in p.comments order by c.created_at descending take 3 select c { body, score }),
-    count = count(p.comments),
+    title = p.title
+    latest = (from c in p.comments order by c.created_at descending take 3 select c { body; score })
+    count = count(p.comments)
     average = average(from c in p.comments select c.score)
   }
 }
