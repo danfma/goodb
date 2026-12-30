@@ -301,6 +301,47 @@ public sealed class RelationQueriesAndWritesTests
     }
 
     [Test]
+    public async Task Only_shared_parts_of_an_optional_reference_are_guarded()
+    {
+        const string OwnParts = """
+            stream query by_seat(seat: Seat) {
+              from b in Booking
+              where b.seat == seat
+              select b
+            }
+
+            stream query by_seat_col(col: Int) {
+              from b in Booking
+              where b.seat.col == col
+              select b
+            }
+            """;
+
+        const string SharedPart = """
+            stream query by_optional_room(room: Room by (tenant_id, code)) {
+              from b in Booking
+              where b.optional_room == room
+              select b
+            }
+            """;
+
+        var ownParts = Run(Schema + OwnParts);
+        var sharedPart = Run(Schema + SharedPart);
+
+        await Assert.That(ErrorsOf(ownParts)).IsEmpty();
+        await Assert.That(ErrorsOf(sharedPart)).IsEmpty();
+
+        await Assert
+            .That(QueriesSource(ownParts))
+            .Contains("\"seat_row\" = $1 AND \"seat_col\" = $2")
+            .And.DoesNotContain("CASE");
+
+        await Assert
+            .That(QueriesSource(sharedPart))
+            .Contains("CASE WHEN \"optional_room_code\" IS NOT NULL THEN \"tenant_id\" END");
+    }
+
+    [Test]
     [Arguments("query q(id: Uuid) { from b in Booking where b.student == id select b }", "ORM634")]
     [Arguments("query q() { from n in KeylessNote where n.room == \"A\" select n }", "ORM634")]
     [Arguments(

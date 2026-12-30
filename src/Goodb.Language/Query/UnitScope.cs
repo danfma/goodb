@@ -562,7 +562,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             || held.Hops.Any(x => !x.Reference.IsRequired);
 
         // A shared column (or a non-nullable shared column on an all-shared optional reference) holds a value even
-        // when the reference is absent, which the guard columns say.
+        // when the reference is absent, which the guard columns say. An own column needs no guard: a CHECK makes the
+        // own columns of a reference null together, and a guard around one keeps an index over them from being used.
         var guards = !held.Reference.IsRequired
             ? GuardColumnsOf(held, qualifier)
             : new EquatableArray<ColumnExpr>([]);
@@ -581,7 +582,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
             var needsGuard =
                 guards.Count > 0
-                && (x.IsShared || guardNames.Count > 1 || !guardNames.Contains(x.Column));
+                && x.IsShared
+                && (guardNames.Count > 1 || !guardNames.Contains(x.Column));
 
             return new Operand(
                 needsGuard ? new GuardedExpr(guardExprs, column) : column,
