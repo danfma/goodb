@@ -166,6 +166,7 @@ public sealed class TableDriftConformanceTests
     {
         // A name of more than 63 bytes is cut by PostgreSQL, and the column is there under it.
         var cut = new string('a', 70);
+
         var directory = Directory(
             "create module app; create entity app.Wide { id: Int @primary; a: Int; b: Int; "
                 + $"{cut}: Int }}; create entity app.Bare {{ id: Int @primary }}; "
@@ -178,19 +179,11 @@ public sealed class TableDriftConformanceTests
 
         await Assert.That(report.Refusal?.Message).IsNull();
 
-        await using (var connection = new NpgsqlConnection(database.ConnectionString))
-        {
-            await connection.OpenAsync();
-
-            // 'bare' is left with no column, and 'seen' is a view, which is not the table.
-            await using var command = new NpgsqlCommand(
-                "ALTER TABLE app.wide DROP COLUMN b; ALTER TABLE app.bare DROP COLUMN id; "
-                    + "DROP TABLE app.gone; DROP TABLE app.seen; CREATE VIEW app.seen AS SELECT 1 AS id",
-                connection
-            );
-
-            await command.ExecuteNonQueryAsync();
-        }
+        // 'bare' is left with no column, and 'seen' is a view, which is not the table.
+        await database.ExecuteAsync(
+            "ALTER TABLE app.wide DROP COLUMN b; ALTER TABLE app.bare DROP COLUMN id; "
+                + "DROP TABLE app.gone; DROP TABLE app.seen; CREATE VIEW app.seen AS SELECT 1 AS id"
+        );
 
         await using var inner = await database.DataSource.OpenAsync();
         await using var counting = new CountingSession(inner);
@@ -202,11 +195,32 @@ public sealed class TableDriftConformanceTests
         await Assert
             .That(found)
             .IsEquivalentTo([
-                $"\"app\".\"wide\": a, {cut}, id",
+                $"\"app\".\"wide\": [a][{cut}][id]",
                 "\"app\".\"bare\": ",
                 "\"app\".\"gone\" is not there",
                 "\"app\".\"seen\" is not there",
             ]);
+    }
+
+    // '@column' takes any text, and a name is compared whole.
+    [Test]
+    public async Task A_column_of_PostgreSql_whose_name_has_a_control_character_is_found()
+    {
+        var directory = Directory(
+            "create module app; create entity app.Odd { id: Int @primary; "
+                + "n: Int @column(\"a\u0001b\") }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await using var session = await database.DataSource.OpenAsync();
+
+        var found = await ColumnsAsync(new PostgreSqlTableLookup(session), directory);
+
+        await Assert.That(found).IsEquivalentTo(["\"app\".\"odd\": [a\u0001b][id]"]);
     }
 
     [Test]
@@ -234,7 +248,7 @@ public sealed class TableDriftConformanceTests
 
         await Assert
             .That(found)
-            .IsEquivalentTo(["\"app.wide\": a, id", "\"app.gone\" is not there"]);
+            .IsEquivalentTo(["\"app.wide\": [a][id]", "\"app.gone\" is not there"]);
     }
 
     private static async Task<List<string>> ColumnsAsync(
@@ -255,7 +269,7 @@ public sealed class TableDriftConformanceTests
             found.Add(
                 columns is null
                     ? $"{name} is not there"
-                    : $"{name}: {string.Join(", ", columns.Order(StringComparer.Ordinal))}"
+                    : $"{name}: {string.Concat(columns.Order(StringComparer.Ordinal).Select(x => $"[{x}]"))}"
             );
         }
 

@@ -53,10 +53,10 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
     // One row for each of the named columns that is there, and one empty name when none is: no row says that the table
     // is not. The declared name is what comes back, and PostgreSQL cuts it to compare it, as in 'Column'.
-    private static readonly string ColumnsOfTable =
+    private const string ColumnsOfTable =
         "SELECT coalesce(found.name, '') FROM pg_catalog.pg_class c "
         + "LEFT JOIN LATERAL (SELECT declared.name "
-        + $"FROM unnest({TextList.Items("$3")}) AS declared(name) "
+        + "FROM pg_catalog.unnest($3::text[]) AS declared(name) "
         + "JOIN pg_catalog.pg_attribute a ON a.attname = declared.name::name "
         + "WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) found ON true "
         + OfTable
@@ -142,18 +142,25 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     )
     {
         var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
-        var columns = TextList.Of(table.Columns.Select(x => x.Definition.Name));
+        var columns = table.Columns.Select(x => x.Definition.Name).ToArray();
 
-        var found = await FoundAsync(
-                ColumnsOfTable,
-                [looked.Schema, looked.Name, columns],
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        var statement = new PreparedStatement(
+            ColumnsOfTable,
+            writer =>
+            {
+                writer.Write(1, looked.Schema);
+                writer.Write(2, looked.Name);
+                writer.WriteArray(3, columns);
+            }
+        );
+
+        var found = await FoundAsync(statement, cancellationToken).ConfigureAwait(false);
 
         return new FoundColumns(
             looked.ToString(),
-            found.Count == 0 ? null : found.ToHashSet(StringComparer.Ordinal)
+            found.Count == 0
+                ? null
+                : found.Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal)
         );
     }
 
@@ -386,14 +393,17 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + "AND p.polname = $3::name AND c.relrowsecurity "
         + $"AND {PolicyCatalog.IsWritten("$4", command)}";
 
-    private async ValueTask<IReadOnlyList<string>> FoundAsync(
+    private ValueTask<IReadOnlyList<string>> FoundAsync(
         string sql,
         string[] names,
         CancellationToken cancellationToken
+    ) => FoundAsync(Naming(sql, names), cancellationToken);
+
+    private async ValueTask<IReadOnlyList<string>> FoundAsync(
+        PreparedStatement statement,
+        CancellationToken cancellationToken
     )
     {
-        var statement = Naming(sql, names);
-
         var found = new List<string>();
 
         var rows = session.QueryAsync(
