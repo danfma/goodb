@@ -3277,15 +3277,21 @@ internal sealed partial class UnitParser
     private void OfferParameterKeyPart(
         string parameterName,
         string targetType,
-        IReadOnlyList<ReferenceByPart> written
+        IReadOnlyList<ReferenceByPart> written,
+        string? dottedReference = null
     ) =>
         _cursor?.Takes(
             new ExpectedReferenceKeyPart(
                 new WrittenMember(string.Empty, parameterName),
                 targetType,
                 written,
-                ReferenceKeyPartPosition.TargetPart
+                dottedReference is null
+                    ? ReferenceKeyPartPosition.TargetPart
+                    : ReferenceKeyPartPosition.DottedPart
             )
+            {
+                Part = dottedReference,
+            }
         );
 
     private (EquatableArray<ReferenceByPart> Parts, bool Invalid) ParseParameterKeyParts(
@@ -3307,7 +3313,7 @@ internal sealed partial class UnitParser
                 break;
             }
 
-            var (part, partInvalid, stop) = ParseParameterKeyPart(name, targetType);
+            var (part, partInvalid, stop) = ParseParameterKeyPart(name, targetType, parts);
             invalid |= partInvalid;
 
             if (stop)
@@ -3355,7 +3361,8 @@ internal sealed partial class UnitParser
 
     private (ReferenceByPart? Part, bool Invalid, bool Stop) ParseParameterKeyPart(
         string name,
-        string targetType
+        string targetType,
+        IReadOnlyList<ReferenceByPart> written
     )
     {
         if (Current.Kind != TokenKind.Identifier)
@@ -3381,6 +3388,11 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Dot)
         {
             _pos++;
+
+            if (IsAtCursor)
+            {
+                OfferParameterKeyPart(name, targetType, written, partText);
+            }
 
             if (Current.Kind != TokenKind.Identifier)
             {

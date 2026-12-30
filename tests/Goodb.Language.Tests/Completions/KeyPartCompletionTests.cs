@@ -1,3 +1,6 @@
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Projects;
+
 namespace Goodb.SourceGeneration.Completions;
 
 /// <summary>Where a key is written, the <c>reference.part</c> that names one part of a reference is offered (040).</summary>
@@ -7,6 +10,14 @@ public sealed class KeyPartCompletionTests
         module school
 
         entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } }
+
+        """;
+
+    private const string CompositeYear = """
+        module school
+
+        entity Year { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id) } }
+        entity Classroom { id: Uuid @primary; year: Year; rules { unique(year, id) } }
 
         """;
 
@@ -199,6 +210,139 @@ public sealed class KeyPartCompletionTests
         await Assert.That(secondSeatPart).Contains("col").And.DoesNotContain("row");
         await Assert.That(insertLhs).Contains("b.room").And.DoesNotContain("b.all_shared");
     }
+
+    [Test]
+    public async Task A_by_clause_offers_a_reference_of_the_target_key_and_its_part()
+    {
+        var labels = Asked.Labels(MarkWith("|"));
+
+        await Assert.That(labels).Contains("year").And.Contains("id").And.Contains("year.id");
+    }
+
+    [Test]
+    [Arguments("year.|")]
+    [Arguments("year.i|")]
+    [Arguments("year.i|d shared with year_id, id shared with classroom_id")]
+    public async Task The_dot_of_a_reference_of_the_target_offers_its_part(string clause)
+    {
+        var labels = Asked.Labels(MarkWith(clause));
+
+        await Assert.That(labels).IsEquivalentTo(["id"]);
+    }
+
+    [Test]
+    public async Task A_dotted_part_is_followed_by_shared_and_with()
+    {
+        await Assert.That(Asked.Labels(MarkWith("year.id |"))).IsEquivalentTo(["shared"]);
+        await Assert.That(Asked.Labels(MarkWith("year.id shared |"))).IsEquivalentTo(["with"]);
+    }
+
+    [Test]
+    public async Task A_shared_dotted_part_is_offered_the_members_that_can_hold_it()
+    {
+        var labels = Asked.Labels(MarkWith("year.id shared with |"));
+
+        await Assert.That(labels).Contains("year_id");
+        await Assert.That(labels).DoesNotContain("number").And.DoesNotContain("classroom");
+    }
+
+    [Test]
+    [Arguments("year.id shared with year_id, |")]
+    [Arguments("year.id shared with year_id, i|d")]
+    [Arguments("year, |")]
+    public async Task A_written_part_of_the_target_key_is_not_offered_by_its_other_name(
+        string clause
+    )
+    {
+        var labels = Asked.Labels(MarkWith(clause));
+
+        await Assert.That(labels).IsEquivalentTo(["id"]);
+    }
+
+    [Test]
+    public async Task A_composite_reference_of_the_target_key_keeps_the_parts_that_are_not_written()
+    {
+        var labels = Asked.Labels(
+            CompositeYear + "entity Mark { classroom: Classroom by (year.tenant_id, |) }"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["id", "year.id"]);
+    }
+
+    [Test]
+    [Arguments("query q(c: Classroom by (|)) { from x in Classroom select x }")]
+    [Arguments("record Picked { classroom: Classroom by (|) }")]
+    public async Task Parameter_and_record_by_clause_offer_a_dotted_part(string declaration)
+    {
+        var labels = Asked.Labels(CompositeYear + declaration);
+
+        await Assert.That(labels).Contains("year.tenant_id").And.Contains("year.id");
+    }
+
+    [Test]
+    [Arguments("query q(c: Classroom by (year.|, id)) { from x in Classroom select x }")]
+    [Arguments("record Picked { classroom: Classroom by (year.|, id) }")]
+    public async Task Parameter_and_record_by_clause_offer_a_part_after_the_dot(string declaration)
+    {
+        var labels = Asked.Labels(CompositeYear + declaration);
+
+        await Assert.That(labels).IsEquivalentTo(["tenant_id", "id"]);
+    }
+
+    [Test]
+    public async Task A_unique_with_an_optional_reference_offers_none_of_its_members()
+    {
+        const string Schema = """
+            module school
+
+            entity Year { id: Uuid @primary }
+            entity Classroom { id: Uuid @primary; year: Year?; number: Int; rules { unique(year, number) } }
+
+            """;
+
+        var labels = Asked.Labels(Schema + "entity Mark { classroom: Classroom by (|) }");
+        var parts = Asked.Labels(Schema + "entity Mark { classroom: Classroom by (year.|) }");
+
+        await Assert.That(labels).IsEquivalentTo(["id"]);
+        await Assert.That(parts).IsEmpty();
+    }
+
+    [Test]
+    public async Task The_compiler_accepts_a_dotted_part_in_a_parameter_and_a_record()
+    {
+        const string Accepted = """
+            entity Seat { id: Uuid @primary; classroom: Classroom by (year.tenant_id, year.id, id) }
+
+            query q(c: Classroom by (year.tenant_id, year.id, id)) {
+              from s in Seat where s.classroom == c select s
+            }
+
+            record Picked { classroom: Classroom by (year.tenant_id, year.id, id) }
+            """;
+
+        var project = ProjectCheck.Run(
+            [new ProjectFile("/sample/a.goql", CompositeYear + Accepted)],
+            RepositoryProjects.Settings
+        );
+
+        await Assert.That(project.Files.SelectMany(x => x.Diagnostics)).IsEmpty();
+    }
+
+    private static string MarkWith(string clause) =>
+        $$"""
+            module school
+
+            entity Year { id: Uuid @primary }
+            entity Classroom { id: Uuid @primary; year: Year; rules { unique(year, id) } }
+
+            entity Mark {
+                id: Uuid @primary
+                year_id: Uuid
+                classroom_id: Uuid
+                number: Int
+                classroom: Classroom by ({{clause}})
+            }
+            """;
 
     private static string SheetWithRule(string rule) =>
         $$"""

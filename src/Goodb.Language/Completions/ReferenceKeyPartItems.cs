@@ -30,6 +30,11 @@ internal static class ReferenceKeyPartItems
             return TargetParts(expected, target, subject);
         }
 
+        if (expected.Position == ReferenceKeyPartPosition.DottedPart)
+        {
+            return DottedParts(expected, target, subject);
+        }
+
         // Parameters and records have no owner entity, so `shared` / `with` are never offered there (086).
         if (
             expected.Reference.Entity.Length == 0
@@ -54,26 +59,13 @@ internal static class ReferenceKeyPartItems
         };
     }
 
-    // Target members belonging to the primary key or an unconditional 'unique' that still fits the parts written so far.
     private static IEnumerable<Completion> TargetParts(
         ExpectedReferenceKeyPart expected,
         CatalogEntity target,
         CompletionSubject subject
     )
     {
-        var written = new HashSet<string>(
-            expected.Written.Select(x => x.Part),
-            StringComparer.Ordinal
-        );
-
-        var candidates = new HashSet<string>(
-            UniqueKeys
-                .Of(target.Model)
-                .Where(key => written.All(w => key.Contains(w, StringComparer.Ordinal)))
-                .SelectMany(key => key)
-                .Where(name => !written.Contains(name)),
-            StringComparer.Ordinal
-        );
+        var candidates = NamesToWrite(expected, target, subject);
 
         if (candidates.Count == 0)
         {
@@ -89,6 +81,69 @@ internal static class ReferenceKeyPartItems
             .Select(x => new Completion(x, CompletionKind.Member));
 
         return memberItems.Concat(dotted);
+    }
+
+    // What may follow 'reference.': the parts that the names to write have of that reference.
+    private static IEnumerable<Completion> DottedParts(
+        ExpectedReferenceKeyPart expected,
+        CatalogEntity target,
+        CompletionSubject subject
+    ) =>
+        NamesToWrite(expected, target, subject)
+            .Where(x => PartName.MemberOf(x) == expected.Part)
+            .Select(PartName.PartOf)
+            .OfType<string>()
+            .Select(x => new Completion(x, CompletionKind.Member));
+
+    // The members of the primary key or an unconditional 'unique' that holds every column written so far, and the parts
+    // of those that are references: those of them that still add a column. A key with an optional member identifies no
+    // row.
+    private static HashSet<string> NamesToWrite(
+        ExpectedReferenceKeyPart expected,
+        CatalogEntity target,
+        CompletionSubject subject
+    )
+    {
+        var naming = subject.Catalog.Naming;
+
+        var columns = EntityColumns.ColumnsByMember(
+            target.Model,
+            x => subject.Catalog.ColumnsOf(target, x, naming),
+            naming
+        );
+
+        var written = expected.Written.Select(x => x.Part).ToList();
+
+        // A written name that stands for no column is of no key.
+        if (written.Any(x => ColumnsOf(x).Count == 0))
+        {
+            return [];
+        }
+
+        var writtenColumns = new HashSet<string>(
+            written.SelectMany(ColumnsOf),
+            StringComparer.Ordinal
+        );
+
+        var names = UniqueKeys
+            .Of(target.Model)
+            .Where(key =>
+                !key.Any(x => IsOptionalMember(target.Model, PartName.MemberOf(x)))
+                && writtenColumns.IsSubsetOf(key.SelectMany(ColumnsOf))
+            )
+            .SelectMany(key => key)
+            .SelectMany(member =>
+                columns.Keys.Where(x => x == member || PartName.MemberOf(x) == member)
+            )
+            .Where(name =>
+                !written.Any(x => x == name || PartName.MemberOf(x) == name)
+                && !writtenColumns.IsSupersetOf(ColumnsOf(name))
+            );
+
+        return new HashSet<string>(names, StringComparer.Ordinal);
+
+        IReadOnlyList<string> ColumnsOf(string name) =>
+            columns.TryGetValue(name, out var found) ? found : [];
     }
 
     private static IEnumerable<Completion> AfterPart(

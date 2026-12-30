@@ -21,7 +21,8 @@
 
 - **`ORM351` dotted-part hint:** when a `by (…)` reference tries to share a target reference part with a compatible plain
   owner member (e.g. `year shared with year_id` where the target has `year: Year`), `ORM351` now suggests writing the dotted
-  part (`year.id shared with year_id`). The references guide and `llms.txt` document this form.
+  part (`year.id shared with year_id`). The references guide and `llms.txt` document this form, and completion in
+  `by (…)` offers the dotted part and, after `year.`, its name.
 
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 

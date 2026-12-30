@@ -281,6 +281,21 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
             return (partToken.Text, partLocation);
         }
 
+        if (tokens.IsAtCursor)
+        {
+            tokens.Asked?.Takes(
+                new ExpectedReferenceKeyPart(
+                    context.Reference,
+                    context.ResolvedTarget,
+                    context.Parts,
+                    ReferenceKeyPartPosition.DottedPart
+                )
+                {
+                    Part = partToken.Text,
+                }
+            );
+        }
+
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
             ReportInvalidBy(

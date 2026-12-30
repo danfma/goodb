@@ -157,6 +157,9 @@ internal enum ReferenceKeyPartPosition
     /// <summary>After a target part, where <c>shared</c> may follow: <c>by (tenant_id |)</c>.</summary>
     AfterPart,
 
+    /// <summary>After <c>reference.</c>, where the part of that reference stands: <c>by (year.|)</c>.</summary>
+    DottedPart,
+
     /// <summary>After <c>shared</c>, where <c>with</c> may follow: <c>by (tenant_id shared |)</c>.</summary>
     AfterShared,
 
@@ -179,7 +182,10 @@ internal sealed record ExpectedReferenceKeyPart(
     ReferenceKeyPartPosition Position
 ) : Expectation
 {
-    /// <summary>The target part before the cursor when <see cref="Position"/> is <see cref="ReferenceKeyPartPosition.OwnerMember"/>.</summary>
+    /// <summary>
+    /// The target part before the cursor; at <see cref="ReferenceKeyPartPosition.DottedPart"/>, the reference before its
+    /// <c>.</c>.
+    /// </summary>
     public string? Part { get; init; }
 
     /// <summary>Whether the reference is declared optional (<c>Target? by (…)</c>).</summary>
