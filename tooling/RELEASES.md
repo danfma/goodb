@@ -88,6 +88,15 @@
 - **C# changes again in 0.1.0-alpha.3:** `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`, `RoomCode: string`) become one
   member of a typed key (`Student: StudentKey`), so C# that uses them has to change. Columns and SQL do not change.
 
+### Language — a `scalar` over an alias of another module (049)
+
+- A `scalar` may extend an alias of another module: `scalar Code extending platform.Text`, or `Text` alone when only one
+  module has it. It may also extend an alias of its own module by its qualified name.
+- The queries and mutations with a parameter of such a scalar are now generated, and a `session` value typed by it has
+  the type of the scalar.
+- Before, the entity was generated, but those queries and mutations were left out of the generated code without an error.
+  A `session` value typed by the scalar was affected too.
+
 ### Language — read a typed optional value inside a `Json` (089)
 
 - Read object fields inside a `Json` column with `member["key"]…["key"] as Type` (also through references and `let`)
