@@ -63,6 +63,9 @@ front end reaches the generator, the tool and the language server is in [the arc
   schemas and for migrations what goes there and what goes on a member. The place is part of the name: a check without
   `name:` is `{table}_check` in `rules` and `{table}_{column}_check` on a member. So a migration leaves one without a
   name in `rules`, and the converter writes the name that it had ([085](../specs/085-entity-rules/spec.md)).
+- A message names a rule as the user has to write it (`EntityRulePlacement.Quoted`), and it is often made before the
+  word `entity` is read: annotations in front of a declaration or in a change are read with `AnnotationReader.ReadInFront`,
+  never with `Read`.
 - A collection with a table of its own is an `EntityModel` that no file declares. What goes over the tables of a schema
   has to add `CollectionTables.Of(entity)` ([collections](collections.md)).
 - A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or

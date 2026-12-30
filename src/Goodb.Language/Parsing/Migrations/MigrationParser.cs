@@ -157,7 +157,7 @@ internal sealed partial class MigrationParser
     // Consumes one token at least. Null once what could not be read is reported and skipped.
     private ChangeStatement? ReadStatement()
     {
-        RefuseDangling(AnnotationReader.Read(_tokens));
+        RefuseDangling(AnnotationReader.ReadInFront(_tokens));
 
         return _tokens.Current.Kind switch
         {
@@ -224,7 +224,7 @@ internal sealed partial class MigrationParser
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
-        var annotations = AnnotationReader.Read(_tokens);
+        var annotations = AnnotationReader.ReadInFront(_tokens);
 
         if (ExtensionWord.StartsAt(_tokens))
         {
@@ -281,7 +281,7 @@ internal sealed partial class MigrationParser
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
-        var annotations = AnnotationReader.Read(_tokens);
+        var annotations = AnnotationReader.ReadInFront(_tokens);
 
         if (_tokens.IsKeyword("entity"))
         {

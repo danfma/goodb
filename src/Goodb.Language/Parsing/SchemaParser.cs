@@ -283,7 +283,7 @@ internal sealed class SchemaParser
     {
         _declarationStart = _tokens.Current;
 
-        return AnnotationReader.Read(_tokens);
+        return AnnotationReader.ReadInFront(_tokens);
     }
 
     // module := 'module' name annotation* ';'

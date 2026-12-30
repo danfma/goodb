@@ -72,6 +72,15 @@ internal sealed class TokenStream
     /// <summary>Whether what is read stands inside a <c>rules</c> block, where a rule has no <c>@</c> (085).</summary>
     public bool IsInRulesBlock { get; set; }
 
+    /// <summary>What the annotations that are read stand for, when a rule of an entity is left outside 'rules'.</summary>
+    public OldRuleSite OldRuleSite { get; set; }
+
+    /// <summary>
+    /// The positions of the last chain of annotations that was looked past: all of it ends at the same token, so it
+    /// is scanned once, however often the parser starts again inside it.
+    /// </summary>
+    public (int From, int Past) AnnotationsLookedPast { get; set; }
+
     public bool IsAtCursor => Current.Kind == TokenKind.Cursor;
 
     /// <summary>Whether the cursor stands between <paramref name="position"/> and the place reached.</summary>

@@ -147,7 +147,7 @@ internal sealed partial class MigrationParser
     private MemberChange? ReadAddition(string entity, LocationInfo location, string verb = "add")
     {
         var start = _tokens.Position;
-        var annotations = AnnotationReader.Read(_tokens);
+        var annotations = AnnotationReader.ReadInFront(_tokens, isInChange: true);
 
         if (
             annotations.Count == 0
@@ -665,7 +665,7 @@ internal sealed partial class MigrationParser
         }
 
         var start = _tokens.Position;
-        var annotations = AnnotationReader.Read(_tokens);
+        var annotations = AnnotationReader.ReadInFront(_tokens, isInChange: true);
 
         // One that is read and not returned is reported already.
         if (annotations.Count == 0 && _tokens.Position > start)

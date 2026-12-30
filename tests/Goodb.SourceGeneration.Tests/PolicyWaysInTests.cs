@@ -121,6 +121,6 @@ public sealed class PolicyWaysInTests
 
         await Assert
             .That(refusal?.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
-            .Contains("'@policy'");
+            .Contains("not called in 'policy'");
     }
 }

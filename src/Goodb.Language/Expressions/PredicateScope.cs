@@ -292,7 +292,7 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         Report(
             DiagnosticDescriptors.SessionValueNotAllowed,
             value.Location,
-            $"'{SessionExpression.Prefix}{value.Name}' is read in '@policy', '@default' and units alone"
+            $"'{SessionExpression.Prefix}{value.Name}' is read in 'policy', '@default' and units alone"
         );
 
         return null;

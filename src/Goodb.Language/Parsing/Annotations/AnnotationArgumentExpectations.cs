@@ -68,8 +68,7 @@ internal static class AnnotationArgumentExpectations
             // A rule of an entity left in front of it is ORM105: nothing that is written inside it would build (085).
             || (
                 target is { IsEntity: true, IsRuleBlock: false }
-                && !asked.IsRule
-                && EntityRulePlacement.IsEntityRule(asked.Name)
+                && EntityRulePlacement.StandsOutsideRules(asked)
             )
         )
         {

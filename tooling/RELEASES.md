@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Language — messages about a rule name it as it is written (#133)
+
+- A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,
+  `'unique'` or `'policy'`, and no longer `'@check'`, `'@index'` or `'@policy'`. A member annotation keeps its `@`.
+- `ORM501` for `@check` or `@index` left in front of an entity shows `rules { … }`, and after `add` the bare rule.
+
 ### Migrations — a shared part that changes on both sides is planned (#162)
 
 - A file that changes a shared part on the target and then on the owner was refused with `ORM243`, "`'student' is held

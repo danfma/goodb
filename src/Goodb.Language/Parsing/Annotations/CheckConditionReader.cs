@@ -75,7 +75,7 @@ internal static class CheckConditionReader
             return RefuseSqlWithoutText(
                 tokens,
                 written!.Value,
-                isRule || tokens.IsInRulesBlock ? SqlOfRuleCheck : SqlOfMemberCheck
+                ExampleFor(tokens, annotation, isRule, SqlOfRuleCheck, SqlOfMemberCheck)
             );
         }
 
@@ -86,7 +86,8 @@ internal static class CheckConditionReader
     public static WrittenCondition ReadOfIndex(
         TokenStream tokens,
         string annotation,
-        WrittenCondition language
+        WrittenCondition language,
+        bool isRule
     )
     {
         if (language.UnknownLanguage is { } unknown)
@@ -101,10 +102,17 @@ internal static class CheckConditionReader
 
         if (language.IsSql)
         {
-            return RefuseSqlWithoutText(tokens, tokens.Current, SqlOfAnIndex);
+            return RefuseSqlWithoutText(
+                tokens,
+                tokens.Current,
+                ExampleFor(tokens, annotation, isRule, SqlOfAnIndex, SqlOfAnIndex)
+            );
         }
 
-        var condition = tokens.ReadCheck($"'@{annotation}'", readsNow: true);
+        var condition = tokens.ReadCheck(
+            EntityRulePlacement.Quoted(tokens, annotation, isRule),
+            readsNow: true
+        );
 
         return condition is null
             ? WrittenCondition.Unread
@@ -129,7 +137,7 @@ internal static class CheckConditionReader
 
         var expression = tokens.ReadCheckInText(
             text,
-            $"'@{annotation.Name}'",
+            EntityRulePlacement.Quoted(tokens, annotation.Name, annotation.IsRule),
             condition.IsLanguageWritten ? null : CheckLanguage.SqlNote
         );
 
@@ -138,6 +146,23 @@ internal static class CheckConditionReader
             Check = expression,
             IsMalformed = expression is null,
         };
+    }
+
+    // In front of an entity or after its name, the rule goes in the 'rules' block, so the example shows it there.
+    private static string ExampleFor(
+        TokenStream tokens,
+        string annotation,
+        bool isRule,
+        string rule,
+        string member
+    )
+    {
+        if (!EntityRulePlacement.IsNamedAsRule(tokens, annotation, isRule))
+        {
+            return member;
+        }
+
+        return tokens.OldRuleSite == OldRuleSite.Declaration ? $"rules {{ {rule} }}" : rule;
     }
 
     private static WrittenCondition RefuseLanguage(TokenStream tokens, Token written)
@@ -240,7 +265,7 @@ internal static class CheckConditionReader
         }
 
         var check = tokens.ReadCheck(
-            $"'@{name}'",
+            EntityRulePlacement.Quoted(tokens, name, isRule),
             readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true,
             readsNow: name == Check
         );

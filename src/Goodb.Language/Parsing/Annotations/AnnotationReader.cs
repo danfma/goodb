@@ -22,6 +22,13 @@ internal static class AnnotationReader
     }
 
     /// <summary>
+    /// Reads annotations in front of a declaration or, with <paramref name="isInChange"/>, after <c>add</c> or
+    /// <c>remove</c>, so that a rule of an entity among them is named as it has to be written.
+    /// </summary>
+    public static List<Annotation> ReadInFront(TokenStream tokens, bool isInChange = false) =>
+        ReadAt(tokens, EntityRulePlacement.SiteOfAnnotations(tokens, isInChange));
+
+    /// <summary>
     /// Reads the annotations after the type of a member: continues across lines (Rule 5), stopping before a top-level
     /// declaration preceded by annotations when the enclosing <c>}</c> is missing (090).
     /// </summary>
@@ -120,7 +127,7 @@ internal static class AnnotationReader
     /// <param name="declaration">What they stand on, such as <c>entity User</c>.</param>
     public static List<Annotation> ReadAfterName(TokenStream tokens, string declaration)
     {
-        var annotations = Read(tokens);
+        var annotations = ReadAt(tokens, OldRuleSite.Declaration);
 
         foreach (var annotation in annotations)
         {
@@ -342,6 +349,21 @@ internal static class AnnotationReader
                 Listed = new EquatableArray<AnnotationArgument>([.. values]),
             }
             : null;
+    }
+
+    private static List<Annotation> ReadAt(TokenStream tokens, OldRuleSite site)
+    {
+        var outer = tokens.OldRuleSite;
+        tokens.OldRuleSite = site;
+
+        try
+        {
+            return Read(tokens);
+        }
+        finally
+        {
+            tokens.OldRuleSite = outer;
+        }
     }
 
     public static bool StartsAnnotation(Token token) =>
@@ -676,7 +698,7 @@ internal static class AnnotationReader
             return WrittenCondition.Unread;
         }
 
-        return CheckConditionReader.ReadOfIndex(tokens, forms.Annotation, already);
+        return CheckConditionReader.ReadOfIndex(tokens, forms.Annotation, already, forms.IsRule);
     }
 
     // One argument with its place; null once what cannot be read is reported.
@@ -705,7 +727,7 @@ internal static class AnnotationReader
             StartsList(tokens, name) ? ReadList(tokens, name)
             : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
             : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
-            : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation)
+            : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation, forms.IsRule)
             : takesMembers ? ReadMember(tokens, name)
             : ReadValue(tokens, name);
 
@@ -992,12 +1014,19 @@ internal static class AnnotationReader
     public static AnnotationArgument? ReadCall(
         TokenStream tokens,
         string? name,
-        string? annotation = null
+        string? annotation = null,
+        bool isRule = false
     )
     {
         if (tokens.Peek.Kind == TokenKind.LeftParen)
         {
-            return RefuseDatabaseCall(tokens, tokens.Current, tokens.Current.Text, annotation);
+            return RefuseDatabaseCall(
+                tokens,
+                tokens.Current,
+                tokens.Current.Text,
+                annotation,
+                isRule
+            );
         }
 
         var library = tokens.Advance();
@@ -1018,7 +1047,8 @@ internal static class AnnotationReader
                 tokens,
                 library,
                 library.Text + "::" + tokens.Current.Text,
-                annotation
+                annotation,
+                isRule
             );
         }
 
@@ -1089,14 +1119,15 @@ internal static class AnnotationReader
         TokenStream tokens,
         Token at,
         string written,
-        string? annotation
+        string? annotation,
+        bool isRule
     )
     {
         tokens.Report(
             DiagnosticDescriptors.FunctionNotCalledHere,
             tokens.LocationOf(at),
             written,
-            $"'@{annotation}'"
+            EntityRulePlacement.Quoted(tokens, annotation ?? string.Empty, isRule)
         );
 
         return null;
