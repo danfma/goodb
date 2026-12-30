@@ -317,3 +317,15 @@ stream query wares_labelled_locked(least: Int) {
   for update nowait
   select { id = w.id; labels = labels }
 }
+
+# Outer when-guarded map item navigation inside a nested grouped query runs in a private scalar SelectBlock.
+query guarded_when_map_nav_after_group(lang: optional String) {
+  from w in Ware
+  where any(
+    from t in WareTitle
+    group t by t.locale into g
+    where w.titles["en"]?.ware.language == lang
+  ) when lang
+  order by w.id
+  select { w.id }
+}

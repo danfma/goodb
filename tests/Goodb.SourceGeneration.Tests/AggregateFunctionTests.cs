@@ -210,7 +210,7 @@ public sealed class AggregateFunctionTests
     [Arguments("from c in Customer select { n = sum(from o in c.orders select o) }", "ORM610")]
     [Arguments("from c in Customer where all(c.orders) select c", "ORM610")]
     [Arguments("from c in Customer where all(from o in c.orders) select c", "ORM610")]
-    [Arguments("from c in Customer select { n = count(c) }", "ORM610")]
+    [Arguments("from c in Customer select { n = count(c) }", "ORM619")]
     [Arguments("from c in Customer select { n = sum(c.minimum) }", "ORM610")]
     [Arguments("from c in Customer select { n = count(1) }", "ORM610")]
     [Arguments(

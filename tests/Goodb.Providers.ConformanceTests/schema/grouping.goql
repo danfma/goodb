@@ -1,0 +1,662 @@
+# Feature 087 Part 2: group ... by ... into g with aggregates over groups.
+module grouping;
+
+entity Shop {
+  id: Int @primary;
+  name: String;
+}
+
+entity Buyer {
+  id: Int @primary;
+  name: String;
+  sales: Set<Sale>;
+}
+
+entity Currency {
+  code: String @primary;
+  rate: Decimal;
+}
+
+entity Zone {
+  region: Int;
+  tier: Decimal;
+
+  rules {
+    primary(region, tier);
+  }
+}
+
+entity Sale {
+  id: Int @primary;
+  shop: Shop;
+  buyer: Buyer;
+  currency: Currency;
+  zone: Zone?;
+  status: String;
+  total: Decimal;
+  quantity: Int;
+  flag: Bool?;
+  tag: String?;
+  day: Date;
+  placed_at: DateTime;
+}
+
+entity Delivery {
+  id: Int @primary;
+  sale: Sale;
+  carrier: String?;
+}
+
+entity BlobEntry {
+  id: Int @primary;
+  bucket: String;
+  payload: Bytes?;
+}
+
+mutation add_grouping_shop(id: Int, name: String) {
+  insert Shop s { s.id = id s.name = name } returning s
+}
+
+mutation add_grouping_buyer(id: Int, name: String) {
+  insert Buyer b { b.id = id b.name = name } returning b
+}
+
+mutation add_grouping_currency(code: String, rate: Decimal) {
+  insert Currency c { c.code = code c.rate = rate } returning c
+}
+
+mutation add_grouping_zone(region: Int, tier: Decimal) {
+  insert Zone z { z.region = region z.tier = tier } returning z
+}
+
+mutation add_grouping_sale(
+  id: Int,
+  shop: Int,
+  buyer: Int,
+  currency: String,
+  zone: Zone?,
+  status: String,
+  total: Decimal,
+  quantity: Int,
+  flag: Bool?,
+  tag: String?,
+  day: Date,
+  placed_at: DateTime
+) {
+  insert Sale s {
+    s.id = id
+    s.shop = shop
+    s.buyer = buyer
+    s.currency = currency
+    s.zone = zone
+    s.status = status
+    s.total = total
+    s.quantity = quantity
+    s.flag = flag
+    s.tag = tag
+    s.day = day
+    s.placed_at = placed_at
+  } returning s
+}
+
+mutation add_grouping_delivery(id: Int, sale: Int, carrier: String?) {
+  insert Delivery d { d.id = id d.sale = sale d.carrier = carrier } returning d
+}
+
+mutation add_grouping_blob(id: Int, bucket: String, payload: Bytes?) {
+  insert BlobEntry b { b.id = id b.bucket = bucket b.payload = payload } returning b
+}
+
+# Headline scenario: WHERE, GROUP BY, post-group let, HAVING, ORDER BY, FILTER, and COUNT(DISTINCT) FILTER.
+query sales_by_shop(since: Date, min_orders: Int) {
+  from s in Sale
+  where s.day >= since
+  group s by shop = s.shop into g
+  let revenue = sum(from x in g select x.total)
+  where count(g) > min_orders
+  order by revenue descending, g.shop
+  select {
+    g.shop,
+    revenue,
+    orders = count(g),
+    paid = count(from x in g where x.status == "paid"),
+    buyers = count(from x in g where x.status == "paid" select distinct x.buyer)
+  }
+}
+
+# Every aggregate over g, empty filtered branches, 3-valued all, nullable distinct, and composite Decimal distinct.
+query aggregates_by_status() {
+  from s in Sale
+  group s by s.status into g
+  order by g.status
+  select {
+    g.status,
+    n = count(g),
+    any_big = any(from x in g where x.total > 50),
+    all_flagged = all(from x in g select x.flag == true),
+    all_huge_flagged = all(from x in g where x.total > 1000 select x.flag == true),
+    sum_huge = sum(from x in g where x.total > 1000 select x.total),
+    avg_total = average(from x in g select x.total),
+    avg_huge = average(from x in g where x.total > 1000 select x.total),
+    min_total = min(from x in g select x.total),
+    max_total = max(from x in g select x.total),
+    min_huge = min(from x in g where x.total > 1000 select x.total),
+    distinct_tags = count(from x in g select distinct x.tag),
+    non_null_tags = count(from x in g where x.tag is not null select distinct x.tag),
+    distinct_pairs = count(from x in g select distinct { x.shop, x.total }),
+    distinct_zones = count(from x in g select distinct x.zone)
+  }
+}
+
+# Null key forms its own group.
+query groups_by_nullable_tag() {
+  from s in Sale
+  group s by s.tag into g
+  order by g.tag
+  select {
+    g.tag,
+    n = count(g),
+    total = sum(from x in g select x.total)
+  }
+}
+
+# Composite nullable reference key (includes a Decimal part).
+query groups_by_nullable_zone() {
+  from s in Sale
+  group s by s.zone into g
+  order by count(g) descending, g.zone
+  select {
+    has_zone = g.zone is not null,
+    n = count(g),
+    total = sum(from x in g select x.total)
+  }
+}
+
+# Optional when filters on both sides of group (WHERE and HAVING).
+query optional_filtered_groups(status: optional String, min_revenue: optional Decimal) {
+  from s in Sale
+  where s.status == status when status
+  group s by shop = s.shop into g
+  let revenue = sum(from x in g select x.total)
+  where revenue >= min_revenue when min_revenue
+  order by g.shop
+  select {
+    g.shop,
+    revenue,
+    n = count(g)
+  }
+}
+
+# A page of groups streamed into a user record.
+stream query paged_shop_summaries(skip_n: Int, take_n: Int) {
+  from s in Sale
+  group s by shop = s.shop into g
+  let revenue = sum(from x in g select x.total)
+  order by revenue descending, g.shop
+  skip skip_n
+  take take_n
+  select {
+    shop = g.shop,
+    revenue,
+    orders = count(g)
+  } into Goodb.Providers.ConformanceTests.ShopSummary
+}
+
+# Clauses after a page of groups filter and re-order the page.
+query post_page_filtered_shops(take_n: Int, min_revenue: Decimal) {
+  from s in Sale
+  group s by shop = s.shop into g
+  let revenue = sum(from x in g select x.total)
+  order by revenue descending, g.shop
+  take take_n
+  where revenue >= min_revenue
+  order by g.shop
+  select {
+    g.shop,
+    revenue
+  }
+}
+
+# select distinct over grouped results.
+query distinct_group_sizes() {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by count(g)
+  select distinct {
+    n = count(g)
+  }
+}
+
+# Left join with group { ... } keeping nullable fields of the right side.
+query deliveries_by_shop() {
+  from s in Sale
+  left join d in Delivery on d.sale.id == s.id
+  group { sale_id = s.id, delivery_id = d?.id, carrier = d?.carrier } by shop = s.shop.name into g
+  order by g.shop
+  select {
+    g.shop,
+    sales = count(g),
+    delivered = count(from x in g where x.delivery_id is not null),
+    carriers = count(from x in g where x.delivery_id is not null && x.carrier is not null select distinct x.carrier)
+  }
+}
+
+# Shape of two aliases and a pre-group let.
+query weighted_by_shop() {
+  from s in Sale
+  join c in Currency on c.code == s.currency.code
+  let net = s.total * s.quantity
+  group { s.total, c.rate, net } by shop = s.shop.name into g
+  order by g.shop
+  select {
+    g.shop,
+    weighted = sum(from x in g select x.net * x.rate),
+    max_net = max(from x in g select x.net)
+  }
+}
+
+# Decimal keys differing only in scale (1.0 vs 1.00) form one group on both databases.
+query groups_by_decimal_key() {
+  from s in Sale
+  group s by s.total into g
+  order by g.total
+  select {
+    g.total,
+    n = count(g),
+    qty = sum(from x in g select x.quantity)
+  }
+}
+
+# Computed Decimal key hoisted before GROUP BY.
+query groups_by_computed_decimal_key(offset: Decimal) {
+  from s in Sale
+  group s by shifted = s.total - offset into g
+  order by g.shifted
+  select {
+    g.shifted,
+    n = count(g)
+  }
+}
+
+# DateTime key compares instants identically on PostgreSQL and SQLite.
+query groups_by_instant_key() {
+  from s in Sale
+  group s by s.placed_at into g
+  order by g.placed_at
+  select {
+    g.placed_at,
+    n = count(g)
+  }
+}
+
+# Parenthesized grouped subqueries inside a rowless query.
+query grouped_summary_counts() {
+  select {
+    shops = count(from s in Sale group s by s.shop into g),
+    busy_shops = count(from s in Sale group s by s.shop into g where count(g) > 1),
+    total_across_shops = sum(from s in Sale group s by s.shop into g select sum(from x in g select x.total)),
+    top_two_busy = all(from s in Sale group s by s.shop into g order by count(g) descending take 2 select count(g) > 1),
+    all_busy = all(from s in Sale group s by s.shop into g order by count(g) descending take 3 select count(g) > 1)
+  }
+}
+
+# Computed grouping key over a navigated to-one reference.
+query groups_by_navigated_computed_key() {
+  from s in Sale
+  group s by shop_upper = s.shop.name.ToUpper() into g
+  order by g.shop_upper
+  select {
+    g.shop_upper,
+    n = count(g)
+  }
+}
+
+# Grouped query whose select includes a nested collection member alongside a page.
+query top_shops_with_names() {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by count(g) descending, g.shop
+  take 2
+  select {
+    g.shop,
+    n = count(g),
+    names = (from sh in Shop where sh.id == g.shop select sh.name)
+  }
+}
+
+# Parenthesized grouped query as a collection member of each outer row.
+query buyers_with_status_breakdown() {
+  from b in Buyer
+  order by b.id
+  select {
+    b.name,
+    by_status = (
+      from s in b.sales
+      group s by s.status into g
+      order by g.status
+      select {
+        g.status,
+        n = count(g),
+        total = sum(from x in g select x.total)
+      }
+    )
+  }
+}
+
+# Grouped query whose collection member reads a post-group aggregate let and bare count(g).
+query shops_with_top_sales() {
+  from s in Sale
+  group s by shop = s.shop into g
+  let max_total = max(from x in g select x.total)
+  order by g.shop
+  select {
+    g.shop,
+    max_total,
+    top_sale_ids = (
+      from s2 in Sale
+      where s2.shop.id == g.shop && s2.total == max_total && count(g) > 0
+      order by s2.id
+      select s2.id
+    )
+  }
+}
+
+# Single-use pre-group let subquery captured in group { ... } and summed over the group.
+query deliveries_counted_before_group() {
+  from s in Sale
+  let dcnt = count(from d in Delivery where d.sale.id == s.id)
+  group { dcnt } by shop = s.shop into g
+  order by g.shop
+  select {
+    g.shop,
+    total_deliveries = sum(from x in g select x.dcnt)
+  }
+}
+
+# Layered aggregates over grouped (and paged) let collections.
+query layered_grouped_totals() {
+  let shop_totals = (
+    from s in Sale
+    group s by s.shop into g
+    select sum(from x in g select x.total)
+  )
+  let top_two_totals = (
+    from s in Sale
+    group s by s.shop into g
+    order by sum(from x in g select x.total) descending
+    take 2
+    select sum(from x in g select x.total)
+  )
+  select {
+    under_ninety_max = max(from v in shop_totals where v < 90 select v),
+    at_least_eighty = count(from v in shop_totals where v >= 80),
+    top_two_min = min(from v in top_two_totals where v > 0 select v)
+  }
+}
+
+# Reading the key parts of a composite-key group key (including nullable and scaled Decimal parts).
+query groups_by_nullable_zone_parts() {
+  from s in Sale
+  group s by s.zone into g
+  order by count(g) descending, g.zone
+  select {
+    region = g.zone.region,
+    tier = g.zone.tier,
+    n = count(g),
+    total = sum(from x in g select x.total)
+  }
+}
+
+# Bytes as a grouping key and in count(select distinct ...).
+query groups_by_bytes_key() {
+  from b in BlobEntry
+  group b by b.payload into g
+  order by count(g) descending, min(from x in g select x.id)
+  select {
+    g.payload,
+    n = count(g)
+  }
+}
+
+query distinct_bytes_by_bucket() {
+  from b in BlobEntry
+  group b by b.bucket into g
+  order by g.bucket
+  select {
+    g.bucket,
+    distinct_payloads = count(from x in g select distinct x.payload)
+  }
+}
+
+# Post-page aggregate filter and two-stage group paging.
+query filtered_after_group_page() {
+  from s in Sale
+  group s by s.shop into g
+  order by g.shop ascending
+  take 2
+  where count(g) >= 3
+  select { g.shop, n = count(g) }
+}
+
+query two_stage_paged_groups() {
+  from s in Sale
+  group s by s.shop into g
+  order by g.shop ascending
+  take 3
+  where g.shop >= 2
+  take 1
+  select { g.shop, n = count(g) }
+}
+
+# Computed Decimal key (multiplication) merging 1.0 and 1.00 into one group.
+query computed_decimal_doubled_groups() {
+  from s in Sale
+  group s by doubled = s.total * 2 into g
+  where g.doubled > 0
+  order by g.doubled ascending
+  select { g.doubled, sales = count(g) }
+}
+
+# Parameterized computed key combined with optional conditional HAVING.
+query parameterized_key_conditional_having(divisor: Int, min_orders: optional Int) {
+  from s in Sale
+  group s by bucket = s.id / divisor into g
+  where count(g) >= min_orders when min_orders
+  order by g.bucket ascending
+  select { g.bucket, n = count(g) }
+}
+
+# Left join starting from Shop including a shop with zero sales and nullable pre-group let arithmetic.
+query left_join_from_shop_with_empty() {
+  from sh in Shop
+  left join s in Sale on s.shop.id == sh.id
+  let doubled = s?.total * 2
+  group { sale_id = s?.id, total = s?.total, doubled } by shop_id = sh.id, sh.name into g
+  order by g.shop_id ascending
+  select {
+    g.shop_id,
+    g.name,
+    sales = count(from x in g where x.sale_id is not null),
+    revenue = sum(from x in g select x.total),
+    doubled_sum = sum(from x in g select x.doubled)
+  }
+}
+
+# Nested collection calling a group aggregate that introduces a navigation join inside the grouped stage.
+query shops_with_navigated_group_filter() {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by g.shop ascending
+  select {
+    g.shop,
+    north_sale_ids = (
+      from s2 in Sale
+      where s2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0
+      order by s2.id ascending
+      select s2.id
+    )
+  }
+}
+
+# Scalar and existence subqueries in select that reference group aggregates (including navigated filters).
+query shops_with_scalar_group_aggregate_subquery() {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by g.shop ascending
+  select {
+    g.shop,
+    busy_sales = count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2),
+    is_north = any(from s2 in Sale where s2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0),
+    sum_group_counts = sum(from s2 in Sale where s2.shop.id == g.shop select count(g))
+  }
+}
+
+# Closed grouped stage exporting a scalar subquery reading a group aggregate across a page boundary.
+query paged_busy_via_let_subquery() {
+  from s in Sale
+  group s by shop = s.shop into g
+  let busy = count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2)
+  order by g.shop ascending
+  take 3
+  where busy > 0
+  select { g.shop, busy_count = busy }
+}
+
+# Unpaged grouped all(...) whose condition reads a scalar subquery over a group aggregate.
+query all_groups_scalar_subquery() {
+  select {
+    all_have_sales = all(
+      from s in Sale
+      group s by shop = s.shop into g
+      select count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 1) > 0
+    ),
+    all_busy = all(
+      from s in Sale
+      group s by shop = s.shop into g
+      select count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2) > 0
+    )
+  }
+}
+
+# Distinct paged grouped query with scalar subquery: DISTINCT must deduplicate before LIMIT 2.
+query distinct_paged_scalar_subquery() {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by count(from x in g where x.status == "paid") descending
+  take 2
+  select distinct {
+    paid_count = count(from x in g where x.status == "paid"),
+    is_busy = any(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2)
+  }
+}
+
+# Every aggregate inside fitted Decimal expressions (arithmetic, ??, ?:, parameter-only sum/avg/min/max) and
+# SQLite subquery wrappers (Decimal comparison, EndsWith) in let, where after into g, order by, and select.
+query grouped_fitted_decimal_aggregates(rate: Decimal, threshold: Decimal) {
+  from s in Sale
+  group s by shop = s.shop into g
+  let revenue = sum(from x in g select x.total)
+  let ticket = revenue / count(g)
+  let flat_sum = sum(from x in g select rate)
+  where ticket >= threshold && sum(from x in g select rate) >= rate
+  order by ticket descending, g.shop ascending
+  select {
+    g.shop,
+    revenue,
+    ticket,
+    direct_ticket = sum(from x in g select x.total) / count(g),
+    flat_sum,
+    flat_avg = average(from x in g select rate),
+    flat_min = min(from x in g select rate) ?? 0.0,
+    flat_max = max(from x in g where x.total > 1000 select x.total) ?? sum(from x in g select rate),
+    cond_any = any(from x in g where x.status == "paid") ? revenue / count(g) : 0.0,
+    cond_all = all(from x in g select x.flag == true) ? rate * count(g) : flat_sum + 1.0,
+    ends_p = (any(from x in g where x.tag == "vip") ? "vip" : "no").EndsWith("p")
+  }
+}
+
+# Fitted Decimal aggregates inside max(from ... group ...), a nested collection, and select distinct with order by.
+query grouped_fitted_in_nested_and_distinct(rate: Decimal) {
+  select {
+    max_ticket = max(
+      from s in Sale
+      group s by s.shop into g
+      select sum(from x in g select x.total) / count(g)
+    ),
+    max_flat = max(
+      from s in Sale
+      group s by s.shop into g
+      select sum(from x in g select rate)
+    ),
+    shops = (
+      from s in Sale
+      group s by shop = s.shop into g
+      order by g.shop ascending
+      select {
+        g.shop,
+        ticket = sum(from x in g select x.total) / count(g),
+        flat = sum(from x in g select rate)
+      }
+    ),
+    distinct_tickets = (
+      from s in Sale
+      group s by shop = s.shop into g
+      let ticket = sum(from x in g select x.total) / count(g)
+      order by ticket descending
+      select distinct { ticket }
+    )
+  }
+}
+
+# Fitted Decimal aggregates exported across a post-group page boundary into where, order by, and select.
+query grouped_fitted_post_page(rate: Decimal) {
+  from s in Sale
+  group s by shop = s.shop into g
+  let ticket = sum(from x in g select x.total) / count(g)
+  order by g.shop ascending
+  take 3
+  where ticket > 25.0
+  order by ticket descending
+  select {
+    g.shop,
+    ticket,
+    flat = sum(from x in g select rate)
+  }
+}
+
+# Two consecutive pages after group combined with a collection member in select.
+query two_pages_with_collection() {
+  from s in Sale
+  group s by shop = s.shop into g
+  let c = count(g)
+  order by g.shop ascending
+  take 3
+  where c > 0
+  order by g.shop ascending
+  take 2
+  select {
+    g.shop,
+    c,
+    sale_ids = (
+      from s2 in Sale
+      where s2.shop.id == g.shop
+      order by s2.id ascending
+      take 2
+      select s2.id
+    )
+  }
+}
+
+# Post-group where exercising SQLite Decimal comparison/IN isolation and EndsWith subquery wrappers over aggregates.
+query grouped_having_subquery_wrappers(rate: Decimal) {
+  from s in Sale
+  group s by shop = s.shop into g
+  where sum(from x in g select rate) > 2.0
+    && sum(from x in g select rate) in [3.0, 4.5]
+    && (any(from x in g where x.tag == "vip") ? "vip" : "no").EndsWith("p")
+  order by g.shop ascending
+  select {
+    g.shop,
+    flat_sum = sum(from x in g select rate)
+  }
+}

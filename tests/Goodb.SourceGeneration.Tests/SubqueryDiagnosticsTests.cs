@@ -10,7 +10,7 @@ public sealed class SubqueryDiagnosticsTests
 {
     [Test]
     // Out of scope.
-    [Arguments("from a in Article group a by a.title select a", "ORM140")]
+    [Arguments("from a in Article group a by a.title select a", "ORM615")]
     [Arguments("from a in Article traverse a.tags select a", "ORM140")]
     [Arguments("from a in Article from t in a.tags select a", "ORM140")]
     [Arguments("from x in ids select x", "ORM140")]

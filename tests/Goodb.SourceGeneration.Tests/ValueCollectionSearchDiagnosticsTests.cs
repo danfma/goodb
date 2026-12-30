@@ -31,7 +31,7 @@ public sealed class ValueCollectionSearchDiagnosticsTests
     [Arguments("where p.tags in set", "a collection is searched with")]
     [Arguments("order by p.tags", "sorts by it")]
     [Arguments("order by p.titles", "sorts by it")]
-    [Arguments("group p by p.tags into g", "'group' is not supported")]
+    [Arguments("group p by p.tags into g", "ORM616")]
     [Arguments("where p.tags.Contains(p.nick)", "can be null")]
     [Arguments("where p.tags.Contains(1)", "not a value of type String")]
     [Arguments("where p.tags.Contains()", "takes one argument")]
@@ -47,8 +47,9 @@ public sealed class ValueCollectionSearchDiagnosticsTests
     public async Task A_question_that_cannot_be_is_refused(string clause, string said)
     {
         var select = clause.StartsWith("group", System.StringComparison.Ordinal)
-            ? "select { key = g.Key }"
+            ? "select { g.tags }"
             : "select p";
+
         var diagnostics = Filled.Diagnostics(
             Schema,
             "query q(set: Set<String>, map: Map<String, String>) "

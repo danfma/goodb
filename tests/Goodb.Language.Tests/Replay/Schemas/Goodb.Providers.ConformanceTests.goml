@@ -2462,3 +2462,49 @@ create entity Mark {
   classroom_id: Uuid
   classroom: Classroom by (year.id shared with year_id, id shared with classroom_id)
 }
+
+create module grouping
+create entity Shop {
+  id: Int @primary
+  name: String
+}
+create entity Buyer {
+  id: Int @primary
+  name: String
+}
+create entity Currency {
+  code: String @primary
+  rate: Decimal
+}
+create entity Zone {
+  region: Int
+  tier: Decimal
+
+  rules {
+    primary(region, tier)
+  }
+}
+create entity Sale {
+  id: Int @primary
+  shop: Shop
+  buyer: Buyer
+  currency: Currency
+  zone: Zone?
+  status: String
+  total: Decimal
+  quantity: Int
+  flag: Bool?
+  tag: String?
+  day: Date
+  placed_at: DateTime
+}
+create entity Delivery {
+  id: Int @primary
+  sale: Sale
+  carrier: String?
+}
+create entity BlobEntry {
+  id: Int @primary
+  bucket: String
+  payload: Bytes?
+}
