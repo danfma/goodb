@@ -237,7 +237,7 @@ internal sealed record RemovedStatement(
         {
             var first = tokens.Current;
             var opened = tokens.Position;
-            expression = tokens.ReadCheck();
+            expression = tokens.ReadCheck("'check'");
             expressionText = tokens.TextFrom(first);
 
             if (expression is null)

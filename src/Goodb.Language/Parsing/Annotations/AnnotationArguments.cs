@@ -233,7 +233,7 @@ internal static class AnnotationArguments
         if (definition.Name == AnnotationCatalog.Policy)
         {
             return annotation.Check is null || positional.Count > 0
-                ? "it takes a condition, as in '@policy(member == session::name)'"
+                ? "it takes a condition, as in 'policy(member == session::name)'"
                 : null;
         }
 

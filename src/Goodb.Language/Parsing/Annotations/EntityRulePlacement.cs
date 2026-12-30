@@ -29,9 +29,17 @@ internal static class EntityRulePlacement
         || tokens.IsInRulesBlock
         || (tokens.OldRuleSite != OldRuleSite.None && IsEntityRule(name));
 
+    /// <summary>What stands before <paramref name="name"/> where it is read: <c>@</c>, or nothing for a rule.</summary>
+    public static string PrefixOf(TokenStream tokens, string name, bool isRule) =>
+        IsNamedAsRule(tokens, name, isRule) ? string.Empty : "@";
+
     /// <summary>The annotation or the rule as a message names it, such as <c>'check'</c> or <c>'@check'</c>.</summary>
     public static string Quoted(TokenStream tokens, string name, bool isRule) =>
-        IsNamedAsRule(tokens, name, isRule) ? $"'{name}'" : $"'@{name}'";
+        $"'{PrefixOf(tokens, name, isRule)}{name}'";
+
+    /// <summary>The same of one that is read already, where no more than itself is known.</summary>
+    public static string Quoted(Annotation annotation, string name) =>
+        annotation.IsRule ? $"'{name}'" : $"'@{name}'";
 
     /// <summary>
     /// What the annotations that start here stand for, by what follows them. <paramref name="isInChange"/> says that

@@ -125,9 +125,14 @@ internal static class AnnotationReader
     /// </summary>
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="declaration">What they stand on, such as <c>entity User</c>.</param>
-    public static List<Annotation> ReadAfterName(TokenStream tokens, string declaration)
+    /// <param name="site">None for a record, which takes no rule.</param>
+    public static List<Annotation> ReadAfterName(
+        TokenStream tokens,
+        string declaration,
+        OldRuleSite site = OldRuleSite.Declaration
+    )
     {
-        var annotations = ReadAt(tokens, OldRuleSite.Declaration);
+        var annotations = ReadAt(tokens, site);
 
         foreach (var annotation in annotations)
         {
@@ -421,7 +426,7 @@ internal static class AnnotationReader
     {
         tokens.Said?.Word(name, isRule ? NameKind.Rule : NameKind.Annotation);
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
-        var prefix = isRule ? string.Empty : "@";
+        var prefix = EntityRulePlacement.PrefixOf(tokens, name.Text, isRule);
 
         if (!tokens.Accept(TokenKind.LeftParen))
         {
@@ -838,7 +843,7 @@ internal static class AnnotationReader
 
         if (direction != "desc" && !(isOfIndex && direction == "asc"))
         {
-            var prefix = forms.IsRule ? string.Empty : "@";
+            var prefix = EntityRulePlacement.PrefixOf(tokens, forms.Annotation, forms.IsRule);
 
             tokens.Error(
                 isOfIndex

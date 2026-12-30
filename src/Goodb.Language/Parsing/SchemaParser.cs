@@ -523,9 +523,9 @@ internal sealed class SchemaParser
         _tokens.Said?.Declare(nameToken, NameKind.Record);
 
         var written = $"record {name}";
-        var afterName = AnnotationReader.ReadAfterName(_tokens, written);
+        var afterName = AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.None);
         var extends = ParseExtends(_composition.TraitsOfThisFile);
-        afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
+        afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.None));
         _recordReader.RefuseAnnotations(name, [.. annotations, .. afterName]);
 
         if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the record body"))

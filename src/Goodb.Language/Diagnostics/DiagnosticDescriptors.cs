@@ -959,7 +959,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RepeatedAnnotation = new(
         id: "ORM107",
         title: "Repeated annotation",
-        messageFormat: "'@{0}' is written twice on '{1}'",
+        messageFormat: "{0} is written twice on '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -979,7 +979,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor WrongAnnotationArguments = new(
         id: "ORM109",
         title: "Wrong annotation arguments",
-        messageFormat: "Wrong arguments for '@{0}': {1}",
+        messageFormat: "Wrong arguments for {0}: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -397,7 +397,7 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.RepeatedAnnotation,
                 annotation.Location,
-                definition.Name,
+                EntityRulePlacement.Quoted(annotation, definition.Name),
                 target.Name
             );
 
@@ -426,7 +426,7 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.WrongAnnotationArguments,
                 annotation.Location,
-                definition.Name,
+                EntityRulePlacement.Quoted(annotation, definition.Name),
                 fault
             );
 

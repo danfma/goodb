@@ -6,6 +6,7 @@
 
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,
   `'unique'` or `'policy'`, and no longer `'@check'`, `'@index'` or `'@policy'`. A member annotation keeps its `@`.
+- So do the syntax errors of a rule, a rule written twice and `ORM109`, whose example is now `policy(…)`.
 - `ORM501` for `@check` or `@index` left in front of an entity shows `rules { … }`, and after `add` the bare rule.
 
 ### Migrations — a shared part that changes on both sides is planned (#162)

@@ -465,7 +465,7 @@ internal sealed partial class MigrationParser
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
-        var annotations = AnnotationReader.Read(_tokens);
+        var annotations = AnnotationReader.ReadInFront(_tokens, isInChange: true);
 
         if (ExtensionWord.StartsAt(_tokens))
         {

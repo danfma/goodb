@@ -291,7 +291,7 @@ internal static class CheckConditionReader
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
 
-            var prefix = isRule ? string.Empty : "@";
+            var prefix = EntityRulePlacement.PrefixOf(tokens, name, isRule);
 
             tokens.Error($"expected ')' to close '{prefix}{name}('");
         }

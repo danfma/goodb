@@ -93,20 +93,22 @@ public sealed class RuleMessageTests
     }
 
     [Test]
-    [Arguments("alter entity A { add @check(amount > 0, language: \"sql\", name: \"c\"); }")]
     [Arguments(
-        "@check(amount > 0, language: \"sql\", name: \"c\") create entity A { amount: Int; }"
+        "alter entity A { add @check(amount > 0, language: \"sql\", name: \"c\"); }",
+        "check"
+    )]
+    [Arguments(
+        "@check(amount > 0, language: \"sql\", name: \"c\") create entity A { amount: Int; }",
+        "rules { check"
     )]
     public async Task Sql_without_quotes_of_an_old_rule_in_a_migration_shows_the_rule_form(
-        string text
+        string text,
+        string example
     )
     {
         var message = string.Join("\n", Parse(text).Diagnostics.Select(x => x.Message));
 
-        await Assert
-            .That(message)
-            .Contains("check(\"length(code) = 11\"")
-            .And.DoesNotContain("@check(\"");
+        await Assert.That(message).Contains($"as in {example}(\"length(code) = 11\"");
     }
 
     [Test]
@@ -143,6 +145,62 @@ public sealed class RuleMessageTests
         var message = string.Join("\n", Parse(text).Diagnostics.Select(x => x.Message));
 
         await Assert.That(message).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("check(amount > 0 1)", "expected ')' to close 'check('")]
+    [Arguments("@check(amount > 0 1)", "expected ')' to close 'check('")]
+    [Arguments("check", "expected '(' after 'check'")]
+    [Arguments("index(amount up)", "a member of 'index'")]
+    [Arguments(
+        "policy(name: \"p\")",
+        "Wrong arguments for 'policy': it takes a condition, as in 'policy("
+    )]
+    [Arguments("primary(id); primary(amount)", "'primary' is written twice")]
+    public async Task Another_refusal_of_a_rule_names_it_without_the_at(
+        string rule,
+        string expected
+    )
+    {
+        await Assert.That(string.Join("\n", MessagesOf(InRules(rule)))).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("@check(amount > 0 1)", "expected ')' to close 'check('")]
+    [Arguments("@index(amount up)", "a member of 'index'")]
+    public async Task A_syntax_error_of_a_rule_left_before_an_entity_names_the_rule(
+        string annotation,
+        string expected
+    )
+    {
+        var messages = MessagesOf(
+            $"module d; {annotation} entity E {{ id: Int @primary; amount: Int; }}"
+        );
+
+        await Assert.That(string.Join("\n", messages)).Contains(expected);
+    }
+
+    [Test]
+    public async Task A_rule_before_alter_entity_is_named_without_the_at()
+    {
+        var message = string.Join(
+            "\n",
+            Parse("@check(amount > 0, language: \"sql\", name: \"c\") alter entity A;")
+                .Diagnostics.Select(x => x.Message)
+        );
+
+        var afterAlter = string.Join(
+            "\n",
+            Parse("alter @check(count(amount) > 0, name: \"c\") entity A;")
+                .Diagnostics.Select(x => x.Message)
+        );
+
+        await Assert
+            .That(message)
+            .Contains("as in check(\"length(code) = 11\"")
+            .And.DoesNotContain("rules {");
+
+        await Assert.That(afterAlter).Contains("not allowed in 'check'");
     }
 
     private static string InRules(string rule) =>
