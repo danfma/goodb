@@ -83,6 +83,27 @@ public sealed class SignedPostCommentRow
     public string AuthorName { get; set; } = "";
 }
 
+public sealed class FlatDeepRow
+{
+    public Guid PostId { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public string AuthorName { get; set; } = "";
+
+    public Guid? TagId { get; set; }
+
+    public string? Label { get; set; }
+
+    public Guid? CommentId { get; set; }
+
+    public string? Body { get; set; }
+
+    public int? Score { get; set; }
+
+    public string? CommentAuthorName { get; set; }
+}
+
 public sealed class FlatTopCommentRow
 {
     public Guid PostId { get; set; }

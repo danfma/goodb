@@ -185,9 +185,12 @@ prepare() {
     dotnet build -c Release "$first_call/$library" >/dev/null
   done
 
-  rm -rf "$work/aot"
-  dotnet publish -c Release "$first_call/Goodb" -r "$(dotnet --info | awk '/ RID:/ { print $2 }')" \
-    -p:NativeAot=true -o "$work/aot" >/dev/null
+  # Native AOT for the libraries that are made for it, each in its own folder.
+  local rid
+  rid="$(dotnet --info | awk '/ RID:/ { print $2 }')"
+  rm -rf "$work/aot" "$work/aot-dapper"
+  dotnet publish -c Release "$first_call/Goodb" -r "$rid" -p:NativeAot=true -o "$work/aot" >/dev/null
+  dotnet publish -c Release "$first_call/DapperAot" -r "$rid" -p:NativeAot=true -o "$work/aot-dapper" >/dev/null
 
   commit="$(git -C "$root" log -1 --format=%H -- src tests tooling/benchmarks Directory.Packages.props)"
 
@@ -209,7 +212,8 @@ prepare() {
     echo "memory: $(awk '/MemTotal/ { printf "%.1f GiB", $2 / 1048576 }' /proc/meminfo)"
     echo "operating system: $(. /etc/os-release && echo "${NAME:-Linux}${VERSION_ID:+ $VERSION_ID}" | sed 's/Docker Hardened Images (\(.*\))/\1/'), Linux $(uname -r)"
     echo "dotnet sdk: $(dotnet --version)"
-    echo "native aot binary bytes: $(stat -c %s "$work/aot/FirstCall.Goodb")"
+    echo "native aot binary bytes (Goodb): $(stat -c %s "$work/aot/FirstCall.Goodb")"
+    echo "native aot binary bytes (Dapper.AOT): $(stat -c %s "$work/aot-dapper/FirstCall.DapperAot")"
     for pkg in Dapper.AOT Dapper Microsoft.EntityFrameworkCore.Sqlite Npgsql.EntityFrameworkCore.PostgreSQL NHibernate Npgsql BenchmarkDotNet; do
       echo "package ${pkg}: $(package_version "$pkg")"
     done
@@ -324,7 +328,8 @@ run_round() {
     "Dapper.AOT=$first_call/DapperAot/bin/Release/net10.0/FirstCall.DapperAot" \
     "EF Core=$first_call/EfCore/bin/Release/net10.0/FirstCall.EfCore" \
     "NHibernate=$first_call/NHibernate/bin/Release/net10.0/FirstCall.NHibernate" \
-    "Goodb (Native AOT)=$work/aot/FirstCall.Goodb" >/dev/null
+    "Goodb (Native AOT)=$work/aot/FirstCall.Goodb" \
+    "Dapper.AOT (Native AOT)=$work/aot-dapper/FirstCall.DapperAot" >/dev/null
 }
 
 collect_statements() {

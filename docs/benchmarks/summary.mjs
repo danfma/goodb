@@ -18,6 +18,7 @@ const METHOD_TO_LIBRARY = new Map([
   ['DapperAot', 'Dapper.AOT'],
   ['DapperAotPerLevel', 'Dapper.AOT'],
   ['DapperAotOneCommand', 'Dapper.AOT'],
+  ['DapperAotComposed', 'Dapper.AOT'],
   ['EfCore', 'EF Core'],
   ['EfCoreSplit', 'EF Core'],
   ['EfCoreCompiled', 'EF Core'],
@@ -381,6 +382,16 @@ function buildSuiteReport(rawSuite, summarized, unmappedMethods) {
   };
 }
 
+const NATIVE_AOT = ' (Native AOT)';
+
+/**
+ * The first-call row that a row is compared with: a Native AOT peer with Goodb published the same way, and every
+ * other row (Goodb's own Native AOT one too) with Goodb on the JIT.
+ */
+function firstCallBaseline(library) {
+  return library.endsWith(NATIVE_AOT) && library !== `Goodb${NATIVE_AOT}` ? `Goodb${NATIVE_AOT}` : 'Goodb';
+}
+
 function summarizeFirstCall(entries) {
   const grouped = new Map();
 
@@ -405,18 +416,20 @@ function summarizeFirstCall(entries) {
 
   const runMediansOf = (bucket) => [...bucket.byRun.values()].map((samples) => median(samples));
 
-  const goodb = grouped.get('Goodb');
-  const goodbRunMedians = goodb ? runMediansOf(goodb) : [];
-  const goodbMedian = goodb ? median(goodb.times) : null;
-  const goodbMin = goodbRunMedians.length > 0 ? Math.min(...goodbRunMedians) : null;
-  const goodbMax = goodbRunMedians.length > 0 ? Math.max(...goodbRunMedians) : null;
-
   return [...grouped.entries()].map(([library, data]) => {
     const medMs = median(data.times);
     const peerRunMedians = runMediansOf(data);
-    let comparison = { verdict: 'self', ratio: 1, winner: null, baselineName: 'Goodb', peerName: library };
+    const baselineName = firstCallBaseline(library);
+    const goodb = grouped.get(baselineName);
+    let comparison = { verdict: 'self', ratio: 1, winner: null, baselineName, peerName: library };
 
-    if (goodb && goodbMedian !== null && library !== 'Goodb') {
+    if (library !== 'Goodb' && !goodb) {
+      comparison = { verdict: 'none', ratio: null, winner: null, baselineName, peerName: library };
+    } else if (library !== 'Goodb') {
+      const goodbRunMedians = runMediansOf(goodb);
+      const goodbMedian = median(goodb.times);
+      const goodbMin = Math.min(...goodbRunMedians);
+      const goodbMax = Math.max(...goodbRunMedians);
       const peerMin = Math.min(...peerRunMedians);
       const peerMax = Math.max(...peerRunMedians);
       const rangesOverlap =
@@ -427,7 +440,7 @@ function summarizeFirstCall(entries) {
           verdict: 'level',
           ratio: goodbMedian > 0 && medMs > 0 ? medMs / goodbMedian : 1,
           winner: null,
-          baselineName: 'Goodb',
+          baselineName,
           peerName: library,
         };
       } else if (medMs < goodbMedian) {
@@ -435,15 +448,15 @@ function summarizeFirstCall(entries) {
           verdict: 'peer',
           ratio: goodbMedian / medMs,
           winner: library,
-          baselineName: 'Goodb',
+          baselineName,
           peerName: library,
         };
       } else {
         comparison = {
           verdict: 'baseline',
           ratio: medMs / goodbMedian,
-          winner: 'Goodb',
-          baselineName: 'Goodb',
+          winner: baselineName,
+          baselineName,
           peerName: library,
         };
       }

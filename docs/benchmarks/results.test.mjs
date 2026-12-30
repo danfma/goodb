@@ -535,6 +535,43 @@ test('first-call compares per-round medians robustly against single-process outl
   }
 });
 
+test('first-call compares a Native AOT row with Goodb Native AOT and a JIT row with Goodb on the JIT', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-firstcall-aot-'));
+
+  try {
+    makeFixture(root, '0.1.0-alpha.2', { meanGoodb: 100000, meanDapper: 90000, meanEf: 180000, meanNh: 250000 });
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    const csv = [
+      'Library,Round,Milliseconds,WorkingSet,PeakWorkingSet',
+      'Goodb,1,100,30000000,32000000',
+      'Dapper.AOT,1,150,30000000,32000000',
+      'Goodb (Native AOT),1,20,10000000,11000000',
+      'Dapper.AOT (Native AOT),1,30,10000000,11000000',
+    ].join('\n');
+    writeFileSync(join(dir, 'run-1/first-call.csv'), csv);
+    writeFileSync(join(dir, 'run-2/first-call.csv'), csv);
+
+    const report = summarizeVersion(readRawVersion(root, '0.1.0-alpha.2'));
+    const comparisonOf = (library) => report.firstCall.find((r) => r.library === library).comparison;
+
+    assert.equal(comparisonOf('Dapper.AOT').baselineName, 'Goodb');
+    assert.equal(comparisonOf('Dapper.AOT').ratio, 1.5);
+    assert.equal(comparisonOf('Dapper.AOT (Native AOT)').baselineName, 'Goodb (Native AOT)');
+    assert.equal(comparisonOf('Dapper.AOT (Native AOT)').winner, 'Goodb (Native AOT)');
+    assert.equal(comparisonOf('Dapper.AOT (Native AOT)').ratio, 1.5);
+    assert.equal(comparisonOf('Goodb (Native AOT)').baselineName, 'Goodb');
+    assert.equal(comparisonOf('Goodb (Native AOT)').ratio, 5);
+
+    const markdown = renderVersionMarkdown(report, ['0.1.0-alpha.2'], { isLatest: true });
+
+    assert.match(markdown, /\*\*Goodb \(Native AOT\) 1\.50× faster\*\*/);
+    assert.match(markdown, /A Native AOT row is compared with Goodb \(Native AOT\)/);
+    assert.match(markdown, /it uses no compiled model\./);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('listVersions returns empty array when results directory does not exist', () => {
   const root = mkdtempSync(join(tmpdir(), 'goodb-bench-empty-'));
 

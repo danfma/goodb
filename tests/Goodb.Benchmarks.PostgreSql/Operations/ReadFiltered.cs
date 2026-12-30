@@ -1,3 +1,4 @@
+using System.Text;
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.PostgreSql.Peers;
@@ -25,6 +26,21 @@ public class ReadFiltered : ReadOperation
         ORDER BY price, id
         LIMIT @size
         """;
+
+    // The fragments of the text that has only the conditions of the filters that are given.
+    private const string SelectSql = """
+        SELECT id, name, category, price, quantity
+        FROM bench.product
+        WHERE TRUE
+        """;
+
+    private const string CategorySql = " AND category = @category";
+
+    private const string MinPriceSql = " AND price >= @minPrice";
+
+    private const string TextSql = " AND strpos(name, @text) > 0";
+
+    private const string PageSql = " ORDER BY price, id LIMIT @size";
 
     // EF Core drops the conditions of the parameters that are null: it keeps one command per combination of nulls.
     private static readonly Func<
@@ -93,6 +109,26 @@ public class ReadFiltered : ReadOperation
         return products.AsList();
     }
 
+    /// <summary>The text is put together for each call, with the conditions of the given filters only.</summary>
+    [Benchmark]
+    public async Task<List<ProductRow>> DapperAotComposed()
+    {
+        await using var connection = await Database.Connections.OpenConnectionAsync();
+
+        var products = await connection.QueryAsync<ProductRow>(
+            ComposedSql(),
+            new
+            {
+                category = Category,
+                minPrice = MinPrice,
+                text = Text,
+                size = PageSize,
+            }
+        );
+
+        return products.AsList();
+    }
+
     [Benchmark]
     public async Task<List<ProductRow>> EfCore()
     {
@@ -131,6 +167,28 @@ public class ReadFiltered : ReadOperation
         using var session = Database.Nhibernate.OpenStatelessSession();
 
         return await NHibernateQuery.ToListAsync(Filtered(session.Query<ProductRow>()));
+    }
+
+    private string ComposedSql()
+    {
+        var sql = new StringBuilder(SelectSql, capacity: 256);
+
+        if (Category is not null)
+        {
+            sql.Append(CategorySql);
+        }
+
+        if (MinPrice is not null)
+        {
+            sql.Append(MinPriceSql);
+        }
+
+        if (Text is not null)
+        {
+            sql.Append(TextSql);
+        }
+
+        return sql.Append(PageSql).ToString();
     }
 
     private IQueryable<ProductRow> Filtered(IQueryable<ProductRow> query)

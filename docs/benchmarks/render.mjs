@@ -173,7 +173,11 @@ export function renderVersionMarkdown(
     lines.push('## First call (process cold start)');
     lines.push('');
     lines.push(
-      'Median time from process start until the first row is read from PostgreSQL, plus process memory. Overlapping ranges across rounds (or equal medians) are reported as *level*.',
+      'Median time from process start until the first row is read from PostgreSQL, plus process memory. Overlapping ranges across rounds (or equal medians) are reported as *level*. A Native AOT row is compared with Goodb (Native AOT), a JIT row with Goodb, and Goodb (Native AOT) with Goodb.',
+    );
+    lines.push('');
+    lines.push(
+      'EF Core documents compiled models for the start of applications with large models; the model of this program has one entity, and it uses no compiled model.',
     );
     lines.push('');
     lines.push('| Library | Median | Working set | Peak working set | Result |');

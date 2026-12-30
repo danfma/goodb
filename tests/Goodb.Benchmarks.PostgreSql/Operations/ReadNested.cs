@@ -179,4 +179,38 @@ public class ReadNested : ReadOperation
             .SetResultTransformer(Transformers.DistinctRootEntity)
             .ListAsync<PostRow>();
     }
+
+    /// <summary>A stateless session with a projection of the needed columns in one flat join, grouped in C#.</summary>
+    [Benchmark]
+    public async Task<List<PostView>> NHibernateStateless()
+    {
+        using var session = Database.Nhibernate.OpenStatelessSession();
+
+        var rows = await session
+            .CreateQuery(
+                "select p.Id, p.Title, c.Body, c.Score from PostRow p left join p.Comments c where p.Category = :category"
+            )
+            .SetString("category", Category)
+            .ListAsync<object?[]>();
+
+        var posts = new Dictionary<Guid, PostView>(Parents);
+
+        foreach (var row in rows)
+        {
+            var id = (Guid)row[0]!;
+
+            if (!posts.TryGetValue(id, out var post))
+            {
+                post = new PostView((string)row[1]!, []);
+                posts.Add(id, post);
+            }
+
+            if (row[2] is string body)
+            {
+                post.Comments.Add(new CommentView(body, (int)row[3]!));
+            }
+        }
+
+        return [.. posts.Values];
+    }
 }
