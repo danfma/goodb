@@ -260,10 +260,17 @@ public sealed class MigrationApplierConformanceTests
         await Assert.That(onChange.Code).IsEqualTo("ORM240");
         await Assert.That(onChange.Message).Contains("create was applied with another content");
         await Assert.That(onChange.Message).Contains("write a new migration for the change");
-        await Assert.That(onChange.Message).Contains("converted to a newer syntax");
-        await Assert.That(onChange.Message).Contains("goodb migration mark create --forget");
-        await Assert.That(onChange.Message).Contains("goodb migration mark create --applied");
-        await Assert.That(onChange.Message).Contains("Never for a real change");
+        await Assert
+            .That(onChange.Message)
+            .Contains(
+                "Only for a file that was converted to a newer syntax and changes nothing else: from the last recorded "
+                    + "migration back to the first converted one, forget every one with 'goodb migration mark <name> "
+                    + "--forget', then mark each with 'goodb migration mark <name> --applied' in the order of the files, "
+                    + "and run no 'apply' in between (guide: Upgrading Syntax In Applied Migrations)."
+            );
+        await Assert
+            .That(onChange.Message)
+            .Contains("Never for a real change: 'mark' runs nothing");
         await Assert.That(onMissing.Code).IsEqualTo("ORM241");
         await Assert.That(onMissing.Message).Contains("it is ahead of this directory");
         await Assert.That(onRename.Code).IsEqualTo("ORM241");

@@ -27,6 +27,14 @@ public sealed class LineEndMigrationConformanceTests
         }
         """;
 
+    private const string BaseWithoutSemicolons = """
+        create module app
+        create entity app.Item {
+          id: Int @primary
+          code: String @unique
+        }
+        """;
+
     private const string SeedWithSemicolons = """
         module app;
         insert Item i { i.id = 1; i.code = "A"; };
@@ -336,6 +344,127 @@ public sealed class LineEndMigrationConformanceTests
         );
 
         await Assert.That(rows).IsEquivalentTo(["1|A|NULL", "2|B|live"]);
+    }
+
+    [Test]
+    public async Task Converted_first_migration_is_recorded_again_by_forgetting_all_from_the_last_one_on_postgresql()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var original = Directory(("base", BaseWithSemicolons), ("seed", SeedWithSemicolons));
+        var applier = new MigrationApplier(database.DataSource, "1");
+
+        await Assert.That((await applier.ApplyAsync(original)).Refusal).IsNull();
+
+        await database.RowsAsync(
+            "INSERT INTO \"app\".\"item\" (id, code) VALUES (2, 'B') RETURNING id"
+        );
+
+        var history = "SELECT name FROM goodb.migration_history ORDER BY position";
+        var recorded = string.Join(",", await database.RowsAsync(history));
+
+        // Only the first one changes, and the second one needs what it creates.
+        var converted = Directory(("base", BaseWithoutSemicolons), ("seed", SeedWithSemicolons));
+
+        await Assert.That((await applier.ApplyAsync(converted)).Refusal?.Code).IsEqualTo("ORM240");
+
+        var recorder = new MigrationRecorder(converted, database.DataSource, "1");
+
+        await Assert.That((await recorder.ForgetAsync("0002_seed")).Refusal).IsNull();
+        await Assert.That((await recorder.ForgetAsync("0001_base")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0001_base")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0002_seed")).Refusal).IsNull();
+
+        await Assert.That(string.Join(",", await database.RowsAsync(history))).IsEqualTo(recorded);
+
+        var status = await new MigrationStatusReader(
+            converted.Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, ProjectOf(SchemaWithoutSemicolons));
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Pending).IsEmpty();
+
+        var extended = Directory(
+            ("base", BaseWithoutSemicolons),
+            ("seed", SeedWithSemicolons),
+            ("add_note", AddNoteWithoutSemicolons)
+        );
+
+        var third = await applier.ApplyAsync(extended);
+
+        await Assert.That(third.Refusal).IsNull();
+        await Assert.That(third.Applied).IsEquivalentTo(["0003_add_note"]);
+
+        var rows = await database.RowsAsync(
+            "SELECT id || '|' || code || '|' || COALESCE(note, 'NULL') FROM \"app\".\"item\" ORDER BY id"
+        );
+
+        await Assert.That(rows).IsEquivalentTo(["1|A|NULL", "2|B|NULL"]);
+    }
+
+    [Test]
+    public async Task Converted_first_migration_is_recorded_again_by_forgetting_all_from_the_last_one_on_sqlite()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        var original = SqliteDirectory(("base", BaseWithSemicolons), ("seed", SeedWithSemicolons));
+        var applier = new MigrationApplier(database.DataSource, SqliteAppliedDatabase.ToolVersion);
+
+        await Assert.That((await applier.ApplyAsync(original)).Refusal).IsNull();
+
+        await database.ExecuteAsync("INSERT INTO \"app.item\" (id, code) VALUES (2, 'B')");
+
+        var history = "SELECT name FROM goodb_migration_history ORDER BY position";
+        var recorded = string.Join(",", await database.RowsAsync(history));
+
+        // Only the first one changes, and the second one needs what it creates.
+        var converted = SqliteDirectory(
+            ("base", BaseWithoutSemicolons),
+            ("seed", SeedWithSemicolons)
+        );
+
+        await Assert.That((await applier.ApplyAsync(converted)).Refusal?.Code).IsEqualTo("ORM240");
+
+        var recorder = new MigrationRecorder(
+            converted,
+            database.DataSource,
+            SqliteAppliedDatabase.ToolVersion
+        );
+
+        await Assert.That((await recorder.ForgetAsync("0002_seed")).Refusal).IsNull();
+        await Assert.That((await recorder.ForgetAsync("0001_base")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0001_base")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0002_seed")).Refusal).IsNull();
+
+        await Assert.That(string.Join(",", await database.RowsAsync(history))).IsEqualTo(recorded);
+
+        var status = await new MigrationStatusReader(
+            converted.Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, ProjectOf(SchemaWithoutSemicolons));
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Pending).IsEmpty();
+
+        var extended = SqliteDirectory(
+            ("base", BaseWithoutSemicolons),
+            ("seed", SeedWithSemicolons),
+            ("add_note", AddNoteWithoutSemicolons)
+        );
+
+        var third = await applier.ApplyAsync(extended);
+
+        await Assert.That(third.Refusal).IsNull();
+        await Assert.That(third.Applied).IsEquivalentTo(["0003_add_note"]);
+
+        var rows = await database.RowsAsync(
+            "SELECT id || '|' || code || '|' || COALESCE(note, 'NULL') FROM \"app.item\" ORDER BY id"
+        );
+
+        await Assert.That(rows).IsEquivalentTo(["1|A|NULL", "2|B|NULL"]);
     }
 
     private static IReadOnlyList<SchemaSource> ProjectOf(string schema) =>

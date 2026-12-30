@@ -1591,9 +1591,11 @@ internal static class DiagnosticDescriptors
         id: "ORM240",
         title: "Applied migration changed",
         messageFormat: "{0} was applied with another content. Restore the file; write a new migration for the change. "
-            + "Only for a file that was converted to a newer syntax and changes nothing else, record it again: "
-            + "'goodb migration mark {0} --forget', then 'goodb migration mark {0} --applied'. Never for a real change: "
-            + "'mark' runs nothing, and the database would stay without it.",
+            + "Only for a file that was converted to a newer syntax and changes nothing else: from the last recorded "
+            + "migration back to the first converted one, forget every one with 'goodb migration mark <name> --forget', "
+            + "then mark each with 'goodb migration mark <name> --applied' in the order of the files, and run no 'apply' "
+            + "in between (guide: Upgrading Syntax In Applied Migrations). Never for a real change: 'mark' runs nothing, "
+            + "and the database would stay without it.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

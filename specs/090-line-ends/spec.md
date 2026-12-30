@@ -107,9 +107,10 @@ The generated SQL and C# stay byte-for-byte identical.
   ends of lines. Preserves comments, `sql` blocks, C# strings, and Markdown; idempotent.
 - **Applied migrations**: Existing `.goml` files with trailing `;` remain valid without changing their hash. Applied
   `.goml` files invalidated by the breaking rules (e.g. comma- or space-separated assignments on one line) are converted
-  with `convert-annotations`, locked with `goodb migration lock`, and re-recorded on existing databases with
-  `goodb migration mark <name> --forget` followed by `goodb migration mark <name> --applied` without touching tables or
-  rows. `migration create` sees no diff between a schema with `;` and the same schema without.
+  with `convert-annotations`, locked with `goodb migration lock`, and re-recorded on existing databases without touching
+  tables or rows: from the last recorded migration back to the first converted one, every one is forgotten
+  (`goodb migration mark <name> --forget`), then each is marked again (`--applied`) in the order of the files, with no
+  `apply` in between. `migration create` sees no diff between a schema with `;` and the same schema without.
 - **Grammars & Language Server**: `goodbql-tree-sitter` (with external scanner), `goml-tree-sitter` (sharing the
   line-end mechanism), TextMate grammars, and Language Server completion (offering item starters after a complete line).
 - **Authoring & Docs**: `migration create`, diagnostic suggestions, `llms.txt`, guides, `README.md`, samples, and

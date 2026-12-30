@@ -731,10 +731,32 @@ SQLite database: a path without a file is refused, and so is a database in memor
 
 A trailing `;` at the end of a line stays accepted, so applied `.goml` files that end their statements in `;` keep their
 hash and need no change. If an applied `.goml` file uses a form that a newer version removed (such as commas inside `{ … }`,
-entity annotations outside `rules`, or `Target(a: b)`), convert it with `tooling/convert-annotations`, refresh
-`migrations.lock` with `goodb migration lock`, and on any database where those migrations were already applied, re-record
-their hashes without touching tables or rows: run `goodb migration mark <name> --forget` in reverse order for the rewritten
-migrations, then `goodb migration mark <name> --applied` in forward order.
+entity annotations outside `rules`, or `Target(a: b)`), convert it with `tooling/convert-annotations` and refresh
+`migrations.lock` with `goodb migration lock`. Then, on each database that applied a converted file, record the history
+again, which touches no table and no row:
+
+1. From the last recorded migration back to the first converted one, run `goodb migration mark <name> --forget` for every
+   one, converted or not.
+2. Run `goodb migration mark <name> --applied` for each of them, in the order of the files.
+
+Run no `apply`, nor a deployment that does, until all are marked again. `mark --applied` records a migration after those
+already recorded, so a converted one cannot come back before a later one that needs it, and the history keeps its order
+only when the later ones are forgotten too. A forgotten migration is pending: `apply` could run it a second time, and
+insert its data again.
+
+With `0001_init`, `0002_add_email`, which needs `0001_init`, and `0003_add_tag` applied, and only `init` converted:
+
+```sh
+goodb migration mark add_tag --forget
+goodb migration mark add_email --forget
+goodb migration mark init --forget
+
+goodb migration mark init --applied
+goodb migration mark add_email --applied
+goodb migration mark add_tag --applied
+```
+
+Name the database as for `apply`, with `--connection`.
 
 ## Status In CI
 

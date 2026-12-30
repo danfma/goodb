@@ -24,8 +24,11 @@
   strings, and Markdown idempotently (preserving comments and `sql { … }` blocks). A `.goml` file that would only lose
   `;` at the end of a line or before `}` stays byte for byte, so it keeps its hash. Both Tree-sitter grammars (`goodbql`,
   `goml`, with external line-end scanners), TextMate grammars, and `Goodb.LanguageServer` (diagnostics, hover, semantic
-  tokens, completion) support the new rules. For applied `.goml` files that used a removed form, run the converter,
-  `goodb migration lock`, and `goodb migration mark <name> --forget` / `--applied`.
+  tokens, completion) support the new rules. For applied `.goml` files that used a removed form, run the converter and
+  `goodb migration lock`, and record the history again: from the last recorded migration back to the first converted
+  one, `goodb migration mark <name> --forget` every one, then `--applied` each in the order of the files, with no `apply`
+  in between ("Upgrading Syntax In Applied Migrations" in the migrations guide). `ORM240`, and the tool on a folder that
+  it cannot read for a removed form, say so.
 - **Diagnostics:** added `ORM655` (two items on one line without `;`) and `ORM656` (comma used as block item separator).
 
 ### Break — reference keys with `by (…)`, every part shared, and `@when_deleted(restrict)` (086, part 1)
@@ -51,8 +54,9 @@
   TextMate grammars, completion, hover, and Go-to-Definition/Find-All-References support `by (…)` and `restrict`.
   The Zed extension pins them, as version 0.30.0.
   Rewriting applied `.goml` files changes their hashes (`ORM240`): as for the entity rules (085, below), run
-  `goodb migration lock` and, on a kept database, `goodb migration mark <name> --forget` and then `--applied` for each
-  rewritten migration that it had applied.
+  `goodb migration lock` and, on a kept database, from the last recorded migration back to the first converted
+  one, `goodb migration mark <name> --forget` every one, then `--applied` each in the order of the files, with no `apply`
+  in between.
 - **Diagnostics:** added `ORM628` (malformed `by (…)`), `ORM629` (unusable target key part), `ORM630` (all-shared
   optionality mismatch), `ORM631` (`@column` on all-shared reference); removed `ORM353` and `ORM354`.
 - **Limits of part 1.** Reading, joining, shapes, backlinks, naming a part (`b.room.code`) and writing a reference with
@@ -155,9 +159,10 @@
 - **Migration tool & applied databases (`ORM240`):** run
   `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …` to rewrite `.goql`,
   `.goml`, C# string literals, and Markdown code blocks idempotently, then run `goodb migration lock`. Rewriting
-  already-applied `.goml` files changes their hashes; on a kept database that already recorded those migrations,
-  re-record each rewritten applied migration with `goodb migration mark <name> --forget` followed by
-  `goodb migration mark <name> --applied` (no tables or rows are touched).
+  already-applied `.goml` files changes their hashes; on a kept database that already recorded those migrations, record the
+  history again (no tables or rows are touched): from the last recorded migration back to the first converted
+  one, `goodb migration mark <name> --forget` every one, then `--applied` each in the order of the files, with no `apply`
+  in between.
 - **Diagnostics:** `ORM620` (member after `rules`), `ORM621` (duplicate `rules` block), `ORM622` (empty `rules` block),
   `ORM623` (single-own-member rule written in `rules`), `ORM624` (`where:` or `include:` written on a member), and
   `ORM105` (old `@`-prefixed entity rules before `entity`, inside `rules`, or in `.goml`).
@@ -640,8 +645,9 @@
 - `@range(5, 1)` was taken without a word. A least over the most, by value (numbers, dates and times; equal is right), is now
   an error, in a member, a `scalar` that a member uses, and a migration. Fix the schema. A migration that declares one no
   longer replays: edit the file and run `goodb migration lock`. A database that applied it refuses the edited file
-  (`ORM240`): change its constraint there, and record the file again with `goodb migration mark <name> --forget` and then
-  `--applied`. A migration recorded later that needs it is forgotten before, and marked again after.
+  (`ORM240`): change its constraint there, and record the history again: from the last recorded migration back to the first
+  edited one, `goodb migration mark <name> --forget` every one, then `--applied` each in the order of the files, with no
+  `apply` in between.
 - `@length(5, 3)` was `ORM118` already, with the syntax alone. Both now say which bound is over which.
 
 ### Language — a carriage return in a text (`ORM530`)
