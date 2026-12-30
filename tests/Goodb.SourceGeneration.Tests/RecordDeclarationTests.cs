@@ -62,6 +62,21 @@ public sealed class RecordDeclarationTests
         await Assert.That(string.Join('\n', diagnostics)).DoesNotContain("CS8785");
     }
 
+    // A record has no 'rules' block to move an index to: what is told is that it takes none (039).
+    [Test]
+    [Arguments("tags: Set<String> @index(where: x > 1);")]
+    [Arguments("tags: Set<String> @postgres::index(include: (x));")]
+    public async Task A_collection_of_a_record_takes_no_index(string member)
+    {
+        var diagnostics = string.Join(
+            '\n',
+            Filled.Diagnostics($"module app; record R {{ {member} }}")
+        );
+
+        await Assert.That(diagnostics).Contains("ORM413");
+        await Assert.That(diagnostics).DoesNotContain("ORM624");
+    }
+
     // A table of a collection keeps the values of its items, and no key.
     [Test]
     public async Task A_record_that_holds_a_key_is_no_item_of_a_table()

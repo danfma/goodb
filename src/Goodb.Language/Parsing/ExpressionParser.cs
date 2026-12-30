@@ -447,6 +447,14 @@ internal sealed class ExpressionParser(
         return new EquatableArray<LiteralExpression>([.. items]);
     }
 
+    // The cursor, a parenthesis, or the start of a call or of a qualified name.
+    private bool StartsNoLiteral() =>
+        Current.Kind is TokenKind.Cursor or TokenKind.LeftParen
+        || (
+            Current.Kind == TokenKind.Identifier
+            && Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+        );
+
     private bool CursorInBracketList()
     {
         if (cursor is null)
@@ -1465,13 +1473,8 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightBracket)
         {
-            if (
-                Current.Kind is TokenKind.Cursor or TokenKind.LeftParen
-                || (
-                    Current.Kind == TokenKind.Identifier
-                    && Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
-                )
-            )
+            // Only for a cursor: a build reads the item, and says what is wrong with it.
+            if (cursor is not null && StartsNoLiteral())
             {
                 if (Current.Kind == TokenKind.Cursor || CursorInBracketList())
                 {

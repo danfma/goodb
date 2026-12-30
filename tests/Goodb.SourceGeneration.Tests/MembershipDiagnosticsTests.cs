@@ -27,6 +27,26 @@ public sealed class MembershipDiagnosticsTests
         await Assert.That(diagnostics[0]).StartsWith(at);
     }
 
+    // The completion stops at an item that is no literal; a build reads it and says what is wrong with it (039).
+    [Test]
+    public async Task A_removed_form_in_a_list_is_told_with_its_replacement()
+    {
+        var diagnostics = Diagnose("a.words in [app::x]");
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM105");
+        await Assert.That(diagnostics[0]).Contains("'app::x' was removed; write 'app.x'");
+    }
+
+    [Test]
+    public async Task A_call_in_a_list_of_a_check_is_told_with_its_reason()
+    {
+        var diagnostics = UnitRun.SchemaDiagnostics(
+            "entity P { id: Uuid @primary; x: Int @check(x in [f(1)]); }"
+        );
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM374");
+    }
+
     [Test]
     [Arguments("a.words in [1, 2, -3]")]
     [Arguments("a.words not in [] && a.words in numbers")]
