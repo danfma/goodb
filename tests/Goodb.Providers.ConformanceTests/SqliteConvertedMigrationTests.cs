@@ -118,15 +118,23 @@ public sealed class SqliteConvertedMigrationTests
     [Test]
     public async Task A_removal_by_name_that_the_file_gained_is_refused()
     {
-        await using var database = await AppliedAsync();
+        string[] applied =
+        [
+            First,
+            "sqlite::sql { ALTER TABLE \"app.item\" ADD CONSTRAINT \"hand\" CHECK (id > 0) }",
+            Fourth,
+        ];
 
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
         var before = await database.RowsAsync(History);
-        var changed = Converted(Applied);
-        changed[3] = changed[3].Replace("String? }", "String?; remove constraint \"gone\" }");
+        var changed = Converted(applied);
+        changed[2] = changed[2].Replace("String? }", "String?; remove constraint \"hand\" }");
 
         var report = await Recorder(database, changed).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("DROP CONSTRAINT \"hand\"");
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
     }
 
