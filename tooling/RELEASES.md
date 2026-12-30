@@ -35,7 +35,7 @@
   order with no `apply` in between ("Upgrading Syntax In Applied Migrations" in the migrations guide).
 - **Grammars & editors:** Tree-sitter (`goodbql`), TextMate (`goodbql`), completion (single-PK and alternate-key entity
   parameters/records, `by (…)` key parts without `shared`, dotted assignment `b.room.<part>`), hover, and go-to-definition
-  support the new parameter and part-assignment syntax.
+  support the new parameter and part-assignment syntax. The Zed extension pins the grammars, as version 0.32.0.
 
 ### Break — typed entity keys in C#, `<Entity>Key`, `<Entity>By<Parts>`, and `GetAsync` (086, part 2)
 
