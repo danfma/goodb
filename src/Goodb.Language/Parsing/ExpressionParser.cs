@@ -1473,13 +1473,10 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightBracket)
         {
-            // Only for a cursor: a build reads the item, and says what is wrong with it.
-            if (cursor is not null && StartsNoLiteral())
+            // Only for a cursor in this list: a build reads the item, and says what is wrong with it.
+            if (StartsNoLiteral() && CursorInBracketList())
             {
-                if (Current.Kind == TokenKind.Cursor || CursorInBracketList())
-                {
-                    cursor?.Takes(new ExpectedWords([]));
-                }
+                cursor?.Takes(new ExpectedWords([]));
 
                 Fail(
                     Current,
