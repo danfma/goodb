@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -567,6 +570,392 @@ public sealed class LineEndsConverterTests
         await AssertConvertsAndIsIdempotent("Edge.cs", before, expected);
     }
 
+    [Test]
+    public async Task Leaves_annotations_of_line_ended_members_where_they_are()
+    {
+        const string schema = """
+            module app
+
+            session tenant_id: Uuid
+
+            entity E {
+              id: Int @primary
+              tenant: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)
+              note: String
+              code: String @sqlite::check(code != "") @max_length(20)
+              state: String @postgres::column_type("text") @one_of("a", "b")
+              key: Int @postgres::column_type("int4") @primary
+              last: String
+            }
+            """;
+
+        await AssertLeftAsItIs("members.goql", schema);
+    }
+
+    [Test]
+    public async Task Leaves_annotations_on_lines_of_their_own_with_the_member_above()
+    {
+        const string schema = """
+            module app
+
+            entity E {
+              id: Int
+                @primary
+              tenant: Uuid
+                @postgres::column_type("varchar(36)")
+                @default(session::tenant_id)
+              note: String
+                @sqlite::check(note != "")
+                @max_length(20)
+              last: String
+            }
+            """;
+
+        await AssertLeftAsItIs("own_lines.goql", schema);
+    }
+
+    [Test]
+    public async Task Leaves_the_annotations_of_a_scalar_and_of_a_module()
+    {
+        const string schema = """
+            module app @postgres::schema("a") @schema("b")
+
+            scalar Code extending String @postgres::column_type("text") @max_length(20)
+            scalar Name extending String @max_length(20)
+
+            session tenant: Uuid @postgres::setting("app.tenant") @sqlite::setting("tenant")
+
+            entity E {
+              id: Int @primary
+            }
+            """;
+
+        await AssertLeftAsItIs("scalars.goql", schema);
+    }
+
+    [Test]
+    public async Task Leaves_line_ended_members_of_migrations()
+    {
+        const string schema = """
+            module app
+
+            create entity E {
+              id: Int @primary
+              tenant: Uuid @postgres::column_type("varchar(36)") @default("x")
+              note: String
+            }
+
+            alter entity E {
+              add code: String @sqlite::check(code != "") @max_length(20) = "a"
+              add label: String? @postgres::column_type("text") @max_length(5)
+              add last: String?
+            }
+            """;
+
+        await AssertLeftAsItIs("0001_init.goml", schema);
+    }
+
+    [Test]
+    public async Task Leaves_members_named_as_the_removed_modifiers()
+    {
+        const string schema = """
+            module app
+
+            entity E {
+              id: Int @primary
+              check: Bool
+              primary: Int
+              flag: Bool
+              concurrency: Int
+              other: String
+              db: String
+            }
+            """;
+
+        await AssertLeftAsItIs("modifiers.goql", schema);
+    }
+
+    [Test]
+    public async Task Converts_an_old_reference_after_a_member_that_a_new_line_ends()
+    {
+        const string before = """
+            module app
+
+            entity Room {
+              tenant_id: Uuid
+              code: String
+
+              rules {
+                primary(tenant_id, code)
+              }
+            }
+
+            entity Booking {
+              id: Uuid @primary
+              tenant_id: Uuid @postgres::column_type("uuid")
+              note: String
+              room: Room(tenant_id: tenant_id)
+              other: Int
+            }
+            """;
+
+        const string expected = """
+            module app
+
+            entity Room {
+              tenant_id: Uuid
+              code: String
+
+              rules {
+                primary(tenant_id, code)
+              }
+            }
+
+            entity Booking {
+              id: Uuid @primary
+              tenant_id: Uuid @postgres::column_type("uuid")
+              note: String
+              room: Room by (tenant_id shared, code)
+              other: Int
+            }
+            """;
+
+        await AssertConvertsAndIsIdempotent("reference.goql", before, expected);
+    }
+
+    [Test]
+    public async Task Takes_the_key_of_a_reference_from_the_members_of_a_line_ended_entity()
+    {
+        const string before = """
+            module app
+
+            entity Room {
+              tenant_id: Uuid
+              code: String @primary
+              number: Int @primary
+            }
+
+            entity Booking {
+              id: Uuid @primary
+              room: Room(number: id)
+            }
+            """;
+
+        const string expected = """
+            module app
+
+            entity Room {
+              tenant_id: Uuid
+              code: String @primary
+              number: Int @primary
+            }
+
+            entity Booking {
+              id: Uuid @primary
+              room: Room by (code, number shared with id)
+            }
+            """;
+
+        await AssertConvertsAndIsIdempotent("key.goql", before, expected);
+    }
+
+    [Test]
+    public async Task Moves_the_rule_of_a_member_of_a_line_ended_entity_under_its_own_name()
+    {
+        const string before = """
+            module app
+
+            entity E {
+              id: Int @primary
+              deleted: Bool
+              code: String @unique(where: deleted == false)
+            }
+            """;
+
+        const string expected = """
+            module app
+
+            entity E {
+              id: Int @primary
+              deleted: Bool
+              code: String
+
+              rules {
+                unique(code, where: deleted == false)
+              }
+            }
+            """;
+
+        await AssertConvertsAndIsIdempotent("rules.goql", before, expected);
+    }
+
+    [Test]
+    public async Task Converts_a_member_block_after_a_member_that_a_new_line_ends()
+    {
+        const string before = """
+            entity E {
+              id: Int @primary
+              name: String { constraint max_length(3); };
+            }
+            """;
+
+        const string expected = """
+            entity E {
+              id: Int @primary
+              name: String @max_length(3)
+            }
+            """;
+
+        await AssertConvertsAndIsIdempotent("block.goql", before, expected);
+    }
+
+    [Test]
+    public async Task Takes_the_at_off_a_rule_of_alter_entity_that_a_new_line_ends()
+    {
+        const string before = """
+            alter entity E {
+              add @unique(a, b)
+              add @primary(a)
+            }
+            """;
+
+        const string expected = """
+            alter entity E {
+              add unique(a, b)
+              add primary(a)
+            }
+            """;
+
+        await AssertConvertsAndIsIdempotent("0002_rules.goml", before, expected);
+    }
+
+    [Test]
+    public async Task Leaves_the_annotation_of_a_scalar_that_a_new_line_ends_on_the_scalar()
+    {
+        const string schema = """
+            module app
+
+            scalar Mail extending String @postgres::check(mail != "x", name: "mail_scalar")
+            entity E {
+              id: Int @primary
+              mail: Mail
+            }
+            """;
+
+        await AssertLeftAsItIs("scalar_rule.goql", schema);
+    }
+
+    [Test]
+    public async Task Leaves_CSharp_messages_that_begin_as_a_declaration_does()
+    {
+        const string code = """
+            public static class Messages
+            {
+                public const string Module = "module app was not found";
+                public const string Twice = "module app entity Item not found";
+                public const string Entity = "entity Item not found, retry";
+                public const string Insert = "insert Item failed; retry";
+                public const string Scalar = "scalar Code extending String is taken";
+                public const string Session = "session user: token expired";
+                public const string Alias = "alias Name = value expected";
+                public const string Function = "function f(x): result expected";
+                public const string Keep = "keep entity Item because it has rows";
+                public const string Drop = "drop module app was cancelled";
+                public const string Rename = "rename entity Item to Other failed";
+                public const string Let = "let a = b and then c d";
+            }
+            """;
+
+        await AssertLeftAsItIs("Messages.cs", code);
+    }
+
+    private static async Task AssertLeftAsItIs(string name, string text)
+    {
+        var (exitCode, converted, output) = Run(name, text);
+
+        await Assert.That(output).IsEqualTo(string.Empty);
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(text);
+    }
+
+    [Test]
+    public async Task Finds_nothing_to_change_in_the_schemas_and_migrations_of_the_repository()
+    {
+        var root = RepositoryRoot();
+        var copy = Directory.CreateTempSubdirectory("goodb-convert-090-all-");
+
+        try
+        {
+            // A folder of its own as the root, so that the naming of a project is read from the copy alone.
+            Directory.CreateDirectory(Path.Combine(copy.FullName, ".git"));
+            var schemas = new List<string>();
+
+            foreach (var source in FilesToCopy(new DirectoryInfo(root)))
+            {
+                var relative = Path.GetRelativePath(root, source.FullName).Replace('\\', '/');
+
+                if (ShowsAnotherForm(relative))
+                {
+                    continue;
+                }
+
+                var target = Path.Combine(copy.FullName, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                source.CopyTo(target);
+
+                if (source.Extension is ".goql" or ".goml")
+                {
+                    schemas.Add(relative);
+                }
+            }
+
+            await Assert.That(schemas).IsNotEmpty();
+
+            var (exitCode, output) = Convert(copy.FullName);
+
+            await Assert.That(output).IsEqualTo(string.Empty);
+            await Assert.That(exitCode).IsEqualTo(0);
+        }
+        finally
+        {
+            copy.Delete(recursive: true);
+        }
+    }
+
+    // The highlight fixtures of the grammars keep the ';' and the refused lines that the grammars still have to colour.
+    private static bool ShowsAnotherForm(string relative) =>
+        relative.StartsWith("tooling/grammar/", StringComparison.Ordinal)
+        && relative.Contains("/test/highlight/", StringComparison.Ordinal);
+
+    // The schemas and migrations, and what says how a project names what is in the database.
+    private static IEnumerable<FileInfo> FilesToCopy(DirectoryInfo directory)
+    {
+        foreach (var file in directory.EnumerateFiles())
+        {
+            if (
+                file.Extension is ".goql" or ".goml" or ".csproj" or ".props" or ".targets"
+                || file.Name == "migrations.lock"
+            )
+            {
+                yield return file;
+            }
+        }
+
+        var children = directory
+            .EnumerateDirectories()
+            .Where(x =>
+                !x.Name.StartsWith('.') && x.Name is not ("bin" or "obj" or "node_modules")
+            );
+
+        foreach (var file in children.SelectMany(FilesToCopy))
+        {
+            yield return file;
+        }
+    }
+
+    private static string RepositoryRoot([CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "../.."));
+
     private static async Task AssertConvertsAndIsIdempotent(
         string name,
         string before,
@@ -594,27 +983,31 @@ public sealed class LineEndsConverterTests
             var file = Path.Combine(directory.FullName, name);
             File.WriteAllText(file, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            var start = new ProcessStartInfo("dotnet", [ConverterTool.Executable, file])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+            var (exitCode, output) = Convert(file);
 
-            using var process = Process.Start(start)!;
-            var error = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-
-            if (process.ExitCode is not (0 or 1))
-            {
-                throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
-            }
-
-            return (process.ExitCode, File.ReadAllText(file), output);
+            return (exitCode, File.ReadAllText(file), output);
         }
         finally
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    private static (int ExitCode, string Output) Convert(string path)
+    {
+        var start = new ProcessStartInfo("dotnet", [ConverterTool.Executable, path])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        return process.ExitCode is 0 or 1
+            ? (process.ExitCode, output)
+            : throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
     }
 }

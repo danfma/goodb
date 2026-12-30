@@ -687,11 +687,13 @@ internal sealed record Statement(
 /// <summary>The tokens of one GoodbQL text: the comments apart from the code.</summary>
 internal sealed class GoqlCode
 {
+    private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<Token> _code;
 
     public GoqlCode(string text)
     {
+        _text = text;
         _tokens = GoqlTokens.Of(text);
         _code = [.. _tokens.Where(x => x.Kind != Lexeme.Comment)];
     }
@@ -773,6 +775,126 @@ internal sealed class GoqlCode
         i += Is(i + 1, "::") && Word(i + 2) ? 3 : 1;
 
         return i < _code.Count && Is(i, "(") ? ClosingOf(i) + 1 : i;
+    }
+
+    /// <summary>Whether a new line stands before the token at <paramref name="i"/>.</summary>
+    public bool StartsLine(int i) =>
+        i > 0
+        && i < _code.Count
+        && _text[_code[i - 1].End.._code[i].Start].Any(GoqlTokens.IsLineEnd);
+
+    public bool StartsMember(int i) => Word(i) && Is(i + 1, ":") && Word(i + 2);
+
+    // A member ends where its grammar does, with or without a ';' (090): a new line ends it only before what cannot go
+    // on with it, so an annotation on a line of its own is still its. No step may look for the ';' instead.
+
+    /// <summary>What comes after the member that starts at <paramref name="name"/>: its <c>;</c>, when it has one.</summary>
+    public int EndOfMember(int name)
+    {
+        var cursor = EndOfAnnotations(EndOfTypeExpression(name + 2), sameLine: false);
+
+        return Is(cursor, "=") ? EndOfAnnotations(EndOfFill(cursor + 1), sameLine: false) : cursor;
+    }
+
+    /// <summary>
+    /// What comes after the member, module or scalar that starts at <paramref name="i"/>, or null when none starts
+    /// there. Outside braces, an annotation on a later line belongs to what stands below it (090 rule 7).
+    /// </summary>
+    public int? EndOfDeclaration(int i)
+    {
+        if (StartsMember(i))
+        {
+            return Is(i - 1, "session")
+                ? EndOfAnnotations(EndOfTypeExpression(i + 2), sameLine: true)
+                : EndOfMember(i);
+        }
+
+        if (Is(i, "module") && Word(i + 1))
+        {
+            return EndOfAnnotations(i + 2, sameLine: true);
+        }
+
+        return Is(i, "scalar") && Word(i + 1) && Is(i + 2, "extending") && Word(i + 3)
+            ? EndOfAnnotations(EndOfTypeExpression(i + 3), sameLine: true)
+            : null;
+    }
+
+    /// <summary>What comes after the type at <paramref name="type"/>, with its arguments, options and key.</summary>
+    public int EndOfTypeExpression(int type)
+    {
+        var cursor = type + 1;
+
+        while ((Is(cursor, ".") || Is(cursor, "::")) && Word(cursor + 1))
+        {
+            cursor += 2;
+        }
+
+        if (Is(cursor, "<"))
+        {
+            cursor = EndOfTypeArguments(cursor);
+        }
+
+        cursor += Is(cursor, "?") ? 1 : 0;
+        cursor = Is(cursor, "(") ? ClosingOf(cursor) + 1 : cursor;
+        cursor += Is(cursor, "?") ? 1 : 0;
+        cursor = Is(cursor, "by") && Is(cursor + 1, "(") ? ClosingOf(cursor + 1) + 1 : cursor;
+
+        return Is(cursor, "?") ? cursor + 1 : cursor;
+    }
+
+    // One that is not closed, as at the cursor of an example, ends before what no type holds.
+    private int EndOfTypeArguments(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            if (Is(i, "{") && ClosingBraceOf(i) is var close && close >= 0)
+            {
+                i = close;
+            }
+            else if (Is(i, "}") || Is(i, ";"))
+            {
+                return i;
+            }
+            else
+            {
+                depth +=
+                    Is(i, "<") ? 1
+                    : Is(i, ">") ? -1
+                    : 0;
+
+                if (depth == 0)
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        return _code.Count;
+    }
+
+    private int EndOfAnnotations(int cursor, bool sameLine)
+    {
+        while (Is(cursor, "@") && Word(cursor + 1) && !(sameLine && StartsLine(cursor)))
+        {
+            cursor = SkipAnnotation(cursor);
+        }
+
+        return cursor;
+    }
+
+    // The fill of a migration: a literal, or a value such as 'std::now()'.
+    private int EndOfFill(int cursor)
+    {
+        cursor += Is(cursor, "-") ? 1 : 0;
+
+        if (!Word(cursor) || !Is(cursor + 1, "::") || !Word(cursor + 2))
+        {
+            return Math.Min(cursor + 1, _code.Count);
+        }
+
+        return Is(cursor + 3, "(") ? ClosingOf(cursor + 3) + 1 : cursor + 3;
     }
 
     /// <summary>Reads an optionally module-qualified type name at <paramref name="i"/>.</summary>
@@ -1702,7 +1824,7 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
 
         while (code.Is(cursor, "@"))
         {
-            var close = code.Is(cursor + 2, "(") ? code.ClosingOf(cursor + 2) : cursor + 1;
+            var close = code.SkipAnnotation(cursor) - 1;
 
             if (StartAt(code, cursor))
             {
@@ -1852,8 +1974,6 @@ internal sealed class AfterType
 {
     private const int Columns = 100;
 
-    private static readonly (string Open, string Close)[] Brackets = [("(", ")"), ("<", ">")];
-
     // Those of the compiler's catalogue and the two that are options now. A '@' before another word is not of GoodbQL, as
     // in a sentence that a string of C# holds.
     private static readonly string[] KnownNames =
@@ -1914,6 +2034,14 @@ internal sealed class AfterType
     {
         for (var i = 0; i < _code.Count; i++)
         {
+            // What a declaration already has is not in front of the next one, whether or not a ';' stands between.
+            if (_code.EndOfDeclaration(i) is { } next)
+            {
+                i = next - 1;
+
+                continue;
+            }
+
             var run = Run(i);
 
             if (run.Count == 0)
@@ -1928,13 +2056,7 @@ internal sealed class AfterType
 
             var isKnown = run.All(x => KnownNames.Any(name => _code.Is(x.First + 1, name)));
 
-            if (
-                isKnown
-                && !isLeft
-                && !IsAfterType(i)
-                && !_code.Is(i - 1, "=")
-                && !_code.Is(i - 1, "(")
-            )
+            if (isKnown && !isLeft && !_code.Is(i - 1, "=") && !_code.Is(i - 1, "("))
             {
                 if (EndOfDeclaredType(target) is { } end)
                 {
@@ -1953,7 +2075,7 @@ internal sealed class AfterType
 
         for (var i = first; _code.Is(i, "@") && _code.Word(i + 1); )
         {
-            var last = _code.Is(i + 2, "(") ? _code.ClosingOf(i + 2) : i + 1;
+            var last = _code.SkipAnnotation(i) - 1;
             run.Add((i, last));
             i = last + 1;
         }
@@ -1971,10 +2093,7 @@ internal sealed class AfterType
                 return null;
             }
 
-            var typeEnd = _code.EndOfType(target + 2) - 1;
-            var end = EndOfTypeClause(typeEnd);
-
-            return _code.Is(end + 1, "?") ? end + 1 : end;
+            return _code.EndOfTypeExpression(target + 2) - 1;
         }
 
         if (_code.Is(target, "module") && _code.Word(target + 1))
@@ -1992,69 +2111,6 @@ internal sealed class AfterType
         }
 
         return null;
-    }
-
-    private int EndOfTypeClause(int typeEnd)
-    {
-        if (_code.Is(typeEnd + 1, "("))
-        {
-            return _code.ClosingOf(typeEnd + 1);
-        }
-
-        if (_code.Is(typeEnd + 1, "by") && _code.Is(typeEnd + 2, "("))
-        {
-            return _code.ClosingOf(typeEnd + 2);
-        }
-
-        return typeEnd;
-    }
-
-    // Whether what is before 'at' is a member with its type, a scalar with its base or a module with its name.
-    private bool IsAfterType(int at)
-    {
-        var i = at - 1;
-
-        if (_code.Is(i, "?"))
-        {
-            i--;
-        }
-
-        foreach (var (open, close) in Brackets)
-        {
-            if (!_code.Is(i, close))
-            {
-                continue;
-            }
-
-            while (i > 0 && !_code.Is(i, open))
-            {
-                i--;
-            }
-
-            i--;
-        }
-
-        if (_code.Is(i, "by"))
-        {
-            i--;
-
-            if (_code.Is(i, "?"))
-            {
-                i--;
-            }
-        }
-
-        while (i > 1 && _code.Word(i) && _code.Is(i - 1, ".") && _code.Word(i - 2))
-        {
-            i -= 2;
-        }
-
-        return _code.Word(i)
-            && (
-                (_code.Is(i - 1, ":") && _code.Word(i - 2))
-                || _code.Is(i - 1, "extending")
-                || _code.Is(i - 1, "module")
-            );
     }
 
     private void Move(List<(int First, int Last)> run, int target, int end)
@@ -2076,7 +2132,7 @@ internal sealed class AfterType
             .Select(x => x.Value)
             .ToList();
 
-        var already = Run(end + 1);
+        var already = AlreadyAfter(target, end + 1);
         var typeEnd = _code[end].End;
         var afterEnd = already.Count == 0 ? typeEnd : _code[already[^1].Last].End;
 
@@ -2093,13 +2149,24 @@ internal sealed class AfterType
                         + (before.Trim() is "" ? "" : before.Trim() + " ")
                         + _text[name..typeEnd],
                     annotations,
-                    RestOfStatement(replaced),
+                    RestOfStatement(target, replaced),
                     indent + Step(run[0].First, indent)
                 )
                 : OnOneLine(annotations);
 
         WriteInFront(start, name, lineStart, indent, startsLine, comments);
         _editor.Replace(typeEnd, replaced, written);
+    }
+
+    // The annotations that stand after the type already. Those of a module or a scalar stand on its line, or end in its
+    // ';'.
+    private List<(int First, int Last)> AlreadyAfter(int target, int first)
+    {
+        var run = Run(first);
+
+        return _code.StartsMember(target) || run.Count == 0 || _code.Is(run[^1].Last + 1, ";")
+            ? run
+            : [.. run.TakeWhile(x => !_code.StartsLine(x.First))];
     }
 
     // What follows the type on a line of its own: on it while the whole has at most 100 columns, or else with each
@@ -2159,14 +2226,12 @@ internal sealed class AfterType
     private IEnumerable<string> TextsOf(List<(int First, int Last)> run) =>
         run.Select(x => _text[_code[x.First].Start.._code[x.Last].End]);
 
-    // What follows on the line up to the ';', such as the value of a migration.
-    private string RestOfStatement(int from)
+    // What follows on the line up to the end of the declaration, such as the value of a migration.
+    private string RestOfStatement(int target, int from)
     {
-        var semicolon = Enumerable
-            .Range(0, _code.Count)
-            .FirstOrDefault(i => _code[i].Start >= from && _code.Is(i, ";"), -1);
-
-        var rest = semicolon < 0 ? string.Empty : _text[from.._code[semicolon].End];
+        var end = _code.EndOfDeclaration(target) ?? target;
+        var last = _code.Is(end, ";") ? end : end - 1;
+        var rest = _code[last].End > from ? _text[from.._code[last].End] : string.Empty;
 
         return Lines.HasBreak(rest) ? string.Empty : rest;
     }
@@ -2570,10 +2635,10 @@ internal sealed class GoqlDocument
         && IsModifier(_code.EndOfType(name + 2))
         && _code.IsInEntityBody(name);
 
+    // Before a ':' the word names the member that follows.
     private bool IsModifier(int i) =>
-        _code.Is(i, "primary")
-        || _code.Is(i, "concurrency")
-        || (_code.Is(i, "db") && !_code.Is(i + 1, ":"));
+        (_code.Is(i, "primary") || _code.Is(i, "concurrency") || _code.Is(i, "db"))
+        && !_code.Is(i + 1, ":");
 
     private void ConvertModifiers(int name)
     {
@@ -2731,6 +2796,12 @@ internal sealed class GoqlDocument
         var declaration = _text[_code[name].Start.._code[open - 1].End] + ";";
         var block = _text[_code[name].Start.._code[close].End];
 
+        // What goes in front of this member would go on with the one that a new line ended.
+        if (lines.Any(x => !x.IsComment) && FollowsOpenMember(name))
+        {
+            _editor.Replace(_code[name - 1].End, _code[name - 1].End, ";");
+        }
+
         // A `;` after the block was tolerated nowhere, but costs nothing to take.
         var end = _code.Is(close + 1, ";") ? _code[close + 1].End : _code[close].End;
 
@@ -2745,6 +2816,10 @@ internal sealed class GoqlDocument
             )
         );
     }
+
+    // Whether the member before this one goes on up to it, with no ';' between them.
+    private bool FollowsOpenMember(int name) =>
+        Enumerable.Range(0, name).Any(i => _code.StartsMember(i) && _code.EndOfMember(i) == name);
 
     // The '}' that closes the brace at <paramref name="open"/>, or the last token.
     private int EndOfBlock(int open)
@@ -3633,7 +3708,7 @@ internal sealed class OnConflictRewriter
 
         if (remaining.Count > 0)
         {
-            var body = string.Join(" ", remaining.Select(r => _text[r.Start..r.End]));
+            var body = string.Join("; ", remaining.Select(r => _text[r.Start..r.End]));
             candidate.Append(" { ").Append(body).Append(" }");
         }
 
@@ -3754,7 +3829,7 @@ internal sealed class OnConflictRewriter
 
         while (i < closeBrace)
         {
-            if (_code.Is(i, ","))
+            if (_code.Is(i, ",") || _code.Is(i, ";"))
             {
                 i++;
                 continue;
@@ -3812,7 +3887,7 @@ internal sealed class OnConflictRewriter
                 }
                 else if (depth == 0)
                 {
-                    if (_code.Is(valueEnd, ","))
+                    if (_code.Is(valueEnd, ",") || _code.Is(valueEnd, ";"))
                     {
                         break;
                     }
@@ -3964,27 +4039,31 @@ internal sealed class OnConflictRewriter
 
             while (cursor < close)
             {
-                var semi = cursor;
-
-                while (semi < close && !_code.Is(semi, ";"))
+                if (_code.Is(cursor, "{") && MatchingCloseBrace(cursor) is var nested and >= 0)
                 {
-                    semi++;
+                    cursor = nested + 1;
+
+                    continue;
                 }
 
-                if (_code.Word(cursor) && _code.Is(cursor + 1, ":"))
+                if (!_code.StartsMember(cursor))
                 {
-                    var memberName = _code[cursor].Value;
+                    cursor++;
 
-                    for (var t = cursor + 2; t + 1 < semi; t++)
+                    continue;
+                }
+
+                var next = Math.Min(_code.EndOfMember(cursor), close);
+
+                for (var t = cursor + 2; t + 1 < next; t++)
+                {
+                    if (_code.Is(t, "@") && _code.Is(t + 1, "primary"))
                     {
-                        if (_code.Is(t, "@") && _code.Is(t + 1, "primary"))
-                        {
-                            pk.Add(memberName);
-                        }
+                        pk.Add(_code[cursor].Value);
                     }
                 }
 
-                cursor = semi + 1;
+                cursor = next;
             }
 
             return pk.Count > 0 ? pk : null;
@@ -5174,6 +5253,14 @@ internal sealed class EntityRulesRewriter
                 continue;
             }
 
+            // What a scalar or a module has is no rule of the entity below, whether or not a ';' stands between.
+            if (_code.EndOfDeclaration(i) is { } end)
+            {
+                i = end - 1;
+
+                continue;
+            }
+
             if (TryRewriteEntity(i, out var after))
             {
                 i = after;
@@ -5243,15 +5330,21 @@ internal sealed class EntityRulesRewriter
                 TryReadAnnotation(i + 1, out var ann)
                 && ann.Last < close
                 && RuleNames.Contains(ann.Name)
-                && _code.Is(ann.Last + 1, ";")
+                && EndsRule(ann.Last + 1)
             )
             {
                 // Strip leading '@'.
                 _edits.Add(new Edit(_code[ann.First].Start, _code[ann.First].End, string.Empty));
-                i = ann.Last + 1;
+                i = ann.Last;
             }
         }
     }
+
+    // Whether the rule ends before 'next'. Before a 'name:' on a later line it is the annotation of that member.
+    private bool EndsRule(int next) =>
+        _code.Is(next, ";")
+        || _code.Is(next, "}")
+        || (_code.StartsLine(next) && !(_code.Word(next) && _code.Is(next + 1, ":")));
 
     // Matches: [create|adopt|external] [annotations...] [abstract|external] (entity|trait) Name [extending ...] { ... }
     private bool TryRewriteEntity(int start, out int after)
@@ -5903,12 +5996,12 @@ internal sealed class EntityRulesRewriter
 
                 var kind = ClassifyMemberType(typeStart, closeBrace, out var afterType);
 
-                // Scan annotations until '=' or ';'
                 var anns = new List<AnnSpan>();
+                var next = Math.Min(_code.EndOfMember(i), closeBrace);
                 var cursor = afterType;
                 var insertAt = _code[afterType - 1].End;
 
-                while (cursor < closeBrace && !_code.Is(cursor, ";") && !_code.Is(cursor, "="))
+                while (cursor < next && !_code.Is(cursor, "="))
                 {
                     if (TryReadAnnotation(cursor, out var ann) && ann.Last < closeBrace)
                     {
@@ -5922,17 +6015,13 @@ internal sealed class EntityRulesRewriter
                     }
                 }
 
-                while (cursor < closeBrace && !_code.Is(cursor, ";"))
+                cursor = Math.Max(cursor, next);
+
+                // A block of a member that was left holds no members of the entity.
+                if (cursor < closeBrace && _code.Is(cursor, "{"))
                 {
-                    if (_code.Is(cursor, "{"))
-                    {
-                        var innerClose = ClosingBraceOf(cursor);
-                        cursor = innerClose < 0 ? closeBrace : innerClose + 1;
-                    }
-                    else
-                    {
-                        cursor++;
-                    }
+                    var innerClose = ClosingBraceOf(cursor);
+                    cursor = innerClose < 0 ? closeBrace : innerClose + 1;
                 }
 
                 if (cursor < closeBrace && _code.Is(cursor, ";"))
@@ -8237,6 +8326,7 @@ internal static class AggregateScope
         var separatedBefore =
             code.Is(wordIndex - 1, "{")
             || code.Is(wordIndex - 1, ",")
+            || code.Is(wordIndex - 1, ";")
             || (
                 !IsExpressionContinuationBefore(code, wordIndex - 1)
                 && Lines.HasBreak(text[code[wordIndex - 1].End..code[wordIndex].Start])
@@ -8253,6 +8343,7 @@ internal static class AggregateScope
         }
 
         return code.Is(wordIndex + 1, ",")
+            || code.Is(wordIndex + 1, ";")
             || code.Is(wordIndex + 1, "}")
             || code.Is(wordIndex + 1, ":")
             || Lines.HasBreak(text[code[wordIndex].End..code[wordIndex + 1].Start]);
@@ -9033,7 +9124,10 @@ internal static class EntityKeyCatalogReader
         cursor = SkipTypeAndGenerics(code, cursor, limit);
         cursor = ReadMemberSharedClause(code, cursor, limit, memberName, keys);
 
-        return ReadMemberAnnotations(code, cursor, limit, memberName, keys);
+        var end = Math.Min(code.EndOfMember(nameIndex), limit);
+        cursor = ReadMemberAnnotations(code, cursor, end, memberName, keys);
+
+        return cursor < limit && code.Is(cursor, ";") ? cursor + 1 : cursor;
     }
 
     private static int SkipTypeAndGenerics(GoqlCode code, int cursor, int limit)
@@ -9107,12 +9201,12 @@ internal static class EntityKeyCatalogReader
     private static int ReadMemberAnnotations(
         GoqlCode code,
         int cursor,
-        int limit,
+        int end,
         string memberName,
         DeclaredEntityKeys keys
     )
     {
-        while (cursor < limit && !code.Is(cursor, ";"))
+        while (cursor < end)
         {
             if (code.Is(cursor, "@") && code.Word(cursor + 1))
             {
@@ -9135,18 +9229,10 @@ internal static class EntityKeyCatalogReader
                 continue;
             }
 
-            if (code.Is(cursor, "{"))
-            {
-                var nested = code.ClosingBraceOf(cursor);
-                cursor = nested < 0 ? limit : nested + 1;
-
-                continue;
-            }
-
             cursor++;
         }
 
-        return cursor < limit && code.Is(cursor, ";") ? cursor + 1 : cursor;
+        return cursor;
     }
 
     private static void CollectOldSharedParts(
@@ -9551,7 +9637,7 @@ internal sealed class SharedReferencesRewriter
 
         if (typeStart >= limit || !_code.Word(typeStart))
         {
-            return SkipToSemicolon(typeStart, limit);
+            return typeStart;
         }
 
         var (typeText, cursor) = ReadWrittenType(typeStart, limit);
@@ -9563,7 +9649,7 @@ internal sealed class SharedReferencesRewriter
             || _catalog.IsNonEntityAlias(_module, typeText)
         )
         {
-            return SkipToSemicolon(cursor, limit);
+            return NextAfterMember(nameIndex, limit);
         }
 
         var openParen = cursor;
@@ -9571,18 +9657,17 @@ internal sealed class SharedReferencesRewriter
 
         if (closeParen >= limit)
         {
-            return SkipToSemicolon(cursor, limit);
+            return NextAfterMember(nameIndex, limit);
         }
 
         var pairs = TryReadPairs(openParen, closeParen);
 
         if (pairs is null || pairs.Count == 0)
         {
-            return SkipToSemicolon(closeParen + 1, limit);
+            return NextAfterMember(nameIndex, limit);
         }
 
         var hasQuestion = closeParen + 1 < limit && _code.Is(closeParen + 1, "?");
-        var nextIndex = hasQuestion ? closeParen + 2 : closeParen + 1;
 
         if (TryBuildReplacement(typeText, openParen, pairs, hasQuestion) is { } replacement)
         {
@@ -9602,7 +9687,7 @@ internal sealed class SharedReferencesRewriter
             }
         }
 
-        return SkipToSemicolon(nextIndex, limit);
+        return NextAfterMember(nameIndex, limit);
     }
 
     private (string TypeText, int Next) ReadWrittenType(int start, int limit)
@@ -9752,24 +9837,11 @@ internal sealed class SharedReferencesRewriter
         return (string.Join(".", parts), i);
     }
 
-    private int SkipToSemicolon(int start, int limit)
+    private int NextAfterMember(int name, int limit)
     {
-        var i = start;
+        var end = Math.Min(_code.EndOfMember(name), limit);
 
-        while (i < limit && !_code.Is(i, ";"))
-        {
-            if (_code.Is(i, "{"))
-            {
-                var nested = _code.ClosingBraceOf(i);
-                i = nested < 0 ? limit : nested + 1;
-            }
-            else
-            {
-                i++;
-            }
-        }
-
-        return i < limit && _code.Is(i, ";") ? i + 1 : i;
+        return end < limit && _code.Is(end, ";") ? end + 1 : end;
     }
 
     public static List<Edit> Edits(string text, List<Note> notes, EntityKeyCatalog? external = null)
@@ -10347,14 +10419,14 @@ internal sealed class LineEndsRewriter
             break;
         }
 
-        return EndItem(cursor - 1, cursor, end, isBlockItem: inBlock);
+        return EndItem(cursor - 1, cursor, end, isBlockItem: inBlock, isDeclaration: true);
     }
 
     private int ScanBodylessDeclaration(int lastToken, int end, bool inBlock, bool beforeEquals)
     {
         var (last, next) = PullRule7Annotations(lastToken, end, beforeEquals);
 
-        return EndItem(last, next, end, isBlockItem: inBlock);
+        return EndItem(last, next, end, isBlockItem: inBlock, isDeclaration: true);
     }
 
     // Consumes same-line annotations and pulls cross-line Rule-7 annotations that end in ';' (or '=') onto the
@@ -10515,7 +10587,7 @@ internal sealed class LineEndsRewriter
         }
 
         return isMigration
-            ? EndItem(close, close + 1, end, isBlockItem: false)
+            ? EndItem(close, close + 1, end, isBlockItem: false, isDeclaration: true)
             : ConsumeOptionalTopLevelSemicolon(close + 1, end);
     }
 
@@ -10739,7 +10811,7 @@ internal sealed class LineEndsRewriter
             }
         }
 
-        return EndItem(cursor - 1, cursor, end, isBlockItem, isMember: true);
+        return EndItem(cursor - 1, cursor, end, isBlockItem, isMember: true, isDeclaration: true);
     }
 
     private int ScanUnit(int start, int end)
@@ -10827,7 +10899,11 @@ internal sealed class LineEndsRewriter
             if (_code.Is(i, "let") && _code.Word(i + 1) && _code.Is(i + 2, "="))
             {
                 var exprEnd = ScanQueryExpression(i + 3, end, stopAtNewLine: true);
-                i = EndItem(exprEnd - 1, exprEnd, end, isBlockItem: false);
+
+                i =
+                    _isWholeFile || exprEnd >= end || StartsQueryClause(exprEnd, end)
+                        ? EndItem(exprEnd - 1, exprEnd, end, isBlockItem: false)
+                        : exprEnd;
 
                 continue;
             }
@@ -11704,10 +11780,10 @@ internal sealed class LineEndsRewriter
 
                     ScanAlterModuleBody(next, close);
 
-                    return EndItem(close, close + 1, end, isBlockItem: false);
+                    return EndItem(close, close + 1, end, isBlockItem: false, isDeclaration: true);
                 }
 
-                return EndItem(last, next, end, isBlockItem: false);
+                return EndItem(last, next, end, isBlockItem: false, isDeclaration: true);
             }
 
             if (_code.Is(cursor, "entity"))
@@ -11725,10 +11801,16 @@ internal sealed class LineEndsRewriter
 
                     ScanAlterEntityBody(afterName, close);
 
-                    return EndItem(close, close + 1, end, isBlockItem: false);
+                    return EndItem(close, close + 1, end, isBlockItem: false, isDeclaration: true);
                 }
 
-                return EndItem(afterName - 1, afterName, end, isBlockItem: false);
+                return EndItem(
+                    afterName - 1,
+                    afterName,
+                    end,
+                    isBlockItem: false,
+                    isDeclaration: true
+                );
             }
 
             if (_code.Is(cursor, "session") && _code.Word(cursor + 1) && _code.Is(cursor + 2, ":"))
@@ -11756,7 +11838,13 @@ internal sealed class LineEndsRewriter
                 {
                     cursor = SkipTypeName(cursor + 1, end);
 
-                    return EndItem(cursor - 1, cursor, end, isBlockItem: false);
+                    return EndItem(
+                        cursor - 1,
+                        cursor,
+                        end,
+                        isBlockItem: false,
+                        isDeclaration: true
+                    );
                 }
             }
 
@@ -11769,7 +11857,13 @@ internal sealed class LineEndsRewriter
 
             if (StartsExtension(cursor, end))
             {
-                return EndItem(cursor + 3, cursor + 4, end, isBlockItem: false);
+                return EndItem(
+                    cursor + 3,
+                    cursor + 4,
+                    end,
+                    isBlockItem: false,
+                    isDeclaration: true
+                );
             }
 
             if (
@@ -11781,7 +11875,13 @@ internal sealed class LineEndsRewriter
             {
                 var afterName = SkipTypeName(cursor + 1, end);
 
-                return EndItem(afterName - 1, afterName, end, isBlockItem: false);
+                return EndItem(
+                    afterName - 1,
+                    afterName,
+                    end,
+                    isBlockItem: false,
+                    isDeclaration: true
+                );
             }
 
             return SkipToStatementBoundary(start + 1, end);
@@ -11810,7 +11910,13 @@ internal sealed class LineEndsRewriter
 
                 ScanTopLevel(run + 2, closeRun, inBlock: true);
 
-                return EndItem(closeRun, closeRun + 1, end, isBlockItem: false);
+                return EndItem(
+                    closeRun,
+                    closeRun + 1,
+                    end,
+                    isBlockItem: false,
+                    isDeclaration: true
+                );
             }
 
             return closeDeclare + 1;
@@ -11825,12 +11931,12 @@ internal sealed class LineEndsRewriter
                 return end;
             }
 
-            return EndItem(closeSql, closeSql + 1, end, isBlockItem: false);
+            return EndItem(closeSql, closeSql + 1, end, isBlockItem: false, isDeclaration: true);
         }
 
         if (word == "todo")
         {
-            return EndItem(start, start + 1, end, isBlockItem: false);
+            return EndItem(start, start + 1, end, isBlockItem: false, isDeclaration: true);
         }
 
         if (word is "insert" or "update" or "delete")
@@ -11991,7 +12097,8 @@ internal sealed class LineEndsRewriter
         bool isBlockItem,
         bool isShapeField = false,
         bool isMember = false,
-        bool isCommand = false
+        bool isCommand = false,
+        bool isDeclaration = false
     )
     {
         if (lastTokenIndex < 0 || lastTokenIndex >= _code.Count)
@@ -12036,6 +12143,18 @@ internal sealed class LineEndsRewriter
             return nextIndex;
         }
 
+        // Outside braces a text may be no GoodbQL at all, a message of C# say: what follows the name of a module there
+        // need not be an item.
+        if (
+            isDeclaration
+            && !isBlockItem
+            && !BeginsItem(nextIndex, limit)
+            && !(isMember && _code.StartsMember(nextIndex))
+        )
+        {
+            return nextIndex;
+        }
+
         // Another item starts on the same line without ';'.
         if (
             ShouldInsertSemicolonBetween(
@@ -12052,6 +12171,45 @@ internal sealed class LineEndsRewriter
         }
 
         return nextIndex;
+    }
+
+    // Whether a declaration, an annotation or a statement of a migration begins there.
+    private bool BeginsItem(int index, int limit)
+    {
+        var named = index + 1 < limit && _code.Word(index + 1);
+        var kind = _code[index].Value;
+        var header = kind is "abstract" or "external" ? index + 1 : index;
+
+        if (
+            header + 1 < limit
+            && (
+                _code.Is(header, "entity")
+                || _code.Is(header, "trait")
+                || _code.Is(header, "record")
+            )
+            && _code.Word(header + 1)
+        )
+        {
+            var after = SkipTypeName(header + 1, limit);
+
+            return after < limit && (_code.Is(after, "{") || _code.Is(after, "extending"));
+        }
+
+        return kind switch
+            {
+                "@" or "module" => named,
+                "scalar" => named && _code.Is(index + 2, "extending"),
+                "session" => named && _code.Is(index + 2, ":"),
+                "alias" => named && _code.Is(index + 2, "="),
+                "function" => named && _code.Is(index + 2, "("),
+                "group" => named && _code.Is(index + 2, "{"),
+                "create" or "adopt" when _code.Is(index + 1, "external") => true,
+                "without" => _code.Is(index + 1, "transaction"),
+                _ => false,
+            }
+            || StartsExtension(index, limit)
+            || StartsUnit(index, limit)
+            || StartsMigrationStatement(index, limit);
     }
 
     private bool CanRemoveTrailingSemicolon(Token semi, int after, int limit)
