@@ -278,14 +278,24 @@ internal sealed class AliasResolution
     // Null for what no scalar extends: a collection, an alias that is broken, what is no value type.
     private string? BaseOf(ScalarDeclaration scalar)
     {
-        var isAlias = _resolved.TryGetValue(scalar.Base, out var alias);
-
-        var name =
-            !isAlias ? scalar.Base
-            : alias is { IsCollection: false } ? alias.Name
-            : null;
+        var name = ResolvedBaseName(scalar.Base, Local(scalar.Base));
 
         return name is not null && TypeMap.TryMap(name, out _) ? name : null;
+    }
+
+    private string? ResolvedBaseName(string written, string local)
+    {
+        if (_aliases.ContainsKey(local))
+        {
+            return _resolved[local] is { IsCollection: false } alias ? alias.Name : null;
+        }
+
+        if (!_declared.ContainsKey(local) && _foreign(written) is { } foreign)
+        {
+            return foreign.Type is { IsCollection: false } foreignAlias ? foreignAlias.Name : null;
+        }
+
+        return written;
     }
 
     private ModuleNames Module(IEnumerable<string> traits) =>

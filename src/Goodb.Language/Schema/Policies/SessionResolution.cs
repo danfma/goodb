@@ -196,6 +196,12 @@ internal static class SessionResolution
         string module
     )
     {
+        // One of another module (049), or resolved from another file of this module, which the names of the file carry.
+        if (names.ScalarNamed(named) is { } resolved)
+        {
+            return resolved.Base;
+        }
+
         var scalar = files
             .Where(x => x.Module == module)
             .SelectMany(x => x.Scalars)
@@ -203,10 +209,7 @@ internal static class SessionResolution
             .Select(x => x.Base)
             .FirstOrDefault();
 
-        // One of another module (049), which the names of the file have under what it writes.
-        return scalar is not null
-            ? BaseOfScalar(scalar, names)
-            : names.ScalarNamed(named)?.Base ?? named;
+        return scalar is not null ? BaseOfScalar(scalar, names) : named;
     }
 
     /// <summary>The value type that the written base of a scalar stands for, which may be an alias.</summary>

@@ -256,7 +256,7 @@ internal sealed record FileDeclarations(
         }
 
         tokens.Advance();
-        var baseType = tokens.Advance().Text;
+        var baseType = tokens.AdvanceTypeName().Text;
 
         if (tokens.Current.Kind == TokenKind.LeftParen)
         {
