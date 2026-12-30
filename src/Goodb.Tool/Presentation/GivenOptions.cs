@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using Goodb.Migrations.Applying;
 
@@ -19,27 +20,44 @@ internal sealed partial record GivenOptions(string? HistorySchema, string? Migra
     /// <summary>The message with the options added to each quoted command that takes them.</summary>
     /// <param name="message">What is said.</param>
     /// <param name="cited">The texts in it that are not of Goodb, as the SQL of a migration, which stay as they are.</param>
-    public string CompletedIn(string message, IEnumerable<string> cited) =>
-        this == None
-            ? message
-            : CompletedAround(message, [.. cited.OrderByDescending(x => x.Length)]);
-
-    // Longest first, so that a statement that holds another one is kept whole.
-    private string CompletedAround(string message, ReadOnlySpan<string> cited)
+    public string CompletedIn(string message, IReadOnlyList<string> cited)
     {
-        if (cited.IsEmpty)
+        if (this == None)
         {
-            return Command().Replace(message, Completed);
+            return message;
         }
 
-        var parts = message.Split(cited[0]);
+        var spans = SpansOf(message, cited);
+        var written = new StringBuilder();
+        var copied = 0;
+        var from = 0;
+        var span = 0;
 
-        for (var i = 0; i < parts.Length; i++)
+        for (
+            var command = Command().Match(message);
+            command.Success;
+            command = Command().Match(message, from)
+        )
         {
-            parts[i] = CompletedAround(parts[i], cited[1..]);
+            while (span < spans.Count && spans[span].End <= command.Index)
+            {
+                span++;
+            }
+
+            // What begins in a cited text is not looked at, and the search goes on after it: a quote left open there
+            // would take the one that opens a command of the message.
+            if (span < spans.Count && spans[span].Start <= command.Index)
+            {
+                from = spans[span].End;
+                continue;
+            }
+
+            written.Append(message, copied, command.Index - copied).Append(Completed(command));
+            copied = command.Index + command.Length;
+            from = copied;
         }
 
-        return string.Join(cited[0], parts);
+        return written.Append(message, copied, message.Length - copied).ToString();
     }
 
     private string Completed(Match command)
@@ -53,6 +71,33 @@ internal sealed partial record GivenOptions(string? HistorySchema, string? Migra
         );
 
         return $"{command.Groups["command"].Value}{options}'";
+    }
+
+    // Where the cited texts are, by their start. Only one that has a command in it matters, which keeps a file of
+    // thousands of statements from being searched for each.
+    private static List<(int Start, int End)> SpansOf(string message, IReadOnlyList<string> cited)
+    {
+        var spans = new List<(int Start, int End)>();
+
+        var holding = cited
+            .Where(x => x.Contains("'goodb migration ", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+
+        foreach (var text in holding)
+        {
+            for (
+                var at = message.IndexOf(text, StringComparison.Ordinal);
+                at >= 0;
+                at = message.IndexOf(text, at + text.Length, StringComparison.Ordinal)
+            )
+            {
+                spans.Add((at, at + text.Length));
+            }
+        }
+
+        spans.Sort();
+
+        return spans;
     }
 
     // 'script' is not among them: ScriptCommand writes it with its options already.

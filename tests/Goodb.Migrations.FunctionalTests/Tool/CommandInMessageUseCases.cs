@@ -218,7 +218,7 @@ public sealed class CommandInMessageUseCases
     {
         const string Folder = "my changes";
         const string Completed = "--migrations-dir \"my changes\"";
-        string[] options = ["--history-schema", "other", "--migrations-dir", Folder];
+        var options = new[] { "--history-schema", "other", "--migrations-dir", Folder };
 
         using var solution = new UserSolution();
         solution.AddProject("App", Shop);
@@ -283,6 +283,41 @@ public sealed class CommandInMessageUseCases
             .That(refused.Error)
             .Contains("'goodb migration create --empty --migrations-dir changes'")
             .Because(refused.Transcript);
+    }
+
+    // The statement as it was applied and as the file has it now are both cited.
+    [Test]
+    [Arguments(ToolDatabase.PostgreSql)]
+    [Arguments(ToolDatabase.Sqlite)]
+    public async Task A_refused_conversion_leaves_the_SQL_that_it_cites(string provider)
+    {
+        const string Applied = "SELECT 'goodb migration apply'";
+        const string Converted = "SELECT 'goodb migration apply', 2";
+
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(provider);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+        await run.RunAsync("create", "--empty", "--name", "seed", "--migrations-dir", "changes");
+        solution.Write("App/changes/0002_seed.goml", $"sql {{ {Applied} }}\n");
+        await run.RunAsync("lock", "--migrations-dir", "changes");
+        await run.ApplyAsync(Options());
+        solution.Write("App/changes/0002_seed.goml", $"sql {{ {Converted} }}\n");
+        await run.RunAsync("lock", "--migrations-dir", "changes");
+
+        var mark = await run.GoodbAsync([
+            "mark",
+            "--converted",
+            "--connection",
+            database.ConnectionString,
+            .. Options(),
+        ]);
+
+        await Assert.That(mark.ExitCode).IsEqualTo(1).Because(mark.Transcript);
+        await Assert.That(mark.Error).Contains("does not run what it ran").Because(mark.Transcript);
+        await Assert.That(mark.Error).Contains(Applied + "\n").Because(mark.Transcript);
+        await Assert.That(mark.Error).Contains(Converted).Because(mark.Transcript);
     }
 
     // The database says this one, so the script has to hold the whole command. The name tries the two places that

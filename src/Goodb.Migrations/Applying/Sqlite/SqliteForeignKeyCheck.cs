@@ -134,14 +134,16 @@ internal static class SqliteForeignKeyCheck
         var queries = columns
             .GroupBy(x => x.Key, x => x.Pair)
             .Where(x => SqliteKeyColumns.Of(x.Select(y => y.Column)) == refused.Columns)
-            .Select(x => Query(refused, [.. x]));
+            .Select(x => Query(refused, [.. x]))
+            .ToList();
 
         var child = Renderer.Quote(refused.Table);
 
         throw new StatementRefusedException(
             DiagnosticDescriptors.ExistingRowsRefuse,
             $"{child} has rows whose {Quoted(refused.Columns)} matches no row of {Renderer.Quote(refused.Parent)}. "
-                + string.Join(" ", queries)
+                + string.Join(" ", queries),
+            queries
         );
     }
 

@@ -16,14 +16,17 @@ internal sealed class MigrationCanceledException : OperationCanceledException
         : base(Said(migration, ran, running), cancellation, cancellation.CancellationToken)
     {
         Ran = ran;
-        Running = running;
+
+        Cited = running is null
+            ? MigrationRefusal.CitedOf(ran)
+            : [.. MigrationRefusal.CitedOf(ran), running.Terminated];
     }
 
     /// <summary>The statements that ran and stay.</summary>
     public IReadOnlyList<ChangeSql> Ran { get; }
 
-    /// <summary>The statement that was running, of which nobody knows whether it took effect; null between two.</summary>
-    public ChangeSql? Running { get; }
+    /// <summary>The statements that the message cites, each exactly as it stands there.</summary>
+    public IReadOnlyList<string> Cited { get; }
 
     private static string Said(
         PreparedMigration migration,

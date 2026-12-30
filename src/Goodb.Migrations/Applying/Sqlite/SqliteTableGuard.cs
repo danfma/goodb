@@ -41,7 +41,8 @@ internal static class SqliteTableGuard
         {
             throw Lost(
                 table,
-                $"holds something that no migration declares: {string.Join("; ", real.Unknown)}"
+                $"holds something that no migration declares: {string.Join("; ", real.Unknown)}",
+                [.. real.Unknown]
             );
         }
 
@@ -61,7 +62,9 @@ internal static class SqliteTableGuard
                 throw Lost(
                     table,
                     $"has a column \"{column.Name}\" that is not as the migrations declare it ({Described(found)} "
-                        + $"and not {Described(column)})"
+                        + $"and not {Described(column)})",
+                    Described(found),
+                    Described(column)
                 );
             }
         }
@@ -88,7 +91,11 @@ internal static class SqliteTableGuard
                 continue;
             }
 
-            throw Lost(table, $"has a constraint that no migration declares: {rule.Says}");
+            throw Lost(
+                table,
+                $"has a constraint that no migration declares: {rule.Says}",
+                rule.Says
+            );
         }
     }
 
@@ -174,10 +181,18 @@ internal static class SqliteTableGuard
         }
     }
 
-    public static StatementRefusedException Lost(string table, string problem) =>
+    /// <param name="table">The name of the table.</param>
+    /// <param name="problem">What would be lost.</param>
+    /// <param name="cited">The SQL of the database that <paramref name="problem"/> cites.</param>
+    public static StatementRefusedException Lost(
+        string table,
+        string problem,
+        params string[] cited
+    ) =>
         new(
             DiagnosticDescriptors.SqliteWouldLose,
-            $"\"{table}\" {problem}; a rebuild or a drop would lose or break it."
+            $"\"{table}\" {problem}; a rebuild or a drop would lose or break it.",
+            cited
         );
 
     private static string Described(SqliteColumnFacts column) =>

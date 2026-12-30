@@ -13,7 +13,12 @@ internal sealed record AdoptedIndexFindings(
 /// <summary>An index that a migration adopts and the database does not have.</summary>
 /// <param name="Said">What differs, with the statement that adopts it.</param>
 /// <param name="IsOfCondition">Whether all but its condition is as the migration says it.</param>
-internal readonly record struct UnadoptedIndex(string Said, bool IsOfCondition);
+/// <param name="Cited">The conditions that <paramref name="Said"/> cites.</param>
+internal readonly record struct UnadoptedIndex(
+    string Said,
+    bool IsOfCondition,
+    IReadOnlyList<string> Cited
+);
 
 /// <summary>Looks for the indexes that a migration adopts, before anything of it runs (063).</summary>
 internal static class AdoptedIndexCheck
@@ -81,13 +86,18 @@ internal static class AdoptedIndexCheck
 
         if (found.Differences.Count > 0)
         {
-            return new UnadoptedIndex($"{lacked}: {string.Join("; ", found.Differences)}.", false);
+            return new UnadoptedIndex(
+                $"{lacked}: {string.Join("; ", found.Differences)}.",
+                IsOfCondition: false,
+                Cited: []
+            );
         }
 
         return found.Condition is IndexConditionComparison.Differs(var actual, var declared)
             ? new UnadoptedIndex(
                 $"{lacked}: its condition is {actual}, and the declared one is {declared}.",
-                IsOfCondition: true
+                IsOfCondition: true,
+                Cited: [actual, declared]
             )
             : null;
     }

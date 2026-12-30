@@ -115,14 +115,17 @@ internal sealed class ConvertedSqlProof(
                 return Differs(migration, record.Sql, LineEnds.AsLineFeeds(migration.Sql));
             }
 
-            var (sql, failure) = written.GetValueOrDefault(record.Name);
+            var (sql, failure, cited) = written.GetValueOrDefault(record.Name);
 
             if (sql is null)
             {
                 return Refused(
                     $"Nothing was recorded: what {migration.File.Label} runs could not be compared with what it ran. "
                         + failure
-                );
+                ) with
+                {
+                    Cited = cited ?? [],
+                };
             }
 
             // What a person wrote is in what ran as it is: what is left out of the comparison cannot hide a change of it.
@@ -144,14 +147,21 @@ internal sealed class ConvertedSqlProof(
 
     // What a run of each records, up to the last that is asked for; and why the rest could not be run.
     private async ValueTask<
-        IReadOnlyDictionary<MigrationName, (string? Sql, string? Failure)>
+        IReadOnlyDictionary<
+            MigrationName,
+            (string? Sql, string? Failure, IReadOnlyList<string>? Cited)
+        >
     > RunOnEmptyAsync(
         IReadOnlyList<PreparedMigration> recorded,
         IReadOnlyList<HistoryRecord> asked,
         CancellationToken cancellationToken
     )
     {
-        var written = new Dictionary<MigrationName, (string? Sql, string? Failure)>();
+        var written =
+            new Dictionary<
+                MigrationName,
+                (string? Sql, string? Failure, IReadOnlyList<string>? Cited)
+            >();
         var left = asked.Select(x => x.Name).ToHashSet();
 
         await using var source = emptyDatabase!();
@@ -161,6 +171,7 @@ internal sealed class ConvertedSqlProof(
             .ConfigureAwait(false);
 
         var failure = default(string);
+        var cited = default(IReadOnlyList<string>);
 
         foreach (var migration in recorded)
         {
@@ -186,12 +197,15 @@ internal sealed class ConvertedSqlProof(
                     failure =
                         $"{migration.File.Label} could not be run on an empty database, to see what it writes: "
                         + exception.Message;
+
+                    cited = (exception as StatementRefusedException)?.Cited;
                 }
             }
 
             written[migration.File.Name] = (
                 failure is null ? string.Join('\n', ran) : null,
-                failure
+                failure,
+                cited
             );
 
             left.Remove(migration.File.Name);
@@ -293,11 +307,17 @@ internal sealed class ConvertedSqlProof(
             at++;
         }
 
+        var was = Shown(before, at);
+        var now = Shown(after, at);
+
         return Refused(
             $"Nothing was recorded: {migration.File.Label} does not run what it ran. The first statement that differs "
-                + $"is, as applied:\n  {Shown(before, at)}\nand, of the file now:\n  {Shown(after, at)}\n"
+                + $"is, as applied:\n  {was}\nand, of the file now:\n  {now}\n"
                 + "A converted file changes nothing: restore the file, and write a new migration for a change."
-        );
+        ) with
+        {
+            Cited = [was, now],
+        };
     }
 
     private static string Shown(string[] statements, int at) =>

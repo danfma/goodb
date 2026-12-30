@@ -305,7 +305,8 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         {
             throw new StatementRefusedException(
                 DiagnosticDescriptors.ExistingRowsRefuse,
-                $"{rows.Problem} {rows.Query}"
+                $"{rows.Problem} {rows.Query}",
+                [rows.Query]
             );
         }
 

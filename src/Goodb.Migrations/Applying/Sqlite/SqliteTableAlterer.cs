@@ -183,7 +183,8 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             {
                 throw new StatementRefusedException(
                     DiagnosticDescriptors.ExistingRowsRefuse,
-                    $"{rows.Problem} {rows.Query}"
+                    $"{rows.Problem} {rows.Query}",
+                    [rows.Query]
                 );
             }
             catch (DbException failure) when (step.Kind == SqliteStepKind.DropColumn)

@@ -86,7 +86,8 @@ internal sealed class SqliteStatementExecution : IStatementExecution
         {
             throw new StatementRefusedException(
                 DiagnosticDescriptors.ExistingRowsRefuse,
-                $"{refusing.Problem} {refusing.Query}"
+                $"{refusing.Problem} {refusing.Query}",
+                [refusing.Query]
             );
         }
 

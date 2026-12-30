@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Goodb.Migrations.Applying;
 using Goodb.SourceGeneration.Diagnostics;
 
@@ -20,16 +19,9 @@ internal static class ProblemPresenter
     /// <summary>A message as it is said, its commands with the options of the command in use.</summary>
     public static string Said(string message) => _given.CompletedIn(message, []);
 
-    /// <summary>A cancellation as it is said: the statements that it cites stay as the file has them.</summary>
-    public static string SaidOf(MigrationCanceledException cancellation)
-    {
-        var cited = cancellation.Ran.Select(x => x.Terminated);
-
-        return _given.CompletedIn(
-            cancellation.Message,
-            cancellation.Running is { } running ? cited.Append(running.Terminated) : cited
-        );
-    }
+    /// <summary>A cancellation as it is said: what it cites stays as it is.</summary>
+    public static string SaidOf(MigrationCanceledException cancellation) =>
+        _given.CompletedIn(cancellation.Message, cancellation.Cited);
 
     public static void Show(IEnumerable<DiagnosticInfo> diagnostics)
     {
@@ -39,19 +31,10 @@ internal static class ProblemPresenter
         }
     }
 
-    public static void Show(MigrationRefusal refusal)
-    {
-        var cited = refusal.Ran.Select(x => x.Terminated);
-
-        if (refusal.Statement is { } statement)
-        {
-            cited = cited.Append(statement.Sql);
-        }
-
+    public static void Show(MigrationRefusal refusal) =>
         Console.Error.WriteLine(
-            _given.CompletedIn($"error {refusal.Code}: {refusal.Message}", cited)
+            _given.CompletedIn($"error {refusal.Code}: {refusal.Message}", refusal.Cited)
         );
-    }
 
     public static void Warn(IEnumerable<string> warnings)
     {

@@ -23,6 +23,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
     /// <summary>The statement that failed, when one did.</summary>
     public ChangeSql? Statement { get; init; }
 
+    /// <summary>
+    /// The texts in <see cref="Message"/> that are not of Goodb, as statements and queries, each exactly as it stands
+    /// there. Who shows the message leaves them as they are.
+    /// </summary>
+    public IReadOnlyList<string> Cited { get; init; } = [];
+
     /// <summary>The statements that ran and stay, of a migration without a transaction.</summary>
     public IReadOnlyList<ChangeSql> Ran { get; init; } = [];
 
@@ -65,7 +71,10 @@ internal sealed record MigrationRefusal(string Code, string Message)
                 + (unadopted.Any(x => x.IsOfCondition) ? OtherCondition : string.Empty)
                 + AfterAnEdit
                 + $"Nothing of it ran. {Before(applied)}"
-        );
+        ) with
+        {
+            Cited = [.. unadopted.SelectMany(x => x.Cited)],
+        };
 
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
@@ -84,6 +93,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
         ) with
         {
             Statement = statement,
+            Cited = refused.Cited,
         };
     }
 
@@ -127,6 +137,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
         )
         {
             Ran = unanswered.Ran,
+            Cited = migration.RunsInTransaction ? [] : CitedOf(unanswered.Ran),
         };
     }
 
@@ -147,6 +158,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
         ) with
         {
             Ran = ran,
+            Cited = CitedOf(ran),
         };
 
     /// <summary>A migration that the database failed, with what a person needs to mend it.</summary>
@@ -179,10 +191,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
         }
 
         var parts = new List<string>();
+        var cited = new List<string>();
 
         if (refusing is not null)
         {
             parts.Add($"{refusing.Problem} {refusing.Query}");
+            cited.Add(refusing.Query);
         }
 
         parts.Add(
@@ -193,6 +207,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
         if (statement is not null)
         {
             parts.Add("SQL: " + statement.Sql);
+            cited.Add(statement.Sql);
         }
 
         if (statement is CreateIndexSql && statements.IsNameTaken(failure))
@@ -225,6 +240,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
             }
 
             parts.Add(Stayed(ran));
+            cited.AddRange(CitedOf(ran));
         }
 
         parts.Add(Before(applied));
@@ -237,6 +253,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
         {
             Statement = statement,
             Ran = migration.RunsInTransaction ? [] : ran,
+            Cited = cited,
         };
     }
 
@@ -246,6 +263,10 @@ internal sealed record MigrationRefusal(string Code, string Message)
         && failure.Message.StartsWith(state + ": ", StringComparison.Ordinal)
             ? failure.Message[(state.Length + 2)..]
             : failure.Message;
+
+    /// <summary>What <see cref="RanAndStay"/> cites of these statements.</summary>
+    public static IReadOnlyList<string> CitedOf(IReadOnlyList<ChangeSql> ran) =>
+        [.. ran.Select(x => x.Terminated)];
 
     private static string Stayed(IReadOnlyList<ChangeSql> ran) =>
         ran.Count == 0 ? "No statement of the file is known to have run." : RanAndStay(ran);
