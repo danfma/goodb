@@ -1245,6 +1245,57 @@ public sealed class ReferenceByKeyTests
         await AssertPrimaryKeyRefused(result, by);
     }
 
+    // A reference of several columns takes no value of one part, so the member of it is what is compared.
+    [Test]
+    [Arguments("delete Booking k where k.scoped == r", true)]
+    [Arguments("delete Booking k where k.ext == r", false)]
+    public async Task The_advice_for_a_compared_binding_names_the_member_of_a_reference_of_several_columns(
+        string terminal,
+        bool namesTheMember
+    )
+    {
+        var result = RunBound(NewRoom, terminal);
+
+        var message = ErrorsOf(result).Single().GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert
+            .That(
+                message.Contains("and compare 'k.scoped.number' with it", StringComparison.Ordinal)
+            )
+            .IsEqualTo(namesTheMember);
+    }
+
+    [Test]
+    [Arguments("delete Booking k where k.scoped == number")]
+    [Arguments("delete Booking k where number != k.scoped")]
+    public async Task A_value_compared_with_a_shared_reference_by_another_key_is_not_sent_to_the_primary_key(
+        string terminal
+    )
+    {
+        var result = Run(
+            Bindings + $"mutation book(id: Int, tenant: Int, number: Int) {{\n  {terminal}\n}}"
+        );
+
+        var error = ErrorsOf(result).Single();
+        var message = error.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(error.Id).IsEqualTo("ORM342");
+        await Assert.That(message).Contains("as 'k.scoped.number'");
+        await Assert.That(message).DoesNotContain("k.scoped.id");
+    }
+
+    [Test]
+    public async Task The_member_that_a_shared_reference_refers_by_is_compared_with_the_part_that_a_binding_returns()
+    {
+        var result = RunBound(
+            "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.number",
+            "delete Booking k where k.scoped.number == r"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+    }
+
     // The reference is the last of the path, which goes into the key that holds it.
     [Test]
     public async Task The_primary_key_of_a_binding_is_not_compared_with_a_reference_by_another_key_inside_a_key()

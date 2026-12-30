@@ -47,6 +47,7 @@ internal static class ReferredKey
     /// <param name="alias">The alias of the row of the command that is bound.</param>
     /// <param name="entities">The entities of every module.</param>
     /// <param name="convention">The naming convention.</param>
+    /// <param name="compared">The path of the reference as it is compared, or null when it is assigned.</param>
     public static string? PrimaryKeyRefusal(
         CatalogEntity owner,
         ReferenceModel reference,
@@ -54,7 +55,8 @@ internal static class ReferredKey
         CatalogEntity? held,
         string alias,
         EntityCatalog entities,
-        NamingConvention convention
+        NamingConvention convention,
+        string? compared = null
     )
     {
         if (held is null || entities.Target(owner, reference) != held)
@@ -72,8 +74,14 @@ internal static class ReferredKey
         var parts = string.Join(", ", reference.KeyParts.Select(x => x.Part));
         var taken = reference.KeyParts.FirstOrDefault(x => !x.IsShared) ?? reference.KeyParts[0];
 
-        return $"the binding '{binding}' holds the primary key of '{held.Model.Name}', and '{reference.Name}' refers "
+        var refusal =
+            $"the binding '{binding}' holds the primary key of '{held.Model.Name}', and '{reference.Name}' refers "
             + $"by '{parts}'; take the part from the command, 'returning {alias}.{taken.Part}'";
+
+        // A reference of several columns is not compared with the value of one part.
+        return compared is not null && all.Count > 1
+            ? $"{refusal}, and compare '{compared}.{taken.Part}' with it"
+            : refusal;
     }
 
     /// <summary>

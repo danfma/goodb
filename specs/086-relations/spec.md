@@ -136,7 +136,8 @@ This specification covers the whole of `#59`, split into four sequential parts d
   compared with a reference by another key (`ORM065`; take the part with `returning`); a reference member of a
   `record` takes no `by (…)` (`ORM413`); a reference by another key with two or more columns of its own is not assigned
   (`ORM065`), there is no parameter type for another key (`ORM553` or `ORM065`/`ORM342` for the primary one), and
-  references that hold different keys are not compared (`ORM065`/`ORM342`).
+  references that hold different keys are not compared (`ORM065`/`ORM342`). A reference by another key that also shares
+  a part is compared with a value through the member it refers by, `b.room.code == code`, and the `ORM342` of it says so.
 
 ### 1.4 Delete rules (`@when_deleted`, Section 6)
 

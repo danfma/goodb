@@ -65,6 +65,11 @@ internal sealed record CompositeValue(
     IReadOnlyList<string> Held
 )
 {
+    /// <summary>
+    /// For a reference by another key than the primary, a member that it refers by; null for any other value (086).
+    /// </summary>
+    public string? OtherKeyPart { get; init; }
+
     /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
     public Operand? Part(string held)
     {

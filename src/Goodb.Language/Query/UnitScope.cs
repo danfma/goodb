@@ -385,7 +385,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                     binding.KeyOf,
                     binding.Alias,
                     unit.Entities,
-                    unit.Convention
+                    unit.Convention,
+                    name.Path
                 )
                     is { } refusal
             )
@@ -671,7 +672,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                     held.Entity,
                     parts,
                     [.. held.Columns.Select(x => ReferredColumn(held, x))]
-                ),
+                )
+                {
+                    OtherKeyPart = OtherKeyPartOf(held),
+                },
             };
     }
 
@@ -698,6 +702,32 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     // The reference that a name ends at, and the entity that declares it: the path goes on into the key it holds.
+    private string? OtherKeyPartOf(HeldColumns held)
+    {
+        if (!held.IsReference)
+        {
+            return null;
+        }
+
+        var (owner, reference) = LastReferenceOf(held);
+
+        if (
+            unit.Entities.Target(owner, reference) is not { } target
+            || ReferredKey.IsPrimary(
+                reference,
+                target,
+                unit.Entities.ColumnsOf(owner, reference, unit.Convention),
+                unit.Entities,
+                unit.Convention
+            )
+        )
+        {
+            return null;
+        }
+
+        return (reference.KeyParts.FirstOrDefault(x => !x.IsShared) ?? reference.KeyParts[0]).Part;
+    }
+
     private (CatalogEntity Owner, ReferenceModel Reference) LastReferenceOf(HeldColumns held)
     {
         var (owner, reference) = (held.Owner, held.Reference);

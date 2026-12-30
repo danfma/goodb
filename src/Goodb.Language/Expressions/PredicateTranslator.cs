@@ -1118,6 +1118,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var otherSide = leftIsKey ? comparison.Right.Unwrapped : comparison.Left.Unwrapped;
         var otherOperand = leftIsKey ? right : left;
 
+        // The primary key is not what such a reference holds, so that advice to compare it would compare other values.
+        if (
+            keySide is NameExpression { Segments.Count: > 1 } byOtherKey
+            && key.OtherKeyPart is { } part
+        )
+        {
+            return $"'{byOtherKey.Path}' refers by another key than the primary key of '{key.Entity.Model.Name}', and is "
+                + $"held by several columns; compare a member that it refers by, as '{byOtherKey.Path}.{part}'";
+        }
+
         if (
             keySide is not NameExpression { Segments.Count: > 1 } reference
             || EntityColumns.SingleKey(key.Entity.Model) is not { } singleKey

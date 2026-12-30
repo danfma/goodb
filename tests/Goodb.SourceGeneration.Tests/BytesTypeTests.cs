@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -142,15 +143,19 @@ public sealed class BytesTypeTests
         string type
     )
     {
-        var ids = DiagnosticIds(
+        var diagnostics = Run(
             $$"""
             entity Bucket { id: Uuid @primary; digest: {{type}}; rules { unique(id, digest); } }
 
             entity Entry { digest: {{type}}; bucket: Bucket by (id, digest shared); code: String; rules { primary(bucket, code); } }
             """
-        );
+        ).Diagnostics;
 
-        await Assert.That(ids).IsEquivalentTo(["ORM351"]);
+        var diagnostic = diagnostics.Single();
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM629");
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("'Bucket', whose member 'digest'");
     }
 
     [Test]
