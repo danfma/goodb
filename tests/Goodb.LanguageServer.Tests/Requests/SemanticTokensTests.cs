@@ -225,8 +225,8 @@ public sealed class SemanticTokensTests
 
         session.Send(
             "units.goql",
-            "module shop;\nquery q() {\n  from b in Book\n  group b by owner = b.owner, b.title into g\n  "
-                + "select { g.owner, g.title, n = count(g) }\n}\n"
+            "module shop\nquery q() {\n  from b in Book\n  group b by owner = b.owner, b.title into g\n  "
+                + "select { g.owner; g.title; n = count(g) }\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");

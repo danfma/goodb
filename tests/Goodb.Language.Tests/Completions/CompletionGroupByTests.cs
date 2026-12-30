@@ -4,31 +4,31 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionGroupByTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Shop {
-            id: Int @primary;
-            name: String;
+            id: Int @primary
+            name: String
         }
 
         entity Customer {
-            id: Int @primary;
-            name: String;
+            id: Int @primary
+            name: String
         }
 
         entity Currency {
-            code: String @primary;
-            rate: Decimal;
+            code: String @primary
+            rate: Decimal
         }
 
         entity Order {
-            id: Int @primary;
-            shop: Shop;
-            customer: Customer;
-            currency: Currency;
-            status: String;
-            total: Decimal;
-            paid: Bool;
+            id: Int @primary
+            shop: Shop
+            customer: Customer
+            currency: Currency
+            status: String
+            total: Decimal
+            paid: Bool
         }
 
         """;
@@ -59,7 +59,7 @@ public sealed class CompletionGroupByTests
         var labels = Asked.Labels(
             Schema
                 + "query q() { from o in Order group o by o.shop into g "
-                + "select { g.shop, total = sum(from x in g select x.|) } }"
+                + "select { g.shop; total = sum(from x in g select x.|) } }"
         );
 
         await Assert
@@ -77,9 +77,9 @@ public sealed class CompletionGroupByTests
             .At(
                 Schema
                     + "query q() { from o in Order join c in Currency on c.code == o.currency.code "
-                    + "let net = o.total * c.rate "
-                    + "group { o.total, c.rate, net } by o.shop into g "
-                    + "select { g.shop, s = sum(from x in g select x.|) } }"
+                    + "let net = o.total * c.rate; "
+                    + "group { o.total; c.rate; net } by o.shop into g "
+                    + "select { g.shop; s = sum(from x in g select x.|) } }"
             )
             .Items;
 
@@ -162,7 +162,7 @@ public sealed class CompletionGroupByTests
         var labels = Asked.Labels(
             Schema
                 + "query q() { from o in Order group o by o.shop into g "
-                + "let last_status = max(from x in g select x.status) "
+                + "let last_status = max(from x in g select x.status); "
                 + "where last_status.| select { g.shop } }"
         );
 
@@ -180,7 +180,7 @@ public sealed class CompletionGroupByTests
 
         var postGroupWhere = Asked.Labels(
             Schema
-                + "query q() { from o in Order let doubled = o.total * 2 group o by o.status into g "
+                + "query q() { from o in Order let doubled = o.total * 2; group o by o.status into g "
                 + "where | select { g.status } }"
         );
 
@@ -203,24 +203,24 @@ public sealed class CompletionGroupByTests
             Schema
             + """
                 entity Region {
-                    country: String;
-                    code: String;
-                    label: String;
+                    country: String
+                    code: String
+                    label: String
 
                     rules {
-                        primary(country, code);
+                        primary(country, code)
                     }
                 }
 
                 entity Store {
-                    id: Int @primary;
-                    region: Region?;
+                    id: Int @primary
+                    region: Region?
                 }
 
                 entity Bonus {
-                    id: Int @primary;
-                    order: Order;
-                    rate: Decimal;
+                    id: Int @primary
+                    order: Order
+                    rate: Decimal
                 }
 
                 """;
@@ -229,8 +229,8 @@ public sealed class CompletionGroupByTests
             .At(
                 ExtendedSchema
                     + "query q() { from o in Order left join b in Bonus on b.order.id == o.id "
-                    + "group { o.total, bonus = b?.rate } by o.status into g "
-                    + "select { g.status, s = sum(from x in g select x.|) } }"
+                    + "group { o.total; bonus = b?.rate } by o.status into g "
+                    + "select { g.status; s = sum(from x in g select x.|) } }"
             )
             .Items;
 
@@ -255,23 +255,23 @@ public sealed class CompletionGroupByTests
     public async Task Alternate_key_group_reference_offers_alternate_key_parts_and_group_shape_hides_parts()
     {
         const string AlternateSchema = """
-            module hotel;
+            module hotel
 
             entity Room {
-                id: Int @primary;
-                tenant_id: Int;
-                code: String;
-                name: String;
+                id: Int @primary
+                tenant_id: Int
+                code: String
+                name: String
 
                 rules {
-                    unique(tenant_id, code);
+                    unique(tenant_id, code)
                 }
             }
 
             entity Booking {
-                id: Int @primary;
-                tenant_id: Int;
-                room: Room by (tenant_id shared, code);
+                id: Int @primary
+                tenant_id: Int
+                room: Room by (tenant_id shared, code)
             }
 
             """;
@@ -300,7 +300,7 @@ public sealed class CompletionGroupByTests
         var shapeSubMembers = Asked.Labels(
             AlternateSchema
                 + "query q() { from b in Booking group { b.room } by b.tenant_id into g "
-                + "select { g.tenant_id, n = count(from x in g select x.room.|) } }"
+                + "select { g.tenant_id; n = count(from x in g select x.room.|) } }"
         );
 
         await Assert.That(shapeSubMembers).IsEmpty();
@@ -310,40 +310,36 @@ public sealed class CompletionGroupByTests
     public async Task Nested_alternate_key_group_reference_offers_only_referenced_parts()
     {
         const string NestedAlternateSchema = """
-            module nested_alt;
+            module nested_alt
 
             entity Org {
-                tenant_id: Int;
-                code: String;
+                tenant_id: Int
+                code: String
 
                 rules {
-                    primary(tenant_id, code);
+                    primary(tenant_id, code)
                 }
             }
 
             entity PartialSlot {
-                id: Int @primary;
-                org: Org;
-                code: String;
+                id: Int @primary
+                org: Org
+                code: String
 
                 rules {
-                    unique(org.tenant_id, code);
+                    unique(org.tenant_id, code)
                 }
             }
 
             entity WholeSlot {
-                id: Int @primary;
-                org: Org;
-
-                rules {
-                    unique(org);
-                }
+                id: Int @primary
+                org: Org @unique
             }
 
             entity Entry {
-                id: Int @primary;
-                partial: PartialSlot by (org.tenant_id, code);
-                whole: WholeSlot by (org);
+                id: Int @primary
+                partial: PartialSlot by (org.tenant_id, code)
+                whole: WholeSlot by (org)
             }
 
             """;

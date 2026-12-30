@@ -12,7 +12,8 @@ tests/Goodb.Providers.ConformanceTests/schema/sql_checks.goql | amount | propert
 # A 'let' written alone as a member of a select list: by its syntax it is a member of the row.
 tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.special | property
 
-# A 'let' given back whole, as in 'select next': by its syntax it is the alias of a row.
+# A 'let' or parameter given back whole, as in 'select next' or 'select rate': by its syntax it is the alias of a row.
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | rate | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | next | variable.special | variable
 
@@ -40,11 +41,15 @@ tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.
 # syntax it is indistinguishable from a 'let' collection.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/table_pairs.goql | g | variable | variable.special
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
 
 # A 'let' written alone in 'select { ... }' or 'group { ... }': by its syntax it is a member of the row.
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | c | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | dcnt | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | doubled | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | flat_sum | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | max_total | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | net | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | revenue | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.special | property

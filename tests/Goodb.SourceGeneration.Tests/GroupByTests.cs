@@ -9,46 +9,46 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GroupByTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
-        session tenant_id: Int;
+        session tenant_id: Int
 
         entity Shop {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         entity Customer {
-          id: Int @primary;
-          name: String;
-          rate: Decimal;
-          orders: Set<Order>;
+          id: Int @primary
+          name: String
+          rate: Decimal
+          orders: Set<Order>
         }
 
         entity Order {
-          id: Int @primary;
-          tenant: Int;
-          shop: Shop;
-          customer: Customer;
-          placed_at: DateTime;
-          total: Decimal;
-          tax: Decimal;
-          status: String;
-          paid: Bool;
-          note: String?;
-          payload: Json?;
-          raw: JsonText?;
-          tags: Set<String>;
+          id: Int @primary
+          tenant: Int
+          shop: Shop
+          customer: Customer
+          placed_at: DateTime
+          total: Decimal
+          tax: Decimal
+          status: String
+          paid: Bool
+          note: String?
+          payload: Json?
+          raw: JsonText?
+          tags: Set<String>
 
           rules {
-            postgres::policy(tenant == session::tenant_id);
+            postgres::policy(tenant == session::tenant_id)
           }
         }
 
         entity Delivery {
-          id: Int @primary;
-          order_id: Int;
-          carrier: String?;
+          id: Int @primary
+          order_id: Int
+          carrier: String?
         }
         """;
 
@@ -64,10 +64,10 @@ public sealed class GroupByTests
               where count(g) > 10
               order by revenue descending
               select {
-                g.shop,
-                revenue,
-                orders = count(g),
-                paid = count(from o in g where o.status == "paid"),
+                g.shop
+                revenue
+                orders = count(g)
+                paid = count(from o in g where o.status == "paid")
                 buyers = count(from o in g where o.status == "paid" select distinct o.customer)
               }
             }
@@ -93,14 +93,14 @@ public sealed class GroupByTests
               group o by o.shop, o.status into g
               order by g.shop, g.status
               select {
-                g.shop,
-                g.status,
-                n = count(g),
-                any_paid = any(from x in g where x.paid),
-                all_paid = all(from x in g select x.paid),
-                total = sum(from x in g select x.total),
-                mean = average(from x in g select x.total),
-                smallest = min(from x in g select x.total),
+                g.shop
+                g.status
+                n = count(g)
+                any_paid = any(from x in g where x.paid)
+                all_paid = all(from x in g select x.paid)
+                total = sum(from x in g select x.total)
+                mean = average(from x in g select x.total)
+                smallest = min(from x in g select x.total)
                 largest = max(from x in g select x.total)
               }
             }
@@ -108,14 +108,14 @@ public sealed class GroupByTests
             query by_shop_name() {
               from o in Order
               group o by shop_name = o.shop.name into g
-              select { g.shop_name, n = count(g) }
+              select { g.shop_name; n = count(g) }
             }
 
             query by_decimal_and_computed(offset: Decimal) {
               from o in Order
               group o by price = o.total, shifted = o.total - offset into g
               order by g.price
-              select { g.price, g.shifted, n = count(g) }
+              select { g.price; g.shifted; n = count(g) }
             }
             """;
 
@@ -138,10 +138,10 @@ public sealed class GroupByTests
               from o in Order
               join c in Customer on c.id == o.customer.id
               let net = o.total - o.tax
-              group { o.total, c.rate, net } by o.shop into g
+              group { o.total; c.rate; net } by o.shop into g
               select {
-                g.shop,
-                gross = sum(from x in g select x.total),
+                g.shop
+                gross = sum(from x in g select x.total)
                 weighted = sum(from x in g select x.net * x.rate)
               }
             }
@@ -149,11 +149,11 @@ public sealed class GroupByTests
             query left_joined_shape() {
               from o in Order
               left join d in Delivery on d.order_id == o.id
-              group { o.id, delivery_id = d?.id, carrier = d?.carrier } by o.shop into g
+              group { o.id; delivery_id = d?.id; carrier = d?.carrier } by o.shop into g
               select {
-                g.shop,
-                orders = count(g),
-                delivered = count(from x in g where x.delivery_id is not null),
+                g.shop
+                orders = count(g)
+                delivered = count(from x in g where x.delivery_id is not null)
                 carriers = count(from x in g where x.delivery_id is not null select distinct x.carrier)
               }
             }
@@ -174,7 +174,7 @@ public sealed class GroupByTests
               group o by o.shop into g
               where count(g) >= min_orders when min_orders
               order by g.shop
-              select { g.shop, orders = count(g) } into MyApp.ShopRow
+              select { g.shop; orders = count(g) } into MyApp.ShopRow
             }
 
             query group_count() {
@@ -188,12 +188,12 @@ public sealed class GroupByTests
             query customer_status_breakdown() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
                   order by g.status
-                  select { g.status, n = count(g), total = sum(from x in g select x.total) }
+                  select { g.status; n = count(g); total = sum(from x in g select x.total) }
                 )
               }
             }
@@ -208,17 +208,17 @@ public sealed class GroupByTests
     public async Task Group_and_by_remain_unreserved_names()
     {
         const string NonReservedSchema = """
-            module naming;
+            module naming
 
             entity Group {
-              id: Int @primary;
-              by: Int;
+              id: Int @primary
+              by: Int
             }
 
             entity Item {
-              id: Int @primary;
-              group: String;
-              by: Int;
+              id: Int @primary
+              group: String
+              by: Int
             }
             """;
 
@@ -229,21 +229,21 @@ public sealed class GroupByTests
               where by.group == p_group && by.by >= p_by
               group by by by.group, by = by.by into g
               order by g.group, g.by
-              select { g.group, g.by, n = count(g) }
+              select { g.group; g.by; n = count(g) }
             }
 
             query by(group: String, by: Int) {
               from row in Item
               where row.group == group && row.by == by
               group row by row.group, row.by into group_rows
-              select { group_rows.group, group_rows.by, n = count(group_rows) }
+              select { group_rows.group; group_rows.by; n = count(group_rows) }
             }
 
             query read_group_entity(by: Int) {
               from g_row in Group
               where g_row.by == by
               group g_row by g_row.by into g
-              select { g.by, n = count(g) }
+              select { g.by; n = count(g) }
             }
             """;
 
@@ -273,7 +273,7 @@ public sealed class GroupByTests
     )]
     [Arguments("from o in Order group { } by o.shop into g select { g.shop }", "ORM615")]
     [Arguments(
-        "from o in Order join c in Customer on c.id == o.customer.id group { o.id, c.id } by o.shop into g select { g.shop }",
+        "from o in Order join c in Customer on c.id == o.customer.id group { o.id; c.id } by o.shop into g select { g.shop }",
         "ORM615"
     )]
     public async Task Invalid_group_clause_reports_ORM615(string body, string expectedId)
@@ -327,7 +327,7 @@ public sealed class GroupByTests
     [Test]
     [Arguments("from o in Order group o by o.shop into g select { o.total }", "ORM617")]
     [Arguments(
-        "from o in Order let x = o.total group o by o.shop into g select { g.shop, x }",
+        "from o in Order let x = o.total; group o by o.shop into g select { g.shop; x }",
         "ORM617"
     )]
     [Arguments("from o in Order group o by o.shop into g where o.paid select { g.shop }", "ORM617")]
@@ -336,12 +336,12 @@ public sealed class GroupByTests
     [Arguments("from o in Order group o by o.shop into g select o { id }", "ORM617")]
     [Arguments("from o in Order group o by o.shop into g select { g }", "ORM617")]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, rows = (from x in g select x) }",
+        "from o in Order group o by o.shop into g select { g.shop; rows = (from x in g select x) }",
         "ORM617"
     )]
-    [Arguments("from c in Customer group c by c.name into g select { g.name, c.orders }", "ORM617")]
+    [Arguments("from c in Customer group c by c.name into g select { g.name; c.orders }", "ORM617")]
     [Arguments(
-        "from o in Order group o by o.shop into g let rows = (from x in g select x) select { g.shop, n = count(rows) }",
+        "from o in Order group o by o.shop into g let rows = (from x in g select x); select { g.shop; n = count(rows) }",
         "ORM617"
     )]
     public async Task Invalid_group_scope_use_reports_ORM617(string body, string expectedId)
@@ -355,35 +355,35 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g join c in Customer on c.id == x.customer.id) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g join c in Customer on c.id == x.customer.id) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = sum(from x in g let t = x.total select t) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = sum(from x in g let t = x.total; select t) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g order by x.id) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g order by x.id) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g skip 1) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g skip 1) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g take 1) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g take 1) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g group x by x.status into g2) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g group x by x.status into g2) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = sum(from x in g select distinct x.total) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = sum(from x in g select distinct x.total) }",
         "ORM618"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g where any(from d in Delivery where d.order_id == x.id)) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g where any(from d in Delivery where d.order_id == x.id)) }",
         "ORM618"
     )]
     public async Task Unsupported_clause_inside_query_over_group_reports_ORM618(
@@ -402,7 +402,7 @@ public sealed class GroupByTests
     [Arguments("from o in Order select { n = count(o) }", "ORM619")]
     [Arguments("from o in Order select { n = sum(from x in o select x.total) }", "ORM619")]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, s = sum(g.total) }",
+        "from o in Order group o by o.shop into g select { g.shop; s = sum(g.total) }",
         "ORM619"
     )]
     public async Task Row_aggregate_without_group_or_member_shorthand_reports_ORM619(
@@ -428,7 +428,7 @@ public sealed class GroupByTests
               group o by o.shop into g
               order by g.shop
               for update
-              select { g.shop, n = count(g) }
+              select { g.shop; n = count(g) }
             }
             """
         );
@@ -447,7 +447,7 @@ public sealed class GroupByTests
             query q() {
               from o in Order
               group o by o.shop into g
-              select { g.shop, n = count(from g in g) }
+              select { g.shop; n = count(from g in g) }
             }
             """
         );
@@ -458,11 +458,11 @@ public sealed class GroupByTests
             query q() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
-                  select { g.status, n = count(from c in g) }
+                  select { g.status; n = count(from c in g) }
                 )
               }
             }
@@ -490,7 +490,7 @@ public sealed class GroupByTests
                   from o in Order
                   group o by o.shop into g
                   select {
-                    g.shop,
+                    g.shop
                     paid = count(from x in g where x.status == status when status)
                   }
                 )
@@ -512,7 +512,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop_upper = o.shop.name.ToUpper() into g
               order by g.shop_upper
-              select { g.shop_upper, n = count(g) }
+              select { g.shop_upper; n = count(g) }
             }
             """;
 
@@ -538,8 +538,8 @@ public sealed class GroupByTests
               order by g.shop
               take 2
               select {
-                g.shop,
-                n = count(g),
+                g.shop
+                n = count(g)
                 shops = (from sh in Shop where sh.id == g.shop select { sh.name })
               }
             }
@@ -561,20 +561,20 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(from x in g select { x.does_not_exist }) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(from x in g select { x.does_not_exist }) }",
         "ORM011"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, ok = any(from x in g select x { does_not_exist }) }",
+        "from o in Order group o by o.shop into g select { g.shop; ok = any(from x in g select x { does_not_exist }) }",
         "ORM011"
     )]
     [Arguments("from o in Order group o by o.shop into __g select { __g.shop }", "ORM117")]
     [Arguments(
-        "from o in Order group o by o.shop into g select { g.shop, n = count(o) }",
+        "from o in Order group o by o.shop into g select { g.shop; n = count(o) }",
         "ORM617"
     )]
     [Arguments(
-        "from c in Customer group c by c.name into g select { g.name, n = count(c.orders) }",
+        "from c in Customer group c by c.name into g select { g.name; n = count(c.orders) }",
         "ORM617"
     )]
     public async Task Group_edge_case_diagnostics_are_reported(string body, string expectedId)
@@ -614,7 +614,7 @@ public sealed class GroupByTests
     [Test]
     [Arguments("mutation m() { delete Order o where o.id == 1 group o by o.shop into g }")]
     [Arguments(
-        "mutation m() { with x = (delete Order o where o.id == 1 group o by o.shop into g) delete Order d where d.id == 2 }"
+        "mutation m() { with x = (delete Order o where o.id == 1 group o by o.shop into g); delete Order d where d.id == 2 }"
     )]
     public async Task Group_in_delete_or_with_command_reports_ORM615(string mutation)
     {
@@ -633,7 +633,7 @@ public sealed class GroupByTests
               from o in Order
               group o by o.shop into g
               let unused = count(from x in g where x.shop.name == "north")
-              select { g.shop, n = count(g) }
+              select { g.shop; n = count(g) }
             }
             """;
 
@@ -646,16 +646,16 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total) select { g.shop, hi = count(from x in g where x.total > avg_total) }"
+        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total); select { g.shop; hi = count(from x in g where x.total > avg_total) }"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total) select { g.shop, diff = sum(from x in g select x.total - avg_total) }"
+        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total); select { g.shop; diff = sum(from x in g select x.total - avg_total) }"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total) select { g.shop, ok = all(from x in g select x.total >= avg_total) }"
+        "from o in Order group o by o.shop into g let avg_total = average(from x in g select x.total); select { g.shop; ok = all(from x in g select x.total >= avg_total) }"
     )]
     [Arguments(
-        "from o in Order group o by o.shop into g let n = count(g) select { g.shop, d = count(from x in g select distinct n) }"
+        "from o in Order group o by o.shop into g let n = count(g); select { g.shop; d = count(from x in g select distinct n) }"
     )]
     public async Task Post_group_let_aggregate_referenced_inside_group_query_reports_ORM618(
         string body
@@ -678,8 +678,8 @@ public sealed class GroupByTests
               let max_total = max(from x in g select x.total)
               order by g.shop
               select {
-                g.shop,
-                max_total,
+                g.shop
+                max_total
                 top_orders = (
                   from o2 in Order
                   where o2.shop.id == g.shop && o2.total == max_total && count(g) > 0
@@ -701,10 +701,10 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "from o in Order group { bad = o.total + count(from d in Delivery where d.order_id == o.id) } by o.shop into g select { g.shop, n = count(g) }"
+        "from o in Order group { bad = o.total + count(from d in Delivery where d.order_id == o.id) } by o.shop into g select { g.shop; n = count(g) }"
     )]
     [Arguments(
-        "from o in Order group o by k = count(from d in Delivery where d.order_id == o.id) + 1 into g select { g.k, n = count(g) }"
+        "from o in Order group o by k = count(from d in Delivery where d.order_id == o.id) + 1 into g select { g.k; n = count(g) }"
     )]
     public async Task Nested_aggregate_inside_group_rows_or_key_expression_reports_ORM616(
         string body
@@ -727,7 +727,7 @@ public sealed class GroupByTests
               group { dcnt } by shop = o.shop into g
               order by g.shop
               select {
-                g.shop,
+                g.shop
                 deliveries = sum(from x in g select x.dcnt)
               }
             }
@@ -750,7 +750,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shifted = o.total - offset into g
               order by g.shifted
-              select { g.shifted, n = count(g) }
+              select { g.shifted; n = count(g) }
             }
             """;
 
@@ -797,7 +797,7 @@ public sealed class GroupByTests
               group o by o.shop into g
               let a0 = count(g)
             {{chain}}
-              select { g.shop, total = a25 }
+              select { g.shop; total = a25 }
             }
             """;
 
@@ -826,8 +826,8 @@ public sealed class GroupByTests
                 select sum(from x in g select x.total)
               )
               select {
-                hi = max(from v in totals where v > 10 select v),
-                cnt = count(from v in totals where v > 10),
+                hi = max(from v in totals where v > 10 select v)
+                cnt = count(from v in totals where v > 10)
                 min_top = min(from v in top_two where v > 0 select v)
               }
             }
@@ -846,7 +846,7 @@ public sealed class GroupByTests
               let items = (from d in Delivery where d.order_id == o.id select { d.id })
               group o by shop = o.shop into g
               let items = (from sh in Shop where sh.id == g.shop select { sh.name })
-              select { g.shop, items }
+              select { g.shop; items }
             }
             """;
 
@@ -858,22 +858,22 @@ public sealed class GroupByTests
     public async Task Composite_key_group_allows_reading_parts_and_refuses_whole_with_part_example()
     {
         const string CompositeSchema = """
-            module geo;
+            module geo
 
             entity Region {
-              country: String;
-              code: String;
-              label: String;
+              country: String
+              code: String
+              label: String
 
               rules {
-                primary(country, code);
+                primary(country, code)
               }
             }
 
             entity Shop {
-              id: Int @primary;
-              region: Region?;
-              total: Decimal;
+              id: Int @primary
+              region: Region?
+              total: Decimal
             }
             """;
 
@@ -883,9 +883,9 @@ public sealed class GroupByTests
               group s by s.region into g
               order by g.region
               select {
-                g.region.country,
-                g.region.code,
-                n = count(g),
+                g.region.country
+                g.region.code
+                n = count(g)
                 total = sum(from x in g select x.total)
               }
             }
@@ -896,7 +896,7 @@ public sealed class GroupByTests
 
         var wholeDiagnostics = Filled.Diagnostics(
             CompositeSchema,
-            "query q() { from s in Shop group s by s.region into g select { g.region, n = count(g) } }"
+            "query q() { from s in Shop group s by s.region into g select { g.region; n = count(g) } }"
         );
 
         await Assert
@@ -910,7 +910,7 @@ public sealed class GroupByTests
 
         var nonKeyDiagnostics = Filled.Diagnostics(
             CompositeSchema,
-            "query q() { from s in Shop group s by s.region into g select { g.region.label, n = count(g) } }"
+            "query q() { from s in Shop group s by s.region into g select { g.region.label; n = count(g) } }"
         );
 
         await Assert
@@ -924,12 +924,12 @@ public sealed class GroupByTests
     public async Task Bytes_grouping_key_and_distinct_count_compile_cleanly()
     {
         const string BytesSchema = """
-            module bin;
+            module bin
 
             entity Blob {
-              id: Int @primary;
-              bucket: String;
-              content: Bytes?;
+              id: Int @primary
+              bucket: String
+              content: Bytes?
             }
             """;
 
@@ -937,14 +937,14 @@ public sealed class GroupByTests
             query by_bytes() {
               from b in Blob
               group b by b.content into g
-              select { g.content, n = count(g) }
+              select { g.content; n = count(g) }
             }
 
             query distinct_bytes() {
               from b in Blob
               group b by b.bucket into g
               order by g.bucket
-              select { g.bucket, distinct_blobs = count(from x in g select distinct x.content) }
+              select { g.bucket; distinct_blobs = count(from x in g select distinct x.content) }
             }
             """;
 
@@ -962,7 +962,7 @@ public sealed class GroupByTests
               order by g.shop ascending
               take 2
               where count(g) >= 3
-              select { g.shop, n = count(g), total = sum(from x in g select x.total) }
+              select { g.shop; n = count(g); total = sum(from x in g select x.total) }
             }
 
             query two_stage_paged() {
@@ -972,7 +972,7 @@ public sealed class GroupByTests
               take 5
               where g.shop > 0
               take 2
-              select { g.shop, n = count(g) }
+              select { g.shop; n = count(g) }
             }
 
             query parameterized_key_conditional_having(divisor: Int, min_orders: optional Int) {
@@ -980,7 +980,7 @@ public sealed class GroupByTests
               group o by bucket = o.id / divisor into g
               where count(g) >= min_orders when min_orders
               order by g.bucket ascending
-              select { g.bucket, n = count(g) }
+              select { g.bucket; n = count(g) }
             }
             """;
 
@@ -997,7 +997,7 @@ public sealed class GroupByTests
               group { o.payload } by o.status into g
               order by g.status ascending
               select {
-                g.status,
+                g.status
                 pro = count(from x in g where x.payload["tier"] as String == "pro")
               }
             }
@@ -1026,45 +1026,45 @@ public sealed class GroupByTests
     public async Task Shared_column_single_pk_reference_groups_as_single_key_column()
     {
         const string TenantSchema = """
-            module tenant;
+            module tenant
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             entity Pupil {
-              tenant_id: Uuid @default(session::tenant_id);
-              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id)
+              id: Int @primary
 
               rules {
-                unique(tenant_id, id);
-                postgres::policy(tenant_id == session::tenant_id);
+                unique(tenant_id, id)
+                postgres::policy(tenant_id == session::tenant_id)
               }
             }
 
             entity Mark {
-              tenant_id: Uuid @default(session::tenant_id);
-              id: Int @primary;
-              pupil: Pupil by (tenant_id shared, id);
-              grade: Int;
+              tenant_id: Uuid @default(session::tenant_id)
+              id: Int @primary
+              pupil: Pupil by (tenant_id shared, id)
+              grade: Int
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id);
+                postgres::policy(tenant_id == session::tenant_id)
               }
             }
 
             entity Room {
-              id: Int @primary;
-              tenant_id: Uuid;
-              code: String;
+              id: Int @primary
+              tenant_id: Uuid
+              code: String
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity Booking {
-              id: Int @primary;
-              tenant_id: Uuid;
-              room: Room by (tenant_id shared, code);
+              id: Int @primary
+              tenant_id: Uuid
+              room: Room by (tenant_id shared, code)
             }
             """;
 
@@ -1073,14 +1073,14 @@ public sealed class GroupByTests
               from m in Mark
               group m by m.pupil into g
               order by g.pupil
-              select { g.pupil, marks = count(g), total = sum(from x in g select x.grade) }
+              select { g.pupil; marks = count(g); total = sum(from x in g select x.grade) }
             }
 
             query bookings_by_alternate_room_key() {
               from b in Booking
               group b by b.room into g
               order by g.room
-              select { g.room.tenant_id, g.room.code, n = count(g) }
+              select { g.room.tenant_id; g.room.code; n = count(g) }
             }
             """;
 
@@ -1094,13 +1094,13 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "query q(threshold: optional Decimal) { from o in Order group o by o.shop into g order by g.shop take 2 where count(from x in g where x.total >= threshold) > 0 when threshold select { g.shop, n = count(g) } }"
+        "query q(threshold: optional Decimal) { from o in Order group o by o.shop into g order by g.shop take 2 where count(from x in g where x.total >= threshold) > 0 when threshold select { g.shop; n = count(g) } }"
     )]
     [Arguments(
-        "query q() { from o in Order group o by o.shop into g let rev = sum(from x in g select x.total) order by g.shop take 2 where count(from x in g where x.total > rev) > 0 select { g.shop, n = count(g) } }"
+        "query q() { from o in Order group o by o.shop into g let rev = sum(from x in g select x.total); order by g.shop take 2 where count(from x in g where x.total > rev) > 0 select { g.shop; n = count(g) } }"
     )]
     [Arguments(
-        "query q() { from o in Order group o by o.shop into g order by g.shop take 2 let n = count(g) select { g.shop, c = count(from x in g where x.id > n) } }"
+        "query q() { from o in Order group o by o.shop into g order by g.shop take 2 let n = count(g); select { g.shop; c = count(from x in g where x.id > n) } }"
     )]
     public async Task Post_page_group_aggregate_with_guarded_param_or_exported_column_reports_ORM618(
         string unit
@@ -1123,7 +1123,7 @@ public sealed class GroupByTests
               order by g.shop
               take 2
               where count(g) >= min_orders when min_orders
-              select { g.shop, n = count(g) }
+              select { g.shop; n = count(g) }
             }
             """;
 
@@ -1140,7 +1140,7 @@ public sealed class GroupByTests
               group o by shop = o.shop into g
               order by g.shop
               select {
-                g.shop,
+                g.shop
                 top_orders = (
                   from o2 in Order
                   where o2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0
@@ -1167,22 +1167,22 @@ public sealed class GroupByTests
     public async Task Optional_shared_composite_key_hoists_guarded_part_across_post_group_page()
     {
         const string SharedSchema = """
-            module hotel;
+            module hotel
 
             entity Room {
-              id: Int @primary;
-              tenant_id: Int;
-              code: String;
+              id: Int @primary
+              tenant_id: Int
+              code: String
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity OptionalBooking {
-              id: Int @primary;
-              tenant_id: Int;
-              room: Room? by (tenant_id shared, code);
+              id: Int @primary
+              tenant_id: Int
+              room: Room? by (tenant_id shared, code)
             }
             """;
 
@@ -1193,7 +1193,7 @@ public sealed class GroupByTests
               order by g.room
               take 2
               where count(g) > 0
-              select { g.room.tenant_id, g.room.code, n = count(g) }
+              select { g.room.tenant_id; g.room.code; n = count(g) }
             }
             """;
 
@@ -1214,14 +1214,14 @@ public sealed class GroupByTests
               from o in Order
               group o by tag_count = count(o.tags) into g
               order by g.tag_count
-              select { g.tag_count, n = count(g) }
+              select { g.tag_count; n = count(g) }
             }
 
             query tagged_orders_by_shop() {
               from o in Order
               group o by o.shop into g
               order by g.shop
-              select { g.shop, tagged = count(from x in g where count(x.tags) > 0) }
+              select { g.shop; tagged = count(from x in g where count(x.tags) > 0) }
             }
             """;
 
@@ -1233,41 +1233,41 @@ public sealed class GroupByTests
     public async Task Nested_composite_group_key_reports_exact_failing_segment_and_entity()
     {
         const string NestedSchema = """
-            module nested;
+            module nested
 
             entity Inner {
-              a: Int;
-              b: Int;
-              extra: String;
+              a: Int
+              b: Int
+              extra: String
 
               rules {
-                primary(a, b);
+                primary(a, b)
               }
             }
 
             entity Outer {
-              inner: Inner;
-              c: Int;
+              inner: Inner
+              c: Int
 
               rules {
-                primary(inner, c);
+                primary(inner, c)
               }
             }
 
             entity Entry {
-              id: Int @primary;
-              outer: Outer;
+              id: Int @primary
+              outer: Outer
             }
             """;
 
         var nonKey = Filled.Diagnostics(
             NestedSchema,
-            "query q() { from e in Entry group e by e.outer into g select { g.outer.inner.extra, n = count(g) } }"
+            "query q() { from e in Entry group e by e.outer into g select { g.outer.inner.extra; n = count(g) } }"
         );
 
         var unknown = Filled.Diagnostics(
             NestedSchema,
-            "query q() { from e in Entry group e by e.outer into g select { g.outer.inner.missing, n = count(g) } }"
+            "query q() { from e in Entry group e by e.outer into g select { g.outer.inner.missing; n = count(g) } }"
         );
 
         await Assert
@@ -1354,7 +1354,7 @@ public sealed class GroupByTests
               order by g.shop ascending
               take 2
               select {
-                g.shop,
+                g.shop
                 shops = count(from s in Shop select sum(from x in g where x.shop.name == "north" && x.total > threshold select x.total))
               }
             }
@@ -1377,9 +1377,9 @@ public sealed class GroupByTests
         const string LeakingUnit = """
             query leaking_use_site_let() {
               from s in Shop
-              let grouped = (from o in Order group o by o.shop into g where g.shop > 0 select { g.shop, leaked = later })
+              let grouped = (from o in Order group o by o.shop into g where g.shop > 0 select { g.shop; leaked = later })
               let later = 99
-              select { s.id, c = count(grouped) }
+              select { s.id; c = count(grouped) }
             }
             """;
 
@@ -1387,9 +1387,9 @@ public sealed class GroupByTests
             query valid_named_group() {
               from s in Shop
               let floor_total = 10.0
-              let grouped = (from o in Order group o by o.shop into g where count(g) > 0 select { g.shop, f = floor_total })
+              let grouped = (from o in Order group o by o.shop into g where count(g) > 0 select { g.shop; f = floor_total })
               let later = 99
-              select { s.id, later, c = count(grouped) }
+              select { s.id; later; c = count(grouped) }
             }
             """;
 
@@ -1410,9 +1410,9 @@ public sealed class GroupByTests
               group o by shop = o.shop into g
               order by g.shop ascending
               select {
-                g.shop,
-                n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0),
-                north = any(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0),
+                g.shop
+                n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
+                north = any(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0)
                 total_counts = sum(from o2 in Order where o2.shop.id == g.shop select count(g))
               }
             }
@@ -1422,7 +1422,7 @@ public sealed class GroupByTests
               group o by shop = o.shop into g
               order by g.shop ascending
               select distinct {
-                g.shop,
+                g.shop
                 n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
               }
             }
@@ -1482,7 +1482,7 @@ public sealed class GroupByTests
                   group o by shop = o.shop into g
                   order by g.shop ascending
                   select {
-                    g.shop,
+                    g.shop
                     n = count(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.total >= threshold) > 0 when threshold)
                   }
                 )
@@ -1498,7 +1498,7 @@ public sealed class GroupByTests
                   group o by shop = o.shop into g
                   order by g.shop ascending
                   select {
-                    g.shop,
+                    g.shop
                     has_high = any(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.total >= threshold) > 0 when threshold)
                   }
                 )
@@ -1512,7 +1512,7 @@ public sealed class GroupByTests
               group o by shop = o.shop into g
               order by g.shop ascending
               select {
-                g.shop,
+                g.shop
                 top = (from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.total >= threshold) > 0 when threshold select o2.id)
               }
             }
@@ -1531,40 +1531,40 @@ public sealed class GroupByTests
     public async Task Nested_composite_group_key_compares_with_entity_key_and_refuses_partial_alternate_prefix()
     {
         const string NestedSchema = """
-            module nested_cmp;
+            module nested_cmp
 
             entity Org {
-              tenant_id: Int;
-              code: String;
+              tenant_id: Int
+              code: String
 
               rules {
-                primary(tenant_id, code);
+                primary(tenant_id, code)
               }
             }
 
             entity Venue {
-              org: Org;
-              slot: Int;
+              org: Org
+              slot: Int
 
               rules {
-                primary(org, slot);
+                primary(org, slot)
               }
             }
 
             entity PartialSlot {
-              id: Int @primary;
-              org: Org;
-              code: String;
+              id: Int @primary
+              org: Org
+              code: String
 
               rules {
-                unique(org.tenant_id, code);
+                unique(org.tenant_id, code)
               }
             }
 
             entity Entry {
-              id: Int @primary;
-              venue: Venue;
-              partial: PartialSlot by (org.tenant_id, code);
+              id: Int @primary
+              venue: Venue
+              partial: PartialSlot by (org.tenant_id, code)
             }
             """;
 
@@ -1573,13 +1573,13 @@ public sealed class GroupByTests
               from e in Entry
               group e by e.venue into g
               where g.venue.org == target
-              select { g.venue.org.tenant_id, g.venue.org.code, g.venue.slot, n = count(g) }
+              select { g.venue.org.tenant_id; g.venue.org.code; g.venue.slot; n = count(g) }
             }
 
             query read_partial_parts() {
               from e in Entry
               group e by e.partial into g
-              select { g.partial.org.tenant_id, g.partial.code, n = count(g) }
+              select { g.partial.org.tenant_id; g.partial.code; n = count(g) }
             }
             """;
 
@@ -1615,7 +1615,7 @@ public sealed class GroupByTests
             query bad_without_select() {
               from s in Shop
               let grouped = (from o in Order group o by o.shop into g)
-              select { s.id, n = count(from x in grouped where x.id > 0) }
+              select { s.id; n = count(from x in grouped where x.id > 0) }
             }
             """;
 
@@ -1623,7 +1623,7 @@ public sealed class GroupByTests
             query bad_shaped() {
               from s in Shop
               let grouped = (from o in Order group o by o.shop into g select { g.shop })
-              select { s.id, total = sum(from x in grouped select x.shop) }
+              select { s.id; total = sum(from x in grouped select x.shop) }
             }
             """;
 
@@ -1645,7 +1645,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(from o2 in Order where count(from x in g where x.total > o2.total) > 0)
               }
             }
@@ -1656,7 +1656,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(from o2 in Order where count(from x in g where x.total > o2.customer.rate) > 0)
               }
             }
@@ -1669,8 +1669,8 @@ public sealed class GroupByTests
               order by g.shop ascending
               take 2
               select {
-                g.shop,
-                n = count(from o2 in Order let r = o2.customer.rate where count(from x in g where x.total > r) > 0)
+                g.shop
+                n = count(from o2 in Order let r = o2.customer.rate; where count(from x in g where x.total > r) > 0)
               }
             }
             """;
@@ -1680,7 +1680,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(from o2 in Order join c2 in Customer on c2.id == o2.customer.id where count(from x in g where x.total > c2.rate) > 0)
               }
             }
@@ -1714,7 +1714,7 @@ public sealed class GroupByTests
               order by g.shop ascending
               take 2
               where busy > 0
-              select { g.shop, busy }
+              select { g.shop; busy }
             }
 
             query layered_let_subquery() {
@@ -1724,7 +1724,7 @@ public sealed class GroupByTests
                 group o by shop = o.shop into g
                 select count(from o2 in Order where o2.shop.id == g.shop && count(g) >= 2)
               )
-              select { s.id, n = count(from x in counts where x > 0) }
+              select { s.id; n = count(from x in counts where x > 0) }
             }
             """;
 
@@ -1773,7 +1773,7 @@ public sealed class GroupByTests
               order by g.shop ascending
               take 2
               select distinct {
-                g.shop,
+                g.shop
                 n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
               }
             }
@@ -1792,31 +1792,31 @@ public sealed class GroupByTests
     public async Task Partial_alternate_key_prefix_on_single_pk_entity_stays_composite()
     {
         const string AltSchema = """
-            module single_pk_alt;
+            module single_pk_alt
 
             entity Org {
-              id: Int @primary;
-              tenant_id: Int;
-              code: String;
+              id: Int @primary
+              tenant_id: Int
+              code: String
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity PartialSlot {
-              id: Int @primary;
-              org: Org by (tenant_id, code);
-              tag: String;
+              id: Int @primary
+              org: Org by (tenant_id, code)
+              tag: String
 
               rules {
-                unique(org.tenant_id, tag);
+                unique(org.tenant_id, tag)
               }
             }
 
             entity Entry {
-              id: Int @primary;
-              partial: PartialSlot by (org.tenant_id, tag);
+              id: Int @primary
+              partial: PartialSlot by (org.tenant_id, tag)
             }
             """;
 
@@ -1824,7 +1824,7 @@ public sealed class GroupByTests
             query read_parts() {
               from e in Entry
               group e by e.partial into g
-              select { g.partial.org.tenant_id, g.partial.tag, n = count(g) }
+              select { g.partial.org.tenant_id; g.partial.tag; n = count(g) }
             }
             """;
 
@@ -1856,7 +1856,7 @@ public sealed class GroupByTests
             query q() {
               from into in Order
               group into by into.shop into g
-              select { g.shop, n = count(g) }
+              select { g.shop; n = count(g) }
             }
             """;
 
@@ -1886,7 +1886,7 @@ public sealed class GroupByTests
                   group o by shop = o.shop into g
                   order by g.shop ascending
                   select {
-                    g.shop,
+                    g.shop
                     n = count(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.status in statuses) > 0 when statuses)
                   }
                 )
@@ -1911,20 +1911,20 @@ public sealed class GroupByTests
               from o in Order
               let into = o.shop.id
               group o by into, o.status into g
-              select { g.into, g.status, n = count(g) }
+              select { g.into; g.status; n = count(g) }
             }
 
             query let_into_single_key() {
               from o in Order
               let into = o.shop.id
               group o by into into g
-              select { g.into, n = count(g) }
+              select { g.into; n = count(g) }
             }
 
             query param_into_named_key(into: Int) {
               from o in Order
               group o by into = into into g
-              select { g.into, n = count(g) }
+              select { g.into; n = count(g) }
             }
             """;
 
@@ -1935,7 +1935,7 @@ public sealed class GroupByTests
             "\n",
             Filled.Diagnostics(
                 Schema,
-                "query q(into: Int) { from o in Order group o by into into g select { g.into, n = count(g) } }"
+                "query q(into: Int) { from o in Order group o by into into g select { g.into; n = count(g) } }"
             )
         );
 
@@ -1946,17 +1946,17 @@ public sealed class GroupByTests
     public async Task Group_aggregate_inside_value_table_collection_query_referencing_element_reports_ORM618()
     {
         const string ValueTableSchema = """
-            module vtab;
+            module vtab
 
             entity Shop {
-              id: Int @primary;
-              tags: Set<String>(table: "shop_tags");
+              id: Int @primary
+              tags: Set<String>(table: "shop_tags")
             }
 
             entity Order {
-              id: Int @primary;
-              shop: Shop;
-              status: String;
+              id: Int @primary
+              shop: Shop
+              status: String
             }
             """;
 
@@ -1965,7 +1965,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(from s in Shop where s.id == g.shop && count(from t in s.tags where count(from x in g where x.status == t) > 0) > 0)
               }
             }
@@ -1980,29 +1980,29 @@ public sealed class GroupByTests
     public async Task Group_aggregate_inside_nested_subquery_reading_grouped_row_map_item_compiles_cleanly()
     {
         const string MapSchema = """
-            module mapgrp;
+            module mapgrp
 
             entity Shop {
-              id: Int @primary;
-              name: String;
+              id: Int @primary
+              name: String
             }
 
             entity Price {
-              id: Int @primary;
-              order: Order;
-              code: String;
-              amount: Decimal;
+              id: Int @primary
+              order: Order
+              code: String
+              amount: Decimal
 
               rules {
-                unique(order, code);
+                unique(order, code)
               }
             }
 
             entity Order {
-              id: Int @primary;
-              shop: Shop;
-              total: Decimal;
-              prices: Map<String, Price>(key: code);
+              id: Int @primary
+              shop: Shop
+              total: Decimal
+              prices: Map<String, Price>(key: code)
             }
             """;
 
@@ -2012,8 +2012,8 @@ public sealed class GroupByTests
               group o by shop = o.shop into g
               order by g.shop ascending
               select {
-                g.shop,
-                first_n = count(from s in Shop where s.id == g.shop && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 0),
+                g.shop
+                first_n = count(from s in Shop where s.id == g.shop && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 0)
                 second_n = count(from s in Shop where s.id == g.shop && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 10)
               }
             }
@@ -2027,35 +2027,35 @@ public sealed class GroupByTests
     public async Task Outer_row_navigation_and_map_item_after_group_in_nested_subquery_reports_ORM618()
     {
         const string OuterNavSchema = """
-            module outernav;
+            module outernav
 
             entity Region {
-              id: Int @primary;
-              name: String;
+              id: Int @primary
+              name: String
             }
 
             entity TagPrice {
-              id: Int @primary;
-              customer: Customer;
-              code: String;
-              amount: Decimal;
+              id: Int @primary
+              customer: Customer
+              code: String
+              amount: Decimal
 
               rules {
-                unique(customer, code);
+                unique(customer, code)
               }
             }
 
             entity Customer {
-              id: Int @primary;
-              name: String;
-              region: Region;
-              prices: Map<String, TagPrice>(key: code);
+              id: Int @primary
+              name: String
+              region: Region
+              prices: Map<String, TagPrice>(key: code)
             }
 
             entity Order {
-              id: Int @primary;
-              customer: Customer;
-              shop_id: Int;
+              id: Int @primary
+              customer: Customer
+              shop_id: Int
             }
             """;
 
@@ -2063,11 +2063,11 @@ public sealed class GroupByTests
             query bad_outer_nav() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, r = c.region.name, n = count(g) }
+                  select { g.shop_id; r = c.region.name; n = count(g) }
                 )
               }
             }
@@ -2077,11 +2077,11 @@ public sealed class GroupByTests
             query bad_outer_map() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, p = c.prices["usd"]?.amount, n = count(g) }
+                  select { g.shop_id; p = c.prices["usd"]?.amount; n = count(g) }
                 )
               }
             }
@@ -2092,11 +2092,11 @@ public sealed class GroupByTests
               from c in Customer
               let region_name = c.region.name
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, cname = c.name, r = region_name, n = count(g) }
+                  select { g.shop_id; cname = c.name; r = region_name; n = count(g) }
                 )
               }
             }
@@ -2118,51 +2118,51 @@ public sealed class GroupByTests
     public async Task Nested_let_with_chained_map_item_navigation_inside_group_aggregate_reports_ORM618()
     {
         const string MapNavSchema = """
-            module mapnav;
+            module mapnav
 
             entity Currency {
-              id: Int @primary;
-              code: String;
+              id: Int @primary
+              code: String
             }
 
             entity Region {
-              id: Int @primary;
-              prices: Map<String, RegionPrice>(key: code);
+              id: Int @primary
+              prices: Map<String, RegionPrice>(key: code)
             }
 
             entity RegionPrice {
-              id: Int @primary;
-              region: Region;
-              code: String;
-              amount: Decimal;
+              id: Int @primary
+              region: Region
+              code: String
+              amount: Decimal
 
               rules {
-                unique(region, code);
+                unique(region, code)
               }
             }
 
             entity ShopPrice {
-              id: Int @primary;
-              shop: Shop;
-              code: String;
-              currency: Currency;
+              id: Int @primary
+              shop: Shop
+              code: String
+              currency: Currency
 
               rules {
-                unique(shop, code);
+                unique(shop, code)
               }
             }
 
             entity Shop {
-              id: Int @primary;
-              region: Region;
-              prices: Map<String, ShopPrice>(key: code);
+              id: Int @primary
+              region: Region
+              prices: Map<String, ShopPrice>(key: code)
             }
 
             entity Order {
-              id: Int @primary;
-              shop: Shop;
-              status: String;
-              total: Decimal;
+              id: Int @primary
+              shop: Shop
+              status: String
+              total: Decimal
             }
             """;
 
@@ -2171,7 +2171,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(
                   from s in Shop
                   let cur = s.prices["usd"]?.currency.code
@@ -2186,7 +2186,7 @@ public sealed class GroupByTests
               from o in Order
               group o by shop = o.shop into g
               select {
-                g.shop,
+                g.shop
                 n = count(
                   from s in Shop
                   let amt = s.region.prices["usd"]?.amount
@@ -2209,46 +2209,46 @@ public sealed class GroupByTests
     public async Task Outer_collection_navigation_compared_reference_map_keyed_by_group_and_shape_join_after_group_report_ORM618()
     {
         const string RichOuterSchema = """
-            module richouter;
+            module richouter
 
             entity Country {
-              id: Int @primary;
-              name: String;
+              id: Int @primary
+              name: String
             }
 
             entity Region {
-              id: Int @primary;
-              country: Country;
-              name: String;
-              orders: Set<Order>;
+              id: Int @primary
+              country: Country
+              name: String
+              orders: Set<Order>
             }
 
             entity TagPrice {
-              id: Int @primary;
-              customer: Customer;
-              region: Region;
-              code: String;
-              amount: Decimal;
+              id: Int @primary
+              customer: Customer
+              region: Region
+              code: String
+              amount: Decimal
 
               rules {
-                unique(customer, code);
+                unique(customer, code)
               }
             }
 
             entity Customer {
-              id: Int @primary;
-              name: String;
-              region: Region;
-              orders: Set<Order>;
-              prices: Map<String, TagPrice>(key: code);
+              id: Int @primary
+              name: String
+              region: Region
+              orders: Set<Order>
+              prices: Map<String, TagPrice>(key: code)
             }
 
             entity Order {
-              id: Int @primary;
-              customer: Customer;
-              region: Region;
-              code: String;
-              shop_id: Int;
+              id: Int @primary
+              customer: Customer
+              region: Region
+              code: String
+              shop_id: Int
             }
             """;
 
@@ -2256,11 +2256,11 @@ public sealed class GroupByTests
             query bad_nav_collection() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, n = count(c.region.orders) }
+                  select { g.shop_id; n = count(c.region.orders) }
                 )
               }
             }
@@ -2271,11 +2271,11 @@ public sealed class GroupByTests
               from c in Customer
               let reg_orders = c.region.orders
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, n = count(reg_orders) }
+                  select { g.shop_id; n = count(reg_orders) }
                 )
               }
             }
@@ -2285,12 +2285,12 @@ public sealed class GroupByTests
             query bad_compared_ref(country_id: Int) {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
                   where c.region.country == country_id
-                  select { g.shop_id, n = count(g) }
+                  select { g.shop_id; n = count(g) }
                 )
               }
             }
@@ -2300,11 +2300,11 @@ public sealed class GroupByTests
             query bad_map_keyed_by_group() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.code into g
-                  select { g.code, p = c.prices[g.code]?.amount, n = count(g) }
+                  select { g.code; p = c.prices[g.code]?.amount; n = count(g) }
                 )
               }
             }
@@ -2315,11 +2315,11 @@ public sealed class GroupByTests
               from c in Customer
               let usd = c.prices["usd"]
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
-                  select { g.shop_id, item = usd { region: { name } }, n = count(g) }
+                  select { g.shop_id; item = usd { region: { name } }; n = count(g) }
                 )
               }
             }
@@ -2330,14 +2330,14 @@ public sealed class GroupByTests
               from c in Customer
               let usd = c.prices["usd"]
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.shop_id into g
                   select {
-                    g.shop_id,
-                    direct_orders = count(c.orders),
-                    item = usd { amount },
+                    g.shop_id
+                    direct_orders = count(c.orders)
+                    item = usd { amount }
                     n = count(g)
                   }
                 )
@@ -2376,11 +2376,11 @@ public sealed class GroupByTests
             query bad_outer_sum() {
               from c in Customer
               select {
-                c.name,
+                c.name
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
-                  select { g.status, total = sum(from x in g select c.id) }
+                  select { g.status; total = sum(from x in g select c.id) }
                 )
               }
             }
@@ -2390,11 +2390,11 @@ public sealed class GroupByTests
             query bad_outer_distinct() {
               from c in Customer
               select {
-                c.name,
+                c.name
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
-                  select { g.status, n = count(from x in g select distinct c.id) }
+                  select { g.status; n = count(from x in g select distinct c.id) }
                 )
               }
             }
@@ -2404,11 +2404,11 @@ public sealed class GroupByTests
             query bad_outer_filter() {
               from c in Customer
               select {
-                c.name,
+                c.name
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
-                  select { g.status, n = count(from x in g where c.id > 0) }
+                  select { g.status; n = count(from x in g where c.id > 0) }
                 )
               }
             }
@@ -2418,11 +2418,11 @@ public sealed class GroupByTests
             query valid_mixed_outer_and_inner() {
               from c in Customer
               select {
-                c.name,
+                c.name
                 by_status = (
                   from o in c.orders
                   group o by o.status into g
-                  select { g.status, total = sum(from x in g select x.total + c.rate) }
+                  select { g.status; total = sum(from x in g select x.total + c.rate) }
                 )
               }
             }
@@ -2451,11 +2451,11 @@ public sealed class GroupByTests
             query bad_outer_payload() {
               from c in Customer
               select {
-                c.name,
+                c.name
                 by_status = (
                   from o in c.orders
                   group c by o.status into g
-                  select { g.status, n = count(g) }
+                  select { g.status; n = count(g) }
                 )
               }
             }
@@ -2473,7 +2473,7 @@ public sealed class GroupByTests
               let total = o.total
               group o by o.shop into g
               let total = sum(from x in g select x.total)
-              select { g.shop, x = total.foo }
+              select { g.shop; x = total.foo }
             }
             """;
 
@@ -2487,22 +2487,22 @@ public sealed class GroupByTests
     public async Task Table_collection_contains_with_navigated_sought_in_grouped_query_joins_inside_exists()
     {
         const string TableContainsSchema = """
-            module shop;
+            module shop
 
             entity Region {
-              id: Int @primary;
-              code: String;
+              id: Int @primary
+              code: String
             }
 
             entity Customer {
-              id: Int @primary;
-              region: Region;
-              tags: Set<String>(table: "customer_tags");
+              id: Int @primary
+              region: Region
+              tags: Set<String>(table: "customer_tags")
             }
 
             entity Order {
-              id: Int @primary;
-              status: String;
+              id: Int @primary
+              status: String
             }
             """;
 
@@ -2510,14 +2510,14 @@ public sealed class GroupByTests
             query grouped_table_contains() {
               from c in Customer
               select {
-                c.id,
+                c.id
                 groups = (
                   from o in Order
                   group o by o.status into g
                   where c.tags.Contains(c.region.code)
                   select {
-                    g.status,
-                    has_code = c.tags.Contains(c.region.code),
+                    g.status
+                    has_code = c.tags.Contains(c.region.code)
                     n = count(g)
                   }
                 )
@@ -2548,33 +2548,33 @@ public sealed class GroupByTests
     public async Task Guarded_when_map_item_navigation_after_group_is_allowed_in_scalar_subquery()
     {
         const string GuardedMapSchema = """
-            module shop;
+            module shop
 
             entity Region {
-              id: Int @primary;
-              code: String;
+              id: Int @primary
+              code: String
             }
 
             entity Customer {
-              id: Int @primary;
-              prices: Map<String, Price>(key: code);
+              id: Int @primary
+              prices: Map<String, Price>(key: code)
             }
 
             entity Price {
-              id: Int @primary;
-              customer: Customer;
-              region: Region;
-              code: String;
-              amount: Decimal;
+              id: Int @primary
+              customer: Customer
+              region: Region
+              code: String
+              amount: Decimal
 
               rules {
-                unique(customer, code);
+                unique(customer, code)
               }
             }
 
             entity Order {
-              id: Int @primary;
-              status: String;
+              id: Int @primary
+              status: String
             }
             """;
 
@@ -2607,7 +2607,7 @@ public sealed class GroupByTests
               from o in Order
               group o by o.status into outer_g
               select {
-                outer_g.status,
+                outer_g.status
                 n = count(
                   from o in Order
                   group o by o.status into inner_g
@@ -2627,24 +2627,24 @@ public sealed class GroupByTests
     public async Task Caller_join_from_owned_collection_stays_reserved_for_later_nested_aliases()
     {
         const string OwnedAliasSchema = """
-            module shop;
+            module shop
 
             entity Region {
-              id: Int @primary;
-              code: String;
-              tags: Set<String>(table: "region_tags");
+              id: Int @primary
+              code: String
+              tags: Set<String>(table: "region_tags")
             }
 
             entity Customer {
-              id: Int @primary;
-              region: Region;
+              id: Int @primary
+              region: Region
             }
 
             entity Order {
-              id: Int @primary;
-              customer: Customer;
-              status: String;
-              total: Decimal;
+              id: Int @primary
+              customer: Customer
+              status: String
+              total: Decimal
             }
             """;
 
@@ -2654,11 +2654,11 @@ public sealed class GroupByTests
               where any(o.customer.region.tags)
               group o by o.status into g
               select {
-                g.status,
+                g.status
                 matched = count(
                   from customer in Customer
                   where customer.id > 0 && count(from x in g where x.customer.region.code == "us") > 0
-                ),
+                )
                 other = count(
                   from region in Region
                   where region.code == "us"
@@ -2683,8 +2683,8 @@ public sealed class GroupByTests
         const string Unit = """
             query bad_whole_row_in_shape() {
               from o in Order
-              group { o, v = o.total } by o.shop into g
-              select { g.shop, n = count(g) }
+              group { o; v = o.total } by o.shop into g
+              select { g.shop; n = count(g) }
             }
 
             query sibling_unit_still_generates() {
@@ -2715,6 +2715,34 @@ public sealed class GroupByTests
 
         await Assert.That(diags).Contains("a query selects the row or a record");
         await Assert.That(diags).DoesNotContain("was before 'group'");
+    }
+
+    [Test]
+    public async Task Group_shape_enforces_090_line_end_and_semicolon_separators()
+    {
+        const string CommaUnit = """
+            query comma_in_group_shape() {
+              from o in Order
+              group { o.total, o.status } by o.shop into g
+              select { g.shop; n = count(g) }
+            }
+            """;
+
+        const string MissingSeparatorUnit = """
+            query missing_sep_in_group_shape() {
+              from o in Order
+              group { o.total o.status } by o.shop into g
+              select { g.shop; n = count(g) }
+            }
+            """;
+
+        await Assert
+            .That(string.Join("\n", Filled.Diagnostics(Schema, CommaUnit)))
+            .Contains("ORM656");
+
+        await Assert
+            .That(string.Join("\n", Filled.Diagnostics(Schema, MissingSeparatorUnit)))
+            .Contains("ORM655");
     }
 
     private static string QueriesPart(string generated) =>

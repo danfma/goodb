@@ -14,6 +14,9 @@ tests/Goodb.Providers.ConformanceTests/schema/differential.goql:x:value:variable
 tests/Goodb.Providers.ConformanceTests/schema/differential.goql:to:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/differential.goql:otherwise:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/documents.goql:first:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql:flat_sum:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql:rate:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql:revenue:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:count:value:variable:2
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:pages:value:variable:1
 

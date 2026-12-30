@@ -560,10 +560,10 @@ query sales_by_shop(since: Date) {
   where count(g) > 10
   order by revenue descending
   select {
-    g.shop,
-    revenue,
-    orders = count(g),
-    paid = count(from x in g where x.status == "paid"),
+    g.shop
+    revenue
+    orders = count(g)
+    paid = count(from x in g where x.status == "paid")
     buyers = count(from x in g where x.status == "paid" select distinct x.customer)
   }
 }
@@ -572,10 +572,10 @@ query weighted_by_shop() {
   from o in Order
   join c in Currency on c.code == o.currency.code
   let net = o.total * c.rate
-  group { o.total, c.rate, net } by shop = o.shop.name into g
+  group { o.total; c.rate; net } by shop = o.shop.name into g
   order by g.shop
   select {
-    g.shop,
+    g.shop
     weighted = sum(from x in g select x.net)
   }
 }
@@ -583,12 +583,12 @@ query weighted_by_shop() {
 query deliveries_by_shop() {
   from o in Order
   left join d in Delivery on d.order.id == o.id
-  group { order_id = o.id, delivery_id = d?.id, carrier = d?.carrier } by o.shop into g
+  group { order_id = o.id; delivery_id = d?.id; carrier = d?.carrier } by o.shop into g
   order by g.shop
   select {
-    g.shop,
-    orders = count(from x in g select distinct x.order_id),
-    delivered = count(from x in g where x.delivery_id is not null),
+    g.shop
+    orders = count(from x in g select distinct x.order_id)
+    delivered = count(from x in g where x.delivery_id is not null)
     carriers = count(from x in g where x.delivery_id is not null && x.carrier is not null select distinct x.carrier)
   }
 }
@@ -609,7 +609,7 @@ query deliveries_by_shop() {
   `select` (and `select distinct` inside `count`); `join`, `let`, `order by`, `skip`, `take`, and nested queries are refused
   (`ORM618`), as is selecting `g` or a query over `g` as a result collection (`ORM617`). Aggregating a row without `group` or
   writing `sum(g.total)` is `ORM619`.
-- **Multiple aliases and pre-group `let`.** `group o` keeps one row alias; `group { o.total, c.rate, net }` names the members
+- **Multiple aliases and pre-group `let`.** `group o` keeps one row alias; `group { o.total; c.rate; net }` names the members
   kept from joins or pre-group `let` bindings so `from x in g` reads `x.total`, `x.rate`, and `x.net`. With a `left join`,
   unmatched members are `null` and filtered with `where x.delivery_id is not null`.
 - **Composition.** `group` works inside parenthesized subqueries (such as `count(from o in Order group o by o.shop into g)`

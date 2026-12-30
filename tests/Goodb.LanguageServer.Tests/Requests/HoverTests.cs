@@ -470,14 +470,14 @@ public sealed class HoverTests
         session.Send(
             "units.goql",
             """
-            module shop;
+            module shop
 
             query grouped() {
               from b in Book
-              group { b.title, owner_name = b.owner.name } by b.owner, title_len = b.title.Length into g
+              group { b.title; owner_name = b.owner.name } by b.owner, title_len = b.title.Length into g
               select {
-                g.owner,
-                g.title_len,
+                g.owner
+                g.title_len
                 n = count(from x in g where x.owner_name != "" select x.title)
               }
             }
@@ -485,8 +485,8 @@ public sealed class HoverTests
         );
 
         var (_, groupHover, _) = await Shown(session, "g\n");
-        var (_, unnamedKeyHover, _) = await Shown(session, "owner,\n");
-        var (_, namedKeyHover, _) = await Shown(session, "title_len,\n");
+        var (_, unnamedKeyHover, _) = await Shown(session, "owner\n");
+        var (_, namedKeyHover, _) = await Shown(session, "title_len\n");
         var (_, shapeRowHover, _) = await Shown(session, "x in g");
         var (_, shapeFieldHover, _) = await Shown(session, "owner_name !=");
 

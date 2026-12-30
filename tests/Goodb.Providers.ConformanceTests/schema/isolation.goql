@@ -179,8 +179,8 @@ stream query isolated_marks_by_grade() {
   group m by m.grade into g
   order by g.grade
   select {
-    g.grade,
-    marks = count(g),
+    g.grade
+    marks = count(g)
     pupils = count(from x in g select distinct x.pupil)
   }
 }
@@ -190,8 +190,8 @@ query isolated_marks_by_pupil() {
   group m by m.pupil into g
   order by g.pupil
   select {
-    g.pupil,
-    marks = count(g),
+    g.pupil
+    marks = count(g)
     grade_sum = sum(from x in g select x.grade)
   }
 }

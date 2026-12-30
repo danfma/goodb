@@ -256,11 +256,7 @@ internal sealed partial class UnitParser
             }
 
             members.Add(new CompositionMember(name, value, nameLocation));
-
-            if (Current.Kind == TokenKind.Comma)
-            {
-                _pos++;
-            }
+            EndUnitBlockItem();
         }
 
         if (!Expect(TokenKind.RightBrace, "'}' to close 'group { … }'"))

@@ -189,14 +189,14 @@ query grouped_table_contains_navigated_sought() {
   from d in Drawer
   order by d.id
   select {
-    d.id,
+    d.id
     groups = (
       from d2 in Drawer
       group d2 by d2.label into g
       order by g.label
       select {
-        g.label,
-        has_top = d.things.Contains(d.cabinet.drawers["top"]?.label ?? ""),
+        g.label
+        has_top = d.things.Contains(d.cabinet.drawers["top"]?.label ?? "")
         n = count(g)
       }
     )

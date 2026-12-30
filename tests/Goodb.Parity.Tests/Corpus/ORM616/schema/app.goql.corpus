@@ -1,8 +1,8 @@
-module app;
+module app
 
 entity Item {
-  id: Int @primary;
-  payload: Json;
+  id: Int @primary
+  payload: Json
 }
 
 query q() {

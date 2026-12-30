@@ -417,13 +417,13 @@ public sealed class HoverTests
     public async Task A_group_alias_and_group_keys_show_their_declarations_and_types()
     {
         const string units = """
-            module shop;
+            module shop
             query totals() {
                 from o in Order
                 group o by owner = o.buyer, o.id into g
                 select {
-                    g.owner,
-                    g.id,
+                    g.owner
+                    g.id
                     n = count(g)
                 }
             }
@@ -446,7 +446,7 @@ public sealed class HoverTests
         await Assert.That(namedKeyHover.Type).IsEqualTo("Uuid");
 
         await Assert.That(pathKeyHover.Kind).IsEqualTo(NameKind.Member);
-        await Assert.That(pathKeyHover.Declaration).IsEqualTo("id: Uuid @primary;");
+        await Assert.That(pathKeyHover.Declaration).IsEqualTo("id: Uuid @primary");
     }
 
     [Test]
