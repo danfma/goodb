@@ -135,53 +135,21 @@ internal static class ReferenceKeyTypes
 
         foreach (var (members, location) in DeclaredUniques(entity))
         {
-            if (!AllPartsKeyUsable(entity, members, resolution, targets))
-            {
-                continue;
-            }
-
-            var key = resolution.KeyOfMembers(entity, members);
-
             if (
-                key.Problem != KeyProblem.None
-                || key.Columns.Count == 0
-                || key.Columns.Count > KeyColumns.MaxColumns
+                EvaluateAlternateKey(
+                    entity,
+                    members,
+                    location,
+                    resolution,
+                    targets,
+                    primaryColumns,
+                    seenColumnSets
+                ) is
+                { } alternate
             )
             {
-                continue;
+                result.Add(alternate);
             }
-
-            var columnSet = new HashSet<string>(
-                key.Columns.Select(x => x.Column),
-                StringComparer.Ordinal
-            );
-
-            // When a unique holds the whole primary key, <Entity>Key is its type (086).
-            if (primaryColumns.Count > 0 && primaryColumns.IsSubsetOf(columnSet))
-            {
-                continue;
-            }
-
-            if (seenColumnSets.Any(x => x.SetEquals(columnSet)))
-            {
-                continue;
-            }
-
-            seenColumnSets.Add(columnSet);
-
-            var parts = EntityKeyProperties.Of(entity, key);
-
-            result.Add(
-                new DeclaredAlternateKey(
-                    new EntityKeyType(
-                        AlternateKeyTypeName(entity.Name, members),
-                        IsPrimary: false,
-                        parts,
-                        members
-                    ),
-                    location
-                )
-            );
         }
 
         return result;
@@ -304,6 +272,63 @@ internal static class ReferenceKeyTypes
         return targetNamespace == currentNamespace
             ? keyTypeName
             : $"global::{targetNamespace}.{keyTypeName}";
+    }
+
+    private static DeclaredAlternateKey? EvaluateAlternateKey(
+        EntityModel entity,
+        IReadOnlyList<string> members,
+        LocationInfo? location,
+        KeyResolution<EntityModel> resolution,
+        ReferenceTargets targets,
+        HashSet<string> primaryColumns,
+        List<HashSet<string>> seenColumnSets
+    )
+    {
+        if (!AllPartsKeyUsable(entity, members, resolution, targets))
+        {
+            return null;
+        }
+
+        var key = resolution.KeyOfMembers(entity, members);
+
+        if (
+            key.Problem != KeyProblem.None
+            || key.Columns.Count == 0
+            || key.Columns.Count > KeyColumns.MaxColumns
+        )
+        {
+            return null;
+        }
+
+        var columnSet = new HashSet<string>(
+            key.Columns.Select(x => x.Column),
+            StringComparer.Ordinal
+        );
+
+        // When a unique holds the whole primary key, <Entity>Key is its type (086).
+        if (primaryColumns.Count > 0 && primaryColumns.IsSubsetOf(columnSet))
+        {
+            return null;
+        }
+
+        if (seenColumnSets.Any(x => x.SetEquals(columnSet)))
+        {
+            return null;
+        }
+
+        seenColumnSets.Add(columnSet);
+
+        var parts = EntityKeyProperties.Of(entity, key);
+
+        return new DeclaredAlternateKey(
+            new EntityKeyType(
+                AlternateKeyTypeName(entity.Name, members),
+                IsPrimary: false,
+                parts,
+                members
+            ),
+            location
+        );
     }
 
     private static string UniqueMemberPascalCase(string member) =>

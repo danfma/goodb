@@ -32,6 +32,44 @@ public sealed class TypedEntityKeyTests
         PropertyNameCaseInsensitive = true,
     };
 
+    private const string BillingJsonSchema = """
+        module billing;
+
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "Domain.UserIdConverter");
+
+        entity Customer {
+          id: UserId @primary;
+          tenant_id: Uuid;
+          code: String;
+          label: String;
+
+          rules {
+            unique(tenant_id, code);
+          }
+        }
+
+        entity Item {
+          id: Int @primary;
+          sku: String @unique;
+        }
+        """;
+
+    private const string BillingJsonDomain = """
+        using System;
+        using Goodb.Abstractions.Mapping;
+
+        namespace Domain
+        {
+            public readonly record struct UserId(Guid Value);
+
+            public sealed class UserIdConverter : IDatabaseConverter<UserId, Guid>
+            {
+                public static Guid ToDatabase(UserId value) => value.Value;
+                public static UserId FromDatabase(Guid value) => new(value);
+            }
+        }
+        """;
+
     private const string SchoolSchema = """
         module school;
 
@@ -345,6 +383,7 @@ public sealed class TypedEntityKeyTests
             """;
 
         var compilation = Compile(SchoolSchema, userCode);
+
         var errors = compilation
             .GetDiagnostics()
             .Where(x => x.Severity == DiagnosticSeverity.Error)
@@ -354,6 +393,7 @@ public sealed class TypedEntityKeyTests
 
         var tree = compilation.SyntaxTrees.First();
         var model = compilation.GetSemanticModel(tree);
+
         var calls = tree.GetRoot()
             .DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
@@ -375,64 +415,13 @@ public sealed class TypedEntityKeyTests
     }
 
     [Test]
-    public async Task Generated_json_converters_round_trip_single_and_multi_part_keys_without_reflection()
+    public async Task Generated_json_converter_round_trips_single_part_scalar_keys_and_dictionary_keys()
     {
-        const string schema = """
-            module billing;
-
-            scalar UserId extending Uuid @csharp("Domain.UserId", converter: "Domain.UserIdConverter");
-
-            entity Customer {
-              id: UserId @primary;
-              tenant_id: Uuid;
-              code: String;
-              label: String;
-
-              rules {
-                unique(tenant_id, code);
-              }
-            }
-
-            entity Item {
-              id: Int @primary;
-              sku: String @unique;
-            }
-            """;
-
-        const string domain = """
-            using System;
-            using Goodb.Abstractions.Mapping;
-
-            namespace Domain
-            {
-                public readonly record struct UserId(Guid Value);
-
-                public sealed class UserIdConverter : IDatabaseConverter<UserId, Guid>
-                {
-                    public static Guid ToDatabase(UserId value) => value.Value;
-                    public static UserId FromDatabase(Guid value) => new(value);
-                }
-            }
-            """;
-
-        var assembly = EmitAndLoad(schema, domain);
-
-        var customerKeyType =
-            assembly.GetType("Schema.Billing.CustomerKey", throwOnError: false)
-            ?? assembly.GetType("TypedKeysTest.Schema.Billing.CustomerKey", throwOnError: true)!;
-
-        var ns = customerKeyType.Namespace!;
-
-        var customerAltType = assembly.GetType(
-            $"{ns}.CustomerByTenantIdAndCode",
-            throwOnError: true
-        )!;
-
+        var (assembly, ns) = EmitBillingJsonTypes();
         var itemKeyType = assembly.GetType($"{ns}.ItemKey", throwOnError: true)!;
         var itemBySkuType = assembly.GetType($"{ns}.ItemBySku", throwOnError: true)!;
-        var userIdType = assembly.GetType("Domain.UserId", throwOnError: true)!;
 
-        // 1. Single-part int key serializes as JSON number scalar + dictionary property name.
+        // Single-part int key serializes as JSON number scalar + dictionary property name.
         var itemKey = Activator.CreateInstance(itemKeyType, 42)!;
         var itemJson = JsonSerializer.Serialize(itemKey, itemKeyType);
         await Assert.That(itemJson).IsEqualTo("42");
@@ -443,17 +432,25 @@ public sealed class TypedEntityKeyTests
         dictType.GetMethod("Add")!.Invoke(dict, [itemKey, "ok"]);
         var dictJson = JsonSerializer.Serialize(dict, dictType);
         await Assert.That(dictJson).IsEqualTo("{\"42\":\"ok\"}");
+
         var roundTrippedDict = JsonSerializer.Deserialize(dictJson, dictType)!;
         var indexer = dictType.GetProperty("Item")!;
         await Assert.That(indexer.GetValue(roundTrippedDict, [itemKey])).IsEqualTo("ok");
 
-        // 2. Single-part string alternate key serializes as JSON string scalar.
+        // Single-part string alternate key serializes as JSON string scalar.
         var skuKey = Activator.CreateInstance(itemBySkuType, "SKU-1")!;
         var skuJson = JsonSerializer.Serialize(skuKey, itemBySkuType);
         await Assert.That(skuJson).IsEqualTo("\"SKU-1\"");
         await Assert.That(JsonSerializer.Deserialize(skuJson, itemBySkuType)).IsEqualTo(skuKey);
+    }
 
-        // 3. Single-part @csharp user-type key serializes as its underlying GUID scalar + dictionary key.
+    [Test]
+    public async Task Generated_json_converter_round_trips_csharp_user_type_key_and_nullable()
+    {
+        var (assembly, ns) = EmitBillingJsonTypes();
+        var customerKeyType = assembly.GetType($"{ns}.CustomerKey", throwOnError: true)!;
+        var userIdType = assembly.GetType("Domain.UserId", throwOnError: true)!;
+
         var guid = Guid.Parse("11111111-2222-3333-4444-555555555555");
         var userId = Activator.CreateInstance(userIdType, guid)!;
         var customerKey = Activator.CreateInstance(customerKeyType, userId)!;
@@ -472,8 +469,18 @@ public sealed class TypedEntityKeyTests
             .IsEqualTo("null");
 
         await Assert.That(JsonSerializer.Deserialize("null", nullableCustomerKeyType)).IsNull();
+    }
 
-        // 4. Multi-part key serializes as JSON object, honoring naming policies, case-insensitivity, and unknown fields.
+    [Test]
+    public async Task Generated_json_converter_round_trips_multi_part_key_with_naming_policies()
+    {
+        var (assembly, ns) = EmitBillingJsonTypes();
+
+        var customerAltType = assembly.GetType(
+            $"{ns}.CustomerByTenantIdAndCode",
+            throwOnError: true
+        )!;
+
         var tenant = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
         var altKey = Activator.CreateInstance(customerAltType, tenant, "A1")!;
 
@@ -504,8 +511,22 @@ public sealed class TypedEntityKeyTests
         await Assert
             .That(JsonSerializer.Deserialize(withExtra, customerAltType, CaseInsensitiveOptions))
             .IsEqualTo(altKey);
+    }
 
-        // Missing property, wrong token type, malformed literal, and invalid dictionary key throw JsonException.
+    [Test]
+    public async Task Generated_json_converter_rejects_missing_properties_and_malformed_tokens()
+    {
+        var (assembly, ns) = EmitBillingJsonTypes();
+        var itemKeyType = assembly.GetType($"{ns}.ItemKey", throwOnError: true)!;
+
+        var customerAltType = assembly.GetType(
+            $"{ns}.CustomerByTenantIdAndCode",
+            throwOnError: true
+        )!;
+
+        var dictType = typeof(Dictionary<,>).MakeGenericType(itemKeyType, typeof(string));
+        var tenant = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
         await Assert
             .That(() =>
                 JsonSerializer.Deserialize($"{{\"TenantId\":\"{tenant:D}\"}}", customerAltType)
@@ -876,6 +897,17 @@ public sealed class TypedEntityKeyTests
             var back = JsonSerializer.Deserialize(dictJson, dictType)!;
             await Assert.That(dictType.GetProperty("Item")!.GetValue(back, [key])).IsEqualTo("ok");
         }
+    }
+
+    private static (Assembly Assembly, string Namespace) EmitBillingJsonTypes()
+    {
+        var assembly = EmitAndLoad(BillingJsonSchema, BillingJsonDomain);
+
+        var customerKeyType =
+            assembly.GetType("Schema.Billing.CustomerKey", throwOnError: false)
+            ?? assembly.GetType("TypedKeysTest.Schema.Billing.CustomerKey", throwOnError: true)!;
+
+        return (assembly, customerKeyType.Namespace!);
     }
 
     private static GeneratorDriverRunResult Run(string goql) =>
