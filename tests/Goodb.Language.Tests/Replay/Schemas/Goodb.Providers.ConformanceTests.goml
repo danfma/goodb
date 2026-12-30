@@ -2605,3 +2605,18 @@ create entity Slip {
   id: Int @primary
   cubby: Cubby?
 }
+
+create module picking
+create entity Product { id: Int @primary; name: String; prices: Set<Price> }
+create entity Region { country: String; code: Int; rules { primary(country, code) } }
+create entity Price {
+  id: Int @primary
+  product: Product?
+  region: Region?
+  since: Int
+  amount: Decimal
+  paid: Bool
+  status: String
+  labels: Set<PriceLabel>
+}
+create entity PriceLabel { id: Int @primary; price: Price; text: String }

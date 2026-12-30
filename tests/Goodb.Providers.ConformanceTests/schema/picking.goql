@@ -1,0 +1,244 @@
+# Feature 094: the first rows of each key, 'pick n per key'.
+module picking
+
+entity Product {
+  id: Int @primary
+  name: String
+  prices: Set<Price>
+}
+
+entity Region {
+  country: String
+  code: Int
+
+  rules {
+    primary(country, code)
+  }
+}
+
+entity Price {
+  id: Int @primary
+  product: Product?
+  region: Region?
+  since: Int
+  amount: Decimal
+  paid: Bool
+  status: String
+  labels: Set<PriceLabel>
+}
+
+entity PriceLabel {
+  id: Int @primary
+  price: Price
+  text: String
+}
+
+mutation pick_add_product(id: Int, name: String) {
+  insert Product p { p.id = id; p.name = name }
+}
+
+mutation pick_add_region(country: String, code: Int) {
+  insert Region r { r.country = country; r.code = code }
+}
+
+mutation pick_add_price(id: Int, product: Product?, region: Region?, since: Int, amount: Decimal, paid: Bool, status: String) {
+  insert Price p {
+    p.id = id
+    p.product = product
+    p.region = region
+    p.since = since
+    p.amount = amount
+    p.paid = paid
+    p.status = status
+  }
+}
+
+mutation pick_add_label(id: Int, price: Price, text: String) {
+  insert PriceLabel l { l.id = id; l.price = price; l.text = text }
+}
+
+query pick_current() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  select p
+}
+
+query pick_some(count: Int) {
+  from p in Price
+  order by p.since descending, p.id
+  pick count per p.product
+  select p { id }
+}
+
+stream query pick_streamed() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  select p { id }
+}
+
+query pick_by_two_keys() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product, p.status
+  select p { id }
+}
+
+query pick_by_region() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.region
+  select p { id }
+}
+
+query pick_by_amount() {
+  from p in Price
+  order by p.id
+  pick 1 per p.amount
+  select p { id }
+}
+
+query pick_by_computed() {
+  from p in Price
+  let decade = p.since / 10
+  order by p.since descending, p.id
+  pick 1 per decade
+  where decade > 0
+  select { p.id; decade; twice = decade * 2 }
+}
+
+query pick_by_navigation() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product.name
+  select { p.id; name = p.product.name }
+}
+
+query pick_among(status: String) {
+  from p in Price
+  where p.status == status
+  order by p.since descending, p.id
+  pick 1 per p.product
+  select p { id }
+}
+
+query pick_whose_last_is(status: String) {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  where p.status == status
+  select p { id }
+}
+
+query pick_optional_filters(before: optional Int, after: optional String) {
+  from p in Price
+  where p.since < before when before
+  order by p.since descending, p.id
+  pick 1 per p.product
+  where p.status == after when after
+  select p { id }
+}
+
+query pick_page(offset: Int, size: Int) {
+  from p in Price
+  order by p.since descending, p.id
+  pick 2 per p.product
+  skip offset
+  take size
+  select p { id }
+}
+
+query pick_page_with_labels(size: Int) {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  take size
+  select p { id; labels: { id; text } }
+}
+
+query pick_with_labels() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  select { p.id; labels = (from l in p.labels order by l.text select l.text) }
+}
+
+query pick_reordered() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  order by p.amount
+  select p { id }
+}
+
+query pick_after_page() {
+  from p in Price
+  order by p.since descending, p.id
+  take 3
+  pick 1 per p.status
+  select p { id }
+}
+
+query pick_twice() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 2 per p.product
+  pick 1 per p.status
+  select p { id }
+}
+
+query pick_paid_first() {
+  from p in Price
+  order by p.paid descending, p.since, p.id
+  pick 1 per p.product
+  select p { id }
+}
+
+query pick_distinct() {
+  from p in Price
+  order by p.status
+  pick 2 per p.product
+  select distinct { p.status }
+}
+
+query pick_joined() {
+  from p in Price
+  join o in Product on p.product.id == o.id
+  order by p.since descending, p.id
+  pick 1 per o.id
+  select { p.id; o.name }
+}
+
+query pick_of_each_product() {
+  from o in Product
+  order by o.id
+  select {
+    o.id
+    latest = (from p in o.prices order by p.since descending, p.id pick 1 per p.status select p { id; status })
+    kinds = count(from p in o.prices order by p.since pick 1 per p.status)
+    total = sum(from p in o.prices order by p.since descending, p.id pick 1 per p.status select p.amount)
+    any_open = any(from p in o.prices order by p.since descending, p.id pick 1 per p.product where p.status == "open")
+    all_paid = all(from p in o.prices order by p.since descending, p.id pick 1 per p.status select p.paid)
+  }
+}
+
+query pick_top_status_of_each_product() {
+  from p in Price
+  group p by p.product, p.status into g
+  order by sum(from x in g select x.amount) descending, g.status
+  pick 1 per g.product
+  select { g.product; g.status; total = sum(from x in g select x.amount); rows = count(g) }
+}
+
+query pick_top_status_paged(least: Decimal) {
+  from p in Price
+  group p by p.product, p.status into g
+  where sum(from x in g select x.amount) >= least
+  let total = sum(from x in g select x.amount)
+  order by total descending, g.status
+  pick 1 per g.product
+  where total < 100
+  take 2
+  select { g.status; total }
+}

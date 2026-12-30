@@ -739,3 +739,11 @@ mutation tenant_key_add_operations_of(operations: List<PlacedOperation>) {
 mutation tenant_key_add_steps(steps: List<NewStep>) {
   insert Step s from row in steps { s.id = row.id; s.operation = row.operation; s.title = row.title }
 }
+
+# The newest pupil of each number of credits (094): one of another tenant takes no place.
+query isolated_picked_pupils() {
+  from p in Pupil
+  order by p.id descending
+  pick 1 per p.credits
+  select p { id }
+}
