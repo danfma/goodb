@@ -6,8 +6,8 @@
 
 - **Break.** Two references that are over the same columns and refer to other things derive one foreign key name,
   which PostgreSQL refuses when the table is created. The build now says so, unless the project references the
-  provider of SQLite and not that of PostgreSQL. Name one of the keys with `@foreign_key(name: "…")`, or keep one of
-  the two references.
+  provider of SQLite and not that of PostgreSQL and does not set `GoodbDatabase` to `PostgreSql`. Name one of the keys
+  with `@foreign_key(name: "…")`, or keep one of the two references.
 
 ### Foreign keys — the name of the key of a reference: `@foreign_key(name: "…")` (091)
 

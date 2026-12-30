@@ -1471,6 +1471,7 @@ public sealed class ReferenceByKeyTests
         var error = ErrorsOf(result).Single();
 
         await Assert.That(error.Id).IsEqualTo("ORM032");
+
         await Assert
             .That(error.GetMessage(CultureInfo.InvariantCulture))
             .DoesNotContain("@foreign_key");
