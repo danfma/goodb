@@ -1111,7 +1111,7 @@ public sealed class GroupByConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        // The same code in two tenants, and tenants and codes that swap: only the pair tells the officees apart.
+        // The same code in two tenants, and tenants and codes that swap: only the pair tells the offices apart.
         await session.AddGroupingOffice(1, tenant_id: 7, code: 8);
         await session.AddGroupingOffice(2, tenant_id: 8, code: 8);
         await session.AddGroupingOffice(3, tenant_id: 8, code: 7);
@@ -1125,6 +1125,7 @@ public sealed class GroupByConformanceTests
         await session.AddGroupingTimesheet(5, null);
 
         var projected = await session.TimesheetsByAssignmentOffice();
+        var ordered = await session.AssignedOffices();
         var matched = await session.TimesheetsOfOffice(new OfficeByTenantIdAndCode(8, 7));
 
         await Assert
@@ -1141,6 +1142,16 @@ public sealed class GroupByConformanceTests
                 )
             )
             .IsEqualTo("7,8:1|8,7:1|8,8:2|null:1");
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    ordered.Select(x => $"{x.Office!.Value.TenantId},{x.Office!.Value.Code}:{x.N}")
+                )
+            )
+            .IsEqualTo("8,8:2|8,7:1|7,8:1");
+
         await Assert.That(string.Join("|", matched.Select(x => $"{x.No}:{x.N}"))).IsEqualTo("3:1");
     }
 

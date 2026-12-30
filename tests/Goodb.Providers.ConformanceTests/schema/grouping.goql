@@ -267,7 +267,7 @@ query sales_by_shop(since: Date, min_orders: Int) {
   }
 }
 
-# Every aggregate over g, empty filtered officees, 3-valued all, nullable distinct, and composite Decimal distinct.
+# Every aggregate over g, empty filtered branches, 3-valued all, nullable distinct, and composite Decimal distinct.
 query aggregates_by_status() {
   from s in Sale
   group s by s.status into g
@@ -964,6 +964,17 @@ query timesheets_of_office(office: Office by (tenant_id, code)) {
   order by g.assignment.no ascending
   select {
     g.assignment.no
+    n = count(g)
+  }
+}
+
+query assigned_offices() {
+  from t in Timesheet
+  group t by t.assignment into g
+  where g.assignment is not null
+  order by g.assignment.office descending
+  select {
+    g.assignment.office
     n = count(g)
   }
 }
