@@ -159,4 +159,106 @@ public sealed class TableDriftConformanceTests
         await Assert.That(status.Divergences[1].Message).Contains("plain_other_key");
         await Assert.That(status.Divergences[1].Message).DoesNotContain("ck_day");
     }
+
+    // One query for each table, whatever its columns are: a database that is far is asked no more than that.
+    [Test]
+    public async Task The_columns_of_a_table_of_PostgreSql_are_asked_in_one_query()
+    {
+        // A name of more than 63 bytes is cut by PostgreSQL, and the column is there under it.
+        var cut = new string('a', 70);
+        var directory = Directory(
+            "create module app; create entity app.Wide { id: Int @primary; a: Int; b: Int; "
+                + $"{cut}: Int }}; create entity app.Bare {{ id: Int @primary }}; "
+                + "create entity app.Gone { id: Int @primary; a: Int }; "
+                + "create entity app.Seen { id: Int @primary }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await using (var connection = new NpgsqlConnection(database.ConnectionString))
+        {
+            await connection.OpenAsync();
+
+            // 'bare' is left with no column, and 'seen' is a view, which is not the table.
+            await using var command = new NpgsqlCommand(
+                "ALTER TABLE app.wide DROP COLUMN b; ALTER TABLE app.bare DROP COLUMN id; "
+                    + "DROP TABLE app.gone; DROP TABLE app.seen; CREATE VIEW app.seen AS SELECT 1 AS id",
+                connection
+            );
+
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await using var inner = await database.DataSource.OpenAsync();
+        await using var counting = new CountingSession(inner);
+
+        var found = await ColumnsAsync(new PostgreSqlTableLookup(counting), directory);
+
+        await Assert.That(counting.QueryCount).IsEqualTo(4);
+
+        await Assert
+            .That(found)
+            .IsEquivalentTo([
+                $"\"app\".\"wide\": a, {cut}, id",
+                "\"app\".\"bare\": ",
+                "\"app\".\"gone\" is not there",
+                "\"app\".\"seen\" is not there",
+            ]);
+    }
+
+    [Test]
+    public async Task The_columns_of_a_table_of_SQLite_are_asked_in_one_query()
+    {
+        var directory = SqliteDirectory(
+            "create module app; create entity app.Wide { id: Int @primary; a: Int; b: Int }; "
+                + "create entity app.Gone { id: Int @primary; a: Int }"
+        );
+
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await Assert.That((await database.ApplyAsync(directory)).Refusal?.Message).IsNull();
+
+        await database.ExecuteAsync(
+            "ALTER TABLE \"app.wide\" DROP COLUMN b; DROP TABLE \"app.gone\""
+        );
+
+        await using var inner = await database.DataSource.OpenAsync();
+        await using var counting = new CountingSession(inner);
+
+        var found = await ColumnsAsync(new SqliteTableLookup(counting), directory);
+
+        await Assert.That(counting.QueryCount).IsEqualTo(2);
+
+        await Assert
+            .That(found)
+            .IsEquivalentTo(["\"app.wide\": a, id", "\"app.gone\" is not there"]);
+    }
+
+    private static async Task<List<string>> ColumnsAsync(
+        ITableLookup lookup,
+        PreparedDirectory directory
+    )
+    {
+        var tables = directory.TablesAfter([
+            .. directory.InFileOrder.Migrations.Select(x => x.File.Name),
+        ]);
+
+        var found = new List<string>();
+
+        foreach (var table in tables)
+        {
+            var (name, columns) = await lookup.ColumnsThereAsync(table, default);
+
+            found.Add(
+                columns is null
+                    ? $"{name} is not there"
+                    : $"{name}: {string.Join(", ", columns.Order(StringComparer.Ordinal))}"
+            );
+        }
+
+        return found;
+    }
 }

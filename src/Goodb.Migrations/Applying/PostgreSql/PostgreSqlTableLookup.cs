@@ -51,6 +51,17 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
 
+    // One row for each of the named columns that is there, and one empty name when none is: no row says that the table
+    // is not. The declared name is what comes back, and PostgreSQL cuts it to compare it, as in 'Column'.
+    private static readonly string ColumnsOfTable =
+        "SELECT coalesce(found.name, '') FROM pg_catalog.pg_class c "
+        + "LEFT JOIN LATERAL (SELECT declared.name "
+        + $"FROM unnest({TextList.Items("$3")}) AS declared(name) "
+        + "JOIN pg_catalog.pg_attribute a ON a.attname = declared.name::name "
+        + "WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) found ON true "
+        + OfTable
+        + "AND c.relkind IN ('r', 'p', 'f')";
+
     private const string ForeignKeyOver =
         "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
         + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
@@ -131,23 +142,19 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     )
     {
         var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+        var columns = TextList.Of(table.Columns.Select(x => x.Definition.Name));
 
-        if (!await IsThereAsync(looked, cancellationToken).ConfigureAwait(false))
-        {
-            return new FoundColumns(looked.ToString(), null);
-        }
+        var found = await FoundAsync(
+                ColumnsOfTable,
+                [looked.Schema, looked.Name, columns],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
 
-        var there = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var column in table.Columns.Select(x => x.Definition.Name))
-        {
-            if (await HasColumnAsync(looked, column, cancellationToken).ConfigureAwait(false))
-            {
-                there.Add(column);
-            }
-        }
-
-        return new FoundColumns(looked.ToString(), there);
+        return new FoundColumns(
+            looked.ToString(),
+            found.Count == 0 ? null : found.ToHashSet(StringComparer.Ordinal)
+        );
     }
 
     /// <inheritdoc/>

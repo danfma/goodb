@@ -17,6 +17,12 @@
   provider of SQLite and not that of PostgreSQL and does not set `GoodbDatabase` to `PostgreSql`. Name one of the keys
   with `@foreign_key(name: "…")`, or keep one of the two references.
 
+### Migrations — `status` and `apply` ask PostgreSQL for the columns of a table in one query (#184)
+
+- To find a table or a column that the database lacks (`ORM665`), they asked once for the table and once more for each
+  column. Now they ask once for each table, as on SQLite, which matters on a database that is far. What they say is the
+  same.
+
 ### Foreign keys — the name of the key of a reference: `@foreign_key(name: "…")` (091)
 
 - `student: Student @foreign_key(name: "fk_booking_student") @when_deleted(delete)` names the foreign key of a to-one
