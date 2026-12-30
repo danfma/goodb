@@ -1394,6 +1394,48 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return null;
     }
 
+    /// <summary>
+    /// The entity of the items of a collection or of a group, or null where it is not known, as for a <c>let</c> that
+    /// names a query.
+    /// </summary>
+    public CatalogEntity? ItemsOf(NameExpression source)
+    {
+        var first = source.Segments[0].Text;
+
+        if (source.Segments.Count == 1)
+        {
+            if (Group(first)?.Payload is GroupRowPayload.OfRow grouped)
+            {
+                return grouped.Row.Entity;
+            }
+
+            if (Let(first) is not { Collection: NameExpression named, Among: { } among })
+            {
+                return null;
+            }
+
+            var outer = Enter();
+            Use(among);
+            var items = ItemsOf(named);
+            Leave(outer);
+
+            return items;
+        }
+
+        var owner = Row(first)?.Entity;
+
+        for (var i = 1; i < source.Segments.Count && owner is not null; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Name == source.Segments[i].Text
+            );
+
+            owner = reference is null ? null : unit.Entities.Target(owner, reference);
+        }
+
+        return owner;
+    }
+
     private ReferenceModel? ReferenceAmong(Expression collection, VisibleNames names)
     {
         var outer = Enter();

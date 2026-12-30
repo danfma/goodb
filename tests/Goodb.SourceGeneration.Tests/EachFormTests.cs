@@ -165,6 +165,28 @@ public sealed class EachFormTests
         "a query for each collection"
     )]
     [Arguments("sum(c.orders?.each.total * 2)", "ORM642", "a query for each collection")]
+    // A text of the query is shown as it was written, and what it holds is left alone.
+    [Arguments(
+        """max(c.orders.each.code ?? "a")""",
+        "ORM642",
+        """write 'max(from x in c.orders select x.code ?? "a")'"""
+    )]
+    [Arguments(
+        """max(c.orders.each.code ?? "c.orders.each.\"b")""",
+        "ORM642",
+        """write 'max(from x in c.orders select x.code ?? "c.orders.each.\"b")'"""
+    )]
+    [Arguments("sum(c.orders.each.parts.each)", "ORM642", "a query for each collection")]
+    [Arguments("sum(c.orders.each.parts.each.cost * 2)", "ORM642", "a query for each collection")]
+    [Arguments(
+        "sum(c.orders.each.parts.each.order.parts.each.cost)",
+        "ORM642",
+        "a query for each collection"
+    )]
+    [Arguments("sum(c.tags.each)", "ORM613", "only 'count(…)'")]
+    [Arguments("sum(c.tags.each * 2)", "ORM613", "only 'count(…)'")]
+    [Arguments("any(c.tags.each)", "ORM613", "only 'count(…)'")]
+    [Arguments("count(c.tags.each)", "ORM640", "write 'count(c.tags)'")]
     [Arguments("sum(c.orders.each)", "ORM643", "'sum(c.orders.each.member)'")]
     [Arguments("count(c.orders.each)", "ORM640", "write 'count(c.orders)'")]
     [Arguments("count(c.orders.each.total)", "ORM640", "write 'count(c.orders)'")]
@@ -208,6 +230,39 @@ public sealed class EachFormTests
         }
     }
 
+    private const string LeadingThroughEach = """
+        module shop
+
+        entity Holder {
+          id: Int @primary
+          owner: Owner
+          nodes: Set<Node>
+        }
+
+        entity Owner {
+          id: Int @primary
+          link: Node
+          each: Set<Item>
+        }
+
+        entity Node {
+          id: Int @primary
+          holder: Holder
+          each: Leaf
+        }
+
+        entity Leaf {
+          id: Int @primary
+          points: Int
+          tags: Set<String>
+        }
+
+        entity Item {
+          id: Int @primary
+          owner: Owner
+        }
+        """;
+
     // 'h.owner.each' leads through members named 'each'.
     [Test]
     [Arguments("sum(h.owner.each.each)", "ORM643", "names no member")]
@@ -217,53 +272,69 @@ public sealed class EachFormTests
         "write 'sum(from x in h.nodes select x.each.points)'"
     )]
     [Arguments("sum(h.owner.link.each.tags)", "ORM613", "only 'count(…)'")]
+    [Arguments(
+        "sum(h.nodes.each.each.points * 2)",
+        "ORM642",
+        "write 'sum(from x in h.nodes select x.each.points * 2)'"
+    )]
     public async Task A_member_named_each_is_told_from_the_word(
         string value,
         string id,
         string message
     )
     {
-        const string NamedEach = """
-            module shop
-
-            entity Holder {
-              id: Int @primary
-              owner: Owner
-              nodes: Set<Node>
-            }
-
-            entity Owner {
-              id: Int @primary
-              link: Node
-              each: Set<Item>
-            }
-
-            entity Node {
-              id: Int @primary
-              holder: Holder
-              each: Leaf
-            }
-
-            entity Leaf {
-              id: Int @primary
-              points: Int
-              tags: Set<String>
-            }
-
-            entity Item {
-              id: Int @primary
-              owner: Owner
-            }
-            """;
-
         var diagnostics = Filled.Diagnostics(
-            NamedEach,
+            LeadingThroughEach,
             $"query q() {{ from h in Holder select {{ h.id; v = {value} }} }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).Contains(id);
         await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    // Also where the items are those of a group or of a 'let', a member is told from the word.
+    [Test]
+    [Arguments(
+        "from n in Node group n by n.holder into g select { v = sum(g.each.each.points * 2) }",
+        "write 'sum(from x in g select x.each.points * 2)'"
+    )]
+    [Arguments(
+        "from h in Holder let n = h.nodes select { h.id; v = sum(n.each.each.points * 2) }",
+        "write 'sum(from x in n select x.each.points * 2)'"
+    )]
+    [Arguments(
+        "from h in Holder group h by h.owner into g select { v = sum(g.each.nodes.each.id * 2) }",
+        "a query for each collection"
+    )]
+    public async Task The_items_of_a_group_or_a_let_are_read_the_same(string query, string message)
+    {
+        var diagnostics = Filled.Diagnostics(LeadingThroughEach, $"query q() {{ {query} }}");
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("ORM642");
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    // The removed form of a call (ORM105) is shown with the same texts.
+    [Test]
+    [Arguments(
+        """c.orders.Count(o => o.code == "a \"b\"")""",
+        """'count(from o in c.orders where o.code == "a \"b\"")'"""
+    )]
+    [Arguments(
+        """(from o in c.orders select o).Count(p => p.code == "a")""",
+        """'count(from o in c.orders where o.code == "a")'"""
+    )]
+    public async Task A_removed_call_is_shown_with_its_texts(string value, string replacement)
+    {
+        var diagnostics = Filled.Diagnostics(
+            Schema,
+            $"query q() {{ from c in Customer select {{ c.id; v = {value} }} }}"
+        );
+
+        await Assert.That(diagnostics[0]).Contains("ORM105");
+        await Assert.That(diagnostics[0]).Contains(replacement);
     }
 
     [Test]

@@ -250,7 +250,7 @@ internal static class RemovedAggregateSuggestion
                 && !isFunctionCall
                 && token.Text == oldName
                     ? newName
-                    : token.Text;
+                    : Written(token);
 
             if (i > start && NeedsSpace(tokens[i - 1], token))
             {
@@ -275,11 +275,20 @@ internal static class RemovedAggregateSuggestion
                 result.Append(' ');
             }
 
-            result.Append(tokens[i].Text);
+            result.Append(Written(tokens[i]));
         }
 
         return result.ToString();
     }
+
+    // The lexer keeps a text without its quotes, with its escapes as they are, and a name of '@' without that sign.
+    private static string Written(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.String => $"\"{token.Text}\"",
+            TokenKind.Parameter => $"@{token.Text}",
+            _ => token.Text,
+        };
 
     private static bool NeedsSpace(Token previous, Token current)
     {

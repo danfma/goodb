@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -22,11 +23,7 @@ internal sealed partial class AggregatePlanner
         // A member may be named 'each', and lead to a collection of values.
         if (scope.IsValueCollection(path))
         {
-            scope.Report(
-                DiagnosticDescriptors.AggregateOnValueCollection,
-                call.Location,
-                $"'{call.Name}' is not supported on a collection of values stored in a column; only 'count(…)' is"
-            );
+            ReportOnValueCollection(call);
 
             return null;
         }
@@ -38,6 +35,13 @@ internal sealed partial class AggregatePlanner
 
         return TryAcceptShortForm(call, path) ? call : null;
     }
+
+    private void ReportOnValueCollection(AggregateCallExpression call) =>
+        scope.Report(
+            DiagnosticDescriptors.AggregateOnValueCollection,
+            call.Location,
+            $"'{call.Name}' is not supported on a collection of values stored in a column; only 'count(…)' is"
+        );
 
     private bool TryAcceptShortForm(AggregateCallExpression call, NameExpression path)
     {
@@ -117,7 +121,12 @@ internal sealed partial class AggregatePlanner
 
         var each = scope.EachIn(path)!.Value;
 
-        if (!EachForm.IsTakenBy(call.Kind))
+        // No form with 'each' is right there, and only 'count' reads such a collection.
+        if (call.Kind != AggregateKind.Count && scope.IsValueCollection(path.UpTo(each)))
+        {
+            ReportOnValueCollection(call);
+        }
+        else if (!EachForm.IsTakenBy(call.Kind))
         {
             ReportNotTaken(call, path, each);
         }
@@ -166,10 +175,11 @@ internal sealed partial class AggregatePlanner
         var item = ItemName();
         var source = path.UpTo(each).Path;
 
+        // A text of the query is left as it is.
         var value = Regex.Replace(
             text,
-            $@"(?<![\w.]){Regex.Escape($"{source}.{EachForm.Word}.")}",
-            item + "."
+            $@"""(?:\\[\s\S]|[^""\\])*""|(?<![\w.]){Regex.Escape($"{source}.{EachForm.Word}.")}",
+            x => x.Value[0] == '"' ? x.Value : item + "."
         );
 
         // One query reads one collection.
@@ -178,7 +188,9 @@ internal sealed partial class AggregatePlanner
             .OfType<NameExpression>()
             .All(x =>
                 scope.EachIn(x) is not { } other
-                || x.UpTo(other).Path == source && !x.Segments[other].IsConditional
+                || x.UpTo(other).Path == source
+                    && !x.Segments[other].IsConditional
+                    && LaterWords(x, other) == 0
             );
 
         var instead = isOfOne
@@ -214,6 +226,7 @@ internal sealed partial class AggregatePlanner
             each == path.Segments.Count - 3
                 ? $"write '{call.Name}(from {item} in {source} select {item}.{rest})'"
             : call.Kind == AggregateKind.Average ? "read one collection in each aggregate"
+            : LaterWords(path, each) > 1 ? "write the long form, with a query for each collection"
             : $"write '{call.Name}(from {item} in {source} select {call.Name}({item}.{rest}))'";
 
         scope.Report(
@@ -221,6 +234,49 @@ internal sealed partial class AggregatePlanner
             path.Segments[each].Location,
             $"exactly one member follows 'each', and no second 'each'; {instead}"
         );
+    }
+
+    // How many times after the first 'each' the word follows another collection, or null where that is not known.
+    private int? LaterWords(NameExpression path, int each)
+    {
+        var segments = path.Segments;
+
+        if (segments.Skip(each + 1).All(x => x.Text != EachForm.Word))
+        {
+            return 0;
+        }
+
+        if (scope.ItemsOf(path.UpTo(each)) is not { } items)
+        {
+            return null;
+        }
+
+        var words = 0;
+
+        for (var i = each + 1; i < segments.Count; i++)
+        {
+            var name = segments[i].Text;
+            var reference = items.Model.References.FirstOrDefault(x => x.Name == name);
+
+            var isCollection =
+                reference is { Kind: not ReferenceKind.Ref }
+                || items.Model.PlaceOf(name) == CollectionStorage.Column;
+
+            if (isCollection && i + 1 < segments.Count && segments[i + 1].Text == EachForm.Word)
+            {
+                words++;
+                i++;
+            }
+
+            if (reference is null || context.Entities.Target(items, reference) is not { } next)
+            {
+                break;
+            }
+
+            items = next;
+        }
+
+        return words;
     }
 
     private void ReportNoCollection(AggregateCallExpression call, NameExpression path, int each)
