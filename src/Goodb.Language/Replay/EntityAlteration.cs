@@ -812,6 +812,7 @@ internal sealed class EntityAlteration
         Database.AddColumn(_entity, column, Database.Touch(location));
         Replace(Without(name), location);
         _keyNames.Left(name);
+        _migration.LeftMembers[(_entity, name)] = location;
         _entity.Traces[name] = _migration.Trace(location, "kept");
 
         return true;
@@ -863,6 +864,7 @@ internal sealed class EntityAlteration
 
         Database.DropKeyMember(_entity, name);
         _keyNames.Left(name);
+        _migration.LeftMembers[(_entity, name)] = location;
         _entity.Traces[name] = _migration.Trace(location, "dropped");
 
         return true;

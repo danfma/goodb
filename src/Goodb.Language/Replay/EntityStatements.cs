@@ -183,6 +183,11 @@ internal static class EntityStatements
             return false;
         }
 
+        if (RefuseLostSharedMember(migration, entity))
+        {
+            return false;
+        }
+
         var columns = new List<KeptColumn>();
 
         // One that shares every part has no column of its own: its foreign key goes, and 'restore' brings it back.
@@ -221,6 +226,48 @@ internal static class EntityStatements
         );
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location);
+    }
+
+    // The rules at the end of a migration do not read a kept entity, so a reference that lost a member it shares would
+    // stay as it is written, and its columns would be planned as those of a reference that shares nothing.
+    private static bool RefuseLostSharedMember(ReplayedMigration migration, ReplayedEntity entity)
+    {
+        foreach (var reference in EntityColumns.ToOne(entity.Model))
+        {
+            foreach (var part in reference.SharedParts)
+            {
+                var member = part.SharedWith!;
+
+                if (
+                    entity.Model.Has(member)
+                    || !migration.LeftMembers.TryGetValue((entity, member), out var left)
+                )
+                {
+                    continue;
+                }
+
+                var target = QualifiedTypeName.Parse(reference.TargetEntity).Name;
+
+                migration.Report(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.UnfitSharedMember,
+                        left,
+                        new EquatableArray<string>([
+                            reference.Name,
+                            target,
+                            part.Part,
+                            member,
+                            $"{entity.Name} is kept without '{member}'; write 'drop {reference.Name}' "
+                                + "before this",
+                        ])
+                    )
+                );
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The references that share every part, which leave no column behind.

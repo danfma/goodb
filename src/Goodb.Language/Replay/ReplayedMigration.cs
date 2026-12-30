@@ -23,6 +23,7 @@ internal sealed class ReplayedMigration
         Path = path;
         ReferenceFills = [];
         LaterKeys = [];
+        LeftMembers = [];
 
         Label =
             MigrationFileName.From(path)?.Label ?? System.IO.Path.GetFileNameWithoutExtension(path);
@@ -57,6 +58,12 @@ internal sealed class ReplayedMigration
     /// it is there, whether other columns hold them.
     /// </summary>
     public Dictionary<(ReplayedEntity Owner, string Member), LocationInfo> LaterKeys { get; }
+
+    /// <summary>
+    /// Where a member was last dropped or kept by this migration, which a reference that shared it may still name when
+    /// the entity is kept.
+    /// </summary>
+    public Dictionary<(ReplayedEntity Owner, string Member), LocationInfo> LeftMembers { get; }
 
     /// <summary>Leaves nothing of a member for the end: it is written anew, or it is gone.</summary>
     public void Forget(ReplayedEntity owner, string member)

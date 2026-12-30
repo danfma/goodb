@@ -8,6 +8,12 @@
   (`state in ["a", "b"] || ended_at is null`). In GoodbQL (a `.goql` or `.goml` file, or a block of Markdown), a
   new `rules` block of an entity written in one line goes in lines of its own.
 
+### Migrations — a shared member does not leave an entity that is kept in the same file (#108)
+
+- `alter entity Booking { drop room_number; }` followed by `keep entity Booking`, where `room` shares `room_number`, is
+  `ORM351` at the `drop`, which says to write `drop room` first. It planned a column that the entity never had, which
+  `apply` refused with `ORM243` or `ORM244` over a table with rows. `keep room_number` is refused the same way.
+
 ### Language — a clause may follow a `let` on the same line (#132)
 
 - `from e in Item let n = e.id where n > 0 select e` needs no `;` before `where`, as clauses need none after any other
