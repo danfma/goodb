@@ -3,7 +3,6 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.Migrations.Translation;
-using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -51,28 +50,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
         + OfTable
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
-
-    private const string Constraint =
-        "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
-        + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
-        + OfTable
-        + "AND k.conname = $3::name";
-
-    private const string ForeignKeyDetails =
-        "SELECT k.conname::text, k.confdeltype::text, rn.nspname::text, rc.relname::text, "
-        + "(SELECT string_agg(a.attname::text, E'\\x1f' ORDER BY u.ord) "
-        + "FROM unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord) "
-        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum), "
-        + "(SELECT string_agg(a.attname::text, E'\\x1f' ORDER BY u.ord) "
-        + "FROM unnest(k.confkey) WITH ORDINALITY AS u(attnum, ord) "
-        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum), "
-        + "pg_catalog.pg_get_constraintdef(k.oid), current_schema()::text "
-        + "FROM pg_catalog.pg_constraint k "
-        + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
-        + "JOIN pg_catalog.pg_class rc ON rc.oid = k.confrelid "
-        + "JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace "
-        + OfTable
-        + "AND k.contype = 'f'";
 
     private const string ForeignKeyOver =
         "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
@@ -144,14 +121,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             }
         }
 
-        if (isLive)
-        {
-            notes.AddRange(
-                await ConstraintsLackingAsync(looked, table, cancellationToken)
-                    .ConfigureAwait(false)
-            );
-        }
-
         return new TableFindings(missing, notes);
     }
 
@@ -174,51 +143,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             LacksForce = expectedForce && forced == false,
             UnexpectedForce = !expectedForce && forced == true,
         };
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
-        PhysicalTable table,
-        CancellationToken cancellationToken
-    )
-    {
-        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
-        var keys = new List<FoundForeignKey>();
-        var currentSchema = string.Empty;
-
-        var rows = session.QueryAsync(
-            new AdmittedStatement(Naming(ForeignKeyDetails, [looked.Schema, looked.Name])),
-            static reader =>
-                (
-                    Key: new FoundForeignKey(
-                        reader.GetValue<string>(0),
-                        new TableRef(reader.GetValue<string>(2), reader.GetValue<string>(3)),
-                        PairColumns(reader.GetValue<string>(4), reader.GetValue<string>(5)),
-                        DeleteActionFromCode(reader.GetValue<string>(1)),
-                        PostgreSqlSetNullColumns.Parse(reader.GetValue<string>(6))
-                    ),
-                    CurrentSchema: reader.GetValue<string>(7)
-                ),
-            cancellationToken
-        );
-
-        await foreach (var row in rows.ConfigureAwait(false))
-        {
-            keys.Add(row.Key);
-            currentSchema = row.CurrentSchema;
-        }
-
-        var dialect = new ForeignKeyDialect(
-            StringComparer.Ordinal,
-            PostgreSqlRenderer.Instance.QualifyTable,
-            expected =>
-                string.IsNullOrEmpty(expected.Schema)
-                    ? new TableRef(currentSchema, expected.Name)
-                    : expected,
-            (definition, existing) => ForeignKeyRemedy(table.Table, definition, existing)
-        );
-
-        return ForeignKeyAgreement.Compare(table, looked.ToString(), keys, dialect);
     }
 
     /// <inheritdoc/>
@@ -356,37 +280,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         );
     }
 
-    private async ValueTask<IReadOnlyList<string>> ConstraintsLackingAsync(
-        LookedTable table,
-        PhysicalTable expected,
-        CancellationToken cancellationToken
-    )
-    {
-        var names = PostgreSqlTranslation
-            .Instance.ConstraintsKept(expected)
-            .Select(x => x.Name)
-            .Concat(expected.ForeignKeys.Select(x => x.Definition.Name));
-
-        var notes = new List<string>();
-
-        foreach (var constraint in names)
-        {
-            var found = await FoundAsync(
-                    Constraint,
-                    [table.Schema, table.Name, constraint],
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-
-            if (found.Count == 0)
-            {
-                notes.Add($"No constraint of {table} has the name \"{constraint}\".");
-            }
-        }
-
-        return notes;
-    }
-
     // A policy of another condition, or that Goodb did not write, is not that of the schema; nor is one of a role that
     // is for other roles (065).
     private async ValueTask<IReadOnlyList<string>> PolicyLackingAsync(
@@ -495,39 +388,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 }
             }
         );
-
-    private static string ForeignKeyRemedy(
-        TableRef table,
-        ForeignKeyDef definition,
-        FoundForeignKey? existing
-    )
-    {
-        var renderer = PostgreSqlRenderer.Instance;
-        var qualified = renderer.QualifyTable(table);
-        var added = renderer.ForeignKeyDefinition(definition);
-
-        return existing?.Name is { } name
-            ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {renderer.Quote(name)}, ADD {added};"
-            : $"Run: ALTER TABLE {qualified} ADD {added};";
-    }
-
-    private static DatabaseDeleteAction DeleteActionFromCode(string code) =>
-        code switch
-        {
-            "c" => DatabaseDeleteAction.Cascade,
-            "n" => DatabaseDeleteAction.SetNull,
-            "d" => DatabaseDeleteAction.SetDefault,
-            "r" => DatabaseDeleteAction.Restrict,
-            _ => DatabaseDeleteAction.NoAction,
-        };
-
-    private static IReadOnlyList<ForeignKeyColumn> PairColumns(string local, string referenced)
-    {
-        var from = local.Split('\x1f');
-        var to = referenced.Split('\x1f');
-
-        return [.. from.Zip(to, static (c, r) => new ForeignKeyColumn(c, r))];
-    }
 
     // A text may be held by a column of a limited length too.
     private sealed record ColumnType(string Actual, string Declared, bool IsFilled, string Sized)

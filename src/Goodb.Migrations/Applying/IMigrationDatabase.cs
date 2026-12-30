@@ -51,4 +51,7 @@ internal interface IMigrationDatabase
 
     /// <summary>Looks at the indexes of a database through a session of this kind.</summary>
     IIndexLookup IndexesOf(IDbSession session);
+
+    /// <summary>Looks at the constraints and foreign keys of a database through a session of this kind.</summary>
+    IConstraintLookup ConstraintsOf(IDbSession session);
 }

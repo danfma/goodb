@@ -5,23 +5,30 @@ namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// What a database that has the migrations lacks of what <c>baseline</c>, <c>apply</c> and <c>status</c> look at: the
-/// policies (041), the indexes (063), and the foreign key delete rules (084).
+/// policies (041), the indexes (063), the foreign key delete rules (084), and the table constraints (<c>ORM645</c>).
 /// </summary>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
 /// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
+/// <param name="Constraints">Constraints that are missing (<c>ORM645</c>), and <c>NOT VALID</c> warnings.</param>
 internal sealed record SchemaReview(
     PolicyReview Policies,
     IndexReview Indexes,
-    ForeignKeyReview ForeignKeys
+    ForeignKeyReview ForeignKeys,
+    ConstraintReview Constraints
 )
 {
     /// <summary>The review of a database that is not looked at.</summary>
     public static SchemaReview None { get; } =
-        new(new PolicyReview([], []), new IndexReview([], []), ForeignKeyReview.Empty);
+        new(
+            new PolicyReview([], []),
+            new IndexReview([], []),
+            ForeignKeyReview.Empty,
+            ConstraintReview.Empty
+        );
 
     public IReadOnlyList<string> Notes =>
-        [.. Policies.Notes, .. Indexes.Notes, .. ForeignKeys.Notes];
+        [.. Policies.Notes, .. Indexes.Notes, .. ForeignKeys.Notes, .. Constraints.Notes];
 
     /// <param name="session">A session of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
@@ -55,11 +62,17 @@ internal sealed record SchemaReview(
             )
             .ConfigureAwait(false);
 
-        var foreignKeys = await ForeignKeyReview
-            .OfAsync(tables, source, applied, cancellationToken)
+        var catalogReview = await database
+            .ConstraintsOf(session)
+            .ReviewAsync(source.TablesAfter(applied), cancellationToken)
             .ConfigureAwait(false);
 
-        return new SchemaReview(policies, indexes, foreignKeys);
+        return new SchemaReview(
+            policies,
+            indexes,
+            catalogReview.ForeignKeys,
+            catalogReview.Constraints
+        );
     }
 
     /// <summary>Whether the migrations of the directory have anything to look for, which a session is opened for.</summary>
@@ -73,6 +86,7 @@ internal sealed record SchemaReview(
             .Any(x =>
                 x.Declared.Policies.Count > 0
                 || translation.IndexesKept(x).Count > 0
+                || translation.ConstraintsKept(x).Count > 0
                 || x.ForeignKeys.Count > 0
             );
     }

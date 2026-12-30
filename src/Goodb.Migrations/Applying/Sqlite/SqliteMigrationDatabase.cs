@@ -35,6 +35,9 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
 
     public IIndexLookup IndexesOf(IDbSession session) => new SqliteIndexLookup(session);
 
+    public IConstraintLookup ConstraintsOf(IDbSession session) =>
+        new SqliteConstraintLookup(session);
+
     // It has no extensions, which the translation passes over.
     public ValueTask<MigrationRefusal?> RefusalBeforeAsync(
         IDbSession session,

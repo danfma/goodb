@@ -774,11 +774,23 @@ goodb migration status --check --strict
 Without a connection it looks at the files and, when there is a project, for drift. It ends with 1 when something diverged,
 with `--check` also when something is pending or drifts, when a declared function is missing, or when drift could not be
 looked at. With `--strict` it ends with 1 also when it gives a warning or an error, such as a `todo` left in a file, another permissive policy on a table of
-PostgreSQL, a stale hash in `migrations.lock`, a SQLite file that is not there, or an `sql` block that is left out or runs in
+PostgreSQL, a `NOT VALID` constraint on PostgreSQL, a stale hash in `migrations.lock`, a SQLite file that is not there, or an `sql` block that is left out or runs in
 another order, and one line more on standard error says so. `status` only reads: it
 takes no lock and creates no table, so it answers while an `apply` runs. Nor does it create a SQLite file that is not
-there: of a path it warns, and says that everything is pending; of a `file:` URI or `|DataDirectory|` it fails. It compares the history with the files, not the
-tables with the files, so what `sql` or a hand changed goes unseen.
+there: of a path it warns, and says that everything is pending; of a `file:` URI or `|DataDirectory|` it fails.
+
+Alongside the migration history, `status` checks the live database catalog for the policies (`ORM554`), indexes (`ORM574`),
+foreign key delete rules and referenced keys (`ORM598`), and constraints (`ORM645`) declared by the applied migrations
+(collection tables included; `external` entities are left out, except for their columns via `ORM436`). Primary keys and
+`@unique` constraints are matched by their columns in order, and foreign keys by their local columns, target table, and
+target columns, so a constraint that matches under another name is not reported missing. Checks (`@check`, `@one_of`,
+`@length`, `@min`, …, and database-specific `@postgres::check` / `@sqlite::check`) are matched by name alone — their
+expression text is never compared, and a missing check notes how to pin an existing one with `name:`. Each missing
+constraint is reported as `Diverged` (`ORM645`) with the PostgreSQL `ALTER TABLE … ADD CONSTRAINT` statement or SQLite
+table-rebuild instructions that restore it; `apply` and `baseline` print the same findings as warnings/notes without
+refusing. On PostgreSQL, a constraint that exists as `NOT VALID` produces a warning (which fails `--strict`) with the
+`ALTER TABLE … VALIDATE CONSTRAINT` command. Column types, nullability, defaults, check expressions, and extra constraints
+present only in the database are not compared, so other changes made by `sql` or by hand go unseen.
 
 When there is no `--project` and the current folder does not hold exactly one project, `status` still works, and says
 `Drift: not checked`.

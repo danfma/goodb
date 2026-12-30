@@ -18,14 +18,14 @@ internal sealed record FoundForeignKey(
     TableRef Target,
     IReadOnlyList<ForeignKeyColumn> Columns,
     DatabaseDeleteAction Action,
-    IReadOnlyList<string> SetNullColumns
+    IReadOnlyList<string> SetNullColumns,
+    bool IsValid = true
 );
 
 /// <summary>What a database has of the foreign key delete rules of one table (084).</summary>
 /// <param name="Table">The table, as a message names it.</param>
 /// <param name="Mismatched">
-/// Foreign keys where the schema declares a delete rule (<c>@when_deleted</c> or a collection table cascade) and
-/// the database has another rule or lacks the foreign key.
+/// Foreign keys where the database has a different delete rule or references a different key (<c>ORM598</c>).
 /// </param>
 /// <param name="Warnings">
 /// Foreign keys where the schema declares no delete rule and the database has a non-default one (remark only, never
@@ -35,4 +35,11 @@ internal sealed record ForeignKeyFindings(
     string Table,
     IReadOnlyList<string> Mismatched,
     IReadOnlyList<string> Warnings
-);
+)
+{
+    /// <summary>Foreign keys declared by the schema that the database lacks completely (<c>ORM645</c>).</summary>
+    public IReadOnlyList<string> Missing { get; init; } = [];
+
+    /// <summary>Foreign keys present in PostgreSQL as <c>NOT VALID</c>.</summary>
+    public IReadOnlyList<string> ValidationWarnings { get; init; } = [];
+}

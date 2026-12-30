@@ -144,8 +144,9 @@ Correct each row (point it to a row that exists, set it to `NULL` if the referen
 
 A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key that
 the schema has (or have a different `ON DELETE` rule on a reference or collection table): `baseline` lists it, and no
-migration adds it later. Where the schema declares `@when_deleted` (or for a collection table's `ON DELETE CASCADE`) and
-the database lacks the foreign key or has a different delete rule, `status` reports `Diverged` (`ORM598`) and prints the
+migration adds it later. When the database lacks any declared foreign key (with or without `@when_deleted`, collection
+tables included), `status` reports `Diverged` (`ORM645`); when an existing foreign key has a different `ON DELETE` rule
+or referenced key than declared, `status` reports `Diverged` (`ORM598`). Both print the
 SQL statement (PostgreSQL `ALTER TABLE …`) or SQLite rebuild instructions (run `PRAGMA foreign_keys = OFF` before `BEGIN`,
 rebuild the table inside the transaction with the printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run
 `PRAGMA foreign_keys = ON` after `COMMIT`, because SQLite ignores `PRAGMA foreign_keys` inside a transaction) using the

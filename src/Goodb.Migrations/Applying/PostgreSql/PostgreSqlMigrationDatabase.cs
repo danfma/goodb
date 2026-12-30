@@ -88,4 +88,7 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
     public ITableLookup TablesOf(IDbSession session) => new PostgreSqlTableLookup(session);
 
     public IIndexLookup IndexesOf(IDbSession session) => new PostgreSqlIndexLookup(session);
+
+    public IConstraintLookup ConstraintsOf(IDbSession session) =>
+        new PostgreSqlConstraintLookup(session);
 }

@@ -37,7 +37,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 ## Comparing with the catalog
 
 - `apply`, `status` and `baseline` say the same of a database that is not what the files say: `SchemaReview`, made of
-  `PolicyReview`, `IndexReview` and `ForeignKeyReview`. A new thing to compare is a part of it, and not of one command.
+  `PolicyReview`, `IndexReview`, `ForeignKeyReview` and `ConstraintReview`. A new thing to compare is a part of it, and
+  not of one command. `IConstraintLookup` reads all constraints and foreign keys in one PostgreSQL query for every live
+  table, and via `PRAGMA table_info`, `PRAGMA index_list`, `PRAGMA foreign_key_list`, and `SqliteTableDefinition` on
+  SQLite.
 - Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,

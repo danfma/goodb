@@ -3104,6 +3104,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM645 — a constraint declared by the applied migrations is missing from the database.</summary>
+    public static readonly DiagnosticDescriptor ConstraintLacking = new(
+        id: "ORM645",
+        title: "Constraint that the database lacks",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM650 — invalid, misplaced, repeated, or unsupported <c>order by</c>, <c>take</c>, or <c>skip locked</c> on a command.</summary>
     public static readonly DiagnosticDescriptor InvalidUpdateSelection = new(
         id: "ORM650",

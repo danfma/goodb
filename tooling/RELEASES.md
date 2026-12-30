@@ -37,6 +37,22 @@
   parameters/records, `by (…)` key parts without `shared`, dotted assignment `b.room.<part>`), hover, and go-to-definition
   support the new parameter and part-assignment syntax. The Zed extension pins the grammars, as version 0.32.0.
 
+### Migrations — `status`, `apply`, and `baseline` report missing constraints (`ORM645`)
+
+- `goodb migration status` now checks the live database catalog for every constraint declared by the applied migrations
+  — primary keys, `@unique`, checks (`@check`, `@one_of`, `@length`, `@min`, …, `@postgres::check`, `@sqlite::check`),
+  and foreign keys (with or without `@when_deleted`), on managed entities and collection tables (`external` entities are
+  left out) — and reports each missing constraint as `Diverged` with diagnostic `ORM645` and the PostgreSQL
+  `ALTER TABLE … ADD CONSTRAINT` statement or SQLite table-rebuild instructions that add it. `apply` and `baseline` report
+  the same findings as warnings/notes without refusing.
+- Primary keys and `@unique` are matched by their columns in order, and foreign keys by their local columns, target
+  table, and target columns, so a matching constraint under another name is not reported missing. Checks are matched by
+  name alone (their expression text is never compared), and a missing check notes how to pin an existing one with `name:`.
+- On PostgreSQL, all live tables are inspected in a single catalog query, and a constraint that exists as `NOT VALID`
+  produces a warning (failing `status --strict`) with `ALTER TABLE … VALIDATE CONSTRAINT`.
+- **Diagnostics:** added `ORM645` (constraint declared by the applied migrations is missing from the database). Existing
+  foreign keys with a different delete rule or referenced key continue to report `ORM598`.
+
 ### Break — typed entity keys in C#, `<Entity>Key`, `<Entity>By<Parts>`, and `GetAsync` (086, part 2)
 
 - **Break (typed key structs on every entity):** every entity with a primary key now gets a generated

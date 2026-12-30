@@ -294,6 +294,7 @@ ORM634  | GoodbQL | Error    | Reference compared directly with a plain value
 ORM635  | GoodbQL | Error    | Incompatible key types
 ORM636  | GoodbQL | Error    | Invalid reference or reference-part assignment
 ORM637  | GoodbQL | Error    | Insert binding holds primary key, not alternate key
+ORM645  | GoodbQL | Error    | Constraint that the database lacks
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table

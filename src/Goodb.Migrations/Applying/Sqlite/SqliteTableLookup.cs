@@ -70,10 +70,6 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                 $"The constraints of {quoted} were not compared: its statement holds {string.Join("; ", real.Unknown)}."
             );
         }
-        else if (isLive)
-        {
-            notes.AddRange(ConstraintsLacking(real, declared, quoted));
-        }
 
         return new TableFindings(missing, notes);
     }
@@ -95,36 +91,6 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                     : null,
             }
         );
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
-        PhysicalTable table,
-        CancellationToken cancellationToken
-    )
-    {
-        var name = SqliteRenderer.TableName(table.Table);
-        var quoted = Renderer.Quote(name);
-        var rows = await _catalog.ForeignKeysAsync(name, cancellationToken).ConfigureAwait(false);
-
-        var keys = rows.GroupBy(x => x.Id)
-            .Select(group => new FoundForeignKey(
-                Name: null,
-                new TableRef(null, group.First().Target),
-                [.. group.Select(x => new ForeignKeyColumn(x.From, x.To))],
-                DeleteActionFromText(group.First().OnDelete),
-                []
-            ))
-            .ToList();
-
-        var dialect = new ForeignKeyDialect(
-            SqliteNameComparer.Instance,
-            target => Renderer.Quote(SqliteRenderer.TableName(target)),
-            expected => new TableRef(null, SqliteRenderer.TableName(expected)),
-            (definition, _) => ForeignKeyRemedy(quoted, definition)
-        );
-
-        return ForeignKeyAgreement.Compare(table, quoted, keys, dialect);
     }
 
     /// <inheritdoc/>
@@ -154,38 +120,6 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                 .OfType<string>()
                 .Select(x => $"{x} (external entity {entity})"),
         ];
-    }
-
-    private static string ForeignKeyRemedy(string tableLabel, ForeignKeyDef definition) =>
-        definition.SetNullColumns.Count > 0
-            ? $"SQLite does not support column-scoped ON DELETE SET NULL ({string.Join(", ", definition.SetNullColumns.Select(Renderer.Quote))})."
-            : $"Run PRAGMA foreign_keys = OFF before BEGIN, then inside the transaction rebuild {tableLabel} "
-                + $"with {Renderer.ForeignKeyDefinition(definition)}, run PRAGMA foreign_key_check, COMMIT, "
-                + "and run PRAGMA foreign_keys = ON after COMMIT.";
-
-    private static DatabaseDeleteAction DeleteActionFromText(string text)
-    {
-        if (string.Equals(text, "CASCADE", StringComparison.OrdinalIgnoreCase))
-        {
-            return DatabaseDeleteAction.Cascade;
-        }
-
-        if (string.Equals(text, "SET NULL", StringComparison.OrdinalIgnoreCase))
-        {
-            return DatabaseDeleteAction.SetNull;
-        }
-
-        if (string.Equals(text, "SET DEFAULT", StringComparison.OrdinalIgnoreCase))
-        {
-            return DatabaseDeleteAction.SetDefault;
-        }
-
-        if (string.Equals(text, "RESTRICT", StringComparison.OrdinalIgnoreCase))
-        {
-            return DatabaseDeleteAction.Restrict;
-        }
-
-        return DatabaseDeleteAction.NoAction;
     }
 
     private static string? DifferenceOf(
@@ -234,22 +168,4 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                     : $"A foreign key without a name is still on the kept column \"{column}\" of {table}: "
                         + "a rebuild of the table by hand removes it."
             );
-
-    private static List<string> ConstraintsLacking(
-        SqliteTableDefinition real,
-        SqliteTableDefinition declared,
-        string table
-    )
-    {
-        var there = real.Rules.Select(x => x.Says).ToList();
-
-        return declared
-            .Rules.Where(x => !there.Remove(x.Says))
-            .Select(x =>
-                x.Kind == SqliteRuleKind.Check
-                    ? $"No check of {table} is \"{x.Name}\" and says what the files say."
-                    : $"No constraint of {table} is as the files declare \"{x.Name}\": {x.Says}."
-            )
-            .ToList();
-    }
 }

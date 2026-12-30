@@ -55,6 +55,28 @@ internal sealed class SqliteCatalog(IDbSession session)
         CancellationToken cancellationToken
     ) => TextsAsync("SELECT name FROM pragma_table_xinfo(@p1, 'main')", cancellationToken, table);
 
+    /// <summary>The columns of the primary key of a table, in key order.</summary>
+    public ValueTask<List<string>> PrimaryKeyColumnsAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) =>
+        TextsAsync(
+            "SELECT name FROM pragma_table_info(@p1, 'main') WHERE pk > 0 ORDER BY pk",
+            cancellationToken,
+            table
+        );
+
+    /// <summary>The names of the unconditional unique indexes of a table.</summary>
+    public ValueTask<List<string>> UniqueIndexNamesAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) =>
+        TextsAsync(
+            "SELECT name FROM pragma_index_list(@p1, 'main') WHERE \"unique\" = 1 AND partial = 0 ORDER BY seq",
+            cancellationToken,
+            table
+        );
+
     /// <summary>The columns of a table or view, with what each one is declared as.</summary>
     public ValueTask<List<SqliteDeclaredColumn>> DeclaredColumnsAsync(
         string table,

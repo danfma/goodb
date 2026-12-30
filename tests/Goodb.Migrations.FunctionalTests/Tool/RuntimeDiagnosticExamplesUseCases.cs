@@ -775,6 +775,48 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
         await Assert.That(ok.Output).Contains("State: UpToDate");
     }
 
+    [Test]
+    public async Task ORM645_constraint_lacking()
+    {
+        var doc = RuntimeDiagnosticExampleFile.Load("ORM645");
+        using var solution = new UserSolution();
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+
+        await database.ExecuteAsync(doc.ExampleSql[0]);
+        solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
+        WriteInitialLock(solution);
+
+        await RequireGoodbAsync(
+            solution,
+            "migration",
+            "baseline",
+            "--connection",
+            database.ConnectionString
+        );
+
+        var diverged = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "status",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await AssertDiagnosticOutputAsync(diverged, doc);
+
+        await database.ExecuteAsync(doc.FixSql[0]);
+
+        var ok = await RequireGoodbAsync(
+            solution,
+            "migration",
+            "status",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(ok.Output).Contains("State: UpToDate");
+    }
+
     private static async Task AssertDiagnosticOutputAsync(
         ProcessRun run,
         RuntimeDiagnosticExampleFile doc

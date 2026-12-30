@@ -764,12 +764,12 @@ public sealed class WhenDeletedMigrationConformanceTests
         );
 
         await using var session = await sq.DataSource.OpenAsync();
-        var lookup = new SqliteTableLookup(session);
+        var lookup = new SqliteConstraintLookup(session);
 
-        var findings = await lookup.ForeignKeysOfAsync(contractTable, default);
+        var review = await lookup.ReviewAsync([contractTable], default);
 
         await Assert
-            .That(findings.Mismatched.Single())
+            .That(review.Constraints.Missing.Single())
             .Contains("SQLite does not support column-scoped ON DELETE SET NULL (\"lead_id\")");
     }
 

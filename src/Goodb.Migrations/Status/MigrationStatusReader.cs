@@ -217,6 +217,14 @@ internal sealed class MigrationStatusReader(
                 )
                 : null;
 
+        var lackingConstraints =
+            review.Constraints.Missing.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.ConstraintLacking,
+                    string.Join('\n', review.Constraints.Missing)
+                )
+                : null;
+
         IEnumerable<MigrationRefusal?> divergences =
         [
             plan.Refusal,
@@ -224,6 +232,7 @@ internal sealed class MigrationStatusReader(
             unheld,
             unindexed,
             foreignKeyRule,
+            lackingConstraints,
         ];
 
         return looked with
@@ -237,6 +246,7 @@ internal sealed class MigrationStatusReader(
                 .. review.Policies.Warnings,
                 .. review.Indexes.Warnings,
                 .. review.ForeignKeys.Warnings,
+                .. review.Constraints.Warnings,
             ],
         };
     }
