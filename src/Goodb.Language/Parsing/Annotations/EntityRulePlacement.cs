@@ -56,14 +56,7 @@ internal static class EntityRulePlacement
             return isMember ? OldRuleSite.None : OldRuleSite.Change;
         }
 
-        return next is { Kind: TokenKind.Identifier, Text: "alter" } ? OldRuleSite.Change
-            : next
-                is {
-                    Kind: TokenKind.Identifier,
-                    Text: "entity" or "abstract" or "trait" or "external" or "adopt" or "create",
-                }
-                ? OldRuleSite.Declaration
-            : OldRuleSite.None;
+        return SiteBefore(next);
     }
 
     /// <summary>Whether a <c>rules { … }</c> block starts at the current token (keeping <c>rules: Type;</c> free).</summary>
@@ -402,6 +395,20 @@ internal static class EntityRulePlacement
         return open < 0
             ? $"{text}({member})"
             : $"{text.Substring(0, open + 1)}{member}, {text.Substring(open + 1)}";
+    }
+
+    // What the word after the annotations says they stand in front of.
+    private static OldRuleSite SiteBefore(Token next)
+    {
+        var word = next.Kind == TokenKind.Identifier ? next.Text : string.Empty;
+
+        return word switch
+        {
+            "entity" or "abstract" or "trait" or "external" or "adopt" or "create" =>
+                OldRuleSite.Declaration,
+            "alter" => OldRuleSite.Change,
+            _ => OldRuleSite.None,
+        };
     }
 
     // How far the first token after the annotations is, each with its database and its parentheses.
