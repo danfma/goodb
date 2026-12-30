@@ -415,7 +415,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
 
     private Operand? ReadDistinctOperand(Expression valueExpr, string groupName)
     {
-        if (scope.ReadReferenceOrValue(valueExpr) is not { } operand)
+        if (new PredicateTranslator(scope).ReadWhole(valueExpr) is not { } operand)
         {
             return null;
         }

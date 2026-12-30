@@ -41,14 +41,13 @@ internal abstract record ReceiverType
     /// <summary>One named member of a group's keys or of <c>group { … }</c> (087).</summary>
     internal sealed record NamedMember(string Name, ReceiverType? Type, bool IsNullable = false);
 
-    /// <summary>One leaf column path and GoodbQL value type inside a composite key held by a group (086, 087).</summary>
+    /// <summary>One leaf column path and GoodbQL value type inside an entity key held by a group (086, 087).</summary>
     internal sealed record KeyPart(IReadOnlyList<string> Path, string DslType);
 
     /// <summary>
-    /// The composite key of an entity held as a group key (086, 087): only the paths of the referenced key can be read.
+    /// The typed key of an entity held as a group key (086, 087): only the paths of the referenced key can be read.
     /// </summary>
-    internal sealed record OfCompositeKey(CatalogEntity Entity, IReadOnlyList<KeyPart> Parts)
-        : ReceiverType;
+    internal sealed record OfKey(CatalogEntity Entity, IReadOnlyList<KeyPart> Parts) : ReceiverType;
 
     /// <summary>The group introduced by <c>group … by … into g</c>: its members are its keys and its elements are its rows (087).</summary>
     internal sealed record OfGroup(IReadOnlyList<NamedMember> Keys, ReceiverType? Element)

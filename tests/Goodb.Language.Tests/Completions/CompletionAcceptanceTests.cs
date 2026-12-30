@@ -32,6 +32,7 @@ public sealed partial class CompletionAcceptanceTests
         "ORM109",
         "ORM118",
         "ORM373",
+        // 086: type mismatch when splicing an in-scope value or key into a reference comparison or assignment.
         "ORM634",
         "ORM635",
     ];

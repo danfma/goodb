@@ -58,13 +58,6 @@ internal sealed partial class UnitScope
             ? _groupKeyPaths.ExamplePart(groupKey, name)
             : null;
 
-    /// <summary>
-    /// Reads <paramref name="expression"/> as either a scalar value or the typed key column(s) of a to-one reference,
-    /// as used by <c>group … by</c>, <c>group { … }</c>, and <c>count(from … select distinct …)</c> (086, 087).
-    /// </summary>
-    public Operand? ReadReferenceOrValue(Expression expression) =>
-        new PredicateTranslator(this).ReadWhole(expression);
-
     internal bool ReportIfPreGroup(NameSegment segment)
     {
         foreach (var group in _names.Groups.Values.OrderByDescending(x => x.BlockDepth))
@@ -147,10 +140,8 @@ internal sealed partial class UnitScope
         return key.Value;
     }
 
-    private bool IsCompositeGroupKeyPath(
-        GroupKeySymbol groupKey,
-        EquatableArray<NameSegment> segments
-    ) => _groupKeyPaths.IsCompositePath(groupKey, segments);
+    private bool IsGroupKeyPath(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments) =>
+        _groupKeyPaths.IsKeyPath(groupKey, segments);
 
     private Operand? ReadGroupShapeMember(GroupShapeRow row, NameExpression name)
     {

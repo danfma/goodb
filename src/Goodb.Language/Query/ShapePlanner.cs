@@ -273,17 +273,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     )
     {
         if (
-            new PredicateTranslator(scope).ReadWhole(value) is not { Key: { } key } operand
+            new PredicateTranslator(scope).ReadCompleteKey(value) is not { Key: { } key } operand
             || key.Parts.Count == 0
         )
         {
-            return null;
-        }
-
-        if (key.Parts.Count != key.KeyType.Parts.Count)
-        {
-            new PredicateTranslator(scope).Read(value);
-
             return null;
         }
 

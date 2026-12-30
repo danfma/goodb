@@ -592,13 +592,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         {
             if (scope.IsKey(value.Unwrapped))
             {
-                if (
-                    translator.ReadWhole(value) is { Key: { } key }
-                    && key.Parts.Count != key.KeyType.Parts.Count
-                )
-                {
-                    translator.Read(value);
-                }
+                translator.ReadCompleteKey(value);
 
                 continue;
             }

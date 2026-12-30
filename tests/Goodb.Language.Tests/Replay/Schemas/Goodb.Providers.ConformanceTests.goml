@@ -2508,3 +2508,10 @@ create entity BlobEntry {
   bucket: String
   payload: Bytes?
 }
+create entity SharedZoneEntry {
+  id: Int @primary
+  region: Int?
+  tier: Decimal?
+  zone: Zone? by (region shared, tier shared)
+  amount: Decimal
+}

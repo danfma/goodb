@@ -213,6 +213,28 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     public Operand? ReadWhole(Expression expression) =>
         scope.IsKey(expression.Unwrapped) ? Whole(expression.Unwrapped) : Read(expression);
 
+    /// <summary>
+    /// Reads a complete entity key expression, reporting <c>ORM342</c> and returning <see langword="null"/> when the
+    /// key holds only a partial prefix of its columns (086, 087).
+    /// </summary>
+    public Operand? ReadCompleteKey(Expression expression)
+    {
+        if (ReadWhole(expression) is not { Key: { } key } operand)
+        {
+            return null;
+        }
+
+        if (key.IsPartial)
+        {
+            return OneValue(
+                expression.Unwrapped,
+                WrittenOperand(expression.Unwrapped) ?? "the key"
+            );
+        }
+
+        return operand;
+    }
+
     private Operand? Whole(Expression expression) =>
         expression is ParameterExpression parameter
             ? scope.Parameter(parameter)
@@ -247,7 +269,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        if (left.Key is { } leftKey && leftKey.Parts.Count != leftKey.KeyType.Parts.Count)
+        if (left.Key is { IsPartial: true })
         {
             return OneValue(
                 comparison.Left.Unwrapped,
@@ -255,7 +277,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             );
         }
 
-        if (right.Key is { } rightKey && rightKey.Parts.Count != rightKey.KeyType.Parts.Count)
+        if (right.Key is { IsPartial: true })
         {
             return OneValue(
                 comparison.Right.Unwrapped,

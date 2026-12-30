@@ -206,10 +206,12 @@ one statement on PostgreSQL and SQLite.
   `group { o.total, c.rate, net } by … into g` says what is kept, as a shape does, and `from x in g` reads
   `x.total`. Of a `left join`, a member that was not found is `null`, and what is counted is asked with
   `where x.id != null`.
-- **FR-026**: A to-one reference used as a key groups by its key column(s), as in any `select`; to group by a
-  member of the target, write `by shop = o.shop.name`. A `null` key forms its own group. Uncomparable types
-  (`Json`, `JsonText`, collections) cannot be group keys (`ORM616`). `Decimal`, `DateTime`, and text form the same
-  groups on PostgreSQL and SQLite as `==` does (including `Decimal` values differing only in scale).
+- **FR-026**: A to-one reference used as a key groups by its key column(s) and exposes the typed entity key of
+  [086](../086-relations/spec.md) (`g.shop` projects `ShopKey`, compares with keys of the same type via `==`/`!=`,
+  exposes parts such as `g.shop.id`, and refuses plain scalars with `ORM634`); to group by a member of the target,
+  write `by shop = o.shop.name`. A `null` key forms its own group. Uncomparable types (`Json`, `JsonText`, collections)
+  cannot be group keys (`ORM616`). `Decimal`, `DateTime`, and text form the same groups on PostgreSQL and SQLite as
+  `==` does (including `Decimal` values differing only in scale).
 - **FR-027**: Result types, null handling, and empty-group values follow [026](../026-let-and-subqueries/spec.md)
   (`sum` of nothing is `0`; `min`/`max`/`average` are `null`; `count` is `0`; `any` is `false`; `all` is `true`).
 - **FR-028**: Writing an aggregate over the rows of a query without `group` stays an error (`ORM619`), whose

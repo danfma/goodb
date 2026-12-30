@@ -1010,6 +1010,41 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows[1].HigherSales.ToArray()).IsEquivalentTo([3, 6]);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task All_shared_optional_composite_reference_collapses_absent_rows_into_one_null_group(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddGroupingZone(1, 1.0m);
+
+        // Three distinct partial-null combinations all represent an absent Zone reference -> one null group (n=3, total=60).
+        await session.AddGroupingSharedZoneEntry(1, region: 1, tier: null, amount: 10m);
+        await session.AddGroupingSharedZoneEntry(2, region: 2, tier: null, amount: 20m);
+        await session.AddGroupingSharedZoneEntry(3, region: null, tier: 1.0m, amount: 30m);
+
+        // Two present rows with differing Decimal scales -> one (1, 1.0) group (n=2, total=45).
+        await session.AddGroupingSharedZoneEntry(4, region: 1, tier: 1.0m, amount: 40m);
+        await session.AddGroupingSharedZoneEntry(5, region: 1, tier: 1.00m, amount: 5m);
+
+        var rows = await session.GroupsByAllSharedOptionalZone();
+
+        var text = string.Join(
+            "|",
+            rows.Select(x =>
+                FormattableString.Invariant(
+                    $"{(x.Zone is { } z ? FormattableString.Invariant($"{z.Region},{z.Tier:0.#}") : "null")}:{x.IsNull}:{x.N}:{x.Total:0.##}"
+                )
+            )
+        );
+
+        await Assert.That(text).IsEqualTo("null:True:3:60|1,1:False:2:45");
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");

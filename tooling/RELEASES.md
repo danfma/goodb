@@ -51,10 +51,12 @@
   `COUNT(DISTINCT …) FILTER (WHERE …)` into one statement on both PostgreSQL and SQLite.
 - **Aggregates over groups:** `g` exposes its keys (`g.shop`) and is passed to the aggregate functions (`count(g)`,
   `any(g)`, `sum(from x in g select x.total)`, `all(from x in g select …)`, `count(from x in g where …)`,
-  `count(from x in g where … select distinct x.customer)`). `group { o.total; c.rate; net }` keeps members from joins,
-  `left join`, or pre-group `let` bindings. Works in parenthesized subqueries, `stream query`, `into`, optional `when`,
-  policies, and session values; `Decimal`, `DateTime`, text, and `null` keys group identically on PostgreSQL and
-  SQLite; `group` and `by` remain unreserved names.
+  `count(from x in g where … select distinct x.customer)`). Grouping by a to-one reference exposes its typed entity key
+  from 086 (`g.shop` projects `ShopKey`, compares with keys of the same type via `==`/`!=`, exposes parts such as
+  `g.shop.id`, and reports `ORM634` against plain scalars); `group { o.total; c.rate; net }` keeps members from joins,
+  `left join`, or pre-group `let` bindings (a kept reference holds its typed key value). Works in parenthesized
+  subqueries, `stream query`, `into`, optional `when`, policies, and session values; `Decimal`, `DateTime`, text, and
+  `null` keys group identically on PostgreSQL and SQLite; `group` and `by` remain unreserved names.
 - **Diagnostics & editors:** adds `ORM615`–`ORM619`, updates `ORM491` for row locks with `group`, and removes grouping
   from `ORM140`. Tree-sitter (`goodbql`, `goml`), TextMate, Zed highlight queries, completion (`g.` offers only group
   keys; `from x in g` offers kept members), hover, and semantic tokens support `group … by … into g`.

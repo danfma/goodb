@@ -105,6 +105,12 @@ internal sealed record CompositeValue(
     /// </summary>
     public IReadOnlyList<IReadOnlyList<string>>? PartPaths { get; init; }
 
+    /// <summary>
+    /// Whether this key holds fewer columns than <see cref="KeyType"/> requires, such as a partial alternate-key prefix
+    /// carried by a group key (086, 087).
+    /// </summary>
+    public bool IsPartial => Parts.Count != KeyType.Parts.Count;
+
     /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
     public Operand? Part(string held)
     {

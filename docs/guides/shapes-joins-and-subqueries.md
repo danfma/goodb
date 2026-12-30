@@ -611,8 +611,9 @@ query deliveries_by_shop() {
   (`ORM618`), as is selecting `g` or a query over `g` as a result collection (`ORM617`). Aggregating a row without `group` or
   writing `sum(g.total)` is `ORM619`.
 - **Multiple aliases and pre-group `let`.** `group o` keeps one row alias; `group { o.total; c.rate; net }` names the members
-  kept from joins or pre-group `let` bindings so `from x in g` reads `x.total`, `x.rate`, and `x.net`. With a `left join`,
-  unmatched members are `null` and filtered with `where x.delivery_id is not null`.
+  kept from joins or pre-group `let` bindings so `from x in g` reads `x.total`, `x.rate`, and `x.net` (a kept to-one
+  reference holds its typed key value; include `shop_id = o.shop.id` if a scalar part is needed inside `from x in g`).
+  With a `left join`, unmatched members are `null` and filtered with `where x.delivery_id is not null`.
 - **Composition.** `group` works inside parenthesized subqueries (such as `count(from o in Order group o by o.shop into g)`
   or a collection member in `select`), with `stream query`, `into`, optional `when` filters, policies, and session values.
   `group` and `by` remain unreserved names. Row locks are not allowed with `group` (`ORM491`).

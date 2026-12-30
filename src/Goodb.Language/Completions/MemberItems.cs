@@ -15,7 +15,7 @@ internal static class MemberItems
                 .Concat(References(row.Entity, subject)),
             ReceiverType.OfGroup group => OfNamedMembers(group.Keys),
             ReceiverType.OfGroupShape shape => OfNamedMembers(shape.Fields),
-            ReceiverType.OfCompositeKey key => OfCompositeKey(key, subject),
+            ReceiverType.OfKey key => OfKey(key, subject),
             ReceiverType.OfRows rows => (rows.Methods ?? []).Select(Method),
             ReceiverType.OfReadValues values => MethodCatalog
                 .OfReadValues(values.IsMap)
@@ -118,10 +118,7 @@ internal static class MemberItems
                 Rank = CompletionRank.Likely,
             });
 
-    private static IEnumerable<Completion> OfCompositeKey(
-        ReceiverType.OfCompositeKey key,
-        CompletionSubject subject
-    )
+    private static IEnumerable<Completion> OfKey(ReceiverType.OfKey key, CompletionSubject subject)
     {
         var keyNames = new HashSet<string>(
             key.Parts.Where(x => x.Path.Count > 0).Select(x => x.Path[0]),
@@ -150,7 +147,7 @@ internal static class MemberItems
             var baseType = x.Type switch
             {
                 ReceiverType.OfValue value => value.Type,
-                ReceiverType.OfCompositeKey key => key.Entity.Model.Name,
+                ReceiverType.OfKey key => key.Entity.Model.Name,
                 ReceiverType.OfRow row => row.Entity.Model.Name,
                 ReceiverType.OfRecord record => record.Record.Name,
                 _ => null,

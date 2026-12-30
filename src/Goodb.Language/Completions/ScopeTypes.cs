@@ -62,9 +62,9 @@ internal sealed class ScopeTypes(
             return shape.Fields.FirstOrDefault(x => x.Name == member)?.Type;
         }
 
-        if (receiver is ReceiverType.OfCompositeKey compositeKey)
+        if (receiver is ReceiverType.OfKey key)
         {
-            return KeyMemberOf(compositeKey, member);
+            return KeyMemberOf(key, member);
         }
 
         if (receiver is not ReceiverType.OfRow { Entity: var entity })
@@ -317,7 +317,7 @@ internal sealed class ScopeTypes(
         var keys = clause
             .Keys.Select(x => new ReceiverType.NamedMember(
                 x.Name,
-                KeyTypeOf(preTypes.Of(x.Value), allowCompositeParts: true),
+                KeyTypeOf(preTypes.Of(x.Value), exposesKeyParts: true),
                 preTypes.IsNullable(x.Value)
             ))
             .ToList();
@@ -380,7 +380,7 @@ internal sealed class ScopeTypes(
             : new ReceiverType.OfValue(parameter.DslType);
     }
 
-    private ReceiverType? KeyMemberOf(ReceiverType.OfCompositeKey key, string member)
+    private ReceiverType? KeyMemberOf(ReceiverType.OfKey key, string member)
     {
         var matched = key
             .Parts.Where(x => x.Path.Count > 0 && x.Path[0] == member)
@@ -405,7 +405,7 @@ internal sealed class ScopeTypes(
             && entities.Target(key.Entity, reference) is { } target
         )
         {
-            return new ReceiverType.OfCompositeKey(target, matched);
+            return new ReceiverType.OfKey(target, matched);
         }
 
         return new ReceiverType.OfValue(matched[0].DslType);
@@ -529,7 +529,7 @@ internal sealed class ScopeTypes(
     }
 
     // A to-one reference grouped as a key or kept in 'group { … }' holds its key value, not a navigable row (086, 087).
-    private ReceiverType? KeyTypeOf(ReceiverType? type, bool allowCompositeParts)
+    private ReceiverType? KeyTypeOf(ReceiverType? type, bool exposesKeyParts)
     {
         if (
             type
@@ -541,16 +541,36 @@ internal sealed class ScopeTypes(
 
         if (reference is not null && owner is not null)
         {
-            var columns = entities
-                .ColumnsOf(owner, reference, entities.Naming)
-                .GroupKeyColumns(target.Model);
+            var columns = entities.ColumnsOf(owner, reference, entities.Naming);
+
+            if (entities.ReferenceKeyOf(owner, reference, entities.Naming) is { } resolved)
+            {
+                var byReferenced = columns
+                    .GroupBy(x => x.Referenced, System.StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.First(), System.StringComparer.Ordinal);
+
+                var parts = resolved
+                    .KeyType.Parts.Where(x => byReferenced.ContainsKey(x.Column))
+                    .Select(x =>
+                    {
+                        var column = byReferenced[x.Column];
+
+                        return new ReceiverType.KeyPart(column.Path, column.DslType);
+                    })
+                    .ToList();
+
+                if (parts.Count > 0)
+                {
+                    return KeyShapeOf(target, parts, exposesKeyParts);
+                }
+            }
 
             if (columns.Count > 0)
             {
                 return KeyShapeOf(
                     target,
                     [.. columns.Select(x => new ReceiverType.KeyPart(x.Path, x.DslType))],
-                    allowCompositeParts
+                    exposesKeyParts
                 );
             }
         }
@@ -561,7 +581,7 @@ internal sealed class ScopeTypes(
             ? KeyShapeOf(
                 target,
                 [.. keyColumns.Select(x => new ReceiverType.KeyPart(x.Path, x.DslType))],
-                allowCompositeParts
+                exposesKeyParts
             )
             : new ReceiverType.OfValue(target.Model.Name);
     }
@@ -569,10 +589,10 @@ internal sealed class ScopeTypes(
     private static ReceiverType KeyShapeOf(
         CatalogEntity target,
         IReadOnlyList<ReceiverType.KeyPart> parts,
-        bool allowCompositeParts
+        bool exposesKeyParts
     ) =>
-        allowCompositeParts
-            ? new ReceiverType.OfCompositeKey(target, parts)
+        exposesKeyParts
+            ? new ReceiverType.OfKey(target, parts)
             : new ReceiverType.OfValue(target.Model.Name);
 
     private static ReceiverType? GroupElementOf(GroupClause clause, ScopeTypes preTypes) =>
@@ -580,7 +600,7 @@ internal sealed class ScopeTypes(
             ? new ReceiverType.OfGroupShape([
                 .. clause.Rows.Members.Select(x => new ReceiverType.NamedMember(
                     x.Name,
-                    preTypes.KeyTypeOf(preTypes.Of(x.Value), allowCompositeParts: false),
+                    preTypes.KeyTypeOf(preTypes.Of(x.Value), exposesKeyParts: false),
                     preTypes.IsNullable(x.Value)
                 )),
             ])

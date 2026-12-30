@@ -1608,6 +1608,11 @@ public sealed class GroupByTests
             "query q(target: Org) { from e in Entry group e by e.partial into g where g.partial.org == target select { g.partial.code } }"
         );
 
+        var partialCountedSubquery = Filled.Diagnostics(
+            NestedSchema,
+            "query q() { select { n = count(from e in Entry group e by e.partial into g select { x = g.partial.org }) } }"
+        );
+
         await Assert
             .That(
                 partialSelect.Any(x =>
@@ -1620,6 +1625,15 @@ public sealed class GroupByTests
         await Assert
             .That(
                 partialCompareTarget.Any(x =>
+                    x.StartsWith("ORM342", System.StringComparison.Ordinal)
+                    && x.Contains("g.partial.org.tenant_id", System.StringComparison.Ordinal)
+                )
+            )
+            .IsTrue();
+
+        await Assert
+            .That(
+                partialCountedSubquery.Any(x =>
                     x.StartsWith("ORM342", System.StringComparison.Ordinal)
                     && x.Contains("g.partial.org.tenant_id", System.StringComparison.Ordinal)
                 )

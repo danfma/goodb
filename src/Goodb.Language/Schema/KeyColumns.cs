@@ -183,30 +183,6 @@ internal static class ReferenceColumnLists
                 .Select(x => x.First()),
         ];
     }
-
-    /// <summary>
-    /// The columns that represent a reference's key value when grouped or read as a key: for a reference targeting a
-    /// single-column primary key while sharing extra columns with its owner (such as a tenant column), its single own
-    /// primary-key column; otherwise all columns of the reference (086, 087).
-    /// </summary>
-    public static IReadOnlyList<ReferenceColumn> GroupKeyColumns(
-        this IReadOnlyList<ReferenceColumn> columns,
-        EntityModel target
-    )
-    {
-        if (
-            columns.Count > 1
-            && EntityColumns.SingleKey(target) is { } singleKey
-            && columns.Own() is [var own]
-            && own.Path is [var partName]
-            && partName == singleKey.Name
-        )
-        {
-            return [own];
-        }
-
-        return columns;
-    }
 }
 
 /// <summary>

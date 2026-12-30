@@ -425,7 +425,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             : Group(x.Segments[0].Text) is { } group
             && x.Segments.Count >= 2
             && group.Keys.TryGetValue(x.Segments[1].Text, out var groupKey)
-                ? IsCompositeGroupKeyPath(groupKey, x.Segments)
+                ? IsGroupKeyPath(groupKey, x.Segments)
             : GroupShape(x.Segments[0].Text) is { } shapeRow
             && x.Segments.Count == 2
             && shapeRow.Fields.TryGetValue(x.Segments[1].Text, out var shapeField)
@@ -683,7 +683,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
-        var keyType = part.Member is null ? ResolveKeyType(part) : null;
+        var keyType = part.Member is null
+            ? KeyPathMetadata.ResolveKeyType(unit.Entities, unit.Convention, part)
+            : null;
 
         if (part.Member is null && keyType is null)
         {
@@ -748,13 +750,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         && declared.KeyModule is { } module
             ? unit.Entities.Find(declared.DslType, module)
             : null;
-
-    private EntityKeyType? ResolveKeyType(KeyPart part) =>
-        (
-            part.Owner is not null && part.Reference is not null
-                ? unit.Entities.ReferenceKeyOf(part.Owner, part.Reference, unit.Convention)?.KeyType
-                : null
-        ) ?? unit.Entities.KeyTypeOf(part.Entity, default, unit.Convention, out _);
 
     private Operand? Read(HeldColumns held, RowSymbol row, LocationInfo location)
     {

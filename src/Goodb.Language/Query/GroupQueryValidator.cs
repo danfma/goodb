@@ -214,7 +214,7 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
 
         try
         {
-            if (scope.ReadReferenceOrValue(expression) is { } operand)
+            if (new PredicateTranslator(scope).ReadWhole(expression) is { } operand)
             {
                 foreach (var part in operand.Key?.Parts ?? [operand])
                 {

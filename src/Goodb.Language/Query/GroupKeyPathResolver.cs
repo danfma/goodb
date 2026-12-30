@@ -35,7 +35,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
     }
 
     /// <summary>Whether <paramref name="segments"/> names a whole or partial typed key rather than a scalar part.</summary>
-    public bool IsCompositePath(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments)
+    public bool IsKeyPath(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments)
     {
         if (groupKey.Value.Key is not { } composite)
         {
@@ -109,7 +109,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         return IsScalarPart(path, matched)
             ? matched[0].Operand
-            : BuildSubKeyOperand(key, composite, path, part.Entity, matched);
+            : BuildSubKeyOperand(key, composite, path, part, matched);
     }
 
     private bool ValidateNoConditionalAccess(NameExpression name)
@@ -157,11 +157,15 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         GroupKeySymbol key,
         CompositeValue composite,
         List<string> path,
-        CatalogEntity partEntity,
+        KeyPart part,
         List<KeyPartEntry> matched
     )
     {
-        if (ResolveSubKeyType(composite.Entity, path, partEntity) is not { } subKeyType)
+        // Null is only possible when schema validation already reported an invalid target key for this reference.
+        if (
+            KeyPathMetadata.ResolveKeyType(unit.Entities, unit.Convention, part)
+            is not { } subKeyType
+        )
         {
             return null;
         }
@@ -170,81 +174,51 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
             .Select(x => (IReadOnlyList<string>)[.. x.Path.Skip(path.Count)])
             .ToList();
 
-        return new Operand(matched[0].Operand.Sql, GoodbType.From(partEntity.Model.Name))
+        var referred = matched
+            .Select(x =>
+                KeyPathMetadata.ReferredColumn(
+                    unit.Entities,
+                    unit.Convention,
+                    composite.Entity,
+                    x.Column,
+                    path
+                )
+            )
+            .ToList();
+
+        var shared =
+            part.Owner is not null && part.Reference is not null
+                ? new HashSet<string>(
+                    unit.Entities.ColumnsOf(part.Owner, part.Reference, unit.Convention)
+                        .Where(x => x.IsShared)
+                        .Select(x => x.Referenced),
+                    System.StringComparer.Ordinal
+                )
+                : null;
+
+        var preferred = shared is not null ? referred.FindIndex(x => !shared.Contains(x)) : -1;
+
+        var suggestedPath = subPaths[preferred >= 0 ? preferred : 0];
+
+        return new Operand(matched[0].Operand.Sql, GoodbType.From(part.Entity.Model.Name))
         {
             Absence = key.Value.Absence,
             Key = new CompositeValue(
-                partEntity,
+                part.Entity,
                 subKeyType,
                 [.. matched.Select(x => x.Operand)],
-                [
-                    .. matched.Select(x =>
-                        KeyPathMetadata.ReferredColumn(
-                            unit.Entities,
-                            unit.Convention,
-                            composite.Entity,
-                            x.Column,
-                            path
-                        )
-                    ),
-                ]
+                referred
             )
             {
                 PresenceGuards = composite.PresenceGuards,
-                SuggestedPart = subPaths[0].Count > 0 ? string.Join(".", subPaths[0]) : null,
+                SuggestedPart = suggestedPath.Count > 0 ? string.Join(".", suggestedPath) : null,
                 PartPaths = subPaths,
             },
         };
     }
 
-    private EntityKeyType? ResolveSubKeyType(
-        CatalogEntity rootEntity,
-        List<string> path,
-        CatalogEntity partEntity
-    ) =>
-        (
-            ReferenceAt(rootEntity, path) is var (owner, reference)
-                ? unit.Entities.ReferenceKeyOf(owner, reference, unit.Convention)?.KeyType
-                : null
-        ) ?? unit.Entities.KeyTypeOf(partEntity, default, unit.Convention, out _);
-
     private static bool IsScalarPart(List<string> path, List<KeyPartEntry> matched) =>
         matched.Count == 1 && matched[0].Path.Count == path.Count;
-
-    private (CatalogEntity Owner, ReferenceModel Reference)? ReferenceAt(
-        CatalogEntity rootEntity,
-        List<string> path
-    )
-    {
-        var owner = rootEntity;
-
-        for (var i = 0; i < path.Count; i++)
-        {
-            if (
-                owner.Model.References.FirstOrDefault(x =>
-                    x.Kind == ReferenceKind.Ref && x.Name == path[i]
-                )
-                is not { } reference
-            )
-            {
-                return null;
-            }
-
-            if (i == path.Count - 1)
-            {
-                return (owner, reference);
-            }
-
-            if (unit.Entities.Target(owner, reference) is not { } next)
-            {
-                return null;
-            }
-
-            owner = next;
-        }
-
-        return null;
-    }
 
     private List<KeyPartEntry> MatchedParts(
         CompositeValue composite,

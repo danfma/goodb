@@ -53,6 +53,14 @@ entity BlobEntry {
   payload: Bytes?
 }
 
+entity SharedZoneEntry {
+  id: Int @primary
+  region: Int?
+  tier: Decimal?
+  zone: Zone? by (region shared, tier shared)
+  amount: Decimal
+}
+
 mutation add_grouping_shop(id: Int, name: String) {
   insert Shop s { s.id = id; s.name = name } returning s
 }
@@ -105,6 +113,20 @@ mutation add_grouping_delivery(id: Int, sale: Int, carrier: String?) {
 
 mutation add_grouping_blob(id: Int, bucket: String, payload: Bytes?) {
   insert BlobEntry b { b.id = id; b.bucket = bucket; b.payload = payload } returning b
+}
+
+mutation add_grouping_shared_zone_entry(
+  id: Int,
+  region: Int?,
+  tier: Decimal?,
+  amount: Decimal
+) {
+  insert SharedZoneEntry e {
+    e.id = id
+    e.region = region
+    e.tier = tier
+    e.amount = amount
+  } returning e
 }
 
 # Headline scenario: WHERE, GROUP BY, post-group let, HAVING, ORDER BY, FILTER, and COUNT(DISTINCT) FILTER.
@@ -747,5 +769,18 @@ query post_page_collection_let_reading_pre_page_group_let() {
     g.shop
     total
     higher_sales
+  }
+}
+
+# An all-shared optional composite reference with two nullable columns must collapse every absent row into one null group.
+query groups_by_all_shared_optional_zone() {
+  from e in SharedZoneEntry
+  group e by e.zone into g
+  order by g.zone ascending
+  select {
+    g.zone
+    is_null = g.zone is null
+    n = count(g)
+    total = sum(from x in g select x.amount)
   }
 }

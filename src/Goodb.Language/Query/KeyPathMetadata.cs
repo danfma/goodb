@@ -103,4 +103,19 @@ internal static class KeyPathMetadata
 
         return currentColumn;
     }
+
+    /// <summary>
+    /// Resolves the typed entity key for <paramref name="part"/>, preferring the explicit reference key when reached
+    /// through a reference and falling back to the entity's primary key (086, 087).
+    /// </summary>
+    public static EntityKeyType? ResolveKeyType(
+        EntityCatalog entities,
+        NamingConvention convention,
+        KeyPart part
+    ) =>
+        (
+            part.Owner is not null && part.Reference is not null
+                ? entities.ReferenceKeyOf(part.Owner, part.Reference, convention)?.KeyType
+                : null
+        ) ?? entities.KeyTypeOf(part.Entity, default, convention, out _);
 }

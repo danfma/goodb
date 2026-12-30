@@ -151,7 +151,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 continue;
             }
 
-            if (scope.ReadReferenceOrValue(member.Value) is not { } value)
+            if (new PredicateTranslator(scope).ReadWhole(member.Value) is not { } value)
             {
                 continue;
             }
@@ -200,7 +200,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 continue;
             }
 
-            if (scope.ReadReferenceOrValue(key.Value) is not { } operand)
+            if (new PredicateTranslator(scope).ReadWhole(key.Value) is not { } operand)
             {
                 continue;
             }
@@ -220,17 +220,6 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
             foreach (var part in grouped.Key?.Parts ?? [grouped])
             {
                 stages.Current.GroupBy.Add(new SqlGroupExpr(part.Sql, part.Type));
-            }
-
-            if (grouped.Key is { PresenceGuards.Count: > 0 } guardedKey)
-            {
-                foreach (var guard in guardedKey.PresenceGuards)
-                {
-                    if (!stages.Current.GroupBy.Any(x => Equals(x.Expr, guard)))
-                    {
-                        stages.Current.GroupBy.Add(new SqlGroupExpr(guard, guard.Stored.Value));
-                    }
-                }
             }
 
             var (kind, declaration) = ResolveSymbol(key.NameLocation, NameKind.GroupKey);
@@ -296,6 +285,8 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
 
     // Non-column expressions (including GuardedExpr parts of optional shared-column composite keys) are computed once
     // before GROUP BY so SELECT, GROUP BY, HAVING, ORDER BY, and post-page seals all reference plain columns.
+    // Every part of a grouped key is NULL iff the optional reference is absent, so raw PresenceGuards are cleared to
+    // prevent multi-column optional shared references from splitting the single null group.
     private Operand HoistIfComputed(
         Operand operand,
         string keyName,
@@ -308,11 +299,11 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         {
             if (composite.Parts.All(x => Unwrap(x.Sql) is ColumnExpr))
             {
-                return composite.ExtraParts.Count == 0
+                return composite.ExtraParts.Count == 0 && composite.PresenceGuards.Count == 0
                     ? operand
                     : operand with
                     {
-                        Key = composite with { ExtraParts = [] },
+                        Key = composite with { ExtraParts = [], PresenceGuards = [] },
                     };
             }
 
@@ -341,7 +332,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
             return operand with
             {
                 Sql = hoistedParts[0].Sql,
-                Key = composite with { Parts = hoistedParts, ExtraParts = [] },
+                Key = composite with { Parts = hoistedParts, ExtraParts = [], PresenceGuards = [] },
             };
         }
 
