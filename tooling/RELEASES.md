@@ -62,6 +62,11 @@
   keys; `from x in g` offers kept members), hover, and semantic tokens support `group … by … into g`. The
   Zed extension pins the grammars, as version 0.34.0.
 
+### Editors — completion after a list that is not closed (#124)
+
+- A list in brackets that is not closed yet no longer takes the next assignment for part of itself: completion there
+  offers the same names as when the list is closed.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

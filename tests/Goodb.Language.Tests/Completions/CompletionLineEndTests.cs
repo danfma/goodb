@@ -126,4 +126,38 @@ public sealed class CompletionLineEndTests
         await Assert.That(afterLet).Contains("where").And.Contains("select");
         await Assert.That(afterCommand).Contains("insert").And.Contains("atomic");
     }
+
+    [Test]
+    [Arguments("o.total = p in [1\n    o.note = |")]
+    [Arguments("o.total = p in [1,\n    o.note = |")]
+    [Arguments("o.total = p in [\n    o.note = |")]
+    [Arguments("o.total = p in [p\n    o.note = |")]
+    [Arguments("o.total = p in [(1)\n    o.note = |")]
+    public async Task An_unclosed_list_does_not_reach_into_the_next_assignment(string assignments)
+    {
+        var open = Asked.Labels(Updating(assignments), Store);
+
+        var closed = Asked.Labels(Updating("o.total = p in [1]\n    o.note = |"), Store);
+
+        await Assert.That(closed).Contains("o").And.Contains("p").And.Contains("std::now");
+        await Assert.That(open).IsEquivalentTo(closed);
+    }
+
+    [Test]
+    [Arguments("o.total = p in [\n    |\n  ]")]
+    [Arguments("o.total = p in [1,\n    |\n  ]")]
+    [Arguments("o.total = p in [1,\n    2\n    , |]")]
+    [Arguments("o.total = p in [true,\n    false,\n    |]")]
+    [Arguments("o.total = p in [\n    p,\n    |]")]
+    [Arguments("o.total = p in [1,\n    std::now(),\n    |]")]
+    [Arguments("o.total = p in [\n    std::now() |]")]
+    public async Task A_list_over_several_lines_offers_no_names(string assignments)
+    {
+        var labels = Asked.Labels(Updating(assignments), Store);
+
+        await Assert.That(labels).IsEmpty();
+    }
+
+    private static string Updating(string assignments) =>
+        $"module shop\nmutation m(p: Int) {{\n  update Order o where o.id == p set {{\n    {assignments}\n  }}\n}}";
 }

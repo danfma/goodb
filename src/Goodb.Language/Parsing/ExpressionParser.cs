@@ -455,44 +455,87 @@ internal sealed class ExpressionParser(
             && Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
         );
 
-    private bool CursorInBracketList()
+    // Whether the cursor is in the list that holds the token at `from`. A list that is not closed stops at what ends the
+    // body, at a ')' that it did not open, and where a new item begins.
+    private bool CursorInBracketList(int from)
     {
         if (cursor is null)
         {
             return false;
         }
 
-        var depth = 0;
+        var brackets = 0;
+        var parentheses = 0;
 
-        for (var i = Position; i < tokens.Count; i++)
+        for (var i = from; i < tokens.Count; i++)
         {
-            var kind = tokens[i].Kind;
-
-            if (kind == TokenKind.Cursor)
-            {
-                return true;
-            }
-
-            if (kind == TokenKind.LeftBracket)
-            {
-                depth++;
-            }
-            else if (kind == TokenKind.RightBracket)
-            {
-                if (depth == 0)
-                {
-                    return false;
-                }
-
-                depth--;
-            }
-            else if (kind is TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
+            if (StartsNextItem(i))
             {
                 return false;
+            }
+
+            switch (tokens[i].Kind)
+            {
+                case TokenKind.Cursor:
+                    return true;
+                case TokenKind.LeftBracket:
+                    brackets++;
+
+                    break;
+                case TokenKind.RightBracket when brackets > 0:
+                    brackets--;
+
+                    break;
+                case TokenKind.LeftParen:
+                    parentheses++;
+
+                    break;
+                case TokenKind.RightParen when parentheses > 0:
+                    parentheses--;
+
+                    break;
+                case TokenKind.RightBracket
+                or TokenKind.RightParen
+                or TokenKind.Semicolon
+                or TokenKind.RightBrace
+                or TokenKind.EndOfFile:
+                    return false;
             }
         }
 
         return false;
+    }
+
+    // A list may take several lines, and a new line ends an item (090). The list goes on after its '[' or a ',', unless
+    // the line assigns or declares; after anything else, a line that starts with a name is not of it.
+    private bool StartsNextItem(int index)
+    {
+        if (
+            index == 0
+            || tokens[index].Kind != TokenKind.Identifier
+            || tokens[index].Text is "true" or "false" or "null"
+            || !ItemEnd.IsNewLine(tokens[index - 1], tokens[index])
+        )
+        {
+            return false;
+        }
+
+        return tokens[index - 1].Kind is not (TokenKind.LeftBracket or TokenKind.Comma)
+            || StartsAssignment(index)
+            || SchemaStatementBoundary.Instance.StartsStatement(tokens, index, out _);
+    }
+
+    // 'name =' or a path to a member, as 'o.name ='.
+    private bool StartsAssignment(int index)
+    {
+        var at = index + 1;
+
+        while (at + 1 < tokens.Count && tokens[at].Kind == TokenKind.Dot)
+        {
+            at += 2;
+        }
+
+        return at < tokens.Count && tokens[at].Kind == TokenKind.Equals;
     }
 
     private Expression? ReportAfterMembership(Expression expression) =>
@@ -1474,7 +1517,7 @@ internal sealed class ExpressionParser(
         while (Current.Kind != TokenKind.RightBracket)
         {
             // Only for a cursor in this list: a build reads the item, and says what is wrong with it.
-            if (StartsNoLiteral() && CursorInBracketList())
+            if (StartsNoLiteral() && CursorInBracketList(Position))
             {
                 cursor?.Takes(new ExpectedWords([]));
 
@@ -1486,7 +1529,16 @@ internal sealed class ExpressionParser(
                 return null;
             }
 
+            // Only for a completion: the next item is left unread, for what reads the body to find its cursor.
+            if (cursor is not null && StartsNextItem(Position))
+            {
+                Fail(Current, $"expected a value or ']', but found '{Describe(Current)}'");
+
+                return null;
+            }
+
             var start = Current;
+            var startAt = Position;
 
             switch (ParsePrimary())
             {
@@ -1496,7 +1548,7 @@ internal sealed class ExpressionParser(
                     items.Add(literal);
                     break;
                 default:
-                    if (CursorInBracketList())
+                    if (CursorInBracketList(startAt))
                     {
                         cursor?.Takes(new ExpectedWords([]));
                     }
@@ -1515,7 +1567,7 @@ internal sealed class ExpressionParser(
             }
             else if (Current.Kind != TokenKind.RightBracket)
             {
-                if (CursorInBracketList())
+                if (CursorInBracketList(Position))
                 {
                     cursor?.Takes(new ExpectedWords([]));
                 }
