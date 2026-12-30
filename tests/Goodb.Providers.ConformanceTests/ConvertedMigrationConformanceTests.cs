@@ -114,6 +114,27 @@ public sealed class ConvertedMigrationConformanceTests
     }
 
     [Test]
+    public async Task A_record_that_the_database_does_not_write_leaves_all_as_they_were()
+    {
+        await using var database = await AppliedAsync();
+        var before = await HistoryAsync(database);
+
+        await ExecuteAsync(
+            database,
+            "CREATE FUNCTION goodb.keep() RETURNS trigger LANGUAGE plpgsql AS "
+                + "$$ BEGIN IF NEW.name = 'm2' THEN RETURN NULL; END IF; RETURN NEW; END $$; "
+                + "CREATE TRIGGER keep BEFORE UPDATE ON goodb.migration_history "
+                + "FOR EACH ROW EXECUTE FUNCTION goodb.keep()"
+        );
+
+        var report = await Recorder(database, Converted(First), Converted(Second))
+            .MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal!.Message).Contains("did not write the record of m2");
+        await Assert.That(await HistoryAsync(database)).IsEquivalentTo(before);
+    }
+
+    [Test]
     public async Task A_run_that_stops_half_way_leaves_the_history_as_it_was()
     {
         await using var database = await AppliedAsync();

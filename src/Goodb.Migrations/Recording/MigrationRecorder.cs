@@ -315,7 +315,7 @@ internal sealed class MigrationRecorder(
         var taken = accepted.Select(x => (Said: x, FileOf(x)?.FileName.Name)).ToList();
 
         var needless = taken.FirstOrDefault(x =>
-            !changed.Any(y => y.Name == x.Name && y.Sql.Length == 0 && IsRecordedUnrun(y))
+            !changed.Any(y => y.Name == x.Name && y.IsWithoutSql)
         );
 
         if (needless.Said is not null)
@@ -358,8 +358,16 @@ internal sealed class MigrationRecorder(
             return new RecordingReport([], refusal);
         }
 
-        await RehashAsync(held.Session, history, changed, files, cancellationToken)
+        var kept = await RehashAsync(held.Session, history, changed, files, cancellationToken)
             .ConfigureAwait(false);
+
+        if (kept is not null)
+        {
+            return Refused(
+                $"Nothing was recorded: the database did not write the record of {kept}. Look for a trigger or a policy "
+                    + "on the history."
+            );
+        }
 
         return new RecordingReport([.. changed.Select(x => files[x.Name].FileName.Label)], null)
         {
@@ -371,9 +379,6 @@ internal sealed class MigrationRecorder(
         HistoryAgreement
             .Disagreements(prepared.Sequence, records)
             .FirstOrDefault(x => x.Code == DiagnosticDescriptors.AppliedMigrationWithoutFile.Id);
-
-    private static bool IsRecordedUnrun(HistoryRecord record) =>
-        record.How is RecordedBy.Baseline or RecordedBy.Marked;
 
     // An order that 'apply' would refuse is not recorded. A history with a name that no file has is for 'apply' to refuse.
     private string? ProblemOfRecording(
@@ -552,7 +557,8 @@ internal sealed class MigrationRecorder(
         return new TableFindings(missing, notes);
     }
 
-    private static async ValueTask RehashAsync(
+    // The name of the record that was not written, for which none of them is; or null.
+    private static async ValueTask<string?> RehashAsync(
         IDbSession session,
         IHistoryRecords history,
         IReadOnlyList<HistoryRecord> changed,
@@ -564,13 +570,22 @@ internal sealed class MigrationRecorder(
 
         foreach (var record in changed)
         {
-            await history
+            var isWritten = await history
                 .RehashAsync(session, record.Name.Value, files[record.Name].Hash, cancellationToken)
                 .ConfigureAwait(false);
+
+            if (!isWritten)
+            {
+                await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+
+                return record.Name.Value;
+            }
         }
 
         // A commit that has begun is not cancelled.
         await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+
+        return null;
     }
 
     private async ValueTask RecordAsync(

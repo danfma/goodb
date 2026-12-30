@@ -130,6 +130,7 @@ To throw the database of this guide away: `docker rm -f planner-db`. To remove t
 | `lock` | Writes the hashes of the files into the lock, and the lines of files added after the last | The files | No |
 | `baseline [--through n]` | Records as applied, for a database that has its tables | The files | Yes |
 | `mark <number or name> --applied \| --forget` | Records, or forgets, one migration without running it | The files | Yes |
+| `mark --converted [--accept a,b]` | Records [converted files](#upgrading-syntax-in-applied-migrations) again | The files | Yes |
 
 Every command is `goodb migration …` and takes `--migrations-dir`. `apply`, `status`, `script`, `baseline` and `mark` take
 `--history-schema`. A machine that deploys needs the `migrations` folder and the tool, not the sources.
@@ -773,7 +774,10 @@ It refuses, and writes nothing, when:
   take it as it is by name: `--accept init,add_email`;
 - a rebuild cannot be reproduced on an empty database: a `sql` block fails there or needs what only your database has,
   the database has an index or a trigger that no migration makes, or a column with a computed default was added to a
-  table with rows.
+  table with rows;
+- a migration removes a constraint by its name and the SQL that ran does not show that `DROP CONSTRAINT`: it was not
+  there, the table was rebuilt, or the line is new in the file;
+- this version of the tool writes the SQL of a statement otherwise than the one that applied it.
 
 #### By Hand
 

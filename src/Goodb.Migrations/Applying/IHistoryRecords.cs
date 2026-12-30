@@ -30,8 +30,11 @@ internal interface IHistoryRecords
         CancellationToken cancellationToken
     );
 
-    /// <summary>Writes into the record of a migration another hash of its file, and nothing else.</summary>
-    ValueTask RehashAsync(
+    /// <summary>
+    /// Writes into the record of a migration another hash of its file, and nothing else; false when no record was
+    /// written, as where a trigger keeps it.
+    /// </summary>
+    ValueTask<bool> RehashAsync(
         IDbSession session,
         string name,
         MigrationHash hash,

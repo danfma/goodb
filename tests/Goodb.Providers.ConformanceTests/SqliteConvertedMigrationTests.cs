@@ -134,8 +134,59 @@ public sealed class SqliteConvertedMigrationTests
         var report = await Recorder(database, changed).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
-        await Assert.That(report.Refusal!.Message).Contains("DROP CONSTRAINT \"hand\"");
+        await Assert.That(report.Refusal!.Message).Contains("removes the constraint \"hand\"");
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    // By a script, which writes no removal by name, or of a constraint that no migration made.
+    [Test]
+    [Arguments("script")]
+    [Arguments("apply")]
+    public async Task A_removal_by_name_that_the_record_does_not_show_is_refused(string how)
+    {
+        await using var database = await AppliedAsync();
+        await database.ExecuteAsync(
+            $"UPDATE goodb_migration_history SET how = '{how}' WHERE name = 'm4'"
+        );
+        var before = await database.RowsAsync(History);
+        var changed = Converted(Applied);
+        changed[3] = changed[3].Replace("String? }", "String?; remove constraint \"by_hand\" }");
+
+        var report = await Recorder(database, changed).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal!.Message).Contains("\"by_hand\"");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_record_that_the_database_does_not_write_leaves_all_as_they_were()
+    {
+        await using var database = await AppliedAsync();
+        var before = await database.RowsAsync(History);
+
+        await database.ExecuteAsync(
+            "CREATE TRIGGER stop BEFORE UPDATE ON goodb_migration_history WHEN NEW.name = 'm3' "
+                + "BEGIN SELECT RAISE(IGNORE); END"
+        );
+
+        var report = await Recorder(database, Converted(Applied)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal!.Message).Contains("did not write the record of m3");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task What_a_block_leaves_in_its_session_is_not_there_for_the_next()
+    {
+        const string Staging = "sqlite::sql { CREATE TEMP TABLE staging (id INTEGER) }";
+        string[] applied = [First, Staging, Staging, Second, Third];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
+
+        var report = await Recorder(database, Converted(applied)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
     }
 
     [Test]

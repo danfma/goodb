@@ -10,7 +10,7 @@ internal sealed record SqliteAlterationStatement(
     SqliteAlteration Alteration
 ) : ChangeSql(Sql, Source)
 {
-    public override bool RunsMoreThanItSays => Alteration.Change.RemovedByName.Count > 0;
+    public override IReadOnlyList<string> RemovedByName => Alteration.Change.RemovedByName;
 
     public override string? Unscriptable =>
         Alteration.MustRebuild

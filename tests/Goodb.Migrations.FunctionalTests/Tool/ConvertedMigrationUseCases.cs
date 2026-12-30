@@ -30,7 +30,6 @@ public sealed class ConvertedMigrationUseCases
         await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
     }
 
-    // What 'apply' ran attached a file; the comparison runs the block on an empty database, which attaches none.
     [Test]
     [Arguments(ToolDatabase.PostgreSql)]
     [Arguments(ToolDatabase.Sqlite)]

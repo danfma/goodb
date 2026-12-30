@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 
@@ -55,7 +56,7 @@ internal sealed class ConvertedSqlProof(
         }
 
         var unproven = changed
-            .Where(x => IsUnrun(x) && !accepted.Contains(x.Name))
+            .Where(x => x.IsWithoutSql && !accepted.Contains(x.Name))
             .Select(x => x.Name.Value)
             .ToList();
 
@@ -68,18 +69,22 @@ internal sealed class ConvertedSqlProof(
             );
         }
 
-        var compared = changed.Where(x => !IsUnrun(x)).ToList();
+        var compared = changed.Where(x => !x.IsWithoutSql).ToList();
 
-        // A constraint that is removed by its name is not in what is written, so the text alone would not show it.
-        var differing = compared
-            .Where(x =>
-                x.Sql != migrations[x.Name].Sql
-                || (
-                    x.How == RecordedBy.Apply
-                    && migrations[x.Name].Statements.Any(y => y.RunsMoreThanItSays)
-                )
-            )
-            .ToList();
+        var unshown = compared
+            .Select(x => (Record: x, Name: UnshownRemovalOf(migrations[x.Name], x.Sql)))
+            .FirstOrDefault(x => x.Name is not null);
+
+        if (unshown.Name is not null)
+        {
+            return Refused(
+                $"Nothing was recorded: {migrations[unshown.Record.Name].File.Label} removes the constraint "
+                    + $"\"{unshown.Name}\" by its name, and the SQL that was applied does not show that it did, so nothing "
+                    + "shows that the file said so then. Look at what changed in it, and record it by hand."
+            );
+        }
+
+        var differing = compared.Where(x => x.Sql != migrations[x.Name].Sql).ToList();
 
         if (differing.Count == 0)
         {
@@ -101,24 +106,46 @@ internal sealed class ConvertedSqlProof(
 
             if (written is null)
             {
-                return Differs(migration, record.Sql, migration.Sql, null);
+                return Differs(migration, record.Sql, migration.Sql);
             }
 
             var (sql, failure) = written.GetValueOrDefault(record.Name);
 
-            if (sql is null || Kept(sql) != Kept(record.Sql))
+            if (sql is null)
             {
-                return Differs(migration, record.Sql, sql ?? migration.Sql, failure);
+                return Refused(
+                    $"Nothing was recorded: what {migration.File.Label} runs could not be compared with what it ran. "
+                        + failure
+                );
+            }
+
+            // What a person wrote is in what ran as it is: what is left out of the comparison cannot hide a change of it.
+            var isOfAnother = migration.Statements.Any(x =>
+                (x.IsAsWritten || x is DataSql)
+                && !record.Sql.Contains(x.Terminated, StringComparison.Ordinal)
+            );
+
+            if (isOfAnother || Comparable(sql) != Comparable(record.Sql))
+            {
+                return Differs(migration, record.Sql, sql);
             }
         }
 
         return null;
     }
 
-    private static bool IsUnrun(HistoryRecord record) =>
-        record.How is RecordedBy.Baseline or RecordedBy.Marked;
+    // A removal by name that the record does not have was skipped, is of a rebuild, or was written into the file later.
+    private static string? UnshownRemovalOf(PreparedMigration migration, string applied) =>
+        migration
+            .Statements.SelectMany(x => x.RemovedByName)
+            .FirstOrDefault(x =>
+                !applied.Contains(
+                    $"DROP CONSTRAINT \"{x.Replace("\"", "\"\"")}\"",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
 
-    private static string Kept(string sql) => KeptNumber.Replace(sql, string.Empty);
+    private static string Comparable(string sql) => KeptNumber.Replace(sql, string.Empty);
 
     // What a run of each records, up to the last that is asked for; and why the rest could not be run.
     private async ValueTask<
@@ -133,9 +160,12 @@ internal sealed class ConvertedSqlProof(
         var left = asked.Select(x => x.Name).ToHashSet();
 
         await using var source = emptyDatabase!();
-        await using var session = await source.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        string? failure = null;
+        await using var held = await database
+            .LockAsync(source, cancellationToken)
+            .ConfigureAwait(false);
+
+        var failure = default(string);
 
         foreach (var migration in recorded)
         {
@@ -145,7 +175,10 @@ internal sealed class ConvertedSqlProof(
             {
                 try
                 {
-                    await RunAsync(session, migration, ran, cancellationToken)
+                    // As 'apply' does, so that nothing that one left in the session is there for the next.
+                    await held.ResetAsync(cancellationToken).ConfigureAwait(false);
+
+                    await RunAsync(held.Session, migration, ran, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (Exception exception)
@@ -223,12 +256,11 @@ internal sealed class ConvertedSqlProof(
     private static MigrationRefusal Differs(
         PreparedMigration migration,
         string applied,
-        string converted,
-        string? failure
+        string converted
     )
     {
-        var before = Kept(applied).Split(";\n");
-        var after = Kept(converted).Split(";\n");
+        var before = Comparable(applied).Split(";\n");
+        var after = Comparable(converted).Split(";\n");
         var at = 0;
 
         while (at < before.Length && at < after.Length && before[at] == after[at])
@@ -239,7 +271,6 @@ internal sealed class ConvertedSqlProof(
         return Refused(
             $"Nothing was recorded: {migration.File.Label} does not run what it ran. The first statement that differs "
                 + $"is, as applied:\n  {Shown(before, at)}\nand, of the file now:\n  {Shown(after, at)}\n"
-                + (failure is null ? string.Empty : failure + "\n")
                 + "A converted file changes nothing: restore the file, and write a new migration for a change."
         );
     }

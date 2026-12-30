@@ -178,13 +178,14 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
             )
             .ConfigureAwait(false);
 
-    public async ValueTask RehashAsync(
+    public async ValueTask<bool> RehashAsync(
         IDbSession session,
         string name,
         MigrationHash hash,
         CancellationToken cancellationToken
-    ) =>
-        await session
+    )
+    {
+        var written = await session
             .ExecuteAsync(
                 new AdmittedStatement(
                     new PreparedStatement(
@@ -199,6 +200,9 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
                 cancellationToken
             )
             .ConfigureAwait(false);
+
+        return written > 0;
+    }
 
     public async ValueTask<bool> ForgetAsync(
         IDbSession session,

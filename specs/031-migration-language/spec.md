@@ -1032,8 +1032,17 @@ this database's order, since a statement's SQL depends on what stands before it.
 | `migration lock` | Rewrites the hashes of the lock, and adds the lines of files that come after all of its own | Files |
 | `migration baseline [--through n]` | Records as applied, for a database that has its tables | Database |
 | `migration mark n --applied \| --forget` | Records, or forgets, one migration without running it | Database |
+| `migration mark --converted [--accept a,b]` | Writes the new hash of the applied files that were converted to a newer syntax | Database |
 
 `dry-run` is replaced by `script`.
+
+`mark --converted` (#134) writes the hash of every applied migration whose file has another one, in one transaction
+under the lock of `apply`, and nothing else of the record. It does so only where the SQL of the history is the SQL of the
+file for that database. Where SQLite decides what runs (a rebuild), the files are run on an empty database in memory that
+attaches no file, and the number that a rebuilt table had given is left out of the comparison. It refuses, with nothing
+written: a record without its file (`ORM241`); SQL that differs; a record without SQL, unless `--accept` names it; a
+removal by name that the SQL of the record does not show; and what it cannot run to compare (`ORM250`). What makes no
+SQL on that database is not compared.
 
 `status` compares the database's history with the files, not the live tables with the replay, so `sql` that changed the
 structure goes unseen (Q10).

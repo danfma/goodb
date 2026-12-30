@@ -27,7 +27,11 @@ internal sealed record HistoryRecord(
     string ToolVersion,
     RecordedBy How,
     string Sql
-);
+)
+{
+    /// <summary>Whether it was recorded without running, so that there is no SQL of it.</summary>
+    public bool IsWithoutSql => How is RecordedBy.Baseline or RecordedBy.Marked;
+}
 
 /// <summary>What the history of a database gave.</summary>
 /// <param name="IsThere">Whether the table exists.</param>
