@@ -8616,57 +8616,6 @@ internal sealed class EntityKeyCatalog
         }
     }
 
-    private static void MoveModuleEntries(
-        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
-        string from,
-        string to
-    )
-    {
-        var moved = entries
-            .Where(x => string.Equals(x.Key.Module, from, StringComparison.Ordinal))
-            .ToList();
-
-        foreach (var (key, keys) in moved)
-        {
-            entries.Remove(key);
-            entries[(to, key.Name)] = keys;
-        }
-    }
-
-    private static bool TryRemoveFrom(
-        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
-        string module,
-        string name,
-        out (string Module, string Name) removedKey,
-        out DeclaredEntityKeys keys
-    )
-    {
-        if (entries.Remove((module, name), out keys!))
-        {
-            removedKey = (module, name);
-
-            return true;
-        }
-
-        var matches = entries
-            .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
-            .ToList();
-
-        if (matches.Count == 1)
-        {
-            removedKey = matches[0].Key;
-            keys = matches[0].Value;
-            entries.Remove(removedKey);
-
-            return true;
-        }
-
-        removedKey = default;
-        keys = null!;
-
-        return false;
-    }
-
     public void SetAlias(string module, string name, string targetType, bool isGeneric) =>
         _aliases[(module, name)] = new AliasTarget(targetType, isGeneric);
 
@@ -8801,6 +8750,57 @@ internal sealed class EntityKeyCatalog
             .ToList();
 
         return matches.Count == 1 ? (matches[0].Key, matches[0].Value) : null;
+    }
+
+    private static void MoveModuleEntries(
+        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
+        string from,
+        string to
+    )
+    {
+        var moved = entries
+            .Where(x => string.Equals(x.Key.Module, from, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var (key, keys) in moved)
+        {
+            entries.Remove(key);
+            entries[(to, key.Name)] = keys;
+        }
+    }
+
+    private static bool TryRemoveFrom(
+        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
+        string module,
+        string name,
+        out (string Module, string Name) removedKey,
+        out DeclaredEntityKeys keys
+    )
+    {
+        if (entries.Remove((module, name), out keys!))
+        {
+            removedKey = (module, name);
+
+            return true;
+        }
+
+        var matches = entries
+            .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
+            .ToList();
+
+        if (matches.Count == 1)
+        {
+            removedKey = matches[0].Key;
+            keys = matches[0].Value;
+            entries.Remove(removedKey);
+
+            return true;
+        }
+
+        removedKey = default;
+        keys = null!;
+
+        return false;
     }
 
     private static (string? Qualifier, string Name) SplitQualified(string written)
@@ -10518,29 +10518,9 @@ internal sealed class MigrationDataReferencesRewriter
     {
         after = start;
 
-        if (!TryReadDataHeader(start + 1, out var entity, out var alias, out var cursor))
+        if (!TryScanBlockStatement(start, out var alias, out var entity, out var closeBrace))
         {
             return false;
-        }
-
-        var openBrace = FindOpenBrace(cursor);
-
-        if (openBrace < 0)
-        {
-            return false;
-        }
-
-        var closeBrace = _code.ClosingBraceOf(openBrace);
-
-        if (closeBrace < 0)
-        {
-            return false;
-        }
-
-        if (entity is { } resolved)
-        {
-            ScanConditionClauses(cursor, openBrace, alias, resolved);
-            ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
         }
 
         after = TryScanElseUpdate(closeBrace + 1, alias, entity, closeBrace);
@@ -10592,7 +10572,26 @@ internal sealed class MigrationDataReferencesRewriter
     {
         after = start;
 
-        if (!TryReadDataHeader(start + 1, out var entity, out var alias, out var cursor))
+        if (!TryScanBlockStatement(start, out _, out _, out var closeBrace))
+        {
+            return false;
+        }
+
+        after = closeBrace;
+
+        return true;
+    }
+
+    private bool TryScanBlockStatement(
+        int start,
+        out string alias,
+        out (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
+        out int closeBrace
+    )
+    {
+        closeBrace = start;
+
+        if (!TryReadDataHeader(start + 1, out entity, out alias, out var cursor))
         {
             return false;
         }
@@ -10604,7 +10603,7 @@ internal sealed class MigrationDataReferencesRewriter
             return false;
         }
 
-        var closeBrace = _code.ClosingBraceOf(openBrace);
+        closeBrace = _code.ClosingBraceOf(openBrace);
 
         if (closeBrace < 0)
         {
@@ -10616,8 +10615,6 @@ internal sealed class MigrationDataReferencesRewriter
             ScanConditionClauses(cursor, openBrace, alias, resolved);
             ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
         }
-
-        after = closeBrace;
 
         return true;
     }
@@ -10721,7 +10718,7 @@ internal sealed class MigrationDataReferencesRewriter
                 }
 
                 if (
-                    i > start
+                    i > 0
                     && HasLineBreakBetween(i - 1, i)
                     && StatementStarters.Contains(_code[i].Value)
                 )
@@ -10785,8 +10782,7 @@ internal sealed class MigrationDataReferencesRewriter
                             alias,
                             memberIndex,
                             memberName,
-                            entity.Module,
-                            entity.Key,
+                            entity,
                             reference,
                             rhsStart,
                             rhsEnd
@@ -10939,8 +10935,7 @@ internal sealed class MigrationDataReferencesRewriter
         string alias,
         int memberIndex,
         string memberName,
-        string entityModule,
-        EntityKeyCatalog.ResolvedEntityKey entity,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
         DeclaredReference reference,
         int rhsStart,
         int rhsEnd
@@ -10958,12 +10953,12 @@ internal sealed class MigrationDataReferencesRewriter
             return;
         }
 
-        if (IsReferenceOfEntity(rhsStart, rhsEnd, alias, entity))
+        if (IsReferenceChain(rhsStart, rhsEnd, alias, entity))
         {
             return;
         }
 
-        ApplyReferencePartRewrite(alias, memberIndex, memberName, entityModule, reference, "= …");
+        ApplyReferencePartRewrite(alias, memberIndex, memberName, entity.Module, reference, "= …");
     }
 
     private void ScanConditionClauses(
@@ -11031,44 +11026,48 @@ internal sealed class MigrationDataReferencesRewriter
                 continue;
             }
 
-            var memberIndex = i + 2;
-            var memberName = _code[memberIndex].Value;
+            var isReference = TryResolveReferenceChain(
+                i,
+                end,
+                alias,
+                entity,
+                out var chainEnd,
+                out var memberPath,
+                out var ownerModule,
+                out var reference
+            );
 
-            if (memberIndex + 1 < end && _code.Is(memberIndex + 1, "."))
+            if (!isReference || reference is null)
             {
+                i = chainEnd;
+
                 continue;
             }
 
-            if (!entity.Key.References.TryGetValue(memberName, out var reference))
-            {
-                continue;
-            }
+            RewriteExpressionReference(
+                start,
+                end,
+                i,
+                chainEnd,
+                alias,
+                memberPath,
+                ownerModule,
+                entity,
+                reference
+            );
 
-            if (
-                TryRewriteExpressionReference(
-                    start,
-                    end,
-                    i,
-                    memberIndex,
-                    alias,
-                    memberName,
-                    entity,
-                    reference
-                )
-            )
-            {
-                i = memberIndex;
-            }
+            i = chainEnd;
         }
     }
 
-    private bool TryRewriteExpressionReference(
+    private void RewriteExpressionReference(
         int start,
         int end,
         int aliasIndex,
         int memberIndex,
         string alias,
-        string memberName,
+        string memberPath,
+        string ownerModule,
         (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
         DeclaredReference reference
     )
@@ -11087,39 +11086,31 @@ internal sealed class MigrationDataReferencesRewriter
             ApplyReferencePartRewrite(
                 alias,
                 memberIndex,
-                memberName,
-                entity.Module,
+                memberPath,
+                ownerModule,
                 reference,
                 "in […]"
             );
 
-            return true;
+            return;
         }
 
         if (rightOp < end && ComparisonOperators.Contains(_code[rightOp].Value))
         {
             var allowReferencePeer = _code[rightOp].Value is "==" or "!=";
 
-            if (
-                !IsBypassedComparisonOperand(
-                    rightOp + 1,
-                    end,
-                    alias,
-                    entity.Key,
-                    allowReferencePeer
-                )
-            )
+            if (!IsBypassedComparisonOperand(rightOp + 1, end, alias, entity, allowReferencePeer))
             {
                 ApplyReferencePartRewrite(
                     alias,
                     memberIndex,
-                    memberName,
-                    entity.Module,
+                    memberPath,
+                    ownerModule,
                     reference,
                     $"{_code[rightOp].Value} …"
                 );
 
-                return true;
+                return;
             }
         }
 
@@ -11129,22 +11120,18 @@ internal sealed class MigrationDataReferencesRewriter
         {
             var allowReferencePeer = _code[leftOp].Value is "==" or "!=";
 
-            if (!IsBypassedComparisonBefore(start, leftOp, alias, entity.Key, allowReferencePeer))
+            if (!IsBypassedComparisonBefore(start, leftOp, alias, entity, allowReferencePeer))
             {
                 ApplyReferencePartRewrite(
                     alias,
                     memberIndex,
-                    memberName,
-                    entity.Module,
+                    memberPath,
+                    ownerModule,
                     reference,
                     $"{_code[leftOp].Value} …"
                 );
-
-                return true;
             }
         }
-
-        return false;
     }
 
     // Expands [exprStart, exprEnd] only across balanced parentheses that wrap exclusively this reference.
@@ -11173,7 +11160,7 @@ internal sealed class MigrationDataReferencesRewriter
         int start,
         int limit,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
         bool allowReferencePeer
     )
     {
@@ -11197,16 +11184,24 @@ internal sealed class MigrationDataReferencesRewriter
         }
 
         return allowReferencePeer
-            && start + 2 < limit
-            && IsReferenceOfEntity(start, start + 3, alias, entity)
-            && !ContinuesOperand(start + 3, limit);
+            && TryResolveReferenceChain(
+                start,
+                limit,
+                alias,
+                entity,
+                out var refEnd,
+                out _,
+                out _,
+                out _
+            )
+            && !ContinuesOperand(refEnd + 1, limit);
     }
 
     private bool IsBypassedComparisonBefore(
         int start,
         int opIndex,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
         bool allowReferencePeer
     )
     {
@@ -11232,16 +11227,15 @@ internal sealed class MigrationDataReferencesRewriter
         }
 
         return allowReferencePeer
-            && last - 2 >= start
-            && IsReferenceOfEntity(last - 2, last + 1, alias, entity)
-            && !PrecedesOperand(start, last - 3);
+            && TryFindTrailingReferenceChain(start, last, alias, entity, out var chainStart)
+            && !PrecedesOperand(start, chainStart - 1);
     }
 
     private bool IsExactNullOrReference(
         int start,
         int end,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
         bool allowReferencePeer
     )
     {
@@ -11252,14 +11246,14 @@ internal sealed class MigrationDataReferencesRewriter
             return true;
         }
 
-        return allowReferencePeer && IsReferenceOfEntity(start, end, alias, entity);
+        return allowReferencePeer && IsReferenceChain(start, end, alias, entity);
     }
 
     private bool ContinuesOperand(int index, int limit) =>
         index < limit
         && (
             _code.Is(index, ".")
-            || _code.Is(index, "?")
+            || (_code.Is(index, "?") && index + 1 < limit && _code.Is(index + 1, "?"))
             || _code.Is(index, "is")
             || _code.Is(index, "in")
             || _code.Is(index, "+")
@@ -11304,17 +11298,114 @@ internal sealed class MigrationDataReferencesRewriter
         return -1;
     }
 
-    private bool IsReferenceOfEntity(
+    private bool IsReferenceChain(
         int start,
         int end,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
     ) =>
-        start + 3 == end
-        && _code.Is(start, alias)
-        && _code.Is(start + 1, ".")
-        && _code.Word(start + 2)
-        && entity.References.ContainsKey(_code[start + 2].Value);
+        TryResolveReferenceChain(start, end, alias, entity, out var refEnd, out _, out _, out _)
+        && refEnd + 1 == end;
+
+    private bool TryFindTrailingReferenceChain(
+        int start,
+        int last,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
+        out int chainStart
+    )
+    {
+        chainStart = last;
+
+        if (!_code.Word(last))
+        {
+            return false;
+        }
+
+        var cursor = last;
+
+        while (cursor - 2 >= start && _code.Is(cursor - 1, ".") && _code.Word(cursor - 2))
+        {
+            cursor -= 2;
+        }
+
+        chainStart = cursor;
+
+        return TryResolveReferenceChain(
+                chainStart,
+                last + 1,
+                alias,
+                entity,
+                out var refEnd,
+                out _,
+                out _,
+                out _
+            )
+            && refEnd == last;
+    }
+
+    private bool TryResolveReferenceChain(
+        int start,
+        int limit,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
+        out int endIndex,
+        out string memberPath,
+        out string ownerModule,
+        out DeclaredReference? reference
+    )
+    {
+        endIndex = start;
+        memberPath = string.Empty;
+        ownerModule = entity.Module;
+        reference = null;
+
+        if (
+            start + 2 >= limit
+            || !_code.Is(start, alias)
+            || !_code.Is(start + 1, ".")
+            || !_code.Word(start + 2)
+        )
+        {
+            return false;
+        }
+
+        var segments = new List<string> { _code[start + 2].Value };
+        var cursor = start + 2;
+
+        while (cursor + 2 < limit && _code.Is(cursor + 1, ".") && _code.Word(cursor + 2))
+        {
+            cursor += 2;
+            segments.Add(_code[cursor].Value);
+        }
+
+        endIndex = cursor;
+        var current = entity;
+
+        for (var j = 0; j < segments.Count - 1; j++)
+        {
+            if (
+                !current.Key.References.TryGetValue(segments[j], out var hop)
+                || _catalog.ResolveWithModule(current.Module, hop.TargetType) is not { } target
+            )
+            {
+                return false;
+            }
+
+            current = target;
+        }
+
+        if (!current.Key.References.TryGetValue(segments[^1], out var leaf))
+        {
+            return false;
+        }
+
+        ownerModule = current.Module;
+        memberPath = string.Join(".", segments);
+        reference = leaf;
+
+        return true;
+    }
 
     private void StripOuterParens(ref int start, ref int end)
     {

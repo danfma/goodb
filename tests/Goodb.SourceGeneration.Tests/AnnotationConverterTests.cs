@@ -2555,6 +2555,67 @@ public sealed class AnnotationConverterTests
         }
     }
 
+    [Test]
+    public async Task Preserves_ternary_reference_equality_bare_delete_boundaries_and_chained_references()
+    {
+        const string input = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; parent: Task?; note: String? }
+            update Task t set {
+              t.note = t.boss == t.backup ? "same" : "diff"
+              t.note = t.boss == null ? "none" : "some"
+              t.boss = t.parent.boss
+              t.boss = t.parent.boss.id
+            }
+            delete Task t where t.boss == t.parent.boss
+            delete Task t where t.parent.boss == t.boss
+            delete Task t where t.boss == (t.parent.boss)
+            delete Task t where t.parent.boss == 1
+            delete Task t where 1 == t.parent.boss
+            delete Task t where t.parent.boss in [1, 2]
+            delete Task t where t.boss < t.parent.boss
+            delete Task t where t.boss == t.parent.boss.id
+            delete Task t where t.boss == null ?? 1
+            delete Task t
+            insert Task t { t.id = 1; t.boss = 1 }
+            delete Task t
+            alter entity Task { add lead: Person? }
+            insert Task t { t.id = 2; t.lead = 3 }
+            """;
+
+        const string expected = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; parent: Task?; note: String? }
+            update Task t set {
+              t.note = t.boss == t.backup ? "same" : "diff"
+              t.note = t.boss == null ? "none" : "some"
+              t.boss = t.parent.boss
+              t.boss.id = t.parent.boss.id
+            }
+            delete Task t where t.boss == t.parent.boss
+            delete Task t where t.parent.boss == t.boss
+            delete Task t where t.boss == (t.parent.boss)
+            delete Task t where t.parent.boss.id == 1
+            delete Task t where 1 == t.parent.boss.id
+            delete Task t where t.parent.boss.id in [1, 2]
+            delete Task t where t.boss.id < t.parent.boss.id
+            delete Task t where t.boss.id == t.parent.boss.id
+            delete Task t where t.boss.id == null ?? 1
+            delete Task t
+            insert Task t { t.id = 1; t.boss.id = 1 }
+            delete Task t
+            alter entity Task { add lead: Person? }
+            insert Task t { t.id = 2; t.lead.id = 3 }
+            """;
+
+        var (exitCode, converted) = Convert("0001_edge_cases.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
     private static string SqlBlockCases([CallerFilePath] string here = "") =>
         Path.GetFullPath(
             Path.Combine(
