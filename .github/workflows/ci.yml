@@ -89,7 +89,7 @@ jobs:
         run: dotnet csharpier check .
 
   build:
-    # dotnet format, full solution build, test discovery manifest, Native AOT smokes,
+    # Full solution build, test discovery manifest, Native AOT smokes,
     # and shard 2 of Goodb.Migrations.FunctionalTests (0s extra build cost).
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
@@ -124,14 +124,6 @@ jobs:
 
       - name: Restore dependencies
         run: dotnet restore Goodb.slnx
-
-      - name: Lint check (dotnet format)
-        # dotnet format compiles in Debug and runs the source generator to resolve generated
-        # types. A Release-only build leaves the Debug compilation without them (CS0246), so
-        # build Debug first, then verify formatting without re-restoring.
-        run: |
-          dotnet build Goodb.slnx --no-restore
-          dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
 
       - name: Build
         run: dotnet build Goodb.slnx -c Release --no-restore
@@ -204,9 +196,9 @@ jobs:
           overwrite: true
           if-no-files-found: ignore
 
-  unit-and-tooling:
-    # Combines non-PostgreSQL unit/generator/migration/server tests with packages, Zed extension,
-    # grammars, release scripts, and docs so peak concurrency stays under 12 jobs.
+  format-and-tooling:
+    # dotnet format, and what runs no test of the solution: packages, Zed extension, grammars, release scripts
+    # and documentation site.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -225,7 +217,7 @@ jobs:
           cache: true
           cache-dependency-path: '**/Directory.Packages.props'
 
-      # Needed by Goodb.LanguageServer.Tests (semantic token parity) and grammar validation.
+      # Needed by grammar validation.
       - name: Install the tree-sitter CLI
         id: tree-sitter
         run: |
@@ -241,40 +233,15 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore Goodb.slnx
 
-      - name: Build non-PostgreSQL test suites
+      - name: Lint check (dotnet format)
+        # dotnet format compiles in Debug and runs the source generator to resolve generated
+        # types. A Release-only build leaves the Debug compilation without them (CS0246), so
+        # build Debug first, then verify formatting without re-restoring.
         run: |
-          for project in \
-            Goodb.SourceGeneration.Tests \
-            Goodb.Migrations.Tests \
-            Goodb.Parity.Tests \
-            Goodb.LanguageServer.Tests \
-            Goodb.Core.Tests
-          do
-            dotnet build "tests/$project/$project.csproj" -c Release --no-restore
-          done
+          dotnet build Goodb.slnx --no-restore
+          dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
 
-      - name: Run non-PostgreSQL test suites
-        run: |
-          out="$RUNNER_TEMP/trx"
-          mkdir -p "$out"
-          failed=0
-          for project in \
-            Goodb.Core.Tests \
-            Goodb.LanguageServer.Tests \
-            Goodb.Parity.Tests \
-            Goodb.Migrations.Tests \
-            Goodb.SourceGeneration.Tests
-          do
-            echo "::group::$project"
-            "./tests/$project/bin/Release/net11.0/$project" \
-              --no-progress --disable-logo --no-ansi \
-              --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__${project}__all.trx" \
-              --results-directory "$out" || failed=1
-            echo "::endgroup::"
-          done
-          exit $failed
-
-      # The parts below do not depend on the tests above or on each other: each one still runs when
+      # The parts below do not depend on the format check or on each other: each one still runs when
       # an earlier part failed.
       - name: Verify the packages
         if: ${{ !cancelled() }}
@@ -355,28 +322,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      - name: Upload test TRX results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-trx-unit
-          path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 3
-          overwrite: true
-          if-no-files-found: ignore
-
-      - name: Upload HTML test reports on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports-unit
-          path: ${{ runner.temp }}/trx/**/*.html
-          retention-days: 7
-          overwrite: true
-          if-no-files-found: ignore
-
-  tests-language:
-    # Runs Goodb.Language.Tests plus shard 1 of Goodb.Migrations.FunctionalTests.
+  tests-migrations:
+    # Goodb.Migrations.Tests, shard 1 of Goodb.Migrations.FunctionalTests, and the suites of Core and of parity.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -394,23 +341,35 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore Goodb.slnx
 
-      - name: Build language and migration functional tests
+      - name: Build the test suites
         run: |
-          dotnet build tests/Goodb.Language.Tests/Goodb.Language.Tests.csproj -c Release --no-restore
-          dotnet build tests/Goodb.Migrations.FunctionalTests/Goodb.Migrations.FunctionalTests.csproj -c Release --no-restore
+          for project in \
+            Goodb.Core.Tests \
+            Goodb.Parity.Tests \
+            Goodb.Migrations.Tests \
+            Goodb.Migrations.FunctionalTests
+          do
+            dotnet build "tests/$project/$project.csproj" -c Release --no-restore
+          done
 
-      - name: Run Goodb.Language.Tests and Goodb.Migrations.FunctionalTests (shard 1)
+      - name: Run the test suites of the migrations, and those of Core and parity
         run: |
           out="$RUNNER_TEMP/trx"
           mkdir -p "$out"
           failed=0
 
-          echo "::group::Goodb.Language.Tests"
-          ./tests/Goodb.Language.Tests/bin/Release/net11.0/Goodb.Language.Tests \
-            --no-progress --disable-logo --no-ansi \
-            --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__Goodb.Language.Tests__all.trx" \
-            --results-directory "$out" || failed=1
-          echo "::endgroup::"
+          for project in \
+            Goodb.Core.Tests \
+            Goodb.Parity.Tests \
+            Goodb.Migrations.Tests
+          do
+            echo "::group::$project"
+            "./tests/$project/bin/Release/net11.0/$project" \
+              --no-progress --disable-logo --no-ansi \
+              --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__${project}__all.trx" \
+              --results-directory "$out" || failed=1
+            echo "::endgroup::"
+          done
 
           echo "::group::Goodb.Migrations.FunctionalTests (shard 1)"
           ./tests/Goodb.Migrations.FunctionalTests/bin/Release/net11.0/Goodb.Migrations.FunctionalTests \
@@ -420,6 +379,87 @@ jobs:
             --results-directory "$out" || failed=1
           echo "::endgroup::"
 
+          exit $failed
+
+      - name: Upload test TRX results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-trx-migrations
+          path: ${{ runner.temp }}/trx/**/*.trx
+          retention-days: 3
+          overwrite: true
+          if-no-files-found: ignore
+
+      - name: Upload HTML test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-migrations
+          path: ${{ runner.temp }}/trx/**/*.html
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
+
+  tests-language:
+    # The suites of the language, of the generator and of the language server.
+    needs: [ quick-checks ]
+    if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSIONS }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      # Needed by Goodb.LanguageServer.Tests (semantic token parity).
+      - name: Install the tree-sitter CLI
+        id: tree-sitter
+        run: |
+          download="$(mktemp -d)/tree-sitter.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$download" \
+            "https://github.com/tree-sitter/tree-sitter/releases/download/v${TREE_SITTER_VERSION}/tree-sitter-linux-x64.gz"
+          echo "${TREE_SITTER_SHA256}  $download" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/tree-sitter"
+          gunzip --stdout "$download" > "$RUNNER_TEMP/tree-sitter/tree-sitter"
+          chmod +x "$RUNNER_TEMP/tree-sitter/tree-sitter"
+          echo "$RUNNER_TEMP/tree-sitter" >> "$GITHUB_PATH"
+
+      - name: Restore dependencies
+        run: dotnet restore Goodb.slnx
+
+      - name: Build the test suites
+        run: |
+          for project in \
+            Goodb.Language.Tests \
+            Goodb.SourceGeneration.Tests \
+            Goodb.LanguageServer.Tests
+          do
+            dotnet build "tests/$project/$project.csproj" -c Release --no-restore
+          done
+
+      - name: Run the test suites of the language
+        run: |
+          out="$RUNNER_TEMP/trx"
+          mkdir -p "$out"
+          failed=0
+          for project in \
+            Goodb.Language.Tests \
+            Goodb.SourceGeneration.Tests \
+            Goodb.LanguageServer.Tests
+          do
+            echo "::group::$project"
+            "./tests/$project/bin/Release/net11.0/$project" \
+              --no-progress --disable-logo --no-ansi \
+              --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__${project}__all.trx" \
+              --results-directory "$out" || failed=1
+            echo "::endgroup::"
+          done
           exit $failed
 
       - name: Upload test TRX results
@@ -443,7 +483,7 @@ jobs:
           if-no-files-found: ignore
 
   conformance:
-    # Runs Goodb.Providers.ConformanceTests in three shards, and in the first one the smaller PostgreSQL suites and the
+    # Runs Goodb.Providers.ConformanceTests in four shards, and in the first one the smaller PostgreSQL suites and the
     # smoke of the benchmarks. The `ci` gate verifies that the union of shards matches 100% of discovered tests.
     name: conformance (shard ${{ matrix.shard }})
     needs: [ quick-checks ]
@@ -456,7 +496,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ 1, 2, 3 ]
+        shard: [ 1, 2, 3, 4 ]
 
     steps:
       - uses: actions/checkout@v4
@@ -515,10 +555,12 @@ jobs:
             done
           fi
 
+          # By the first letter of the class, so that the shards take about the same time. Each letter is in one.
           case "${{ matrix.shard }}" in
-            1) conf_filter='/*/*/(A*)|(B*)|(C*)|(D*)/*' ;;
-            2) conf_filter='/*/*/(E*)|(F*)|(G*)|(H*)|(I*)|(J*)|(K*)|(L*)|(M*)|(N*)|(O*)/*' ;;
-            3) conf_filter='/*/*/(P*)|(Q*)|(R*)|(S*)|(T*)|(U*)|(V*)|(W*)|(X*)|(Y*)|(Z*)/*' ;;
+            1) conf_filter='/*/*/(A*)|(B*)|(D*)|(I*)/*' ;;
+            2) conf_filter='/*/*/(C*)|(F*)|(G*)|(H*)/*' ;;
+            3) conf_filter='/*/*/(E*)|(L*)|(M*)|(R*)/*' ;;
+            4) conf_filter='/*/*/(J*)|(K*)|(N*)|(O*)|(P*)|(Q*)|(S*)|(T*)|(U*)|(V*)|(W*)|(X*)|(Y*)|(Z*)/*' ;;
           esac
 
           echo "::group::Goodb.Providers.ConformanceTests (shard ${{ matrix.shard }})"
@@ -583,7 +625,8 @@ jobs:
       - already-green
       - quick-checks
       - build
-      - unit-and-tooling
+      - format-and-tooling
+      - tests-migrations
       - tests-language
       - conformance
     runs-on: ubuntu-latest
@@ -599,7 +642,8 @@ jobs:
           ALREADY_GREEN_URL: ${{ needs.already-green.outputs.verified_run_url }}
           QUICK_RESULT: ${{ needs.quick-checks.result }}
           BUILD_RESULT: ${{ needs.build.result }}
-          UNIT_TOOLING_RESULT: ${{ needs.unit-and-tooling.result }}
+          FORMAT_TOOLING_RESULT: ${{ needs.format-and-tooling.result }}
+          MIGRATIONS_RESULT: ${{ needs.tests-migrations.result }}
           LANGUAGE_RESULT: ${{ needs.tests-language.result }}
           CONFORMANCE_RESULT: ${{ needs.conformance.result }}
         run: |
@@ -620,7 +664,8 @@ jobs:
           for pair in \
             "quick-checks:$QUICK_RESULT" \
             "build:$BUILD_RESULT" \
-            "unit-and-tooling:$UNIT_TOOLING_RESULT" \
+            "format-and-tooling:$FORMAT_TOOLING_RESULT" \
+            "tests-migrations:$MIGRATIONS_RESULT" \
             "tests-language:$LANGUAGE_RESULT" \
             "conformance:$CONFORMANCE_RESULT"
           do

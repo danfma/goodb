@@ -54,8 +54,10 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
   to make a test pass removes what the test was for.
 - A new test project goes in `Goodb.slnx` and in a job of `.github/workflows/ci.yml`.
   `tooling/ci/verify-test-coverage.py` fails when a test was skipped, ran twice or did not run at all.
-- CI divides the conformance tests in three, and those of `tests/Goodb.Migrations.FunctionalTests` in two, by the first
+- CI divides the conformance tests in four, and those of `tests/Goodb.Migrations.FunctionalTests` in two, by the first
   letter of the class. A group that is added or changed has to leave every letter in exactly one.
+- The groups are chosen so that the jobs take about the same time, so letters are not in order. The durations are in
+  the TRX files, which only a run that failed keeps. At most eight long jobs run for a change.
 - Test projects are not AOT (Testcontainers, Npgsql). What has to be AOT has a use in one of the two smoke tests, which
   CI publishes.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
