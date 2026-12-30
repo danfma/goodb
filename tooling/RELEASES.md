@@ -48,6 +48,10 @@
 - Plain list `insert` keeps the provider unique-violation exception, and PostgreSQL `21000` errors from other causes
   (subqueries, functions, triggers, or other statements in a batch) remain `PostgresException`.
 
+### Packages — the mark of Goodb as their icon
+
+- Every package has an icon, the mark of Goodb, the `goodb` tool and the language server included.
+
 ### Break — an empty `returning { }` projection
 
 - **Breaking**: `returning { }` in a mutation (`insert`, `update`, `delete`, or inside `with`) is a syntax error

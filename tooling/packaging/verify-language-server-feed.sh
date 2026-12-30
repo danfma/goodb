@@ -44,6 +44,7 @@ for package in "${packages[@]}"; do
   file="$feed/$package.$version.nupkg"
   unzip -p "$file" "$package.nuspec" | grep -q '<license type="expression">MIT</license>' ||
     fail "$package does not declare its licence"
+  bash "$repository/tooling/packaging/check-icon.sh" "$file" || fail "$package has no icon"
 done
 
 work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/goodb-ls-feed.XXXXXX")" && pwd -P)

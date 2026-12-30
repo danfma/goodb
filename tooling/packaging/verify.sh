@@ -64,6 +64,7 @@ diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -vE 'SourceGenerati
 for package in "${expected[@]}"; do
   unzip -p "$feed/$package.$version.nupkg" "$package.nuspec" | grep -q '<license type="expression">MIT</license>' ||
     fail "$package does not declare its licence"
+  bash "$repository/tooling/packaging/check-icon.sh" "$feed/$package.$version.nupkg" || fail "$package has no icon"
 done
 
 # Every reference on the way from a package to the generator hands over analyzers and build files, as NuGet documents

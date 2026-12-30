@@ -65,6 +65,7 @@ fi
 
 grep -q '<license type="expression">MIT</license>' "$extracted/Goodb.LanguageServer.$rid.nuspec" ||
   fail "Goodb.LanguageServer.$rid does not declare its licence"
+bash "$repository/tooling/packaging/check-icon.sh" "$extracted" || fail "Goodb.LanguageServer.$rid has no icon"
 
 case "$rid" in
   any)
