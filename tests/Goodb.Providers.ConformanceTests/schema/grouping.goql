@@ -136,6 +136,33 @@ entity Timesheet {
   assignment: Assignment?
 }
 
+# A member of the outer key that stands for two parts of the key of a reference.
+entity Vault {
+  id: Int @primary
+  wing: Int
+  floor: Int
+  no: Int
+
+  rules {
+    unique(wing, floor, no)
+  }
+}
+
+entity Locker {
+  level: Int
+  vault: Vault by (wing shared with level, floor shared with level, no)
+  seq: Int
+
+  rules {
+    primary(level, vault, seq)
+  }
+}
+
+entity Voucher {
+  id: Int @primary
+  locker: Locker?
+}
+
 mutation add_grouping_shop(id: Int, name: String) {
   insert Shop s { s.id = id; s.name = name } returning s
 }
@@ -248,6 +275,18 @@ mutation add_grouping_assignment(tenant_id: Int, code: Int, no: Int) {
 
 mutation add_grouping_timesheet(id: Int, assignment: Assignment?) {
   insert Timesheet t { t.id = id; t.assignment = assignment } returning t
+}
+
+mutation add_grouping_vault(id: Int, wing: Int, floor: Int, no: Int) {
+  insert Vault v { v.id = id; v.wing = wing; v.floor = floor; v.no = no } returning v
+}
+
+mutation add_grouping_locker(level: Int, no: Int, seq: Int) {
+  insert Locker l { l.level = level; l.vault.no = no; l.seq = seq } returning l
+}
+
+mutation add_grouping_voucher(id: Int, locker: Locker?) {
+  insert Voucher v { v.id = id; v.locker = locker } returning v
 }
 
 # Headline scenario: WHERE, GROUP BY, post-group let, HAVING, ORDER BY, FILTER, and COUNT(DISTINCT) FILTER.
@@ -992,6 +1031,27 @@ query assigned_offices() {
   order by g.assignment.office descending
   select {
     g.assignment.office
+    n = count(g)
+  }
+}
+
+query vouchers_by_locker_vault() {
+  from v in Voucher
+  group v by v.locker into g
+  order by g.locker.vault
+  select {
+    g.locker.vault
+    n = count(g)
+  }
+}
+
+query vouchers_of_vault(vault: Vault by (wing, floor, no)) {
+  from v in Voucher
+  group v by v.locker into g
+  where g.locker.vault == vault
+  order by g.locker.seq
+  select {
+    g.locker.seq
     n = count(g)
   }
 }

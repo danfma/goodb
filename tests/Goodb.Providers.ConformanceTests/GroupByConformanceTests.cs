@@ -1155,6 +1155,53 @@ public sealed class GroupByConformanceTests
         await Assert.That(string.Join("|", matched.Select(x => $"{x.No}:{x.N}"))).IsEqualTo("3:1");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Reference_inside_a_group_key_takes_both_parts_that_one_member_stands_for(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        // Vaults that differ in one part alone, and one whose wing is not its floor, which no locker can hold.
+        await session.AddGroupingVault(1, wing: 1, floor: 1, no: 5);
+        await session.AddGroupingVault(2, wing: 2, floor: 2, no: 5);
+        await session.AddGroupingVault(3, wing: 2, floor: 2, no: 6);
+        await session.AddGroupingVault(4, wing: 1, floor: 2, no: 5);
+        await session.AddGroupingLocker(level: 1, no: 5, seq: 1);
+        await session.AddGroupingLocker(level: 2, no: 5, seq: 2);
+        await session.AddGroupingLocker(level: 2, no: 6, seq: 3);
+        await session.AddGroupingVoucher(1, new LockerKey(1, 5, 1));
+        await session.AddGroupingVoucher(2, new LockerKey(2, 5, 2));
+        await session.AddGroupingVoucher(3, new LockerKey(2, 5, 2));
+        await session.AddGroupingVoucher(4, new LockerKey(2, 6, 3));
+        await session.AddGroupingVoucher(5, null);
+
+        var projected = await session.VouchersByLockerVault();
+        var matched = await session.VouchersOfVault(new VaultByWingAndFloorAndNo(2, 2, 5));
+        var unheld = await session.VouchersOfVault(new VaultByWingAndFloorAndNo(1, 2, 5));
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    projected
+                        .Select(x =>
+                            x.Vault is { } vault
+                                ? $"{vault.Wing},{vault.Floor},{vault.No}:{x.N}"
+                                : $"null:{x.N}"
+                        )
+                        .Order(StringComparer.Ordinal)
+                )
+            )
+            .IsEqualTo("1,1,5:1|2,2,5:2|2,2,6:1|null:1");
+
+        await Assert.That(string.Join("|", matched.Select(x => $"{x.Seq}:{x.N}"))).IsEqualTo("2:2");
+        await Assert.That(unheld).IsEmpty();
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");

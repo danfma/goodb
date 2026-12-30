@@ -1751,6 +1751,69 @@ public sealed class GroupByTests
     }
 
     [Test]
+    public async Task Reference_inside_a_group_key_finds_both_parts_that_one_member_stands_for()
+    {
+        const string TwiceSharedSchema = """
+            module sub
+
+            entity Org {
+              id: Int @primary
+              a: Int
+              b: Int
+              c: Int
+
+              rules { unique(a, b, c) }
+            }
+
+            entity Project {
+              t: Int
+              org: Org by (a shared with t, b shared with t, c)
+              no: Int
+
+              rules { primary(t, org, no) }
+            }
+
+            entity Task {
+              project: Project
+              step: Int
+
+              rules { primary(project, step) }
+            }
+
+            entity Entry {
+              id: Int @primary
+              project: Project?
+              task: Task?
+            }
+            """;
+
+        const string Units = """
+            query read_org() {
+              from e in Entry
+              group e by e.project into g
+              select { g.project.org; n = count(g) }
+            }
+
+            query match_org(k: Org by (a, b, c)) {
+              from e in Entry
+              group e by e.project into g
+              where g.project.org == k
+              select { g.project.no; n = count(g) }
+            }
+
+            query read_nested_org() {
+              from e in Entry
+              group e by e.task into g
+              order by g.task.project.org
+              select { g.task.project.org; n = count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(TwiceSharedSchema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(TwiceSharedSchema, Units)).IsEmpty();
+    }
+
+    [Test]
     public async Task Reference_inside_a_group_key_is_refused_without_the_part_that_it_shares()
     {
         const string LackingSchema = """

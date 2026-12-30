@@ -43,6 +43,12 @@
   has nothing to do.
 - Completion offers it on a reference, with `name:`, and hover explains it.
 
+### Fixed — a member of a group key that stands for two parts of the key of a reference (#181)
+
+- After `group e by e.project into g`, where `Project` has `org: Org by (a shared with t, b shared with t, c)` in its
+  key, `g.project.org` is the whole key of `Org`, with `t` as `a` and as `b`. It was refused with `ORM342`, as if `b`
+  were missing.
+
 ### Fixed — a reference inside a group key that shares a part with another member of the key (#165)
 
 - After `group e by e.project into g`, where the key of `Project` is `(tenant_id, org, no)` and `org` is

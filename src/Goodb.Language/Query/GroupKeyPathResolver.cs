@@ -263,7 +263,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         foreach (var entry in KeyPartEntries(composite))
         {
-            var held = KeyPathMetadata.HeldColumn(
+            var held = KeyPathMetadata.HeldColumns(
                 unit.Entities,
                 unit.Convention,
                 composite.Entity,
@@ -271,7 +271,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
                 path
             );
 
-            if (columns.FirstOrDefault(x => x.Referenced == held) is { } column)
+            foreach (var column in columns.Where(x => held.Contains(x.Referenced)))
             {
                 yield return new KeyPartEntry(column.Path, column.Referenced, entry.Operand);
             }

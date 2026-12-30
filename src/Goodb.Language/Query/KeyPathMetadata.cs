@@ -68,10 +68,11 @@ internal static class KeyPathMetadata
     }
 
     /// <summary>
-    /// Resolves the target column name referred to by <paramref name="referred"/> along <paramref name="path"/>
-    /// starting at <paramref name="entity"/>, or null when a reference of the path does not hold it.
+    /// The columns of the key at the end of <paramref name="path"/> that <paramref name="referred"/>, a column of
+    /// <paramref name="entity"/>, stands for: several where one member is shared for several parts, and none where a
+    /// reference of the path does not hold it.
     /// </summary>
-    public static string? HeldColumn(
+    public static IReadOnlyList<string> HeldColumns(
         EntityCatalog entities,
         NamingConvention convention,
         CatalogEntity entity,
@@ -80,31 +81,33 @@ internal static class KeyPathMetadata
     )
     {
         var currentEntity = entity;
-        var currentColumn = referred;
+        IReadOnlyList<string> currentColumns = [referred];
 
         foreach (var name in path)
         {
             var reference = currentEntity.Model.References.First(x => x.Name == name);
+            var columns = entities.ColumnsOf(currentEntity, reference, convention);
 
-            var part = entities
-                .ColumnsOf(currentEntity, reference, convention)
-                .FirstOrDefault(x => x.Column == currentColumn);
+            currentColumns =
+            [
+                .. currentColumns.SelectMany(current =>
+                    columns.Where(x => x.Column == current).Select(x => x.Referenced)
+                ),
+            ];
 
-            if (part is null)
+            if (currentColumns.Count == 0)
             {
-                return null;
+                return currentColumns;
             }
-
-            currentColumn = part.Referenced;
 
             currentEntity = entities.Target(currentEntity, reference)!;
         }
 
-        return currentColumn;
+        return currentColumns;
     }
 
     /// <summary>
-    /// The same as <see cref="HeldColumn"/> for a column that is under <paramref name="path"/>, which its references
+    /// The first of <see cref="HeldColumns"/>, for a column that is under <paramref name="path"/>, which its references
     /// hold. Only a schema that is refused has one that they do not, as one with '@primary' on a reference.
     /// </summary>
     public static string ReferredColumn(
@@ -113,7 +116,10 @@ internal static class KeyPathMetadata
         CatalogEntity entity,
         string referred,
         IEnumerable<string> path
-    ) => HeldColumn(entities, convention, entity, referred, path) ?? referred;
+    ) =>
+        HeldColumns(entities, convention, entity, referred, path) is [var first, ..]
+            ? first
+            : referred;
 
     /// <summary>
     /// Resolves the typed entity key for <paramref name="part"/>, preferring the explicit reference key when reached

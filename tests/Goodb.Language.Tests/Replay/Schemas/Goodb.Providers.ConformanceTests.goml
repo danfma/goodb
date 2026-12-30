@@ -2572,3 +2572,24 @@ create entity Timesheet {
   id: Int @primary
   assignment: Assignment?
 }
+create entity Vault {
+  id: Int @primary
+  wing: Int
+  floor: Int
+  no: Int
+  rules {
+    unique(wing, floor, no)
+  }
+}
+create entity Locker {
+  level: Int
+  vault: Vault by (wing shared with level, floor shared with level, no)
+  seq: Int
+  rules {
+    primary(level, vault, seq)
+  }
+}
+create entity Voucher {
+  id: Int @primary
+  locker: Locker?
+}
