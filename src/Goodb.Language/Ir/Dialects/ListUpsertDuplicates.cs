@@ -159,7 +159,9 @@ internal static class ListUpsertDuplicates
             CoalesceExpr c => HasCallOrScalar(c.Value) || HasCallOrScalar(c.Fallback),
             NextPositionExpr n => HasCallOrScalar(n.Next),
             GuardedExpr g => g.Guards.Any(HasCallOrScalar) || HasCallOrScalar(g.Value),
-            AggregateExpr a => a.Value is not null && HasCallOrScalar(a.Value),
+            AggregateExpr a => (a.Value is not null && HasCallOrScalar(a.Value))
+                || (a.Filter is not null && HasCallOrScalar(a.Filter))
+                || a.DistinctParts.Any(x => HasCallOrScalar(x.Expr)),
             NotTrueExpr n => HasCallOrScalar(n.Condition),
             ExistsExpr e => e.Conditions.Any(HasCallOrScalar),
             ExistsBlockExpr => true,

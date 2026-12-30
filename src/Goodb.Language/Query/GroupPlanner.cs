@@ -65,26 +65,12 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
     {
         foreach (var entry in scope.CurrentNames.Lets)
         {
-            if (outerNames.Lets.ContainsKey(entry.Key) || entry.Value.Value is not { } value)
+            if (outerNames.Lets.ContainsKey(entry.Key))
             {
                 continue;
             }
 
-            if (value.Key is not null || value.Sql is ColumnExpr)
-            {
-                continue;
-            }
-
-            var exportName = "__g_" + entry.Key;
-            stage.ExportNamed(PredicateTranslator.Output(value), value.Type, exportName);
-
-            scope.ReplaceLet(
-                entry.Key,
-                entry.Value with
-                {
-                    Value = value.AsColumn(rootAlias, exportName),
-                }
-            );
+            scope.SealGroupLet(stage, entry.Key, entry.Value, rootAlias);
         }
     }
 

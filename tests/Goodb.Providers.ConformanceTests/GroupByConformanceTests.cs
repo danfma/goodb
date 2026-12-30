@@ -943,6 +943,59 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows[1].Ticket).IsEqualTo(30.4m);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Json_value_extraction_over_group_aggregate_evaluates_real_group_count(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+
+        var rows = await session.GroupedJsonValueOverAggregate(
+            a: """{"k":"many"}""",
+            b: """{"k":"one"}"""
+        );
+
+        await Assert.That(rows.Count).IsEqualTo(3);
+
+        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].N).IsEqualTo(3);
+        await Assert.That(rows[0].Label).IsEqualTo("many");
+
+        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].N).IsEqualTo(2);
+        await Assert.That(rows[1].Label).IsEqualTo("many");
+
+        await Assert.That(rows[2].Shop).IsEqualTo(3);
+        await Assert.That(rows[2].N).IsEqualTo(1);
+        await Assert.That(rows[2].Label).IsEqualTo("one");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Post_page_collection_let_reading_pre_page_group_let_succeeds(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+
+        var rows = await session.PostPageCollectionLetReadingPrePageGroupLet();
+
+        await Assert.That(rows.Count).IsEqualTo(2);
+
+        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Total).IsEqualTo(82m);
+        await Assert.That(rows[0].HigherSales.ToArray()).IsEquivalentTo([6]);
+
+        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Total).IsEqualTo(50m);
+        await Assert.That(rows[1].HigherSales.ToArray()).IsEquivalentTo([3, 6]);
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");

@@ -87,6 +87,16 @@ internal sealed class Stage
     public void ExportNamed(SqlExpr expr, GoodbType type, string alias) =>
         Exports.Add(new ExpressionItem(expr, alias) { ValueType = type });
 
+    /// <summary>Restores <see cref="Exports"/> to <paramref name="count"/> during speculative rollback (087).</summary>
+    public void TruncateExports(int count) => Exports.RemoveRange(count, Exports.Count - count);
+
+    /// <summary>Appends <paramref name="joins"/> to <see cref="FilterJoins"/> (087).</summary>
+    public void AppendFilterJoins(IReadOnlyList<SqlJoin> joins) => FilterJoins.AddRange(joins);
+
+    /// <summary>Restores <see cref="FilterJoins"/> to <paramref name="count"/> during speculative rollback (087).</summary>
+    public void TruncateFilterJoins(int count) =>
+        FilterJoins.RemoveRange(count, FilterJoins.Count - count);
+
     /// <summary>Whether <paramref name="columnName"/> names an expression exported by this stage.</summary>
     public bool HasExportedColumn(string columnName) => Exports.Any(x => x.Alias == columnName);
 }
@@ -259,14 +269,13 @@ internal sealed class QueryStages
             {
                 var exported = new List<ExpressionItem>(stage.Exports);
                 keys = GroupedBlockSealer.ExportOrderKeys(stageKeys, exported, alias);
-                part = part with { Items = [.. exported] };
+                rows = Over(rows, part with { Items = [.. exported] }, alias);
             }
             else
             {
                 keys = stageKeys;
+                rows = Over(rows, part, alias);
             }
-
-            rows = Over(rows, part, alias);
         }
 
         return rows;

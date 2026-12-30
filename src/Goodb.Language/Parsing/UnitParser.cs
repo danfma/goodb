@@ -1863,8 +1863,7 @@ internal sealed partial class UnitParser
 
         var isDistinct =
             IsKeyword("distinct")
-            && alias != "distinct"
-            && group?.Alias != "distinct"
+            && (group is not null || alias != "distinct")
             && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.Cursor;
 
         if (isDistinct)

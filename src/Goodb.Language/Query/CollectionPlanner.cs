@@ -172,17 +172,15 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             }
 
             // A collection of values that an entity holds is read as the query of its values.
-            if (
+            var resolved =
                 written is NameExpression path
                 && scope.ReferenceOf(path) is { Storage: EntityMemberStorage values } read
-            )
-            {
-                written = ReadValuesQuery.Of(path, read, values.Member);
-            }
+                    ? ReadValuesQuery.Of(path, read, values.Member)
+                    : written;
 
-            var query = written is SubqueryExpression subquery ? subquery.Query : null;
+            var query = resolved is SubqueryExpression subquery ? subquery.Query : null;
 
-            var segments = written switch
+            var segments = resolved switch
             {
                 SubqueryExpression x => x.Query.SourceSegments,
                 NameExpression x => x.Segments,

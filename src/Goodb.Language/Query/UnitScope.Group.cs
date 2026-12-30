@@ -22,8 +22,12 @@ internal sealed partial class UnitScope
     /// <summary>Declares the alias of a grouped-shape row inside <c>from x in g</c> (087).</summary>
     public void Declare(GroupShapeRow row) => _names = _names.With(row);
 
-    /// <summary>Replaces an existing <c>let</c> binding in the current scope (087).</summary>
-    public void ReplaceLet(string name, LetSymbol let) => _names = _names.With(name, let);
+    /// <summary>
+    /// Exports a post-group scalar <c>let</c> on <paramref name="stage"/> and redirects both current and captured
+    /// snapshots of <paramref name="symbol"/> to the exported column (087).
+    /// </summary>
+    public void SealGroupLet(Stage stage, string name, LetSymbol symbol, string rootAlias) =>
+        _groupStages.SealLet(stage, name, symbol, rootAlias);
 
     /// <summary>
     /// Exports a group aggregate on <paramref name="stage"/> inside the active rollback boundary so speculative reads
@@ -34,34 +38,14 @@ internal sealed partial class UnitScope
         SqlExpr expr,
         GoodbType type,
         string aliasPrefix
-    )
-    {
-        var before = stage.Exports.Count;
-        var alias = stage.Export(expr, type, aliasPrefix);
-
-        if (stage.Exports.Count > before)
-        {
-            _groupMutations.Add(new(stage, GroupStageMutationKind.Exports, before));
-        }
-
-        return alias;
-    }
+    ) => _groupStages.Export(stage, expr, type, aliasPrefix);
 
     /// <summary>
     /// Appends joins required by a group aggregate to <paramref name="stage"/> inside the active rollback boundary so
     /// speculative reads undo them (087).
     /// </summary>
-    public void AddGroupFilterJoins(Stage stage, IReadOnlyList<SqlJoin> joins)
-    {
-        if (joins.Count == 0)
-        {
-            return;
-        }
-
-        var before = stage.FilterJoins.Count;
-        stage.FilterJoins.AddRange(joins);
-        _groupMutations.Add(new(stage, GroupStageMutationKind.FilterJoins, before));
-    }
+    public void AddGroupFilterJoins(Stage stage, IReadOnlyList<SqlJoin> joins) =>
+        _groupStages.AddFilterJoins(stage, joins);
 
     public GroupSymbol? Group(string name) => _names.Group(name);
 
@@ -240,41 +224,4 @@ internal sealed partial class UnitScope
 
         return field.Value;
     }
-
-    private void RollbackGroupMutations(int mark)
-    {
-        for (var i = _groupMutations.Count - 1; i >= mark; i--)
-        {
-            var mutation = _groupMutations[i];
-
-            if (mutation.Kind == GroupStageMutationKind.Exports)
-            {
-                mutation.Stage.Exports.RemoveRange(
-                    mutation.PreviousCount,
-                    mutation.Stage.Exports.Count - mutation.PreviousCount
-                );
-            }
-            else
-            {
-                mutation.Stage.FilterJoins.RemoveRange(
-                    mutation.PreviousCount,
-                    mutation.Stage.FilterJoins.Count - mutation.PreviousCount
-                );
-            }
-        }
-
-        _groupMutations.RemoveRange(mark, _groupMutations.Count - mark);
-    }
-
-    private enum GroupStageMutationKind
-    {
-        Exports,
-        FilterJoins,
-    }
-
-    private readonly record struct GroupStageMutation(
-        Stage Stage,
-        GroupStageMutationKind Kind,
-        int PreviousCount
-    );
 }

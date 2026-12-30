@@ -715,3 +715,36 @@ query grouped_alias_colliding_with_root_column() {
     ticket = sum(from x in g select x.total) / count(g)
   }
 }
+
+# PostgreSQL JsonValueExpr wraps its document in a FROM subquery; group aggregates inside it must hoist cleanly.
+query grouped_json_value_over_aggregate(a: Json, b: Json) {
+  from s in Sale
+  group s by shop = s.shop into g
+  order by g.shop ascending
+  select {
+    g.shop
+    n = count(g)
+    label = (count(g) > 1 ? a : b)["k"] as String
+  }
+}
+
+# Post-group collection let capturing a pre-page scalar group let must resolve to the sealed column after take.
+query post_page_collection_let_reading_pre_page_group_let() {
+  from s in Sale
+  group s by shop = s.shop into g
+  let total = sum(from x in g select x.total)
+  let higher_sales = (
+    from s2 in Sale
+    where s2.total > total
+    order by s2.id ascending
+    select s2.id
+  )
+  order by g.shop ascending
+  take 2
+  where any(higher_sales)
+  select {
+    g.shop
+    total
+    higher_sales
+  }
+}

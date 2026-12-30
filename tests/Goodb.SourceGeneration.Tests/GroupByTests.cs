@@ -2828,6 +2828,75 @@ public sealed class GroupByTests
         await Assert.That(generated).Contains("__sql.Append(\"NULL\")");
     }
 
+    [Test]
+    public async Task Select_distinct_works_when_pre_group_or_group_alias_is_named_distinct()
+    {
+        const string Units = """
+            query pre_group_distinct_alias() {
+              from distinct in Order
+              group distinct by distinct.shop into g
+              select distinct { g.shop }
+            }
+
+            query group_distinct_alias() {
+              from o in Order
+              group o by o.shop into distinct
+              select distinct { distinct.shop }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
+
+        var sql = QueriesPart(Filled.Generated(Schema, Units));
+
+        await Assert.That(sql).Contains("SELECT DISTINCT");
+    }
+
+    [Test]
+    public async Task Postgres_dialect_lowering_seals_json_value_and_map_count_wrapping_group_aggregates()
+    {
+        const string MapSchema = """
+            module shop
+
+            entity Order {
+              id: Int @primary
+              shop: Int
+              labels: Map<String, String>
+            }
+            """;
+
+        const string Units = """
+            query json_over_agg(a: Json, b: Json) {
+              from o in Order
+              group o by o.shop into g
+              select {
+                g.shop
+                label = (count(g) > 1 ? a : b)["k"] as String
+              }
+            }
+
+            query map_count_over_agg(m1: Map<String, String>, m2: Map<String, String>) {
+              from o in Order
+              group o by o.shop into g
+              let chosen = count(g) > 1 ? m1 : m2
+              select {
+                g.shop
+                c = count(chosen)
+              }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(MapSchema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(MapSchema, Units)).IsEmpty();
+
+        var generated = QueriesPart(Filled.Generated(MapSchema, Units));
+
+        // PostgreSQL hoists count(g) into __ga0 before wrapping in __json or jsonb_object_keys subqueries.
+        await Assert.That(generated).Contains("CAST(count(*) AS integer) AS \"__ga0\"");
+        await Assert.That(generated).Contains("jsonb_object_keys");
+    }
+
     private static string QueriesPart(string generated) =>
         generated.Substring(
             generated.IndexOf("class ShopQueries", System.StringComparison.Ordinal)

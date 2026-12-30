@@ -31,8 +31,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // The rows of the items read so far, each with how many values were bound when it was first read.
     private readonly List<(ItemRow Item, int Binds)> _items = [];
 
-    // Transactional log of mutations appended to grouped stages during speculative reads, rolled back by Forget (087).
-    private readonly List<GroupStageMutation> _groupMutations = [];
+    // Transactional journal of grouped-stage mutations and sealed post-group lets, rolled back by Forget (087).
+    private readonly GroupedStageJournal _groupStages = new();
 
     private readonly GroupKeyPathResolver _groupKeyPaths = new(unit, diagnostics);
 
@@ -247,7 +247,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             _numbers.Remove(forgotten.Key);
         }
 
-        RollbackGroupMutations(groupMutations);
+        _groupStages.RollbackTo(groupMutations);
     }
 
     /// <summary>Remembers the active lexical scope within the current query block, for <see cref="Leave"/>.</summary>
@@ -362,7 +362,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
-    public LetSymbol? Let(string name) => _names.Lets.TryGetValue(name, out var let) ? let : null;
+    public LetSymbol? Let(string name) =>
+        _names.Lets.TryGetValue(name, out var let) ? _groupStages.Resolve(let) : null;
 
     /// <summary>Whether an expression reads a member of a row or group, itself or through a <c>let</c>.</summary>
     public bool ReadsAnyRow(Expression expression) =>
@@ -2175,7 +2176,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         internal static ScopeCheckpoint Capture(UnitScope scope) =>
-            new(scope, scope._binds.Count, scope._groupMutations.Count);
+            new(scope, scope._binds.Count, scope._groupStages.Mark);
     }
 
     /// <summary>
