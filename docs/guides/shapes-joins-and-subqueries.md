@@ -44,6 +44,9 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 collection of the [kind it was declared with](references-and-collections.md#collections), empty when there are no elements. A shape of a `Set`
 has to select the key of its elements. Every value reads exactly as it does through the entity.
 
+A query without `stream` holds the whole list in memory, collections included. A
+[`stream query`](queries.md#lists-and-explicit-streams-stream-query) holds one row at a time, with its collections whole.
+
 - The elements of a `List` come in its `order`; those of the other collections in no particular order.
 - A shape is nested at most 32 deep, a member path such as `a.writer.name` has at most 32 members after the alias, and
   the type name after `into` has at most 32 parts after the first (`ORM001`).

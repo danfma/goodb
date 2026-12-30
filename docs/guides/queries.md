@@ -515,6 +515,40 @@ while open it holds the connection until the last row or disposal. `stream` is a
 parameters, aliases, groups, and units may still be named `stream`). Writing `stream` before a query without `from` or before
 a `mutation` is `ORM584`.
 
+**A stream gives one row of the main `from` at a time, with all of its collections.** A collection is not streamed: it comes
+inside its row, whole (on PostgreSQL as one typed array for each column, on SQLite as one JSON text). Many posts with few
+comments each stream well. One post with a million comments does not: the comments come together, and are in memory together.
+
+For a collection that may be large, stream from its own entity:
+
+<!-- example:goql
+entity Post {
+  id: Uuid @primary;
+}
+
+entity Comment {
+  id: Int @primary;
+  post: Post;
+  number: Int;
+  text: String;
+
+  rules {
+    index(post, number);
+  }
+}
+-->
+```goql
+stream query comments_of(post: Uuid) {
+  from c in Comment
+  where c.post.id == post
+  order by c.number
+  select c { number; text }
+}
+```
+
+An `order by` that no index serves makes the database sort everything before it gives the first row. Here, an
+`index(post, number)` on `Comment` serves the filter and the order.
+
 `session.QueryAsync(...)` (raw SQL written in C#) stays a stream (`IAsyncEnumerable<T>`). From .NET 10 on, `System.Linq` has
 `SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for async streams with no extra package.
 
