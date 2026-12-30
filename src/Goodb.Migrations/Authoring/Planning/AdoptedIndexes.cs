@@ -36,7 +36,7 @@ internal static class AdoptedIndexes
             ? reason.Append(EntityChanges.MayFail).ToArray()
             : reason.ToArray();
 
-        return new ChangeLine($"add {DeclarationText.OfIndex(index)};", comments);
+        return new ChangeLine($"add {DeclarationText.OfIndex(index)}", comments);
     }
 
     private static IReadOnlyList<IndexModel> Of(EntityPair pair, bool isStated)

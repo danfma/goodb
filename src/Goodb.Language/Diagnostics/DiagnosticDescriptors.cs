@@ -748,7 +748,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor MissingModule = new(
         id: "ORM095",
         title: "Missing module declaration",
-        messageFormat: "A GoodbQL file declares its module first; add 'module <name>;' at the top of the file",
+        messageFormat: "A GoodbQL file declares its module first; add 'module <name>' at the top of the file",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1129,7 +1129,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SharedMapKey = new(
         id: "ORM179",
         title: "Key that two elements can share",
-        messageFormat: "Two elements of '{0}' could have the same '{1}': write 'unique({2}, {1});' in 'rules' of 'entity {3}'",
+        messageFormat: "Two elements of '{0}' could have the same '{1}': write 'unique({2}, {1})' in 'rules' of 'entity {3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

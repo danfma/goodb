@@ -78,7 +78,7 @@ internal sealed class DeclareBlock
         var statements = _statements.Select(x => x.Written(NameIn(module, x.Entity))).ToList();
 
         lines.AddRange(new IndentedBlock("declare {", statements, "} run {").Lines(0));
-        lines.AddRange(["  todo;", "}"]);
+        lines.AddRange(["  todo", "}"]);
         migration.AddVerbatim(module, lines);
     }
 

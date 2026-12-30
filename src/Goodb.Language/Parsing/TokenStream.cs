@@ -132,8 +132,10 @@ internal sealed class TokenStream
     /// </summary>
     public bool EndsItem(bool inBlock, System.Func<bool> startsNext, bool allowClosingParen = false)
     {
-        if (Accept(TokenKind.Semicolon))
+        if (Current.Kind == TokenKind.Semicolon && !StartsNewLine)
         {
+            Advance();
+
             return true;
         }
 

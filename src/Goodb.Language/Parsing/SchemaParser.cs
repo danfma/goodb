@@ -1113,7 +1113,7 @@ internal sealed class SchemaParser
             _tokens.Report(
                 DiagnosticDescriptors.InvalidAnnotationOrTarget,
                 annotation.Location,
-                $"'@{annotation.Name}' goes after the base type: 'scalar {name} extending {written} {annotation.Text};'"
+                $"'@{annotation.Name}' goes after the base type: 'scalar {name} extending {written} {annotation.Text}'"
             );
         }
 
@@ -1603,7 +1603,7 @@ internal sealed class SchemaParser
             else
             {
                 _tokens.Error(
-                    $"unexpected '{TokenStream.Describe(_tokens.Current)}'; a member ends in ';'"
+                    $"unexpected '{TokenStream.Describe(_tokens.Current)}'; a member ends in a new line or ';'"
                 );
 
                 _tokens.Advance();
@@ -1618,7 +1618,13 @@ internal sealed class SchemaParser
 
     // `primary`, `concurrency` or `db("…")` after the type of a member (removed in 012).
     private bool IsRemovedModifier() =>
-        _tokens.IsKeyword("primary") || _tokens.IsKeyword("concurrency") || _tokens.IsKeyword("db");
+        !_tokens.StartsNewLine
+        && _tokens.Peek.Kind != TokenKind.Colon
+        && (
+            _tokens.IsKeyword("primary")
+            || _tokens.IsKeyword("concurrency")
+            || _tokens.IsKeyword("db")
+        );
 
     private RemovedBlock ReadRemovedModifiers()
     {

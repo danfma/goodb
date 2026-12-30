@@ -4,7 +4,7 @@ using System.Text;
 namespace Goodb.Migrations.Authoring.Writing;
 
 /// <summary>
-/// The text of a migration, statement by statement. A <c>module x;</c> is written wherever the module of the names
+/// The text of a migration, statement by statement. A <c>module x</c> is written wherever the module of the names
 /// changes (specs/031: <c>create</c> always writes it).
 /// </summary>
 internal sealed class MigrationText
@@ -78,7 +78,7 @@ internal sealed class MigrationText
             return;
         }
 
-        _statements.Add($"module {module};");
+        _statements.Add($"module {module}");
         _module = module;
     }
 }

@@ -11,7 +11,7 @@ internal static class ReplacementText
     {
         var annotation = schema is null ? string.Empty : $" @schema(\"{schema}\")";
 
-        return $"'module {name}{annotation};'";
+        return $"'module {name}{annotation}'";
     }
 
     /// <summary>In the place of the <c>db("…")</c> of an entity.</summary>
@@ -38,7 +38,7 @@ internal static class ReplacementText
         };
 
     /// <summary>In the place of the block of a collection.</summary>
-    public static string OfCollection(string name, string type) => $"'{name}: {type};'";
+    public static string OfCollection(string name, string type) => $"'{name}: {type}'";
 
     /// <summary>Where the annotation that replaces a statement of an entity is written.</summary>
     public static string OfStatement(string declaration, string keyword, RemovedStatement removed)
@@ -77,7 +77,7 @@ internal static class ReplacementText
 
         return isOfOneMember
             ? $"'{removed.NewText}' after the type of the member"
-            : $"'{WithoutAt(removed.NewText)};' in 'rules' of '{declaration}'";
+            : $"'{WithoutAt(removed.NewText)}' in 'rules' of '{declaration}'";
     }
 
     // A scalar has no column and no members, so what named either is left out of the text to write.
@@ -93,7 +93,7 @@ internal static class ReplacementText
 
         var text =
             TakenOnce(annotations, staying)
-            ?? $"'scalar {name} extending {baseType}{Joined(annotations, staying)};'";
+            ?? $"'scalar {name} extending {baseType}{Joined(annotations, staying)}'";
 
         return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
     }
@@ -141,15 +141,15 @@ internal static class ReplacementText
         var written = new RemovedBlock([.. staying.Except(refused)]);
 
         var annotated =
-            TakenOnce(annotations, written) ?? $"'{member}{Joined(annotations, written)};'";
+            TakenOnce(annotations, written) ?? $"'{member}{Joined(annotations, written)}'";
 
         var moved = string.Join(
-            " ",
+            "; ",
             block
                 .OfTheEntity()
                 .Select(x => x.NewText)
                 .Where(x => x.Length > 0)
-                .Select(x => WithoutAt(x) + ";")
+                .Select(WithoutAt)
         );
 
         var text =

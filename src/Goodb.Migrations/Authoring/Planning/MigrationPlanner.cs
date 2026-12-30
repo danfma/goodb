@@ -322,7 +322,7 @@ internal sealed class MigrationPlanner
 
             _migration.CreateModule(
                 module.Name,
-                new ChangeLine($"create module {module.Name}{annotated};")
+                new ChangeLine($"create module {module.Name}{annotated}")
             );
 
             return;
@@ -333,8 +333,8 @@ internal sealed class MigrationPlanner
 
     private static string Moving(ModuleShape module) =>
         DeclarationText.Schema(module.Annotated) is { } schema
-            ? $"alter module {module.Name} {schema};"
-            : $"alter module {module.Name} {{ remove @schema; }}";
+            ? $"alter module {module.Name} {schema}"
+            : $"alter module {module.Name} {{ remove @schema }}";
 
     // The name of the table is a statement of its own, before anything that derives a name from it.
     private void Retable(EntityPair pair) =>
@@ -436,7 +436,7 @@ internal sealed class MigrationPlanner
                     : model.Policies.Select(DeclarationText.OfPolicy)
             )
             .Distinct()
-            .Select(x => (IWrittenLines)new ChangeLine(x + ";"))
+            .Select(x => (IWrittenLines)new ChangeLine(x))
             .ToList();
 
         if (rules.Count > 0)
@@ -471,7 +471,7 @@ internal sealed class MigrationPlanner
             .Prepend("The entity comes back with its rows, which may be out of date.")
             .ToList();
 
-        var line = new ChangeLine($"restore entity {pair.Name};", comments);
+        var line = new ChangeLine($"restore entity {pair.Name}", comments);
 
         var ofPartsThatLeft = pair.ConstraintsOfPartsThatLeft.ToList();
 
@@ -484,14 +484,14 @@ internal sealed class MigrationPlanner
         {
             _declare.Add(
                 pair.QualifiedName,
-                name => line with { Code = $"restore entity {name};" }
+                name => line with { Code = $"restore entity {name}" }
             );
 
             // A 'unique' without a name goes after its twins, when it is the one that is left.
             var removals = ofPartsThatLeft
                 .OrderBy(x => x.SqlName is null)
                 .Select(ConstraintChanges.RemovalOf)
-                .Select(x => new ChangeLine($"remove {x};"))
+                .Select(x => new ChangeLine($"remove {x}"))
                 .ToList();
 
             if (removals.Count > 0)
@@ -533,7 +533,7 @@ internal sealed class MigrationPlanner
         {
             _declare.Add(
                 entity.QualifiedName,
-                name => new ChangeLine($"keep entity {name};", Aside: $"drop entity {name};")
+                name => new ChangeLine($"keep entity {name}", Aside: $"drop entity {name}")
             );
         }
 
@@ -569,7 +569,7 @@ internal sealed class MigrationPlanner
         {
             foreach (var comments in changes.Undecided)
             {
-                _migration.Add(pair.Module, new ChangeLine("todo;", comments));
+                _migration.Add(pair.Module, new ChangeLine("todo", comments));
             }
         }
     }
@@ -578,7 +578,7 @@ internal sealed class MigrationPlanner
     {
         foreach (var (module, comments) in _blockage.Modules)
         {
-            _migration.Add(module, new ChangeLine("todo;", comments));
+            _migration.Add(module, new ChangeLine("todo", comments));
         }
 
         var written = new HashSet<string>();
@@ -586,7 +586,7 @@ internal sealed class MigrationPlanner
         foreach (var (entity, comments) in _blockage.Entities)
         {
             var said = comments.Where(x => !_blockage.IsOnce(x) || written.Add(x)).ToList();
-            _migration.Add(entity.Module, new ChangeLine("todo;", said));
+            _migration.Add(entity.Module, new ChangeLine("todo", said));
         }
     }
 
@@ -598,7 +598,7 @@ internal sealed class MigrationPlanner
         {
             _migration.Add(
                 new ChangeLine(
-                    "todo;",
+                    "todo",
                     [
                         "Give each row that exists its own value before the members below are required.",
                     ]
@@ -639,7 +639,7 @@ internal sealed class MigrationPlanner
             _migration.Add(
                 StaysCalled(module)
                     ? KeepingLater(module)
-                    : new ChangeLine($"keep module {module};", Aside: $"drop module {module};")
+                    : new ChangeLine($"keep module {module}", Aside: $"drop module {module}")
             );
         }
     }
@@ -666,7 +666,7 @@ internal sealed class MigrationPlanner
             ?.Members.Any(x => x.Name == caller.Member) == true;
 
     private static ChangeLine Restoring(string module) =>
-        new($"restore module {module};", ["The database schema that was kept comes back."]);
+        new($"restore module {module}", ["The database schema that was kept comes back."]);
 
     private static ChangeLine KeepingLater(string module) =>
         new(
@@ -674,11 +674,11 @@ internal sealed class MigrationPlanner
             [
                 "A default that stays calls a function of this module.",
                 "After the change that ends that, write:",
-                $"keep module {module};",
+                $"keep module {module}",
             ]
         );
 
-    private static ChangeLine Forgetting(EntityShape entity) => new($"drop entity {entity.Name};");
+    private static ChangeLine Forgetting(EntityShape entity) => new($"drop entity {entity.Name}");
 
     private static ChangeLine Keeping(EntityShape entity)
     {
@@ -687,9 +687,9 @@ internal sealed class MigrationPlanner
             : null;
 
         return new ChangeLine(
-            $"keep entity {entity.Name};",
+            $"keep entity {entity.Name}",
             comments,
-            $"drop entity {entity.Name};"
+            $"drop entity {entity.Name}"
         );
     }
 }

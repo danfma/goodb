@@ -24,7 +24,7 @@ internal static class SharedColumnRule
 
                     blockage.Block(
                         pair.QualifiedName,
-                        $"alter entity {pair.Name} {{ rename {holder} to {member.Name}; }}"
+                        $"alter entity {pair.Name} {{ rename {holder} to {member.Name} }}"
                     );
                 }
             }

@@ -228,7 +228,7 @@ internal static class KeptColumns
     /// <summary>The refusal message when <c>keep</c> targets an all-shared reference with no own columns (086).</summary>
     public static string NoOwnColumnsToKeepMessage(string entity, string member) =>
         $"{entity}.{member} shares every part of its key and has no column of its own to keep; "
-        + $"write 'drop {member};' to remove the foreign key.";
+        + $"write 'drop {member}' to remove the foreign key.";
 
     // The names of each 'unique' over the member alone, which stay with its column. One over some of the columns of the
     // reference, or over a column that it shares, does not: a kept member has nothing but its own columns (040).

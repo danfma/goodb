@@ -425,7 +425,7 @@ internal static class EntityStatements
         migration.Refuse(
             name.Location,
             entity.KeptSince is { } since
-                ? $"Entity '{entity.Name}' is kept since {since}; write 'restore entity {entity.Name};', or "
+                ? $"Entity '{entity.Name}' is kept since {since}; write 'restore entity {entity.Name}', or "
                     + "'drop entity' it first."
                 : $"Entity '{entity.Name}' already exists; {entity.Named}."
         );
@@ -548,7 +548,7 @@ internal static class EntityStatements
                 statement.Name.Location,
                 key.Contains(x.Member)
                     ? "write it with 'declare'"
-                    : $"write 'alter entity {entity.Name} {{ drop {x.Member}; }}' above this line"
+                    : $"write 'alter entity {entity.Name} {{ drop {x.Member} }}' above this line"
             )
         );
     }
@@ -573,7 +573,7 @@ internal static class EntityStatements
         migration.Refuse(
             statement.Name.Location,
             $"{entity.Name}.{gone} referred to an entity that was dropped; write "
-                + $"'alter entity {entity.Name} {{ drop {gone}; }}' above this line."
+                + $"'alter entity {entity.Name} {{ drop {gone} }}' above this line."
         );
 
         return true;

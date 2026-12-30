@@ -26,7 +26,7 @@ internal sealed class SessionLines(
         {
             if (before.FirstOrDefault(x => x.Name == value.Name) is not { } old)
             {
-                yield return new ChangeLine($"create {Declared(value)};");
+                yield return new ChangeLine($"create {Declared(value)}");
 
                 continue;
             }
@@ -36,7 +36,7 @@ internal sealed class SessionLines(
                 continue;
             }
 
-            var line = $"alter {Declared(value)};";
+            var line = $"alter {Declared(value)}";
 
             yield return isRead(value.Name)
                 ? new ChangeLine(
@@ -59,12 +59,12 @@ internal sealed class SessionLines(
                     [
                         "The schema no longer declares this session value, which a policy or a default still reads.",
                         "After the change that ends that, write:",
-                        $"drop session {value.Name};",
+                        $"drop session {value.Name}",
                     ]
                     :
                     [
                         "The schema no longer declares this session value. To remove it, write:",
-                        $"drop session {value.Name};",
+                        $"drop session {value.Name}",
                     ]
             );
         }

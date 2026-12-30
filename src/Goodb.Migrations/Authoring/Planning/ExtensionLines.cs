@@ -37,7 +37,7 @@ internal sealed class ExtensionLines
     public IEnumerable<ChangeLine> Kept =>
         _replayed
             .Where(x => x.KeptSince is null && _declared.All(d => d.Name.Value != x.Name))
-            .Select(x => new ChangeLine($"keep {Named(x.Name)};", Aside: $"drop {Named(x.Name)};"));
+            .Select(x => new ChangeLine($"keep {Named(x.Name)}", Aside: $"drop {Named(x.Name)}"));
 
     private IEnumerable<ChangeLine> LinesOf(DatabaseExtension declared)
     {
@@ -47,19 +47,19 @@ internal sealed class ExtensionLines
 
         if (there is null)
         {
-            yield return new ChangeLine($"create {name} {schema};");
+            yield return new ChangeLine($"create {name} {schema}");
 
             yield break;
         }
 
         if (there.KeptSince is not null)
         {
-            yield return new ChangeLine($"restore {name};");
+            yield return new ChangeLine($"restore {name}");
         }
 
         if (there.Schema != declared.Schema.Value)
         {
-            yield return new ChangeLine($"alter {name} {schema};");
+            yield return new ChangeLine($"alter {name} {schema}");
         }
     }
 

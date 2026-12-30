@@ -61,7 +61,7 @@ internal static class CollectionTableChanges
         {
             changes.LeaveUndecided([
                 $"{pair.Name}.{from} is now {pair.Name}.{to}, with the same table. If it was renamed, a migration says",
-                $"`alter entity {pair.Name} {{ rename {from} to {to}; }}`, which keeps the rows.",
+                $"`alter entity {pair.Name} {{ rename {from} to {to} }}`, which keeps the rows.",
             ]);
         }
 
@@ -69,7 +69,7 @@ internal static class CollectionTableChanges
         {
             changes.LeaveUndecided([
                 $"{pair.Name}.{name} is no longer in the project. Its table and rows stay until a migration says",
-                $"`alter entity {pair.Name} {{ drop {name}; }}`, which destroys them: apply then needs --allow-destructive.",
+                $"`alter entity {pair.Name} {{ drop {name} }}`, which destroys them: apply then needs --allow-destructive.",
             ]);
         }
     }
@@ -101,7 +101,7 @@ internal static class CollectionTableChanges
             changes.LeaveUndecided([
                 $"{pair.Name}.{after.Name} has members of another name over the same columns, which an `alter` would",
                 "drop and add empty. If they were renamed, this keeps the values:",
-                $"`declare {{ alter entity {pair.Name} {{ alter {written.Signature}; }} }} run {{ sql {{ SELECT 1 }} }}`",
+                $"`declare {{ alter entity {pair.Name} {{ alter {written.Signature} }} }} run {{ sql {{ SELECT 1 }} }}`",
             ]);
 
             return;
@@ -116,7 +116,7 @@ internal static class CollectionTableChanges
 
         changes.LeaveUndecided([
             $"{pair.Name}.{after.Name} {problem}",
-            $"In the project it is now `alter entity {pair.Name} {{ alter {written.Signature}; }}`.",
+            $"In the project it is now `alter entity {pair.Name} {{ alter {written.Signature} }}`.",
         ]);
     }
 

@@ -9960,7 +9960,6 @@ internal sealed class LineEndsRewriter
     private static readonly HashSet<string> QueryClauseStarters = new(StringComparer.Ordinal)
     {
         "where",
-        "let",
         "join",
         "select",
         "skip",
@@ -9973,10 +9972,17 @@ internal sealed class LineEndsRewriter
     private readonly bool _isWholeFile;
     private readonly bool _isMigration;
     private readonly bool _allowValueMember;
+    private readonly bool _keepTrailingSemicolon;
     private readonly List<Edit> _edits = [];
     private readonly HashSet<int> _editedPositions = [];
 
-    private LineEndsRewriter(string text, bool isWholeFile, bool isMigration, bool allowValueMember)
+    private LineEndsRewriter(
+        string text,
+        bool isWholeFile,
+        bool isMigration,
+        bool allowValueMember,
+        bool keepTrailingSemicolon
+    )
     {
         _text = text;
         _all = GoqlTokens.Of(text);
@@ -9984,6 +9990,7 @@ internal sealed class LineEndsRewriter
         _isWholeFile = isWholeFile;
         _isMigration = isMigration;
         _allowValueMember = allowValueMember;
+        _keepTrailingSemicolon = keepTrailingSemicolon;
     }
 
     public static List<Edit> Edits(
@@ -9992,13 +9999,20 @@ internal sealed class LineEndsRewriter
         List<Note> notes,
         bool isWholeFile = false,
         bool isMigration = false,
-        bool allowValueMember = false
+        bool allowValueMember = false,
+        bool keepTrailingSemicolon = false
     )
     {
         _ = inline;
         _ = notes;
 
-        var rewriter = new LineEndsRewriter(text, isWholeFile, isMigration, allowValueMember);
+        var rewriter = new LineEndsRewriter(
+            text,
+            isWholeFile,
+            isMigration,
+            allowValueMember,
+            keepTrailingSemicolon
+        );
 
         if (!rewriter.HasIntactLexing())
         {
@@ -10725,7 +10739,7 @@ internal sealed class LineEndsRewriter
             }
         }
 
-        return EndItem(cursor - 1, cursor, end, isBlockItem);
+        return EndItem(cursor - 1, cursor, end, isBlockItem, isMember: true);
     }
 
     private int ScanUnit(int start, int end)
@@ -10812,7 +10826,7 @@ internal sealed class LineEndsRewriter
 
             if (_code.Is(i, "let") && _code.Word(i + 1) && _code.Is(i + 2, "="))
             {
-                var exprEnd = ScanQueryExpression(i + 3, end);
+                var exprEnd = ScanQueryExpression(i + 3, end, stopAtNewLine: true);
                 i = EndItem(exprEnd - 1, exprEnd, end, isBlockItem: false);
 
                 continue;
@@ -11029,6 +11043,16 @@ internal sealed class LineEndsRewriter
                 else
                 {
                     cursor = SkipQualifiedName(cursor, closeBrace);
+
+                    if (
+                        cursor + 1 < closeBrace
+                        && _code.Is(cursor, "into")
+                        && _code.Word(cursor + 1)
+                        && !HasLineBreakBetween(_code[cursor], _code[cursor + 1])
+                    )
+                    {
+                        cursor = SkipQualifiedName(cursor + 1, closeBrace);
+                    }
                 }
 
                 afterField = cursor;
@@ -11046,7 +11070,7 @@ internal sealed class LineEndsRewriter
                 continue;
             }
 
-            i = EndItem(afterField - 1, afterField, closeBrace, isBlockItem: true);
+            i = EndItem(afterField - 1, afterField, closeBrace, isBlockItem: true, isShapeField: true);
         }
     }
 
@@ -11954,7 +11978,14 @@ internal sealed class LineEndsRewriter
         }
     }
 
-    private int EndItem(int lastTokenIndex, int nextIndex, int limit, bool isBlockItem)
+    private int EndItem(
+        int lastTokenIndex,
+        int nextIndex,
+        int limit,
+        bool isBlockItem,
+        bool isShapeField = false,
+        bool isMember = false
+    )
     {
         if (lastTokenIndex < 0 || lastTokenIndex >= _code.Count)
         {
@@ -11968,7 +11999,7 @@ internal sealed class LineEndsRewriter
             var semi = _code[nextIndex];
             var after = nextIndex + 1;
 
-            if (after >= limit || HasLineBreakBetween(semi, _code[after]))
+            if (CanRemoveTrailingSemicolon(semi, after, limit))
             {
                 RemoveToken(semi);
             }
@@ -11999,10 +12030,81 @@ internal sealed class LineEndsRewriter
         }
 
         // Another item starts on the same line without ';'.
-        InsertAfter(lastToken, ";");
+        if (ShouldInsertSemicolonBetween(lastTokenIndex, nextIndex, limit, isShapeField, isMember))
+        {
+            InsertAfter(lastToken, ";");
+        }
 
         return nextIndex;
     }
+
+    private bool CanRemoveTrailingSemicolon(Token semi, int after, int limit)
+    {
+        if (after < limit)
+        {
+            return HasLineBreakBetween(semi, _code[after]);
+        }
+
+        if (limit < _code.Count)
+        {
+            return true;
+        }
+
+        return !_keepTrailingSemicolon || HasTrailingLineBreakAfter(semi);
+    }
+
+    private bool HasTrailingLineBreakAfter(Token token)
+    {
+        for (var p = token.End; p < _text.Length; p++)
+        {
+            if (_text[p] is '\n' or '\r')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool ShouldInsertSemicolonBetween(
+        int lastTokenIndex,
+        int nextIndex,
+        int limit,
+        bool isShapeField,
+        bool isMember
+    )
+    {
+        if (IsHole(_code[lastTokenIndex]) || IsHole(_code[nextIndex]))
+        {
+            return false;
+        }
+
+        var next = _code[nextIndex];
+
+        if (next.Kind == Lexeme.Word)
+        {
+            if (isShapeField && next.Is("into"))
+            {
+                return false;
+            }
+
+            if (
+                isMember
+                && next.Is("by")
+                && !(nextIndex + 1 < limit && _code.Is(nextIndex + 1, ":"))
+            )
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        return next.Is("@") && nextIndex + 1 < limit && _code.Word(nextIndex + 1);
+    }
+
+    private static bool IsHole(Token token) =>
+        token.Value.Length > 0 && token.Value[0] is >= '\uE000' and <= '\uF8FF';
 
     private int ConsumeOptionalTopLevelSemicolon(int index, int limit)
     {
@@ -12011,7 +12113,7 @@ internal sealed class LineEndsRewriter
             var semi = _code[index];
             var after = index + 1;
 
-            if (after >= limit || HasLineBreakBetween(semi, _code[after]))
+            if (CanRemoveTrailingSemicolon(semi, after, limit))
             {
                 RemoveToken(semi);
             }
@@ -12022,7 +12124,7 @@ internal sealed class LineEndsRewriter
         return index;
     }
 
-    private int ScanQueryExpression(int start, int end)
+    private int ScanQueryExpression(int start, int end, bool stopAtNewLine = false)
     {
         var cursor = start;
         var parenDepth = 0;
@@ -12043,7 +12145,14 @@ internal sealed class LineEndsRewriter
                 if (
                     cursor > start
                     && !IsPendingExpressionToken(cursor - 1)
-                    && StartsQueryClause(cursor, end)
+                    && (
+                        StartsQueryClause(cursor, end)
+                        || (
+                            stopAtNewLine
+                            && HasLineBreakBetween(_code[cursor - 1], token)
+                            && !ContinuesExpressionAt(cursor, end)
+                        )
+                    )
                 )
                 {
                     return cursor;
@@ -12579,6 +12688,17 @@ internal sealed class LineEndsRewriter
             return true;
         }
 
+        if (
+            token.Value == "let"
+            && index + 2 < limit
+            && _code.Word(index + 1)
+            && _code.Is(index + 2, "=")
+            && !(index + 3 < limit && _code.Is(index + 3, ">"))
+        )
+        {
+            return true;
+        }
+
         if (token.Value == "left" && index + 1 < limit && _code.Is(index + 1, "join"))
         {
             return true;
@@ -12836,6 +12956,11 @@ internal sealed class LineEndsRewriter
             while (cursor < limit && !_code.Is(cursor, ">"))
             {
                 cursor = SkipTypeExpressionScanningInlineRecords(cursor, limit, isMigration);
+
+                if (cursor < limit && _code.Is(cursor, "?"))
+                {
+                    cursor++;
+                }
 
                 if (cursor < limit && _code.Is(cursor, ","))
                 {
@@ -13848,8 +13973,11 @@ internal static class CSharpFile
         return Apply(
             shared,
             notes,
-            OverBlanked((s, inline, found) => LineEndsRewriter.Edits(s, inline, found)),
-            saysUnread: false
+            OverBlanked((s, inline, found) =>
+                LineEndsRewriter.Edits(s, inline, found, keepTrailingSemicolon: inline)
+            ),
+            saysUnread: false,
+            passConcatenationAsInline: true
         );
     }
 
@@ -13885,10 +14013,11 @@ internal static class CSharpFile
         string text,
         List<Note> notes,
         Func<string, bool, List<Note>, List<Edit>> editsOf,
-        bool saysUnread
+        bool saysUnread,
+        bool passConcatenationAsInline = false
     )
     {
-        var source = ConvertHoles(text, notes, editsOf, saysUnread);
+        var source = ConvertHoles(text, notes, editsOf, saysUnread, passConcatenationAsInline);
         var edits = new List<Edit>();
 
         foreach (var group in Joined(source, Literals(source)))
@@ -13928,7 +14057,10 @@ internal static class CSharpFile
             }
 
             var found = new List<Note>();
-            var changes = editsOf(decoded.Text, decoded.IsInline, found);
+            var flag = passConcatenationAsInline
+                ? IsConcatenatedWithCode(source, group[0].Start, group[^1].End)
+                : decoded.IsInline;
+            var changes = editsOf(decoded.Text, flag, found);
             var mapped = changes.Select(decoded.ToSource).ToList();
 
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
@@ -13961,12 +14093,29 @@ internal static class CSharpFile
         || literal.Contains("on conflict", StringComparison.Ordinal)
         || AfterType.MayHoldAnnotations(literal);
 
+    private static bool IsConcatenatedWithCode(string source, int start, int end) =>
+        AdjacentNonWhitespace(source, start, step: -1) == '+'
+        || AdjacentNonWhitespace(source, end, step: 1) == '+';
+
+    private static char AdjacentNonWhitespace(string source, int index, int step)
+    {
+        var i = step < 0 ? index - 1 : index;
+
+        while (i >= 0 && i < source.Length && char.IsWhiteSpace(source[i]))
+        {
+            i += step;
+        }
+
+        return i >= 0 && i < source.Length ? source[i] : '\0';
+    }
+
     // The code inside an interpolation may hold strings of its own.
     private static string ConvertHoles(
         string source,
         List<Note> notes,
         Func<string, bool, List<Note>, List<Edit>> editsOf,
-        bool saysUnread
+        bool saysUnread,
+        bool passConcatenationAsInline
     )
     {
         var result = new StringBuilder(source);
@@ -13985,7 +14134,7 @@ internal static class CSharpFile
             var code = source[(start + 1)..(end - 1)];
             result
                 .Remove(start + 1, code.Length)
-                .Insert(start + 1, Apply(code, found, editsOf, saysUnread));
+                .Insert(start + 1, Apply(code, found, editsOf, saysUnread, passConcatenationAsInline));
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
         }
 

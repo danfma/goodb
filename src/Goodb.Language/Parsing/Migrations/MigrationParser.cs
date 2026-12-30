@@ -558,7 +558,7 @@ internal sealed partial class MigrationParser
     {
         if (!_tokens.IsKeyword("remove") || _tokens.Peek.Kind != TokenKind.Parameter)
         {
-            Expected("'remove @schema;'");
+            Expected("'remove @schema'");
 
             return false;
         }
@@ -577,7 +577,7 @@ internal sealed partial class MigrationParser
             _tokens.Report(
                 DiagnosticDescriptors.MigrationSyntaxError,
                 _tokens.LocationOf(remove),
-                $"expected 'remove @schema;' but found '{remove.Text}'"
+                $"expected 'remove @schema' but found '{remove.Text}'"
             );
 
             return false;
@@ -677,7 +677,7 @@ internal sealed partial class MigrationParser
             return [];
         }
 
-        _tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name");
+        _tokens.Expect(TokenKind.LeftBrace, "'{' or a new line after the entity name");
         SkipRestOfBlock();
 
         return null;

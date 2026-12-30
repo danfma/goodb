@@ -32,12 +32,12 @@ internal sealed record ChangeLine(
     /// <summary>A change that writes a member.</summary>
     /// <param name="verb">What is done to it, or none where a member is declared.</param>
     /// <param name="member">The member.</param>
-    /// <param name="ending">What follows its annotations, with the <c>;</c>.</param>
+    /// <param name="ending">What follows its annotations.</param>
     /// <param name="comments">The lines of comment over it.</param>
     public static ChangeLine Writing(
         string? verb,
         MemberText member,
-        string ending = ";",
+        string ending = "",
         IReadOnlyList<string>? comments = null
     ) =>
         new(verb is null ? member.Signature : $"{verb} {member.Signature}", comments)

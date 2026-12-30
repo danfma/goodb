@@ -104,7 +104,7 @@ internal sealed class EntityAlteration
             KeepMember keep when Model.HasTableCollection(keep.Member.Name) => Refuse(
                 change.Location,
                 $"{_entity.Name}.{keep.Member.Name} has a table of its own, which is not kept; write "
-                    + $"'drop {keep.Member.Name};' for the table and its rows to go."
+                    + $"'drop {keep.Member.Name}' for the table and its rows to go."
             ),
             DropMember drop => Drop(drop),
             RemoveConstraintByName removal => Removal.Apply(removal),
@@ -140,8 +140,8 @@ internal sealed class EntityAlteration
 
         Refuse(
             location,
-            $"Entity '{_entity.Name}' is kept since {_entity.KeptSince}: it takes 'drop x;' and "
-                + "'remove constraint \"…\";' alone."
+            $"Entity '{_entity.Name}' is kept since {_entity.KeptSince}: it takes 'drop x' and "
+                + "'remove constraint \"…\"' alone."
         );
 
         return true;
@@ -176,8 +176,8 @@ internal sealed class EntityAlteration
         {
             return Refuse(
                 location,
-                $"{_entity.Name}.{name} is kept since {kept.Since}; write 'restore {name}: …;', or "
-                    + $"'drop {name};' and then 'add'."
+                $"{_entity.Name}.{name} is kept since {kept.Since}; write 'restore {name}: …', or "
+                    + $"'drop {name}' and then 'add'."
             );
         }
 
@@ -925,7 +925,7 @@ internal sealed class EntityAlteration
 
         Refuse(
             location,
-            $"An index is added by 'add index(…);', and '{member.Name}' is restated without it."
+            $"An index is added by 'add index(…)', and '{member.Name}' is restated without it."
         );
 
         return true;
@@ -1052,7 +1052,7 @@ internal sealed class EntityAlteration
         Refuse(
             location,
             $"The column '{held.Column}' of {_entity.Name}.{member} is kept, for '{kept.Member}', since "
-                + $"{kept.Since}; write 'restore', or 'drop {kept.Member};' first."
+                + $"{kept.Since}; write 'restore', or 'drop {kept.Member}' first."
         );
 
         return true;
@@ -1072,7 +1072,7 @@ internal sealed class EntityAlteration
         return IsNameOf(target, written)
             ? null
             : $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
-                + $"'restore {kept.Member}: {target.Name}…;', or drop the member. A change of its rows is written with "
+                + $"'restore {kept.Member}: {target.Name}…', or drop the member. A change of its rows is written with "
                 + "'declare'.";
     }
 

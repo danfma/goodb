@@ -128,7 +128,7 @@ internal static class EntityRulePlacement
             return;
         }
 
-        var suggested = string.Join(" ", misplaced.Select(AsRuleStatement));
+        var suggested = string.Join("; ", misplaced.Select(AsRuleStatement));
 
         tokens.Suggestions.Add(
             new RemovedFormSuggestion(
@@ -339,19 +339,19 @@ internal static class EntityRulePlacement
             || entity.References.Any(x => x.Name == name && x.Kind == ReferenceKind.Ref)
         );
 
-    /// <summary>Rewrites an annotation such as <c>@unique(a, b)</c> into a rule statement <c>unique(a, b);</c>.</summary>
+    /// <summary>Rewrites an annotation such as <c>@unique(a, b)</c> into a rule statement <c>unique(a, b)</c>.</summary>
     public static string AsRuleStatement(Annotation annotation) =>
-        ReplacementText.WithoutAt(annotation.Text) + ";";
+        ReplacementText.WithoutAt(annotation.Text);
 
-    /// <summary>Rewrites a member annotation such as <c>@unique(where: x)</c> into <c>unique(member, where: x);</c>.</summary>
+    /// <summary>Rewrites a member annotation such as <c>@unique(where: x)</c> into <c>unique(member, where: x)</c>.</summary>
     public static string AsRuleWithMember(Annotation annotation, string member)
     {
         var text = ReplacementText.WithoutAt(annotation.Text);
         var open = text.IndexOf('(');
 
         return open < 0
-            ? $"{text}({member});"
-            : $"{text.Substring(0, open + 1)}{member}, {text.Substring(open + 1)};";
+            ? $"{text}({member})"
+            : $"{text.Substring(0, open + 1)}{member}, {text.Substring(open + 1)}";
     }
 
     private static void ReadCursorRule(TokenStream tokens, List<Annotation> rules)

@@ -44,7 +44,7 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
         if (call.UsesColons && DatabaseName.Named(call.Library!) is not null)
         {
             return Refused(
-                $"declare 'function {call.Name}(…): … = {call.Library}::\"{call.Name}\";' in the module, and write '{call.Name}(…)'"
+                $"declare 'function {call.Name}(…): … = {call.Library}::\"{call.Name}\"' in the module, and write '{call.Name}(…)'"
             );
         }
 

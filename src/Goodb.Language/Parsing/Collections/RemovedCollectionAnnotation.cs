@@ -65,8 +65,8 @@ internal static class RemovedCollectionAnnotation
 
         var newText =
             options.Length == 0
-                ? $"'{declaration};'"
-                : $"'{declaration}({string.Join<WrittenOption>(", ", options)});'";
+                ? $"'{declaration}'"
+                : $"'{declaration}({string.Join<WrittenOption>(", ", options)})'";
 
         foreach (var annotation in annotations)
         {

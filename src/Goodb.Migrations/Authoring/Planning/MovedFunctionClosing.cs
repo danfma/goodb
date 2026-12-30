@@ -50,7 +50,7 @@ internal static class MovedFunctionClosing
     // it for good: then there is nothing to write.
     private static ChangeLine? LineOf(MovedFunction function, ReplayedSchema after)
     {
-        var drop = $"drop function {function.Name};";
+        var drop = $"drop function {function.Name}";
 
         if (!after.Calls(function.Module, function.Name))
         {
@@ -63,7 +63,7 @@ internal static class MovedFunctionClosing
 
         return isLeftToWhatIsKept
             ? new ChangeLine(
-                "todo;",
+                "todo",
                 [
                     "The schema declares this function in another module now, and what the migrations give still",
                     "calls this one: a kept column or a kept entity calls it.",

@@ -149,8 +149,8 @@ internal sealed class ReplayedMigration
         Refuse(
             name.Location,
             Database.Modules.Count == 0
-                ? $"There is no module for '{name.Name}'; write 'create module …;' first."
-                : $"Which module is '{name.Name}' of? Write 'module …;', or 'module.{name.Name}'."
+                ? $"There is no module for '{name.Name}'; write 'create module …' first."
+                : $"Which module is '{name.Name}' of? Write 'module …', or 'module.{name.Name}'."
         );
 
         return null;
@@ -160,7 +160,7 @@ internal sealed class ReplayedMigration
     {
         if (Database.Module(name) is not { } module)
         {
-            Refuse(location, $"There is no module '{name}'; 'create module {name};' makes it.");
+            Refuse(location, $"There is no module '{name}'; 'create module {name}' makes it.");
 
             return null;
         }
@@ -215,7 +215,7 @@ internal sealed class ReplayedMigration
         {
             Refuse(
                 name.Location,
-                $"Entity '{entity.Name}' is kept since {since}; write 'restore entity {entity.Name};' first."
+                $"Entity '{entity.Name}' is kept since {since}; write 'restore entity {entity.Name}' first."
             );
 
             return null;

@@ -47,7 +47,7 @@ internal sealed record LineAnnotations(
             DiagnosticDescriptors.RemovedDeclarationSyntax,
             misplaced[0].Location,
             $"an annotation before {what}",
-            $"'{written(Written(All.Where(x => !RemovedAnnotationNames.Is(x.Name))))};'"
+            $"'{written(Written(All.Where(x => !RemovedAnnotationNames.Is(x.Name))))}'"
         );
     }
 

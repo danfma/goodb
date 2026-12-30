@@ -189,7 +189,7 @@ internal sealed class EntityChanges
             ChangeLine.Writing(
                 "alter",
                 text,
-                $"{Fill(isFilled)};",
+                Fill(isFilled),
                 comments.Count > 0 ? comments : null
             ),
             isDeclared,
@@ -230,14 +230,14 @@ internal sealed class EntityChanges
         {
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove constraint {GoodbqlText.Quoted(unique)};"),
+                new ChangeLine($"remove constraint {GoodbqlText.Quoted(unique)}"),
                 isDeclared
             );
         }
 
         _changes.Add(
             BlockPosition.Restoration,
-            ChangeLine.Writing("restore", text, $"{Fill(isFilled)};", RestoreComments(member)),
+            ChangeLine.Writing("restore", text, Fill(isFilled), RestoreComments(member)),
             isDeclared,
             member.Name
         );
@@ -351,7 +351,7 @@ internal sealed class EntityChanges
 
         _changes.Add(
             BlockPosition.Addition,
-            ChangeLine.Writing("add", text, $"{Fill(isFilled)};", comments),
+            ChangeLine.Writing("add", text, Fill(isFilled), comments),
             isDeclared,
             member.Name
         );
@@ -379,7 +379,7 @@ internal sealed class EntityChanges
             {
                 _changes.Complete(
                     new ChangeLine(
-                        $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)};"
+                        $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)}"
                     ),
                     needsFill
                 );
@@ -400,7 +400,7 @@ internal sealed class EntityChanges
                     new[]
                     {
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
-                        $"rename {x.Name} to {member.Name};",
+                        $"rename {x.Name} to {member.Name}",
                     }
                         .Concat(TakenAlong(x.Name, member.Name))
                         .Concat(SqlComments())
@@ -539,13 +539,13 @@ internal sealed class EntityChanges
     {
         var line = member.IsAllShared
             ? new ChangeLine(
-                $"drop {member.Name};",
+                $"drop {member.Name}",
                 [
                     $"Every part of '{member.Name}' is shared, so only its foreign key goes; the columns stay.",
                 ]
             )
             : new ChangeLine(
-                $"keep {member.Name};",
+                $"keep {member.Name}",
                 member.IsReference
                     ?
                     [
@@ -554,7 +554,7 @@ internal sealed class EntityChanges
                             : $"The foreign key of {Quoted(member.Columns)} goes; the columns and their data stay.",
                     ]
                     : null,
-                $"drop {member.Name};"
+                $"drop {member.Name}"
             );
 
         if (_policies.Holds(member.Name))
@@ -590,7 +590,7 @@ internal sealed class EntityChanges
         {
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove {constraints.RemovalOf(constraint)};"),
+                new ChangeLine($"remove {constraints.RemovalOf(constraint)}"),
                 // What a 'declare' adds under this name would go with it, were it removed afterwards.
                 _declared.Touches(constraint)
                     || constraints.Added.Any(x =>
@@ -604,7 +604,7 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Constraint,
                 new ChangeLine(
-                    $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)};",
+                    $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)}",
                     CanFail(constraint) ? [MayFail] : null
                 ),
                 _declared.Touches(constraint)
@@ -639,7 +639,7 @@ internal sealed class EntityChanges
 
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove index(name: {GoodbqlText.Quoted(NameOf(index))});"),
+                new ChangeLine($"remove index(name: {GoodbqlText.Quoted(NameOf(index))})"),
                 members.Any(_declared.Has)
             );
         }
@@ -656,7 +656,7 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Constraint,
                 new ChangeLine(
-                    $"add {DeclarationText.OfIndex(index.Declaration)};",
+                    $"add {DeclarationText.OfIndex(index.Declaration)}",
                     canFail ? [MayFail] : null
                 ),
                 members.Any(_declared.Has)

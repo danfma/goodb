@@ -69,7 +69,7 @@ internal static class AnnotationPlacement
         {
             var prefix = annotation.IsRule ? string.Empty : "@";
 
-            return $"'{prefix}{definition.Name}' over an entity says which members: write '{definition.Name}(a, b);' in "
+            return $"'{prefix}{definition.Name}' over an entity says which members: write '{definition.Name}(a, b)' in "
                 + $"the 'rules' block of 'entity {target.Name}', or '@{definition.Name}' after the type of the member";
         }
 

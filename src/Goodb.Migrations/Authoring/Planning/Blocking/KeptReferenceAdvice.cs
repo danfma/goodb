@@ -24,6 +24,6 @@ internal static class KeptReferenceAdvice
 
         blockage.Block(pair.QualifiedName, $"`{pair.Name}.{column.Member}` {reason}: {goes}");
 
-        blockage.Block(pair.QualifiedName, $"alter entity {pair.Name} {{ drop {column.Member}; }}");
+        blockage.Block(pair.QualifiedName, $"alter entity {pair.Name} {{ drop {column.Member} }}");
     }
 }

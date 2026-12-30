@@ -90,7 +90,7 @@ query members(minimum: Int) {
 }
 
 mutation change(name: String) {
-  update User u where u.id == 1 set { overwrite u.name = name name = name }
+  update User u where u.id == 1 set { overwrite u.name = name; name = name }
 #        ^ type
 #                       ^ property
 #                                     ^ keyword
@@ -98,8 +98,8 @@ mutation change(name: String) {
 #                                                 ^ property
 #                                                      ^ operator
 #                                                        ^ variable.special
-#                                                             ^ property
-#                                                                    ^ variable.special
+#                                                              ^ property
+#                                                                     ^ variable.special
 }
 
 mutation add_book(isbn: String, author: Long) {
@@ -153,8 +153,8 @@ mutation publish(id: Long, title: String) {
 #      ^ variable.special
 #                                        ^ variable.special
 #                                              ^ function
-  insert Order o { o.id = id o.book = book }
-#                                     ^ variable.special
+  insert Order o { o.id = id; o.book = book }
+#                                      ^ variable.special
 }
 
 query found_books(text: String, count: Int) {
@@ -267,7 +267,7 @@ mutation fill(id: Uuid, note: String) {
 }
 
 mutation keep_and_order(tags: List<NewTag>) {
-  insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+  insert Tag t from row in tags matched by t.name { t.id = row.id; t.name = row.name }
 #                               ^ keyword
 #                                       ^ keyword
 #                                          ^ variable
@@ -290,16 +290,16 @@ mutation matched_by_and_keywords(id: Int, matched: String, same: String, except:
 #                                                                        ^ variable.special
 #                                                                                        ^ variable.special
 #                                                                                                   ^ variable.special
-  insert Entry e matched by e.matched { e.id = id e.matched = matched e.same = same e.except = except e.keep = keep e.discard = discard }
+  insert Entry e matched by e.matched { e.id = id; e.matched = matched; e.same = same; e.except = except; e.keep = keep; e.discard = discard }
 #                ^ keyword
 #                        ^ keyword
 #                           ^ variable
 #                             ^ property
-#                                                             ^ variable.special
-#                                                                              ^ variable.special
-#                                                                                              ^ variable.special
-#                                                                                                              ^ variable.special
-#                                                                                                                               ^ variable.special
+#                                                              ^ variable.special
+#                                                                                ^ variable.special
+#                                                                                                 ^ variable.special
+#                                                                                                                  ^ variable.special
+#                                                                                                                                    ^ variable.special
   else update same except e.except if e.keep <= keep else keep
 # ^ keyword
 #      ^ keyword
@@ -317,7 +317,7 @@ mutation matched_by_and_keywords(id: Int, matched: String, same: String, except:
 }
 
 mutation update_else_insert(id: Int, path: String, at: Int) {
-  update Page p matched by p.path == path { p.last_visit = at p.visits += 1 }
+  update Page p matched by p.path == path { p.last_visit = at; p.visits += 1 }
 # ^ keyword
 #        ^ type
 #             ^ variable
@@ -327,7 +327,7 @@ mutation update_else_insert(id: Int, path: String, at: Int) {
 #                            ^ property
 #                                 ^ operator
 #                                    ^ variable.special
-  else insert same { p.id = id p.first_visit = at p.visits = 1 }
+  else insert same { p.id = id; p.first_visit = at; p.visits = 1 }
 # ^ keyword
 #      ^ keyword
 #             ^ keyword
@@ -354,7 +354,7 @@ query json_values(city: String, as: String) {
 #                                        ^ type.builtin
 #                                                            ^ property
 #                                                                  ^ variable.special
-  select e { id, total = e.payload["total"] as Decimal }
+  select e { id; total = e.payload["total"] as Decimal }
 #                                           ^ keyword
 #                                              ^ type.builtin
 }

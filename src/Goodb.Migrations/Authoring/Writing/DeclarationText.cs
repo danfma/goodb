@@ -35,8 +35,8 @@ internal static class DeclarationText
     /// <summary>The statement that gives the entity, by <paramref name="name"/>, the table that it is declared with.</summary>
     public static string Retabling(EntityModel entity, string name) =>
         Table(entity) is { } table
-            ? $"alter {table} entity {name};"
-            : $"alter entity {name} {{ remove @table; }}";
+            ? $"alter {table} entity {name}"
+            : $"alter entity {name} {{ remove @table }}";
 
     public static string? Schema(string? schema) =>
         schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
@@ -187,10 +187,10 @@ internal static class DeclarationText
         {
             var member = Member(entity, x.Name);
 
-            return string.Join(" ", member.Annotations.Prepend(member.Signature)) + ";";
+            return string.Join(" ", member.Annotations.Prepend(member.Signature));
         });
 
-        return $"record {{ {string.Join(" ", fields)} }}";
+        return $"record {{ {string.Join("; ", fields)} }}";
     }
 
     /// <summary>Whether an entity-level constraint is written on its single own member rather than in <c>rules</c> (085).</summary>

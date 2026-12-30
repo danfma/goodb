@@ -31,7 +31,7 @@ internal sealed class FunctionLines(
             {
                 if (called.Contains(function.Name))
                 {
-                    yield return new ChangeLine($"create {FunctionText.Of(function)};");
+                    yield return new ChangeLine($"create {FunctionText.Of(function)}");
                 }
 
                 continue;
@@ -52,12 +52,12 @@ internal sealed class FunctionLines(
                     [
                         "The schema no longer declares this function, which a default still calls.",
                         "After the change that ends that, write:",
-                        $"drop function {function.Name};",
+                        $"drop function {function.Name}",
                     ]
                     :
                     [
                         "The schema no longer declares this function. To remove it, write:",
-                        $"drop function {function.Name};",
+                        $"drop function {function.Name}",
                     ]
             );
         }
@@ -66,7 +66,7 @@ internal sealed class FunctionLines(
     // What a default calls it with is held to the signature, so a new one is for a person to order with the defaults.
     private ChangeLine Altered(DatabaseFunction before, DatabaseFunction after)
     {
-        var line = $"alter {FunctionText.Of(after)};";
+        var line = $"alter {FunctionText.Of(after)}";
 
         return
             FunctionText.Signature(before) != FunctionText.Signature(after) && isCalled(after.Name)

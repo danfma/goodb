@@ -418,7 +418,7 @@ internal sealed partial class UnitParser
     // one line.
     private void EndModuleDeclaration()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        if (Current.Kind == TokenKind.Semicolon && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
         {
             _pos++;
 
@@ -511,7 +511,11 @@ internal sealed partial class UnitParser
                 return;
             }
 
-            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            if (
+                parenDepth == 0
+                && Current.Kind == TokenKind.Semicolon
+                && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+            )
             {
                 _pos++;
 
@@ -575,7 +579,11 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
-            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            if (
+                parenDepth == 0
+                && Current.Kind == TokenKind.Semicolon
+                && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+            )
             {
                 _pos++;
 
@@ -651,7 +659,11 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
-            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            if (
+                parenDepth == 0
+                && Current.Kind == TokenKind.Semicolon
+                && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+            )
             {
                 _pos++;
 
@@ -716,7 +728,11 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
-            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            if (
+                parenDepth == 0
+                && Current.Kind == TokenKind.Semicolon
+                && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+            )
             {
                 _pos++;
 
@@ -1951,7 +1967,7 @@ internal sealed partial class UnitParser
     // Ends a 'let' binding (090): a new line or ';' is required before any following clause on the same line.
     private void EndLetClause()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        if (Current.Kind == TokenKind.Semicolon && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
         {
             _pos++;
 
@@ -5039,7 +5055,7 @@ internal sealed partial class UnitParser
     // accepts ';', a new line, or '}'; refuses ',' (ORM656) and two items on one line without ';' (ORM655).
     private void EndUnitBlockItem()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        if (Current.Kind == TokenKind.Semicolon && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
         {
             _pos++;
 

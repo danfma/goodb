@@ -78,17 +78,17 @@ internal static class SharedTableRule
 
         if (isOfKeptModule)
         {
-            blockage.BlockOnce(entity.QualifiedName, $"restore module {other.Module};");
+            blockage.BlockOnce(entity.QualifiedName, $"restore module {other.Module}");
         }
 
         if (isKept)
         {
-            blockage.Block(entity.QualifiedName, $"restore entity {name};");
+            blockage.Block(entity.QualifiedName, $"restore entity {name}");
         }
 
         // Without its module, the new name is one of the module of the old one.
         var renamed = other.Module == entity.Module ? entity.Name : entity.QualifiedName.ToString();
-        blockage.Block(entity.QualifiedName, $"rename entity {name} to {renamed};");
+        blockage.Block(entity.QualifiedName, $"rename entity {name} to {renamed}");
 
         // The next 'create' declares an external one whole, its table with it.
         if (

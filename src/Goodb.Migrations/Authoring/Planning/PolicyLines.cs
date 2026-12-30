@@ -88,7 +88,7 @@ internal sealed class PolicyLines
                 [
                     "The schema no longer has this policy. Removing it lets sessions read what it kept apart, so it",
                     "stays. To remove it, write:",
-                    $"remove {DeclarationText.OfPolicy(policy)};",
+                    $"remove {DeclarationText.OfPolicy(policy)}",
                 ]
             );
         }
@@ -100,16 +100,16 @@ internal sealed class PolicyLines
                 [
                     "The schema no longer forces this policy on the owner of the table. Taking 'force: true' off lets",
                     "the owner read every row, so it stays. To remove it, write:",
-                    $"remove {DeclarationText.OfPolicy(old)};",
-                    $"add {DeclarationText.OfPolicy(now)};",
+                    $"remove {DeclarationText.OfPolicy(old)}",
+                    $"add {DeclarationText.OfPolicy(now)}",
                 ]
             );
         }
 
         foreach (var (old, now) in _forced)
         {
-            yield return new ChangeLine($"remove {DeclarationText.OfPolicy(old)};");
-            yield return new ChangeLine($"add {DeclarationText.OfPolicy(now)};");
+            yield return new ChangeLine($"remove {DeclarationText.OfPolicy(old)}");
+            yield return new ChangeLine($"add {DeclarationText.OfPolicy(now)}");
         }
 
         // The database has one name for the policy of a table, so a second one cannot be added beside it.
@@ -123,7 +123,7 @@ internal sealed class PolicyLines
 
         foreach (var policy in _added.OrderBy(x => x.IsOfRoles ? 1 : 0))
         {
-            var line = $"add {DeclarationText.OfPolicy(policy)};";
+            var line = $"add {DeclarationText.OfPolicy(policy)}";
 
             if (policy.IsOfRoles)
             {

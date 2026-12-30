@@ -50,7 +50,7 @@ internal static class DroppedTargetRule
                     + "its foreign key has to go first."
             );
 
-            blockage.Block(pair.QualifiedName, $"alter entity {pair.Name} {{ drop {member}; }}");
+            blockage.Block(pair.QualifiedName, $"alter entity {pair.Name} {{ drop {member} }}");
         }
     }
 }
