@@ -145,7 +145,7 @@ internal static class KeyJsonConverterEmitter
             EmitMultiPartWrite(writer, keyType.Name, keyType.Parts);
         }
 
-        EmitHelpers(writer, keyType.Parts, isSinglePart: keyType.Parts.Count == 1);
+        EmitCodecMethods(writer, keyType.Parts, isSinglePart: keyType.Parts.Count == 1);
 
         writer.Close();
     }
@@ -187,7 +187,7 @@ internal static class KeyJsonConverterEmitter
             .Close();
     }
 
-    private static void EmitHelpers(
+    private static void EmitCodecMethods(
         SourceWriter writer,
         IReadOnlyList<KeyProperty> parts,
         bool isSinglePart
@@ -201,8 +201,8 @@ internal static class KeyJsonConverterEmitter
 
             if (NumericSpecs.TryGetValue(baseType, out var spec) && emittedNumeric.Add(baseType))
             {
-                EmitNumericReadHelper(writer, spec);
-                EmitNumericWriteHelper(writer, spec);
+                EmitNumericReader(writer, spec);
+                EmitNumericWriter(writer, spec);
             }
         }
 
@@ -212,12 +212,12 @@ internal static class KeyJsonConverterEmitter
         }
     }
 
-    private static void EmitNumericReadHelper(SourceWriter writer, NumericCodecSpec spec)
+    private static void EmitNumericReader(SourceWriter writer, NumericCodecSpec spec)
     {
         writer
             .Line()
             .Open(
-                $"private static {spec.ClrType} Read{spec.HelperSuffix}(ref {JsonNs}.Utf8JsonReader reader, {JsonNs}.JsonSerializerOptions options)"
+                $"private static {spec.ClrType} Read{spec.MethodSuffix}(ref {JsonNs}.Utf8JsonReader reader, {JsonNs}.JsonSerializerOptions options)"
             )
             .Open(
                 $"if (reader.TokenType == {JsonNs}.JsonTokenType.Number && reader.{spec.TryGet}(out var __number))"
@@ -268,12 +268,12 @@ internal static class KeyJsonConverterEmitter
             .Close();
     }
 
-    private static void EmitNumericWriteHelper(SourceWriter writer, NumericCodecSpec spec)
+    private static void EmitNumericWriter(SourceWriter writer, NumericCodecSpec spec)
     {
         writer
             .Line()
             .Open(
-                $"private static void Write{spec.HelperSuffix}({JsonNs}.Utf8JsonWriter writer, {spec.ClrType} value, {JsonNs}.JsonSerializerOptions options)"
+                $"private static void Write{spec.MethodSuffix}({JsonNs}.Utf8JsonWriter writer, {spec.ClrType} value, {JsonNs}.JsonSerializerOptions options)"
             );
 
         if (spec.IsFloatingPoint)
@@ -565,8 +565,8 @@ internal static class KeyJsonConverterEmitter
 
     private static ScalarJsonCodec NumberCodec(NumericCodecSpec spec) =>
         new(
-            ReadToken: () => $"Read{spec.HelperSuffix}(ref reader, options)",
-            WriteValue: v => $"Write{spec.HelperSuffix}(writer, {v}, options);",
+            ReadToken: () => $"Read{spec.MethodSuffix}(ref reader, options)",
+            WriteValue: v => $"Write{spec.MethodSuffix}(writer, {v}, options);",
             ParseKey: t =>
                 $"({spec.ClrType}.TryParse({t}, {spec.KeyStyle}, {Invariant}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected {spec.Label} property name.\"))",
             FormatKey: v => $"{v}.ToString({Invariant})"
@@ -586,7 +586,7 @@ internal static class KeyJsonConverterEmitter
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     private sealed record NumericCodecSpec(
-        string HelperSuffix,
+        string MethodSuffix,
         string TryGet,
         string ClrType,
         string Label,
