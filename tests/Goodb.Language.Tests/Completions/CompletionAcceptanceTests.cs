@@ -205,7 +205,10 @@ public sealed partial class CompletionAcceptanceTests
                 : ClauseOf(item.Label) + "\n"
             : item.Snippet is { } snippet
                 ? Stop().Replace(snippet, "$1")
-                : item.Text;
+                // The option 'where' of a rule is not written without its condition. This one holds for any entity.
+                : item is { Kind: CompletionKind.Option, Label: "where" }
+                    ? item.Text + "1 == 1"
+                    : item.Text;
 
     private static string? ClauseOf(string keyword) =>
         keyword switch
