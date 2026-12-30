@@ -439,11 +439,13 @@ public sealed class HoverTests
             .That(groupHover.Declaration)
             .IsEqualTo("group o by owner = o.buyer, o.id into g");
 
-        await Assert.That(groupHover.Type).IsEqualTo("group of Order by (owner: Uuid, id: Uuid)");
+        await Assert
+            .That(groupHover.Type)
+            .IsEqualTo("group of Order by (owner: Customer, id: Uuid)");
 
         await Assert.That(namedKeyHover.Kind).IsEqualTo(NameKind.GroupKey);
         await Assert.That(namedKeyHover.Declaration).IsEqualTo("owner = o.buyer");
-        await Assert.That(namedKeyHover.Type).IsEqualTo("Uuid");
+        await Assert.That(namedKeyHover.Type).IsEqualTo("Customer");
 
         await Assert.That(pathKeyHover.Kind).IsEqualTo(NameKind.Member);
         await Assert.That(pathKeyHover.Declaration).IsEqualTo("id: Uuid @primary");

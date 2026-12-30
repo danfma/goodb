@@ -571,9 +571,9 @@ internal sealed class ScopeTypes(
         IReadOnlyList<ReceiverType.KeyPart> parts,
         bool allowCompositeParts
     ) =>
-        parts.Count == 1 ? new ReceiverType.OfValue(parts[0].DslType)
-        : allowCompositeParts ? new ReceiverType.OfCompositeKey(target, parts)
-        : new ReceiverType.OfValue(target.Model.Name);
+        allowCompositeParts
+            ? new ReceiverType.OfCompositeKey(target, parts)
+            : new ReceiverType.OfValue(target.Model.Name);
 
     private static ReceiverType? GroupElementOf(GroupClause clause, ScopeTypes preTypes) =>
         clause.Rows.IsShape

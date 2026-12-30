@@ -597,7 +597,8 @@ query deliveries_by_shop() {
 - **Placement and keys.** `group` appears at most once in a query, after `from`, `join`/`left join`, and pre-group
   `where`/`let`, and before `order by`, `skip`, `take`, and `select` (`ORM615`). A key is `name = expr` or a path taking its
   last member's name (`by o.shop, o.status` gives `g.shop` and `g.status`); duplicate key names are `ORM615`. A to-one
-  reference groups by its key column(s); to group by a member of its target, write `by shop = o.shop.name`. A `null` key forms
+  reference groups by its typed entity key (`g.shop` projects `ShopKey`, compares with keys of the same type, and exposes
+  key parts such as `g.shop.id`); to group by a member of its target, write `by shop = o.shop.name`. A `null` key forms
   its own group. `Decimal`, `DateTime`, and text group identically on PostgreSQL and SQLite (including `Decimal` values that
   differ only in scale). Uncomparable types (`Json`, `JsonText`, collections) cannot be keys (`ORM616`).
 - **Scope and `HAVING`.** `into g` ends the pre-group row aliases and `let` bindings (`ORM617` if read after it). `where`

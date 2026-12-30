@@ -222,6 +222,17 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 stages.Current.GroupBy.Add(new SqlGroupExpr(part.Sql, part.Type));
             }
 
+            if (grouped.Key is { PresenceGuards.Count: > 0 } guardedKey)
+            {
+                foreach (var guard in guardedKey.PresenceGuards)
+                {
+                    if (!stages.Current.GroupBy.Any(x => Equals(x.Expr, guard)))
+                    {
+                        stages.Current.GroupBy.Add(new SqlGroupExpr(guard, guard.Stored.Value));
+                    }
+                }
+            }
+
             var (kind, declaration) = ResolveSymbol(key.NameLocation, NameKind.GroupKey);
             keys[key.Name] = new GroupKeySymbol(key.Name, grouped, kind, declaration);
 
@@ -297,7 +308,12 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         {
             if (composite.Parts.All(x => Unwrap(x.Sql) is ColumnExpr))
             {
-                return operand;
+                return composite.ExtraParts.Count == 0
+                    ? operand
+                    : operand with
+                    {
+                        Key = composite with { ExtraParts = [] },
+                    };
             }
 
             var hoistedParts = new List<Operand>(composite.Parts.Count);
@@ -325,7 +341,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
             return operand with
             {
                 Sql = hoistedParts[0].Sql,
-                Key = composite with { Parts = hoistedParts },
+                Key = composite with { Parts = hoistedParts, ExtraParts = [] },
             };
         }
 

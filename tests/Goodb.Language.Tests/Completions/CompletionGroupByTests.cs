@@ -48,9 +48,17 @@ public sealed class CompletionGroupByTests
 
         await Assert.That(labels).IsEquivalentTo(["shop", "status"]);
 
-        await Assert.That(items.First(x => x.Label == "shop").Detail).IsEqualTo("Int");
+        await Assert.That(items.First(x => x.Label == "shop").Detail).IsEqualTo("Shop");
 
         await Assert.That(items.First(x => x.Label == "status").Detail).IsEqualTo("String");
+
+        var keyParts = Asked.Labels(
+            Schema
+                + "query q() { from o in Order group o by shop = o.shop, o.status into g "
+                + "select { g.shop.| } }"
+        );
+
+        await Assert.That(keyParts).IsEquivalentTo(["id"]);
     }
 
     [Test]

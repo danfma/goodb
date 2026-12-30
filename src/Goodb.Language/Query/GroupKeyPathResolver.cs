@@ -34,7 +34,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         return name.Path + "." + string.Join(".", suffix);
     }
 
-    /// <summary>Whether <paramref name="segments"/> names a whole or partial composite group key rather than a scalar part.</summary>
+    /// <summary>Whether <paramref name="segments"/> names a whole or partial typed key rather than a scalar part.</summary>
     public bool IsCompositePath(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments)
     {
         if (groupKey.Value.Key is not { } composite)
@@ -56,9 +56,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         var path = segments.Skip(2).Select(x => x.Text).ToList();
 
-        return KeyPathMetadata.PartAt(unit.Entities, composite.Entity, path, declarations: [])
-                is { } part
-            && !IsScalarPart(composite.Entity, path, part.Entity, matched);
+        return !IsScalarPart(path, matched);
     }
 
     /// <summary>Reads a nested key part or sub-key of <paramref name="key"/> along <paramref name="name"/>.</summary>
@@ -93,7 +91,14 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         unit.Names?.Add(name.Segments[1].Location, key.Name, key.SymbolKind, key.Declaration);
 
         if (
-            KeyPathMetadata.PartAt(unit.Entities, composite.Entity, path, declarations: [])
+            KeyPathMetadata.PartAt(
+                unit.Entities,
+                owner: null,
+                currentRef: null,
+                composite.Entity,
+                path,
+                declarations: []
+            )
             is not { } part
         )
         {
@@ -102,7 +107,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         RecordMemberDeclarations(name, part.Declarations);
 
-        return IsScalarPart(composite.Entity, path, part.Entity, matched)
+        return IsScalarPart(path, matched)
             ? matched[0].Operand
             : BuildSubKeyOperand(key, composite, path, part.Entity, matched);
     }
@@ -148,18 +153,29 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         }
     }
 
-    private Operand BuildSubKeyOperand(
+    private Operand? BuildSubKeyOperand(
         GroupKeySymbol key,
         CompositeValue composite,
         List<string> path,
         CatalogEntity partEntity,
         List<KeyPartEntry> matched
-    ) =>
-        new(matched[0].Operand.Sql, GoodbType.From(partEntity.Model.Name))
+    )
+    {
+        if (ResolveSubKeyType(composite.Entity, path, partEntity) is not { } subKeyType)
+        {
+            return null;
+        }
+
+        var subPaths = matched
+            .Select(x => (IReadOnlyList<string>)[.. x.Path.Skip(path.Count)])
+            .ToList();
+
+        return new Operand(matched[0].Operand.Sql, GoodbType.From(partEntity.Model.Name))
         {
             Absence = key.Value.Absence,
             Key = new CompositeValue(
                 partEntity,
+                subKeyType,
                 [.. matched.Select(x => x.Operand)],
                 [
                     .. matched.Select(x =>
@@ -174,68 +190,26 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
                 ]
             )
             {
-                OtherKeyPart = SubKeyOtherPart(composite.Entity, path, partEntity, matched),
-                PartPaths =
-                [
-                    .. matched.Select(x => (IReadOnlyList<string>)[.. x.Path.Skip(path.Count)]),
-                ],
+                PresenceGuards = composite.PresenceGuards,
+                SuggestedPart = subPaths[0].Count > 0 ? string.Join(".", subPaths[0]) : null,
+                PartPaths = subPaths,
             },
         };
-
-    private bool IsScalarPart(
-        CatalogEntity rootEntity,
-        List<string> path,
-        CatalogEntity partEntity,
-        List<KeyPartEntry> matched
-    )
-    {
-        if (matched.Count != 1)
-        {
-            return false;
-        }
-
-        if (matched[0].Path.Count == path.Count)
-        {
-            return true;
-        }
-
-        return ExpectedKeyColumnCount(rootEntity, path, partEntity) == 1;
     }
 
-    private string? SubKeyOtherPart(
-        CatalogEntity rootEntity,
-        List<string> path,
-        CatalogEntity partEntity,
-        List<KeyPartEntry> matched
-    )
-    {
-        if (
-            ReferenceAt(rootEntity, path) is var (owner, reference)
-            && KeyPathMetadata.OtherKeyPartOf(unit.Entities, unit.Convention, owner, reference)
-                is { } otherPart
-        )
-        {
-            return otherPart;
-        }
-
-        var expectedColumns = ExpectedKeyColumnCount(rootEntity, path, partEntity);
-
-        return matched.Count < expectedColumns && matched[0].Path.Count > path.Count
-            ? string.Join(".", matched[0].Path.Skip(path.Count))
-            : null;
-    }
-
-    private int ExpectedKeyColumnCount(
+    private EntityKeyType? ResolveSubKeyType(
         CatalogEntity rootEntity,
         List<string> path,
         CatalogEntity partEntity
     ) =>
-        ReferenceAt(rootEntity, path) is var (owner, reference)
-            ? unit
-                .Entities.ColumnsOf(owner, reference, unit.Convention)
-                .GroupKeyColumns(partEntity.Model)
-                .Count
-            : unit.Entities.KeyOf(partEntity, unit.Convention).Columns.Count;
+        (
+            ReferenceAt(rootEntity, path) is var (owner, reference)
+                ? unit.Entities.ReferenceKeyOf(owner, reference, unit.Convention)?.KeyType
+                : null
+        ) ?? unit.Entities.KeyTypeOf(partEntity, default, unit.Convention, out _);
+
+    private static bool IsScalarPart(List<string> path, List<KeyPartEntry> matched) =>
+        matched.Count == 1 && matched[0].Path.Count == path.Count;
 
     private (CatalogEntity Owner, ReferenceModel Reference)? ReferenceAt(
         CatalogEntity rootEntity,

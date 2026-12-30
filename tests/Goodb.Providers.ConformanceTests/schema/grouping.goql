@@ -85,9 +85,9 @@ mutation add_grouping_sale(
 ) {
   insert Sale s {
     s.id = id
-    s.shop = shop
-    s.buyer = buyer
-    s.currency = currency
+    s.shop.id = shop
+    s.buyer.id = buyer
+    s.currency.code = currency
     s.zone = zone
     s.status = status
     s.total = total
@@ -100,7 +100,7 @@ mutation add_grouping_sale(
 }
 
 mutation add_grouping_delivery(id: Int, sale: Int, carrier: String?) {
-  insert Delivery d { d.id = id; d.sale = sale; d.carrier = carrier } returning d
+  insert Delivery d { d.id = id; d.sale.id = sale; d.carrier = carrier } returning d
 }
 
 mutation add_grouping_blob(id: Int, bucket: String, payload: Bytes?) {
@@ -166,6 +166,7 @@ query groups_by_nullable_zone() {
   group s by s.zone into g
   order by count(g) descending, g.zone
   select {
+    g.zone
     has_zone = g.zone is not null
     n = count(g)
     total = sum(from x in g select x.total)
@@ -320,7 +321,7 @@ query top_shops_with_names() {
   select {
     g.shop
     n = count(g)
-    names = (from sh in Shop where sh.id == g.shop select sh.name)
+    names = (from sh in Shop where sh.id == g.shop.id select sh.name)
   }
 }
 
@@ -354,7 +355,7 @@ query shops_with_top_sales() {
     max_total
     top_sale_ids = (
       from s2 in Sale
-      where s2.shop.id == g.shop && s2.total == max_total && count(g) > 0
+      where s2.shop == g.shop && s2.total == max_total && count(g) > 0
       order by s2.id
       select s2.id
     )
@@ -443,7 +444,7 @@ query two_stage_paged_groups() {
   group s by s.shop into g
   order by g.shop ascending
   take 3
-  where g.shop >= 2
+  where g.shop.id >= 2
   take 1
   select { g.shop; n = count(g) }
 }
@@ -491,7 +492,7 @@ query shops_with_navigated_group_filter() {
     g.shop
     north_sale_ids = (
       from s2 in Sale
-      where s2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0
+      where s2.shop == g.shop && count(from x in g where x.shop.name == "north") > 0
       order by s2.id ascending
       select s2.id
     )
@@ -505,9 +506,9 @@ query shops_with_scalar_group_aggregate_subquery() {
   order by g.shop ascending
   select {
     g.shop
-    busy_sales = count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2)
-    is_north = any(from s2 in Sale where s2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0)
-    sum_group_counts = sum(from s2 in Sale where s2.shop.id == g.shop select count(g))
+    busy_sales = count(from s2 in Sale where s2.shop == g.shop && count(g) >= 2)
+    is_north = any(from s2 in Sale where s2.shop == g.shop && count(from x in g where x.shop.name == "north") > 0)
+    sum_group_counts = sum(from s2 in Sale where s2.shop == g.shop select count(g))
   }
 }
 
@@ -515,7 +516,7 @@ query shops_with_scalar_group_aggregate_subquery() {
 query paged_busy_via_let_subquery() {
   from s in Sale
   group s by shop = s.shop into g
-  let busy = count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2)
+  let busy = count(from s2 in Sale where s2.shop == g.shop && count(g) >= 2)
   order by g.shop ascending
   take 3
   where busy > 0
@@ -528,12 +529,12 @@ query all_groups_scalar_subquery() {
     all_have_sales = all(
       from s in Sale
       group s by shop = s.shop into g
-      select count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 1) > 0
+      select count(from s2 in Sale where s2.shop == g.shop && count(g) >= 1) > 0
     )
     all_busy = all(
       from s in Sale
       group s by shop = s.shop into g
-      select count(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2) > 0
+      select count(from s2 in Sale where s2.shop == g.shop && count(g) >= 2) > 0
     )
   }
 }
@@ -546,7 +547,7 @@ query distinct_paged_scalar_subquery() {
   take 2
   select distinct {
     paid_count = count(from x in g where x.status == "paid")
-    is_busy = any(from s2 in Sale where s2.shop.id == g.shop && count(g) >= 2)
+    is_busy = any(from s2 in Sale where s2.shop == g.shop && count(g) >= 2)
   }
 }
 
@@ -639,7 +640,7 @@ query two_pages_with_collection() {
     c
     sale_ids = (
       from s2 in Sale
-      where s2.shop.id == g.shop
+      where s2.shop == g.shop
       order by s2.id ascending
       take 2
       select s2.id
@@ -697,7 +698,7 @@ query grouped_paged_outer_having_with_collection() {
     ticket = sum(from x in g select x.total) / count(g)
     sale_ids = (
       from s2 in Sale
-      where s2.shop.id == g.shop
+      where s2.shop == g.shop
       order by s2.id ascending
       select s2.id
     )

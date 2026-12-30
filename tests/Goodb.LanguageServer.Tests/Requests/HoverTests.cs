@@ -493,7 +493,7 @@ public sealed class HoverTests
         await Assert
             .That(groupHover)
             .Contains("group of")
-            .And.Contains("owner: Uuid")
+            .And.Contains("owner: User")
             .And.Contains("title_len: Int");
 
         await Assert.That(unnamedKeyHover).Contains("owner");

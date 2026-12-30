@@ -587,9 +587,22 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Joins = [];
         var translator = new PredicateTranslator(scope);
 
-        // An item of entities that is selected whole is no value to check.
+        // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
         foreach (var value in values.Where(x => !scope.IsWholeItem(x)))
         {
+            if (scope.IsKey(value.Unwrapped))
+            {
+                if (
+                    translator.ReadWhole(value) is { Key: { } key }
+                    && key.Parts.Count != key.KeyType.Parts.Count
+                )
+                {
+                    translator.Read(value);
+                }
+
+                continue;
+            }
+
             translator.Read(value);
         }
 

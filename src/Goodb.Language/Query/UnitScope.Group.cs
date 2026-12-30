@@ -59,37 +59,11 @@ internal sealed partial class UnitScope
             : null;
 
     /// <summary>
-    /// Reads <paramref name="expression"/> as either a scalar value or the key column(s) of a to-one reference,
-    /// as used by <c>group … by</c>, <c>group { … }</c>, and <c>count(from … select distinct …)</c> (087).
+    /// Reads <paramref name="expression"/> as either a scalar value or the typed key column(s) of a to-one reference,
+    /// as used by <c>group … by</c>, <c>group { … }</c>, and <c>count(from … select distinct …)</c> (086, 087).
     /// </summary>
-    public Operand? ReadReferenceOrValue(Expression expression)
-    {
-        if (
-            expression.Unwrapped is NameExpression { Segments.Count: > 1 } name
-            && Row(name.Segments[0].Text) is { } row
-            && ColumnsAlong(row, name.Segments, takesKeyOfOne: true) is { IsReference: true } held
-        )
-        {
-            Say(name.Segments[0], row);
-
-            if (!CheckConditionalAccess(name.Segments, row))
-            {
-                return null;
-            }
-
-            SayMembers(name.Segments, held.Declarations);
-
-            var effective = held.Columns.GroupKeyColumns(held.Entity.Model);
-
-            return Read(
-                effective.Count == held.Columns.Count ? held : held with { Columns = effective },
-                row,
-                name.Location
-            );
-        }
-
-        return new PredicateTranslator(this).ReadWhole(expression);
-    }
+    public Operand? ReadReferenceOrValue(Expression expression) =>
+        new PredicateTranslator(this).ReadWhole(expression);
 
     internal bool ReportIfPreGroup(NameSegment segment)
     {

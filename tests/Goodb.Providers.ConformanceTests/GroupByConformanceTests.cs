@@ -11,7 +11,7 @@ using TUnit.Core;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>User-owned target record for grouped <c>select { … } into</c> conformance.</summary>
-public sealed record ShopSummary(int Shop, decimal Revenue, int Orders);
+public sealed record ShopSummary(ShopKey Shop, decimal Revenue, int Orders);
 
 /// <summary>Feature 087 Part 2: <c>group … by … into g</c> and aggregates over groups on PostgreSQL and SQLite.</summary>
 public sealed class GroupByConformanceTests
@@ -56,7 +56,7 @@ public sealed class GroupByConformanceTests
             "|",
             rows.Select(x =>
                 FormattableString.Invariant(
-                    $"{x.Shop}:{x.Revenue:0.##}:{x.Orders}:{x.Paid}:{x.Buyers}"
+                    $"{x.Shop.Id}:{x.Revenue:0.##}:{x.Orders}:{x.Paid}:{x.Buyers}"
                 )
             )
         );
@@ -146,10 +146,14 @@ public sealed class GroupByConformanceTests
         // null zone: 3 rows (sales 3, 5, 6 -> 205); zone (1, 1.0) & (1, 1.00): 2 rows (total 2); zone (2, 2.5): 1 row (total 25).
         var zoneText = string.Join(
             "|",
-            byZone.Select(x => FormattableString.Invariant($"{x.HasZone}:{x.N}:{x.Total:0.##}"))
+            byZone.Select(x =>
+                FormattableString.Invariant(
+                    $"{(x.Zone is { } z ? FormattableString.Invariant($"{z.Region},{z.Tier:0.#}") : "null")}:{x.HasZone}:{x.N}:{x.Total:0.##}"
+                )
+            )
         );
 
-        await Assert.That(zoneText).IsEqualTo("False:3:205|True:2:2|True:1:25");
+        await Assert.That(zoneText).IsEqualTo("null:False:3:205|1,1:True:2:2|2,2.5:True:1:25");
     }
 
     [Test]
@@ -172,7 +176,9 @@ public sealed class GroupByConformanceTests
         static string Format(IReadOnlyList<OptionalFilteredGroupsResult> items) =>
             string.Join(
                 "|",
-                items.Select(x => FormattableString.Invariant($"{x.Shop}:{x.Revenue:0.##}:{x.N}"))
+                items.Select(x =>
+                    FormattableString.Invariant($"{x.Shop.Id}:{x.Revenue:0.##}:{x.N}")
+                )
             );
     }
 
@@ -195,7 +201,9 @@ public sealed class GroupByConformanceTests
 
         var pageText = string.Join(
             "|",
-            page.Select(x => FormattableString.Invariant($"{x.Shop}:{x.Revenue:0.##}:{x.Orders}"))
+            page.Select(x =>
+                FormattableString.Invariant($"{x.Shop.Id}:{x.Revenue:0.##}:{x.Orders}")
+            )
         );
 
         await Assert.That(pageText).IsEqualTo("1:82:3|2:50:2");
@@ -207,7 +215,9 @@ public sealed class GroupByConformanceTests
             .That(
                 string.Join(
                     "|",
-                    filtered.Select(x => FormattableString.Invariant($"{x.Shop}:{x.Revenue:0.##}"))
+                    filtered.Select(x =>
+                        FormattableString.Invariant($"{x.Shop.Id}:{x.Revenue:0.##}")
+                    )
                 )
             )
             .IsEqualTo("3:100");
@@ -329,7 +339,7 @@ public sealed class GroupByConformanceTests
             .That(
                 string.Join(
                     "|",
-                    withNames.Select(x => $"{x.Shop}:{x.N}:{string.Join(",", x.Names)}")
+                    withNames.Select(x => $"{x.Shop.Id}:{x.N}:{string.Join(",", x.Names)}")
                 )
             )
             .IsEqualTo("1:3:north|2:2:south");
@@ -373,7 +383,7 @@ public sealed class GroupByConformanceTests
             "|",
             rows.Select(x =>
                 FormattableString.Invariant(
-                    $"{x.Shop}:{x.MaxTotal:0.#}:{string.Join(",", x.TopSaleIds)}"
+                    $"{x.Shop.Id}:{x.MaxTotal:0.#}:{string.Join(",", x.TopSaleIds)}"
                 )
             )
         );
@@ -394,7 +404,7 @@ public sealed class GroupByConformanceTests
 
         var rows = await session.DeliveriesCountedBeforeGroup();
 
-        var text = string.Join("|", rows.Select(x => $"{x.Shop}:{x.TotalDeliveries}"));
+        var text = string.Join("|", rows.Select(x => $"{x.Shop.Id}:{x.TotalDeliveries}"));
 
         await Assert.That(text).IsEqualTo("1:3|2:1|3:0");
     }
@@ -496,12 +506,16 @@ public sealed class GroupByConformanceTests
         // First 2 shops ordered ascending are shop 1 (3 sales) and shop 2 (2 sales); >= 3 keeps only shop 1.
         var afterPage = await session.FilteredAfterGroupPage();
 
-        await Assert.That(afterPage.Select(x => (x.Shop, x.N)).ToArray()).IsEquivalentTo([(1, 3)]);
+        await Assert
+            .That(afterPage.Select(x => (x.Shop.Id, x.N)).ToArray())
+            .IsEquivalentTo([(1, 3)]);
 
         // First 3 shops are 1, 2, 3; filtering >= 2 and taking 1 yields shop 2 (2 sales).
         var twoStage = await session.TwoStagePagedGroups();
 
-        await Assert.That(twoStage.Select(x => (x.Shop, x.N)).ToArray()).IsEquivalentTo([(2, 2)]);
+        await Assert
+            .That(twoStage.Select(x => (x.Shop.Id, x.N)).ToArray())
+            .IsEquivalentTo([(2, 2)]);
 
         // Totals: 1.0 & 1.00 -> 2.0 (2 sales), 25.0 (x2) -> 50.0 (2 sales), 80.0 -> 160.0 (1), 100.0 -> 200.0 (1).
         var doubled = await session.ComputedDecimalDoubledGroups();
@@ -544,7 +558,7 @@ public sealed class GroupByConformanceTests
 
         var navText = string.Join(
             "|",
-            navigated.Select(x => $"{x.Shop}:{string.Join(",", x.NorthSaleIds)}")
+            navigated.Select(x => $"{x.Shop.Id}:{string.Join(",", x.NorthSaleIds)}")
         );
 
         await Assert.That(navText).IsEqualTo("1:1,2,3|2:|3:");
@@ -582,7 +596,7 @@ public sealed class GroupByConformanceTests
             var byPupil = await north.IsolatedMarksByPupil();
             var pupilRow = byPupil.Single();
 
-            await Assert.That(pupilRow.Pupil).IsEqualTo(1);
+            await Assert.That(pupilRow.Pupil).IsEqualTo(new PupilKey(1));
             await Assert.That(pupilRow.Marks).IsEqualTo(1);
             await Assert.That(pupilRow.GradeSum).IsEqualTo(8);
         }
@@ -607,7 +621,7 @@ public sealed class GroupByConformanceTests
             var byPupil = await south.IsolatedMarksByPupil();
             var pupilRow = byPupil.Single();
 
-            await Assert.That(pupilRow.Pupil).IsEqualTo(101);
+            await Assert.That(pupilRow.Pupil).IsEqualTo(new PupilKey(101));
             await Assert.That(pupilRow.Marks).IsEqualTo(2);
             await Assert.That(pupilRow.GradeSum).IsEqualTo(17);
         }
@@ -629,19 +643,19 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows.Count).IsEqualTo(3);
 
         // Shop 1: 3 sales, name="north" -> busy_sales=3, is_north=true, sum_group_counts=3*3=9
-        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(1));
         await Assert.That(rows[0].BusySales).IsEqualTo(3);
         await Assert.That(rows[0].IsNorth).IsTrue();
         await Assert.That(rows[0].SumGroupCounts).IsEqualTo(9);
 
         // Shop 2: 2 sales, name="south" -> busy_sales=2, is_north=false, sum_group_counts=2*2=4
-        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[1].BusySales).IsEqualTo(2);
         await Assert.That(rows[1].IsNorth).IsFalse();
         await Assert.That(rows[1].SumGroupCounts).IsEqualTo(4);
 
         // Shop 3: 1 sale, name="west" -> busy_sales=0, is_north=false, sum_group_counts=1*1=1
-        await Assert.That(rows[2].Shop).IsEqualTo(3);
+        await Assert.That(rows[2].Shop).IsEqualTo(new ShopKey(3));
         await Assert.That(rows[2].BusySales).IsEqualTo(0);
         await Assert.That(rows[2].IsNorth).IsFalse();
         await Assert.That(rows[2].SumGroupCounts).IsEqualTo(1);
@@ -650,7 +664,7 @@ public sealed class GroupByConformanceTests
         var pagedBusy = await session.PagedBusyViaLetSubquery();
 
         await Assert
-            .That(pagedBusy.Select(x => (x.Shop, x.BusyCount)).ToArray())
+            .That(pagedBusy.Select(x => (x.Shop.Id, x.BusyCount)).ToArray())
             .IsEquivalentTo([(1, 3), (2, 2)]);
 
         // Unpaged all(...) over grouped query with scalar subquery reading count(g).
@@ -688,7 +702,7 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows.Count).IsEqualTo(3);
 
-        await Assert.That(rows[0].Shop).IsEqualTo(3);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(3));
         await Assert.That(rows[0].Ticket).IsEqualTo(100m);
         await Assert.That(rows[0].DirectTicket).IsEqualTo(100m);
         await Assert.That(rows[0].FlatSum).IsEqualTo(1.5m);
@@ -699,7 +713,7 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows[0].CondAll).IsEqualTo(1.5m);
         await Assert.That(rows[0].EndsP).IsFalse();
 
-        await Assert.That(rows[1].Shop).IsEqualTo(1);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(1));
         await Assert.That(rows[1].Ticket).IsEqualTo(expectedShop1Ticket);
         await Assert.That(rows[1].DirectTicket).IsEqualTo(expectedShop1Ticket);
         await Assert.That(rows[1].FlatSum).IsEqualTo(4.5m);
@@ -710,7 +724,7 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows[1].CondAll).IsEqualTo(5.5m);
         await Assert.That(rows[1].EndsP).IsTrue();
 
-        await Assert.That(rows[2].Shop).IsEqualTo(2);
+        await Assert.That(rows[2].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[2].Ticket).IsEqualTo(25m);
         await Assert.That(rows[2].DirectTicket).IsEqualTo(25m);
         await Assert.That(rows[2].FlatSum).IsEqualTo(3.0m);
@@ -724,7 +738,7 @@ public sealed class GroupByConformanceTests
         // Filter out Shop 2 (ticket 25 < 26) via post-group where.
         var high = await session.GroupedFittedDecimalAggregates(rate: 1.5m, threshold: 26m);
 
-        await Assert.That(high.Select(x => x.Shop).ToArray()).IsEquivalentTo([3, 1]);
+        await Assert.That(high.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([3, 1]);
 
         var nested = await session.GroupedFittedInNestedAndDistinct(rate: 1.5m);
 
@@ -732,7 +746,7 @@ public sealed class GroupByConformanceTests
         await Assert.That(nested.MaxFlat).IsEqualTo(4.5m);
 
         await Assert
-            .That(nested.Shops.Select(x => (x.Shop, x.Ticket, x.Flat)).ToArray())
+            .That(nested.Shops.Select(x => (x.Shop.Id, x.Ticket, x.Flat)).ToArray())
             .IsEquivalentTo([(1, expectedShop1Ticket, 4.5m), (2, 25m, 3.0m), (3, 100m, 1.5m)]);
 
         await Assert
@@ -742,7 +756,7 @@ public sealed class GroupByConformanceTests
         var postPage = await session.GroupedFittedPostPage(rate: 1.5m);
 
         await Assert
-            .That(postPage.Select(x => (x.Shop, x.Ticket, x.Flat)).ToArray())
+            .That(postPage.Select(x => (x.Shop.Id, x.Ticket, x.Flat)).ToArray())
             .IsEquivalentTo([(3, 100m, 1.5m), (1, expectedShop1Ticket, 4.5m)]);
 
         // Post-group WHERE with Decimal comparison, IN, and EndsWith over group aggregates:
@@ -750,7 +764,7 @@ public sealed class GroupByConformanceTests
         var wrappedHaving = await session.GroupedHavingSubqueryWrappers(rate: 1.5m);
 
         await Assert
-            .That(wrappedHaving.Select(x => (x.Shop, x.FlatSum)).ToArray())
+            .That(wrappedHaving.Select(x => (x.Shop.Id, x.FlatSum)).ToArray())
             .IsEquivalentTo([(1, 4.5m)]);
     }
 
@@ -767,11 +781,11 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows.Count).IsEqualTo(2);
 
-        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(1));
         await Assert.That(rows[0].C).IsEqualTo(3);
         await Assert.That(rows[0].SaleIds.ToArray()).IsEquivalentTo([1, 2]);
 
-        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[1].C).IsEqualTo(2);
         await Assert.That(rows[1].SaleIds.ToArray()).IsEquivalentTo([4, 5]);
     }
@@ -880,17 +894,17 @@ public sealed class GroupByConformanceTests
         var paidDecimal = await session.OptionalGuardedHavingDecimal(status: "paid");
         var draftDecimal = await session.OptionalGuardedHavingDecimal(status: "draft");
 
-        await Assert.That(allDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([1, 2, 3]);
-        await Assert.That(paidDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([2, 3]);
-        await Assert.That(draftDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([1]);
+        await Assert.That(allDecimal.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(paidDecimal.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([2, 3]);
+        await Assert.That(draftDecimal.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([1]);
 
         var allFitted = await session.OptionalGuardedHavingFitted();
         var paidFitted = await session.OptionalGuardedHavingFitted(status: "paid");
         var draftFitted = await session.OptionalGuardedHavingFitted(status: "draft");
 
-        await Assert.That(allFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([1, 2, 3]);
-        await Assert.That(paidFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([2, 3]);
-        await Assert.That(draftFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([1]);
+        await Assert.That(allFitted.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(paidFitted.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([2, 3]);
+        await Assert.That(draftFitted.Select(x => x.Shop.Id).ToArray()).IsEquivalentTo([1]);
     }
 
     [Test]
@@ -906,7 +920,7 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows.Count).IsEqualTo(2);
 
-        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(1));
 
         await Assert
             .That(rows[0].Ticket)
@@ -914,7 +928,7 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows[0].SaleIds.ToArray()).IsEquivalentTo([1, 2, 3]);
 
-        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[1].Ticket).IsEqualTo(25m);
         await Assert.That(rows[1].SaleIds.ToArray()).IsEquivalentTo([4, 5]);
     }
@@ -961,15 +975,15 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows.Count).IsEqualTo(3);
 
-        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(1));
         await Assert.That(rows[0].N).IsEqualTo(3);
         await Assert.That(rows[0].Label).IsEqualTo("many");
 
-        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[1].N).IsEqualTo(2);
         await Assert.That(rows[1].Label).IsEqualTo("many");
 
-        await Assert.That(rows[2].Shop).IsEqualTo(3);
+        await Assert.That(rows[2].Shop).IsEqualTo(new ShopKey(3));
         await Assert.That(rows[2].N).IsEqualTo(1);
         await Assert.That(rows[2].Label).IsEqualTo("one");
     }
@@ -987,11 +1001,11 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(rows.Count).IsEqualTo(2);
 
-        await Assert.That(rows[0].Shop).IsEqualTo(1);
+        await Assert.That(rows[0].Shop).IsEqualTo(new ShopKey(1));
         await Assert.That(rows[0].Total).IsEqualTo(82m);
         await Assert.That(rows[0].HigherSales.ToArray()).IsEquivalentTo([6]);
 
-        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Shop).IsEqualTo(new ShopKey(2));
         await Assert.That(rows[1].Total).IsEqualTo(50m);
         await Assert.That(rows[1].HigherSales.ToArray()).IsEquivalentTo([3, 6]);
     }

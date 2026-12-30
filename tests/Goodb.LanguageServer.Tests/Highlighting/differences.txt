@@ -49,7 +49,9 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | c | variable.speci
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | dcnt | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | doubled | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | flat_sum | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | higher_sales | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | max_total | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | net | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | revenue | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.special | property

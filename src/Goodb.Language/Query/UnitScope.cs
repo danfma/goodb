@@ -125,6 +125,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     /// <summary>The number of values bound so far.</summary>
     public int BindCount => _binds.Count;
+
     /// <summary>The names of the rows that can be read here.</summary>
     public IEnumerable<RowSymbol> Rows => _names.Rows.Values;
 
@@ -674,7 +675,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         List<ReferenceColumn> columns
     )
     {
-        if (PartAt(owner, reference, target, path, declarations: []) is not { } part)
+        if (
+            KeyPathMetadata.PartAt(unit.Entities, owner, reference, target, path, declarations: [])
+            is not { } part
+        )
         {
             return null;
         }
@@ -705,43 +709,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         };
     }
 
-    // Follows the path into the key of an entity, to the value or the entity at its end.
-    private KeyPart? PartAt(
-        CatalogEntity owner,
-        ReferenceModel currentRef,
-        CatalogEntity entity,
-        IEnumerable<string> path,
-        IReadOnlyList<LocationInfo?> declarations
-    )
-    {
-        if (path.FirstOrDefault() is not { } name)
-        {
-            return new KeyPart(owner, currentRef, entity, Member: null, declarations);
-        }
-
-        if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return new KeyPart(
-                owner,
-                currentRef,
-                entity,
-                property,
-                [.. declarations, property.DeclaredAt]
-            );
-        }
-
-        return
-            entity.Model.References.FirstOrDefault(x => x.Name == name) is { } reference
-            && unit.Entities.Target(entity, reference) is { } target
-            ? PartAt(
-                entity,
-                reference,
-                target,
-                path.Skip(1),
-                [.. declarations, reference.DeclaredAt]
-            )
-            : null;
-    }
     // Whether the columns under a path are all that it stands for: a part of a key that is a reference shares some of
     // its columns with the members of that key, and is read through a join then. A value of that part is one column.
     private bool HoldsWhole(CatalogEntity target, List<string> path, List<ReferenceColumn> under)
@@ -783,8 +750,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             : null;
 
     private EntityKeyType? ResolveKeyType(KeyPart part) =>
-        unit.Entities.ReferenceKeyOf(part.Owner, part.Reference, unit.Convention)?.KeyType
-        ?? unit.Entities.KeyTypeOf(part.Entity, default, unit.Convention, out _);
+        (
+            part.Owner is not null && part.Reference is not null
+                ? unit.Entities.ReferenceKeyOf(part.Owner, part.Reference, unit.Convention)?.KeyType
+                : null
+        ) ?? unit.Entities.KeyTypeOf(part.Entity, default, unit.Convention, out _);
 
     private Operand? Read(HeldColumns held, RowSymbol row, LocationInfo location)
     {
@@ -850,6 +820,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         var keyParts = new List<Operand>(keyType.Parts.Count);
         var heldNames = new List<string>(keyType.Parts.Count);
+        var partPaths = new List<IReadOnlyList<string>>(keyType.Parts.Count);
 
         foreach (var part in keyType.Parts)
         {
@@ -857,6 +828,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             {
                 keyParts.Add(ColumnOperand(matched));
                 heldNames.Add(part.Column);
+                partPaths.Add([.. matched.Path.Skip(held.Path.Count)]);
             }
         }
 
@@ -887,6 +859,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 PresenceGuards = guards.Count > 0 ? [.. guards] : [],
                 SuggestedPart = suggestedPart,
                 ExtraParts = extraParts,
+                PartPaths = partPaths,
             },
         };
     }

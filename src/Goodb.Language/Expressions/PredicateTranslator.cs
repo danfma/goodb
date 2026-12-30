@@ -247,6 +247,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
+        if (left.Key is { } leftKey && leftKey.Parts.Count != leftKey.KeyType.Parts.Count)
+        {
+            return OneValue(
+                comparison.Left.Unwrapped,
+                WrittenOperand(comparison.Left.Unwrapped) ?? "the key"
+            );
+        }
+
+        if (right.Key is { } rightKey && rightKey.Parts.Count != rightKey.KeyType.Parts.Count)
+        {
+            return OneValue(
+                comparison.Right.Unwrapped,
+                WrittenOperand(comparison.Right.Unwrapped) ?? "the key"
+            );
+        }
+
         if ((left.Key is null) != (right.Key is null))
         {
             scope.Report(

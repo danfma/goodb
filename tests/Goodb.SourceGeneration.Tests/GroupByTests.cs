@@ -540,7 +540,7 @@ public sealed class GroupByTests
               select {
                 g.shop
                 n = count(g)
-                shops = (from sh in Shop where sh.id == g.shop select { sh.name })
+                shops = (from sh in Shop where sh.id == g.shop.id select { sh.name })
               }
             }
             """;
@@ -682,7 +682,7 @@ public sealed class GroupByTests
                 max_total
                 top_orders = (
                   from o2 in Order
-                  where o2.shop.id == g.shop && o2.total == max_total && count(g) > 0
+                  where o2.shop == g.shop && o2.total == max_total && count(g) > 0
                   order by o2.id
                   select { o2.id }
                 )
@@ -845,7 +845,7 @@ public sealed class GroupByTests
               from o in Order
               let items = (from d in Delivery where d.order_id == o.id select { d.id })
               group o by shop = o.shop into g
-              let items = (from sh in Shop where sh.id == g.shop select { sh.name })
+              let items = (from sh in Shop where sh.id == g.shop.id select { sh.name })
               select { g.shop; items }
             }
             """;
@@ -894,14 +894,21 @@ public sealed class GroupByTests
         await Assert.That(Filled.Diagnostics(CompositeSchema, Valid)).IsEmpty();
         await Assert.That(Filled.CompileErrors(CompositeSchema, Valid)).IsEmpty();
 
-        var wholeDiagnostics = Filled.Diagnostics(
+        const string WholeKey =
+            "query q() { from s in Shop group s by s.region into g select { g.region; n = count(g) } }";
+
+        await Assert.That(Filled.Diagnostics(CompositeSchema, WholeKey)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(CompositeSchema, WholeKey)).IsEmpty();
+        await Assert.That(Filled.Generated(CompositeSchema, WholeKey)).Contains("RegionKey?");
+
+        var scalarWholeDiagnostics = Filled.Diagnostics(
             CompositeSchema,
-            "query q() { from s in Shop group s by s.region into g select { g.region; n = count(g) } }"
+            "query q() { from s in Shop group s by s.region into g select { x = g.region + 1; n = count(g) } }"
         );
 
         await Assert
             .That(
-                wholeDiagnostics.Any(x =>
+                scalarWholeDiagnostics.Any(x =>
                     x.StartsWith("ORM342", System.StringComparison.Ordinal)
                     && x.Contains("g.region.country", System.StringComparison.Ordinal)
                 )
@@ -970,7 +977,7 @@ public sealed class GroupByTests
               group o by o.shop into g
               order by g.shop ascending
               take 5
-              where g.shop > 0
+              where g.shop.id > 0
               take 2
               select { g.shop; n = count(g) }
             }
@@ -1143,7 +1150,7 @@ public sealed class GroupByTests
                 g.shop
                 top_orders = (
                   from o2 in Order
-                  where o2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0
+                  where o2.shop == g.shop && count(from x in g where x.shop.name == "north") > 0
                   order by o2.id
                   select o2.id
                 )
@@ -1193,7 +1200,7 @@ public sealed class GroupByTests
               order by g.room
               take 2
               where count(g) > 0
-              select { g.room.tenant_id; g.room.code; n = count(g) }
+              select { g.room; g.room.tenant_id; g.room.code; n = count(g) }
             }
             """;
 
@@ -1301,7 +1308,7 @@ public sealed class GroupByTests
               let unused = count(from x in g where x.shop.name == "north" && x.total > threshold)
               order by g.shop ascending
               take 2
-              where g.shop > 0
+              where g.shop.id > 0
               select { g.shop }
             }
             """;
@@ -1377,7 +1384,7 @@ public sealed class GroupByTests
         const string LeakingUnit = """
             query leaking_use_site_let() {
               from s in Shop
-              let grouped = (from o in Order group o by o.shop into g where g.shop > 0 select { g.shop; leaked = later })
+              let grouped = (from o in Order group o by o.shop into g where g.shop.id > 0 select { g.shop; leaked = later })
               let later = 99
               select { s.id; c = count(grouped) }
             }
@@ -1411,9 +1418,9 @@ public sealed class GroupByTests
               order by g.shop ascending
               select {
                 g.shop
-                n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
-                north = any(from o2 in Order where o2.shop.id == g.shop && count(from x in g where x.shop.name == "north") > 0)
-                total_counts = sum(from o2 in Order where o2.shop.id == g.shop select count(g))
+                n = count(from o2 in Order where o2.shop == g.shop && count(g) > 0)
+                north = any(from o2 in Order where o2.shop == g.shop && count(from x in g where x.shop.name == "north") > 0)
+                total_counts = sum(from o2 in Order where o2.shop == g.shop select count(g))
               }
             }
 
@@ -1423,7 +1430,7 @@ public sealed class GroupByTests
               order by g.shop ascending
               select distinct {
                 g.shop
-                n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
+                n = count(from o2 in Order where o2.shop == g.shop && count(g) > 0)
               }
             }
             """;
@@ -1445,7 +1452,7 @@ public sealed class GroupByTests
             query bad_having() {
               from o in Order
               group o by shop = o.shop into g
-              where any(from o2 in Order where o2.shop.id == g.shop && count(g) > 1)
+              where any(from o2 in Order where o2.shop == g.shop && count(g) > 1)
               select { g.shop }
             }
             """;
@@ -1454,7 +1461,7 @@ public sealed class GroupByTests
             query bad_order() {
               from o in Order
               group o by shop = o.shop into g
-              order by count(from o2 in Order where o2.shop.id == g.shop && count(g) > 1)
+              order by count(from o2 in Order where o2.shop == g.shop && count(g) > 1)
               select { g.shop }
             }
             """;
@@ -1596,9 +1603,23 @@ public sealed class GroupByTests
             "query q() { from e in Entry group e by e.partial into g where g.partial.org == 1 select { g.partial.code } }"
         );
 
+        var partialCompareTarget = Filled.Diagnostics(
+            NestedSchema,
+            "query q(target: Org) { from e in Entry group e by e.partial into g where g.partial.org == target select { g.partial.code } }"
+        );
+
         await Assert
             .That(
                 partialSelect.Any(x =>
+                    x.StartsWith("ORM342", System.StringComparison.Ordinal)
+                    && x.Contains("g.partial.org.tenant_id", System.StringComparison.Ordinal)
+                )
+            )
+            .IsTrue();
+
+        await Assert
+            .That(
+                partialCompareTarget.Any(x =>
                     x.StartsWith("ORM342", System.StringComparison.Ordinal)
                     && x.Contains("g.partial.org.tenant_id", System.StringComparison.Ordinal)
                 )
@@ -1710,7 +1731,7 @@ public sealed class GroupByTests
             query paged_let_subquery() {
               from o in Order
               group o by shop = o.shop into g
-              let busy = count(from o2 in Order where o2.shop.id == g.shop && count(g) >= 2)
+              let busy = count(from o2 in Order where o2.shop == g.shop && count(g) >= 2)
               order by g.shop ascending
               take 2
               where busy > 0
@@ -1722,7 +1743,7 @@ public sealed class GroupByTests
               let counts = (
                 from o in Order
                 group o by shop = o.shop into g
-                select count(from o2 in Order where o2.shop.id == g.shop && count(g) >= 2)
+                select count(from o2 in Order where o2.shop == g.shop && count(g) >= 2)
               )
               select { s.id; n = count(from x in counts where x > 0) }
             }
@@ -1747,7 +1768,7 @@ public sealed class GroupByTests
                 ok = all(
                   from o in Order
                   group o by shop = o.shop into g
-                  select count(from o2 in Order where o2.shop.id == g.shop && count(g) >= 1) > 0
+                  select count(from o2 in Order where o2.shop == g.shop && count(g) >= 1) > 0
                 )
               }
             }
@@ -1774,7 +1795,7 @@ public sealed class GroupByTests
               take 2
               select distinct {
                 g.shop
-                n = count(from o2 in Order where o2.shop.id == g.shop && count(g) > 0)
+                n = count(from o2 in Order where o2.shop == g.shop && count(g) > 0)
               }
             }
             """;
@@ -2013,8 +2034,8 @@ public sealed class GroupByTests
               order by g.shop ascending
               select {
                 g.shop
-                first_n = count(from s in Shop where s.id == g.shop && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 0)
-                second_n = count(from s in Shop where s.id == g.shop && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 10)
+                first_n = count(from s in Shop where s.id == g.shop.id && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 0)
+                second_n = count(from s in Shop where s.id == g.shop.id && sum(from x in g where x.prices["usd"]?.amount > 0 select x.total) > 10)
               }
             }
             """;
@@ -2895,6 +2916,34 @@ public sealed class GroupByTests
         // PostgreSQL hoists count(g) into __ga0 before wrapping in __json or jsonb_object_keys subqueries.
         await Assert.That(generated).Contains("CAST(count(*) AS integer) AS \"__ga0\"");
         await Assert.That(generated).Contains("jsonb_object_keys");
+    }
+
+    [Test]
+    public async Task Reference_group_key_projects_typed_key_and_enforces_key_comparisons()
+    {
+        const string ValidUnits = """
+            query by_shop(target: Shop) {
+              from o in Order
+              group o by o.shop into g
+              where g.shop == target && g.shop.id > 0
+              select { g.shop; shop_id = g.shop.id; n = count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, ValidUnits)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, ValidUnits)).IsEmpty();
+        await Assert.That(Filled.Generated(Schema, ValidUnits)).Contains("ShopKey Shop");
+
+        var plainCompare = string.Join(
+            "\n",
+            Filled.Diagnostics(
+                Schema,
+                "query bad() { from o in Order group o by o.shop into g where g.shop == 1 select { g.shop } }"
+            )
+        );
+
+        await Assert.That(plainCompare).Contains("ORM634");
+        await Assert.That(plainCompare).Contains("g.shop.id");
     }
 
     private static string QueriesPart(string generated) =>

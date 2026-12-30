@@ -32,6 +32,8 @@ public sealed partial class CompletionAcceptanceTests
         "ORM109",
         "ORM118",
         "ORM373",
+        "ORM634",
+        "ORM635",
     ];
 
     private static readonly string[] AboutHowItIsUsed =
