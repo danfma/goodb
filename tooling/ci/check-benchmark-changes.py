@@ -135,7 +135,7 @@ def should_run(args: argparse.Namespace, token: str) -> tuple[bool, str]:
             return True, f"event '{args.event}' has no list of changed files; running benchmark smokes as fallback"
 
         if files is None:
-            return True, f"{subject} file list unavailable or incomplete; running benchmark smokes as fallback"
+            return True, f"{subject} file list unavailable, incomplete or empty; running benchmark smokes as fallback"
         if touches_benchmarks(files):
             return True, f"{subject} touches benchmark paths"
         return False, f"{subject} does not touch benchmarks, schemas, or tooling/benchmarks"
