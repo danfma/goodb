@@ -13,18 +13,31 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
     public static MigrationStatementBoundary Instance { get; } = new();
 
     /// <inheritdoc />
+    public bool ReadsSqlBodies => true;
+
+    /// <inheritdoc />
     public bool StartsItem(IReadOnlyList<Token> tokens, int index) =>
-        tokens[index].Kind switch
-        {
-            TokenKind.Parameter => true,
-            TokenKind.Identifier => IsStatementWord(tokens[index].Text)
-                || StartsDatabaseSql(tokens, index),
-            _ => false,
-        };
+        tokens[index].Kind == TokenKind.Identifier
+        && (IsStatementWord(tokens[index].Text) || StartsDatabaseSql(tokens, index));
 
     /// <inheritdoc />
     public bool StartsStatement(IReadOnlyList<Token> tokens, int index) =>
         StartsBoundary(tokens, index, exclusiveOnly: false);
+
+    /// <inheritdoc />
+    public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
+    {
+        if (StartsBoundary(tokens, index, exclusiveOnly: false))
+        {
+            nextIndex = index;
+
+            return true;
+        }
+
+        nextIndex = index + 1;
+
+        return false;
+    }
 
     /// <summary>
     /// Whether a top-level migration statement that cannot be a member change inside <c>alter entity { … }</c> starts
@@ -63,11 +76,20 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
             return StartsDatabaseSql(tokens, index);
         }
 
-        var isKeyword = exclusiveOnly
-            ? IsExclusiveHeaderKeyword(first.Text)
-            : IsHeaderKeyword(first.Text);
+        if (ItemEnd.IsNewLine(first, second))
+        {
+            return false;
+        }
 
-        return isKeyword && second.Kind is TokenKind.Identifier or TokenKind.Parameter;
+        if (second.Kind == TokenKind.Parameter)
+        {
+            return exclusiveOnly
+                ? first.Text is "create" or "external"
+                : first.Text is "create" or "external" or "adopt" or "alter";
+        }
+
+        return second.Kind == TokenKind.Identifier
+            && (exclusiveOnly ? IsExclusiveHeaderKeyword(first.Text) : IsHeaderKeyword(first.Text));
     }
 
     private static bool StartsDatabaseSql(IReadOnlyList<Token> tokens, int index) =>

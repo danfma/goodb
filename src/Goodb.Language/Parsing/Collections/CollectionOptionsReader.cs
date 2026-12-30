@@ -108,7 +108,7 @@ internal static class CollectionOptionsReader
             );
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsStatement())
         {
             tokens.Error("expected the name of an option");
 

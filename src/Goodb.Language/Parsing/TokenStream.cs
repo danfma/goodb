@@ -22,7 +22,6 @@ internal sealed class TokenStream
         string filePath,
         string text,
         List<DiagnosticInfo> diagnostics,
-        bool readsSqlBodies = false,
         AskedCursor? cursor = null,
         IStatementBoundary? boundary = null
     )
@@ -33,7 +32,7 @@ internal sealed class TokenStream
         Asked = cursor;
 
         _tokens = cursor is null
-            ? Lexer.Tokenize(text, out _unclosedComment, readsSqlBodies)
+            ? Lexer.Tokenize(text, out _unclosedComment, _boundary.ReadsSqlBodies)
             : AskedTokens.Of(text, out _unclosedComment, cursor);
 
         _parentheses = new ParenthesisPairs(_tokens, _boundary);
@@ -43,28 +42,17 @@ internal sealed class TokenStream
     /// <summary>Reads on from a place in tokens that another parser holds, without the text they come from.</summary>
     public TokenStream(
         string filePath,
-        List<Token> tokens,
+        ParenthesisPairs parentheses,
         int position,
-        List<DiagnosticInfo> diagnostics,
-        ParenthesisPairs? parentheses = null,
-        IStatementBoundary? boundary = null
+        List<DiagnosticInfo> diagnostics
     )
     {
         _filePath = filePath;
         _text = string.Empty;
-        _tokens = tokens;
+        _tokens = parentheses.Tokens;
         _diagnostics = diagnostics;
-        _boundary = boundary ?? SchemaStatementBoundary.Instance;
-
-        if (parentheses is not null && !parentheses.Matches(tokens, _boundary))
-        {
-            throw new System.ArgumentException(
-                "Parenthesis map does not match the token list and statement boundary.",
-                nameof(parentheses)
-            );
-        }
-
-        _parentheses = parentheses ?? new ParenthesisPairs(tokens, _boundary);
+        _boundary = parentheses.Boundary;
+        _parentheses = parentheses;
         _pos = position;
     }
 
@@ -331,22 +319,25 @@ internal sealed class TokenStream
         SkipRestOfLine(Current.Line);
     }
 
-    /// <summary>Whether a top-level declaration or statement starts here.</summary>
-    public bool StartsDeclaration() => _boundary.StartsStatement(_tokens, _pos);
-
     /// <summary>Whether a top-level item starts here, for the configured language boundary.</summary>
     public bool StartsItem() => _boundary.StartsItem(_tokens, _pos);
 
-    /// <summary>Whether a top-level item starts at <paramref name="index"/>, for the configured language boundary.</summary>
-    public bool StartsItemAt(int index) =>
-        _boundary.StartsItem(_tokens, System.Math.Min(index, _tokens.Count - 1));
+    /// <summary>
+    /// Whether a top-level item starts <paramref name="offset"/> tokens ahead of <see cref="Current"/>, for the
+    /// configured language boundary.
+    /// </summary>
+    public bool StartsItemAtOffset(int offset)
+    {
+        var index = System.Math.Max(0, System.Math.Min(_pos + offset, _tokens.Count - 1));
+
+        return _boundary.StartsItem(_tokens, index);
+    }
 
     /// <summary>
     /// Whether the current position begins a top-level declaration or statement (including any leading annotations
     /// allowed by the configured boundary), for recovering when an enclosing delimiter is missing (090).
     /// </summary>
-    public bool StartsTopLevelDeclarationWithAnnotations() =>
-        _boundary.StartsStatement(_tokens, _pos);
+    public bool StartsStatement() => _boundary.StartsStatement(_tokens, _pos);
 
     /// <summary>
     /// Skips what is left of a statement that is not finished, stopping at the end of its line, at <c>;</c>, at

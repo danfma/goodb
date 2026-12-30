@@ -151,7 +151,7 @@ internal sealed class MemberParser
                 && (
                     _tokens.Peek.Kind == TokenKind.Colon
                     || EntityRulePlacement.StartsRulesBlock(_tokens)
-                    || _tokens.StartsTopLevelDeclarationWithAnnotations()
+                    || _tokens.StartsStatement()
                 )
             )
         )

@@ -475,6 +475,14 @@ public sealed class MigrationLineEndTests
         "PostgreSql"
     )]
     [Arguments("module app\ncreate function f(x:\npostgres::sql { SELECT 1; }", "PostgreSql")]
+    [Arguments(
+        "module app\ncreate function f(x: Int): Int =\npostgres::sql { SELECT 1; }",
+        "PostgreSql"
+    )]
+    [Arguments(
+        "module app\ncreate function f(x: Int): Int = postgres::\"f\",\npostgres::sql { SELECT 1; }",
+        "PostgreSql"
+    )]
     [Arguments("module app\ncreate session tenant_id:\nsqlite::sql { SELECT 1; }", "Sqlite")]
     public async Task Unclosed_declaration_before_database_sql_block_recovers_the_sql_block(
         string text,
@@ -570,5 +578,31 @@ public sealed class MigrationLineEndTests
 
         await Assert.That(recovered.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM230");
         await Assert.That(recovered.Statements.OfType<Todo>().Count()).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Multiline_extension_named_as_migration_keyword_parses_cleanly()
+    {
+        var created = Parse(
+            """
+            create postgres::extension
+              update @schema("public")
+            """
+        );
+
+        await Assert.That(Messages(created)).IsEmpty();
+        await Assert.That(created.Statements.OfType<CreateExtension>().Count()).IsEqualTo(1);
+
+        var dropped = Parse(
+            """
+            drop postgres::extension
+              update
+            drop entity A
+            """
+        );
+
+        await Assert.That(Messages(dropped)).IsEmpty();
+        await Assert.That(dropped.Statements.OfType<DropExtension>().Count()).IsEqualTo(1);
+        await Assert.That(dropped.Statements.OfType<DropDeclaration>().Count()).IsEqualTo(1);
     }
 }

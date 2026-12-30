@@ -51,7 +51,7 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
 
         if (
             tokens.Current.Kind != TokenKind.Identifier
-            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (tokens.StartsNewLine && tokens.StartsStatement())
         )
         {
             tokens.Error("expected the type of the session value");

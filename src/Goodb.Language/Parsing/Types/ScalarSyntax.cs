@@ -30,7 +30,7 @@ internal sealed record ScalarSyntax(
 
         if (
             tokens.Current.Kind != TokenKind.Identifier
-            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (tokens.StartsNewLine && tokens.StartsStatement())
         )
         {
             tokens.Error("expected a scalar type name after 'scalar'");
@@ -57,7 +57,7 @@ internal sealed record ScalarSyntax(
 
         if (
             tokens.Current.Kind != TokenKind.Identifier
-            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (tokens.StartsNewLine && tokens.StartsStatement())
         )
         {
             tokens.Error("expected a base type after 'extending'");

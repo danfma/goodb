@@ -380,7 +380,7 @@ internal sealed partial class UnitParser
 
     // Shares one parenthesis map across skipped schema declarations so matching stays amortized O(N).
     private TokenStream SkipStream(List<DiagnosticInfo>? report = null) =>
-        new(_filePath, _written, _pos, report ?? [], _skipParentheses);
+        new(_filePath, _skipParentheses, _pos, report ?? []);
 
     // 028: no annotation exists for a unit yet. Over anything else, the SchemaParser speaks.
     private void RefuseAnnotations(IReadOnlyList<Annotation> annotations)

@@ -8,21 +8,21 @@ namespace Goodb.SourceGeneration.Parsing;
 /// </summary>
 internal sealed class ParenthesisPairs
 {
-    private readonly IReadOnlyList<Token> _tokens;
+    private readonly List<Token> _tokens;
     private readonly IStatementBoundary _boundary;
     private readonly Dictionary<int, int> _closing = [];
     private int _matchedFrom;
     private int _matchedTo;
 
-    public ParenthesisPairs(IReadOnlyList<Token> tokens, IStatementBoundary boundary)
+    public ParenthesisPairs(List<Token> tokens, IStatementBoundary boundary)
     {
         _tokens = tokens;
         _boundary = boundary;
     }
 
-    /// <summary>Whether this cache is bound to <paramref name="tokens"/> and <paramref name="boundary"/>.</summary>
-    public bool Matches(IReadOnlyList<Token> tokens, IStatementBoundary boundary) =>
-        ReferenceEquals(_tokens, tokens) && ReferenceEquals(_boundary, boundary);
+    public List<Token> Tokens => _tokens;
+
+    public IStatementBoundary Boundary => _boundary;
 
     /// <summary>
     /// Finds the index of the <c>)</c> closing the <c>(</c> at <paramref name="opening"/>, or returns
@@ -44,17 +44,23 @@ internal sealed class ParenthesisPairs
     {
         var open = new Stack<int>();
         var at = start;
+        var noStatementBefore = -1;
         _closing.Clear();
 
         for (; at < _tokens.Count && !EndsStretch(_tokens[at].Kind); at++)
         {
             if (
                 at > start
+                && at >= noStatementBefore
                 && ItemEnd.IsNewLine(_tokens[at - 1], _tokens[at])
-                && _boundary.StartsStatement(_tokens, at)
             )
             {
-                break;
+                if (_boundary.StartsStatement(_tokens, at, out var nextIndex))
+                {
+                    break;
+                }
+
+                noStatementBefore = nextIndex;
             }
 
             if (_tokens[at].Kind == TokenKind.LeftParen)

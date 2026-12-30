@@ -197,7 +197,7 @@ internal sealed record CollectionSyntax(
             );
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsStatement())
         {
             tokens.Error(expected);
             tokens.SkipUnfinished();

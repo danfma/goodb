@@ -62,7 +62,7 @@ internal static class ExtensionWord
 
         if (
             tokens.Current.Kind is not (TokenKind.Identifier or TokenKind.String)
-            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (tokens.StartsNewLine && tokens.StartsStatement())
         )
         {
             tokens.Error("expected the name of the extension");

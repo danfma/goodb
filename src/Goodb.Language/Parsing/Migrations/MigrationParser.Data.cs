@@ -43,7 +43,7 @@ internal sealed partial class MigrationParser
         {
             var token = _tokens.Current;
 
-            if (depth == 0 && StartsAnotherStatement(token))
+            if (depth == 0 && StartsAnotherStatement())
             {
                 return;
             }
@@ -76,9 +76,9 @@ internal sealed partial class MigrationParser
         _tokens.IsKeyword("on") || _tokens.IsKeyword("returning") || _tokens.IsKeyword("else");
 
     // A word that begins a statement, at the start of its line.
-    private bool StartsAnotherStatement(Token token) =>
-        token.Kind == TokenKind.Identifier
-        && token.Line != _tokens.Previous.Line
+    private bool StartsAnotherStatement() =>
+        _tokens.Current.Kind == TokenKind.Identifier
+        && _tokens.Current.Line != _tokens.Previous.Line
         && _tokens.StartsItem();
 
     // What cannot be read is ORM230 (or ORM655/ORM656), as in the rest of a migration; what a mutation refuses besides

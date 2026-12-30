@@ -875,7 +875,7 @@ internal sealed class SchemaParser
 
         while (true)
         {
-            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            if (_tokens.StartsNewLine && _tokens.StartsStatement())
             {
                 break;
             }

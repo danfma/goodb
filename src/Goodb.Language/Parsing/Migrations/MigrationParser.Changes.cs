@@ -387,7 +387,7 @@ internal sealed partial class MigrationParser
 
         while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
-            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            if (_tokens.StartsNewLine && _tokens.StartsStatement())
             {
                 break;
             }

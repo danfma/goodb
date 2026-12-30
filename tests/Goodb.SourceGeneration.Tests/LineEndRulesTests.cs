@@ -1366,6 +1366,82 @@ public sealed class LineEndRulesTests
         await Assert.That(ratio).IsLessThan(12.0);
     }
 
+    [Test]
+    public async Task Unfinished_function_equals_before_database_extension_does_not_steal_database_prefix()
+    {
+        const string source = """
+            module app
+            function f(x: Int): Int =
+            postgres::extension citext
+            entity Item { id: Int @primary }
+            """;
+
+        var parsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            source,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        var ids = parsed.Diagnostics.Select(x => x.Descriptor.Id).ToList();
+
+        await Assert.That(ids).Contains("ORM001");
+        await Assert.That(ids).DoesNotContain("ORM381");
+        await Assert.That(parsed.Extensions.Select(x => x.Name.Value)).Contains("citext");
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task Hostile_many_multiline_annotations_grow_linearly_and_recover_trailing_query()
+    {
+        static (TimeSpan Elapsed, IReadOnlyList<string> Queries) Measure(int count, string line)
+        {
+            var repeated = string.Concat(Enumerable.Repeat(line, count));
+
+            var text =
+                $"module app\nentity E {{ id: Int @primary }}\nscalar S extending Int @min(1\n{repeated}query after() {{ from e in E select e }}\n";
+
+            var started = System.Diagnostics.Stopwatch.StartNew();
+
+            var parsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+                "schema/app.goql",
+                text,
+                Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+            );
+
+            started.Stop();
+
+            return (started.Elapsed, [.. parsed.Queries.Select(x => x.Name)]);
+        }
+
+        static (TimeSpan Median, IReadOnlyList<string> Queries) MeasureMedian(
+            int count,
+            string line
+        )
+        {
+            var samples = Enumerable.Range(0, 3).Select(_ => Measure(count, line)).ToList();
+            var median = samples.Select(x => x.Elapsed).OrderBy(x => x).ElementAt(1);
+
+            return (median, samples[0].Queries);
+        }
+
+        foreach (var line in new[] { "@min(1\n", "@max(2)\n" })
+        {
+            _ = Measure(100, line);
+            var small = MeasureMedian(1000, line);
+            var large = MeasureMedian(4000, line);
+
+            await Assert.That(small.Queries).IsEquivalentTo(["after"]);
+            await Assert.That(large.Queries).IsEquivalentTo(["after"]);
+
+            var ratio =
+                large.Median.TotalMilliseconds / Math.Max(small.Median.TotalMilliseconds, 0.5);
+
+            await Assert.That(ratio).IsLessThan(12.0);
+        }
+    }
+
     private static GeneratorDriverRunResult Run(string text) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", text))

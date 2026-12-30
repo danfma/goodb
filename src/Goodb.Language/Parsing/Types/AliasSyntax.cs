@@ -25,7 +25,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
     {
         tokens.Advance(); // 'alias'
 
-        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsStatement())
         {
             tokens.Error("expected a name after 'alias'");
             tokens.SkipUnfinished();
@@ -77,7 +77,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             tokens.Asked?.Takes(new ExpectedType(TypePlace.AliasType, []));
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsStatement())
         {
             tokens.Error("expected the type that the alias names");
             tokens.SkipUnfinished();

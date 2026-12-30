@@ -13,20 +13,31 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
     public static SchemaStatementBoundary Instance { get; } = new();
 
     /// <inheritdoc />
+    public bool ReadsSqlBodies => false;
+
+    /// <inheritdoc />
     public bool StartsItem(IReadOnlyList<Token> tokens, int index) =>
         tokens[index].Kind == TokenKind.Parameter
         || StartsDeclarationWithoutAnnotations(tokens, index);
 
     /// <inheritdoc />
-    public bool StartsStatement(IReadOnlyList<Token> tokens, int index)
+    public bool StartsStatement(IReadOnlyList<Token> tokens, int index) =>
+        StartsStatement(tokens, index, out _);
+
+    /// <inheritdoc />
+    public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
     {
         if (StartsDeclarationWithoutAnnotations(tokens, index))
         {
+            nextIndex = index;
+
             return true;
         }
 
         if (!AnnotationReader.StartsAnnotation(tokens[index]))
         {
+            nextIndex = index + 1;
+
             return false;
         }
 
@@ -34,33 +45,15 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
 
         while (at < tokens.Count && AnnotationReader.StartsAnnotation(tokens[at]))
         {
-            at++;
-
-            if (at + 1 < tokens.Count && tokens[at].Kind == TokenKind.DoubleColon)
+            if (!TrySkipAnnotation(tokens, ref at))
             {
-                at += 2;
-            }
+                nextIndex = at;
 
-            if (at < tokens.Count && tokens[at].Kind == TokenKind.LeftParen)
-            {
-                var depth = 1;
-                at++;
-
-                while (at < tokens.Count && depth > 0 && tokens[at].Kind != TokenKind.EndOfFile)
-                {
-                    if (tokens[at].Kind == TokenKind.LeftParen)
-                    {
-                        depth++;
-                    }
-                    else if (tokens[at].Kind == TokenKind.RightParen)
-                    {
-                        depth--;
-                    }
-
-                    at++;
-                }
+                return false;
             }
         }
+
+        nextIndex = at;
 
         return at < tokens.Count && StartsDeclarationWithoutAnnotations(tokens, at);
     }
@@ -85,6 +78,64 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
             StartsDeclarationWithoutAnnotations(tokens, index)
             && (startsNewLine || !ItemEnd.IsNewLine(current, peek))
         );
+    }
+
+    private static bool TrySkipAnnotation(IReadOnlyList<Token> tokens, ref int at)
+    {
+        at++;
+
+        if (at + 1 < tokens.Count && tokens[at].Kind == TokenKind.DoubleColon)
+        {
+            at += 2;
+        }
+
+        if (at >= tokens.Count || tokens[at].Kind != TokenKind.LeftParen)
+        {
+            return true;
+        }
+
+        var depth = 1;
+        at++;
+
+        while (at < tokens.Count && depth > 0)
+        {
+            var kind = tokens[at].Kind;
+
+            if (
+                kind
+                is TokenKind.Semicolon
+                    or TokenKind.LeftBrace
+                    or TokenKind.RightBrace
+                    or TokenKind.EndOfFile
+            )
+            {
+                return false;
+            }
+
+            if (
+                ItemEnd.IsNewLine(tokens[at - 1], tokens[at])
+                && (
+                    AnnotationReader.StartsAnnotation(tokens[at])
+                    || StartsDeclarationWithoutAnnotations(tokens, at)
+                )
+            )
+            {
+                return false;
+            }
+
+            if (kind == TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (kind == TokenKind.RightParen)
+            {
+                depth--;
+            }
+
+            at++;
+        }
+
+        return depth == 0;
     }
 
     private static bool StartsDeclarationWithoutAnnotations(IReadOnlyList<Token> tokens, int index)

@@ -31,7 +31,7 @@ internal static class AnnotationReader
 
         while (StartsAnnotation(tokens.Current))
         {
-            if (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            if (tokens.StartsNewLine && tokens.StartsStatement())
             {
                 break;
             }
@@ -604,11 +604,7 @@ internal static class AnnotationReader
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
-            if (
-                !forms.TakesDirection
-                && tokens.StartsNewLine
-                && tokens.StartsTopLevelDeclarationWithAnnotations()
-            )
+            if (!forms.TakesDirection && tokens.StartsNewLine && tokens.StartsStatement())
             {
                 break;
             }

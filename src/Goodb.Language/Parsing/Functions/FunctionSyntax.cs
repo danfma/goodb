@@ -48,7 +48,7 @@ internal sealed class FunctionSyntax
 
         if (
             _tokens.Current.Kind != TokenKind.Identifier
-            || (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (_tokens.StartsNewLine && _tokens.StartsStatement())
         )
         {
             _tokens.Error("expected a name after 'function'");
@@ -133,7 +133,7 @@ internal sealed class FunctionSyntax
                 _tokens.Current.Kind != TokenKind.Identifier
                 || (
                     _tokens.StartsNewLine
-                    && _tokens.StartsTopLevelDeclarationWithAnnotations()
+                    && _tokens.StartsStatement()
                     && _tokens.Peek.Kind != TokenKind.Colon
                 )
             )
@@ -251,7 +251,7 @@ internal sealed class FunctionSyntax
 
         if (
             first.Kind != TokenKind.Identifier
-            || (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            || (_tokens.StartsNewLine && _tokens.StartsStatement())
         )
         {
             _tokens.Error($"expected the type of {what}");
@@ -475,7 +475,7 @@ internal sealed class FunctionSyntax
         || (
             _tokens.Peek.Kind == TokenKind.Identifier
             && _tokens.PeekAt(2).Kind == TokenKind.DoubleColon
-            && !_tokens.StartsItemAt(_tokens.Position + 1)
+            && !_tokens.StartsItemAtOffset(1)
         );
 
     private bool ReadTarget(List<FunctionTarget> targets)
@@ -540,6 +540,7 @@ internal sealed class FunctionSyntax
         if (
             _tokens.Current.Kind != TokenKind.Identifier
             || _tokens.Peek.Kind != TokenKind.DoubleColon
+            || _tokens.StartsItem()
         )
         {
             return null;

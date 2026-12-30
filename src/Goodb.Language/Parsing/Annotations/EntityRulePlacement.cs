@@ -51,7 +51,7 @@ internal static class EntityRulePlacement
 
         while (tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
-            if (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            if (tokens.StartsNewLine && tokens.StartsStatement())
             {
                 break;
             }

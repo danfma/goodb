@@ -112,7 +112,7 @@ internal static class TypeSizeSyntax
                     or TokenKind.RightBrace
                     or TokenKind.EndOfFile
                 )
-            && !(tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            && !(tokens.StartsNewLine && tokens.StartsStatement())
         )
         {
             tokens.Advance();

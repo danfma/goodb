@@ -48,7 +48,6 @@ internal sealed partial class MigrationParser
             path,
             text,
             _diagnostics,
-            readsSqlBodies: true,
             boundary: MigrationStatementBoundary.Instance
         );
 
@@ -413,7 +412,7 @@ internal sealed partial class MigrationParser
 
         while (true)
         {
-            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            if (_tokens.StartsNewLine && _tokens.StartsStatement())
             {
                 return (members, rules);
             }
