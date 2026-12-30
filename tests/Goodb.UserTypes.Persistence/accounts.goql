@@ -54,7 +54,7 @@ mutation leave(id: UserId) {
   }
 }
 
-stream query badges_of(owner: UserId) { from b in Badge where; b.owner.id == owner select b }
+stream query badges_of(owner: UserId) { from b in Badge where b.owner.id == owner select b }
 
 stream query users_of(ids: List<UserId>) { from u in User where u.id in ids order by u.id select u }
 

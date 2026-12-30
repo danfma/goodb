@@ -37,7 +37,7 @@ public sealed class TypedKeyFeatureTests
     public async Task The_value_is_cast_to_the_type_of_the_column_and_converted_once()
     {
         var source = Source(
-            "query q(account: Account) { from f in Folder where; f.account == account select f }"
+            "query q(account: Account) { from f in Folder where f.account == account select f }"
         );
 
         await Assert.That(source).Contains("\"account_id\" = $1::varchar(36)");
@@ -62,10 +62,10 @@ public sealed class TypedKeyFeatureTests
 
     [Test]
     [Arguments(
-        "query q(owner: User) { from f in Folder where any(from d in f.documents where; d.owner == owner) select f }"
+        "query q(owner: User) { from f in Folder where any(from d in f.documents where d.owner == owner) select f }"
     )]
     [Arguments(
-        "query q(owner: User) { from f in Folder join d in Document on; d.folder.id == f.id && d.owner == owner select f }"
+        "query q(owner: User) { from f in Folder join d in Document on d.folder.id == f.id && d.owner == owner select f }"
     )]
     [Arguments(
         "query q(owner: User) { from f in Folder left join d in Document on d.owner == owner select { id = f.id; title = d?.title } }"
@@ -83,7 +83,7 @@ public sealed class TypedKeyFeatureTests
         "ORM342"
     )]
     [Arguments(
-        "query q() { from f in Folder where; f.owner == session::viewer select f }",
+        "query q() { from f in Folder where f.owner == session::viewer select f }",
         "ORM634"
     )]
     public async Task Anything_else_still_asks_for_a_member(string unit, string expectedId)

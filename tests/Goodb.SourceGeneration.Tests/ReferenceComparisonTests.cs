@@ -22,22 +22,22 @@ public sealed class ReferenceComparisonTests
         """;
 
     [Test]
-    [Arguments("query q(owner: User) { from b in Badge where; b.owner == owner select b }")]
+    [Arguments("query q(owner: User) { from b in Badge where b.owner == owner select b }")]
     [Arguments("query q(owner: User) { from b in Badge where owner != b.owner select b }")]
     [Arguments(
-        "query q(owner: optional User) { from b in Badge where; b.holder == owner when owner select b }"
+        "query q(owner: optional User) { from b in Badge where b.holder == owner when owner select b }"
     )]
-    [Arguments("query q(owner: User) { from s in Stamp where; s.badge.owner == owner select s }")]
-    [Arguments("query q() { from b in Badge where; b.owner == b.holder select b }")]
-    [Arguments("mutation m(owner: User) { delete Badge b where; b.owner == owner }")]
+    [Arguments("query q(owner: User) { from s in Stamp where s.badge.owner == owner select s }")]
+    [Arguments("query q() { from b in Badge where b.owner == b.holder select b }")]
+    [Arguments("mutation m(owner: User) { delete Badge b where b.owner == owner }")]
     [Arguments(
         "mutation m(id: Long) { atomic { with user = (insert User x { x.id = id }); delete Badge b where b.owner == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id); delete Badge b where; b.owner.id == user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner.id == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id); delete Badge b where b.owner.id != user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner.id != user } }"
     )]
     public async Task A_key_is_compared_with_the_reference(string unit)
     {
@@ -46,10 +46,10 @@ public sealed class ReferenceComparisonTests
 
     // Plain values, literals, membership and ordering are refused on a reference key (086).
     [Test]
-    [Arguments("query q() { from b in Badge where; b.owner == 1 select b }", "ORM634")]
+    [Arguments("query q() { from b in Badge where b.owner == 1 select b }", "ORM634")]
     [Arguments("query q(owner: User) { from b in Badge where b.owner < owner select b }", "ORM342")]
     [Arguments(
-        "query q(owner: String) { from b in Badge where; b.owner == owner select b }",
+        "query q(owner: String) { from b in Badge where b.owner == owner select b }",
         "ORM634"
     )]
     [Arguments(
@@ -121,7 +121,7 @@ public sealed class ReferenceComparisonTests
     public async Task A_part_that_shares_its_column_is_read_from_that_column()
     {
         var source = Source(
-            "query q(user: User) { from v in Visit where; v.seat.user == user select v }"
+            "query q(user: User) { from v in Visit where v.seat.user == user select v }"
         );
 
         await Assert.That(source).Contains("\"visitor_id\" = $1");
@@ -132,7 +132,7 @@ public sealed class ReferenceComparisonTests
     public async Task The_foreign_key_of_the_row_is_read_without_a_join()
     {
         var source = Source(
-            "query q(owner: User) { from b in Badge where; b.owner == owner select b }"
+            "query q(owner: User) { from b in Badge where b.owner == owner select b }"
         );
 
         await Assert.That(source).Contains("\"owner_id\" = $1");

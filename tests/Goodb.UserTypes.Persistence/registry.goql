@@ -70,9 +70,9 @@ mutation file_entry(id: FolderId, mailbox: Address) {
   update Entry e where e.id == id set { e.mailbox.id = mailbox } returning e
 }
 
-stream query entries_of(account: AccountId) { from e in Entry where; e.account.id == account order by e.id select e }
+stream query entries_of(account: AccountId) { from e in Entry where e.account.id == account order by e.id select e }
 
-stream query entries_of_base(account: Uuid) { from e in Entry where; e.account.id == account order by e.id select e }
+stream query entries_of_base(account: Uuid) { from e in Entry where e.account.id == account order by e.id select e }
 
 stream query entries_outside(account: AccountId) { from e in Entry where e.account.id != account order by e.id select e }
 
@@ -92,7 +92,7 @@ stream query entries_in_mailbox(mailbox: optional Address) {
   select e
 }
 
-stream query entries_in_locker(locker: Slot) { from e in Entry where; e.locker.id == locker order by e.id select e }
+stream query entries_in_locker(locker: Slot) { from e in Entry where e.locker.id == locker order by e.id select e }
 
 stream query entries_printed(print: Print) { from e in Entry where e.print == print order by e.id select e }
 
@@ -111,7 +111,7 @@ mutation assign_folder(id: FolderId, account: AccountId) {
   update Folder f where f.id == id set { f.account.id = account } returning f
 }
 
-stream query folders_of(account: AccountId) { from f in Folder where; f.account.id == account order by f.id select f }
+stream query folders_of(account: AccountId) { from f in Folder where f.account.id == account order by f.id select f }
 
 mutation open_folder(name: String, title: Title) {
   atomic {
@@ -124,9 +124,9 @@ mutation add_document(folder: FolderId, title: Title) {
   insert Document d { d.folder.id = folder; d.title = title } returning d
 }
 
-mutation empty_folder(folder: FolderId) { delete Document d where; d.folder.id == folder }
+mutation empty_folder(folder: FolderId) { delete Document d where d.folder.id == folder }
 
-stream query documents_of(folder: FolderId) { from d in Document where; d.folder.id == folder order by d.id select d }
+stream query documents_of(folder: FolderId) { from d in Document where d.folder.id == folder order by d.id select d }
 
 stream query folder_contents(id: FolderId) {
   from f in Folder

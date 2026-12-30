@@ -615,7 +615,7 @@ entity Receipt {
 
 mutation add_receipt(parcel: Parcel) { insert Receipt r { r.parcel = parcel } returning r.id }
 
-stream query receipts_of(parcel: Parcel) { from r in Receipt where; r.parcel == parcel order by r.id select r }
+stream query receipts_of(parcel: Parcel) { from r in Receipt where r.parcel == parcel order by r.id select r }
 
 mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }
 

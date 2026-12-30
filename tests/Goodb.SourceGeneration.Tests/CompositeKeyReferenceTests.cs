@@ -59,10 +59,10 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("query q(n: Int) { from u in U where; u.k == n select u }", "ORM634")]
+    [Arguments("query q(n: Int) { from u in U where u.k == n select u }", "ORM634")]
     [Arguments("query q(k: K) { from u in U where u.k < k select u }", "ORM342")]
-    [Arguments("query q(k: K) { from u in U where; u.n == k select u }", "ORM634")]
-    [Arguments("query q() { from u in U where; u.k == u.k.a select u }", "ORM634")]
+    [Arguments("query q(k: K) { from u in U where u.n == k select u }", "ORM634")]
+    [Arguments("query q() { from u in U where u.k == u.k.a select u }", "ORM634")]
     [Arguments("query q() { from u in U where u.k + 1 == 2 select u }", "ORM342")]
     public async Task A_key_where_one_value_is_expected_is_a_build_error(string unit, string id)
     {
@@ -304,7 +304,7 @@ public sealed class CompositeKeyReferenceTests
         "mutation m(k: K) { update U u where u.id == 1 set { u.k = k } }",
         "Cannot assign key 'k'"
     )]
-    [Arguments("query q(k: K) { from u in U where; u.k == k select u }", "Cannot compare key")]
+    [Arguments("query q(k: K) { from u in U where u.k == k select u }", "Cannot compare key")]
     public async Task A_key_of_the_entity_of_that_name_in_another_module_is_not_taken(
         string unit,
         string expected
@@ -350,9 +350,9 @@ public sealed class CompositeKeyReferenceTests
             "entity P { id: Int @primary }\nentity K { p: P; n: Int; rules { primary(p, n) } }\n"
             + "entity U { id: Int @primary; k: K }\n";
 
-        var byKey = Run(Schema + "query q(p: P) { from u in U where; u.k.p == p select u }");
+        var byKey = Run(Schema + "query q(p: P) { from u in U where u.k.p == p select u }");
         var named = Run(Schema + "query q(p: Int) { from u in U where u.k.p.id == p select u }");
-        var plain = Run(Schema + "query q(p: Int) { from u in U where; u.k.p == p select u }");
+        var plain = Run(Schema + "query q(p: Int) { from u in U where u.k.p == p select u }");
 
         await Assert.That(byKey.Diagnostics).IsEmpty();
         await Assert.That(named.Diagnostics).IsEmpty();

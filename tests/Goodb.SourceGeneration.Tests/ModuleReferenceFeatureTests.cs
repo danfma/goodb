@@ -118,7 +118,7 @@ public sealed class ModuleReferenceFeatureTests
         {
             Platform,
             "module app\nentity Seat { id: Int @primary; tag: platform.Label?; own: platform.Code36 }\n"
-                + "query q(c: platform.Code36) { from s in Seat where; s.tag.code == c && s.own == c select s }",
+                + "query q(c: platform.Code36) { from s in Seat where s.tag.code == c && s.own == c select s }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();

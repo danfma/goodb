@@ -304,7 +304,7 @@ part `b.owner.id == owner_id`, or declare the parameter as the entity key `owner
 
 <!-- example:uses badge -->
 ```goql
-query badges_of(owner: User) { from b in Badge where; b.owner == owner select b }
+query badges_of(owner: User) { from b in Badge where b.owner == owner select b }
 ```
 
 Selecting a reference in a shape (`select b { id; owner }`) or composition (`select { b.id; b.owner }`) projects the typed

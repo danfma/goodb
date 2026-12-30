@@ -301,8 +301,8 @@ public sealed class RelationQueriesAndWritesTests
     }
 
     [Test]
-    [Arguments("query q(id: Uuid) { from b in Booking where; b.student == id select b }", "ORM634")]
-    [Arguments("query q() { from n in KeylessNote where; n.room == \"A\" select n }", "ORM634")]
+    [Arguments("query q(id: Uuid) { from b in Booking where b.student == id select b }", "ORM634")]
+    [Arguments("query q() { from n in KeylessNote where n.room == \"A\" select n }", "ORM634")]
     [Arguments(
         "query q(ids: List<Uuid>) { from b in Booking where b.student in ids select b }",
         "ORM634"
@@ -311,16 +311,13 @@ public sealed class RelationQueriesAndWritesTests
         "mutation m(id: Uuid) { with s = (insert Student x { x.id = id; x.name = \"A\" }); delete Student x where x.id == s }",
         "ORM634"
     )]
+    [Arguments("query q(room: Room) { from b in Booking where b.room == room select b }", "ORM635")]
     [Arguments(
-        "query q(room: Room) { from b in Booking where; b.room == room select b }",
+        "query q(student: Student) { from b in Booking where b.room == student select b }",
         "ORM635"
     )]
     [Arguments(
-        "query q(student: Student) { from b in Booking where; b.room == student select b }",
-        "ORM635"
-    )]
-    [Arguments(
-        "query q(room: Room by (global_code)) { from b in Booking where; b.room == room select b }",
+        "query q(room: Room by (global_code)) { from b in Booking where b.room == room select b }",
         "ORM635"
     )]
     public async Task Invalid_key_comparisons_report_ORM634_or_ORM635(

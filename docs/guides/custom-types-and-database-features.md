@@ -159,7 +159,7 @@ entity Badge { id: Long @primary @generated; owner: User }
 mutation add_user(name: String) { insert User u { u.name = name } }
 mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id; u.name = name } }
 mutation add_badge(owner: User) { insert Badge b { b.owner = owner } }
-query badges_of(owner: User) { from b in Badge where; b.owner == owner select b }
+query badges_of(owner: User) { from b in Badge where b.owner == owner select b }
 ```
 
 `UserId` is yours. It needs not look like what is stored: `usr_42` over the number 42 works, as the converter says it.
