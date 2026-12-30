@@ -796,8 +796,11 @@ target columns, so a constraint that matches under another name is not reported 
 expression text is never compared, and a missing check notes how to pin an existing one with `name:`. Each missing
 constraint is reported as `Diverged` (`ORM645`) with the PostgreSQL `ALTER TABLE … ADD CONSTRAINT` statement or SQLite
 table-rebuild instructions that restore it; `apply` and `baseline` print the same findings as warnings/notes without
-refusing. The constraints of a table that is not in the database are left out, and `status` does not say that the table is
-missing. On PostgreSQL, a constraint that exists as `NOT VALID` produces a warning (which fails `--strict`) with the
+refusing. A table or a column of the applied migrations that is not in the database is told in one line for each table, with the
+migration that made it (`ORM665`, `Diverged`), and nothing else is said of it: no policy, index, delete rule or
+constraint. A foreign key that another table lost with it is still told, as that table's. No `CREATE TABLE` is
+written: whether the data is gone or the script never ran is for you to know. `mark --applied` records without looking
+for the tables, so `status` tells it after that too. On PostgreSQL, a constraint that exists as `NOT VALID` produces a warning (which fails `--strict`) with the
 `ALTER TABLE … VALIDATE CONSTRAINT` command. Column types, nullability, defaults, check expressions, and extra constraints
 present only in the database are not compared, so other changes made by `sql` or by hand go unseen.
 

@@ -76,6 +76,23 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
+    public async ValueTask<FoundColumns> ColumnsThereAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = SqliteRenderer.TableName(table.Table);
+
+        var columns = await _catalog.ColumnsAsync(name, cancellationToken).ConfigureAwait(false);
+
+        // A table has a column at least.
+        return new FoundColumns(
+            Renderer.Quote(name),
+            columns.Count == 0 ? null : columns.ToHashSet(SqliteNameComparer.Instance)
+        );
+    }
+
+    /// <inheritdoc/>
     /// <remarks>SQLite has no policies: what is of PostgreSQL alone is not looked for.</remarks>
     public ValueTask<PolicyFindings> PoliciesOfAsync(
         PhysicalTable table,

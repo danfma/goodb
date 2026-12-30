@@ -1,3 +1,4 @@
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
@@ -12,12 +13,14 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
 
     /// <param name="catalog">The indexes of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
+    /// <param name="tables">The tables to look at, of what the database has of them.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="compareConditions">Whether to compare predicates of matching partial indexes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async ValueTask<IndexReview> OfAsync(
         IIndexLookup catalog,
         IMigrationSource source,
+        IReadOnlyList<PhysicalTable> tables,
         IReadOnlyList<MigrationName> applied,
         bool compareConditions,
         CancellationToken cancellationToken
@@ -27,7 +30,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
         var differing = new List<string>();
         var warnings = new List<string>();
 
-        foreach (var table in source.TablesAfter(applied))
+        foreach (var table in tables)
         {
             foreach (var index in translation.IndexesKept(table))
             {

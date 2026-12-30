@@ -28,6 +28,10 @@ internal sealed class HandMadeMigrations : IMigrationSource
 
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied) => [];
 
+    public IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(
+        IReadOnlyList<MigrationName> applied
+    ) => new HashSet<(string Entity, string Column)>();
+
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records)
     {
         var recorded = records.Select(x => x.Name).ToHashSet();

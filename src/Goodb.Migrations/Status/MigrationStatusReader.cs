@@ -193,6 +193,14 @@ internal sealed class MigrationStatusReader(
                 .ConfigureAwait(false)
             : SchemaReview.None;
 
+        var lackingTables =
+            review.Tables.Lacking.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.TableLacking,
+                    string.Join('\n', review.Tables.Lacking)
+                )
+                : null;
+
         var unheld =
             review.Policies.Lacking.Count > 0
                 ? MigrationRefusal.Of(
@@ -229,6 +237,7 @@ internal sealed class MigrationStatusReader(
         [
             plan.Refusal,
             external,
+            lackingTables,
             unheld,
             unindexed,
             foreignKeyRule,

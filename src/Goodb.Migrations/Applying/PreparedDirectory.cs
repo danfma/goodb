@@ -101,6 +101,21 @@ internal sealed class PreparedDirectory : IMigrationSource
         ];
     }
 
+    public IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(
+        IReadOnlyList<MigrationName> applied
+    )
+    {
+        var files = Directory.Files.ToDictionary(x => x.FileName.Name);
+        var state = Directory.Replay([.. applied.Select(x => files[x])]).Final;
+
+        return state
+            .Columns.SelectMany(
+                x => x.Parts,
+                (column, part) => ($"{column.Module}.{column.Entity}", part.Column)
+            )
+            .ToHashSet();
+    }
+
     private OrderedReplay Prepared(IReadOnlyList<ReadMigration> order, ReplayResult replay)
     {
         var translated = MigrationTranslation.Of(

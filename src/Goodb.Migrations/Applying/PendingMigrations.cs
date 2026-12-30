@@ -36,4 +36,10 @@ internal interface IMigrationSource
     /// </summary>
     /// <param name="applied">The migrations of the database, in the order it got them.</param>
     IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied);
+
+    /// <summary>The columns that are kept then, each with its entity as <c>module.Entity</c>.</summary>
+    /// <param name="applied">The migrations of the database, in the order it got them.</param>
+    IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(
+        IReadOnlyList<MigrationName> applied
+    );
 }

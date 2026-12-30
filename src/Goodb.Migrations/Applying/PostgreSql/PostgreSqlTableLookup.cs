@@ -125,6 +125,32 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
+    public async ValueTask<FoundColumns> ColumnsThereAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+
+        if (!await IsThereAsync(looked, cancellationToken).ConfigureAwait(false))
+        {
+            return new FoundColumns(looked.ToString(), null);
+        }
+
+        var there = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var column in table.Columns.Select(x => x.Definition.Name))
+        {
+            if (await HasColumnAsync(looked, column, cancellationToken).ConfigureAwait(false))
+            {
+                there.Add(column);
+            }
+        }
+
+        return new FoundColumns(looked.ToString(), there);
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<PolicyFindings> PoliciesOfAsync(
         PhysicalTable table,
         CancellationToken cancellationToken

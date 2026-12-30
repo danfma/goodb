@@ -311,6 +311,7 @@ ORM654  | GoodbQL | Error    | 'skip locked' on SQLite
 ORM655  | GoodbQL | Error    | Two items on one line without ';'
 ORM656  | GoodbQL | Error    | Comma between items
 ORM660  | GoodbQL | Error    | One scalar with two bases
+ORM665  | GoodbQL | Error    | Table or column that the database lacks
 ORM670  | GoodbQL | Error    | JSON value requires 'as <Type>'
 ORM671  | GoodbQL | Error    | Type not supported when reading a JSON value
 ORM672  | GoodbQL | Error    | JSON key must be a text literal

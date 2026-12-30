@@ -3204,6 +3204,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM665 — a table or a column of the applied migrations is not in the database (031).</summary>
+    public static readonly DiagnosticDescriptor TableLacking = new(
+        id: "ORM665",
+        title: "Table or column that the database lacks",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM650 — invalid, misplaced, repeated, or unsupported <c>order by</c>, <c>take</c>, or <c>skip locked</c> on a command.</summary>
     public static readonly DiagnosticDescriptor InvalidUpdateSelection = new(
         id: "ORM650",

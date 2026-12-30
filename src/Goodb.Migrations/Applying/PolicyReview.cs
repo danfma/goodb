@@ -1,3 +1,4 @@
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
@@ -15,12 +16,14 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
 
     /// <param name="catalog">The tables of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
+    /// <param name="tables">The tables to look at, of what the database has of them.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="script">The command that writes their SQL.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async ValueTask<PolicyReview> OfAsync(
         ITableLookup catalog,
         IMigrationSource source,
+        IReadOnlyList<PhysicalTable> tables,
         IReadOnlyList<MigrationName> applied,
         ScriptCommand script,
         CancellationToken cancellationToken
@@ -34,7 +37,7 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         var givers = new HashSet<PreparedMigration>();
         var warnings = new List<string>();
 
-        foreach (var table in source.TablesAfter(applied).Where(x => x.Declared.Policies.Count > 0))
+        foreach (var table in tables.Where(x => x.Declared.Policies.Count > 0))
         {
             var found = await catalog
                 .PoliciesOfAsync(table, cancellationToken)

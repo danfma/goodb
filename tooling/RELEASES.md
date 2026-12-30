@@ -35,6 +35,13 @@
   it. A project that built with such a scalar, because nothing used it or because each file used it only in its own
   members, no longer does: give every declaration the same base.
 
+### Migrations — `status` says what table or column is not there (`ORM665`, #151)
+
+- A table or a column of the applied migrations that the database lacks makes `status` end `Diverged`, with one line for
+  each table that names the migration that made it. Nothing else is said of what is not there. Before, such a table was
+  told by its policies and indexes, or not at all. A history recorded by `mark --applied` over a database without the
+  table is now `Diverged`. `apply` says the same as a note.
+
 ### Converter: a check with a list stays in `rules`
 
 - `tooling/convert-annotations` no longer moves a `check` of two members to one of them when its condition has a list

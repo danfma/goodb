@@ -455,7 +455,8 @@ public sealed class MigrationCommandConformanceTests
             PostgreSqlMigrationDatabase.Instance
         ).ReadAsync(database.DataSource, null);
 
-        await Assert.That(status.Divergences).IsEmpty();
+        // 'mark' looks at no table, so that the database has none is true, and is told.
+        await Assert.That(status.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM665"]);
         await Assert.That(status.Pending).IsEmpty();
     }
 

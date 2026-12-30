@@ -1038,6 +1038,9 @@ this database's order, since a statement's SQL depends on what stands before it.
 `status` compares the database's history with the files, not the live tables with the replay, so `sql` that changed the
 structure goes unseen (Q10).
 
+A table or a column of the applied migrations that is not in the database is `Diverged` (`ORM665`, #151): one line for
+each table, with the migration that made it, and nothing else of it. `mark` records without looking for them.
+
 `status` only reads. It never takes the database lock and creates no table: a database without a history table has
 nothing applied. So it answers while an `apply` runs, reporting what is committed. (The JSON engine
 created the table when it was not there, and waited for the lock.)

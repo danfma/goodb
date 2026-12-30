@@ -7,6 +7,11 @@ namespace Goodb.Migrations.Applying;
 /// <param name="Notes">What is not there, or is still there, and does not stop a baseline.</param>
 internal sealed record TableFindings(IReadOnlyList<string> Missing, IReadOnlyList<string> Notes);
 
+/// <summary>What a database has of a table.</summary>
+/// <param name="Name">The table, as the database names it.</param>
+/// <param name="Columns">The columns of it that are there; null when the table is not.</param>
+internal sealed record FoundColumns(string Name, IReadOnlySet<string>? Columns);
+
 /// <summary>Looks in a database for the tables of a replayed schema (031, "baseline"; 049, external entities).</summary>
 internal interface ITableLookup
 {
@@ -18,6 +23,14 @@ internal interface ITableLookup
         PhysicalTable table,
         bool isLive,
         IReadOnlySet<string> keptColumns,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>Which columns of a table are in the database.</summary>
+    /// <param name="table">A table of the replayed state.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<FoundColumns> ColumnsThereAsync(
+        PhysicalTable table,
         CancellationToken cancellationToken
     );
 

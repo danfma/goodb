@@ -7,11 +7,13 @@ namespace Goodb.Migrations.Applying;
 /// What a database that has the migrations lacks of what <c>baseline</c>, <c>apply</c> and <c>status</c> look at: the
 /// policies (041), the indexes (063), the foreign key delete rules (084), and the table constraints (<c>ORM645</c>).
 /// </summary>
+/// <param name="Tables">The tables and columns that are not there (<c>ORM665</c>), of which nothing else is said.</param>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
 /// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
 /// <param name="Constraints">Constraints that are missing (<c>ORM645</c>), and <c>NOT VALID</c> warnings.</param>
 internal sealed record SchemaReview(
+    TableReview Tables,
     PolicyReview Policies,
     IndexReview Indexes,
     ForeignKeyReview ForeignKeys,
@@ -21,6 +23,7 @@ internal sealed record SchemaReview(
     /// <summary>The review of a database that is not looked at.</summary>
     public static SchemaReview None { get; } =
         new(
+            new TableReview([], []),
             new PolicyReview([], []),
             new IndexReview([], []),
             ForeignKeyReview.Empty,
@@ -28,7 +31,13 @@ internal sealed record SchemaReview(
         );
 
     public IReadOnlyList<string> Notes =>
-        [.. Policies.Notes, .. Indexes.Notes, .. ForeignKeys.Notes, .. Constraints.Notes];
+        [
+            .. Tables.Lacking,
+            .. Policies.Notes,
+            .. Indexes.Notes,
+            .. ForeignKeys.Notes,
+            .. Constraints.Notes,
+        ];
 
     /// <param name="session">A session of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
@@ -46,16 +55,21 @@ internal sealed record SchemaReview(
     )
     {
         var database = source.Sequence.Database;
-        var tables = database.TablesOf(session);
+        var catalog = database.TablesOf(session);
+
+        var tables = await TableReview
+            .OfAsync(catalog, source, applied, cancellationToken)
+            .ConfigureAwait(false);
 
         var policies = await PolicyReview
-            .OfAsync(tables, source, applied, script, cancellationToken)
+            .OfAsync(catalog, source, tables.Reachable, applied, script, cancellationToken)
             .ConfigureAwait(false);
 
         var indexes = await IndexReview
             .OfAsync(
                 database.IndexesOf(session),
                 source,
+                tables.Reachable,
                 applied,
                 compareIndexConditions,
                 cancellationToken
@@ -64,10 +78,11 @@ internal sealed record SchemaReview(
 
         var catalogReview = await database
             .ConstraintsOf(session)
-            .ReviewAsync(source.TablesAfter(applied), cancellationToken)
+            .ReviewAsync(tables.Reachable, cancellationToken)
             .ConfigureAwait(false);
 
         return new SchemaReview(
+            tables,
             policies,
             indexes,
             catalogReview.ForeignKeys,
@@ -78,16 +93,9 @@ internal sealed record SchemaReview(
     /// <summary>Whether the migrations of the directory have anything to look for, which a session is opened for.</summary>
     public static bool IsAskedOf(IMigrationSource source)
     {
-        var translation = source.Sequence.Database.Translation;
         var all = source.Sequence.Migrations.Select(x => x.File.Name).ToList();
 
-        return source
-            .TablesAfter(all)
-            .Any(x =>
-                x.Declared.Policies.Count > 0
-                || translation.IndexesKept(x).Count > 0
-                || translation.ConstraintsKept(x).Count > 0
-                || x.ForeignKeys.Count > 0
-            );
+        // Each table is looked for, whatever else it has.
+        return source.TablesAfter(all).Count > 0;
     }
 }

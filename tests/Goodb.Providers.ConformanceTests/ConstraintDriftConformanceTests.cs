@@ -933,10 +933,12 @@ public sealed class ConstraintDriftConformanceTests
 
         var pgStatus = await StatusAsync(pg, RoomAndBookingSchema);
 
-        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+        await Assert
+            .That(pgStatus.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(["ORM665", "ORM645"]);
 
         await Assert
-            .That(pgStatus.Divergences.Single().Message)
+            .That(pgStatus.Divergences[1].Message)
             .Contains("room_code_key")
             .And.DoesNotContain("\"app\".\"booking\"");
 
@@ -958,10 +960,12 @@ public sealed class ConstraintDriftConformanceTests
 
         var sqStatus = await StatusAsync(sq, RoomAndBookingSchema);
 
-        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+        await Assert
+            .That(sqStatus.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(["ORM665", "ORM645"]);
 
         await Assert
-            .That(sqStatus.Divergences.Single().Message)
+            .That(sqStatus.Divergences[1].Message)
             .Contains("room_code_key")
             .And.DoesNotContain("\"app.booking\"");
     }
@@ -1019,10 +1023,12 @@ public sealed class ConstraintDriftConformanceTests
 
         var pgStatus = await StatusAsync(pg, RoomAndBookingSchema);
 
-        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+        await Assert
+            .That(pgStatus.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(["ORM665", "ORM645"]);
 
         await Assert
-            .That(pgStatus.Divergences.Single().Message)
+            .That(pgStatus.Divergences[1].Message)
             .Contains("booking_room_id_fkey")
             .And.DoesNotContain("room_pkey")
             .And.DoesNotContain("room_code_key");
@@ -1053,10 +1059,12 @@ public sealed class ConstraintDriftConformanceTests
 
         var sqStatus = await StatusAsync(sq, RoomAndBookingSchema);
 
-        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+        await Assert
+            .That(sqStatus.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(["ORM665", "ORM645"]);
 
         await Assert
-            .That(sqStatus.Divergences.Single().Message)
+            .That(sqStatus.Divergences[1].Message)
             .Contains("booking_room_id_fkey")
             .And.DoesNotContain("room_pkey")
             .And.DoesNotContain("room_code_key");
