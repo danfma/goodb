@@ -1,0 +1,10 @@
+module app;
+
+entity Student {
+  id: Uuid @primary;
+}
+
+external entity Booking {
+  id: Uuid @primary;
+  student: Student @foreign_key(name: "fk_booking_student");
+}
