@@ -884,6 +884,26 @@ public sealed class LineEndsConverterTests
         );
     }
 
+    [Test]
+    public async Task Leaves_a_migration_that_would_only_lose_its_end_semicolons()
+    {
+        await AssertLeftAsItIs(
+            "0001_init.goml",
+            "module app;\ncreate entity A {\n  id: Int @primary; // the key\n  name: String;\n};\n"
+                + "create entity B { id: Int @primary; }\n"
+        );
+    }
+
+    [Test]
+    public async Task Converts_a_migration_that_has_a_comma_beside_its_end_semicolons()
+    {
+        await AssertConvertsAndIsIdempotent(
+            "0001_init.goml",
+            "module app;\ncreate entity A {\n  id: Int @primary,\n  name: String;\n};\n",
+            "module app\ncreate entity A {\n  id: Int @primary\n  name: String\n}\n"
+        );
+    }
+
     private static async Task AssertLeftAsItIs(string name, string text)
     {
         var (exitCode, converted, output) = Run(name, text);

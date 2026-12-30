@@ -79,7 +79,8 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
         ),
     };
 
-    if (converted != text)
+    // An applied migration is known by its hash, and one with its ';' still reads.
+    if (converted != text && !(extension == ".goml" && OnlyDropsEndSemicolons(text, converted)))
     {
         File.WriteAllText(path, converted, new UTF8Encoding(hasMark));
         Console.WriteLine($"converted {path}");
@@ -98,6 +99,43 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
 }
 
 return left == 0 ? 0 : 1;
+
+// Whether all that differs is ';' taken away at the end of a line or before '}'.
+static bool OnlyDropsEndSemicolons(string before, string after)
+{
+    var code = GoqlTokens
+        .Of(SqlBlocks.Blanked(before))
+        .Where(x => x.Kind != Lexeme.Comment)
+        .ToList();
+
+    var endSemicolons = code.Select((token, i) => (token, i))
+        .Where(x =>
+            x.token.Is(";")
+            && (
+                x.i + 1 == code.Count
+                || code[x.i + 1].Is("}")
+                || before[x.token.End..code[x.i + 1].Start].Any(GoqlTokens.IsLineEnd)
+            )
+        )
+        .Select(x => x.token.Start)
+        .ToHashSet();
+
+    var kept = 0;
+
+    for (var i = 0; i < before.Length; i++)
+    {
+        if (kept < after.Length && before[i] == after[kept])
+        {
+            kept++;
+        }
+        else if (!endSemicolons.Contains(i))
+        {
+            return false;
+        }
+    }
+
+    return kept == after.Length;
+}
 
 static string? Utf8TextOf(ReadOnlySpan<byte> bytes)
 {

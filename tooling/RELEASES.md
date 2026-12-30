@@ -21,7 +21,8 @@
   trailing `;` (using `; ` only between items on one line, such as inline `record { a: Int; b: String }`).
 - **Converter & tooling:** `tooling/convert-annotations` removes trailing `;` at end of line, replaces commas inside
   `{ … }` with `;` or new lines, and inserts `;` where two items shared a line without one across `.goql`, `.goml`, C#
-  strings, and Markdown idempotently (preserving comments and `sql { … }` blocks). Both Tree-sitter grammars (`goodbql`,
+  strings, and Markdown idempotently (preserving comments and `sql { … }` blocks). A `.goml` file that would only lose
+  `;` at the end of a line or before `}` stays byte for byte, so it keeps its hash. Both Tree-sitter grammars (`goodbql`,
   `goml`, with external line-end scanners), TextMate grammars, and `Goodb.LanguageServer` (diagnostics, hover, semantic
   tokens, completion) support the new rules. For applied `.goml` files that used a removed form, run the converter,
   `goodb migration lock`, and `goodb migration mark <name> --forget` / `--applied`.

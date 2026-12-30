@@ -1410,7 +1410,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "0001_init.goml",
-        "create entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
+        "create entity Item {\n  id: Int @primary,\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
         "create entity Item {\n  id: Int @primary\n  price: Int\n\n  rules {\n    check(price > 0)\n  }\n}\n"
     )]
     [Arguments(
