@@ -55,6 +55,7 @@ internal sealed partial class UnitParser
         Skip,
         Take,
         Select,
+        Pick,
     }
 
     // Each level of a shape is a few frames of the stack, and a type and a join of the generated code.
@@ -72,6 +73,8 @@ internal sealed partial class UnitParser
         ("skip", null, ClauseKind.Skip),
         ("take", null, ClauseKind.Take),
         ("select", null, ClauseKind.Select),
+        // Last, as a completion offers it after the others (094).
+        ("pick", null, ClauseKind.Pick),
     ];
 
     // The words that begin each command, which the parser reads by and a completion offers.
@@ -1500,6 +1503,8 @@ internal sealed partial class UnitParser
                 return ParseSkip(body);
             case ClauseKind.Take:
                 return ParseTake(body);
+            case ClauseKind.Pick:
+                return ParsePick(body);
             case ClauseKind.Select:
                 CheckClauseOrder("select", IsLate("select", body));
 
@@ -1523,7 +1528,7 @@ internal sealed partial class UnitParser
         if (!DetectRemovedClause())
         {
             ErrorWhereClauseMayStart(
-                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'let', 'join', 'group', 'order by', 'skip', 'take', or 'select'"
+                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'let', 'join', 'group', 'order by', 'skip', 'take', 'pick', or 'select'"
             );
         }
 
@@ -1601,7 +1606,7 @@ internal sealed partial class UnitParser
 
         body.Clauses.Add(new SkipClause(skip));
 
-        return true;
+        return !IsKeyword("per") || RefusePer("skip", skip);
     }
 
     private bool ParseTake(BlockBody body)
@@ -1616,7 +1621,7 @@ internal sealed partial class UnitParser
 
         body.Clauses.Add(new TakeClause(take));
 
-        return true;
+        return !IsKeyword("per") || RefusePer("take", take);
     }
 
     // The clauses that may follow those that are read.
@@ -1657,7 +1662,9 @@ internal sealed partial class UnitParser
             "take" => body.Select is not null || body.HasTake,
             "group" => body.Select is not null
                 || body.Group is not null
-                || body.Clauses.Any(x => x is OrderClause or SkipClause or TakeClause),
+                || body.Clauses.Any(IsOfOrderedRows),
+            // It chooses in an order, so it is offered after one.
+            "pick" => body.Select is not null || !body.Clauses.Any(x => x is OrderClause),
             "join" or "left join" => body.Select is not null || body.Group is not null,
             _ => body.Select is not null,
         };
@@ -2738,6 +2745,11 @@ internal sealed partial class UnitParser
 
         if (kind != CommandKind.Update)
         {
+            if (RefusePickOfCommand(name))
+            {
+                return false;
+            }
+
             if (IsKeyword("order") || IsKeyword("take") || IsKeyword("skip"))
             {
                 ReportInvalidUpdateSelection(
@@ -2758,7 +2770,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (RefuseQueryClauseOfCommand() || !ExpectKeyword("set"))
+        if (RefusePickOfCommand(name) || RefuseQueryClauseOfCommand() || !ExpectKeyword("set"))
         {
             return false;
         }

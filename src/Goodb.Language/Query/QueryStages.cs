@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
@@ -39,6 +40,9 @@ internal sealed class Stage
 
     /// <summary>Whether a <c>join</c> may give a row of the source more than once.</summary>
     public bool MayRepeatRows { get; set; }
+
+    /// <summary>What <c>pick</c> numbers the rows of this stage by, for the next one to keep the first (094).</summary>
+    public PickedPlace? Pick { get; set; }
 
     public bool IsPaged => Take is not null || Skip is not null;
 
@@ -101,6 +105,11 @@ internal sealed class Stage
     public bool HasExportedColumn(string columnName) => Exports.Any(x => x.Alias == columnName);
 }
 
+/// <summary>The number of a row among those of its key, which a stage gives its rows for <c>pick</c> (094).</summary>
+/// <param name="Keys">What the rows are numbered apart by.</param>
+/// <param name="Column">The name of the column that holds the number.</param>
+internal sealed record PickedPlace(EquatableArray<SqlGroupExpr> Keys, string Column);
+
 /// <summary>What a block returns.</summary>
 /// <param name="Items">The select list.</param>
 /// <param name="Joins">The joins the select list needs.</param>
@@ -146,6 +155,28 @@ internal sealed class QueryStages
         Current.IsClosed = true;
         _closed.Add(Current);
         Current = new Stage();
+    }
+
+    /// <summary>
+    /// Makes the first rows of each key the source of what follows (094). They are chosen in the order of the stages so
+    /// far, which is known when the stages are put together.
+    /// </summary>
+    public void Pick(IEnumerable<SqlGroupExpr> keys, SqlLimit count, string alias)
+    {
+        var place = new PickedPlace(
+            [.. keys],
+            "__pick" + _closed.Count.ToString(CultureInfo.InvariantCulture)
+        );
+
+        Current.Pick = place;
+        Close();
+
+        Current.Where.Add(
+            new WithinFirstExpr(
+                new ColumnExpr(alias, place.Column, StoredType.Plain(GoodbType.Long)),
+                count
+            )
+        );
     }
 
     /// <summary>The aliases of <see cref="ComputeJoin"/> steps introduced in stages strictly after <paramref name="stage"/>.</summary>
@@ -239,7 +270,7 @@ internal sealed class QueryStages
             var stageKeys = Order(stage, keys);
             var stageJoins = Join(stage.Steps, stage.FilterJoins, stage.OrderJoins);
 
-            var part = new SelectBlock(from, [.. stage.Exports])
+            var part = new SelectBlock(from, [.. stage.Exports, .. Place(stage, stageKeys)])
             {
                 Joins = [.. stageJoins],
                 Where = [.. stage.Conditions],
@@ -261,11 +292,8 @@ internal sealed class QueryStages
             )
             {
                 rows = GroupedBlockSealer.SealStage(part, alias, rows, out keys);
-
-                continue;
             }
-
-            if (stage.IsGrouped && alias is not null)
+            else if (stage.IsGrouped && alias is not null)
             {
                 var exported = new List<ExpressionItem>(stage.Exports);
                 keys = GroupedBlockSealer.ExportOrderKeys(stageKeys, exported, alias);
@@ -276,10 +304,27 @@ internal sealed class QueryStages
                 keys = stageKeys;
                 rows = Over(rows, part, alias);
             }
+
+            // The rows of a source that is no page have no order: the keys go to the blocks around it.
+            if (!stage.IsPaged)
+            {
+                rows = CollectionPlanner.Unordered(rows);
+            }
         }
 
         return rows;
     }
+
+    private static IEnumerable<ExpressionItem> Place(Stage stage, List<SqlOrderExpr> order) =>
+        stage.Pick is { } pick
+            ?
+            [
+                new ExpressionItem(
+                    new RowNumberExpr([.. order]) { PartitionBy = pick.Keys },
+                    pick.Column
+                ),
+            ]
+            : [];
 
     // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier page
     // and is not selected says nothing of the result where it has keys of its own. A key is written as it is selected.

@@ -48,9 +48,9 @@ internal static class LetUses
                 continue;
             }
 
-            isPaged |= clause is SkipClause or TakeClause;
+            isPaged |= clause is SkipClause or TakeClause or PickClause;
 
-            // The keys of a page are written again around it.
+            // The keys that order a page, or what 'pick' chooses, are written again around it.
             Count(clause.Expressions, uses, weight: clause is OrderClause && isPaged ? 2 : 1);
         }
 

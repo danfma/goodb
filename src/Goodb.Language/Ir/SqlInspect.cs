@@ -108,7 +108,8 @@ internal static class SqlInspect
                 || (a.Filter is not null && visit(a.Filter))
                 || AnyInDistinctParts(a.DistinctParts, visit),
             NotTrueExpr n => visit(n.Condition),
-            RowNumberExpr r => AnyInOrder(r.OrderBy, visit),
+            RowNumberExpr r => AnyInOrder(r.OrderBy, visit) || AnyInKeys(r.PartitionBy, visit),
+            WithinFirstExpr w => visit(w.Place),
             ColumnExpr
             or RowValueExpr
             or ParamExpr
@@ -155,7 +156,12 @@ internal static class SqlInspect
             return true;
         }
 
-        foreach (var key in block.GroupBy)
+        return AnyInKeys(block.GroupBy, visit) || AnyInOrder(block.OrderBy, visit);
+    }
+
+    private static bool AnyInKeys(EquatableArray<SqlGroupExpr> keys, Func<SqlExpr, bool> visit)
+    {
+        foreach (var key in keys)
         {
             if (visit(key.Expr))
             {
@@ -163,7 +169,7 @@ internal static class SqlInspect
             }
         }
 
-        return AnyInOrder(block.OrderBy, visit);
+        return false;
     }
 
     private static bool AnyInItem(SqlSelectItem item, Func<SqlExpr, bool> visit) =>

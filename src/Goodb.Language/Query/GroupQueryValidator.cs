@@ -241,6 +241,7 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
             SkipClause => "skip",
             TakeClause => "take",
             GroupClause => "group",
+            PickClause => "pick",
             _ => "clause",
         };
 
@@ -251,6 +252,7 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
             LetClause x => x.Location,
             SkipClause x => x.Bound.Location,
             TakeClause x => x.Bound.Location,
+            PickClause x => x.Bound.Location,
             GroupClause x => x.Location,
             OrderClause x when x.Terms.Count > 0 => x.Terms[0].Key.Location,
             _ => fallback,

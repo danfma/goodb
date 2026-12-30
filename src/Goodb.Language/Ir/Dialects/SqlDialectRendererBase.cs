@@ -1181,13 +1181,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     private string GroupByClause(EquatableArray<SqlGroupExpr> terms, bool numbered) =>
-        terms.Count == 0
-            ? string.Empty
-            : " GROUP BY "
-                + string.Join(
-                    ", ",
-                    terms.Select(x => RenderOperand(RenderKey(x.Expr, numbered), x.Type))
-                );
+        terms.Count == 0 ? string.Empty : " GROUP BY " + Keys(terms, numbered);
+
+    private string Keys(EquatableArray<SqlGroupExpr> terms, bool numbered) =>
+        string.Join(", ", terms.Select(x => RenderOperand(RenderKey(x.Expr, numbered), x.Type)));
+
+    private string PartitionClause(EquatableArray<SqlGroupExpr> terms, bool numbered) =>
+        terms.Count == 0 ? string.Empty : "PARTITION BY " + Keys(terms, numbered) + " ";
 
     protected string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
         OrderByClause(terms, numbered, selected: []);
@@ -1585,8 +1585,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
+                + PartitionClause(r.PartitionBy, numbered)
                 + OrderByClause(r.OrderBy, numbered).TrimStart()
                 + ")",
+            WithinFirstExpr w => RenderExpr(w.Place, numbered) + " <= " + Value(w.Count, numbered),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),

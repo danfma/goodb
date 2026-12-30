@@ -118,7 +118,12 @@ internal sealed class SqlRewriter(
                         : [.. a.DistinctParts.Select(x => x with { Expr = Next(x.Expr) })],
             },
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
-            RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
+            RowNumberExpr r => r with
+            {
+                OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))],
+                PartitionBy = [.. r.PartitionBy.Select(x => Rewrite(x, own))],
+            },
+            WithinFirstExpr w => w with { Place = Next(w.Place) },
             RowValueExpr r => replaceRow is not null ? replaceRow(r) : r,
             ParamExpr p => replaceParam is not null ? replaceParam(p) : p,
             CheckConditionExpr

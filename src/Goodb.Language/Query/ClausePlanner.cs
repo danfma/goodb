@@ -77,8 +77,101 @@ internal sealed class ClausePlanner(
             case TakeClause x:
                 stages.Current.Take = Limit(x.Bound, "take");
                 break;
+            case PickClause x:
+                Pick(x);
+                break;
         }
     }
+
+    // The rows of each key are numbered in a block of their own, and what follows applies to those it keeps (094).
+    private void Pick(PickClause clause)
+    {
+        if (!_isOrdered)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnorderedPick,
+                clause.Bound.Location,
+                context.Query.Name
+            );
+        }
+
+        // The groups are made first, so that their aggregates are columns of the rows that are numbered.
+        if (stages.Current.IsGrouped)
+        {
+            _groups.SealStage(stages.Current, RootAlias, OuterNames);
+            stages.Close();
+        }
+
+        scope.Joins = stages.Current.FilterJoins;
+        var keys = clause.Keys.SelectMany(PickKey).ToList();
+
+        if (PickCount(clause.Bound) is { } count)
+        {
+            stages.Pick(keys, count, RootAlias);
+        }
+    }
+
+    // A reference is each part of its key, and none of them has a value where there is no reference.
+    private IEnumerable<SqlGroupExpr> PickKey(Expression key)
+    {
+        var operands = new KeyOperands(scope, context, DiagnosticDescriptors.InvalidPick);
+
+        if (
+            !operands.IsValid(
+                key,
+                key.Location,
+                clause: "pick",
+                subject: "a key of 'pick'",
+                wholeRowAdvice: _ => "name a member of it"
+            ) || new PredicateTranslator(scope).ReadWhole(key) is not { } value
+        )
+        {
+            return [];
+        }
+
+        if (!scope.ReadsAnyRow(key))
+        {
+            InvalidPick(key.Location, "a key of 'pick' is a value of the row, not a fixed one");
+        }
+        else if (value.Key is null && !value.Type.CanGroup)
+        {
+            InvalidPick(
+                key.Location,
+                $"a key of 'pick' has type {value.TypeName}, whose values cannot be compared"
+            );
+        }
+
+        return (value.Key?.Parts ?? [value]).Select(x => new SqlGroupExpr(x.Sql, x.Type));
+    }
+
+    private SqlLimit? PickCount(PageBound bound)
+    {
+        if (
+            bound.Parameter is { } named
+            && context.Query.DeclaredParameters.Any(x => x.Name == named.Name && x.IsOptional)
+        )
+        {
+            InvalidPick(
+                named.Location,
+                $"'pick' always applies, and '{named.Name}' may be left out; declare it without 'optional'"
+            );
+
+            return null;
+        }
+
+        return RowSelectionClauses.TranslateBound(
+            bound,
+            "pick",
+            scope,
+            [.. context.Query.Parameters],
+            guards: [],
+            context.NonNegative,
+            context.Diagnostics
+        );
+    }
+
+    private void InvalidPick(LocationInfo location, string message) =>
+        scope.Report(DiagnosticDescriptors.InvalidPick, location, message);
 
     private void Group(GroupClause clause) => _groups.Plan(clause, stages, OuterNames, RootAlias);
 

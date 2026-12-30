@@ -165,7 +165,9 @@ internal static class ListUpsertDuplicates
             NotTrueExpr n => HasCallOrScalar(n.Condition),
             ExistsExpr e => e.Conditions.Any(HasCallOrScalar),
             ExistsBlockExpr => true,
-            RowNumberExpr r => r.OrderBy.Any(x => HasCallOrScalar(x.Expr)),
+            RowNumberExpr r => r.OrderBy.Any(x => HasCallOrScalar(x.Expr))
+                || r.PartitionBy.Any(x => HasCallOrScalar(x.Expr)),
+            WithinFirstExpr w => HasCallOrScalar(w.Place),
             ColumnExpr
             or RowValueExpr
             or CheckConditionExpr

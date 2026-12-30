@@ -12,7 +12,7 @@ public sealed class PickTests
     public async Task It_numbers_the_rows_of_each_key_and_keeps_the_first_ones()
     {
         var generated = UnitRun.Generated(
-            "query q() { from a in Article order by a.title descending pick 1 per a.author select a }"
+            "query q() { from a in Article order by a.title descending pick 1 per a.writer select a }"
         );
 
         await Assert.That(generated).Contains("row_number() OVER (PARTITION BY ");
@@ -21,35 +21,35 @@ public sealed class PickTests
     }
 
     [Test]
-    [Arguments("order by a.title pick 1 per a.author")]
-    [Arguments("order by a.title pick n per a.author")]
-    [Arguments("order by a.title pick 1 per a.author, a.words")]
+    [Arguments("order by a.title pick 1 per a.writer")]
+    [Arguments("order by a.title pick n per a.writer")]
+    [Arguments("order by a.title pick 1 per a.writer, a.words")]
     [Arguments("order by a.title pick 1 per a.words + 1")]
-    [Arguments("order by a.title pick 2 per a.author where a.words > 1")]
-    [Arguments("order by a.title pick 2 per a.author skip 1 take 2")]
-    [Arguments("order by a.title take 10 pick 2 per a.author")]
-    [Arguments("order by a.title pick 2 per a.author order by a.words pick 1 per a.words")]
-    [Arguments("order by a.title pick 2 per a.author let w = a.words where w > 1 && w < 9")]
+    [Arguments("order by a.title pick 2 per a.writer where a.words > 1")]
+    [Arguments("order by a.title pick 2 per a.writer skip 1 take 2")]
+    [Arguments("order by a.title take 10 pick 2 per a.writer")]
+    [Arguments("order by a.title pick 2 per a.writer order by a.words pick 1 per a.words")]
+    [Arguments("order by a.title pick 2 per a.writer let w = a.words where w > 1 && w < 9")]
     public async Task It_stands_where_a_page_does(string clauses)
     {
         await Assert.That(Diagnose(clauses)).IsEmpty();
     }
 
     [Test]
-    [Arguments("pick 1 per a.author", "ORM667")]
-    [Arguments("pick 1 per a.author order by a.title", "ORM667")]
+    [Arguments("pick 1 per a.writer", "ORM667")]
+    [Arguments("pick 1 per a.writer order by a.title", "ORM667")]
     [Arguments("order by a.title pick 2", "ORM679")]
-    [Arguments("order by a.title pick per a.author", "ORM679")]
-    [Arguments("order by a.title take 2 per a.author", "ORM679")]
-    [Arguments("order by a.title skip 2 per a.author", "ORM679")]
-    [Arguments("order by a.title pick n when n per a.author", "ORM679")]
-    [Arguments("order by a.title pick 2 per a.author when o", "ORM679")]
-    [Arguments("order by a.title pick o per a.author", "ORM679")]
+    [Arguments("order by a.title pick per a.writer", "ORM679")]
+    [Arguments("order by a.title take 2 per a.writer", "ORM679")]
+    [Arguments("order by a.title skip 2 per a.writer", "ORM679")]
+    [Arguments("order by a.title pick n when n per a.writer", "ORM679")]
+    [Arguments("order by a.title pick 2 per a.writer when o", "ORM679")]
+    [Arguments("order by a.title pick o per a.writer", "ORM679")]
     [Arguments("order by a.title pick 1 per a", "ORM679")]
     [Arguments("order by a.title pick 1 per n", "ORM679")]
-    [Arguments("order by a.title pick -1 per a.author", "ORM068")]
-    [Arguments("order by a.title pick t per a.author", "ORM065")]
-    [Arguments("order by a.title pick 1 per a.author for update", "ORM491")]
+    [Arguments("order by a.title pick -1 per a.writer", "ORM068")]
+    [Arguments("order by a.title pick t per a.writer", "ORM065")]
+    [Arguments("order by a.title pick 1 per a.writer for update", "ORM491")]
     public async Task What_it_cannot_honor_is_an_error(string clauses, string id)
     {
         var diagnostics = Diagnose(clauses);
@@ -68,14 +68,14 @@ public sealed class PickTests
     [Test]
     public async Task A_take_with_per_shows_the_pick_to_write()
     {
-        var said = Diagnose("order by a.title take 2 per a.author, a.words").Single();
+        var said = Diagnose("order by a.title take 2 per a.writer, a.words").Single();
 
-        await Assert.That(said).Contains("pick 2 per a.author, a.words");
+        await Assert.That(said).Contains("pick 2 per a.writer, a.words");
     }
 
     [Test]
-    [Arguments("update Article a where a.words > 1 pick 1 per a.author set { a.words = 1 }")]
-    [Arguments("delete Article a where a.words > 1 pick 1 per a.author")]
+    [Arguments("update Article a where a.words > 1 pick 1 per a.writer set { a.words = 1 }")]
+    [Arguments("delete Article a where a.words > 1 pick 1 per a.writer")]
     public async Task A_command_refuses_it(string command)
     {
         await Assert
@@ -88,7 +88,7 @@ public sealed class PickTests
     {
         var unit =
             "query q(per: Int) { from pick in Article where pick.words > per "
-            + "order by pick.title pick per per pick.author select pick }";
+            + "order by pick.title pick per per pick.writer select pick }";
 
         await Assert.That(UnitRun.DiagnosticIds(unit)).IsEmpty();
     }

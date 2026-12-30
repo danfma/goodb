@@ -101,7 +101,7 @@ internal sealed record QueryModel(
         || IsComposed
         || Body.Select.Distinct
         || Body.Lock is not null
-        || Body.Clauses.Any(x => x is LetClause or JoinClause or GroupClause)
+        || Body.Clauses.Any(x => x is LetClause or JoinClause or GroupClause or PickClause)
         || IsFilteredAfterPage
         || Body.Written.Any(x => x.Navigates || x.ReadsCollection);
 
@@ -200,6 +200,14 @@ internal sealed record SkipClause(PageBound Bound) : QueryClause
 internal sealed record TakeClause(PageBound Bound) : QueryClause
 {
     public override IEnumerable<Expression> Expressions => [];
+}
+
+/// <summary><c>pick n per key, …</c>: of the rows of each key, the first ones in the order before it (094).</summary>
+/// <param name="Bound">How many rows of each key are kept. It has no <c>when</c>.</param>
+/// <param name="Keys">What the rows are told apart by.</param>
+internal sealed record PickClause(PageBound Bound, EquatableArray<Expression> Keys) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => Keys;
 }
 
 /// <summary><c>group &lt;rows&gt; by &lt;key&gt;, … into &lt;name&gt;</c> (087).</summary>

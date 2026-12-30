@@ -3352,6 +3352,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM667 — <c>pick n per key</c> without an <c>order by</c> before it (094).</summary>
+    public static readonly DiagnosticDescriptor UnorderedPick = new(
+        id: "ORM667",
+        title: "'pick' without an order",
+        messageFormat: "Query '{0}' picks rows of each key without an 'order by' before 'pick', so which ones it keeps is not deterministic; write 'order by …' before it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM679 — a <c>pick n per key</c> that cannot be read, or a key that it cannot take (094).</summary>
+    public static readonly DiagnosticDescriptor InvalidPick = new(
+        id: "ORM679",
+        title: "Invalid 'pick'",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM670 — reading a key of a <c>Json</c> value without <c>as &lt;Type&gt;</c> (089).</summary>
     public static readonly DiagnosticDescriptor JsonValueTypeRequired = new(
         id: "ORM670",

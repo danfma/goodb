@@ -317,6 +317,7 @@ ORM655  | GoodbQL | Error    | Two items on one line without ';'
 ORM656  | GoodbQL | Error    | Comma between items
 ORM660  | GoodbQL | Error    | One scalar with two bases
 ORM665  | GoodbQL | Error    | Table or column that the database lacks
+ORM667  | GoodbQL | Error    | 'pick' without an order
 ORM670  | GoodbQL | Error    | JSON value requires 'as <Type>'
 ORM671  | GoodbQL | Error    | Type not supported when reading a JSON value
 ORM672  | GoodbQL | Error    | JSON key must be a text literal
@@ -324,3 +325,4 @@ ORM673  | GoodbQL | Error    | 'JsonText' cannot be read by key
 ORM674  | GoodbQL | Error    | Reading a JSON value is not allowed here
 ORM675  | GoodbQL | Error    | 'as' only applies to a keyed 'Json' member
 ORM676  | GoodbQL | Error    | Writing inside a 'Json' document is not supported
+ORM679  | GoodbQL | Error    | Invalid 'pick'

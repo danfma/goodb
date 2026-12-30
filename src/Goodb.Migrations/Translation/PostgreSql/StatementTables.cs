@@ -441,6 +441,15 @@ internal static class StatementTables
                     VisitExpr(term.Expr, tables);
                 }
 
+                foreach (var key in r.PartitionBy)
+                {
+                    VisitExpr(key.Expr, tables);
+                }
+
+                break;
+
+            case WithinFirstExpr w:
+                VisitExpr(w.Place, tables);
                 break;
 
             case NextPositionExpr n:

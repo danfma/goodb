@@ -15,6 +15,12 @@ namespace Goodb.SourceGeneration.Query;
 /// </summary>
 internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
 {
+    private readonly KeyOperands _operands = new(
+        scope,
+        context,
+        DiagnosticDescriptors.InvalidGroupKeyOrRows
+    );
+
     /// <summary>Plans <paramref name="clause"/> in the pre-group scope and transitions the scope to the group scope.</summary>
     public void Plan(
         GroupClause clause,
@@ -138,7 +144,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         foreach (var member in rows.Members)
         {
             if (
-                !IsValidGroupedOperand(
+                !_operands.IsValid(
                     member.Value,
                     member.Location,
                     clause: "group",
@@ -188,7 +194,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
             var key = written[i];
 
             if (
-                !IsValidGroupedOperand(
+                !_operands.IsValid(
                     key.Value,
                     key.Location,
                     clause: "group by",
@@ -232,55 +238,6 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         }
 
         return keys;
-    }
-
-    private bool IsValidGroupedOperand(
-        Expression value,
-        LocationInfo location,
-        string clause,
-        string subject,
-        System.Func<string, string> wholeRowAdvice
-    )
-    {
-        WhereClauses.RefuseOptional(value, clause, scope, context.Query.DeclaredParameters);
-
-        if (scope.IsCollection(value) || scope.IsValueCollection(value))
-        {
-            ReportKeyOrRows(location, $"{subject} cannot be a collection");
-
-            return false;
-        }
-
-        if (
-            value
-                .DescendantsAndSelf()
-                .Any(x =>
-                    x is SubqueryExpression
-                    || (x is AggregateCallExpression call && scope.IsRowAggregate(call))
-                )
-        )
-        {
-            ReportKeyOrRows(location, $"{subject} cannot be a subquery or aggregate");
-
-            return false;
-        }
-
-        if (
-            value.Unwrapped is NameExpression { Segments.Count: 1 } single
-            && scope.Row(single.Segments[0].Text) is not null
-        )
-        {
-            var alias = single.Segments[0].Text;
-
-            ReportKeyOrRows(
-                location,
-                $"{subject} cannot be the whole row '{alias}'; {wholeRowAdvice(alias)}"
-            );
-
-            return false;
-        }
-
-        return true;
     }
 
     // Non-column expressions (including GuardedExpr parts of optional shared-column composite keys) are computed once

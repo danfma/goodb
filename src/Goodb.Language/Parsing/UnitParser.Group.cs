@@ -107,7 +107,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (body.Clauses.Any(x => x is OrderClause or SkipClause or TakeClause))
+        if (body.Clauses.Any(IsOfOrderedRows))
         {
             ReportInvalidGroup(
                 location,

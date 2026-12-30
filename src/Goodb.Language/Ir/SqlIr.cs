@@ -970,4 +970,11 @@ internal sealed record AggregateExpr(
 internal sealed record NotTrueExpr(SqlExpr Condition) : SqlExpr;
 
 /// <summary>The place of a row in the order of its block, which a collection is aggregated by.</summary>
-internal sealed record RowNumberExpr(EquatableArray<SqlOrderExpr> OrderBy) : SqlExpr;
+internal sealed record RowNumberExpr(EquatableArray<SqlOrderExpr> OrderBy) : SqlExpr
+{
+    /// <summary>The keys whose rows are numbered apart (094); empty where all the rows of the block are numbered.</summary>
+    public EquatableArray<SqlGroupExpr> PartitionBy { get; init; } = [];
+}
+
+/// <summary>Whether the <paramref name="Place"/> of a row, from one, is among the first <paramref name="Count"/> (094).</summary>
+internal sealed record WithinFirstExpr(SqlExpr Place, SqlLimit Count) : SqlExpr;

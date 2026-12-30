@@ -112,6 +112,12 @@ internal sealed class QueryLimits
                 total = total.Beside(written);
             }
 
+            // The rows that 'pick' chooses are a source for what follows, as those of a page are (094).
+            if (clause is PickClause)
+            {
+                isPaged = true;
+            }
+
             if (clause is GroupClause)
             {
                 foreach (var local in localLets)

@@ -310,7 +310,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 continue;
             }
 
-            if (clause is WhereClause or LetClause or JoinClause or GroupClause)
+            if (clause is WhereClause or LetClause or JoinClause or GroupClause or PickClause)
             {
                 last = i;
                 hasPaged = false;

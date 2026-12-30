@@ -16,13 +16,18 @@ internal static class RowLockRefusals
             yield return "it groups rows with 'group'";
         }
 
+        if (clauses.Any(x => x is PickClause))
+        {
+            yield return "it chooses rows of each key with 'pick'";
+        }
+
         // PostgreSQL locks the rows that OFFSET passes over, which are none of the page.
         if (clauses.Any(x => x is SkipClause))
         {
             yield return "PostgreSQL also locks the rows that 'skip' passes over";
         }
 
-        if (clauses.SkipWhile(x => !IsOfPage(x)).Any(x => !IsOfPage(x)))
+        if (clauses.SkipWhile(x => !IsOfPage(x)).Any(x => !IsOfPage(x) && x is not PickClause))
         {
             yield return "its rows are filtered, joined or ordered after a page";
         }
