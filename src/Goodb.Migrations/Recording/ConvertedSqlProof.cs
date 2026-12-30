@@ -69,7 +69,11 @@ internal sealed class ConvertedSqlProof(
             );
         }
 
-        var compared = changed.Where(x => !x.IsWithoutSql).ToList();
+        // The line ends are those of the checkout, so every SQL is compared with a CRLF read as a LF, as the hash is.
+        var compared = changed
+            .Where(x => !x.IsWithoutSql)
+            .Select(x => x with { Sql = LineEnds.AsLineFeeds(x.Sql) })
+            .ToList();
 
         var unshown = compared
             .Select(x => (Record: x, Name: UnshownRemovalOf(migrations[x.Name], x.Sql)))
@@ -84,7 +88,9 @@ internal sealed class ConvertedSqlProof(
             );
         }
 
-        var differing = compared.Where(x => x.Sql != migrations[x.Name].Sql).ToList();
+        var differing = compared
+            .Where(x => x.Sql != LineEnds.AsLineFeeds(migrations[x.Name].Sql))
+            .ToList();
 
         if (differing.Count == 0)
         {
@@ -106,7 +112,7 @@ internal sealed class ConvertedSqlProof(
 
             if (written is null)
             {
-                return Differs(migration, record.Sql, migration.Sql);
+                return Differs(migration, record.Sql, LineEnds.AsLineFeeds(migration.Sql));
             }
 
             var (sql, failure) = written.GetValueOrDefault(record.Name);
@@ -120,30 +126,19 @@ internal sealed class ConvertedSqlProof(
             }
 
             // What a person wrote is in what ran as it is: what is left out of the comparison cannot hide a change of it.
-            var isOfAnother = migration.Statements.Any(x =>
-                (x.IsAsWritten || x is DataSql)
-                && !record.Sql.Contains(x.Terminated, StringComparison.Ordinal)
-            );
+            var isOfAnother = WrittenByAPerson(migration)
+                .Any(x => !record.Sql.Contains(x, StringComparison.Ordinal));
 
-            if (isOfAnother || Comparable(sql) != Comparable(record.Sql))
+            var ran = LineEnds.AsLineFeeds(sql);
+
+            if (isOfAnother || Comparable(ran) != Comparable(record.Sql))
             {
-                return Differs(migration, record.Sql, sql);
+                return Differs(migration, record.Sql, ran);
             }
         }
 
         return null;
     }
-
-    // A removal by name that the record does not have was skipped, is of a rebuild, or was written into the file later.
-    private static string? UnshownRemovalOf(PreparedMigration migration, string applied) =>
-        migration
-            .Statements.SelectMany(x => x.RemovedByName)
-            .FirstOrDefault(x =>
-                !applied.Contains(
-                    $"DROP CONSTRAINT \"{x.Replace("\"", "\"\"")}\"",
-                    StringComparison.OrdinalIgnoreCase
-                )
-            );
 
     private static string Comparable(string sql) => KeptNumber.Replace(sql, string.Empty);
 
@@ -252,6 +247,36 @@ internal sealed class ConvertedSqlProof(
             await statements.AfterTransactionAsync(session).ConfigureAwait(false);
         }
     }
+
+    // A removal by name that the record does not have was skipped, is of a rebuild, or was written into the file later.
+    // Each needs a drop of its own, of its table, that the tool wrote: what a person wrote shows none.
+    private static string? UnshownRemovalOf(PreparedMigration migration, string applied)
+    {
+        // The longest first: a short text that ends a longer one would leave the rest of it as the tool's.
+        var ofTheTool = WrittenByAPerson(migration)
+            .OrderByDescending(x => x.Length)
+            .Aggregate(applied, (left, x) => left.Replace(x, "\n", StringComparison.Ordinal));
+
+        // With its ';', so that a name is not taken for the start of another one.
+        return migration
+            .Statements.SelectMany(x => x.RemovedByName)
+            .GroupBy(x => x.Drop, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(x =>
+                Regex.Count(
+                    ofTheTool,
+                    Regex.Escape(x.Key + ";"),
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+                ) < x.Count()
+            )
+            ?.First()
+            .Name;
+    }
+
+    // What is in the record as the file says it: the statements of the 'sql' blocks and the data statements.
+    private static IEnumerable<string> WrittenByAPerson(PreparedMigration migration) =>
+        migration
+            .Statements.Where(x => x.IsAsWritten || x is DataSql)
+            .Select(x => LineEnds.AsLineFeeds(x.Terminated));
 
     private static MigrationRefusal Differs(
         PreparedMigration migration,

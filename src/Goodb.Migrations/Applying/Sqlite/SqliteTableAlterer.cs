@@ -237,8 +237,7 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
         return SqliteTableDefinition.Of(sql!);
     }
 
-    private SqliteStep Drop(string name) =>
-        new($"ALTER TABLE {Renderer.Quote(_name)} DROP CONSTRAINT {Renderer.Quote(name)}");
+    private SqliteStep Drop(string name) => new(SqliteStep.DropOfConstraint(_name, name));
 
     private bool RemovesWhatIsNotFound(SqliteTableDefinition real) =>
         alteration.Change.RemovedByName.Any(x => !real.Rules.Any(y => IsNamed(y, x)))

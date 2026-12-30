@@ -46,8 +46,9 @@
 
 - `goodb migration mark --converted` writes the new hash of every applied migration whose file has another one, in one
   transaction, where the SQL of the file is the SQL that the history says ran. Order and dates stay, and nothing is
-  pending at any moment. A real change is refused with nothing written. A record without SQL (`mark --applied`,
-  `baseline`) is taken only by name, with `--accept`. `mark --forget` and `--applied`, one by one, stay for the rest.
+  pending at any moment. A real change is refused with nothing written, and so is a database with no migration history. A
+  record without SQL (`mark --applied`, `baseline`) is taken only by name, with `--accept`. `mark --forget` and
+  `--applied`, one by one, stay for the rest.
 
 ### Converter: a check with a list stays in `rules`
 

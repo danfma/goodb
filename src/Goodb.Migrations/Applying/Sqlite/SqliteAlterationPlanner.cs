@@ -124,7 +124,7 @@ internal sealed class SqliteAlterationPlanner
 
             _steps.Add(
                 new SqliteStep(
-                    $"ALTER TABLE {_table} DROP CONSTRAINT {Renderer.Quote(key.Name)}",
+                    SqliteStep.DropOfConstraint(_name, key.Name),
                     SqliteStepKind.DropForeignKey,
                     KeyColumns: [.. key.Columns.Select(x => x.Column)],
                     Target: SqliteRenderer.TableName(key.References),
@@ -155,7 +155,7 @@ internal sealed class SqliteAlterationPlanner
         {
             _steps.Add(
                 new SqliteStep(
-                    $"ALTER TABLE {_table} DROP CONSTRAINT {Renderer.Quote(check.Name)}",
+                    SqliteStep.DropOfConstraint(_name, check.Name),
                     SqliteStepKind.DropCheck,
                     Name: check.Name
                 )

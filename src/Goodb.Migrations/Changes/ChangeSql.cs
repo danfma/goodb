@@ -20,11 +20,16 @@ internal record ChangeSql(
     /// <summary>
     /// The constraints that it removes where they are there, which <see cref="Sql"/> does not say: the database decides.
     /// </summary>
-    public virtual IReadOnlyList<string> RemovedByName => [];
+    public virtual IReadOnlyList<RemovalByName> RemovedByName => [];
 
     /// <summary>With its <c>;</c>, on a line of its own where a comment would swallow it.</summary>
     public string Terminated => IsAsWritten ? Sql + "\n;" : Sql + ";";
 }
+
+/// <summary>A constraint that is removed by its name, if it is there.</summary>
+/// <param name="Name">The name, as the file says it.</param>
+/// <param name="Drop">What the record of a run that removed it shows, without its <c>;</c>.</param>
+internal sealed record RemovalByName(string Name, string Drop);
 
 /// <summary>The failure by which the rows of a table refuse a statement, and the query that finds them.</summary>
 /// <param name="SqlState">The SQLSTATE of that failure.</param>

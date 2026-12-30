@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
@@ -37,7 +38,12 @@ internal sealed record SqliteStep(
     string? Name = null,
     IReadOnlyList<string>? TargetColumns = null,
     ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None
-);
+)
+{
+    /// <summary>The statement that drops a constraint in place, as the history records it.</summary>
+    public static string DropOfConstraint(string table, string name) =>
+        $"ALTER TABLE {SqliteRenderer.Instance.Quote(table)} DROP CONSTRAINT {SqliteRenderer.Instance.Quote(name)}";
+}
 
 /// <summary>
 /// The alteration of one table: the statements of <c>ALTER TABLE</c> that make it, and what a rebuild needs when they

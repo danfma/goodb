@@ -28,6 +28,14 @@ public sealed class WrongUseUseCases
     [Arguments("migration mark 1 -c " + Unreachable, "--applied and --forget")]
     [Arguments("migration mark 1 --applied --forget -c " + Unreachable, "--applied and --forget")]
     [Arguments("migration mark --applied -c " + Unreachable, "migration")]
+    [Arguments(
+        "migration mark init --converted -c " + Unreachable,
+        "--converted takes no migration"
+    )]
+    [Arguments(
+        "migration mark init --applied --accept init -c " + Unreachable,
+        "--accept goes with --converted"
+    )]
     [Arguments("migration apply --bogus -c " + Unreachable, "--bogus")]
     [Arguments("migration apply -c " + Unreachable, "migrations")]
     [Arguments("migration baseline -c " + Unreachable, "migrations")]

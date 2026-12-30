@@ -145,9 +145,11 @@ public sealed class SqliteConvertedMigrationTests
     public async Task A_removal_by_name_that_the_record_does_not_show_is_refused(string how)
     {
         await using var database = await AppliedAsync();
+
         await database.ExecuteAsync(
             $"UPDATE goodb_migration_history SET how = '{how}' WHERE name = 'm4'"
         );
+
         var before = await database.RowsAsync(History);
         var changed = Converted(Applied);
         changed[3] = changed[3].Replace("String? }", "String?; remove constraint \"by_hand\" }");
@@ -156,6 +158,133 @@ public sealed class SqliteConvertedMigrationTests
 
         await Assert.That(report.Refusal!.Message).Contains("\"by_hand\"");
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    private const string TwoTables =
+        "create module app; create entity Item { id: Int @primary; name: String? }; "
+        + "create entity Tag { id: Int @primary; name: String? }";
+
+    private const string HandOnItem =
+        "sqlite::sql { ALTER TABLE \"app.item\" ADD CONSTRAINT \"hand\" CHECK (id > 0) }";
+
+    private const string RemovedFromItem = "alter entity Item { remove constraint \"hand\" }";
+
+    // The drop of one table, once, shows no removal of another table, nor a second one of the same.
+    [Test]
+    [Arguments("Tag")]
+    [Arguments("Item")]
+    public async Task A_drop_that_the_record_shows_is_of_one_removal_alone(string gained)
+    {
+        string[] applied = [TwoTables, HandOnItem, RemovedFromItem];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
+
+        await database.ExecuteAsync(
+            "ALTER TABLE \"app.tag\" ADD CONSTRAINT \"hand\" CHECK (id > 0)"
+        );
+
+        var before = await database.RowsAsync(History);
+        var changed = Converted(applied);
+        changed[2] += $"\nalter entity {gained} {{ remove constraint \"hand\" }}";
+
+        var report = await Recorder(database, changed).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("removes the constraint \"hand\"");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    // Also where the text of another block ends the text of that one.
+    [Test]
+    [Arguments("sqlite::sql { ALTER TABLE \"app.item\" DROP CONSTRAINT \"hand\" }")]
+    [Arguments(
+        "sqlite::sql { SELECT 1 }\n"
+            + "sqlite::sql { /* ALTER TABLE \"app.item\" DROP CONSTRAINT \"hand\"; */ SELECT 1 }"
+    )]
+    public async Task A_drop_in_the_text_of_a_block_shows_no_removal_by_name(string blocks)
+    {
+        string[] applied =
+        [
+            First,
+            HandOnItem,
+            blocks + "\nmodule app\nalter entity Item { add note: String? }",
+        ];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
+        var before = await database.RowsAsync(History);
+        var changed = Converted(applied);
+        changed[2] = changed[2].Replace("String? }", "String?; remove constraint \"hand\" }");
+
+        var report = await Recorder(database, changed).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("removes the constraint \"hand\"");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_removal_by_name_that_the_record_shows_is_recorded_again()
+    {
+        string[] applied = [TwoTables, HandOnItem, RemovedFromItem];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
+
+        var report = await Recorder(database, Converted(applied)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).Count().IsEqualTo(3);
+    }
+
+    // The checkout changes the line ends, which the hash does not count; a change of what a block says is still one.
+    [Test]
+    [Arguments("\n", "\r\n")]
+    [Arguments("\r\n", "\n")]
+    public async Task Other_line_ends_are_no_change(string applied, string converted)
+    {
+        const string Block = "sqlite::sql {\n  INSERT INTO \"app.item\" (name)\n  VALUES ('a')\n}";
+
+        string[] texts = [First, Block];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync([.. texts.Select(x => x.Replace("\n", applied))]);
+        var before = await database.RowsAsync(History);
+
+        var checkedOut = Converted(texts).Select(x => x.Replace("\n", converted)).ToArray();
+        string[] changed = [checkedOut[0], checkedOut[1].Replace("VALUES ('a')", "VALUES ('b')")];
+
+        var refused = await Recorder(database, changed).MarkConvertedAsync([]);
+
+        await Assert.That(refused.Refusal!.Message).Contains("0002_m2 does not run what it ran");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+
+        var report = await Recorder(database, checkedOut).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).Count().IsEqualTo(2);
+    }
+
+    // As with a wrong '--history-schema' or connection.
+    [Test]
+    [Arguments(false, "there is no migration history there")]
+    [Arguments(true, "the history there has no migration")]
+    public async Task A_database_without_recorded_migrations_is_refused(bool hasTable, string said)
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        if (hasTable)
+        {
+            await database.AppliesAsync(First);
+            await database.ExecuteAsync("DELETE FROM goodb_migration_history");
+        }
+
+        var report = await Recorder(database, Converted(First)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains(said);
+        await Assert.That(report.Refusal.Message).Contains("--history-schema");
     }
 
     [Test]

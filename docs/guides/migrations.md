@@ -762,21 +762,23 @@ It first shows that nothing changed: the history keeps the SQL that each migrati
 file, for the same database, has to be that one. When one differs, nothing is recorded, and the message names the
 migration and the first statement that differs. Where SQLite rebuilds a table, what ran was decided by the database, so
 the files are run on an empty database in memory, which can attach no file, and what that run writes is compared (the
-highest number that a rebuilt table had given is left out).
+highest number that a rebuilt table had given is left out). A CRLF is read as a LF, as in the hash, so another checkout
+is no change.
 
 What makes no SQL on this database is not compared, as `adopt`, the statements of a `declare` and the blocks of another
 database. Look at the diff of your files before you record them.
 
 It refuses, and writes nothing, when:
 
+- there is no history where it looks, or the history has no migration: look at the connection and `--history-schema`;
 - a record has no file (`ORM241`);
 - a migration was recorded without SQL, by `mark --applied` or `baseline`. Look at what changed in its file, and then
   take it as it is by name: `--accept init,add_email`;
 - a rebuild cannot be reproduced on an empty database: a `sql` block fails there or needs what only your database has,
   the database has an index or a trigger that no migration makes, or a column with a computed default was added to a
-  table with rows;
-- a migration removes a constraint by its name and the SQL that ran does not show that `DROP CONSTRAINT`: it was not
-  there, the table was rebuilt, or the line is new in the file;
+  table with rows. A `VACUUM` in a `sql` block before the rebuild fails there too;
+- a migration removes a constraint by its name and the SQL that ran does not show that `DROP CONSTRAINT` of that table:
+  it was not there, the table was rebuilt, or the line is new in the file;
 - this version of the tool writes the SQL of a statement otherwise than the one that applied it.
 
 #### By Hand

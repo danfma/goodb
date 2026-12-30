@@ -10,7 +10,13 @@ internal sealed record SqliteAlterationStatement(
     SqliteAlteration Alteration
 ) : ChangeSql(Sql, Source)
 {
-    public override IReadOnlyList<string> RemovedByName => Alteration.Change.RemovedByName;
+    public override IReadOnlyList<RemovalByName> RemovedByName =>
+        [
+            .. Alteration.Change.RemovedByName.Select(x => new RemovalByName(
+                x,
+                SqliteStep.DropOfConstraint(Alteration.Table, x)
+            )),
+        ];
 
     public override string? Unscriptable =>
         Alteration.MustRebuild

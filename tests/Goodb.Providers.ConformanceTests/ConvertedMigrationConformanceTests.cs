@@ -114,6 +114,26 @@ public sealed class ConvertedMigrationConformanceTests
     }
 
     [Test]
+    public async Task A_history_schema_that_has_no_history_is_refused()
+    {
+        await using var database = await AppliedAsync();
+        var before = await HistoryAsync(database);
+
+        var recorder = new MigrationRecorder(
+            LanguageMigrations.Directory(Converted(First), Converted(Second)),
+            database.DataSource,
+            "2",
+            HistorySchema.From("elsewhere")
+        );
+
+        var report = await recorder.MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("there is no migration history there");
+        await Assert.That(await HistoryAsync(database)).IsEquivalentTo(before);
+    }
+
+    [Test]
     public async Task A_record_that_the_database_does_not_write_leaves_all_as_they_were()
     {
         await using var database = await AppliedAsync();

@@ -296,6 +296,19 @@ internal sealed class MigrationRecorder(
         }
 
         var records = reading.Records;
+
+        // Without this, a wrong schema or connection would read as a database that has nothing left to convert.
+        if (records.Count == 0)
+        {
+            var found = reading.IsThere
+                ? "the history there has no migration"
+                : "there is no migration history there";
+
+            return Refused(
+                $"Nothing was recorded: {found}. Look at the connection and at '--history-schema'."
+            );
+        }
+
         var withoutFile = WithoutFile(records);
 
         if (withoutFile is not null)
