@@ -1,8 +1,6 @@
 using System.Data.Common;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
-using Goodb.Provider.PostgreSql;
-using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.MatchedBy;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -29,55 +27,31 @@ public sealed class DuplicateKeyInListConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        ReadingInput[] items =
-        [
+        var items = new ReadingInput[]
+        {
             new(1, 10, "first"),
             new(2, 20, "second"),
             new(1, 30, "duplicate"),
             new(1, 40, "third"),
-        ];
+        };
 
-        // 1. Count (no returning)
-        var countFailure = await Assert
-            .That(async () => await session.UpsertReadingsCount(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            countFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.UpsertReadingsCount(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 2,
             expectPositionOnPostgres: false
         );
 
-        // 2. Unordered returning
-        var unorderedFailure = await Assert
-            .That(async () => await session.UpsertReadingsReturning(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            unorderedFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.UpsertReadingsReturning(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 2,
             expectPositionOnPostgres: false
         );
 
-        // 3. Ordered returning (order by row)
-        var orderedFailure = await Assert
-            .That(async () => await session.UpsertReadingsOrdered(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            orderedFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.UpsertReadingsOrdered(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 2,
             expectPositionOnPostgres: false
         );
@@ -97,86 +71,46 @@ public sealed class DuplicateKeyInListConformanceTests
 
         await session.RecordReadingDiscard(10, 50, "stored");
 
-        ReadingInput[] items =
-        [
+        var items = new ReadingInput[]
+        {
             new(99, 10, "collateral"),
             new(10, 10, "refused-first"),
             new(88, 20, "middle"),
             new(10, 20, "refused-second"),
             new(10, 30, "refused-third"),
-        ];
+        };
 
-        // 1. Conditional count (no returning)
-        var countFailure = await Assert
-            .That(async () => await session.RecordReadingsDiscardCount(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            countFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.RecordReadingsDiscardCount(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 3,
             expectPositionOnPostgres: true
         );
 
-        // 2. Conditional returning (else discard, unordered)
-        var discardFailure = await Assert
-            .That(async () => await session.RecordReadingsDiscard(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            discardFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.RecordReadingsDiscard(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 3,
             expectPositionOnPostgres: true
         );
 
-        // 3. Conditional returning (else discard, order by row)
-        var discardOrderedFailure = await Assert
-            .That(async () => await session.RecordReadingsDiscardOrdered(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            discardOrderedFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.RecordReadingsDiscardOrdered(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 3,
             expectPositionOnPostgres: true
         );
 
-        // 4. Conditional returning (else keep, unordered)
-        var keepFailure = await Assert
-            .That(async () => await session.RecordReadingsKeep(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            keepFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.RecordReadingsKeep(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 3,
             expectPositionOnPostgres: true
         );
 
-        // 5. Conditional returning (else keep, order by row)
-        var keepOrderedFailure = await Assert
-            .That(async () => await session.RecordReadingsKeepOrdered(items))
-            .Throws<DuplicateKeyInListException>();
-
-        await AssertDuplicate(
-            keepOrderedFailure!,
+        await AssertDuplicateReadingAsync(
+            () => session.RecordReadingsKeepOrdered(items),
             provider,
-            entity: "matched_by.Reading",
-            members: ["id"],
-            parameter: "rows",
             expectedPositionOnSqlite: 3,
             expectPositionOnPostgres: true
         );
@@ -202,12 +136,12 @@ public sealed class DuplicateKeyInListConformanceTests
             new CouponInput(2, "SAVE10", false, "inactive-2"),
         ]);
 
-        CouponInput[] activeDup =
-        [
+        var activeDup = new CouponInput[]
+        {
             new(10, "OTHER", true, "ok"),
             new(11, "SECRET-COUPON-777", true, "first"),
             new(12, "SECRET-COUPON-777", true, "second"),
-        ];
+        };
 
         // Unconditional partial index
         var unconditional = await Assert
@@ -260,12 +194,12 @@ public sealed class DuplicateKeyInListConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.CreateSite(1, "main");
 
-        SitePageInput[] pages =
-        [
+        var pages = new SitePageInput[]
+        {
             new(1, "/public", 1),
             new(2, SecretPath, 5),
             new(3, SecretPath, 10),
-        ];
+        };
 
         var unconditional = await Assert
             .That(async () => await session.UpsertSitePages(1, pages))
@@ -309,7 +243,7 @@ public sealed class DuplicateKeyInListConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        ReadingInput[] duplicate = [new(1, 10, "a"), new(1, 20, "b")];
+        var duplicate = new ReadingInput[] { new(1, 10, "a"), new(1, 20, "b") };
 
         var failure = await Assert
             .That(async () => await session.AddReadingsPlain(duplicate))
@@ -338,16 +272,17 @@ public sealed class DuplicateKeyInListConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
 
-        ReadingInput[] duplicate = [new(1, 10, "first"), new(1, 20, "second")];
+        var duplicate = new ReadingInput[] { new(1, 10, "first"), new(1, 20, "second") };
 
         // 1. atomic (preceding insert + list else update in one StatementBatch)
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            await Assert
-                .That(async () =>
-                    await session.AtomicSiteAndUpsertReadings(1, "atomic-site", duplicate)
-                )
-                .Throws<DuplicateKeyInListException>();
+            await AssertDuplicateReadingAsync(
+                () => session.AtomicSiteAndUpsertReadings(1, "atomic-site", duplicate),
+                provider,
+                expectedPositionOnSqlite: 1,
+                expectPositionOnPostgres: false
+            );
 
             await Assert.That(await session.AllSites().ToListAsync()).IsEmpty();
             await Assert.That(await session.AllReadings().ToListAsync()).IsEmpty();
@@ -359,11 +294,12 @@ public sealed class DuplicateKeyInListConformanceTests
             await using var tx = await session.BeginTransactionAsync();
             await session.CreateSite(10, "kept-before-checkpoint");
 
-            await Assert
-                .That(async () =>
-                    await session.CheckpointSiteAndUpsertReadings(11, "rolled-back", duplicate)
-                )
-                .Throws<DuplicateKeyInListException>();
+            await AssertDuplicateReadingAsync(
+                () => session.CheckpointSiteAndUpsertReadings(11, "rolled-back", duplicate),
+                provider,
+                expectedPositionOnSqlite: 1,
+                expectPositionOnPostgres: false
+            );
 
             await tx.CommitAsync();
 
@@ -379,15 +315,12 @@ public sealed class DuplicateKeyInListConformanceTests
 
         await using (var session = caller.Session())
         {
-            await Assert
-                .That(async () =>
-                    await session.CheckpointSiteAndUpsertReadings(
-                        20,
-                        "caller-rolled-back",
-                        duplicate
-                    )
-                )
-                .Throws<DuplicateKeyInListException>();
+            await AssertDuplicateReadingAsync(
+                () => session.CheckpointSiteAndUpsertReadings(20, "caller-rolled-back", duplicate),
+                provider,
+                expectedPositionOnSqlite: 1,
+                expectPositionOnPostgres: false
+            );
         }
 
         await caller.NoteAsync("after");
@@ -404,65 +337,64 @@ public sealed class DuplicateKeyInListConformanceTests
     }
 
     [Test]
-    public async Task PostgreSql_21000_from_other_causes_is_not_reported_as_DuplicateKeyInListException()
+    public async Task PostgreSql_21000_from_raw_scalar_subquery_stays_PostgresException()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var rawFailure = await Assert
+            .That(async () =>
+                await session.QuerySingleOrDefaultAsync(
+                    new CompiledQuery<int>(
+                        new PreparedStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
+                        r => r.GetValue<int>(0)
+                    )
+                )
+            )
+            .Throws<PostgresException>();
+
+        await Assert.That(rawFailure!.SqlState).IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+    }
+
+    [Test]
+    public async Task PostgreSql_21000_from_earlier_batch_command_stays_PostgresException()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = new StatementBatch();
+
+        batch.AddRow(
+            new PreparedStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
+            r => r.GetValue<int>(0)
+        );
+
+        batch.AddCount(
+            new PreparedStatement("SELECT 1")
+            {
+                DuplicateKeyInList = static cause => new DuplicateKeyInListException(
+                    "matched_by.Reading",
+                    ["id"],
+                    position: null,
+                    parameter: "rows",
+                    innerException: cause
+                ),
+            }
+        );
+
+        var batchFailure = await Assert
+            .That(async () => await session.ExecuteBatchAsync(batch))
+            .Throws<PostgresException>();
+
+        await Assert
+            .That(batchFailure!.SqlState)
+            .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+    }
+
+    [Test]
+    public async Task PostgreSql_21000_from_database_function_stays_PostgresException_while_duplicate_throws()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
 
-        // 1. Raw SQL scalar subquery returning two rows raises 21000 -> must stay PostgresException.
-        await using (var session = await harness.Factory.OpenSessionAsync())
-        {
-            var rawFailure = await Assert
-                .That(async () =>
-                    await session.QuerySingleOrDefaultAsync(
-                        new CompiledQuery<int>(
-                            new PreparedStatement(
-                                "SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"
-                            ),
-                            r => r.GetValue<int>(0)
-                        )
-                    )
-                )
-                .Throws<PostgresException>();
-
-            await Assert
-                .That(rawFailure!.SqlState)
-                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
-        }
-
-        // 2. StatementBatch where an earlier command raises 21000 while a later command has DuplicateKeyInList set.
-        await using (var session = await harness.Factory.OpenSessionAsync())
-        {
-            var batch = new StatementBatch();
-
-            batch.AddRow(
-                new PreparedStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
-                r => r.GetValue<int>(0)
-            );
-
-            batch.AddCount(
-                new PreparedStatement("SELECT 1")
-                {
-                    DuplicateKeyInList = static cause => new DuplicateKeyInListException(
-                        "matched_by.Reading",
-                        ["id"],
-                        position: null,
-                        parameter: "rows",
-                        innerException: cause
-                    ),
-                }
-            );
-
-            var batchFailure = await Assert
-                .That(async () => await session.ExecuteBatchAsync(batch))
-                .Throws<PostgresException>();
-
-            await Assert
-                .That(batchFailure!.SqlState)
-                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
-        }
-
-        // 3. List else update calling a database function: function's 21000 stays PostgresException,
-        //    while duplicate key in the same mutation still throws DuplicateKeyInListException with position.
         await harness.ExecuteAsync(
             """
             CREATE OR REPLACE FUNCTION public.goodb_fold(val text) RETURNS text AS $$
@@ -476,37 +408,39 @@ public sealed class DuplicateKeyInListConformanceTests
             """
         );
 
-        await using (var session = await harness.Factory.OpenSessionAsync())
-        {
-            var funcFailure = await Assert
-                .That(async () =>
-                    await session.UpsertReadingsWithFunc([
-                        new ReadingInput(1, 10, "ok"),
-                        new ReadingInput(2, 20, "boom-21000"),
-                    ])
-                )
-                .Throws<PostgresException>();
+        await using var session = await harness.Factory.OpenSessionAsync();
 
-            await Assert
-                .That(funcFailure!.SqlState)
-                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+        var funcFailure = await Assert
+            .That(async () =>
+                await session.UpsertReadingsWithFunc([
+                    new ReadingInput(1, 10, "ok"),
+                    new ReadingInput(2, 20, "boom-21000"),
+                ])
+            )
+            .Throws<PostgresException>();
 
-            var dupFailure = await Assert
-                .That(async () =>
-                    await session.UpsertReadingsWithFunc([
-                        new ReadingInput(1, 10, "a"),
-                        new ReadingInput(2, 20, "b"),
-                        new ReadingInput(1, 30, "c"),
-                    ])
-                )
-                .Throws<DuplicateKeyInListException>();
+        await Assert.That(funcFailure!.SqlState).IsEqualTo(PostgresErrorCodes.CardinalityViolation);
 
-            await Assert.That(dupFailure!.Position).IsEqualTo(2);
-            await Assert.That(dupFailure.Entity).IsEqualTo("matched_by.Reading");
-            await Assert.That(dupFailure.Members.SequenceEqual(["id"])).IsTrue();
-        }
+        var dupFailure = await Assert
+            .That(async () =>
+                await session.UpsertReadingsWithFunc([
+                    new ReadingInput(1, 10, "a"),
+                    new ReadingInput(2, 20, "b"),
+                    new ReadingInput(1, 30, "c"),
+                ])
+            )
+            .Throws<DuplicateKeyInListException>();
 
-        // 4. Single-item list else update where a trigger raises 21000 -> cannot be duplicate key in a 1-item list.
+        await Assert.That(dupFailure!.Position).IsEqualTo(2);
+        await Assert.That(dupFailure.Entity).IsEqualTo("matched_by.Reading");
+        await Assert.That(dupFailure.Members.SequenceEqual(["id"])).IsTrue();
+    }
+
+    [Test]
+    public async Task PostgreSql_21000_from_trigger_stays_PostgresException_for_single_and_multi_item_lists()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
         await harness.ExecuteAsync(
             """
             CREATE FUNCTION matched_by.raise_21000_trigger() RETURNS trigger AS $$
@@ -524,33 +458,54 @@ public sealed class DuplicateKeyInListConformanceTests
             """
         );
 
-        await using (var session = await harness.Factory.OpenSessionAsync())
-        {
-            var singleItemTrigger = await Assert
-                .That(async () =>
-                    await session.UpsertReadingsCount([new ReadingInput(1, 10, "trigger-21000")])
-                )
-                .Throws<PostgresException>();
+        await using var session = await harness.Factory.OpenSessionAsync();
 
-            await Assert
-                .That(singleItemTrigger!.SqlState)
-                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+        var singleItemTrigger = await Assert
+            .That(async () =>
+                await session.UpsertReadingsCount([new ReadingInput(1, 10, "trigger-21000")])
+            )
+            .Throws<PostgresException>();
 
-            // Multi-item list with distinct keys where DuplicateKeyInList is active: trigger's 21000 carries CONTEXT
-            // (PostgresException.Where) and must not be mistaken for a duplicate key in the list.
-            var multiItemTrigger = await Assert
-                .That(async () =>
-                    await session.UpsertReadingsCount([
-                        new ReadingInput(1, 10, "ok"),
-                        new ReadingInput(2, 20, "trigger-21000"),
-                    ])
-                )
-                .Throws<PostgresException>();
+        await Assert
+            .That(singleItemTrigger!.SqlState)
+            .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
 
-            await Assert
-                .That(multiItemTrigger!.SqlState)
-                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
-        }
+        // Multi-item list with distinct keys where DuplicateKeyInList is active: trigger's 21000 carries CONTEXT
+        // (PostgresException.Where) and must not be mistaken for a duplicate key in the list.
+        var multiItemTrigger = await Assert
+            .That(async () =>
+                await session.UpsertReadingsCount([
+                    new ReadingInput(1, 10, "ok"),
+                    new ReadingInput(2, 20, "trigger-21000"),
+                ])
+            )
+            .Throws<PostgresException>();
+
+        await Assert
+            .That(multiItemTrigger!.SqlState)
+            .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+    }
+
+    private static async Task AssertDuplicateReadingAsync<TResult>(
+        Func<ValueTask<TResult>> action,
+        string provider,
+        int expectedPositionOnSqlite,
+        bool expectPositionOnPostgres
+    )
+    {
+        var failure = await Assert
+            .That(async () => await action())
+            .Throws<DuplicateKeyInListException>();
+
+        await AssertDuplicate(
+            failure!,
+            provider,
+            entity: "matched_by.Reading",
+            members: ["id"],
+            parameter: "rows",
+            expectedPositionOnSqlite,
+            expectPositionOnPostgres
+        );
     }
 
     private static async Task AssertDuplicate(
