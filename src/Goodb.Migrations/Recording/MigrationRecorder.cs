@@ -4,6 +4,7 @@ using Goodb.Migrations.Applying;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Recording;
@@ -208,7 +209,10 @@ internal sealed class MigrationRecorder(
         };
     }
 
-    /// <summary>Removes the record of one migration, whether or not it has its file.</summary>
+    /// <summary>
+    /// Removes the record of one migration, whether or not it has its file. It is refused when the history that is left
+    /// does not replay; the last record, and one without its file, can always go.
+    /// </summary>
     /// <param name="migration">Its number, name or label; the name alone when no file has it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public async ValueTask<RecordingReport> ForgetAsync(
@@ -216,7 +220,8 @@ internal sealed class MigrationRecorder(
         CancellationToken cancellationToken = default
     )
     {
-        var name = FileOf(migration)?.FileName.Name.Value ?? migration;
+        var file = FileOf(migration);
+        var name = file?.FileName.Name.Value ?? migration;
 
         await using var held = await _database
             .LockAsync(dataSource, cancellationToken)
@@ -231,6 +236,15 @@ internal sealed class MigrationRecorder(
         if (reading.Refusal is not null)
         {
             return new RecordingReport([], reading.Refusal);
+        }
+
+        // A record without its file takes nothing away from the replay.
+        if (
+            file is not null
+            && ProblemOfForgetting(file.FileName.Name, reading.Records) is { } problem
+        )
+        {
+            return Refused(problem);
         }
 
         var isForgotten =
@@ -253,15 +267,49 @@ internal sealed class MigrationRecorder(
         IReadOnlyList<HistoryRecord> records
     )
     {
-        var known = _directory.Files.Select(x => x.FileName.Name).ToHashSet();
+        var names = records.Select(x => x.Name).Append(migration.FileName.Name).ToList();
 
-        return records.All(x => known.Contains(x.Name))
-            ? DatabaseOrder.ProblemAfter(
-                prepared,
-                records.Select(x => x.Name).Append(migration.FileName.Name)
-            )
-            : null;
+        return names.All(IsOfAFile) ? DatabaseOrder.ProblemAfter(prepared, names) : null;
     }
+
+    // A record is not forgotten when the history left would not replay. The last one has none after it, so every
+    // history can be taken back to its start.
+    private string? ProblemOfForgetting(MigrationName name, IReadOnlyList<HistoryRecord> records)
+    {
+        var later = records.SkipWhile(x => x.Name != name).Skip(1).ToList();
+
+        if (later.Count == 0)
+        {
+            return null;
+        }
+
+        var kept = records.Select(x => x.Name).Where(x => x != name && IsOfAFile(x));
+
+        if (DatabaseOrder.ProblemAfter(prepared, kept) is not { } problem)
+        {
+            return null;
+        }
+
+        var fromTheLast = string.Join(", ", later.Select(x => x.Name.Value).Reverse());
+
+        return $"{name.Value} is not forgotten: in the history that would be left, {problem}. To record them again, "
+            + $"when the database has what {name.Value} does: forget first, from the last one back: {fromTheLast}; then "
+            + $"{name.Value}. Then mark applied, in the order they were recorded, those that the database has, and run no "
+            + $"'apply' until then.{AdviceOnMissingFiles(later)}";
+    }
+
+    private string AdviceOnMissingFiles(IReadOnlyList<HistoryRecord> records)
+    {
+        var names = records.Where(x => !IsOfAFile(x.Name)).Select(x => x.Name.Value).ToList();
+
+        return names.Count == 0
+            ? string.Empty
+            : $" Before that, restore the files of {string.Join(", ", names)}, from version control: without them these "
+                + "cannot be marked again.";
+    }
+
+    private bool IsOfAFile(MigrationName name) =>
+        _directory.Files.Any(x => x.FileName.Name == name);
 
     // What to do about the migrations before it that are not recorded, and about those that are.
     private string Remedy(ReadMigration migration, IReadOnlyList<HistoryRecord> records)

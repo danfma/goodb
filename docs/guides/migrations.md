@@ -725,7 +725,10 @@ after all the others.
 ## A Database That Already Has Its Tables
 
 See [`baseline`](existing-databases.md#migrations-the-baseline). `mark <migration> --applied` records one migration without
-running it, and `--forget` removes its record. Neither looks at the database. A migration of an earlier version of Goodb (a
+running it, and `--forget` removes its record. Neither looks at the database. `--forget` is refused, and nothing changes,
+when the history that would be left does not replay: the refusal names the migrations recorded after that one, and they
+are forgotten first, from the last one back. The last record, and one without its file, can always be forgotten.
+A migration of an earlier version of Goodb (a
 `.json` file) is not read: drop its history table and take the database over with `baseline`. Neither command creates a
 SQLite database: a path without a file is refused, and so is a database in memory, which would lose the record.
 

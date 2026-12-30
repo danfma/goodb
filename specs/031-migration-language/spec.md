@@ -1015,7 +1015,8 @@ The number is never stored: a developer who applied `0002_add_email` and then re
 - **Order.** After a rebase, this database may have `add_email` already and get `add_phone` (now before it) later. The
   replay checked file order, not this one. So `apply` first replays in **this database's order** (history by position, then
   pending) and refuses with `ORM242` if that fails or ends in another schema than file order. Data statements and `sql` that run in
-  another order than the files are reported as a warning, since the replay does not see what they do. The remedy for a development database is to create it again.
+  another order than the files are reported as a warning, since the replay does not see what they do. The message tells how to record the history again,
+  and to move a migration after the others (#140).
 "Another schema" is told by the live schema and by what is kept. The pending migrations run with the SQL of the replay in
 this database's order, since a statement's SQL depends on what stands before it.
 
@@ -1065,6 +1066,7 @@ Over a history that cannot be read (`ORM246`) `status` says `Diverged`, and noth
 `mark --applied` refuses a migration that is recorded, one that would give the history an order that does not replay (what
 it needs is marked first), and `mark --forget` one that is not recorded, all with `ORM250`;
 `--forget` takes the name of a migration that no file has.
+It also refuses when the history left would not replay, except for the last record and one without its file (#140).
 
 `status` without a connection reports drift and the state of the files, which is what CI needs. Drift is what `create` would
 write, asked under its conditions (below, "Refused"): where `create` refuses, a `todo` left in a file included, drift is
@@ -1277,7 +1279,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM239` | Data statement does not compile (same checks as a mutation) | yes | `0006_x.goml(4): 'c.phone' is a String; 3 is not.` |
 | `ORM240` | Applied migration changed | tool | `add_email was applied with another content. Restore the file; write a new migration for the change.` |
 | `ORM241` | Applied migration without a file | tool | `The database has 'add_fax', which no file has: it is ahead of this directory.` |
-| `ORM242` | This database's order does not replay | tool | `This database has add_email before add_phone, and in that order 'add_phone' adds a column that exists. Create the database again.` |
+| `ORM242` | This database's order does not replay | tool | `This database has add_email before add_phone, and in that order 'add_phone' adds a column that exists. If the database has what add_phone does …` |
 | `ORM243` | No SQL for this database | tool | `0005_key: 'declare' has nothing to run on sqlite.` `0006_back(3): 'restore coupon' rebuilds "app.order", which a script cannot do.` |
 | `ORM244` | Existing rows refuse | tool | `0003_x was not applied: "app"."customer" has rows with no "phone". SELECT * FROM … WHERE "phone" IS NULL;` `0006_back was not applied: "app"."order" has rows whose "coupon_id" matches no row of "app"."coupon". SELECT child.* FROM …` |
 | `ORM245` | `drop` without `--allow-destructive` | tool | `0004_x drops column "fax". Run again with --allow-destructive.` |

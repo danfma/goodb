@@ -45,6 +45,38 @@ public sealed class IndexOrderConformanceTests
         await databases.ApplyAsync(Directory(merged), SqliteDirectory(merged));
     }
 
+    // Both ran, so recording them again in the order of the files would hide what differs.
+    [Test]
+    public async Task Migrations_that_ran_in_another_order_are_told_to_keep_the_order_of_the_database()
+    {
+        var applied = new[] { ("base", Created), ("early", First), ("late", Second) };
+        // A pending one stands before them, which is no lost record.
+        const string Extra = "module moved; alter entity Item { add x: Int? }";
+
+        var rebased = new[]
+        {
+            ("base", Created),
+            ("extra", Extra),
+            ("late", Second),
+            ("early", First),
+        };
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(applied), SqliteDirectory(applied));
+
+        var (postgres, sqlite) = await databases.TryApplyAsync(
+            Directory(rebased),
+            SqliteDirectory(rebased)
+        );
+
+        await Assert
+            .That(postgres.Refusal?.Message)
+            .Contains("in another order than the files, this one: base, early, late.")
+            .And.DoesNotContain("--forget");
+
+        await Assert.That(sqlite.Refusal?.Code).IsEqualTo("ORM242");
+    }
+
     // SQLite has none of the index either way.
     [Test]
     public async Task Another_order_of_an_index_of_PostgreSQL_is_nothing_to_SQLite()

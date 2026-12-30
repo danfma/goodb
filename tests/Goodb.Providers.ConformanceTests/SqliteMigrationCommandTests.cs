@@ -457,6 +457,42 @@ public sealed class SqliteMigrationCommandTests
     }
 
     [Test]
+    public async Task A_forget_that_leaves_a_history_that_does_not_replay_changes_nothing()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First, Second);
+        var recorder = Recorder(database, First, Second);
+        var before = await database.RowsAsync(Records);
+
+        var refused = await recorder.ForgetAsync("m1");
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(refused.Refusal!.Message).Contains("from the last one back: m2");
+        await Assert.That(await database.RowsAsync(Records)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_history_that_lost_a_record_is_told_how_to_record_again()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First, Second);
+        await database.ExecuteAsync("DELETE FROM goodb_migration_history WHERE name = 'm1'");
+
+        var report = await database.ApplyAsync(First, Second);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM242");
+        await Assert.That(report.Refusal!.Message).Contains("from the last record back to m2");
+        await Assert.That(report.Refusal.Message).DoesNotContain("Create the database again");
+
+        var recorder = Recorder(database, First, Second);
+
+        await Assert.That((await recorder.ForgetAsync("m2")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("m1")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("m2")).Refusal).IsNull();
+        await Assert.That((await database.ApplyAsync(First, Second)).Refusal).IsNull();
+    }
+
+    [Test]
     public async Task A_migration_that_cannot_come_next_is_not_marked()
     {
         await using var database = SqliteAppliedDatabase.Create();

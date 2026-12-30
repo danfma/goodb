@@ -136,13 +136,22 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
 
         await AssertDiagnosticOutputAsync(failed, doc);
 
-        File.Delete(solution.PathOf("migrations", "0002_free_y.goml"));
-        File.Delete(solution.PathOf("migrations", "0003_add_y.goml"));
-        File.Delete(solution.PathOf("migrations", "migrations.lock"));
+        // What the message tells to do when the database does not have what 'free_y' does.
+        solution.Write("migrations/0002_free_y.goml", doc.FixFile("migrations/0003_free_y.goml"));
 
-        solution.Write("migrations/0002_add_y.goml", doc.FixFile("migrations/0002_add_y.goml"));
-        solution.Write("migrations/0003_drop_x.goml", doc.FixFile("migrations/0003_drop_x.goml"));
-        await LockAndRequireApplyAsync(solution, database, allowDestructive: true);
+        var moved = await solution.GoodbAsync(".", "migration", "rebase", "--move", "free_y");
+        await Assert.That(moved.ExitCode).IsEqualTo(0);
+
+        var applied = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "apply",
+            "--allow-destructive",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(applied.ExitCode).IsEqualTo(0);
     }
 
     [Test]

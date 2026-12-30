@@ -53,6 +53,7 @@ public sealed class MigrationCommandConformanceTests
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM242");
         await Assert.That(report.Refusal!.Message).Contains("add_x before free_y");
+        await Assert.That(report.Refusal.Message).Contains("If it does not have what free_y does");
         await Assert.That(report.Applied).IsEmpty();
 
         var status = await new MigrationStatusReader(
@@ -329,6 +330,102 @@ public sealed class MigrationCommandConformanceTests
         var without = new MigrationRecorder(Directory(("base", Base)), database.DataSource, "1");
 
         await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
+    }
+
+    [Test]
+    public async Task A_forget_that_leaves_a_history_that_does_not_replay_changes_nothing()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var directory = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
+        var before = await database.RecordedAsync();
+
+        var refused = await recorder.ForgetAsync("base");
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM250");
+
+        await Assert
+            .That(refused.Refusal!.Message)
+            .Contains("from the last one back: add_b, add_a; then base.");
+
+        await Assert.That(await database.RecordedAsync()).IsEquivalentTo(before);
+
+        // 'add_b' does not need 'add_a'.
+        await Assert.That((await recorder.ForgetAsync("add_a")).Refusal).IsNull();
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_record_without_its_file_hides_no_later_one()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var all = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(all);
+
+        var without = new MigrationRecorder(
+            Directory(("base", Base), ("add_a", AddA)),
+            database.DataSource,
+            "1"
+        );
+
+        var refused = await without.ForgetAsync("base");
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(refused.Refusal!.Message).Contains("restore the files of add_b");
+        await Assert.That((await without.ForgetAsync("add_b")).Refusal).IsNull();
+    }
+
+    [Test]
+    public async Task A_record_without_its_file_is_forgotten_also_from_a_history_that_does_not_replay()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var all = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(all);
+        await database.ExecuteAsync("DELETE FROM goodb.migration_history WHERE name = 'base'");
+
+        var without = new MigrationRecorder(
+            Directory(("base", Base), ("add_b", AddB)),
+            database.DataSource,
+            "1"
+        );
+
+        await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
+    }
+
+    [Test]
+    public async Task A_history_that_lost_a_record_is_told_how_to_record_again()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var directory = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+        var applier = new MigrationApplier(database.DataSource, "1");
+        await applier.ApplyAsync(directory);
+        var withMore = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB), ("tidy", Tidy));
+        await database.ExecuteAsync("DELETE FROM goodb.migration_history WHERE name = 'base'");
+
+        var report = await applier.ApplyAsync(withMore);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM242");
+        await Assert.That(report.Refusal!.Message).Contains("from the last record back to add_a");
+        await Assert.That(report.Refusal.Message).DoesNotContain("Create the database again");
+
+        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
+
+        await Assert.That((await recorder.ForgetAsync("add_b")).Refusal).IsNull();
+        await Assert.That((await recorder.ForgetAsync("add_a")).Refusal).IsNull();
+
+        foreach (var name in new[] { "base", "add_a", "add_b" })
+        {
+            await Assert.That((await recorder.MarkAppliedAsync(name)).Refusal).IsNull();
+        }
+
+        await Assert
+            .That((await applier.ApplyAsync(withMore, allowDestructive: true)).Refusal)
+            .IsNull();
     }
 
     [Test]

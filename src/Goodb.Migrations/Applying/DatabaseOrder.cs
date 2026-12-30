@@ -42,7 +42,7 @@ internal static class DatabaseOrder
 
             var message =
                 $"This database has {moved.FileName.Name} before {displaced.FileName.Name}, and in that order "
-                + $"{problem}. Create the database again.";
+                + $"{problem}. {WayBack(recorded, moved, displaced)}";
 
             var refusal = MigrationRefusal.Of(DiagnosticDescriptors.OrderDoesNotReplay, message);
 
@@ -67,6 +67,37 @@ internal static class DatabaseOrder
             ? null
             : ProblemOf(directory, directory.Replay(order));
     }
+
+    // Records in the relative order of the files may only lack one between them: then only the history is wrong, and that
+    // is undone without running anything. Records in another order ran in it, and recording them again in that of the
+    // files would hide what differs.
+    private static string WayBack(
+        IReadOnlyList<ReadMigration> recorded,
+        ReadMigration moved,
+        ReadMigration displaced
+    )
+    {
+        var isInFileOrder = recorded
+            .Zip(recorded.Skip(1))
+            .All(x => x.First.FileName.Number < x.Second.FileName.Number);
+
+        return isInFileOrder
+            ? RecordAgain(moved.FileName.Name, displaced.FileName.Name)
+            : FollowTheDatabase(recorded);
+    }
+
+    private static string RecordAgain(MigrationName moved, MigrationName missed) =>
+        $"If the database has what {missed} does, only its history is wrong: forget the records from the last record back "
+        + $"to {moved} ('goodb migration mark <name> --forget'), then mark applied ('--applied'), in the order of the "
+        + "files, each one that the database has, with what their 'sql' and data statements do. Run no 'apply' until "
+        + $"then. If it does not have what {missed} does, that one has to run after those it has: change its file where "
+        + $"it has to for that, and put it after the others with 'goodb migration rebase --move {missed}'.";
+
+    private static string FollowTheDatabase(IReadOnlyList<ReadMigration> recorded) =>
+        "The database ran them in another order than the files, this one: "
+        + string.Join(", ", recorded.Select(x => x.FileName.Name.Value))
+        + ". The files have to follow it, and then the others: 'goodb migration rebase --move <name>' puts a migration "
+        + "after all the others.";
 
     private static List<ReadMigration> FilesOf(
         PreparedDirectory directory,

@@ -24,6 +24,13 @@
   part (`year.id shared with year_id`). The references guide and `llms.txt` document this form, and completion in
   `by (…)` offers the dotted part and, after `year.`, its name.
 
+### `mark --forget` keeps the history usable
+
+- `goodb migration mark <name> --forget` is refused when the history that would be left does not replay. It names the
+  migrations recorded after that one, and they are forgotten first, from the last one back.
+- `ORM242` no longer tells to create the database again: it tells how to record the history again, or, when the
+  database ran migrations in another order than the files, to put the files in that order.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type
