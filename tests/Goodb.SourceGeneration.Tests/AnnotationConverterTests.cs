@@ -1444,6 +1444,42 @@ public sealed class AnnotationConverterTests
             );
     }
 
+    [Test]
+    [Arguments(
+        "@unique(a, b)\n@unique(b)\nentity E { a: Int; b: Int}\n",
+        "entity E { a: Int; b: Int @unique\n  rules {\n    unique(a, b)\n  }\n}\n"
+    )]
+    [Arguments(
+        "@unique(a, b)\n\tentity E { a: Int; b: Int }\n",
+        "\tentity E { a: Int; b: Int\n\t\trules {\n\t\t\tunique(a, b)\n\t\t}\n\t}\n"
+    )]
+    [Arguments(
+        "@unique(a, b)\r\nentity E { a: Int; b: Int }\r\n",
+        "entity E { a: Int; b: Int\r\n  rules {\r\n    unique(a, b)\r\n  }\r\n}\r\n"
+    )]
+    public async Task Breaks_the_new_rules_block_of_an_entity_of_one_line_as_its_file_is_written(
+        string before,
+        string expected
+    )
+    {
+        var (code, converted) = Convert("schema.goql", before);
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Adds_no_line_to_a_string_of_C_sharp()
+    {
+        var (code, converted) = Convert(
+            "Code.cs",
+            "var a = \"\"\"\n    @unique(a, b)\n    entity E { a: Int; b: Int }\n    \"\"\";"
+        );
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(converted).Contains("b: Int; rules { unique(a, b) } }");
+    }
+
     // The commas of a list are not those of the arguments of the check.
     [Test]
     [Arguments("state in [\"a\", \"b\"] || ended_at is null")]

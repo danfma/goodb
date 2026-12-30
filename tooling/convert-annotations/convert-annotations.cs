@@ -5240,7 +5240,7 @@ internal sealed class EntityRulesRewriter
     private readonly List<Note> _notes;
     private readonly NamingMode _naming;
     private readonly bool _isMigration;
-    private readonly bool _isGoqlFile;
+    private readonly bool _mayAddLines;
     private readonly List<Edit> _edits = [];
     private readonly HashSet<string> _scalars;
 
@@ -5250,7 +5250,7 @@ internal sealed class EntityRulesRewriter
         List<Note> notes,
         NamingMode naming,
         bool isMigration,
-        bool isGoqlFile
+        bool mayAddLines
     )
     {
         _text = text;
@@ -5258,7 +5258,7 @@ internal sealed class EntityRulesRewriter
         _notes = notes;
         _naming = naming;
         _isMigration = isMigration;
-        _isGoqlFile = isGoqlFile;
+        _mayAddLines = mayAddLines;
         _code = new GoqlCode(text);
         _scalars = CollectScalars(_code);
     }
@@ -5272,7 +5272,7 @@ internal sealed class EntityRulesRewriter
         List<Note> notes,
         NamingMode naming,
         bool isMigration = false,
-        bool isGoqlFile = false
+        bool mayAddLines = false
     )
     {
         var rewriter = new EntityRulesRewriter(
@@ -5281,8 +5281,9 @@ internal sealed class EntityRulesRewriter
             notes,
             naming,
             isMigration,
-            isGoqlFile
+            mayAddLines
         );
+
         rewriter.Scan();
 
         return rewriter._edits;
@@ -5923,7 +5924,7 @@ internal sealed class EntityRulesRewriter
         var closeStart = _code[closeBrace].Start;
 
         // An entity of one line in a file of several takes the block in lines of its own. A string of C# keeps its lines.
-        if (isSingleLine && !_inline && _isGoqlFile)
+        if (isSingleLine && !_inline && _mayAddLines)
         {
             InsertRulesBlockInLines(closeStart, rules);
 
@@ -5964,17 +5965,19 @@ internal sealed class EntityRulesRewriter
         var lineBreak = LineBreakOf(_text);
         var line = _text[Lines.StartOf(_text, closeStart)..closeStart];
         var entityIndent = line[..(line.Length - line.TrimStart().Length)];
-        var memberIndent = entityIndent + "  ";
-        var block = FormatRulesBlock(rules, memberIndent, isSingleLine: false, lineBreak);
+        var memberIndent = entityIndent + (entityIndent.EndsWith('\t') ? "\t" : "  ");
+        var rulesBlock = FormatRulesBlock(rules, memberIndent, isSingleLine: false, lineBreak);
         var membersEnd = _text[..closeStart].TrimEnd().Length;
 
-        _edits.Add(
-            new Edit(
-                membersEnd,
-                closeStart,
-                $"{lineBreak}{memberIndent}{block}{lineBreak}{entityIndent}"
-            )
+        var block = new Edit(
+            membersEnd,
+            closeStart,
+            $"{lineBreak}{memberIndent}{rulesBlock}{lineBreak}{entityIndent}"
         );
+
+        // An annotation that moves to the last member goes to this same place when nothing is between it and the brace,
+        // and has to stay before the block: of two edits of one place, the first of the list ends up last in the text.
+        _edits.Insert(0, block);
     }
 
     private string DetectMemberIndent(int openBrace, int closeBrace, string entityIndent)
@@ -15660,7 +15663,7 @@ internal static class GoqlFile
                 notes,
                 naming,
                 isMigration,
-                isGoqlFile: true
+                mayAddLines: true
             )
         );
 
