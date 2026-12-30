@@ -45,7 +45,7 @@ mutation add_typed(
 ) {
   insert Typed t {
     t.id = id; t.email = email; t.address = address; t.feeling = feeling; t.legacy = legacy; t.external = external
-    t.nickname = nickname t.account.id = account t.membership = membership
+    t.nickname = nickname; t.account.id = account; t.membership = membership
   } returning t
 }
 
@@ -56,7 +56,7 @@ mutation set_typed(
   update Typed t where t.id == id
   set {
     t.email = email; t.address = address; t.feeling = feeling; t.legacy = legacy; t.external = external
-    t.nickname = nickname t.account.id = account t.membership = membership
+    t.nickname = nickname; t.account.id = account; t.membership = membership
   }
   returning t
 }

@@ -31,13 +31,13 @@ public sealed class ReferenceComparisonTests
     [Arguments("query q() { from b in Badge where; b.owner == b.holder select b }")]
     [Arguments("mutation m(owner: User) { delete Badge b where; b.owner == owner }")]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (insert User x { x.id = id }) delete Badge b where b.owner == user } }"
+        "mutation m(id: Long) { atomic { with user = (insert User x { x.id = id }); delete Badge b where b.owner == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id) delete Badge b where; b.owner.id == user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id); delete Badge b where; b.owner.id == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id) delete Badge b where b.owner.id != user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where; x.id == id returning x.id); delete Badge b where b.owner.id != user } }"
     )]
     public async Task A_key_is_compared_with_the_reference(string unit)
     {

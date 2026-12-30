@@ -74,7 +74,7 @@ mutation add_holder(
     h.large = large; h.single = single; h.real = real; h.price = price; h.flag = flag; h.token = token
     h.instant = instant; h.wall = wall; h.day = day; h.hour = hour; h.document = document; h.exact = exact
     h.code = code; h.rank = rank; h.seen = seen
-    h.status = status h.owner.id = owner h.seat = seat h.student.id = student
+    h.status = status; h.owner.id = owner; h.seat = seat; h.student.id = student
   } returning h
 }
 
@@ -91,7 +91,7 @@ mutation set_holder(
     h.single = single; h.real = real; h.price = price; h.flag = flag; h.token = token; h.instant = instant
     h.wall = wall; h.day = day; h.hour = hour; h.document = document; h.exact = exact; h.code = code; h.rank = rank
     h.seen = seen; h.status = status
-    h.owner.id = owner h.seat = seat h.student.id = student
+    h.owner.id = owner; h.seat = seat; h.student.id = student
   }
 }
 
@@ -209,7 +209,7 @@ mutation pick_holder(
     h.token = keep ? new_token : null; h.instant = keep ? new_instant : null; h.wall = keep ? null : new_wall
     h.whole = keep ? (also ? new_whole : null) : null; h.price = keep ? new_price : null
     h.document = keep ? new_document : null; h.day = keep ? "2026-01-02" : null
-    h.hour = keep ? null : also ? null : "05:06:07" h.owner.id = keep ? new_owner : null
+    h.hour = keep ? null : also ? null : "05:06:07"; h.owner.id = keep ? new_owner : null
   }
   returning h
 }

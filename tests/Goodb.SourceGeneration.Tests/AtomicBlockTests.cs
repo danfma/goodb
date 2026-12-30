@@ -64,7 +64,7 @@ public sealed class AtomicBlockTests
     // Outside of a block nothing is opened, also when the statements take more than one round trip.
     [Test]
     [Arguments(
-        "with n = (delete Tag t where t.id == id) insert Article a { a.id = other; a.words = n; a.title = label; a.price = 0; a.done = false; a.created = std::now(); a.order = 1; a.writer.id = article }"
+        "with n = (delete Tag t where t.id == id); insert Article a { a.id = other; a.words = n; a.title = label; a.price = 0; a.done = false; a.created = std::now(); a.order = 1; a.writer.id = article }"
     )]
     [Arguments("delete Tag t where t.id == id; delete Tag u where u.id == other")]
     [Arguments(

@@ -105,7 +105,7 @@ mutation add_full_crate(
   days: List<Date>, times: List<Time>, prices: Map<Int, Decimal>, log: Map<DateTime, LocalDateTime>
 ) {
   insert Crate c {
-    c.id = id c.shelf.id = shelf c.tags = tags c.images = images c.marks = marks c.titles = titles c.flags = flags
+    c.id = id; c.shelf.id = shelf; c.tags = tags; c.images = images; c.marks = marks; c.titles = titles; c.flags = flags
     c.letters = letters; c.bytes = bytes; c.shorts = shorts; c.longs = longs; c.amounts = amounts; c.ids = ids
     c.instants = instants; c.clocks = clocks; c.days = days; c.times = times; c.prices = prices; c.log = log
   } returning c

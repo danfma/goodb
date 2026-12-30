@@ -308,7 +308,7 @@ public sealed class RelationQueriesAndWritesTests
         "ORM634"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { with s = (insert Student x { x.id = id; x.name = \"A\" }) delete Student x where x.id == s }",
+        "mutation m(id: Uuid) { with s = (insert Student x { x.id = id; x.name = \"A\" }); delete Student x where x.id == s }",
         "ORM634"
     )]
     [Arguments(
@@ -555,7 +555,7 @@ public sealed class RelationQueriesAndWritesTests
         "ORM636"
     )]
     [Arguments(
-        "mutation m(id: Uuid, rid: Uuid, t: Uuid, c: String, g: String) { with r = (insert Room x { x.id = rid; x.tenant_id = t; x.code = c; x.global_code = g; x.name = \"A\" }) update Booking b where b.id == id set { b.room = r } }",
+        "mutation m(id: Uuid, rid: Uuid, t: Uuid, c: String, g: String) { with r = (insert Room x { x.id = rid; x.tenant_id = t; x.code = c; x.global_code = g; x.name = \"A\" }); update Booking b where b.id == id set { b.room = r } }",
         "ORM637"
     )]
     [Arguments(

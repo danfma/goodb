@@ -31,7 +31,7 @@ mutation add_mark(id: Int, label: String, piece: Int) {
 
 mutation add_piece(id: Int, title: String, code: String, pages: Int, maker: Int, editor: Int) {
   insert Piece p {
-    p.id = id p.title = title p.code = code p.pages = pages p.maker.id = maker p.editor.id = editor
+    p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker.id = maker; p.editor.id = editor
   }
   returning p
 }
