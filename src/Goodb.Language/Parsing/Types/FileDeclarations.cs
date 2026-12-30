@@ -351,7 +351,8 @@ internal sealed record FileDeclarations(
         return shape.ToString();
     }
 
-    // Walks back over 'abstract'/'external' and any preceding '@annotation(…)' belonging to this declaration.
+    // Walks back over 'abstract'/'external' and any preceding '@annotation(…)' chain that starts a leading line (or
+    // follows ';' / '}'), without stealing trailing annotations from an earlier declaration line (090 Rule 7).
     private static int StartOfDeclaration(IReadOnlyList<Token> tokens, int word)
     {
         var at = word;
@@ -366,52 +367,81 @@ internal sealed record FileDeclarations(
 
         while (at > 0)
         {
-            var previous = at - 1;
+            var chainStart = StartOfAnnotationBefore(tokens, at);
 
-            if (tokens[previous].Kind == TokenKind.RightParen)
+            if (chainStart < 0)
             {
-                var depth = 1;
-                previous--;
-
-                while (previous >= 0 && depth > 0)
-                {
-                    if (tokens[previous].Kind == TokenKind.RightParen)
-                    {
-                        depth++;
-                    }
-                    else if (tokens[previous].Kind == TokenKind.LeftParen)
-                    {
-                        depth--;
-                    }
-
-                    previous--;
-                }
+                break;
             }
 
-            if (
-                previous >= 2
-                && tokens[previous].Kind == TokenKind.Identifier
-                && tokens[previous - 1].Kind == TokenKind.DoubleColon
-                && tokens[previous - 2].Kind == TokenKind.Parameter
+            // Include any earlier annotations on the same line (e.g. '@a @b entity E').
+            while (
+                chainStart > 0
+                && !ItemEnd.IsNewLine(tokens[chainStart - 1], tokens[chainStart])
+                && StartOfAnnotationBefore(tokens, chainStart) is var earlier
+                && earlier >= 0
             )
             {
-                at = previous - 2;
-
-                continue;
+                chainStart = earlier;
             }
 
-            if (previous >= 0 && tokens[previous].Kind == TokenKind.Parameter)
+            if (!StartsLeadingAnnotationLine(tokens, chainStart))
             {
-                at = previous;
-
-                continue;
+                break;
             }
 
-            break;
+            at = chainStart;
         }
 
         return at;
     }
+
+    private static int StartOfAnnotationBefore(IReadOnlyList<Token> tokens, int index)
+    {
+        var previous = index - 1;
+
+        if (previous >= 0 && tokens[previous].Kind == TokenKind.RightParen)
+        {
+            var depth = 1;
+            previous--;
+
+            while (previous >= 0 && depth > 0)
+            {
+                if (tokens[previous].Kind == TokenKind.RightParen)
+                {
+                    depth++;
+                }
+                else if (tokens[previous].Kind == TokenKind.LeftParen)
+                {
+                    depth--;
+                }
+
+                previous--;
+            }
+        }
+
+        if (
+            previous >= 2
+            && tokens[previous].Kind == TokenKind.Identifier
+            && tokens[previous - 1].Kind == TokenKind.DoubleColon
+            && tokens[previous - 2].Kind == TokenKind.Parameter
+        )
+        {
+            return previous - 2;
+        }
+
+        if (previous >= 0 && tokens[previous].Kind == TokenKind.Parameter)
+        {
+            return previous;
+        }
+
+        return -1;
+    }
+
+    private static bool StartsLeadingAnnotationLine(IReadOnlyList<Token> tokens, int annotation) =>
+        annotation == 0
+        || tokens[annotation - 1].Kind is TokenKind.Semicolon or TokenKind.RightBrace
+        || ItemEnd.IsNewLine(tokens[annotation - 1], tokens[annotation]);
 
     private static bool ContinuesScalarLine(Token previous, Token current) =>
         previous is { Kind: TokenKind.Identifier, Text: "extending" }

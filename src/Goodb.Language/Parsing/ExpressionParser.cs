@@ -727,7 +727,7 @@ internal sealed class ExpressionParser(
 
     private bool StartsJsonCast(Expression value)
     {
-        if (!IsWord("as"))
+        if (!IsWord("as") || StartsNewLineField())
         {
             return false;
         }
@@ -1712,10 +1712,16 @@ internal sealed class ExpressionParser(
 
     private bool StartsMembership() =>
         (IsWord("in") && !StartsNewLineField())
-        || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");
+        || (
+            IsWord("not")
+            && !StartsNewLineField()
+            && Next.Kind == TokenKind.Identifier
+            && Next.Text == "in"
+            && !ItemEnd.IsNewLine(Current, Next)
+        );
 
-    // On a new line, a word like 'in', 'is', 'like', 'and', or 'or' followed by '=', ':', ';', '}', or end of line
-    // names a member or shape field rather than continuing the previous expression (090).
+    // On a new line, a word like 'in', 'is', 'like', 'not', 'as', 'and', or 'or' followed by '=', ':', '.', ';', '}',
+    // or end of line names a member, alias, or shape field rather than continuing the previous expression (090).
     private bool StartsNewLineField() =>
         Position > 0
         && ItemEnd.IsNewLine(tokens[Position - 1], Current)
@@ -1723,6 +1729,7 @@ internal sealed class ExpressionParser(
             Next.Kind
                 is TokenKind.Equals
                     or TokenKind.Colon
+                    or TokenKind.Dot
                     or TokenKind.Semicolon
                     or TokenKind.RightBrace
                     or TokenKind.EndOfFile

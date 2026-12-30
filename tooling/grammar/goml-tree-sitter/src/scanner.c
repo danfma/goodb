@@ -513,7 +513,7 @@ static bool skip_scope(TSLexer *lexer) {
 }
 
 // Keyword operators (`is`, `in`, `not`, `like`, `as`) that continue an expression across a line break (Rule 5),
-// unless followed by `=`/`:`/`;`/`}`/`,`/EOF where they begin a field or assignment named after the word.
+// unless followed by a line break or `=`/`:`/`.`/`;`/`}`/`)`/`,`/EOF where they begin a field, alias, or assignment.
 static bool starts_word_operator_continuation(TSLexer *lexer) {
   char word[8];
 
@@ -524,13 +524,16 @@ static bool starts_word_operator_continuation(TSLexer *lexer) {
     return false;
   }
 
-  if (!skip_trivia(lexer) || lexer->eof(lexer)) {
+  bool saw_newline = false;
+
+  if (!skip_trivia_tracking(lexer, &saw_newline) || saw_newline || lexer->eof(lexer)) {
     return false;
   }
 
   int32_t after = lexer->lookahead;
 
-  return after != '=' && after != ':' && after != ';' && after != '}' && after != ')' && after != ',';
+  return after != '=' && after != ':' && after != '.' && after != ';' && after != '}' && after != ')' &&
+         after != ',';
 }
 
 // Whether 'sql {', 'postgres::sql {' or 'sqlite::sql {' stand right at `lexer->lookahead` (trivia already skipped).

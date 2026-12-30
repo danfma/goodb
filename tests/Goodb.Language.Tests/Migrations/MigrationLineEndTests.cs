@@ -133,9 +133,54 @@ public sealed class MigrationLineEndTests
     )]
     [Arguments("insert A a { a.id = 1, a.name = \"x\" }", "ORM656(1,22)")]
     [Arguments("update A a where a.id == 1 set { a.name = \"x\", a.other = 1 }", "ORM656(1,46)")]
+    [Arguments("declare { drop entity A, drop entity B } run { todo }", "ORM656(1,24)")]
+    [Arguments("declare { drop entity A } run { sql { SELECT 1; }, todo }", "ORM656(1,50)")]
     public async Task Reports_ORM656_for_comma_between_items_in_block(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
+    [Test]
+    public async Task Recovers_after_comma_inside_declare_and_run_blocks()
+    {
+        var file = Parse(
+            "declare { drop entity A, drop entity B } run { sql { SELECT 1; }, todo }"
+        );
+
+        await Assert.That(Places(file)).IsEqualTo("ORM656(1,24) ORM656(1,65)");
+        var declare = (Declare)file.Statements.Single();
+        await Assert.That(declare.Changes.Count).IsEqualTo(2);
+        await Assert.That(declare.Run.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Entity_shape_does_not_steal_annotation_from_preceding_declaration_line()
+    {
+        const string text = """
+            module app @schema("app")
+            scalar Email extending String @max_length(200)
+            entity User { id: Int @primary }
+
+            module app @schema("app")
+            @table("users")
+            entity Account { id: Int @primary }
+            """;
+
+        var scanned = Goodb.SourceGeneration.Parsing.Types.FileDeclarations.Read(
+            "schema/app.goql",
+            text
+        );
+
+        var user = scanned.Named.Single(x => x.Name == "User");
+        var account = scanned.Named.Single(x => x.Name == "Account");
+
+        await Assert
+            .That(user.Shape!.Replace('\u0001', ' '))
+            .IsEqualTo("entity User { id : Int primary } ");
+
+        await Assert
+            .That(account.Shape!.Replace('\u0001', ' '))
+            .IsEqualTo("table ( users ) entity Account { id : Int primary } ");
     }
 
     [Test]

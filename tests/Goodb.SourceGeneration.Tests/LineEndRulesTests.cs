@@ -800,6 +800,112 @@ public sealed class LineEndRulesTests
         await Assert.That(ids).Contains("ORM003");
     }
 
+    [Test]
+    [Arguments("is")]
+    [Arguments("like")]
+    [Arguments("not")]
+    [Arguments("as")]
+    public async Task Contextual_operator_alias_on_next_line_starts_next_assignment(string alias)
+    {
+        var text = $$"""
+            module app
+
+            entity Order {
+              id: Int @primary
+              total: Int
+            }
+
+            mutation add(id: Int, total: Int) {
+              insert Order {{alias}} {
+                {{alias}}.id = id
+                {{alias}}.total = total
+              }
+            }
+            """;
+
+        var result = Run(text);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Bare_not_in_and_as_fields_on_consecutive_lines_do_not_continue_previous_expression()
+    {
+        const string text = """
+            module app
+
+            entity Event {
+              id: Int @primary
+              title: String
+              not: String
+              in: String
+              or: String
+              and: String
+              as: String
+              name: String
+              payload: Json
+            }
+
+            query read_fields() {
+              from e in Event
+              select e {
+                label = e.title
+                not
+                in
+                or
+                and
+              }
+            }
+
+            query read_as_and_name() {
+              from e in Event
+              select e {
+                raw = e.payload["a"] as String
+                as
+                name
+              }
+            }
+
+            query read_multiline_cast() {
+              from e in Event
+              select e {
+                val = e.payload["a"]
+                  as String
+                name
+              }
+            }
+            """;
+
+        var result = Run(text);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        const string bareAsAfterIndex = """
+            module app
+
+            entity Event {
+              id: Int @primary
+              as: String
+              name: String
+              payload: Json
+            }
+
+            query read_bare_as() {
+              from e in Event
+              select e {
+                raw = e.payload["a"]
+                as
+                name
+              }
+            }
+            """;
+
+        var ids = Run(bareAsAfterIndex).Diagnostics.Select(x => x.Id).ToList();
+
+        // 'e.payload["a"]' without 'as Type' is ORM670, not a JSON cast 'as name' (ORM671) or syntax error.
+        await Assert.That(ids).IsEquivalentTo(["ORM670"]);
+    }
+
     private static GeneratorDriverRunResult Run(string text) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", text))

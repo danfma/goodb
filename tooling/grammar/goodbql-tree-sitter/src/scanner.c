@@ -148,7 +148,7 @@ static bool is_operator_continuation(int32_t c) {
 }
 
 // Keyword operators (`is`, `in`, `not`, `like`, `as`) that continue an expression across a line break (Rule 5),
-// unless followed by `=`/`:`/`;`/`}`/`,`/EOF where they begin a field or assignment named after the word.
+// unless followed by a line break or `=`/`:`/`.`/`;`/`}`/`)`/`,`/EOF where they begin a field, alias, or assignment.
 static bool starts_word_operator_continuation(TSLexer *lexer) {
   char word[8];
 
@@ -161,15 +161,16 @@ static bool starts_word_operator_continuation(TSLexer *lexer) {
     return false;
   }
 
-  bool dummy = false;
+  bool saw_newline = false;
 
-  if (!scan_trivia(lexer, &dummy) || lexer->eof(lexer)) {
+  if (!scan_trivia(lexer, &saw_newline) || saw_newline || lexer->eof(lexer)) {
     return false;
   }
 
   int32_t after = lexer->lookahead;
 
-  return after != '=' && after != ':' && after != ';' && after != '}' && after != ')' && after != ',';
+  return after != '=' && after != ':' && after != '.' && after != ';' && after != '}' && after != ')' &&
+         after != ',';
 }
 
 // Words that continue an already-valid command (`insert`, `update`, `delete`) on the next line.

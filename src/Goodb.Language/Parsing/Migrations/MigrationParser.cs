@@ -54,6 +54,7 @@ internal sealed partial class MigrationParser
     private readonly ValueCollectionDeclaration _values;
     private readonly TableCollectionDeclaration _tables;
     private bool _isWithoutTransaction;
+    private int _blockDepth;
 
     // Reads the data statements over a copy of the tokens, made once when the first one is met.
     private UnitParser? _units;
@@ -825,13 +826,29 @@ internal sealed partial class MigrationParser
         where TStatement : ChangeStatement
     {
         var statements = new List<TStatement>();
+        _blockDepth++;
 
-        while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        try
         {
-            if (read() is { } statement)
+            while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
             {
-                statements.Add(statement);
+                if (_tokens.Current.Kind == TokenKind.Comma)
+                {
+                    _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                    _tokens.Advance();
+
+                    continue;
+                }
+
+                if (read() is { } statement)
+                {
+                    statements.Add(statement);
+                }
             }
+        }
+        finally
+        {
+            _blockDepth--;
         }
 
         return statements;
@@ -1030,11 +1047,11 @@ internal sealed partial class MigrationParser
     private void Expected(string what) =>
         _tokens.Error($"expected {what} but found '{TokenStream.Describe(_tokens.Current)}'");
 
-    // Ends a top-level migration statement (090): accepts ';', a new line, '}', or EOF; reports ORM655 between two on
-    // one line.
+    // Ends a migration statement (090): accepts ';', a new line, '}', or EOF; reports ORM655 between two on one line,
+    // and ORM656 for ',' inside '{ … }' blocks such as 'declare { … }' and 'run { … }'.
     private void ExpectEnd()
     {
-        if (!_tokens.EndsItem(inBlock: false, startsNext: StartsNext))
+        if (!_tokens.EndsItem(inBlock: _blockDepth > 0, startsNext: StartsNext))
         {
             // EndsItem already skipped the rest of the line.
         }
