@@ -5,8 +5,8 @@
 ### Converter: a check with a list stays in `rules`
 
 - `tooling/convert-annotations` no longer moves a `check` of two members to one of them when its condition has a list
-  (`state in ["a", "b"] || ended_at is null`). In a GoodbQL file, a new `rules` block of an entity written
-  in one line goes in lines of its own.
+  (`state in ["a", "b"] || ended_at is null`). In GoodbQL (a `.goql` or `.goml` file, or a block of Markdown), a
+  new `rules` block of an entity written in one line goes in lines of its own.
 
 ### Language — a clause may follow a `let` on the same line (#132)
 

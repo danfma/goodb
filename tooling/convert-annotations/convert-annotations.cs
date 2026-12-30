@@ -493,6 +493,10 @@ internal sealed record Note(int Line, string Message);
 /// <summary>A replacement of <c>[Start, End)</c>.</summary>
 internal sealed record Edit(int Start, int End, string Text)
 {
+    /// <summary>
+    /// The text with the edits made, from the last place to the first. Of two edits of one range, the first of the list
+    /// ends up last in the text.
+    /// </summary>
     public static string Apply(string text, List<Edit> edits)
     {
         if (edits.Count == 0)
@@ -5960,12 +5964,14 @@ internal sealed class EntityRulesRewriter
         _edits.Add(new Edit(insertAt, insertAt, $"{prefix}{memberIndent}{block}{lineBreak}"));
     }
 
+    private static string IndentStepOf(string indent) => indent.EndsWith('\t') ? "\t" : "  ";
+
     private void InsertRulesBlockInLines(int closeStart, List<string> rules)
     {
         var lineBreak = LineBreakOf(_text);
         var line = _text[Lines.StartOf(_text, closeStart)..closeStart];
         var entityIndent = line[..(line.Length - line.TrimStart().Length)];
-        var memberIndent = entityIndent + (entityIndent.EndsWith('\t') ? "\t" : "  ");
+        var memberIndent = entityIndent + IndentStepOf(entityIndent);
         var rulesBlock = FormatRulesBlock(rules, memberIndent, isSingleLine: false, lineBreak);
         var membersEnd = _text[..closeStart].TrimEnd().Length;
 
@@ -6014,7 +6020,7 @@ internal sealed class EntityRulesRewriter
         }
 
         var br = lineBreak ?? LineBreakOf(_text);
-        var step = indent.EndsWith('\t') ? "\t" : "  ";
+        var step = IndentStepOf(indent);
         var ruleIndent = indent + step;
 
         var sb = new StringBuilder();
