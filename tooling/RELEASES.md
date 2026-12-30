@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Editors — completion between the parentheses of an annotation
+
+- Completion inside an annotation or a rule (`@max_length(…)`, `@column(…)`, `@default(…)`, `check(…)`, `index(…)`)
+  offers only what the build takes there: no member of the entity where a number or a text is written, no function after a
+  value that is complete, and nothing that a `record` or a `scalar` refuses. It now offers the values of `language:`,
+  `using:` and `force:` too.
+- An index with `where:` or `include:` over a collection of a `record` is `ORM413`, and no longer `ORM624`, which asked
+  for a `rules` block that a record does not have.
+
 ### Break — a new line ends an item (090)
 
 - **Break (line-ended items in `.goql` and `.goml`):** a new line now ends each item — top-level declarations, entity and
