@@ -54,6 +54,8 @@
   of the command in use, where it takes them. Copied without them, `mark --forget` acted on the default history, which
   in a shared database may be that of another application. `--connection` is not repeated.
 - The refusal of `mark --forget` writes out the `mark` commands to run.
+- `ORM246`, `ORM418` and the warning of JSON migrations give their command whole, from `goodb`, and the SQLite note of
+  `script` writes out `mark <name> --applied`.
 
 ### Migrations — a `declare` names the columns that take a new type (#130)
 

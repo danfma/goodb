@@ -159,7 +159,7 @@ public sealed class CommandInMessageUseCases
             .Because(forget.Transcript);
     }
 
-    // The message passes through more than one hand before it is written: the options go in once.
+    // The command refuses its own arguments here, before any database: the options are in its command once.
     [Test]
     public async Task A_mark_without_its_migration_gives_the_options_once()
     {
@@ -174,6 +174,113 @@ public sealed class CommandInMessageUseCases
             .That(mark.Error)
             .Contains($"'goodb migration mark <number or name> --applied {Given}'")
             .Because(mark.Transcript);
+    }
+
+    // The failed statement is cited as the file has it: a literal of the user is not a command of the message, and
+    // 'script' is written with its options by the message that gives it, never completed afterwards.
+    [Test]
+    [Arguments(ToolDatabase.PostgreSql)]
+    [Arguments(ToolDatabase.Sqlite)]
+    public async Task Cited_SQL_is_left_as_it_is(string provider)
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(provider);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+
+        await run.RunAsync("create", "--empty", "--name", "broken", "--migrations-dir", "changes");
+
+        solution.Write(
+            "App/changes/0002_broken.goml",
+            "sql { INSERT INTO nowhere VALUES ('migration apply failed', 'goodb migration script') }\n"
+        );
+
+        await run.RunAsync("lock", "--migrations-dir", "changes");
+
+        var apply = await run.GoodbAsync([
+            "apply",
+            "--connection",
+            database.ConnectionString,
+            .. Options(),
+        ]);
+
+        await Assert.That(apply.ExitCode).IsEqualTo(1).Because(apply.Transcript);
+
+        await Assert
+            .That(apply.Error)
+            .Contains("VALUES ('migration apply failed', 'goodb migration script')")
+            .Because(apply.Transcript);
+    }
+
+    [Test]
+    public async Task Commands_without_a_history_take_only_the_directory_quoted_for_a_shell()
+    {
+        const string Folder = "my changes";
+        const string Completed = "--migrations-dir \"my changes\"";
+        string[] options = ["--history-schema", "other", "--migrations-dir", Folder];
+
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", Folder);
+        await run.ApplyAsync(options);
+        run.Schema(Shop.Replace("id: Int @primary", "id: Int @primary\n  name: String?"));
+
+        var status = await run.StatusAsync(options);
+
+        await Assert
+            .That(status.Output)
+            .Contains($"'goodb migration create {Completed}'")
+            .Because(status.Transcript);
+
+        solution.Write($"App/{Folder}/migrations.lock", "<<<<<<< HEAD\n");
+
+        var apply = await run.GoodbAsync([
+            "apply",
+            "--connection",
+            database.ConnectionString,
+            .. options,
+        ]);
+
+        await Assert
+            .That(apply.Error)
+            .Contains($"'goodb migration rebase {Completed}'")
+            .Because(apply.Transcript);
+    }
+
+    [Test]
+    public async Task A_refused_create_gives_the_empty_one_with_the_directory_that_was_given()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject(
+            "App",
+            Shop.Replace("id: Int @primary", "id: Int @primary\n  tags: Set<String>")
+        );
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+
+        run.Schema(
+            Shop.Replace(
+                "id: Int @primary",
+                "id: Int @primary\n  tags: Set<String>(table: \"customer_tags\")"
+            )
+        );
+
+        var refused = await run.GoodbAsync([
+            "create",
+            "--name",
+            "move_tags",
+            "--migrations-dir",
+            "changes",
+        ]);
+
+        await Assert
+            .That(refused.Error)
+            .Contains("'goodb migration create --empty --migrations-dir changes'")
+            .Because(refused.Transcript);
     }
 
     private static string[] Options() => Given.Split(' ');

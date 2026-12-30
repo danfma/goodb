@@ -22,7 +22,7 @@ internal sealed record SqliteAlterationStatement(
         Alteration.MustRebuild
             ? $"{Source} rebuilds \"{Alteration.Table}\", which a script cannot do. Apply this migration with "
                 + "'goodb migration apply' and write the script from the next one, or write the rebuild yourself and "
-                + "record it with 'goodb migration mark'."
+                + "record it with 'goodb migration mark <name> --applied'."
         : Alteration.Change.RemovedByName.Count > 0
             ? $"{Source} removes a constraint of \"{Alteration.Table}\" if it is there, which a script cannot look for."
         : null;

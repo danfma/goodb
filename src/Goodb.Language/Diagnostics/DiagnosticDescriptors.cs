@@ -1663,7 +1663,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor OlderMigrationHistory = new(
         id: "ORM246",
         title: "History of an older shape",
-        messageFormat: "{0} is that of an earlier version. Drop it and run 'migration baseline'.",
+        messageFormat: "{0} is that of an earlier version. Drop it and run 'goodb migration baseline'.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1979,8 +1979,8 @@ internal static class DiagnosticDescriptors
         id: "ORM418",
         title: "Collection between a column and a table",
         messageFormat: "'{0}' goes between a column and a table of its own, which moves its values. Write it by hand, in a "
-            + "migration of 'create --empty': add the member under another name, copy the values with 'sql', drop the "
-            + "old member and rename the new one.",
+            + "migration of 'goodb migration create --empty': add the member under another name, copy the values with "
+            + "'sql', drop the old member and rename the new one.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

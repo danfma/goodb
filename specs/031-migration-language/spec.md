@@ -1295,7 +1295,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM243` | No SQL for this database | tool | `0005_key: 'declare' has nothing to run on sqlite.` `0006_back(3): 'restore coupon' rebuilds "app.order", which a script cannot do.` |
 | `ORM244` | Existing rows refuse | tool | `0003_x was not applied: "app"."customer" has rows with no "phone". SELECT * FROM … WHERE "phone" IS NULL;` `0006_back was not applied: "app"."order" has rows whose "coupon_id" matches no row of "app"."coupon". SELECT child.* FROM …` |
 | `ORM245` | `drop` without `--allow-destructive` | tool | `0004_x drops column "fax". Run again with --allow-destructive.` |
-| `ORM246` | History of an older shape | tool | `"public".goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
+| `ORM246` | History of an older shape | tool | `"public".goodb_migration_history is that of an earlier version. Drop it and run 'goodb migration baseline'.` |
 | `ORM247` | `without transaction` rules | yes | `0007_idx.goml(3): one statement in each sql block of a migration without a transaction.` |
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |

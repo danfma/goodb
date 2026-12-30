@@ -91,7 +91,7 @@ internal sealed class MigrationsFolder
 
         ProblemPresenter.Warn([
             $"'{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
-                + "of migrations: a database that has them is taken over by 'migration baseline'.",
+                + "of migrations: a database that has them is taken over by 'goodb migration baseline'.",
         ]);
 
         return true;

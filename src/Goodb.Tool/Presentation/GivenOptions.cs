@@ -36,7 +36,7 @@ internal sealed partial record GivenOptions(string? HistorySchema, string? Migra
 
     // 'script' is not among them: ScriptCommand writes it with its options already.
     [GeneratedRegex(
-        "(?<command>'(?:goodb )?migration (?<verb>create|rebase|lock|apply|status|baseline|mark)(?: [^']*)?)'"
+        "(?<command>'goodb migration (?<verb>create|rebase|lock|apply|status|baseline|mark)(?: [^']*)?)'"
     )]
     private static partial Regex Command();
 }
