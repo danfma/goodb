@@ -315,9 +315,8 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         // A column that two members hold is ORM013: until it is corrected, the keys of its table are not told apart.
         var countsEach = runsOnPostgreSql && HasEachColumnOnce(table);
 
-        for (var i = 0; i < foreignKeys.Count; i++)
+        foreach (var key in foreignKeys)
         {
-            var key = foreignKeys[i];
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
             // Two derived names over the same columns are not told, and one that is written is that of no other key.
@@ -325,9 +324,9 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 ? $" to {key.References.Schema}.{key.References.Name}"
                 : "";
 
-            // Where PostgreSQL may run, each is a thing of its own, whatever it shares with another.
+            // Where PostgreSQL may run, keys that refer to other things are two. The same key twice stays one (091).
             var definition = countsEach
-                ? $"foreign key {ownTable} {i}"
+                ? $"foreign key {ownTable} {columns} to {key.References.Schema}.{key.References.Name} {string.Join(",", key.Columns.Select(x => x.Referenced))}"
                 : $"foreign key {ownTable} {columns}{target}";
 
             yield return Of(

@@ -1440,7 +1440,6 @@ public sealed class ReferenceByKeyTests
         "PostgreSql"
     )]
     [Arguments("a: Student by (id shared with n); b: Teacher by (id shared with n)", null)]
-    [Arguments("a: Student by (id shared with n); b: Student by (id shared with n)", null)]
     public async Task Two_foreign_keys_over_the_same_columns_report_ORM032(
         string references,
         string? database
