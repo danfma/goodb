@@ -169,7 +169,9 @@ public sealed class PickConformanceTests
         await Assert.That(Said(await session.PickReordered(), x => x.Id)).IsEqualTo("22 31 42 13");
         await Assert.That(Said(await session.PickAfterPage(), x => x.Id)).IsEqualTo("42 13");
         await Assert.That(Said(await session.PickTwice(), x => x.Id)).IsEqualTo("42 13");
-        await Assert.That(Said(await session.PickDistinct(), x => x.Status)).IsEqualTo("closed open");
+        await Assert
+            .That(Said(await session.PickDistinct(), x => x.Status))
+            .IsEqualTo("closed open");
     }
 
     [Test]
@@ -180,9 +182,7 @@ public sealed class PickConformanceTests
         await using var harness = await SeededAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await Assert
-            .That(Said(await session.PickPaidFirst(), x => x.Id))
-            .IsEqualTo("41 11 21 31");
+        await Assert.That(Said(await session.PickPaidFirst(), x => x.Id)).IsEqualTo("41 11 21 31");
     }
 
     [Test]
@@ -201,7 +201,9 @@ public sealed class PickConformanceTests
             .IsEqualTo("42: 13:a,b 22:d 31:");
 
         await Assert
-            .That(Said(page, x => $"{x.Id}:{string.Join(",", x.Labels.Select(l => l.Text).Order())}"))
+            .That(
+                Said(page, x => $"{x.Id}:{string.Join(",", x.Labels.Select(l => l.Text).Order())}")
+            )
             .IsEqualTo("42: 13:a,b");
     }
 
@@ -241,7 +243,15 @@ public sealed class PickConformanceTests
         var paged = await session.PickTopStatusPaged(5m);
 
         await Assert
-            .That(Said(top, x => FormattableString.Invariant($"{x.Product?.Id}:{x.Status}:{x.Total:0.#}:{x.Rows}")))
+            .That(
+                Said(
+                    top,
+                    x =>
+                        FormattableString.Invariant(
+                            $"{x.Product?.Id}:{x.Status}:{x.Total:0.#}:{x.Rows}"
+                        )
+                )
+            )
             .IsEqualTo(":open:15:2 2:closed:10:1 1:closed:9.5:1 3:closed:4:1");
 
         await Assert

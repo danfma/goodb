@@ -89,6 +89,15 @@
 - `ORM246`, `ORM418` and the warning of JSON migrations give their command whole, from `goodb`, and the SQLite note of
   `script` writes out `mark <name> --applied`.
 
+### Language — the first rows of each key, `pick n per key` (#137)
+
+- `order by p.since descending, p.id pick 1 per p.product` keeps, of the rows of each key, the first ones in the order before it,
+  on PostgreSQL and SQLite. A `where`, an `order by`, a `skip` or a `take` after it holds for the chosen rows. Before, it took SQL
+  by hand, or reading every row.
+- Without an `order by` before it, it is an error (`ORM667`). `pick 2` without `per`, `take 2 per x`, and a key that cannot be
+  compared are `ORM679`, which shows what to write. `pick` and `per` stay free as names.
+- Completion offers `pick` after an `order by`. The grammars read it.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

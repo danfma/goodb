@@ -2161,6 +2161,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "pick_clause"
+        },
+        {
+          "type": "SYMBOL",
           "name": "lock_clause"
         },
         {
@@ -2669,6 +2673,43 @@
               "type": "BLANK"
             }
           ]
+        }
+      ]
+    },
+    "pick_clause": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "pick"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "page_bound"
+        },
+        {
+          "type": "STRING",
+          "value": "per"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "expression"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": ","
+              },
+              {
+                "type": "SYMBOL",
+                "name": "expression"
+              }
+            ]
+          }
         }
       ]
     },

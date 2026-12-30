@@ -1,0 +1,13 @@
+module app
+
+entity Price {
+  id: Int @primary
+  product: String
+  since: Int
+}
+
+query current_prices() {
+  from p in Price
+  pick 1 per p.product
+  select p
+}

@@ -1,0 +1,59 @@
+==================
+The first rows of each key, and the words as names
+==================
+
+query q(per: Int) {
+  from pick in Price
+  order by pick.since
+  pick 1 per pick.product, per
+  pick per per pick.kind
+  select pick
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (pick_clause
+        (page_bound
+          (number_literal))
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier)))
+        (expression
+          (identifier))))
+    (query_statement
+      (pick_clause
+        (page_bound
+          (identifier))
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier)))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

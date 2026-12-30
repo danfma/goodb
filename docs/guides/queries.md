@@ -54,7 +54,7 @@ query users_by_email(email: String) {
 A query is `from`, then clauses, then `select`:
 
 ```text
-from -> (where | let | join | left join | group | order by | skip | take)* -> select [distinct]
+from -> (where | let | join | left join | group | order by | skip | take | pick)* -> select [distinct]
 ```
 
 Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their
@@ -483,6 +483,50 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
 ```
 
 The method returns `ValueTask<OrderPageResult>` (see [Several Results Without `from`](shapes-joins-and-subqueries.md#several-results-without-from)).
+
+## The First Rows Of Each Key
+
+`take` cuts the result; `pick` chooses rows of each key. `pick n per key` keeps, of the rows of each key, the first `n` in the
+order of the `order by` before it. Here, the last order of each customer:
+
+<!-- example:uses order -->
+```goql
+query last_orders() {
+  from o in Order
+  order by o.day descending, o.id
+  pick 1 per o.customer
+  select o
+}
+```
+
+- `n` is an integer literal or parameter, as in `take`. There may be several keys: `pick 2 per o.customer, o.day`.
+- An `order by` before it is required (`ORM667`). Rows that tie in it have no order between them, so end it with a key, as `o.id`
+  above; otherwise which of them is kept may change from one run to the next.
+- A key is what a key of [`group`](shapes-joins-and-subqueries.md#grouping) is: a reference stands for its key, the rows where it is
+  missing are those of one key, and a type that cannot be compared is refused (`ORM679`). It may be computed, and needs no name.
+- The rows come in the order of that `order by`. What is written after `pick` holds for the chosen rows: another `order by`, a
+  `skip` or `take`, and a `where`.
+
+So the place of a `where` matters. Before `pick` it chooses the candidates, and after it, among the chosen. This gives the
+customers whose *last* order is a large one; with the `where` first, it would give the last large order of each customer:
+
+<!-- example:uses order -->
+```goql
+query large_last_orders(least: Decimal, size: Int) {
+  from o in Order
+  order by o.day descending, o.id
+  pick 1 per o.customer
+  where o.total >= least
+  take size
+  select o { id; total }
+}
+```
+
+`pick` works in a `stream query`, in a query in parentheses, where the rows are those of the owner, in the argument of an aggregate,
+and after a `group`. It takes no `when`, and is refused with a row lock (`ORM491`) and in an `update` or a `delete` (`ORM650`).
+
+It is one statement, with `row_number()`, on both databases. The database reads every candidate, so filter before `pick` what you
+can; an index on the keys followed by the order spares it a sort.
 
 ## Lists And Explicit Streams (`stream query`)
 

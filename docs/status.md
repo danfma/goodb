@@ -36,6 +36,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries](guides/queries.md) and [mutations](guides/mutations.md). |
 | Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
+| The first rows of each key (`pick n per key`) | **Implemented** | See [the guide](guides/queries.md#the-first-rows-of-each-key). |
 | Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`insert … matched by … else update \| keep \| discard`, `same`/`except`, `if`, and `update … matched by … else insert`) | **Implemented** | |

@@ -397,6 +397,7 @@ module.exports = grammar({
       $.order_by_clause,
       $.skip_clause,
       $.take_clause,
+      $.pick_clause,
       $.lock_clause,
       $.with_clause,
       $.let_clause,
@@ -467,6 +468,10 @@ module.exports = grammar({
 
     skip_clause: $ => seq('skip', $.page_bound, optional($.when_clause)),
     take_clause: $ => seq('take', $.page_bound, optional($.when_clause)),
+    // `pick <n> per <key>, …`: the first rows of each key (094).
+    pick_clause: $ => seq(
+      'pick', $.page_bound, 'per', $.expression, repeat(seq(',', $.expression)),
+    ),
     page_bound: $ => choice($.number_literal, $.identifier),
 
     // `for update [of a, b] [skip locked | nowait]` and the other strengths (059).

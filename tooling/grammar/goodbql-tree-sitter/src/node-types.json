@@ -1485,6 +1485,25 @@
     }
   },
   {
+    "type": "pick_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "page_bound",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "prefix_expression",
     "named": true,
     "fields": {},
@@ -1572,6 +1591,10 @@
         },
         {
           "type": "order_by_clause",
+          "named": true
+        },
+        {
+          "type": "pick_clause",
           "named": true
         },
         {
@@ -2720,6 +2743,14 @@
   },
   {
     "type": "order",
+    "named": false
+  },
+  {
+    "type": "per",
+    "named": false
+  },
+  {
+    "type": "pick",
     "named": false
   },
   {

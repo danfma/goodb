@@ -384,3 +384,23 @@ query grouped_sales() {
 #                                                                                                ^ variable.other.property
 #                                                                                                     ^ variable.other.property
 }
+
+query picked_prices(count: Int) {
+  from p in Price
+  order by p.since descending
+  pick 1 per p.product, p.kind
+# ^ keyword.control
+#      ^ constant.numeric
+#        ^ keyword.control
+#            ^ variable.other
+#              ^ variable.other.property
+#                       ^ variable.other
+#                         ^ variable.other.property
+  pick count per p.product
+# ^ keyword.control
+#      ^ variable.parameter
+#            ^ keyword.control
+#                ^ variable.other
+#                  ^ variable.other.property
+  select p
+}

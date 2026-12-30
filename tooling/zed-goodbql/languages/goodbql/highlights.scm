@@ -65,6 +65,8 @@
   "descending"
   "skip"
   "take"
+  "pick"
+  "per"
   ; 059: row locks
   "for"
   "no"

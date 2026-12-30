@@ -220,6 +220,7 @@ public sealed partial class CompletionAcceptanceTests
             "order by" => "order by 1",
             "skip" => "skip 1",
             "take" => "take 1",
+            "pick" => "pick 1 per 1",
             "let" => "let zz9 = 1",
             "into" => "into Zz9.Built",
             _ => null,

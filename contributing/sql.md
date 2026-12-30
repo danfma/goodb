@@ -17,6 +17,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - The database of a project is what `GoodbDatabase` says (`TargetDatabase`), and never what packages it has.
 - Every query is a `SelectBlock` over a table or over another block. Clauses apply in the order they are written, and
   one that cannot go in the present block seals it (`BlockSealer`, [026](../specs/026-let-and-subqueries/spec.md)).
+- `pick n per key` closes the present block, as a page does. The block numbers its rows (`RowNumberExpr` with `PartitionBy`) and
+  the next one keeps the first (`WithinFirstExpr`). The number is made in `QueryStages`, when the order of the blocks before is
+  known. Why it is no `LATERAL` is in [094](../specs/094-pick-per/spec.md).
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte
   for byte.
 
