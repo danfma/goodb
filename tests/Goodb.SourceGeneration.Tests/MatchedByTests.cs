@@ -559,6 +559,50 @@ public sealed class MatchedByTests
     }
 
     [Test]
+    public async Task List_upsert_reading_guarded_shared_part_emits_DuplicateKeyInList()
+    {
+        const string SharedPartSchema = """
+            module shop
+            entity Room { tenant_id: Int; code: Int; rules { primary(tenant_id, code) } }
+            entity Box {
+              id: Int @primary
+              tenant: Int?
+              spot: Int?
+              label: Int?
+              room: Room? by (tenant_id shared with tenant, code shared with spot)
+            }
+            record BoxRow { id: Int }
+            mutation m(rows: List<BoxRow>) {
+              insert Box b from row in rows matched by b.id {
+                b.id = row.id
+              } else update {
+                b.label = b.room.code
+              }
+            }
+            """;
+
+        var result = RunRaw(SharedPartSchema);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var generated = result
+            .GeneratedTrees.Single(x =>
+                x.FilePath.EndsWith(".commands.g.cs", System.StringComparison.Ordinal)
+            )
+            .ToString();
+
+        await Assert.That(generated).Contains("DuplicateKeyInList = rows.Count > 1");
+
+        await Assert
+            .That(generated)
+            .Contains(
+                """
+                DO UPDATE SET "label" = CASE WHEN "b"."tenant" IS NOT NULL AND "b"."spot" IS NOT NULL THEN "b"."spot" END
+                """
+            );
+    }
+
+    [Test]
     [Arguments("else update same if stock > 0")]
     [Arguments("else update same else keep returning i")]
     [Arguments("else update same else discard")]
