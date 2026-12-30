@@ -31,11 +31,7 @@ public sealed class CompletionPickTests
         await Assert.That(after).Contains("skip").And.Contains("take").And.Contains("descending");
         await Assert.That(after).Contains("where").And.Contains("for update");
 
-        await Assert
-            .That(after.IndexOf("pick"))
-            .IsGreaterThan(after.IndexOf("take"))
-            .And.IsGreaterThan(after.IndexOf("select"))
-            .And.IsGreaterThan(after.IndexOf("skip"));
+        await Assert.That(after.IndexOf("pick")).IsEqualTo(after.Count - 1);
     }
 
     [Test]

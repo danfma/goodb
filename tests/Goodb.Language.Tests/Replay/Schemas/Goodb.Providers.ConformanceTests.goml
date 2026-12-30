@@ -2607,7 +2607,7 @@ create entity Slip {
 }
 
 create module picking
-create entity Product { id: Int @primary; name: String; prices: Set<Price> }
+create entity Product { id: Int @primary; name: String }
 create entity Region { country: String; code: Int; rules { primary(country, code) } }
 create entity Price {
   id: Int @primary
@@ -2617,6 +2617,5 @@ create entity Price {
   amount: Decimal
   paid: Bool
   status: String
-  labels: Set<PriceLabel>
 }
 create entity PriceLabel { id: Int @primary; price: Price; text: String }

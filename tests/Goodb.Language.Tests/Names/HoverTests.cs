@@ -681,6 +681,22 @@ public sealed class HoverTests
         await Assert.That(hover.Comment).Contains("in place of the derived");
     }
 
+    // Feature 094.
+    [Test]
+    public async Task A_key_of_a_pick_shows_the_member_and_its_count_the_parameter()
+    {
+        var unit =
+            "module shop\nquery q(size: Int) { from c in Customer order by c.id pick size per c.email select c }";
+
+        await Assert
+            .That(HoverOn(unit, "pick size per c.email", inside: "email").Declaration!)
+            .Contains("email: String");
+
+        await Assert
+            .That(HoverOn(unit, "pick size", inside: "size").Declaration!)
+            .Contains("size: Int");
+    }
+
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)
         ?? throw new InvalidOperationException($"Nothing at {marker}");

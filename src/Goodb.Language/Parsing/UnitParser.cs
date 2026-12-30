@@ -73,7 +73,6 @@ internal sealed partial class UnitParser
         ("skip", null, ClauseKind.Skip),
         ("take", null, ClauseKind.Take),
         ("select", null, ClauseKind.Select),
-        // Last, as a completion offers it after the others (094).
         ("pick", null, ClauseKind.Pick),
     ];
 

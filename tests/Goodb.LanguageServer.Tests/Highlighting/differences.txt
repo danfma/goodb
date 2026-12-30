@@ -42,6 +42,7 @@ tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.
 # syntax it is indistinguishable from a 'let' collection.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/table_pairs.goql | g | variable | variable.special
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
 
@@ -56,6 +57,8 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | net | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | revenue | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/picking.goql | decade | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/picking.goql | total | variable.special | property
 
 # The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property

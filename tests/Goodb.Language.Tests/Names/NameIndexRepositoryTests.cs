@@ -39,6 +39,8 @@ public sealed class NameIndexRepositoryTests
         "desc",
         "skip",
         "take",
+        "pick",
+        "per",
         "select",
         "distinct",
         "into",

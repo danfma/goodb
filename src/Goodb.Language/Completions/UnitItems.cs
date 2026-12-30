@@ -11,7 +11,10 @@ namespace Goodb.SourceGeneration.Completions;
 internal static class UnitItems
 {
     public static IEnumerable<Completion> Words(IEnumerable<string> words) =>
-        words.Select(x => new Completion(x, CompletionKind.Keyword) { Rank = CompletionRank.Word });
+        words.Select(x => new Completion(x, CompletionKind.Keyword)
+        {
+            Rank = x == "pick" ? CompletionRank.LastWord : CompletionRank.Word,
+        });
 
     public static IEnumerable<Completion> JsonCast(
         ExpectedJsonCast expected,

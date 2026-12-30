@@ -34,6 +34,9 @@ internal enum CompletionRank
     Likely,
     Possible,
     Word,
+
+    /// <summary>A word that is offered after every other item (094).</summary>
+    LastWord,
 }
 
 /// <summary>One item that may be written where the cursor stands.</summary>
