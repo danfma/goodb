@@ -59,7 +59,11 @@
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="README.md" />
-    <None Include="$(MSBuildThisFileDirectory)../docs/public/brand/icon.png" Pack="true" PackagePath="icon.png" />
+    <None
+      Include="$(MSBuildThisFileDirectory)../docs/public/brand/icon.png"
+      Pack="true"
+      PackagePath="icon.png"
+    />
   </ItemGroup>
 
   <ItemGroup>
