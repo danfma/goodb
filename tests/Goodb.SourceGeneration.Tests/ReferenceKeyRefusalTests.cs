@@ -27,7 +27,9 @@ public sealed class ReferenceKeyRefusalTests
         "tenant_id: Uuid; parent: Parent by (tenant_id shared, id); rules { primary(parent) }",
         Head
             + "declare 'parent_id: Uuid @primary' and write "
-            + "'parent: Parent by (tenant_id shared, id shared with parent_id)', in place of the key over 'parent'",
+            + "'parent: Parent by (tenant_id shared, id shared with parent_id)' "
+            + "(where 'parent_id' is unique only within 'tenant_id', the key is 'rules { primary(tenant_id, parent_id) }'), "
+            + "in place of the key over 'parent'",
         "tenant_id: Uuid; parent_id: Uuid @primary; parent: Parent by (tenant_id shared, id shared with parent_id)"
     )]
     [Arguments(
@@ -74,7 +76,7 @@ public sealed class ReferenceKeyRefusalTests
         Tenant,
         "tenant_id: Uuid; id: Uuid; parent: Parent by (tenant_id shared, id shared); rules { primary(parent) }",
         Head
-            + "it owns no column, so write 'rules { primary(tenant_id, id) }', in place of the key over 'parent'",
+            + "write 'rules { primary(tenant_id, id) }', as it owns no column, in place of the key over 'parent'",
         "tenant_id: Uuid; id: Uuid; parent: Parent by (tenant_id shared, id shared); rules { primary(tenant_id, id) }"
     )]
     [Arguments(
@@ -112,6 +114,7 @@ public sealed class ReferenceKeyRefusalTests
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM036"]);
         await Assert.That(GeneratedOutput.Messages(result)[0]).IsEqualTo(message);
+
         await Assert.That(GeneratedCodeCompilation.Errors(Schema(parents, told), "")).IsEmpty();
         await Assert
             .That(GeneratedOutput.Ids(GeneratedOutput.Run(Schema(parents, told))))
@@ -123,7 +126,7 @@ public sealed class ReferenceKeyRefusalTests
         "parent: Parent?; rules { primary(parent) }",
         "reference 'parent' is optional, and a key takes only required references: take it out of the key, "
             + "declare 'parent_id: Uuid @primary' and write 'parent: Parent by (id shared with parent_id)', "
-            + "without '?'"
+            + "and write 'parent' without '?'"
     )]
     [Arguments(
         "n: Int; parent: Parent?; rules { primary(n, parent) }",
@@ -138,6 +141,77 @@ public sealed class ReferenceKeyRefusalTests
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM036"]);
         await Assert.That(GeneratedOutput.Messages(result)[0]).IsEqualTo(message);
+    }
+
+    [Test]
+    public async Task The_key_within_the_shared_part_builds()
+    {
+        var schema = Schema(
+            Tenant,
+            "tenant_id: Uuid; parent_id: Uuid; "
+                + "parent: Parent by (tenant_id shared, id shared with parent_id); "
+                + "rules { primary(tenant_id, parent_id) }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(GeneratedOutput.Run(schema))).IsEmpty();
+        await Assert.That(GeneratedCodeCompilation.Errors(schema, "")).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_column_name_of_the_reference_goes_to_the_member()
+    {
+        var refused = Schema(Single, "parent: Parent @column(\"p\"); rules { primary(parent) }");
+        var told = Schema(
+            Single,
+            "parent_id: Uuid @column(\"p\") @primary; parent: Parent by (id shared with parent_id)"
+        );
+
+        await Assert
+            .That(GeneratedOutput.Messages(GeneratedOutput.Run(refused)))
+            .Contains(
+                Head
+                    + "declare 'parent_id: Uuid @column(\"p\") @primary' and write "
+                    + "'parent: Parent by (id shared with parent_id)', without its '@column', "
+                    + "in place of the key over 'parent'"
+            );
+
+        await Assert.That(GeneratedOutput.Ids(GeneratedOutput.Run(told))).IsEmpty();
+        await Assert.That(GeneratedCodeCompilation.Errors(told, "")).IsEmpty();
+    }
+
+    // Where the members to write are not known for sure, the message gives no form.
+    [Test]
+    [Arguments("entity Parent { n: Int }", "parent: Parent; rules { primary(parent) }")]
+    [Arguments(
+        "entity Root { id: Uuid @primary }\nentity Parent { root: Root; rules { primary(root) } }",
+        "parent: Parent; rules { primary(parent) }"
+    )]
+    [Arguments(Single, "parent: Parent by (nope); rules { primary(parent) }")]
+    [Arguments(Tenant, "parent: Parent by (id); rules { primary(parent) }")]
+    [Arguments(Tenant, "parent: Parent; rules { primary(parent.id) }")]
+    [Arguments(Single, "parent_id: Int; parent: Parent; rules { primary(parent) }")]
+    public async Task No_form_is_given_where_it_would_not_build(string parents, string child)
+    {
+        var result = GeneratedOutput.Run(Schema(parents, child));
+
+        await Assert
+            .That(GeneratedOutput.Messages(result))
+            .Contains(Head + "a key takes a reference along with another member");
+    }
+
+    [Test]
+    public async Task An_optional_reference_without_a_form_is_told_of_both_faults()
+    {
+        var result = GeneratedOutput.Run(
+            "module app\nentity Child { parent: Child?; rules { primary(parent) } }"
+        );
+
+        await Assert
+            .That(GeneratedOutput.Messages(result))
+            .Contains(
+                "reference 'parent' is optional, and a key takes only required references: "
+                    + "write it without '?', and along with another member"
+            );
     }
 
     // A key over what leads back to the entity has no form to write.

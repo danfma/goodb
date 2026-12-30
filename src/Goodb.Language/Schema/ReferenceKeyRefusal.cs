@@ -25,16 +25,21 @@ internal static class ReferenceKeyRefusal
     {
         var name = PartName.MemberOf(member.Name);
         var isAlone = targets.Count == 1;
-        var form = isAlone ? FormOf(entity, referred, name) : null;
+        var form = isAlone ? FormOf(entity, referred, member.Name) : null;
 
         if (member.IsNullable)
         {
             var optional =
                 $"reference '{name}' is optional, and a key takes only required references: ";
 
+            if (!isAlone)
+            {
+                return optional + "write it without '?'";
+            }
+
             return form is null
-                ? optional + "write it without '?'"
-                : optional + $"take it out of the key, {form}, without '?'";
+                ? optional + "write it without '?', and along with another member"
+                : optional + $"take it out of the key, {form}, and write '{name}' without '?'";
         }
 
         var alone = $"reference '{name}' cannot be the only member of the key of '{entity.Name}': ";
@@ -45,13 +50,22 @@ internal static class ReferenceKeyRefusal
     }
 
     // Null when the target and its key do not say which members would hold the reference.
-    private static string? FormOf(EntityModel entity, ReferenceTargets referred, string name)
+    private static string? FormOf(EntityModel entity, ReferenceTargets referred, string named)
     {
+        var name = PartName.MemberOf(named);
         var reference = EntityColumns.ToOne(entity).First(x => x.Name == name);
         var target = referred.Target(reference);
 
         // A key made of what refers to the entity itself would be made of itself.
-        if (target is null || reference.Means(entity))
+        if (target is null || reference.Means(entity) || !HasKeyToFollow(entity, reference, target))
+        {
+            return null;
+        }
+
+        // A 'by' that names no key of the target is to be corrected first.
+        var problem = referred.SharedProblemOf(entity, reference, NamingConvention.Verbatim);
+
+        if (problem is { HoldsColumns: false } or { Kind: SharedProblemKind.NoUnique })
         {
             return null;
         }
@@ -59,14 +73,36 @@ internal static class ReferenceKeyRefusal
         var columns = referred.ColumnsOf(entity, reference, NamingConvention.Verbatim);
         var own = columns.Where(x => !x.IsShared).ToList();
 
-        if (columns.Count == 0 || own.Any(x => x.Path.Count == 0))
+        // One part of several that the key names alone is not the key that holds them all.
+        var isOnePartOfSeveral = PartName.PartOf(named) is not null && columns.Count > 1;
+
+        if (isOnePartOfSeveral || columns.Count == 0 || own.Any(x => x.Path.Count == 0))
         {
             return null;
         }
 
         return own.Count == 0
             ? OverSharedMembers(entity, columns)
-            : OverNewMembers(reference, columns, x => TypeOf(referred, target, x));
+            : OverNewMembers(entity, reference, columns, x => TypeOf(referred, target, x));
+    }
+
+    // Without a key that resolves, or with a 'by' that names no key, the columns are made up.
+    private static bool HasKeyToFollow(
+        EntityModel entity,
+        ReferenceModel reference,
+        EntityModel target
+    )
+    {
+        if (reference.HasExplicitKey)
+        {
+            return true;
+        }
+
+        var key = EntityColumns.KeyMemberNames(target);
+        var isOneReference =
+            key.Count == 1 && EntityColumns.ToOne(target).Any(x => x.Name == key[0]);
+
+        return key.Count > 0 && !isOneReference;
     }
 
     // Every part is held by a member already, and those are the key.
@@ -79,12 +115,13 @@ internal static class ReferenceKeyRefusal
         var areValues = holders.All(x => entity.Properties.Any(y => y.Name == x && !y.IsNullable));
 
         return areValues
-            ? $"it owns no column, so write 'rules {{ primary({string.Join(", ", holders)}) }}'"
+            ? $"write 'rules {{ primary({string.Join(", ", holders)}) }}', as it owns no column"
             : null;
     }
 
     // Each part that no member holds gets one, named as its column is by convention, and the reference shares it.
-    private static string OverNewMembers(
+    private static string? OverNewMembers(
+        EntityModel entity,
         ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns,
         Func<ReferenceColumn, string> typeOf
@@ -101,24 +138,79 @@ internal static class ReferenceKeyRefusal
             )
             .ToList();
 
-        var written = reference.HasExplicitKey
-            ? reference.KeyParts.SelectMany(x =>
-                x.IsShared
-                    ? [x.Written]
-                    : added.Where(y => IsOf(y.Part, x.Part)).Select(y => Shared(y.Part, y.Member))
-            )
-            : added.Select(x => Shared(x.Part, x.Member));
+        // A column that '@column' names is that of one member, which keeps the name.
+        if (
+            added.Any(x => IsTaken(entity, x.Member, x.Type))
+            || (reference.NameOverride is not null && added.Count > 1)
+        )
+        {
+            return null;
+        }
+
+        var parts = reference.HasExplicitKey
+            ? reference
+                .KeyParts.Select(x =>
+                    x.IsShared
+                        ? [x.Written]
+                        : added
+                            .Where(y => IsOf(y.Part, x.Part))
+                            .Select(y => Shared(y.Part, y.Member))
+                            .ToList()
+                )
+                .ToList()
+            : added.Select(x => new List<string> { Shared(x.Part, x.Member) }).ToList();
+
+        // A part that names none of the columns is one that 'by' has wrong.
+        if (parts.Any(x => x.Count == 0))
+        {
+            return null;
+        }
+
+        var column = reference.NameOverride is { } kept ? $" @column(\"{kept}\")" : string.Empty;
+        var members = string.Join(", ", added.Select(x => x.Member));
 
         var declarations =
             added.Count == 1
-                ? $"declare '{added[0].Member}: {added[0].Type} @primary'"
+                ? $"declare '{added[0].Member}: {added[0].Type}{column} @primary'"
                 : "declare "
                     + string.Join(", ", added.Select(x => $"'{x.Member}: {x.Type}'"))
-                    + $" and 'rules {{ primary({string.Join(", ", added.Select(x => x.Member))}) }}'";
+                    + $" and 'rules {{ primary({members}) }}'";
 
-        return $"{declarations} and write "
-            + $"'{reference.Name}: {reference.TypeName} by ({string.Join(", ", written)})'";
+        var form =
+            $"{declarations} and write "
+            + $"'{reference.Name}: {TargetOf(entity, reference)} "
+            + $"by ({string.Join(", ", parts.SelectMany(x => x))})'";
+
+        if (reference.NameOverride is not null)
+        {
+            form += $", without its '@column'";
+        }
+
+        return form + WithinSharedParts(columns, members);
     }
+
+    // The new members alone let one row for each of their values, whatever the shared parts hold.
+    private static string WithinSharedParts(IReadOnlyList<ReferenceColumn> columns, string members)
+    {
+        var holders = string.Join(
+            ", ",
+            columns.Where(x => x.IsShared).Select(x => x.Holder!).Distinct(StringComparer.Ordinal)
+        );
+
+        return holders.Length == 0
+            ? string.Empty
+            : $" (where '{members}' is unique only within '{holders}', "
+                + $"the key is 'rules {{ primary({holders}, {members}) }}')";
+    }
+
+    private static bool IsTaken(EntityModel entity, string name, string type) =>
+        EntityColumns.ToOne(entity).Any(x => x.Name == name)
+        || entity.Properties.Any(x =>
+            x.Name == name && !type.StartsWith(x.TypeName, StringComparison.Ordinal)
+        );
+
+    private static string TargetOf(EntityModel entity, ReferenceModel reference) =>
+        reference.Alias ?? reference.TargetWrittenIn(entity.Module);
 
     // What a member of the owner writes after its name to have the type of the column: a scalar that has a C# type and
     // an alias say their size and column type themselves, and any other type says both.
