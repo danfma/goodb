@@ -3259,10 +3259,21 @@ internal sealed record DiagnosticInfo(
     public string? Note { get; init; }
 
     /// <summary>
-    /// Whether this diagnostic reports a form removed by a newer version (such as writing or comparing a reference
-    /// directly in a <c>.goml</c> data statement), so the migration CLI can print upgrade instructions (086, 090).
+    /// Marks a diagnostic wrapped in another code (such as <c>ORM239</c> for a migration data statement) as coming
+    /// from a syntax form removed by a newer version (086).
     /// </summary>
-    public bool IsRemovedMigrationForm { get; init; }
+    public bool MarksRemovedMigrationForm { get; init; }
+
+    /// <summary>
+    /// Whether this diagnostic reports a syntax form removed by a newer version (<c>ORM105</c>, <c>ORM655</c>,
+    /// <c>ORM656</c>, or a migration data statement wrapped as <c>ORM239</c>), so the migration CLI can print upgrade
+    /// instructions (086, 090).
+    /// </summary>
+    public bool IsRemovedMigrationForm =>
+        MarksRemovedMigrationForm
+        || Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax
+        || Descriptor == DiagnosticDescriptors.MissingItemSeparator
+        || Descriptor == DiagnosticDescriptors.CommaBetweenItems;
 
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 

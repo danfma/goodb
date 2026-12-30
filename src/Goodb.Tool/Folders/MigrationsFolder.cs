@@ -19,9 +19,6 @@ internal sealed class MigrationsFolder
 {
     private const string Default = "migrations";
 
-    // What a file of an earlier syntax is refused with.
-    private static readonly string[] RemovedForms = ["ORM105", "ORM655", "ORM656"];
-
     private MigrationsFolder(string path) => Path = path;
 
     /// <summary>As given, or relative to the current folder.</summary>
@@ -68,7 +65,7 @@ internal sealed class MigrationsFolder
     {
         var message = $"The migrations of '{Path}' cannot be read.";
 
-        return diagnostics.Any(IsRemovedForm)
+        return diagnostics.Any(x => x.IsError && x.IsRemovedMigrationForm)
             ? message
                 + Environment.NewLine
                 + "If these files were written for an earlier version, convert them with "
@@ -101,8 +98,4 @@ internal sealed class MigrationsFolder
 
         return true;
     }
-
-    private static bool IsRemovedForm(DiagnosticInfo diagnostic) =>
-        diagnostic.IsError
-        && (RemovedForms.Contains(diagnostic.Descriptor.Id) || diagnostic.IsRemovedMigrationForm);
 }

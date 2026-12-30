@@ -169,28 +169,6 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
         return fits;
     }
 
-    private static bool IsRemovedReferenceForm(DiagnosticDescriptor descriptor) =>
-        descriptor == DiagnosticDescriptors.ReferenceComparedWithPlainValue
-        || descriptor == DiagnosticDescriptors.IncompatibleKeyTypes
-        || descriptor == DiagnosticDescriptors.SeveralColumnsForOneValue;
-
-    private static void Report(
-        ReplayedMigration migration,
-        LocationInfo location,
-        string message,
-        bool isRemovedForm = false
-    ) =>
-        migration.Report(
-            new DiagnosticInfo(
-                DiagnosticDescriptors.DataStatementDoesNotCompile,
-                location,
-                new EquatableArray<string>([message])
-            )
-            {
-                IsRemovedMigrationForm = isRemovedForm,
-            }
-        );
-
     // The last statement that took the entity, or a member the command names, from where it was.
     private string? WhereItWent(CommandModel command, string module, ReplayedEntity? root)
     {
@@ -313,4 +291,26 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
         return true;
     }
+
+    private static bool IsRemovedReferenceForm(DiagnosticDescriptor descriptor) =>
+        descriptor == DiagnosticDescriptors.ReferenceComparedWithPlainValue
+        || descriptor == DiagnosticDescriptors.IncompatibleKeyTypes
+        || descriptor == DiagnosticDescriptors.SeveralColumnsForOneValue;
+
+    private static void Report(
+        ReplayedMigration migration,
+        LocationInfo location,
+        string message,
+        bool isRemovedForm = false
+    ) =>
+        migration.Report(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.DataStatementDoesNotCompile,
+                location,
+                new EquatableArray<string>([message])
+            )
+            {
+                MarksRemovedMigrationForm = isRemovedForm,
+            }
+        );
 }

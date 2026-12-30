@@ -8847,7 +8847,17 @@ internal sealed class EntityKeyCatalog
         List<List<string>> Uniques,
         Dictionary<string, HashSet<string>> SharedByRef,
         Dictionary<string, DeclaredReference> References
-    );
+    )
+    {
+        public List<string>? SingleMatchingUnique(IReadOnlyList<string> sharedNames)
+        {
+            var candidates = Uniques
+                .Where(u => sharedNames.All(x => u.Contains(x, StringComparer.Ordinal)))
+                .ToList();
+
+            return candidates.Count == 1 ? candidates[0] : null;
+        }
+    }
 }
 
 /// <summary>One part listed inside a <c>by (…)</c> clause on a reference member (086).</summary>
@@ -10309,14 +10319,7 @@ internal sealed class SharedReferencesRewriter
     private static List<string>? ChooseKeyPartsFromUniques(
         EntityKeyCatalog.ResolvedEntityKey target,
         List<string> sharedNames
-    )
-    {
-        var candidates = target
-            .Uniques.Where(u => sharedNames.All(x => u.Contains(x, StringComparer.Ordinal)))
-            .ToList();
-
-        return candidates.Count == 1 ? candidates[0] : null;
-    }
+    ) => target.SingleMatchingUnique(sharedNames);
 }
 
 /// <summary>
@@ -10490,39 +10493,49 @@ internal sealed class MigrationDataReferencesRewriter
             ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
         }
 
-        after = closeBrace;
-
-        var next = closeBrace + 1;
-
-        if (_code.Is(next, "else") && _code.Is(next + 1, "update"))
-        {
-            if (_code.Is(next + 2, "same"))
-            {
-                after = next + 2;
-
-                return true;
-            }
-
-            var updateOpen = FindOpenBrace(next + 2);
-
-            if (updateOpen >= 0)
-            {
-                var updateClose = _code.ClosingBraceOf(updateOpen);
-
-                if (updateClose >= 0)
-                {
-                    if (entity is { } resolvedForUpdate)
-                    {
-                        ScanConditionClauses(next + 2, updateOpen, alias, resolvedForUpdate);
-                        ScanAssignmentBlock(updateOpen, updateClose, alias, resolvedForUpdate);
-                    }
-
-                    after = updateClose;
-                }
-            }
-        }
+        after = TryScanElseUpdate(closeBrace + 1, alias, entity, closeBrace);
 
         return true;
+    }
+
+    private int TryScanElseUpdate(
+        int next,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
+        int fallback
+    )
+    {
+        if (!_code.Is(next, "else") || !_code.Is(next + 1, "update"))
+        {
+            return fallback;
+        }
+
+        if (_code.Is(next + 2, "same"))
+        {
+            return next + 2;
+        }
+
+        var updateOpen = FindOpenBrace(next + 2);
+
+        if (updateOpen < 0)
+        {
+            return fallback;
+        }
+
+        var updateClose = _code.ClosingBraceOf(updateOpen);
+
+        if (updateClose < 0)
+        {
+            return fallback;
+        }
+
+        if (entity is { } resolved)
+        {
+            ScanConditionClauses(next + 2, updateOpen, alias, resolved);
+            ScanAssignmentBlock(updateOpen, updateClose, alias, resolved);
+        }
+
+        return updateClose;
     }
 
     private bool TryScanUpdate(int start, out int after)
@@ -10698,13 +10711,25 @@ internal sealed class MigrationDataReferencesRewriter
             {
                 var memberIndex = i + 2;
                 var memberName = _code[memberIndex].Value;
-                var opStart = memberIndex + 1;
+                var opStart = SkipAssignmentTargetSuffix(memberIndex + 1, closeBrace);
+                var isDirectMember = opStart == memberIndex + 1;
 
-                if (TryReadReplaceOperator(opStart, closeBrace, out var rhsStart))
+                if (
+                    TryReadAssignmentOperator(
+                        opStart,
+                        closeBrace,
+                        out var isReplace,
+                        out var rhsStart
+                    )
+                )
                 {
                     var rhsEnd = FindAssignmentEnd(rhsStart, closeBrace, alias);
 
-                    if (entity.Key.References.TryGetValue(memberName, out var reference))
+                    if (
+                        isDirectMember
+                        && isReplace
+                        && entity.Key.References.TryGetValue(memberName, out var reference)
+                    )
                     {
                         RewriteReferenceAssignment(
                             alias,
@@ -10729,12 +10754,60 @@ internal sealed class MigrationDataReferencesRewriter
         }
     }
 
-    private bool TryReadReplaceOperator(int start, int limit, out int rhsStart)
+    private int SkipAssignmentTargetSuffix(int start, int limit)
     {
+        var cursor = start;
+
+        while (cursor + 1 < limit && _code.Is(cursor, ".") && _code.Word(cursor + 1))
+        {
+            cursor += 2;
+        }
+
+        while (cursor < limit && _code.Is(cursor, "["))
+        {
+            cursor = SkipBracketGroup(cursor, limit);
+        }
+
+        return cursor;
+    }
+
+    private int SkipBracketGroup(int openBracket, int limit)
+    {
+        var depth = 0;
+
+        for (var i = openBracket; i < limit; i++)
+        {
+            if (_code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, "]"))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        return limit;
+    }
+
+    private bool TryReadAssignmentOperator(
+        int start,
+        int limit,
+        out bool isReplace,
+        out int rhsStart
+    )
+    {
+        isReplace = false;
         rhsStart = start;
 
         if (start < limit && _code.Is(start, "="))
         {
+            isReplace = true;
             rhsStart = start + 1;
 
             return true;
@@ -10747,7 +10820,19 @@ internal sealed class MigrationDataReferencesRewriter
             && _code.Is(start + 2, "=")
         )
         {
+            isReplace = true;
             rhsStart = start + 3;
+
+            return true;
+        }
+
+        if (
+            start + 1 < limit
+            && (_code.Is(start, "+") || _code.Is(start, "-"))
+            && _code.Is(start + 1, "=")
+        )
+        {
+            rhsStart = start + 2;
 
             return true;
         }
@@ -10909,96 +10994,119 @@ internal sealed class MigrationDataReferencesRewriter
                 continue;
             }
 
-            var rightOp = SkipClosingParens(memberIndex + 1, end);
-
             if (
-                rightOp < end
-                && (
-                    _code.Is(rightOp, "in")
-                    || (
-                        _code.Is(rightOp, "not") && rightOp + 1 < end && _code.Is(rightOp + 1, "in")
-                    )
+                TryRewriteExpressionReference(
+                    start,
+                    end,
+                    i,
+                    memberIndex,
+                    alias,
+                    memberName,
+                    entity,
+                    reference
                 )
             )
             {
-                ApplyReferencePartRewrite(
-                    alias,
-                    memberIndex,
-                    memberName,
-                    entity.Module,
-                    reference,
-                    "in […]"
-                );
-
-                i = memberIndex;
-
-                continue;
-            }
-
-            if (
-                rightOp < end
-                && ComparisonOperators.Contains(_code[rightOp].Value)
-                && !IsNullOrReferenceOperand(rightOp + 1, end, alias, entity.Key)
-            )
-            {
-                ApplyReferencePartRewrite(
-                    alias,
-                    memberIndex,
-                    memberName,
-                    entity.Module,
-                    reference,
-                    $"{_code[rightOp].Value} …"
-                );
-
-                i = memberIndex;
-
-                continue;
-            }
-
-            var leftOp = SkipOpeningParensBackward(start, i - 1);
-
-            if (
-                leftOp >= start
-                && ComparisonOperators.Contains(_code[leftOp].Value)
-                && !IsNullOrReferenceBefore(start, leftOp, alias, entity.Key)
-            )
-            {
-                ApplyReferencePartRewrite(
-                    alias,
-                    memberIndex,
-                    memberName,
-                    entity.Module,
-                    reference,
-                    $"{_code[leftOp].Value} …"
-                );
-
                 i = memberIndex;
             }
         }
     }
 
-    private int SkipClosingParens(int start, int limit)
+    private bool TryRewriteExpressionReference(
+        int start,
+        int end,
+        int aliasIndex,
+        int memberIndex,
+        string alias,
+        string memberName,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity,
+        DeclaredReference reference
+    )
     {
-        var cursor = start;
+        var (exprStart, exprEnd) = ExpandBalancedParens(start, end, aliasIndex, memberIndex);
+        var rightOp = exprEnd + 1;
 
-        while (cursor < limit && _code.Is(cursor, ")"))
+        if (
+            rightOp < end
+            && (
+                _code.Is(rightOp, "in")
+                || (_code.Is(rightOp, "not") && rightOp + 1 < end && _code.Is(rightOp + 1, "in"))
+            )
+        )
         {
-            cursor++;
+            ApplyReferencePartRewrite(
+                alias,
+                memberIndex,
+                memberName,
+                entity.Module,
+                reference,
+                "in […]"
+            );
+
+            return true;
         }
 
-        return cursor;
+        if (
+            rightOp < end
+            && ComparisonOperators.Contains(_code[rightOp].Value)
+            && !IsNullOrReferenceOperand(rightOp + 1, end, alias, entity.Key)
+        )
+        {
+            ApplyReferencePartRewrite(
+                alias,
+                memberIndex,
+                memberName,
+                entity.Module,
+                reference,
+                $"{_code[rightOp].Value} …"
+            );
+
+            return true;
+        }
+
+        var leftOp = exprStart - 1;
+
+        if (
+            leftOp >= start
+            && ComparisonOperators.Contains(_code[leftOp].Value)
+            && !IsNullOrReferenceBefore(start, leftOp, alias, entity.Key)
+        )
+        {
+            ApplyReferencePartRewrite(
+                alias,
+                memberIndex,
+                memberName,
+                entity.Module,
+                reference,
+                $"{_code[leftOp].Value} …"
+            );
+
+            return true;
+        }
+
+        return false;
     }
 
-    private int SkipOpeningParensBackward(int start, int index)
+    // Expands [exprStart, exprEnd] only across balanced parentheses that wrap exclusively this reference.
+    private (int Start, int End) ExpandBalancedParens(
+        int limitStart,
+        int limitEnd,
+        int exprStart,
+        int exprEnd
+    )
     {
-        var cursor = index;
-
-        while (cursor >= start && _code.Is(cursor, "("))
+        while (
+            exprStart > limitStart
+            && exprEnd + 1 < limitEnd
+            && _code.Is(exprStart - 1, "(")
+            && _code.ClosingOf(exprStart - 1) == exprEnd + 1
+        )
         {
-            cursor--;
+            exprStart--;
+            exprEnd++;
         }
 
-        return cursor;
+        return (exprStart, exprEnd);
     }
 
     private bool IsNullOrReferenceOperand(
@@ -11253,12 +11361,8 @@ internal sealed class MigrationDataReferencesRewriter
             }
         }
 
-        var matchingUnique = target.Uniques.FirstOrDefault(u =>
-            oldSharedParts.All(x => u.Contains(x, StringComparer.Ordinal))
-        );
-
-        return matchingUnique is not null
-            ? [.. matchingUnique.Where(x => !sharedSet.Contains(x))]
+        return target.SingleMatchingUnique(oldSharedParts) is { } matching
+            ? [.. matching.Where(x => !sharedSet.Contains(x))]
             : null;
     }
 }

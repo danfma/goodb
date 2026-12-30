@@ -253,7 +253,15 @@ public sealed class DataStatementReferenceUpgradeConformanceTests
             .ToList();
 
         await Assert.That(refErrors.Any(x => x.Contains("t.boss.id = …"))).IsTrue();
-        await Assert.That(refErrors.Any(x => x.Contains("t.boss.id"))).IsTrue();
+
+        await Assert
+            .That(
+                refErrors.Any(x =>
+                    x.Contains("holds a key of 'Person'") && x.Contains("'t.boss.id'")
+                )
+            )
+            .IsTrue();
+
         await Assert.That(refErrors.All(x => !x.Contains("parameter"))).IsTrue();
 
         await Assert.That(refusedRead.Diagnostics.Any(x => x.IsRemovedMigrationForm)).IsTrue();

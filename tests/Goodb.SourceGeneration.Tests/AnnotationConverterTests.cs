@@ -2456,6 +2456,91 @@ public sealed class AnnotationConverterTests
         await Assert.That(converted).IsEqualTo(input);
     }
 
+    [Test]
+    public async Task Preserves_grouped_reference_comparisons_and_rewrites_rhs_of_dotted_map_and_compound_assignments()
+    {
+        const string input = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; count: Int; marks: Map<String, String> }
+            delete Task t where (t.boss == t.backup) != false
+            delete Task t where true == (t.boss is null)
+            update Task t set {
+              t.boss.id = t.backup == 1 ? 10 : 20
+              t.marks["k"] = t.boss == 1 ? "a" : "b"
+              t.count += t.boss == 1 ? 1 : 0
+            }
+            """;
+
+        const string expected = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; count: Int; marks: Map<String, String> }
+            delete Task t where (t.boss == t.backup) != false
+            delete Task t where true == (t.boss is null)
+            update Task t set {
+              t.boss.id = t.backup.id == 1 ? 10 : 20
+              t.marks["k"] = t.boss.id == 1 ? "a" : "b"
+              t.count += t.boss.id == 1 ? 1 : 0
+            }
+            """;
+
+        var (exitCode, converted) = Convert("0001_grouped.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Notes_ambiguous_old_shared_reference_with_multiple_matching_uniques()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-ambig-uniq-");
+
+        try
+        {
+            const string initText = """
+                create module app
+                create entity app.Room {
+                  id: Int @primary
+                  tenant_id: Int
+                  code: String
+                  slug: String
+
+                  rules {
+                    unique(tenant_id, code)
+                    unique(tenant_id, slug)
+                  }
+                }
+                create entity app.Booking {
+                  id: Int @primary
+                  tenant_id: Int
+                  room: Room(tenant_id: tenant_id)
+                }
+                """;
+
+            const string seedText = """
+                module app
+                insert Booking b { b.id = 1; b.tenant_id = 1; b.room = "a" }
+                """;
+
+            var initPath = Path.Combine(directory.FullName, "0001_init.goml");
+            var seedPath = Path.Combine(directory.FullName, "0002_seed.goml");
+            File.WriteAllText(initPath, initText);
+            File.WriteAllText(seedPath, seedText);
+
+            var (exitCode, output) = RunPath(seedPath);
+
+            await Assert.That(exitCode).IsEqualTo(1);
+            await Assert.That(File.ReadAllText(seedPath)).IsEqualTo(seedText);
+            await Assert.That(output).Contains("b.room");
+            await Assert.That(output).Contains("by hand");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static string SqlBlockCases([CallerFilePath] string here = "") =>
         Path.GetFullPath(
             Path.Combine(
