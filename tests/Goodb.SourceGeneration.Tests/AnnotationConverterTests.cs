@@ -2342,6 +2342,120 @@ public sealed class AnnotationConverterTests
         await Assert.That(missingOutput).Contains("by hand");
     }
 
+    [Test]
+    public async Task Rewrites_migration_data_statements_after_entity_or_module_rename_and_in_rhs_or_parentheses()
+    {
+        const string input = """
+            create module old_app
+            create entity old_app.Person { id: Int @primary }
+            create entity old_app.Task { id: Int @primary; boss: old_app.Person?; note: String? }
+            rename entity old_app.Person to Staff
+            rename module old_app to new_app
+            module new_app
+            insert Staff s { s.id = 1 }
+            insert Task t { t.id = 1; t.boss = 1 }
+            update Task t where (t.boss) == 1 set { t.note = t.boss == 1 ? "yes" : "no" }
+            delete Task t where 1 == (t.boss)
+            """;
+
+        const string expected = """
+            create module old_app
+            create entity old_app.Person { id: Int @primary }
+            create entity old_app.Task { id: Int @primary; boss: old_app.Person?; note: String? }
+            rename entity old_app.Person to Staff
+            rename module old_app to new_app
+            module new_app
+            insert Staff s { s.id = 1 }
+            insert Task t { t.id = 1; t.boss.id = 1 }
+            update Task t where (t.boss.id) == 1 set { t.note = t.boss.id == 1 ? "yes" : "no" }
+            delete Task t where 1 == (t.boss.id)
+            """;
+
+        var (exitCode, converted) = Convert("0001_renamed.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Prioritizes_primary_key_when_rewriting_old_shared_reference_in_later_migration()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-primary-prio-");
+
+        try
+        {
+            // Target declares unique(tenant_id, code) BEFORE unique(tenant_id, id), while id is @primary.
+            const string initText = """
+                create module app
+                create entity app.Room {
+                  id: Int @primary
+                  tenant_id: Int
+                  code: String
+
+                  rules {
+                    unique(tenant_id, code)
+                    unique(tenant_id, id)
+                  }
+                }
+                create entity app.Booking {
+                  id: Int @primary
+                  tenant_id: Int
+                  room: Room(tenant_id: tenant_id)
+                }
+                """;
+
+            const string seedText = """
+                module app
+                insert Booking b { b.id = 1; b.tenant_id = 1; b.room = 10 }
+                """;
+
+            var initPath = Path.Combine(directory.FullName, "0001_init.goml");
+            var seedPath = Path.Combine(directory.FullName, "0002_seed.goml");
+            File.WriteAllText(initPath, initText);
+            File.WriteAllText(seedPath, seedText);
+
+            // Convert ONLY 0002_seed.goml while 0001_init.goml still holds the old Room(tenant_id: tenant_id) form.
+            var (exitCode, _) = RunPath(seedPath);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+
+            await Assert.That(File.ReadAllText(seedPath)).Contains("b.room.id = 10");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Built_in_value_types_are_not_treated_as_references_in_migrations()
+    {
+        var valueTypes = Goodb.SourceGeneration.Emit.TypeMap.ValueTypes.Split(
+            ", ",
+            StringSplitOptions.RemoveEmptyEntries
+        );
+
+        var members = string.Join("\n", valueTypes.Select((type, i) => $"  v{i}: {type}?"));
+
+        var assignments = string.Join("\n", valueTypes.Select((_, i) => $"  e.v{i} = 1"));
+
+        var input =
+            "create module app\n"
+            + "create entity EveryType {\n"
+            + "  id: Int @primary\n"
+            + members
+            + "\n}\n"
+            + "insert EveryType e {\n"
+            + "  e.id = 1\n"
+            + assignments
+            + "\n}\n";
+
+        var (exitCode, converted) = Convert("0001_types.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(input);
+    }
+
     private static string SqlBlockCases([CallerFilePath] string here = "") =>
         Path.GetFullPath(
             Path.Combine(

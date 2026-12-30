@@ -3258,6 +3258,12 @@ internal sealed record DiagnosticInfo(
     /// <summary>What is added to the message where the text was read, such as how SQL is said to be SQL (061).</summary>
     public string? Note { get; init; }
 
+    /// <summary>
+    /// Whether this diagnostic reports a form removed by a newer version (such as writing or comparing a reference
+    /// directly in a <c>.goml</c> data statement), so the migration CLI can print upgrade instructions (086, 090).
+    /// </summary>
+    public bool IsRemovedMigrationForm { get; init; }
+
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 
     /// <summary>

@@ -158,16 +158,27 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
             fits = false;
 
-            Report(migration, diagnostic.Location ?? command.RootLocation!, message);
+            Report(
+                migration,
+                diagnostic.Location ?? command.RootLocation!,
+                message,
+                IsRemovedReferenceForm(diagnostic.Descriptor)
+            );
         }
 
         return fits;
     }
 
+    private static bool IsRemovedReferenceForm(DiagnosticDescriptor descriptor) =>
+        descriptor == DiagnosticDescriptors.ReferenceComparedWithPlainValue
+        || descriptor == DiagnosticDescriptors.IncompatibleKeyTypes
+        || descriptor == DiagnosticDescriptors.SeveralColumnsForOneValue;
+
     private static void Report(
         ReplayedMigration migration,
         LocationInfo location,
-        string message
+        string message,
+        bool isRemovedForm = false
     ) =>
         migration.Report(
             new DiagnosticInfo(
@@ -175,6 +186,9 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
                 location,
                 new EquatableArray<string>([message])
             )
+            {
+                IsRemovedMigrationForm = isRemovedForm,
+            }
         );
 
     // The last statement that took the entity, or a member the command names, from where it was.

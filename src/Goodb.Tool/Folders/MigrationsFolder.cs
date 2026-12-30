@@ -104,14 +104,5 @@ internal sealed class MigrationsFolder
 
     private static bool IsRemovedForm(DiagnosticInfo diagnostic) =>
         diagnostic.IsError
-        && (
-            RemovedForms.Contains(diagnostic.Descriptor.Id)
-            || (
-                diagnostic.Descriptor.Id == DiagnosticDescriptors.DataStatementDoesNotCompile.Id
-                && (
-                    diagnostic.Message.Contains("expects a key of type", StringComparison.Ordinal)
-                    || diagnostic.Message.Contains("holds a key of ", StringComparison.Ordinal)
-                )
-            )
-        );
+        && (RemovedForms.Contains(diagnostic.Descriptor.Id) || diagnostic.IsRemovedMigrationForm);
 }

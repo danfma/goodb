@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Migrations;
+using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
@@ -91,183 +92,148 @@ public sealed class DataStatementReferenceUpgradeConformanceTests
     public async Task Old_applied_data_statement_writing_a_reference_converts_re_records_and_continues_on_postgresql()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var folder = Directory.CreateTempSubdirectory("goodb-ref-upgrade-pg-");
+
+        var initMigration = LanguageMigrations
+            .Directory(("init", InitMigration))
+            .Sequence.Migrations[0];
+
+        var oldSeedPrepared = AppliedDatabase.Prepared(
+            2,
+            "seed",
+            OldSeedMigration,
+            withoutTransaction: false,
+            AppliedDatabase.Sql("INSERT INTO \"app\".\"person\" (\"id\") VALUES (1);"),
+            AppliedDatabase.Sql(
+                "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\") VALUES (1, 'initial', 1);"
+            ),
+            AppliedDatabase.Sql(
+                "UPDATE \"app\".\"task\" SET \"title\" = 'seeded' WHERE \"boss_id\" = 1;"
+            ),
+            AppliedDatabase.Sql(
+                "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\") VALUES (2, 'unassigned', NULL);"
+            )
+        );
+
+        var addNotePrepared = AppliedDatabase.Prepared(
+            3,
+            "add_note",
+            AddNoteMigration,
+            withoutTransaction: false,
+            AppliedDatabase.Sql("ALTER TABLE \"app\".\"task\" ADD COLUMN \"note\" text;")
+        );
+
+        await VerifyAppliedReferenceUpgradeAsync(
+            new UpgradeTarget(
+                "goodb-ref-upgrade-pg-",
+                database.DataSource,
+                AppliedDatabase.ToolVersion,
+                PostgreSqlMigrationDatabase.Instance,
+                [initMigration, oldSeedPrepared, addNotePrepared],
+                () =>
+                    database.ExecuteAsync(
+                        "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\", \"note\") VALUES (3, 'live', 1, 'kept')"
+                    ),
+                () =>
+                    PostgresRowsAsync(
+                        database.ConnectionString,
+                        "SELECT id || '|' || title || '|' || COALESCE(boss_id::text, 'NULL') || '|' || COALESCE(note, 'NULL') || '|' || done::text FROM \"app\".\"task\" ORDER BY id"
+                    ),
+                ["1|seeded|1|NULL|false", "2|unassigned|NULL|NULL|false", "3|live|1|kept|false"]
+            )
+        );
+    }
+
+    [Test]
+    public async Task Old_applied_data_statement_writing_a_reference_converts_re_records_and_continues_on_sqlite()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        var initMigration = LanguageMigrations
+            .SqliteDirectory(("init", InitMigration))
+            .Sequence.Migrations[0];
+
+        var oldSeedPrepared = SqlitePrepared(
+            2,
+            "seed",
+            OldSeedMigration,
+            new RunSql(SqlDialects.Sqlite, "INSERT INTO \"app.person\" (\"id\") VALUES (1);"),
+            new RunSql(
+                SqlDialects.Sqlite,
+                "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\") VALUES (1, 'initial', 1);"
+            ),
+            new RunSql(
+                SqlDialects.Sqlite,
+                "UPDATE \"app.task\" SET \"title\" = 'seeded' WHERE \"boss_id\" = 1;"
+            ),
+            new RunSql(
+                SqlDialects.Sqlite,
+                "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\") VALUES (2, 'unassigned', NULL);"
+            )
+        );
+
+        var addNotePrepared = SqlitePrepared(
+            3,
+            "add_note",
+            AddNoteMigration,
+            new RunSql(SqlDialects.Sqlite, "ALTER TABLE \"app.task\" ADD COLUMN \"note\" TEXT;")
+        );
+
+        await VerifyAppliedReferenceUpgradeAsync(
+            new UpgradeTarget(
+                "goodb-ref-upgrade-sqlite-",
+                database.DataSource,
+                SqliteAppliedDatabase.ToolVersion,
+                SqliteMigrationDatabase.Instance,
+                [initMigration, oldSeedPrepared, addNotePrepared],
+                () =>
+                    database.ExecuteAsync(
+                        "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\", \"note\") VALUES (3, 'live', 1, 'kept')"
+                    ),
+                () =>
+                    database.RowsAsync(
+                        "SELECT id || '|' || title || '|' || COALESCE(boss_id, 'NULL') || '|' || COALESCE(note, 'NULL') || '|' || done FROM \"app.task\" ORDER BY id"
+                    ),
+                ["1|seeded|1|NULL|0", "2|unassigned|NULL|NULL|0", "3|live|1|kept|0"]
+            )
+        );
+    }
+
+    private static async Task VerifyAppliedReferenceUpgradeAsync(UpgradeTarget target)
+    {
+        var folder = Directory.CreateTempSubdirectory(target.Prefix);
 
         try
         {
             WriteOldFolder(folder.FullName);
 
-            // Simulate the database state created by the older version that accepted `t.boss = 1` and `t.boss == 1`.
-            var applier = new MigrationApplier(database.DataSource, AppliedDatabase.ToolVersion);
-            var initMigration = LanguageMigrations
-                .Directory(("init", InitMigration))
-                .Sequence.Migrations[0];
-
-            var oldSeedPrepared = AppliedDatabase.Prepared(
-                2,
-                "seed",
-                OldSeedMigration,
-                withoutTransaction: false,
-                AppliedDatabase.Sql("INSERT INTO \"app\".\"person\" (\"id\") VALUES (1);"),
-                AppliedDatabase.Sql(
-                    "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\") VALUES (1, 'initial', 1);"
-                ),
-                AppliedDatabase.Sql(
-                    "UPDATE \"app\".\"task\" SET \"title\" = 'seeded' WHERE \"boss_id\" = 1;"
-                ),
-                AppliedDatabase.Sql(
-                    "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\") VALUES (2, 'unassigned', NULL);"
-                )
-            );
-
-            var addNotePrepared = AppliedDatabase.Prepared(
-                3,
-                "add_note",
-                AddNoteMigration,
-                withoutTransaction: false,
-                AppliedDatabase.Sql("ALTER TABLE \"app\".\"task\" ADD COLUMN \"note\" text;")
-            );
+            var applier = new MigrationApplier(target.DataSource, target.ToolVersion);
 
             var initialApply = await applier.ApplyAsync(
                 HandMadeMigrations.Of(
-                    MigrationSequence.Of(
-                        PostgreSqlMigrationDatabase.Instance,
-                        [initMigration, oldSeedPrepared, addNotePrepared]
-                    )
+                    MigrationSequence.Of(target.Database, target.InitialMigrations)
                 )
             );
 
             await Assert.That(initialApply.Refusal).IsNull();
 
-            await database.ExecuteAsync(
-                "INSERT INTO \"app\".\"task\" (\"id\", \"title\", \"boss_id\", \"note\") VALUES (3, 'live', 1, 'kept')"
-            );
+            await target.InsertLiveRowAsync();
 
-            // The new engine refuses the old folder with ORM239 naming the part form (no parameter advice).
-            var refusedRead = ReadableDirectory.Read(folder.FullName);
+            await AssertOldFolderRefusedAsync(folder.FullName);
 
-            await Assert.That(refusedRead.Directory).IsNull();
-
-            var refErrors = refusedRead
-                .Diagnostics.Where(x => x.IsError && x.Descriptor.Id == "ORM239")
-                .Select(x => x.Message)
-                .ToList();
-
-            await Assert.That(refErrors.Any(x => x.Contains("t.boss.id = …"))).IsTrue();
-            await Assert.That(refErrors.Any(x => x.Contains("t.boss.id"))).IsTrue();
-            await Assert.That(refErrors.All(x => !x.Contains("parameter"))).IsTrue();
-
-            var refusedCreate = new MigrationAuthor(new AuthoredDirectory(folder.FullName)).Create(
-                new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
-            );
-
-            await Assert.That(refusedCreate.Written).IsNull();
-            await Assert
-                .That(refusedCreate.Diagnostics.Select(x => x.Descriptor.Id))
-                .Contains("ORM239");
-
-            // Run the actual converter on the folder.
-            var (exitCode, output) = RunConverter(folder.FullName);
-
-            await Assert.That(exitCode).IsEqualTo(0).Because(output);
-            await Assert.That(output).Contains("the hash changed: run 'goodb migration lock'");
-
-            var initAfter = File.ReadAllText(Path.Combine(folder.FullName, "0001_init.goml"));
-            var seedAfter = File.ReadAllText(Path.Combine(folder.FullName, "0002_seed.goml"));
-            var noteAfter = File.ReadAllText(Path.Combine(folder.FullName, "0003_add_note.goml"));
-
-            await Assert.That(initAfter).IsEqualTo(InitMigration);
-            await Assert.That(noteAfter).IsEqualTo(AddNoteMigration);
-            await Assert.That(seedAfter).Contains("t.boss.id = 1");
-            await Assert.That(seedAfter).Contains("t.boss.id == 1");
-            await Assert.That(seedAfter).Contains("t.boss = null");
-
-            // Refresh migrations.lock as documented.
-            var lockResult = new LockRefresh(new AuthoredDirectory(folder.FullName)).Run();
-
-            await Assert.That(lockResult.Diagnostics).IsEmpty();
-
-            var readable = ReadableDirectory.Read(folder.FullName);
-
-            await Assert.That(readable.Directory).IsNotNull();
+            await ConvertAndLockFolderAsync(folder.FullName);
 
             var prepared = PreparedDirectory.Of(
-                readable.Directory!,
-                PostgreSqlMigrationDatabase.Instance
-            );
-
-            // Hash mismatch is detected as ORM240 until re-recorded.
-            var diverged = await new MigrationStatusReader(
-                prepared.Directory,
-                PostgreSqlMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithNote));
-
-            await Assert.That(diverged.Standing).IsEqualTo(Standing.Diverged);
-            await Assert.That(diverged.Divergences.Select(x => x.Code)).Contains("ORM240");
-            await Assert
-                .That((await applier.ApplyAsync(prepared)).Refusal?.Code)
-                .IsEqualTo("ORM240");
-
-            // Re-record from the last recorded migration back to the first converted one.
-            var recorder = new MigrationRecorder(
-                prepared,
-                database.DataSource,
-                AppliedDatabase.ToolVersion
-            );
-
-            await Assert.That((await recorder.ForgetAsync("0003_add_note")).Refusal).IsNull();
-            await Assert.That((await recorder.ForgetAsync("0002_seed")).Refusal).IsNull();
-            await Assert.That((await recorder.MarkAppliedAsync("0002_seed")).Refusal).IsNull();
-            await Assert.That((await recorder.MarkAppliedAsync("0003_add_note")).Refusal).IsNull();
-
-            var recovered = await new MigrationStatusReader(
-                prepared.Directory,
-                PostgreSqlMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithNote));
-
-            await Assert.That(recovered.Standing).IsEqualTo(Standing.UpToDate);
-            await Assert.That(recovered.Divergences).IsEmpty();
-            await Assert.That(recovered.Pending).IsEmpty();
-            await Assert.That(recovered.Drift).IsEmpty();
-
-            // Create and apply a new migration on top of the converted folder.
-            var created = new MigrationAuthor(new AuthoredDirectory(folder.FullName)).Create(
-                new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
-            );
-
-            await Assert.That(created.HasErrors).IsFalse();
-            await Assert.That(created.Written).IsNotNull();
-
-            var extended = PreparedDirectory.Of(
                 ReadableDirectory.Read(folder.FullName).Directory!,
-                PostgreSqlMigrationDatabase.Instance
+                target.Database
             );
 
-            var nextApply = await applier.ApplyAsync(extended);
+            await ReRecordConvertedHistoryAsync(target, applier, prepared);
 
-            await Assert.That(nextApply.Refusal).IsNull();
-            await Assert.That(nextApply.Applied).IsEquivalentTo(["0004_add_done"]);
+            await CreateAndApplyFollowUpAsync(folder.FullName, target, applier);
 
-            var finalStatus = await new MigrationStatusReader(
-                extended.Directory,
-                PostgreSqlMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithDone));
+            var rows = await target.ReadTaskRowsAsync();
 
-            await Assert.That(finalStatus.Standing).IsEqualTo(Standing.UpToDate);
-            await Assert.That(finalStatus.Drift).IsEmpty();
-
-            var rows = await PostgresRowsAsync(
-                database.ConnectionString,
-                "SELECT id || '|' || title || '|' || COALESCE(boss_id::text, 'NULL') || '|' || COALESCE(note, 'NULL') || '|' || done::text FROM \"app\".\"task\" ORDER BY id"
-            );
-
-            await Assert
-                .That(rows)
-                .IsEquivalentTo([
-                    "1|seeded|1|NULL|false",
-                    "2|unassigned|NULL|NULL|false",
-                    "3|live|1|kept|false",
-                ]);
+            await Assert.That(rows).IsEquivalentTo(target.ExpectedRows);
         }
         finally
         {
@@ -275,196 +241,120 @@ public sealed class DataStatementReferenceUpgradeConformanceTests
         }
     }
 
-    [Test]
-    public async Task Old_applied_data_statement_writing_a_reference_converts_re_records_and_continues_on_sqlite()
+    private static async Task AssertOldFolderRefusedAsync(string folder)
     {
-        await using var database = SqliteAppliedDatabase.Create();
-        var folder = Directory.CreateTempSubdirectory("goodb-ref-upgrade-sqlite-");
+        var refusedRead = ReadableDirectory.Read(folder);
 
-        try
-        {
-            WriteOldFolder(folder.FullName);
+        await Assert.That(refusedRead.Directory).IsNull();
 
-            // Simulate the database state created by the older version that accepted `t.boss = 1` and `t.boss == 1`.
-            var applier = new MigrationApplier(
-                database.DataSource,
-                SqliteAppliedDatabase.ToolVersion
-            );
+        var refErrors = refusedRead
+            .Diagnostics.Where(x => x.IsError && x.Descriptor.Id == "ORM239")
+            .Select(x => x.Message)
+            .ToList();
 
-            var initMigration = LanguageMigrations
-                .SqliteDirectory(("init", InitMigration))
-                .Sequence.Migrations[0];
+        await Assert.That(refErrors.Any(x => x.Contains("t.boss.id = …"))).IsTrue();
+        await Assert.That(refErrors.Any(x => x.Contains("t.boss.id"))).IsTrue();
+        await Assert.That(refErrors.All(x => !x.Contains("parameter"))).IsTrue();
 
-            var oldSeedPrepared = SqlitePrepared(
-                2,
-                "seed",
-                OldSeedMigration,
-                new RunSql(SqlDialects.Sqlite, "INSERT INTO \"app.person\" (\"id\") VALUES (1);"),
-                new RunSql(
-                    SqlDialects.Sqlite,
-                    "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\") VALUES (1, 'initial', 1);"
-                ),
-                new RunSql(
-                    SqlDialects.Sqlite,
-                    "UPDATE \"app.task\" SET \"title\" = 'seeded' WHERE \"boss_id\" = 1;"
-                ),
-                new RunSql(
-                    SqlDialects.Sqlite,
-                    "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\") VALUES (2, 'unassigned', NULL);"
-                )
-            );
+        await Assert.That(refusedRead.Diagnostics.Any(x => x.IsRemovedMigrationForm)).IsTrue();
 
-            var addNotePrepared = SqlitePrepared(
-                3,
-                "add_note",
-                AddNoteMigration,
-                new RunSql(SqlDialects.Sqlite, "ALTER TABLE \"app.task\" ADD COLUMN \"note\" TEXT;")
-            );
+        var refusedCreate = new MigrationAuthor(new AuthoredDirectory(folder)).Create(
+            new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
+        );
 
-            var initialApply = await applier.ApplyAsync(
-                HandMadeMigrations.Of(
-                    MigrationSequence.Of(
-                        SqliteMigrationDatabase.Instance,
-                        [initMigration, oldSeedPrepared, addNotePrepared]
-                    )
-                )
-            );
+        await Assert.That(refusedCreate.Written).IsNull();
 
-            await Assert.That(initialApply.Refusal).IsNull();
+        await Assert
+            .That(refusedCreate.Diagnostics.Select(x => x.Descriptor.Id))
+            .Contains("ORM239");
+    }
 
-            await database.ExecuteAsync(
-                "INSERT INTO \"app.task\" (\"id\", \"title\", \"boss_id\", \"note\") VALUES (3, 'live', 1, 'kept')"
-            );
+    private static async Task ConvertAndLockFolderAsync(string folder)
+    {
+        var (exitCode, output) = RunConverter(folder);
 
-            // The new engine refuses the old folder with ORM239 naming the part form (no parameter advice).
-            var refusedRead = ReadableDirectory.Read(folder.FullName);
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+        await Assert.That(output).Contains("the hash changed: run 'goodb migration lock'");
 
-            await Assert.That(refusedRead.Directory).IsNull();
+        var initAfter = File.ReadAllText(Path.Combine(folder, "0001_init.goml"));
+        var seedAfter = File.ReadAllText(Path.Combine(folder, "0002_seed.goml"));
+        var noteAfter = File.ReadAllText(Path.Combine(folder, "0003_add_note.goml"));
 
-            var refErrors = refusedRead
-                .Diagnostics.Where(x => x.IsError && x.Descriptor.Id == "ORM239")
-                .Select(x => x.Message)
-                .ToList();
+        await Assert.That(initAfter).IsEqualTo(InitMigration);
+        await Assert.That(noteAfter).IsEqualTo(AddNoteMigration);
+        await Assert.That(seedAfter).Contains("t.boss.id = 1");
+        await Assert.That(seedAfter).Contains("t.boss.id == 1");
+        await Assert.That(seedAfter).Contains("t.boss = null");
 
-            await Assert.That(refErrors.Any(x => x.Contains("t.boss.id = …"))).IsTrue();
-            await Assert.That(refErrors.Any(x => x.Contains("t.boss.id"))).IsTrue();
-            await Assert.That(refErrors.All(x => !x.Contains("parameter"))).IsTrue();
+        var lockResult = new LockRefresh(new AuthoredDirectory(folder)).Run();
 
-            var refusedCreate = new MigrationAuthor(new AuthoredDirectory(folder.FullName)).Create(
-                new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
-            );
+        await Assert.That(lockResult.Diagnostics).IsEmpty();
+    }
 
-            await Assert.That(refusedCreate.Written).IsNull();
-            await Assert
-                .That(refusedCreate.Diagnostics.Select(x => x.Descriptor.Id))
-                .Contains("ORM239");
+    private static async Task ReRecordConvertedHistoryAsync(
+        UpgradeTarget target,
+        MigrationApplier applier,
+        PreparedDirectory prepared
+    )
+    {
+        var diverged = await new MigrationStatusReader(
+            prepared.Directory,
+            target.Database
+        ).ReadAsync(target.DataSource, ProjectOf(SchemaWithNote));
 
-            // Run the actual converter on the folder.
-            var (exitCode, output) = RunConverter(folder.FullName);
+        await Assert.That(diverged.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(diverged.Divergences.Select(x => x.Code)).Contains("ORM240");
 
-            await Assert.That(exitCode).IsEqualTo(0).Because(output);
-            await Assert.That(output).Contains("the hash changed: run 'goodb migration lock'");
+        await Assert.That((await applier.ApplyAsync(prepared)).Refusal?.Code).IsEqualTo("ORM240");
 
-            var initAfter = File.ReadAllText(Path.Combine(folder.FullName, "0001_init.goml"));
-            var seedAfter = File.ReadAllText(Path.Combine(folder.FullName, "0002_seed.goml"));
-            var noteAfter = File.ReadAllText(Path.Combine(folder.FullName, "0003_add_note.goml"));
+        var recorder = new MigrationRecorder(prepared, target.DataSource, target.ToolVersion);
 
-            await Assert.That(initAfter).IsEqualTo(InitMigration);
-            await Assert.That(noteAfter).IsEqualTo(AddNoteMigration);
-            await Assert.That(seedAfter).Contains("t.boss.id = 1");
-            await Assert.That(seedAfter).Contains("t.boss.id == 1");
-            await Assert.That(seedAfter).Contains("t.boss = null");
+        await Assert.That((await recorder.ForgetAsync("0003_add_note")).Refusal).IsNull();
+        await Assert.That((await recorder.ForgetAsync("0002_seed")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0002_seed")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("0003_add_note")).Refusal).IsNull();
 
-            // Refresh migrations.lock as documented.
-            var lockResult = new LockRefresh(new AuthoredDirectory(folder.FullName)).Run();
+        var recovered = await new MigrationStatusReader(
+            prepared.Directory,
+            target.Database
+        ).ReadAsync(target.DataSource, ProjectOf(SchemaWithNote));
 
-            await Assert.That(lockResult.Diagnostics).IsEmpty();
+        await Assert.That(recovered.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(recovered.Divergences).IsEmpty();
+        await Assert.That(recovered.Pending).IsEmpty();
+        await Assert.That(recovered.Drift).IsEmpty();
+    }
 
-            var readable = ReadableDirectory.Read(folder.FullName);
+    private static async Task CreateAndApplyFollowUpAsync(
+        string folder,
+        UpgradeTarget target,
+        MigrationApplier applier
+    )
+    {
+        var created = new MigrationAuthor(new AuthoredDirectory(folder)).Create(
+            new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
+        );
 
-            await Assert.That(readable.Directory).IsNotNull();
+        await Assert.That(created.HasErrors).IsFalse();
+        await Assert.That(created.Written).IsNotNull();
 
-            var prepared = PreparedDirectory.Of(
-                readable.Directory!,
-                SqliteMigrationDatabase.Instance
-            );
+        var extended = PreparedDirectory.Of(
+            ReadableDirectory.Read(folder).Directory!,
+            target.Database
+        );
 
-            // Hash mismatch is detected as ORM240 until re-recorded.
-            var diverged = await new MigrationStatusReader(
-                prepared.Directory,
-                SqliteMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithNote));
+        var nextApply = await applier.ApplyAsync(extended);
 
-            await Assert.That(diverged.Standing).IsEqualTo(Standing.Diverged);
-            await Assert.That(diverged.Divergences.Select(x => x.Code)).Contains("ORM240");
-            await Assert
-                .That((await applier.ApplyAsync(prepared)).Refusal?.Code)
-                .IsEqualTo("ORM240");
+        await Assert.That(nextApply.Refusal).IsNull();
+        await Assert.That(nextApply.Applied).IsEquivalentTo(["0004_add_done"]);
 
-            // Re-record from the last recorded migration back to the first converted one.
-            var recorder = new MigrationRecorder(
-                prepared,
-                database.DataSource,
-                SqliteAppliedDatabase.ToolVersion
-            );
+        var finalStatus = await new MigrationStatusReader(
+            extended.Directory,
+            target.Database
+        ).ReadAsync(target.DataSource, ProjectOf(SchemaWithDone));
 
-            await Assert.That((await recorder.ForgetAsync("0003_add_note")).Refusal).IsNull();
-            await Assert.That((await recorder.ForgetAsync("0002_seed")).Refusal).IsNull();
-            await Assert.That((await recorder.MarkAppliedAsync("0002_seed")).Refusal).IsNull();
-            await Assert.That((await recorder.MarkAppliedAsync("0003_add_note")).Refusal).IsNull();
-
-            var recovered = await new MigrationStatusReader(
-                prepared.Directory,
-                SqliteMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithNote));
-
-            await Assert.That(recovered.Standing).IsEqualTo(Standing.UpToDate);
-            await Assert.That(recovered.Divergences).IsEmpty();
-            await Assert.That(recovered.Pending).IsEmpty();
-            await Assert.That(recovered.Drift).IsEmpty();
-
-            // Create and apply a new migration on top of the converted folder.
-            var created = new MigrationAuthor(new AuthoredDirectory(folder.FullName)).Create(
-                new MigrationRequest(ProjectOf(SchemaWithDone), "add_done")
-            );
-
-            await Assert.That(created.HasErrors).IsFalse();
-            await Assert.That(created.Written).IsNotNull();
-
-            var extended = PreparedDirectory.Of(
-                ReadableDirectory.Read(folder.FullName).Directory!,
-                SqliteMigrationDatabase.Instance
-            );
-
-            var nextApply = await applier.ApplyAsync(extended);
-
-            await Assert.That(nextApply.Refusal).IsNull();
-            await Assert.That(nextApply.Applied).IsEquivalentTo(["0004_add_done"]);
-
-            var finalStatus = await new MigrationStatusReader(
-                extended.Directory,
-                SqliteMigrationDatabase.Instance
-            ).ReadAsync(database.DataSource, ProjectOf(SchemaWithDone));
-
-            await Assert.That(finalStatus.Standing).IsEqualTo(Standing.UpToDate);
-            await Assert.That(finalStatus.Drift).IsEmpty();
-
-            var rows = await database.RowsAsync(
-                "SELECT id || '|' || title || '|' || COALESCE(boss_id, 'NULL') || '|' || COALESCE(note, 'NULL') || '|' || done FROM \"app.task\" ORDER BY id"
-            );
-
-            await Assert
-                .That(rows)
-                .IsEquivalentTo([
-                    "1|seeded|1|NULL|0",
-                    "2|unassigned|NULL|NULL|0",
-                    "3|live|1|kept|0",
-                ]);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
+        await Assert.That(finalStatus.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(finalStatus.Drift).IsEmpty();
     }
 
     private static void WriteOldFolder(string folder)
@@ -575,4 +465,15 @@ public sealed class DataStatementReferenceUpgradeConformanceTests
 
         return rows;
     }
+
+    private sealed record UpgradeTarget(
+        string Prefix,
+        IDataSource DataSource,
+        string ToolVersion,
+        IMigrationDatabase Database,
+        IReadOnlyList<PreparedMigration> InitialMigrations,
+        Func<Task> InsertLiveRowAsync,
+        Func<Task<List<string>>> ReadTaskRowsAsync,
+        IReadOnlyList<string> ExpectedRows
+    );
 }

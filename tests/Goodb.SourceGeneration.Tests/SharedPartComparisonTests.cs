@@ -659,6 +659,7 @@ public sealed class SharedPartComparisonTests
         var generated = Generated(CopySchema + unit);
 
         await Assert.That(generated).Contains(expectedMarker);
+
         await Assert
             .That(GeneratedCodeCompilation.Errors(Schema + CopySchema + unit, string.Empty))
             .IsEmpty();
@@ -726,6 +727,7 @@ public sealed class SharedPartComparisonTests
 
         await Assert.That(generated).Contains($"if ({difference})");
         await Assert.That(generated).Contains(Check);
+
         await Assert
             .That(GeneratedCodeCompilation.Errors(Schema + ExtraSchema + unit, string.Empty))
             .IsEmpty();

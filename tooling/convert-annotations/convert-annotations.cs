@@ -8519,13 +8519,15 @@ internal sealed class EntityKeyCatalog
 
     public void RenameEntity(string module, string from, string to)
     {
-        if (TryRemoveEntity(module, from, out var keys))
+        if (TryRemoveEntity(module, from, out var removedKey, out var keys))
         {
-            _entities[(module, to)] = keys;
+            _entities[(removedKey.Module, to)] = keys;
+            UpdateReferencesToEntity(removedKey.Module, from, to);
         }
     }
 
-    public void RemoveEntity(string module, string name) => TryRemoveEntity(module, name, out _);
+    public void RemoveEntity(string module, string name) =>
+        TryRemoveEntity(module, name, out _, out _);
 
     public void RenameModule(string from, string to)
     {
@@ -8538,12 +8540,76 @@ internal sealed class EntityKeyCatalog
             _entities.Remove(key);
             _entities[(to, key.Name)] = keys;
         }
+
+        UpdateReferencesToModule(from, to);
     }
 
-    private bool TryRemoveEntity(string module, string name, out DeclaredEntityKeys keys)
+    private void UpdateReferencesToEntity(string targetModule, string from, string to)
+    {
+        foreach (var ((ownerModule, _), keys) in _entities)
+        {
+            foreach (var refName in keys.References.Keys.ToList())
+            {
+                var reference = keys.References[refName];
+                var (qualifier, name) = SplitQualified(reference.TargetType);
+
+                if (!string.Equals(name, from, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (qualifier is not null)
+                {
+                    if (string.Equals(qualifier, targetModule, StringComparison.Ordinal))
+                    {
+                        keys.References[refName] = reference with
+                        {
+                            TargetType = $"{qualifier}.{to}",
+                        };
+                    }
+                }
+                else if (
+                    string.Equals(ownerModule, targetModule, StringComparison.Ordinal)
+                    || targetModule.Length == 0
+                )
+                {
+                    keys.References[refName] = reference with { TargetType = to };
+                }
+            }
+        }
+    }
+
+    private void UpdateReferencesToModule(string from, string to)
+    {
+        foreach (var (_, keys) in _entities)
+        {
+            foreach (var refName in keys.References.Keys.ToList())
+            {
+                var reference = keys.References[refName];
+                var (qualifier, name) = SplitQualified(reference.TargetType);
+
+                if (
+                    qualifier is not null
+                    && string.Equals(qualifier, from, StringComparison.Ordinal)
+                )
+                {
+                    keys.References[refName] = reference with { TargetType = $"{to}.{name}" };
+                }
+            }
+        }
+    }
+
+    private bool TryRemoveEntity(
+        string module,
+        string name,
+        out (string Module, string Name) removedKey,
+        out DeclaredEntityKeys keys
+    )
     {
         if (_entities.Remove((module, name), out keys!))
         {
+            removedKey = (module, name);
+
             return true;
         }
 
@@ -8553,12 +8619,14 @@ internal sealed class EntityKeyCatalog
 
         if (matches.Count == 1)
         {
+            removedKey = matches[0].Key;
             keys = matches[0].Value;
-            _entities.Remove(matches[0].Key);
+            _entities.Remove(removedKey);
 
             return true;
         }
 
+        removedKey = default;
         keys = null!;
 
         return false;
@@ -8911,6 +8979,8 @@ internal sealed class DeclaredEntityKeys
 /// </summary>
 internal static class EntityKeyCatalogReader
 {
+    // Keep in sync with TypeMap.ValueTypes and collection keywords in Goodb.Language (verified by
+    // AnnotationConverterTests.Built_in_value_types_are_not_treated_as_references_in_migrations).
     private static readonly HashSet<string> NonReferenceTypes = new(StringComparer.Ordinal)
     {
         "String",
@@ -9367,6 +9437,7 @@ internal static class EntityKeyCatalogReader
 
         var keyParts = new List<DeclaredKeyPart>();
         var oldSharedParts = new List<string>();
+
         cursor = ReadMemberSharedClause(
             code,
             cursor,
@@ -9419,11 +9490,10 @@ internal static class EntityKeyCatalogReader
             break;
         }
 
-        var isGeneric = false;
+        var isGeneric = cursor < limit && code.Is(cursor, "<");
 
-        if (cursor < limit && code.Is(cursor, "<"))
+        if (isGeneric)
         {
-            isGeneric = true;
             var depth = 1;
             cursor++;
 
@@ -9567,11 +9637,10 @@ internal static class EntityKeyCatalogReader
                 i += 2;
             }
 
-            var isShared = false;
+            var isShared = i < closeParen && code.Is(i, "shared");
 
-            if (i < closeParen && code.Is(i, "shared"))
+            if (isShared)
             {
-                isShared = true;
                 i++;
 
                 if (i + 1 < closeParen && code.Is(i, "with") && code.Word(i + 1))
@@ -10337,14 +10406,6 @@ internal sealed class MigrationDataReferencesRewriter
         _notes = notes;
     }
 
-    public static List<Edit> Edits(string text, List<Note> notes, EntityKeyCatalog? external = null)
-    {
-        var rewriter = new MigrationDataReferencesRewriter(text, external, notes);
-        rewriter.Scan();
-
-        return rewriter._edits;
-    }
-
     private void Scan()
     {
         for (var i = 0; i < _code.Count; i++)
@@ -10657,6 +10718,7 @@ internal sealed class MigrationDataReferencesRewriter
                         );
                     }
 
+                    ScanExpressionTokens(rhsStart, rhsEnd, alias, entity);
                     i = rhsEnd;
 
                     continue;
@@ -10824,7 +10886,12 @@ internal sealed class MigrationDataReferencesRewriter
     {
         for (var i = start; i + 2 < end; i++)
         {
-            if (!_code.Is(i, alias) || !_code.Is(i + 1, ".") || !_code.Word(i + 2))
+            if (
+                (i > start && _code.Is(i - 1, "."))
+                || !_code.Is(i, alias)
+                || !_code.Is(i + 1, ".")
+                || !_code.Word(i + 2)
+            )
             {
                 continue;
             }
@@ -10842,7 +10909,7 @@ internal sealed class MigrationDataReferencesRewriter
                 continue;
             }
 
-            var rightOp = memberIndex + 1;
+            var rightOp = SkipClosingParens(memberIndex + 1, end);
 
             if (
                 rightOp < end
@@ -10888,10 +10955,12 @@ internal sealed class MigrationDataReferencesRewriter
                 continue;
             }
 
+            var leftOp = SkipOpeningParensBackward(start, i - 1);
+
             if (
-                i > start
-                && ComparisonOperators.Contains(_code[i - 1].Value)
-                && !IsNullOrReferenceBefore(start, i - 1, alias, entity.Key)
+                leftOp >= start
+                && ComparisonOperators.Contains(_code[leftOp].Value)
+                && !IsNullOrReferenceBefore(start, leftOp, alias, entity.Key)
             )
             {
                 ApplyReferencePartRewrite(
@@ -10900,12 +10969,36 @@ internal sealed class MigrationDataReferencesRewriter
                     memberName,
                     entity.Module,
                     reference,
-                    $"{_code[i - 1].Value} …"
+                    $"{_code[leftOp].Value} …"
                 );
 
                 i = memberIndex;
             }
         }
+    }
+
+    private int SkipClosingParens(int start, int limit)
+    {
+        var cursor = start;
+
+        while (cursor < limit && _code.Is(cursor, ")"))
+        {
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private int SkipOpeningParensBackward(int start, int index)
+    {
+        var cursor = index;
+
+        while (cursor >= start && _code.Is(cursor, "("))
+        {
+            cursor--;
+        }
+
+        return cursor;
     }
 
     private bool IsNullOrReferenceOperand(
@@ -11050,14 +11143,14 @@ internal sealed class MigrationDataReferencesRewriter
                 return (null, $"circular key reference through '{reference.TargetType}'");
             }
 
-            ownParts = OwnPartsFromTarget(target, reference.OldSharedParts);
+            var targetOwnParts = OwnPartsFromTarget(target, reference.OldSharedParts);
 
-            if (ownParts is null || ownParts.Count == 0)
+            if (targetOwnParts is null || targetOwnParts.Count == 0)
             {
                 return (null, $"'{reference.TargetType}' has no single own key part");
             }
 
-            return ExpandSinglePart(targetModule, target, ownParts, visited);
+            return ExpandSinglePart(targetModule, target, targetOwnParts, visited);
         }
 
         if (ownParts.Count == 0)
@@ -11113,6 +11206,17 @@ internal sealed class MigrationDataReferencesRewriter
         return (part, null);
     }
 
+    private bool HasLineBreakBetween(int first, int second) =>
+        _text[_code[first].End.._code[second].Start].Any(GoqlTokens.IsLineEnd);
+
+    public static List<Edit> Edits(string text, List<Note> notes, EntityKeyCatalog? external = null)
+    {
+        var rewriter = new MigrationDataReferencesRewriter(text, external, notes);
+        rewriter.Scan();
+
+        return rewriter._edits;
+    }
+
     private static List<string>? OwnPartsFromByClause(DeclaredReference reference) =>
         reference.KeyParts.Count == 0
             ? null
@@ -11138,6 +11242,17 @@ internal sealed class MigrationDataReferencesRewriter
             return [.. target.Primary.Where(x => !sharedSet.Contains(x))];
         }
 
+        if (target.Primary.Count > 0)
+        {
+            var combined = new HashSet<string>(target.Primary, StringComparer.Ordinal);
+            combined.UnionWith(sharedSet);
+
+            if (target.Uniques.Any(u => u.Count == combined.Count && combined.SetEquals(u)))
+            {
+                return [.. target.Primary.Where(x => !sharedSet.Contains(x))];
+            }
+        }
+
         var matchingUnique = target.Uniques.FirstOrDefault(u =>
             oldSharedParts.All(x => u.Contains(x, StringComparer.Ordinal))
         );
@@ -11146,9 +11261,6 @@ internal sealed class MigrationDataReferencesRewriter
             ? [.. matchingUnique.Where(x => !sharedSet.Contains(x))]
             : null;
     }
-
-    private bool HasLineBreakBetween(int first, int second) =>
-        _text[_code[first].End.._code[second].Start].Any(GoqlTokens.IsLineEnd);
 }
 
 /// <summary>
