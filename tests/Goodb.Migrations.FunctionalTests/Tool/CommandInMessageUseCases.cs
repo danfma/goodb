@@ -42,12 +42,7 @@ public sealed class CommandInMessageUseCases
 
         await Assert
             .That(status.Error)
-            .Contains($"'goodb migration mark <name> --forget {Given}'")
-            .Because(status.Transcript);
-
-        await Assert
-            .That(status.Error)
-            .Contains($"'goodb migration mark <name> --applied {Given}'")
+            .Contains($"'goodb migration mark --converted {Given}'")
             .Because(status.Transcript);
 
         // 'lock' has no history.
@@ -65,7 +60,7 @@ public sealed class CommandInMessageUseCases
 
         await Assert
             .That(apply.Error)
-            .Contains($"'goodb migration mark <name> --forget {Given}'")
+            .Contains($"'goodb migration mark --converted {Given}'")
             .Because(apply.Transcript);
     }
 
@@ -361,7 +356,7 @@ public sealed class CommandInMessageUseCases
 
         solution.AddProject(
             "App",
-            Shop.Replace("id: Int @primary", "id: Int @primary\n  name: String")
+            Shop.Replace("id: Int @primary", "id: Int @primary\n  name: String? @unique")
         );
 
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
@@ -372,13 +367,14 @@ public sealed class CommandInMessageUseCases
             "create",
             "--empty",
             "--name",
-            "optional_name",
+            "drop_unique",
             "--migrations-dir",
             "changes"
         );
 
+        // The member is no more unique, which SQLite does only by a rebuild of the table.
         solution.Write(
-            "App/changes/0002_optional_name.goml",
+            "App/changes/0002_drop_unique.goml",
             "module shop\nalter entity Customer { alter name: String? }\n"
         );
 
