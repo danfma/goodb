@@ -59,10 +59,12 @@ internal static class WriteFilter
 
         if (related.Count > 0)
         {
-            own.Add(new ExistsExpr([.. scope.Joins], [.. related]));
+            own.Add(
+                new ExistsExpr([.. scope.Joins], [.. SharedPartGuards.WithoutNeedless(related, [])])
+            );
         }
 
-        return own;
+        return SharedPartGuards.WithoutNeedless(own, []);
     }
 
     private static void CheckWhen(

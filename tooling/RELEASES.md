@@ -204,6 +204,19 @@
 - **C# changes again in 0.1.0-alpha.3:** `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`, `RoomCode: string`) become one
   member of a typed key (`Student: StudentKey`), so C# that uses them has to change. Columns and SQL do not change.
 
+### Queries — an optional reference that shares a part of its key is compared through the index (#117)
+
+- `where b.optional_room == room`, where `optional_room: Room? by (tenant_id shared, code)`, compares the bare column of
+  the shared part, so an index over `(tenant_id, code)` serves it on both databases. It is the same in the `where` of an
+  `update` and of a `delete`, and where the parts are compared one by one with `==` and joined by `&&` or by another
+  `where`. The rows are the same as before. Under `!` or `||`, and where the first own part is not compared beside
+  it, the shared part is still read as absent with the reference.
+
+### Diagnostics — `ORM036` beside a query that reads the refused key
+
+- An entity with `@primary` on a reference named `id`, read by a query through another reference, reports `ORM036`. It
+  stopped the generator (`CS8785`).
+
 ### Language — a `scalar` over an alias of another module (049)
 
 - A `scalar` may extend an alias of another module: `scalar Code extending platform.Text`, or `Text` alone when only one

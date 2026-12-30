@@ -660,10 +660,17 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             var reference = entity.Model.References.First(x => x.Name == name);
 
-            referred = unit
+            var part = unit
                 .Entities.ColumnsOf(entity, reference, unit.Convention)
-                .First(x => x.Column == referred)
-                .Referenced;
+                .FirstOrDefault(x => x.Column == referred);
+
+            // Only a schema that is refused has none, as one with '@primary' on a reference.
+            if (part is null)
+            {
+                return referred;
+            }
+
+            referred = part.Referenced;
 
             entity = unit.Entities.Target(entity, reference)!;
         }

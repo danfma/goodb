@@ -92,6 +92,8 @@ public sealed class RelationQueriesAndWritesTests
 
         """;
 
+    private const string GuardedTenant = "optional_room_code\" IS NOT NULL THEN ";
+
     [Test]
     public async Task Path_read_of_key_parts_emits_no_join_while_non_key_member_joins_on_every_key_column()
     {
@@ -320,7 +322,7 @@ public sealed class RelationQueriesAndWritesTests
         const string SharedPart = """
             stream query by_optional_room(room: Room by (tenant_id, code)) {
               from b in Booking
-              where b.optional_room == room
+              where !(b.optional_room == room)
               select b
             }
             """;
@@ -336,9 +338,125 @@ public sealed class RelationQueriesAndWritesTests
             .Contains("\"seat_row\" = $1 AND \"seat_col\" = $2")
             .And.DoesNotContain("CASE");
 
+        await Assert.That(QueriesSource(sharedPart)).Contains(GuardedTenant);
+    }
+
+    // The own part is compared too, so a row without the reference is left out, and the bare column uses its index (#117).
+    [Test]
+    [Arguments("where b.optional_room == room")]
+    [Arguments("where (b.optional_room == room) && b.id == id")]
+    [Arguments("where b.optional_room.tenant_id == tenant && b.optional_room.code == code")]
+    [Arguments("where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == code")]
+    [Arguments(
+        "where b.room.code == code when code\n  where b.optional_room == room",
+        "optional String"
+    )]
+    public async Task A_shared_part_is_bare_where_the_own_parts_have_to_be_equal(
+        string filter,
+        string codeType = "String"
+    )
+    {
+        var result = Run(Schema + UnitWith(filter, codeType));
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+
         await Assert
-            .That(QueriesSource(sharedPart))
-            .Contains("CASE WHEN \"optional_room_code\" IS NOT NULL THEN \"tenant_id\" END");
+            .That(Unescaped(QueriesSource(result)))
+            .Contains("\"optional_room_code\" = ")
+            .And.DoesNotContain(GuardedTenant);
+    }
+
+    [Test]
+    [Arguments("where !(b.optional_room == room)")]
+    [Arguments("where b.optional_room == room || b.id == id")]
+    [Arguments("where b.optional_room != room")]
+    [Arguments("where b.optional_room.tenant_id == tenant")]
+    [Arguments("where b.optional_room.tenant_id == tenant && b.optional_room.code != code")]
+    [Arguments("where b.optional_room.tenant_id == tenant && !(b.optional_room.code == code)")]
+    [Arguments("where b.optional_room.tenant_id == tenant && b.room.code == code")]
+    [Arguments(
+        "let n = b.room.code + code; where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == n && n != code"
+    )]
+    [Arguments(
+        "let n = b.room.code + code; join r in Room on r.code == n\n  where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == r.code && n != code"
+    )]
+    [Arguments(
+        "where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == code when code",
+        "optional String"
+    )]
+    public async Task A_shared_part_is_guarded_where_an_own_part_may_be_missing(
+        string filter,
+        string codeType = "String"
+    )
+    {
+        var result = Run(Schema + UnitWith(filter, codeType));
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+        await Assert.That(Unescaped(QueriesSource(result))).Contains(GuardedTenant);
+    }
+
+    [Test]
+    public async Task A_shared_part_is_bare_in_a_when_that_compares_the_own_parts()
+    {
+        const string Unit = """
+            stream query q(room: optional Room by (tenant_id, code)) {
+              from b in Booking
+              where b.optional_room == room when room
+              select b
+            }
+            """;
+
+        var result = Run(Schema + Unit);
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+        await Assert
+            .That(Unescaped(QueriesSource(result)))
+            .Contains("\"tenant_id\" = ")
+            .And.Contains("\"optional_room_code\" = ")
+            .And.DoesNotContain("CASE WHEN");
+    }
+
+    [Test]
+    [Arguments("update Booking b where b.optional_room == room set { b.optional_room = null }")]
+    [Arguments("delete Booking b where b.optional_room == room")]
+    [Arguments("delete Booking b where b.optional_room == room && b.student.name == \"A\"")]
+    [Arguments("delete Booking b where (b.optional_room == room && b.student.name == \"A\")")]
+    public async Task A_shared_part_is_bare_in_the_filter_of_a_write(string command)
+    {
+        var result = Run(
+            Schema + "mutation m(room: Room by (tenant_id, code)) { " + command + " }"
+        );
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+        await Assert
+            .That(CommandsSource(result))
+            .Contains("\"tenant_id\" = $1 AND ")
+            .And.Contains("\"optional_room_code\" = $2")
+            .And.DoesNotContain("CASE WHEN");
+    }
+
+    // The schema is refused, and a unit that reads such a key stopped the generator before it could say so.
+    [Test]
+    [Arguments("Ticket")]
+    [Arguments("Pair")]
+    public async Task A_reference_marked_as_the_primary_key_reports_ORM036_beside_a_unit_that_reads_it(
+        string target
+    )
+    {
+        var result = Run(
+            $$"""
+            module app
+
+            entity Ticket { id: Int @primary }
+            entity Pair { a: Int; b: Int; rules { primary(a, b) } }
+            entity Member { id: {{target}} @primary; boss: Member? }
+
+            stream query q() { from m in Member where m.boss.id is null select { boss = m.boss.id } }
+            """
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).Contains("ORM036");
     }
 
     [Test]
@@ -729,4 +847,22 @@ public sealed class RelationQueriesAndWritesTests
                 )
                 .Select(x => x.ToString())
         );
+
+    // The SQL of a unit with a 'when' is in ordinary literals, and any other in raw ones.
+    private static string Unescaped(string source) => source.Replace("\\\"", "\"");
+
+    // Every name that a filter of the tests reads; one that is not read is not an error.
+    private static string UnitWith(string filter, string codeType) =>
+        $$"""
+            stream query q(
+              room: Room by (tenant_id, code),
+              tenant: Uuid,
+              id: Uuid,
+              code: {{codeType}}
+            ) {
+              from b in Booking
+              {{filter}}
+              select b
+            }
+            """;
 }

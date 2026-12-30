@@ -27,6 +27,29 @@ internal sealed class Stage
     public bool MayRepeatRows { get; set; }
 
     public bool IsPaged => Take is not null || Skip is not null;
+
+    /// <summary>The conditions as a block has them, all of which apply.</summary>
+    public IReadOnlyList<SqlExpr> Conditions =>
+        SharedPartGuards.WithoutNeedless(Where, AfterComputed());
+
+    // The aliases of the values that are computed for each row, and of the joins that read one of them.
+    private HashSet<string> AfterComputed() =>
+        Steps
+            .Concat(FilterJoins)
+            .Aggregate(
+                new HashSet<string>(),
+                (late, step) =>
+                    step switch
+                    {
+                        ComputeJoin x => [.. late, x.Alias],
+                        SqlJoin x when SqlRewriter.Reads(x.On).Any(late.Contains) =>
+                        [
+                            .. late,
+                            x.Target.Alias!,
+                        ],
+                        _ => late,
+                    }
+            );
 }
 
 /// <summary>What a block returns.</summary>
@@ -90,7 +113,7 @@ internal sealed class QueryStages
             var part = new SelectBlock(from, [])
             {
                 Joins = [.. Join(stage.Steps, stage.FilterJoins, stage.OrderJoins)],
-                Where = [.. stage.Where],
+                Where = [.. stage.Conditions],
                 OrderBy = [.. keys],
                 Take = stage.Take,
                 Skip = stage.Skip,
@@ -117,7 +140,7 @@ internal sealed class QueryStages
             [
                 .. Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
             ],
-            Where = [.. Current.Where],
+            Where = [.. Current.Conditions],
             OrderBy = [.. order],
             Take = Current.Take,
             Skip = Current.Skip,
@@ -238,7 +261,7 @@ internal sealed class QueryStages
                     Current.OrderJoins
                 ),
             ],
-            Where = [.. Current.Where],
+            Where = [.. Current.Conditions],
             OrderBy = [.. order],
             Take = Current.Take,
             Skip = Current.Skip,

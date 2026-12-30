@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.ReferenceKeys;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -558,6 +560,112 @@ public sealed class ReferenceByKeyConformanceTests
                 )
             )
             .ThrowsException();
+    }
+
+    // Every booking but the second is without the reference, and the last one is of another tenant (#117).
+    [Test]
+    public async Task An_optional_reference_with_a_shared_part_is_compared_as_absent_where_it_is_absent()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddRoom(1, 10, "A1", "G1", "Alpha");
+            await session.AddRoom(2, 20, "A1", "G2", "Beta");
+            await session.AddRoom(3, 10, "A2", "G3", "Gamma");
+
+            await session.AddBookingByParts(1, 10, 10, "A1", "A1", null, "G1");
+            await session.AddBookingByParts(2, 10, 10, "A1", "A1", "A1", "G1");
+            await session.AddBookingByParts(3, 10, 10, "A1", "A1", "A2", "G1");
+            await session.AddBookingByParts(4, 20, 20, "A1", "A1", null, "G2");
+            await session.AddBookingByParts(5, 20, 20, "A1", "A1", "A1", "G2");
+
+            var room = new RoomByTenantIdAndCode(10, "A1");
+
+            var equal = await session.BookingsInOptionalRoom(room).ToListAsync();
+            var byParts = await session.BookingsInOptionalRoomByParts(10, "A1").ToListAsync();
+            var ofTenant = await session.BookingsOfOptionalTenant(10).ToListAsync();
+            var outside = await session.BookingsOutsideOptionalRoom(room).ToListAsync();
+            var holding = await session.TenantsWithOptionalRoom("A1").ToListAsync();
+            var moved = await session.MoveOutOfOptionalRoom(room);
+            var left = await session.BookingsOfOptionalTenant(10).ToListAsync();
+            var removed = await session.RemoveFromOptionalRoom(new RoomByTenantIdAndCode(10, "A2"));
+            var kept = await session.BookingIds().ToListAsync();
+
+            return
+            [
+                $"equal:{string.Join(',', equal.Select(x => x.Id))}",
+                $"parts:{string.Join(',', byParts.Select(x => x.Id))}",
+                $"tenant:{string.Join(',', ofTenant.Select(x => x.Id))}",
+                $"outside:{string.Join(',', outside.Select(x => x.Id))}",
+                $"holding:{string.Join(',', holding.Select(x => x.Id))}",
+                $"moved:{moved}",
+                $"left:{string.Join(',', left.Select(x => x.Id))}",
+                $"removed:{removed}",
+                $"kept:{string.Join(',', kept.Select(x => x.Id))}",
+            ];
+        });
+
+        var expected = new[]
+        {
+            "equal:2",
+            "parts:2",
+            "tenant:2,3",
+            "outside:3,5",
+            "holding:1,2",
+            "moved:1",
+            "left:3",
+            "removed:1",
+            "kept:1,2,4,5",
+        };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_optional_reference_with_a_shared_part_is_found_by_an_index_over_both_parts(
+        string provider
+    )
+    {
+        var isPostgres = provider == "postgres";
+        var log = new RecordedLog();
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await using var factory = isPostgres
+            ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
+            : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
+
+        await harness.ExecuteAsync(
+            isPostgres
+                ? "CREATE INDEX by_optional_room ON reference_keys.booking (tenant_id, optional_room_code)"
+                : "CREATE INDEX \"reference_keys.by_optional_room\" ON \"reference_keys.booking\" (tenant_id, optional_room_code)"
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.BookingsInOptionalRoom(new RoomByTenantIdAndCode(10, "A1")).ToListAsync();
+
+        // The values of the parameters, in their order, for what plans a statement that has none.
+        var sql = log.Entries[^1].Sql.Replace("$1", "10").Replace("$2", "'A1'");
+
+        var plan = string.Join(
+            '\n',
+            await harness.RowsAsync(
+                isPostgres
+                    ? "SET enable_seqscan = off; EXPLAIN " + sql
+                    : "EXPLAIN QUERY PLAN " + sql
+            )
+        );
+
+        await Assert
+            .That(plan)
+            .Contains(
+                isPostgres
+                    ? "Index Cond: ((tenant_id = 10) AND (optional_room_code = 'A1'::text))"
+                    : "by_optional_room (tenant_id=? AND optional_room_code=?)"
+            );
     }
 
     private static async Task<bool> RefusedAsync(Func<Task> action)

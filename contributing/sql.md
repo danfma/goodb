@@ -26,6 +26,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   is a `StoredColumn` in the tree. What is computed from it has none.
 - Cast what meets a column, and never the column: a cast column does not use its index (`PostgreSqlColumnCasts`,
   [044](../specs/044-column-types/spec.md)).
+- The shared part of an optional reference has a value also without the reference, so it is read under a guard
+  (`GuardedExpr`), which keeps its index from being used. `SharedPartGuards` takes the guard off only where another
+  condition that has to hold needs the own part. `Stage.Conditions` and `WriteFilter`
+  pass it the conditions of a block. It never takes a guard off under `!` or `||`: the bare comparison is false where the
+  guarded one is unknown.
 - A cast has no size (`ColumnCast`). PostgreSQL rounds a value that is cast to `numeric(10, 2)` and says nothing.
 - For the same reason a `Decimal` with more places than its column is refused in C# (`DecimalPlaces.Within`,
   `DecimalLimit`). A new way to send a decimal has to pass there ([079](../specs/079-sized-types/spec.md)).

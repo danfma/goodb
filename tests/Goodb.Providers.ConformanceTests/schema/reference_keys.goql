@@ -288,6 +288,63 @@ stream query bookings_by_optional_room(room: optional Room by (tenant_id, code))
   }
 }
 
+stream query bookings_in_optional_room(room: Room by (tenant_id, code)) {
+  from b in Booking
+  where b.optional_room == room
+  order by b.id
+  select { b.id }
+}
+
+stream query bookings_in_optional_room_by_parts(tenant: Int, code: String) {
+  from b in Booking
+  where b.optional_room.tenant_id == tenant
+  where b.optional_room.code == code
+  order by b.id
+  select { b.id }
+}
+
+stream query bookings_of_optional_tenant(tenant: Int) {
+  from b in Booking
+  where b.optional_room.tenant_id == tenant
+  order by b.id
+  select { b.id }
+}
+
+stream query bookings_outside_optional_room(room: Room by (tenant_id, code)) {
+  from b in Booking
+  where !(b.optional_room == room)
+  order by b.id
+  select { b.id }
+}
+
+mutation move_out_of_optional_room(room: Room by (tenant_id, code)) {
+  update Booking b
+  where b.optional_room == room
+  set { b.optional_room = null }
+}
+
+mutation remove_from_optional_room(room: Room by (tenant_id, code)) {
+  delete Booking b where b.optional_room == room
+}
+
+stream query booking_ids() {
+  from b in Booking
+  order by b.id
+  select { b.id }
+}
+
+# A booking without the reference is of the tenant of the row around it, and is not one of its room.
+stream query tenants_with_optional_room(code: String) {
+  from r in Room
+  where r.code == code
+  where count(
+    from b in Booking
+    where b.optional_room.tenant_id == r.tenant_id && b.optional_room.code == r.code
+  ) > 0
+  order by r.id
+  select { r.id }
+}
+
 stream query bookings_without_optional_room() {
   from b in Booking
   where b.optional_room is null
