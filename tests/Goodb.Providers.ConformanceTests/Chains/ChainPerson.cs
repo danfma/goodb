@@ -138,7 +138,7 @@ internal static partial class ChainPerson
     )
     {
         var table = PhysicalLowering
-            .TablesOf(state, [], convention)
+            .TablesOf(state, [], convention, earlier: [])
             .FirstOrDefault(x => x.Declared.Entity == target);
 
         if (table is not { KeyMembers: [var member] })
@@ -205,11 +205,12 @@ internal static partial class ChainPerson
             var now = PhysicalLowering.TablesOf(
                 steps[filled].After,
                 steps.Skip(filled + 1).Select(x => x.After),
-                read.Convention
+                read.Convention,
+                earlier: []
             );
 
             var final = ChainDeclaration.AsKept(
-                PhysicalLowering.TablesOf(steps[^1].After, [], read.Convention)
+                PhysicalLowering.TablesOf(steps[^1].After, [], read.Convention, earlier: [])
             );
 
             text = text.Replace(

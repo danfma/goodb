@@ -252,7 +252,14 @@ internal sealed partial class Chain : IDisposable
     {
         var keys = new Dictionary<string, ChainKey>();
 
-        foreach (var table in PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase))
+        foreach (
+            var table in PhysicalLowering.TablesOf(
+                state,
+                [],
+                NamingConvention.SnakeCase,
+                earlier: []
+            )
+        )
         {
             foreach (var column in table.Columns.Where(x => IsKeyType(x.Definition.DslType.Name)))
             {
@@ -281,7 +288,7 @@ internal sealed partial class Chain : IDisposable
     // Kept tables and kept columns, which no application writes.
     private static HashSet<string> Unwritten(SchemaState state)
     {
-        var tables = PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase);
+        var tables = PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase, earlier: []);
         var kept = state.Entities.Select(x => x.Id).ToHashSet();
         var unwritten = tables.Where(x => kept.Contains(x.Id)).Select(Name).ToHashSet();
 
@@ -324,7 +331,12 @@ internal sealed partial class Chain : IDisposable
             .Select(x => x.Groups["name"].Value.Split('.').Last())
             .ToHashSet();
 
-        var physical = PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase);
+        var physical = PhysicalLowering.TablesOf(
+            state,
+            [],
+            NamingConvention.SnakeCase,
+            earlier: []
+        );
 
         foreach (var (cell, value) in before)
         {

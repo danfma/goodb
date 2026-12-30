@@ -294,7 +294,7 @@ public sealed class ConstraintAgreementTests
         var state = directory.Replayed.Final;
 
         return PhysicalLowering
-            .TablesOf(state, [], NamingConvention.SnakeCase)
+            .TablesOf(state, [], NamingConvention.SnakeCase, earlier: [])
             .Single(x => x.Table.Name == tableName);
     }
 }

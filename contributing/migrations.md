@@ -13,6 +13,9 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   to be proven on a real database.
 - A schema of this repository that changes also changes its `tests/Goodb.Language.Tests/Replay/Schemas/<project>.goml`
   (`RepositorySchemaReplayTests`).
+- Between two statements of a migration a reference may not fit its target, as when a shared part changes on both
+  sides. It then keeps the columns that it had, and the foreign key that the database has stays, also through a
+  `declare`. A column or a key made of what the reference falls back to there would lose data.
 - Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
 
 ## A new change

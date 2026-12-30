@@ -19,7 +19,7 @@ internal static class SchemaOutline
         IDatabaseTranslation database
     )
     {
-        var tables = PhysicalLowering.TablesOf(state, [], convention);
+        var tables = PhysicalLowering.TablesOf(state, [], convention, earlier: []);
 
         // A module of other declarations alone leaves an empty schema in a database, at most, and 'create' may write none
         // for it. The functions that a default calls (072) are compared by that default.

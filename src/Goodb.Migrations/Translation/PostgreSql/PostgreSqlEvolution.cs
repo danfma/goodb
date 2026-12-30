@@ -68,7 +68,7 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
     public void TakeAsMade(ReplayUnit unit, IReadOnlyList<PhysicalTable> tables)
     {
         _schemas.Take(unit.After, tables);
-        _foreignKeys.Take(tables);
+        _foreignKeys.Take(tables, MemberOrigins.Of(unit));
     }
 
     public IReadOnlyList<DatabaseChange> TakeAsStated(PhysicalTable table)

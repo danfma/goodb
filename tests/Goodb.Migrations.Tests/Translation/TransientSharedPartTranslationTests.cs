@@ -86,6 +86,7 @@ public sealed class TransientSharedPartTranslationTests
         var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
 
         await Assert.That(migration.Unwritable).IsNull();
+
         await Assert
             .That(sql[..sql.IndexOf("SELECT 1", StringComparison.Ordinal)])
             .DoesNotContain("\"student_id\" TYPE");

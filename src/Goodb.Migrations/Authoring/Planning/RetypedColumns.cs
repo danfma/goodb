@@ -40,13 +40,23 @@ internal static class RetypedColumns
         var declare = ofPlan[at];
         var later = ofPlan.Skip(at + 1).Select(x => x.After).ToList();
 
+        // A reference that does not fit keeps the columns that it had, so the states before are read, the latest first.
+        var earlier = ofPlan.Take(at).Reverse().Select(x => x.Before).ToList();
+
         var before = PhysicalLowering.TablesOf(
             declare.Before,
             [declare.After, .. later],
-            convention
+            convention,
+            earlier
         );
 
-        var after = PhysicalLowering.TablesOf(declare.After, later, convention);
+        var after = PhysicalLowering.TablesOf(
+            declare.After,
+            later,
+            convention,
+            [declare.Before, .. earlier]
+        );
+
         var origins = MemberOrigins.Of(new ReplayUnit(declare));
 
         var columns = after

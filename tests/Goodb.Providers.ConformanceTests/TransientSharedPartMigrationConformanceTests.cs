@@ -146,6 +146,59 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
+    // A person changes the reference itself: the SQL of the 'declare' drops its keys and adds them. With the shared
+    // part in the key of the target, the database still has the key of the reference when that SQL runs.
+    [Test]
+    public async Task A_declare_makes_the_second_side()
+    {
+        const string Declared = """
+            module school
+            alter entity Student { alter tenant: Region }
+            declare { alter entity Enrollment { alter tenant: Region } } run {
+              postgres::sql {
+                ALTER TABLE school.enrollment
+                  DROP CONSTRAINT enrollment_tenant_id_fkey,
+                  DROP CONSTRAINT enrollment_tenant_id_student_id_fkey;
+                ALTER TABLE school.enrollment
+                  ADD CONSTRAINT enrollment_tenant_id_fkey
+                    FOREIGN KEY (tenant_id) REFERENCES school.region (id),
+                  ADD CONSTRAINT enrollment_tenant_id_student_id_fkey
+                    FOREIGN KEY (tenant_id, student_id) REFERENCES school.student (tenant_id, id);
+              }
+              sqlite::sql {
+                CREATE TABLE "school.enrollment_new" (
+                  "id" INTEGER NOT NULL PRIMARY KEY,
+                  "tenant_id" INTEGER NOT NULL,
+                  "student_id" INTEGER NOT NULL,
+                  CONSTRAINT "enrollment_tenant_id_fkey"
+                    FOREIGN KEY ("tenant_id") REFERENCES "school.region" ("id"),
+                  CONSTRAINT "enrollment_tenant_id_student_id_fkey"
+                    FOREIGN KEY ("tenant_id", "student_id") REFERENCES "school.student" ("tenant_id", "id")
+                );
+                INSERT INTO "school.enrollment_new" SELECT "id", "tenant_id", "student_id" FROM "school.enrollment";
+                DROP TABLE "school.enrollment";
+                ALTER TABLE "school.enrollment_new" RENAME TO "school.enrollment";
+              }
+            }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            InTheKey,
+            Rows,
+            Declared
+        );
+
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            InTheKey,
+            Rows,
+            Declared
+        );
+    }
+
     [Test]
     public async Task The_key_of_the_target_widens_between_the_two_sides()
     {
@@ -177,6 +230,7 @@ public sealed class TransientSharedPartMigrationConformanceTests
     public async Task PostgreSql_makes_a_reference_by_a_part_that_is_added_later()
     {
         await AppliesOnPostgreSqlAsync("SELECT count(*) FROM app.booking", "0", Rooms + Booking);
+
         await AppliesOnPostgreSqlAsync(
             "SELECT count(*) FROM app.booking",
             "0",
@@ -189,6 +243,7 @@ public sealed class TransientSharedPartMigrationConformanceTests
     public async Task Sqlite_makes_a_reference_by_a_part_that_is_added_later()
     {
         await AppliesOnSqliteAsync("SELECT count(*) FROM \"app.booking\"", "0", Rooms + Booking);
+
         await AppliesOnSqliteAsync(
             "SELECT count(*) FROM \"app.booking\"",
             "0",

@@ -114,15 +114,20 @@ internal sealed class ForeignKeysInDatabase
 
     /// <summary>
     /// Takes it that the database has every key of the tables and no other, as after SQL that a person wrote: what it
-    /// did to the keys that were there is its own.
+    /// did to the keys that were there is its own. A key that waits for its reference to fit again (040) is one of
+    /// those of its table when the database had it before; one that was never there is not.
     /// </summary>
-    public void Take(IEnumerable<PhysicalTable> tables)
+    /// <param name="tables">The tables afterwards.</param>
+    /// <param name="origins">What each member was called before.</param>
+    public void Take(IEnumerable<PhysicalTable> tables, MemberOrigins origins)
     {
+        var had = new Dictionary<MemberKey, PhysicalForeignKey>(_keys);
         _keys.Clear();
 
         foreach (var table in tables)
         {
             Take(table);
+            KeepAwaited(table, had, origins);
         }
     }
 
@@ -143,6 +148,35 @@ internal sealed class ForeignKeysInDatabase
         foreach (var key in _keys.Keys.Where(x => x.Entity == entity).ToList())
         {
             _keys.Remove(key);
+        }
+    }
+
+    // It stays as the database holds it, so that a later statement drops it under the name that it has there.
+    private void KeepAwaited(
+        PhysicalTable table,
+        Dictionary<MemberKey, PhysicalForeignKey> had,
+        MemberOrigins origins
+    )
+    {
+        foreach (var key in table.AwaitedForeignKeys)
+        {
+            if (
+                origins.Before(new(table.Id, key.Member)) is { } was
+                && had.TryGetValue(new(table.Id, was), out var inDatabase)
+                && inDatabase.TargetId == key.TargetId
+            )
+            {
+                _keys[new(table.Id, key.Member)] = inDatabase with
+                {
+                    Member = key.Member,
+                    SharedMembers = key.SharedMembers,
+                    TargetMembers = key.TargetMembers,
+                    Definition = inDatabase.Definition with
+                    {
+                        References = key.Definition.References,
+                    },
+                };
+            }
         }
     }
 

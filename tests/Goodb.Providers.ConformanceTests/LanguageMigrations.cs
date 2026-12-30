@@ -126,7 +126,12 @@ internal static class LanguageMigrations
         public static KeptThings Of(SchemaState state)
         {
             var convention = NamingConvention.SnakeCase;
-            var tables = Migrations.Translation.PhysicalLowering.TablesOf(state, [], convention);
+            var tables = Migrations.Translation.PhysicalLowering.TablesOf(
+                state,
+                [],
+                convention,
+                earlier: []
+            );
             var kept = state.Entities.Select(x => x.Id).ToHashSet();
 
             var columns = tables.SelectMany(table =>

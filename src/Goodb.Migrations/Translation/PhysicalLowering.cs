@@ -25,8 +25,8 @@ internal static class PhysicalLowering
         SchemaState state,
         IEnumerable<SchemaState> later,
         NamingConvention convention,
-        IEnumerable<SchemaState>? earlier = null
-    ) => TablesOf(state, later, earlier ?? [], convention, areExternal: false);
+        IEnumerable<SchemaState> earlier
+    ) => TablesOf(state, later, earlier, convention, areExternal: false);
 
     /// <summary>
     /// The tables of the external entities of a state, as their declarations say they are (049). No statement is written
@@ -89,8 +89,9 @@ internal static class PhysicalLowering
         return [.. tables.Select(x => WithoutUnreachableKeys(x, byId))];
     }
 
-    // The key of a reference that waits, to a target that is there, is one that does not fit. It stays only while the
-    // table has its columns and the target has those that it names under a key or a 'unique'; else it goes before them.
+    // The key of a reference that waits, to a target that is there, is one that borrows its columns. It stays only
+    // while the table has its columns and the target has those that it names under a key or a 'unique'; else it goes
+    // before them.
     private static PhysicalTable WithoutUnreachableKeys(
         PhysicalTable table,
         ILookup<int, PhysicalTable> tables
@@ -271,7 +272,7 @@ internal static class PhysicalLowering
             lowered,
             references,
             referred,
-            borrowed.Keys,
+            borrowing: borrowed.Keys,
             convention
         );
 
@@ -601,7 +602,7 @@ internal static class PhysicalLowering
         CreateTableStatement lowered,
         IReadOnlyList<StateReference> references,
         ReferenceTargets referred,
-        IEnumerable<string> unfit,
+        IEnumerable<string> borrowing,
         NamingConvention convention
     )
     {
@@ -626,8 +627,8 @@ internal static class PhysicalLowering
                 && HasWhatItRefersTo(model, member, referred, convention)
             )
             {
-                // The key of one that does not fit waits too: a key that the database has stays as it is.
-                (isThere && !unfit.Contains(member.Name) ? foreignKeys : awaited).Add(
+                // The key of one that borrows columns waits too: a key that the database has stays as it is.
+                (isThere && !borrowing.Contains(member.Name) ? foreignKeys : awaited).Add(
                     ForeignKeyOf(model, member, parts, there, convention)
                 );
             }

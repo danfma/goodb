@@ -4,6 +4,7 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Planning;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -94,6 +95,46 @@ public class CreateCopiedTypeTests
         );
 
         await Assert.That(named).Contains("postgres: \"app\".\"item\".\"room_id\" text");
+    }
+
+    // Between the two sides the column of the reference is the one that it had, which the 'declare' then widens.
+    [Test]
+    public async Task A_key_that_widens_between_the_two_sides_names_the_column_of_the_reference()
+    {
+        const string History = """
+            create module school
+            create entity Tenant { id: Int @primary }
+            create entity Region { id: Int @primary }
+            create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id) } }
+            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id) }
+            """;
+
+        const string Planned = """
+            module school
+            alter entity Student { alter tenant: Region }
+            alter entity Student { alter id: Long }
+            declare { alter entity Enrollment { alter tenant: Region } } run { sql { SELECT 1 } }
+            """;
+
+        var replay = MigrationReplay.Run(
+            [
+                MigrationParser.Parse("migrations/0001_m1.goml", History),
+                MigrationParser.Parse("migrations/0002_m2.goml", Planned),
+            ],
+            NamingConvention.SnakeCase,
+            TargetDatabase.Every
+        );
+
+        var named = RetypedColumns.Of(
+            replay.Steps,
+            "migrations/0002_m2.goml",
+            NamingConvention.SnakeCase,
+            TargetDatabase.Every
+        );
+
+        await Assert
+            .That(named)
+            .Contains("postgres: \"school\".\"enrollment\".\"student_id\" bigint");
     }
 
     [Test]

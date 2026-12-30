@@ -49,8 +49,8 @@ internal sealed class ChainDeclaration
         var unit = ReplayUnit.Of(steps)[0];
 
         var declaration = new ChainDeclaration(
-            AsKept(PhysicalLowering.TablesOf(unit.Before, [], convention)),
-            AsKept(PhysicalLowering.TablesOf(unit.After, [], convention)),
+            AsKept(PhysicalLowering.TablesOf(unit.Before, [], convention, earlier: [])),
+            AsKept(PhysicalLowering.TablesOf(unit.After, [], convention, earlier: [])),
             MemberOrigins.Of(unit)
         );
 

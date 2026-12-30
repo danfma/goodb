@@ -35,8 +35,8 @@ internal sealed class SqliteChainWriter : IChainWriter
     public string Declaration(IReadOnlyList<ReplayStep> steps, NamingConvention convention)
     {
         var unit = ReplayUnit.Of(steps)[0];
-        var before = PhysicalLowering.TablesOf(unit.Before, [], convention);
-        var after = PhysicalLowering.TablesOf(unit.After, [], convention);
+        var before = PhysicalLowering.TablesOf(unit.Before, [], convention, earlier: []);
+        var after = PhysicalLowering.TablesOf(unit.After, [], convention, earlier: []);
         var origins = MemberOrigins.Of(unit);
         var sql = new StringBuilder("SELECT 1;\n");
 

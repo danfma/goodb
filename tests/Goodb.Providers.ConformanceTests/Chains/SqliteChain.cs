@@ -141,7 +141,7 @@ internal sealed partial class SqliteChain : IDisposable
     }
 
     private static IReadOnlyList<PhysicalTable> Tables(SchemaState state) =>
-        PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase);
+        PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase, earlier: []);
 
     private static string NameOf(PhysicalTable table) =>
         Renderer.QualifyTable(table.Declared.Table);

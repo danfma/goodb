@@ -110,7 +110,7 @@ public sealed class TranslationPortTests
     {
         var replay = MigrationReplay.Run([Parsed(1, migration)], NamingConvention.SnakeCase);
 
-        return PhysicalLowering.TablesOf(replay.Final, [], NamingConvention.SnakeCase);
+        return PhysicalLowering.TablesOf(replay.Final, [], NamingConvention.SnakeCase, earlier: []);
     }
 
     private static MigrationFile Parsed(int number, string text) =>

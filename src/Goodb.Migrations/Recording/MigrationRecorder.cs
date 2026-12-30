@@ -552,7 +552,9 @@ internal sealed class MigrationRecorder(
         var missing = new List<string>();
         var notes = new List<string>();
 
-        foreach (var table in PhysicalLowering.TablesOf(state, [], _directory.Convention))
+        foreach (
+            var table in PhysicalLowering.TablesOf(state, [], _directory.Convention, earlier: [])
+        )
         {
             var findings = await catalog
                 .LookForAsync(
