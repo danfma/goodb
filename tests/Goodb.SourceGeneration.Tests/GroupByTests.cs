@@ -1780,10 +1780,19 @@ public sealed class GroupByTests
               rules { primary(project, step) }
             }
 
+            entity Board {
+              u: Int
+              project: Project by (t shared with u, org.c, no shared with u)
+              seq: Int
+
+              rules { primary(u, project, seq) }
+            }
+
             entity Entry {
               id: Int @primary
               project: Project?
               task: Task?
+              board: Board?
             }
             """;
 
@@ -1806,6 +1815,17 @@ public sealed class GroupByTests
               group e by e.task into g
               order by g.task.project.org
               select { g.task.project.org; n = count(g) }
+            }
+
+            query read_row_org() {
+              from e in Entry
+              select { e.project.org }
+            }
+
+            query read_org_twice_over() {
+              from e in Entry
+              group e by e.board into g
+              select { g.board.project.org; n = count(g) }
             }
             """;
 
