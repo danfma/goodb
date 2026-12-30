@@ -10211,7 +10211,7 @@ internal sealed class LineEndsRewriter
 
             if (_code.Is(i, "without") && _code.Is(i + 1, "transaction"))
             {
-                i = EndItem(i + 1, i + 2, end, isBlockItem: inBlock);
+                i = EndItem(i + 1, i + 2, end, isBlockItem: inBlock, isDeclaration: true);
 
                 continue;
             }

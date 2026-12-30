@@ -863,6 +863,7 @@ public sealed class LineEndsConverterTests
                 public const string Drop = "drop module app was cancelled";
                 public const string Rename = "rename entity Item to Other failed";
                 public const string Let = "let a = b and then c d";
+                public const string Transaction = "without transaction the data is lost";
             }
             """;
 
