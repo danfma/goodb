@@ -16,6 +16,9 @@
   change that leaves the member unable to hold the part, such as `alter tenant_id: Int?`.
 - `alter entity Booking { drop tenant_id; keep room; }` is refused too: it was accepted, and kept `room` under the
   columns of a reference that shares nothing. Write `keep room` first.
+- **Break**, for a history that has one of these: `apply` took them over a table without rows, and the last one always.
+  It is refused now when it is read, so the file has to be corrected. A database that applied it before may still have
+  the column that was made (`room_id`), for `sql` to drop.
 
 ### Language — a clause may follow a `let` on the same line (#132)
 
