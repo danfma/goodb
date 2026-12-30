@@ -702,21 +702,21 @@ public sealed class AnnotationConverterTests
         const string expected = """
             ```goml
             create entity Item {
-              id: Int @primary;
-              code: String @length(8);
-              price: Int;
+              id: Int @primary
+              code: String @length(8)
+              price: Int
 
               rules {
-                check(price > 0);
+                check(price > 0)
               }
             }
             ```
 
             ```goql
             entity Item {
-              id: Int @primary;
-              code: String @length(8, 8);
-              price: Int @check(price > 0, name: "item_check");
+              id: Int @primary
+              code: String @length(8, 8)
+              price: Int @check(price > 0, name: "item_check")
             }
             ```
             """;
