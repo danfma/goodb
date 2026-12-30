@@ -96,7 +96,7 @@
   by hand, or reading every row.
 - Without an `order by` before it, it is an error (`ORM667`). `pick 2` without `per`, `take 2 per x`, and a key that cannot be
   compared are `ORM679`, which shows what to write. `pick` and `per` stay free as names.
-- Completion offers `pick` after an `order by`. The grammars read it.
+- Completion offers `pick` after an `order by`. The grammars read it, and the Zed extension pins them, as version 0.35.0.
 
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
