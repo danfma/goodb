@@ -117,7 +117,7 @@ internal sealed partial class UnitParser
 
     // The tokens as written, where the '@' of an annotation still tells it from a name.
     private readonly List<Token> _written;
-    private readonly ParenthesisPairs _skipParentheses = new();
+    private readonly ParenthesisPairs _skipParentheses;
 
     // The aliases of the commands read so far, each with its command as written.
     private readonly Dictionary<string, string> _commandAliases = new(
@@ -189,6 +189,7 @@ internal sealed partial class UnitParser
         _source = source;
         _tokens = tokens;
         _written = [.. tokens];
+        _skipParentheses = new ParenthesisPairs(_written, SchemaStatementBoundary.Instance);
         ReadPrefixedNames();
 
         if (cursor is not null)
@@ -281,7 +282,7 @@ internal sealed partial class UnitParser
             _pos++;
 
             // A declaration that follows `module` is not its name.
-            if (SkipStream().StartsModuleName())
+            if (SchemaStatementBoundary.StartsModuleName(_written, _pos))
             {
                 moduleName = Current.Text;
                 _said?.Declare(Current, NameKind.Module);

@@ -30,13 +30,13 @@ internal sealed class TokenStream
         _filePath = filePath;
         _text = text;
         _boundary = boundary ?? SchemaStatementBoundary.Instance;
-        _parentheses = new ParenthesisPairs();
         Asked = cursor;
 
         _tokens = cursor is null
             ? Lexer.Tokenize(text, out _unclosedComment, readsSqlBodies)
             : AskedTokens.Of(text, out _unclosedComment, cursor);
 
+        _parentheses = new ParenthesisPairs(_tokens, _boundary);
         _diagnostics = diagnostics;
     }
 
@@ -55,7 +55,16 @@ internal sealed class TokenStream
         _tokens = tokens;
         _diagnostics = diagnostics;
         _boundary = boundary ?? SchemaStatementBoundary.Instance;
-        _parentheses = parentheses ?? new ParenthesisPairs();
+
+        if (parentheses is not null && !parentheses.Matches(tokens, _boundary))
+        {
+            throw new System.ArgumentException(
+                "Parenthesis map does not match the token list and statement boundary.",
+                nameof(parentheses)
+            );
+        }
+
+        _parentheses = parentheses ?? new ParenthesisPairs(tokens, _boundary);
         _pos = position;
     }
 
@@ -322,9 +331,8 @@ internal sealed class TokenStream
         SkipRestOfLine(Current.Line);
     }
 
-    /// <summary>Whether an annotation is here, or a word that begins a declaration with the name that follows it.</summary>
-    public bool StartsDeclaration() =>
-        Current.Kind == TokenKind.Parameter || StartsDeclarationWithoutAnnotations();
+    /// <summary>Whether a top-level declaration or statement starts here.</summary>
+    public bool StartsDeclaration() => _boundary.StartsStatement(_tokens, _pos);
 
     /// <summary>Whether a top-level item starts here, for the configured language boundary.</summary>
     public bool StartsItem() => _boundary.StartsItem(_tokens, _pos);
@@ -333,78 +341,12 @@ internal sealed class TokenStream
     public bool StartsItemAt(int index) =>
         _boundary.StartsItem(_tokens, System.Math.Min(index, _tokens.Count - 1));
 
-    /// <summary>Whether a top-level declaration or statement starts here (without leading annotations).</summary>
-    public bool StartsDeclarationWithoutAnnotations() => _boundary.StartsStatement(_tokens, _pos);
-
     /// <summary>
-    /// Whether the current token can be read as the name after <c>module</c>, rather than the start of a declaration
-    /// following an unfinished <c>module</c> (090).
+    /// Whether the current position begins a top-level declaration or statement (including any leading annotations
+    /// allowed by the configured boundary), for recovering when an enclosing delimiter is missing (090).
     /// </summary>
-    public bool StartsModuleName() =>
-        Current.Kind == TokenKind.Identifier
-        && !(
-            StartsDeclarationWithoutAnnotations()
-            && (StartsNewLine || !ItemEnd.IsNewLine(Current, Peek))
-        );
-
-    /// <summary>
-    /// Whether the current position begins a top-level declaration (or migration statement when reading a
-    /// <c>.goml</c> file), possibly preceded by annotations, for recovering when an enclosing delimiter is missing
-    /// (090).
-    /// </summary>
-    public bool StartsTopLevelDeclarationWithAnnotations() => StartsTopLevelDeclarationAt(_pos);
-
-    private bool StartsTopLevelDeclarationAt(int start)
-    {
-        if (_boundary.StartsStatement(_tokens, start))
-        {
-            return true;
-        }
-
-        if (
-            !_boundary.AllowsLeadingAnnotations
-            || !AnnotationReader.StartsAnnotation(_tokens[start])
-        )
-        {
-            return false;
-        }
-
-        var index = start;
-
-        while (index < _tokens.Count && AnnotationReader.StartsAnnotation(_tokens[index]))
-        {
-            index++;
-
-            if (index + 1 < _tokens.Count && _tokens[index].Kind == TokenKind.DoubleColon)
-            {
-                index += 2;
-            }
-
-            if (index < _tokens.Count && _tokens[index].Kind == TokenKind.LeftParen)
-            {
-                var depth = 1;
-                index++;
-
-                while (
-                    index < _tokens.Count && depth > 0 && _tokens[index].Kind != TokenKind.EndOfFile
-                )
-                {
-                    if (_tokens[index].Kind == TokenKind.LeftParen)
-                    {
-                        depth++;
-                    }
-                    else if (_tokens[index].Kind == TokenKind.RightParen)
-                    {
-                        depth--;
-                    }
-
-                    index++;
-                }
-            }
-        }
-
-        return index < _tokens.Count && _boundary.StartsStatement(_tokens, index);
-    }
+    public bool StartsTopLevelDeclarationWithAnnotations() =>
+        _boundary.StartsStatement(_tokens, _pos);
 
     /// <summary>
     /// Skips what is left of a statement that is not finished, stopping at the end of its line, at <c>;</c>, at
@@ -515,14 +457,7 @@ internal sealed class TokenStream
     public void SkipPastClosingParenthesis(int content)
     {
         // The content starts right after its '('.
-        if (
-            _parentheses.TryGetClosing(
-                _tokens,
-                content - 1,
-                StartsTopLevelDeclarationAt,
-                out var closing
-            )
-        )
+        if (_parentheses.TryGetClosing(content - 1, out var closing))
         {
             _pos = closing;
             Advance();

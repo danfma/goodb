@@ -13,9 +13,6 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
     public static MigrationStatementBoundary Instance { get; } = new();
 
     /// <inheritdoc />
-    public bool AllowsLeadingAnnotations => false;
-
-    /// <inheritdoc />
     public bool StartsItem(IReadOnlyList<Token> tokens, int index) =>
         tokens[index].Kind switch
         {
@@ -35,21 +32,6 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
     /// </summary>
     public static bool StartsExclusiveTopLevel(IReadOnlyList<Token> tokens, int index) =>
         StartsBoundary(tokens, index, exclusiveOnly: true);
-
-    /// <summary>
-    /// Whether a database-qualified <c>sql { … }</c> statement (such as <c>postgres::sql { … }</c>) starts at
-    /// <paramref name="index"/> (031, 090).
-    /// </summary>
-    public static bool StartsDatabaseSql(IReadOnlyList<Token> tokens, int index) =>
-        At(tokens, index, 0).Kind == TokenKind.Identifier
-        && At(tokens, index, 1).Kind == TokenKind.DoubleColon
-        && DatabaseName.Named(At(tokens, index, 0).Text) is not null
-        && At(tokens, index, 2) is { Kind: TokenKind.Identifier, Text: SqlBlockHeader.Keyword }
-        && At(tokens, index, 3).Kind == TokenKind.LeftBrace;
-
-    /// <summary>Whether <paramref name="word"/> begins a top-level migration statement.</summary>
-    public static bool IsStatementWord(string word) =>
-        word is "declare" or SqlBlockHeader.Keyword or "todo" || IsHeaderKeyword(word);
 
     private static bool StartsBoundary(IReadOnlyList<Token> tokens, int index, bool exclusiveOnly)
     {
@@ -87,6 +69,16 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
 
         return isKeyword && second.Kind is TokenKind.Identifier or TokenKind.Parameter;
     }
+
+    private static bool StartsDatabaseSql(IReadOnlyList<Token> tokens, int index) =>
+        At(tokens, index, 0).Kind == TokenKind.Identifier
+        && At(tokens, index, 1).Kind == TokenKind.DoubleColon
+        && DatabaseName.Named(At(tokens, index, 0).Text) is not null
+        && At(tokens, index, 2) is { Kind: TokenKind.Identifier, Text: SqlBlockHeader.Keyword }
+        && At(tokens, index, 3).Kind == TokenKind.LeftBrace;
+
+    private static bool IsStatementWord(string word) =>
+        word is "declare" or SqlBlockHeader.Keyword or "todo" || IsHeaderKeyword(word);
 
     private static bool IsHeaderKeyword(string word) =>
         IsExclusiveHeaderKeyword(word)

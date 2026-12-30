@@ -1,32 +1,38 @@
-using System;
 using System.Collections.Generic;
 
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
-/// Caches matching <c>(</c> and <c>)</c> token offsets across a stretch of tokens so repeated unclosed parentheses
-/// stay amortized O(N) across short-lived <see cref="TokenStream"/> instances (090).
+/// Caches matching <c>(</c> and <c>)</c> token offsets for one token list and <see cref="IStatementBoundary"/> so
+/// repeated unclosed parentheses stay amortized O(N) across short-lived <see cref="TokenStream"/> instances (090).
 /// </summary>
 internal sealed class ParenthesisPairs
 {
+    private readonly IReadOnlyList<Token> _tokens;
+    private readonly IStatementBoundary _boundary;
     private readonly Dictionary<int, int> _closing = [];
     private int _matchedFrom;
     private int _matchedTo;
+
+    public ParenthesisPairs(IReadOnlyList<Token> tokens, IStatementBoundary boundary)
+    {
+        _tokens = tokens;
+        _boundary = boundary;
+    }
+
+    /// <summary>Whether this cache is bound to <paramref name="tokens"/> and <paramref name="boundary"/>.</summary>
+    public bool Matches(IReadOnlyList<Token> tokens, IStatementBoundary boundary) =>
+        ReferenceEquals(_tokens, tokens) && ReferenceEquals(_boundary, boundary);
 
     /// <summary>
     /// Finds the index of the <c>)</c> closing the <c>(</c> at <paramref name="opening"/>, or returns
     /// <see langword="false"/> when the stretch ends before one.
     /// </summary>
-    public bool TryGetClosing(
-        IReadOnlyList<Token> tokens,
-        int opening,
-        Func<int, bool> stopsAtLineStart,
-        out int closing
-    )
+    public bool TryGetClosing(int opening, out int closing)
     {
         if (opening < _matchedFrom || opening >= _matchedTo)
         {
-            Match(tokens, opening, stopsAtLineStart);
+            Match(opening);
         }
 
         return _closing.TryGetValue(opening, out closing);
@@ -34,24 +40,28 @@ internal sealed class ParenthesisPairs
 
     // Where each '(' is closed, from `start` to where the declaration or body ends. A stretch is read once: a file of
     // many that never close would otherwise be read to the end of the stretch for each of them.
-    private void Match(IReadOnlyList<Token> tokens, int start, Func<int, bool> stopsAtLineStart)
+    private void Match(int start)
     {
         var open = new Stack<int>();
         var at = start;
         _closing.Clear();
 
-        for (; at < tokens.Count && !EndsStretch(tokens[at].Kind); at++)
+        for (; at < _tokens.Count && !EndsStretch(_tokens[at].Kind); at++)
         {
-            if (at > start && ItemEnd.IsNewLine(tokens[at - 1], tokens[at]) && stopsAtLineStart(at))
+            if (
+                at > start
+                && ItemEnd.IsNewLine(_tokens[at - 1], _tokens[at])
+                && _boundary.StartsStatement(_tokens, at)
+            )
             {
                 break;
             }
 
-            if (tokens[at].Kind == TokenKind.LeftParen)
+            if (_tokens[at].Kind == TokenKind.LeftParen)
             {
                 open.Push(at);
             }
-            else if (tokens[at].Kind == TokenKind.RightParen && open.Count > 0)
+            else if (_tokens[at].Kind == TokenKind.RightParen && open.Count > 0)
             {
                 _closing[open.Pop()] = at;
             }

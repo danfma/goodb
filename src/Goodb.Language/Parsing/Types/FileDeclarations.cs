@@ -207,7 +207,7 @@ internal sealed record FileDeclarations(
 
         tokens.Advance();
 
-        if (!tokens.StartsModuleName())
+        if (!SchemaStatementBoundary.StartsModuleName(tokens.Tokens, tokens.Position))
         {
             return (ModuleNames.UnnamedModule, []);
         }

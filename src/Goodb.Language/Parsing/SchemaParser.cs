@@ -316,7 +316,7 @@ internal sealed class SchemaParser
     // The name of the module with the token that writes it, which is none where no name follows 'module'.
     private (Token? Written, string Name) ReadModuleName()
     {
-        if (!_tokens.StartsModuleName())
+        if (!SchemaStatementBoundary.StartsModuleName(_tokens.Tokens, _tokens.Position))
         {
             return (null, ModuleNames.UnnamedModule);
         }

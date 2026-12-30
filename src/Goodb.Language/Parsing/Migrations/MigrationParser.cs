@@ -51,6 +51,7 @@ internal sealed partial class MigrationParser
             readsSqlBodies: true,
             boundary: MigrationStatementBoundary.Instance
         );
+
         // A migration declares no scalar and has no alias.
         var scalars = new Dictionary<string, ScalarTypeModel>();
         _members = new MemberParser(_tokens, scalars, ModuleNames.None, refusesOneLength: isAdded);
@@ -1072,8 +1073,7 @@ internal sealed partial class MigrationParser
         {
             TokenKind.Parameter => _tokens.StartsNewLine,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
-                || MigrationStatementBoundary.IsStatementWord(_tokens.Current.Text)
-                || MigrationStatementBoundary.StartsDatabaseSql(_tokens.Tokens, _tokens.Position)
+                || _tokens.StartsItem()
                 || ChangeWords.Contains(_tokens.Current.Text)
                 || EntityRulePlacement.StartsRulesBlock(_tokens),
             _ => false,
