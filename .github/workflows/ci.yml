@@ -172,7 +172,7 @@ jobs:
           mkdir -p "$out"
           ./tests/Goodb.Migrations.FunctionalTests/bin/Release/net11.0/Goodb.Migrations.FunctionalTests \
             --no-progress --disable-logo --no-ansi \
-            --treenode-filter '/*/*/(N*)|(O*)|(P*)|(Q*)|(R*)|(S*)|(T*)|(U*)|(V*)|(W*)|(X*)|(Y*)|(Z*)/*' \
+            --treenode-filter '/*/*/(N*)|(O*)|(Q*)|(R*)|(S*)|(T*)|(U*)|(V*)|(X*)|(Y*)|(Z*)/*' \
             --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__Goodb.Migrations.FunctionalTests__shard2.trx" \
             --results-directory "$out"
 
@@ -197,8 +197,8 @@ jobs:
           if-no-files-found: ignore
 
   format-and-tooling:
-    # dotnet format, and what runs no test of the solution: packages, Zed extension, grammars, release scripts
-    # and documentation site.
+    # dotnet format, the suites of Core, of parity and of the language server, packages, Zed extension, grammars,
+    # release scripts and documentation site.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -217,7 +217,7 @@ jobs:
           cache: true
           cache-dependency-path: '**/Directory.Packages.props'
 
-      # Needed by grammar validation.
+      # Needed by Goodb.LanguageServer.Tests (semantic token parity) and grammar validation.
       - name: Install the tree-sitter CLI
         id: tree-sitter
         run: |
@@ -243,6 +243,30 @@ jobs:
 
       # The parts below do not depend on the format check or on each other: each one still runs when
       # an earlier part failed.
+      - name: Run the test suites of Core, parity and the language server
+        if: ${{ !cancelled() }}
+        run: |
+          out="$RUNNER_TEMP/trx"
+          mkdir -p "$out"
+          failed=0
+          for project in \
+            Goodb.Core.Tests \
+            Goodb.LanguageServer.Tests \
+            Goodb.Parity.Tests
+          do
+            echo "::group::$project"
+            if dotnet build "tests/$project/$project.csproj" -c Release --no-restore; then
+              "./tests/$project/bin/Release/net11.0/$project" \
+                --no-progress --disable-logo --no-ansi \
+                --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__${project}__all.trx" \
+                --results-directory "$out" || failed=1
+            else
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $failed
+
       - name: Verify the packages
         if: ${{ !cancelled() }}
         run: bash tooling/packaging/verify.sh
@@ -322,8 +346,28 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+      - name: Upload test TRX results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-trx-tooling
+          path: ${{ runner.temp }}/trx/**/*.trx
+          retention-days: 3
+          overwrite: true
+          if-no-files-found: ignore
+
+      - name: Upload HTML test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-tooling
+          path: ${{ runner.temp }}/trx/**/*.html
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
+
   tests-migrations:
-    # Goodb.Migrations.Tests, shard 1 of Goodb.Migrations.FunctionalTests, and the suites of Core and of parity.
+    # Goodb.Migrations.Tests and shard 1 of Goodb.Migrations.FunctionalTests.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -344,37 +388,29 @@ jobs:
       - name: Build the test suites
         run: |
           for project in \
-            Goodb.Core.Tests \
-            Goodb.Parity.Tests \
             Goodb.Migrations.Tests \
             Goodb.Migrations.FunctionalTests
           do
             dotnet build "tests/$project/$project.csproj" -c Release --no-restore
           done
 
-      - name: Run the test suites of the migrations, and those of Core and parity
+      - name: Run the test suites of the migrations
         run: |
           out="$RUNNER_TEMP/trx"
           mkdir -p "$out"
           failed=0
 
-          for project in \
-            Goodb.Core.Tests \
-            Goodb.Parity.Tests \
-            Goodb.Migrations.Tests
-          do
-            echo "::group::$project"
-            "./tests/$project/bin/Release/net11.0/$project" \
-              --no-progress --disable-logo --no-ansi \
-              --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__${project}__all.trx" \
-              --results-directory "$out" || failed=1
-            echo "::endgroup::"
-          done
+          echo "::group::Goodb.Migrations.Tests"
+          ./tests/Goodb.Migrations.Tests/bin/Release/net11.0/Goodb.Migrations.Tests \
+            --no-progress --disable-logo --no-ansi \
+            --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__Goodb.Migrations.Tests__all.trx" \
+            --results-directory "$out" || failed=1
+          echo "::endgroup::"
 
           echo "::group::Goodb.Migrations.FunctionalTests (shard 1)"
           ./tests/Goodb.Migrations.FunctionalTests/bin/Release/net11.0/Goodb.Migrations.FunctionalTests \
             --no-progress --disable-logo --no-ansi \
-            --treenode-filter '/*/*/(A*)|(B*)|(C*)|(D*)|(E*)|(F*)|(G*)|(H*)|(I*)|(J*)|(K*)|(L*)|(M*)/*' \
+            --treenode-filter '/*/*/(A*)|(B*)|(C*)|(D*)|(E*)|(F*)|(G*)|(H*)|(I*)|(J*)|(K*)|(L*)|(M*)|(P*)|(W*)/*' \
             --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__Goodb.Migrations.FunctionalTests__shard1.trx" \
             --results-directory "$out" || failed=1
           echo "::endgroup::"
@@ -402,7 +438,7 @@ jobs:
           if-no-files-found: ignore
 
   tests-language:
-    # The suites of the language, of the generator and of the language server.
+    # The suites of the language and of the generator.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -417,19 +453,6 @@ jobs:
           cache: true
           cache-dependency-path: '**/Directory.Packages.props'
 
-      # Needed by Goodb.LanguageServer.Tests (semantic token parity).
-      - name: Install the tree-sitter CLI
-        id: tree-sitter
-        run: |
-          download="$(mktemp -d)/tree-sitter.gz"
-          curl --fail --silent --show-error --location --retry 3 --output "$download" \
-            "https://github.com/tree-sitter/tree-sitter/releases/download/v${TREE_SITTER_VERSION}/tree-sitter-linux-x64.gz"
-          echo "${TREE_SITTER_SHA256}  $download" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/tree-sitter"
-          gunzip --stdout "$download" > "$RUNNER_TEMP/tree-sitter/tree-sitter"
-          chmod +x "$RUNNER_TEMP/tree-sitter/tree-sitter"
-          echo "$RUNNER_TEMP/tree-sitter" >> "$GITHUB_PATH"
-
       - name: Restore dependencies
         run: dotnet restore Goodb.slnx
 
@@ -437,8 +460,7 @@ jobs:
         run: |
           for project in \
             Goodb.Language.Tests \
-            Goodb.SourceGeneration.Tests \
-            Goodb.LanguageServer.Tests
+            Goodb.SourceGeneration.Tests
           do
             dotnet build "tests/$project/$project.csproj" -c Release --no-restore
           done
@@ -450,8 +472,7 @@ jobs:
           failed=0
           for project in \
             Goodb.Language.Tests \
-            Goodb.SourceGeneration.Tests \
-            Goodb.LanguageServer.Tests
+            Goodb.SourceGeneration.Tests
           do
             echo "::group::$project"
             "./tests/$project/bin/Release/net11.0/$project" \
@@ -555,12 +576,12 @@ jobs:
             done
           fi
 
-          # By the first letter of the class, so that the shards take about the same time. Each letter is in one.
+          # By the start of the name of the class, so that the shards take about the same time. Each class is in one.
           case "${{ matrix.shard }}" in
             1) conf_filter='/*/*/(A*)|(B*)|(D*)|(I*)/*' ;;
-            2) conf_filter='/*/*/(C*)|(F*)|(G*)|(H*)/*' ;;
-            3) conf_filter='/*/*/(E*)|(L*)|(M*)|(R*)/*' ;;
-            4) conf_filter='/*/*/(J*)|(K*)|(N*)|(O*)|(P*)|(Q*)|(S*)|(T*)|(U*)|(V*)|(W*)|(X*)|(Y*)|(Z*)/*' ;;
+            2) conf_filter='/*/*/(C*)&(!Comm*)/*' ;;
+            3) conf_filter='/*/*/(Comm*)|(E*)|(L*)|(M*)|(R*)/*' ;;
+            4) conf_filter='/*/*/(F*)|(G*)|(H*)|(J*)|(K*)|(N*)|(O*)|(P*)|(Q*)|(S*)|(T*)|(U*)|(V*)|(W*)|(X*)|(Y*)|(Z*)/*' ;;
           esac
 
           echo "::group::Goodb.Providers.ConformanceTests (shard ${{ matrix.shard }})"
