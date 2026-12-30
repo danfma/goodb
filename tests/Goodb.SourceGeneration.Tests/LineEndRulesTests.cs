@@ -1345,16 +1345,24 @@ public sealed class LineEndRulesTests
             return (started.Elapsed, [.. parsed.Queries.Select(x => x.Name)]);
         }
 
-        // Warm up JIT before comparing growth of 4x input size (linear stays well below quadratic 16x).
+        static (TimeSpan Median, IReadOnlyList<string> Queries) MeasureMedian(int count)
+        {
+            var samples = Enumerable.Range(0, 3).Select(_ => Measure(count)).ToList();
+            var median = samples.Select(x => x.Elapsed).OrderBy(x => x).ElementAt(1);
+
+            return (median, samples[0].Queries);
+        }
+
+        // Warm up JIT before comparing median growth of 4x input size (linear stays well below quadratic 16x).
         _ = Measure(100);
-        var small = Measure(1000);
-        var large = Measure(4000);
+        var small = MeasureMedian(1000);
+        var large = MeasureMedian(4000);
 
         await Assert.That(small.Queries).IsEquivalentTo(["after"]);
         await Assert.That(large.Queries).IsEquivalentTo(["after"]);
 
-        var ratio =
-            large.Elapsed.TotalMilliseconds / Math.Max(small.Elapsed.TotalMilliseconds, 0.5);
+        var ratio = large.Median.TotalMilliseconds / Math.Max(small.Median.TotalMilliseconds, 0.5);
+
         await Assert.That(ratio).IsLessThan(12.0);
     }
 

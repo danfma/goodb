@@ -466,6 +466,14 @@ public sealed class MigrationLineEndTests
         "module app\ncreate entity Venue {\n  id: Int @primary\nsqlite::sql { SELECT 1; }",
         "Sqlite"
     )]
+    [Arguments(
+        "module app\nalter entity Venue {\n  add name: String\npostgres::sql { SELECT 1; }",
+        "PostgreSql"
+    )]
+    [Arguments(
+        "module app\ncreate entity Venue {\n  id: Int @primary\n  items: List<record {\n    name: String\npostgres::sql { SELECT 1; }",
+        "PostgreSql"
+    )]
     [Arguments("module app\ncreate function f(x:\npostgres::sql { SELECT 1; }", "PostgreSql")]
     [Arguments("module app\ncreate session tenant_id:\nsqlite::sql { SELECT 1; }", "Sqlite")]
     public async Task Unclosed_declaration_before_database_sql_block_recovers_the_sql_block(
@@ -484,5 +492,83 @@ public sealed class MigrationLineEndTests
         var sql = parsed.Statements.OfType<SqlBlock>().Single();
         await Assert.That(sql.Dialects.ToString()).IsEqualTo(expectedDialects);
         await Assert.That(sql.Body).IsEqualTo(" SELECT 1; ");
+    }
+
+    [Test]
+    public async Task Multiline_member_annotation_in_alter_entity_is_not_broken_by_following_change()
+    {
+        var file = Parse(
+            """
+            module app
+            alter entity Customer {
+              add email: String
+                @unique
+              drop phone
+              add code: String
+                @max_length(20)
+              keep legacy
+            }
+            """
+        );
+
+        await Assert.That(Messages(file)).IsEmpty();
+        var altered = file.Statements.OfType<AlterEntity>().Single();
+        await Assert.That(altered.Changes.Count).IsEqualTo(4);
+
+        var addedEmail = ((AddMember)altered.Changes[0]).Member.Parsed;
+        var addedCode = ((AddMember)altered.Changes[2]).Member.Parsed;
+
+        await Assert
+            .That(((Goodb.SourceGeneration.Parsing.ValueMember)addedEmail).Property.Constraints)
+            .IsNotEmpty();
+
+        await Assert
+            .That(((Goodb.SourceGeneration.Parsing.ValueMember)addedCode).Property.Constraints)
+            .IsNotEmpty();
+    }
+
+    [Test]
+    public async Task Todo_as_member_name_inside_multiline_rule_parentheses_parses_cleanly()
+    {
+        var file = Parse(
+            """
+            module app
+            create entity Task {
+              id: Int @primary
+              group_id: Int
+              todo: String
+              rules {
+                unique(
+                  group_id,
+                  todo
+                )
+              }
+            }
+            alter entity Task {
+              add unique(
+                id,
+                todo
+              )
+            }
+            """
+        );
+
+        await Assert.That(Messages(file)).IsEmpty();
+        var created = file.Statements.OfType<CreateEntity>().Single();
+        await Assert.That(created.Constraints.Count).IsEqualTo(1);
+        var altered = file.Statements.OfType<AlterEntity>().Single();
+        await Assert.That(altered.Changes.Count).IsEqualTo(1);
+
+        var recovered = Parse(
+            """
+            module app
+            create entity Task {
+              id: Int @primary
+            todo
+            """
+        );
+
+        await Assert.That(recovered.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM230");
+        await Assert.That(recovered.Statements.OfType<Todo>().Count()).IsEqualTo(1);
     }
 }

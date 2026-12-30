@@ -3,7 +3,6 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Expectations;
-using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -14,24 +13,24 @@ internal sealed class TokenStream
     private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
-    private readonly bool _isMigration;
+    private readonly IStatementBoundary _boundary;
+    private readonly ParenthesisPairs _parentheses;
     private readonly Token? _unclosedComment;
-    private readonly Dictionary<int, int> _closingParentheses = [];
     private int _pos;
-    private int _matchedFrom;
-    private int _matchedTo;
 
     public TokenStream(
         string filePath,
         string text,
         List<DiagnosticInfo> diagnostics,
         bool readsSqlBodies = false,
-        AskedCursor? cursor = null
+        AskedCursor? cursor = null,
+        IStatementBoundary? boundary = null
     )
     {
         _filePath = filePath;
         _text = text;
-        _isMigration = readsSqlBodies;
+        _boundary = boundary ?? SchemaStatementBoundary.Instance;
+        _parentheses = new ParenthesisPairs();
         Asked = cursor;
 
         _tokens = cursor is null
@@ -46,13 +45,17 @@ internal sealed class TokenStream
         string filePath,
         List<Token> tokens,
         int position,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        ParenthesisPairs? parentheses = null,
+        IStatementBoundary? boundary = null
     )
     {
         _filePath = filePath;
         _text = string.Empty;
         _tokens = tokens;
         _diagnostics = diagnostics;
+        _boundary = boundary ?? SchemaStatementBoundary.Instance;
+        _parentheses = parentheses ?? new ParenthesisPairs();
         _pos = position;
     }
 
@@ -107,17 +110,6 @@ internal sealed class TokenStream
 
     /// <summary>Goes on from where such a parser stopped.</summary>
     public void MoveTo(int position) => _pos = System.Math.Min(position, _tokens.Count - 1);
-
-    /// <summary>
-    /// Clears transient diagnostics and suggestions and moves to <paramref name="position"/>, keeping the parenthesis
-    /// matching cache intact for reuse across skipped declarations.
-    /// </summary>
-    public void ResetTo(int position)
-    {
-        _diagnostics.Clear();
-        Suggestions.Clear();
-        MoveTo(position);
-    }
 
     public Token Current => _tokens[_pos];
 
@@ -334,12 +326,15 @@ internal sealed class TokenStream
     public bool StartsDeclaration() =>
         Current.Kind == TokenKind.Parameter || StartsDeclarationWithoutAnnotations();
 
-    /// <summary>Whether a top-level item starts here, for either a <c>.goql</c> schema or a <c>.goml</c> migration.</summary>
-    public bool StartsItem() => _isMigration ? StartsMigrationStatement() : StartsDeclaration();
+    /// <summary>Whether a top-level item starts here, for the configured language boundary.</summary>
+    public bool StartsItem() => _boundary.StartsItem(_tokens, _pos);
 
-    /// <summary>Whether a top-level <c>.goql</c> declaration keyword starts here (without leading annotations).</summary>
-    public bool StartsDeclarationWithoutAnnotations() =>
-        StartsDeclarationWithoutAnnotationsAt(_pos);
+    /// <summary>Whether a top-level item starts at <paramref name="index"/>, for the configured language boundary.</summary>
+    public bool StartsItemAt(int index) =>
+        _boundary.StartsItem(_tokens, System.Math.Min(index, _tokens.Count - 1));
+
+    /// <summary>Whether a top-level declaration or statement starts here (without leading annotations).</summary>
+    public bool StartsDeclarationWithoutAnnotations() => _boundary.StartsStatement(_tokens, _pos);
 
     /// <summary>
     /// Whether the current token can be read as the name after <c>module</c>, rather than the start of a declaration
@@ -359,113 +354,17 @@ internal sealed class TokenStream
     /// </summary>
     public bool StartsTopLevelDeclarationWithAnnotations() => StartsTopLevelDeclarationAt(_pos);
 
-    /// <summary>
-    /// Whether a database-qualified <c>sql { … }</c> statement (such as <c>postgres::sql { … }</c>) starts here
-    /// (031, 090).
-    /// </summary>
-    public bool StartsDatabaseSql() => StartsDatabaseSqlAt(_pos);
-
-    private bool StartsStatementWithoutAnnotationsAt(int index) =>
-        _isMigration
-            ? StartsMigrationStatementAt(index)
-            : StartsDeclarationWithoutAnnotationsAt(index);
-
-    private bool StartsMigrationStatementAt(int index)
-    {
-        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
-
-        var first = At(0);
-        var second = At(1);
-
-        if (first.Kind != TokenKind.Identifier || second.Kind == TokenKind.Colon)
-        {
-            return false;
-        }
-
-        if (first.Text == "todo")
-        {
-            return true;
-        }
-
-        if (first.Text is "declare" or "run" or "sql")
-        {
-            return second.Kind == TokenKind.LeftBrace;
-        }
-
-        if (second.Kind == TokenKind.DoubleColon)
-        {
-            return StartsDatabaseSqlAt(index);
-        }
-
-        return first.Text
-                is "module"
-                    or "create"
-                    or "external"
-                    or "adopt"
-                    or "alter"
-                    or "rename"
-                    or "keep"
-                    or "restore"
-                    or "drop"
-                    or "insert"
-                    or "update"
-                    or "delete"
-                    or "without"
-            && second.Kind is TokenKind.Identifier or TokenKind.Parameter;
-    }
-
-    private bool StartsDatabaseSqlAt(int index)
-    {
-        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
-
-        return At(0).Kind == TokenKind.Identifier
-            && At(1).Kind == TokenKind.DoubleColon
-            && DatabaseName.Named(At(0).Text) is not null
-            && At(2) is { Kind: TokenKind.Identifier, Text: SqlBlockHeader.Keyword }
-            && At(3).Kind == TokenKind.LeftBrace;
-    }
-
-    private bool StartsDeclarationWithoutAnnotationsAt(int index)
-    {
-        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
-
-        var first = At(0);
-        var second = At(1);
-        var third = At(2);
-
-        return DatabaseExtensions.ExtensionWord.Starts(first, second, third)
-            || (
-                first.Kind == TokenKind.Identifier
-                && second.Kind == TokenKind.Identifier
-                && (
-                    first.Text
-                        is "entity"
-                            or "abstract"
-                            or "external"
-                            or "scalar"
-                            or "trait"
-                            or "alias"
-                            or "function"
-                            or "session"
-                            or "record"
-                            or "struct"
-                            or "query"
-                            or "mutation"
-                            or "group"
-                            or "module"
-                    || (first.Text == "stream" && second.Text is "query" or "mutation")
-                )
-            );
-    }
-
     private bool StartsTopLevelDeclarationAt(int start)
     {
-        if (StartsStatementWithoutAnnotationsAt(start))
+        if (_boundary.StartsStatement(_tokens, start))
         {
             return true;
         }
 
-        if (!AnnotationReader.StartsAnnotation(_tokens[start]))
+        if (
+            !_boundary.AllowsLeadingAnnotations
+            || !AnnotationReader.StartsAnnotation(_tokens[start])
+        )
         {
             return false;
         }
@@ -504,33 +403,8 @@ internal sealed class TokenStream
             }
         }
 
-        return index < _tokens.Count && StartsStatementWithoutAnnotationsAt(index);
+        return index < _tokens.Count && _boundary.StartsStatement(_tokens, index);
     }
-
-    private bool StartsMigrationStatement() =>
-        Current.Kind switch
-        {
-            TokenKind.Parameter => true,
-            TokenKind.Identifier => Current.Text
-                is "module"
-                    or "create"
-                    or "external"
-                    or "adopt"
-                    or "alter"
-                    or "rename"
-                    or "keep"
-                    or "restore"
-                    or "drop"
-                    or "declare"
-                    or "sql"
-                    or "todo"
-                    or "insert"
-                    or "update"
-                    or "delete"
-                    or "without"
-                || StartsDatabaseSqlAt(_pos),
-            _ => false,
-        };
 
     /// <summary>
     /// Skips what is left of a statement that is not finished, stopping at the end of its line, at <c>;</c>, at
@@ -641,14 +515,14 @@ internal sealed class TokenStream
     public void SkipPastClosingParenthesis(int content)
     {
         // The content starts right after its '('.
-        var opening = content - 1;
-
-        if (opening < _matchedFrom || opening >= _matchedTo)
-        {
-            MatchParentheses(opening);
-        }
-
-        if (_closingParentheses.TryGetValue(opening, out var closing))
+        if (
+            _parentheses.TryGetClosing(
+                _tokens,
+                content - 1,
+                StartsTopLevelDeclarationAt,
+                out var closing
+            )
+        )
         {
             _pos = closing;
             Advance();
@@ -680,44 +554,4 @@ internal sealed class TokenStream
 
     public static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
-
-    // Where each '(' is closed, from `start` to where the declaration or body ends. A stretch is read once: a file of
-    // many that never close would otherwise be read to the end of the stretch for each of them.
-    private void MatchParentheses(int start)
-    {
-        var open = new Stack<int>();
-        var at = start;
-        _closingParentheses.Clear();
-
-        for (; at < _tokens.Count && !EndsStretch(_tokens[at].Kind); at++)
-        {
-            if (
-                at > start
-                && ItemEnd.IsNewLine(_tokens[at - 1], _tokens[at])
-                && StartsTopLevelDeclarationAt(at)
-            )
-            {
-                break;
-            }
-
-            if (_tokens[at].Kind == TokenKind.LeftParen)
-            {
-                open.Push(at);
-            }
-            else if (_tokens[at].Kind == TokenKind.RightParen && open.Count > 0)
-            {
-                _closingParentheses[open.Pop()] = at;
-            }
-        }
-
-        _matchedFrom = start;
-        _matchedTo = at;
-    }
-
-    private static bool EndsStretch(TokenKind kind) =>
-        kind
-            is TokenKind.Semicolon
-                or TokenKind.LeftBrace
-                or TokenKind.RightBrace
-                or TokenKind.EndOfFile;
 }

@@ -117,7 +117,7 @@ internal sealed partial class UnitParser
 
     // The tokens as written, where the '@' of an annotation still tells it from a name.
     private readonly List<Token> _written;
-    private readonly List<DiagnosticInfo> _skipDiagnostics = [];
+    private readonly ParenthesisPairs _skipParentheses = new();
 
     // The aliases of the commands read so far, each with its command as written.
     private readonly Dictionary<string, string> _commandAliases = new(
@@ -134,7 +134,6 @@ internal sealed partial class UnitParser
     private readonly AskedCursor? _cursor;
 
     // What a completion sees of the unit being read, beside the names of its query.
-    private TokenStream? _skipper;
     private IReadOnlyList<QueryParameter> _parameters = [];
     private ScopedName? _commandRow;
 
@@ -282,7 +281,7 @@ internal sealed partial class UnitParser
             _pos++;
 
             // A declaration that follows `module` is not its name.
-            if (Skipper().StartsModuleName())
+            if (SkipStream().StartsModuleName())
             {
                 moduleName = Current.Text;
                 _said?.Declare(Current, NameKind.Module);
@@ -371,27 +370,16 @@ internal sealed partial class UnitParser
     // reports it, except inside a group, whose body it skips and whose caller says where to report.
     private List<Annotation> SkipAnnotations(List<DiagnosticInfo>? report = null)
     {
-        var tokens = Skipper();
+        var tokens = SkipStream(report);
         var annotations = AnnotationReader.Read(tokens);
-
-        if (report is not null)
-        {
-            report.AddRange(_skipDiagnostics);
-        }
-
         _pos = tokens.Position;
 
         return annotations;
     }
 
-    // Reuses one stream across skipped schema declarations so parenthesis matching stays amortized O(N).
-    private TokenStream Skipper()
-    {
-        _skipper ??= new TokenStream(_filePath, _written, 0, _skipDiagnostics);
-        _skipper.ResetTo(_pos);
-
-        return _skipper;
-    }
+    // Shares one parenthesis map across skipped schema declarations so matching stays amortized O(N).
+    private TokenStream SkipStream(List<DiagnosticInfo>? report = null) =>
+        new(_filePath, _written, _pos, report ?? [], _skipParentheses);
 
     // 028: no annotation exists for a unit yet. Over anything else, the SchemaParser speaks.
     private void RefuseAnnotations(IReadOnlyList<Annotation> annotations)
@@ -476,7 +464,7 @@ internal sealed partial class UnitParser
     // `scalar Name extending Base @…`, or the block of before annotations.
     private void SkipScalar()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         ScalarSyntax.Read(tokens);
         _pos = tokens.Position;
     }
@@ -493,7 +481,7 @@ internal sealed partial class UnitParser
     // `function name(…): Type @… = target, …`, which the SchemaParser reads.
     private void SkipFunction()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         FunctionSyntax.Read(tokens, _moduleNames);
         _pos = tokens.Position;
     }
@@ -501,7 +489,7 @@ internal sealed partial class UnitParser
     // `postgres::extension name @schema("…")`, which the SchemaParser reads.
     private void SkipExtension()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         ExtensionWord.ReadDeclaration(tokens);
         _pos = tokens.Position;
     }
@@ -509,7 +497,7 @@ internal sealed partial class UnitParser
     // `session name: Type @setting("…")` (041), which the SchemaParser reads and reports.
     private void SkipSession()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         SessionSyntax.Read(tokens);
         _pos = tokens.Position;
     }
@@ -517,7 +505,7 @@ internal sealed partial class UnitParser
     // `alias Name = Type`, which the SchemaParser reads.
     private void SkipAlias()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         AliasSyntax.Read(tokens);
         _pos = tokens.Position;
     }
@@ -544,7 +532,7 @@ internal sealed partial class UnitParser
     // Those after the name of a module (038), which the SchemaParser reads.
     private void SkipModuleAnnotations()
     {
-        var tokens = Skipper();
+        var tokens = SkipStream();
         AnnotationReader.ReadOnSameLine(tokens);
         _pos = tokens.Position;
     }

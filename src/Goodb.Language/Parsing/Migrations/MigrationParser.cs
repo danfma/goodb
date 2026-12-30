@@ -15,25 +15,6 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 /// </summary>
 internal sealed partial class MigrationParser
 {
-    private static readonly string[] StatementWords =
-    [
-        "module",
-        "create",
-        "external",
-        "adopt",
-        "alter",
-        "rename",
-        "keep",
-        "restore",
-        "drop",
-        "declare",
-        SqlBlockHeader.Keyword,
-        "todo",
-        "insert",
-        "update",
-        "delete",
-    ];
-
     private static readonly string[] ChangeWords =
     [
         "add",
@@ -62,7 +43,14 @@ internal sealed partial class MigrationParser
     private MigrationParser(string path, string text, bool isAdded)
     {
         _text = text;
-        _tokens = new TokenStream(path, text, _diagnostics, readsSqlBodies: true);
+
+        _tokens = new TokenStream(
+            path,
+            text,
+            _diagnostics,
+            readsSqlBodies: true,
+            boundary: MigrationStatementBoundary.Instance
+        );
         // A migration declares no scalar and has no alias.
         var scalars = new Dictionary<string, ScalarTypeModel>();
         _members = new MemberParser(_tokens, scalars, ModuleNames.None, refusesOneLength: isAdded);
@@ -1084,8 +1072,8 @@ internal sealed partial class MigrationParser
         {
             TokenKind.Parameter => _tokens.StartsNewLine,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
-                || StatementWords.Contains(_tokens.Current.Text)
-                || _tokens.StartsDatabaseSql()
+                || MigrationStatementBoundary.IsStatementWord(_tokens.Current.Text)
+                || MigrationStatementBoundary.StartsDatabaseSql(_tokens.Tokens, _tokens.Position)
                 || ChangeWords.Contains(_tokens.Current.Text)
                 || EntityRulePlacement.StartsRulesBlock(_tokens),
             _ => false,

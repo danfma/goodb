@@ -19,6 +19,17 @@ internal sealed partial class MigrationParser
 
         while (true)
         {
+            if (
+                _tokens.StartsNewLine
+                && MigrationStatementBoundary.StartsExclusiveTopLevel(
+                    _tokens.Tokens,
+                    _tokens.Position
+                )
+            )
+            {
+                return changes;
+            }
+
             if (_tokens.Current.Kind == TokenKind.Comma)
             {
                 _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
@@ -376,6 +387,11 @@ internal sealed partial class MigrationParser
 
         while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
+            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            {
+                break;
+            }
+
             if (_tokens.Current.Kind == TokenKind.Comma)
             {
                 _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));

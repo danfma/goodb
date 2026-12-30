@@ -79,7 +79,10 @@ internal sealed partial class MigrationParser
     private bool StartsAnotherStatement(Token token) =>
         token.Kind == TokenKind.Identifier
         && token.Line != _tokens.Previous.Line
-        && System.Array.IndexOf(StatementWords, token.Text) >= 0;
+        && (
+            MigrationStatementBoundary.IsStatementWord(token.Text)
+            || MigrationStatementBoundary.StartsDatabaseSql(_tokens.Tokens, _tokens.Position)
+        );
 
     // What cannot be read is ORM230 (or ORM655/ORM656), as in the rest of a migration; what a mutation refuses besides
     // is ORM239.

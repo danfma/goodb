@@ -5,7 +5,6 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
-using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -476,8 +475,7 @@ internal sealed class FunctionSyntax
         || (
             _tokens.Peek.Kind == TokenKind.Identifier
             && _tokens.PeekAt(2).Kind == TokenKind.DoubleColon
-            && _tokens.PeekAt(3)
-                is not { Kind: TokenKind.Identifier, Text: "sql" or ExtensionWord.Keyword }
+            && !_tokens.StartsItemAt(_tokens.Position + 1)
         );
 
     private bool ReadTarget(List<FunctionTarget> targets)
