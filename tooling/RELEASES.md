@@ -44,7 +44,8 @@
   and foreign keys (with or without `@when_deleted`), on managed entities and collection tables (`external` entities are
   left out) — and reports each missing constraint as `Diverged` with diagnostic `ORM645` and the PostgreSQL
   `ALTER TABLE … ADD CONSTRAINT` statement or SQLite table-rebuild instructions that add it. `apply` and `baseline` report
-  the same findings as warnings/notes without refusing.
+  the same findings as warnings/notes without refusing. The constraints of a table that is not in the database are left
+  out, and `status` does not say that the table is missing.
 - Primary keys and `@unique` are matched by their columns in order, and foreign keys by their local columns, target
   table, and target columns, so a matching constraint under another name is not reported missing. Checks are matched by
   name alone (their expression text is never compared), and a missing check notes how to pin an existing one with `name:`.

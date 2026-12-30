@@ -51,6 +51,23 @@ public sealed class ConstraintDriftConformanceTests
         }
         """;
 
+    private const string RoomAndBookingSchema = """
+        create module app
+        create entity Room {
+          id: Int @primary
+          code: String @unique
+        }
+        create entity Booking {
+          id: Int @primary
+          room: Room
+          day: String
+          kind: String @one_of("standard", "vip")
+          rules {
+            unique(room, day)
+          }
+        }
+        """;
+
     [Test]
     [Arguments(
         "ALTER TABLE app.booking DROP CONSTRAINT booking_room_id_day_key",
@@ -902,6 +919,147 @@ public sealed class ConstraintDriftConformanceTests
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
         await Assert.That(status.Divergences).IsEmpty();
         await Assert.That(status.Warnings).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_table_that_is_not_there_has_no_missing_constraints_on_both_databases()
+    {
+        await using var pg = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pg, RoomAndBookingSchema);
+
+        await pg.ExecuteAsync(
+            "DROP TABLE app.booking; ALTER TABLE app.room DROP CONSTRAINT room_code_key;"
+        );
+
+        var pgStatus = await StatusAsync(pg, RoomAndBookingSchema);
+
+        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(pgStatus.Divergences.Single().Message)
+            .Contains("room_code_key")
+            .And.DoesNotContain("\"app\".\"booking\"");
+
+        await using var sq = SqliteAppliedDatabase.Create();
+        await sq.AppliesAsync(RoomAndBookingSchema);
+
+        await sq.ExecuteAsync(
+            """
+            PRAGMA foreign_keys = OFF;
+            BEGIN;
+            DROP TABLE "app.booking";
+            CREATE TABLE "app.room_new" (id INTEGER NOT NULL, code TEXT NOT NULL, CONSTRAINT room_pkey PRIMARY KEY (id));
+            DROP TABLE "app.room";
+            ALTER TABLE "app.room_new" RENAME TO "app.room";
+            COMMIT;
+            PRAGMA foreign_keys = ON;
+            """
+        );
+
+        var sqStatus = await StatusAsync(sq, RoomAndBookingSchema);
+
+        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(sqStatus.Divergences.Single().Message)
+            .Contains("room_code_key")
+            .And.DoesNotContain("\"app.booking\"");
+    }
+
+    [Test]
+    public async Task A_table_with_no_constraint_at_all_misses_every_one_on_both_databases()
+    {
+        await using var pg = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pg, RoomAndBookingSchema);
+
+        await pg.ExecuteAsync(
+            "DROP TABLE app.booking; CREATE TABLE app.booking (id integer, room_id integer, day text, kind text);"
+        );
+
+        var pgStatus = await StatusAsync(pg, RoomAndBookingSchema);
+
+        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(pgStatus.Divergences.Single().Message)
+            .Contains("booking_pkey")
+            .And.Contains("booking_room_id_day_key")
+            .And.Contains("booking_kind_oneof")
+            .And.Contains("booking_room_id_fkey");
+
+        await using var sq = SqliteAppliedDatabase.Create();
+        await sq.AppliesAsync(RoomAndBookingSchema);
+
+        await sq.ExecuteAsync(
+            """
+            DROP TABLE "app.booking";
+            CREATE TABLE "app.booking" (id INTEGER, room_id INTEGER, day TEXT, kind TEXT);
+            """
+        );
+
+        var sqStatus = await StatusAsync(sq, RoomAndBookingSchema);
+
+        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(sqStatus.Divergences.Single().Message)
+            .Contains("booking_pkey")
+            .And.Contains("booking_room_id_day_key")
+            .And.Contains("booking_kind_oneof")
+            .And.Contains("booking_room_id_fkey");
+    }
+
+    [Test]
+    public async Task A_reference_to_a_table_that_is_not_there_is_still_missing_on_both_databases()
+    {
+        await using var pg = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pg, RoomAndBookingSchema);
+
+        await pg.ExecuteAsync("DROP TABLE app.room CASCADE;");
+
+        var pgStatus = await StatusAsync(pg, RoomAndBookingSchema);
+
+        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(pgStatus.Divergences.Single().Message)
+            .Contains("booking_room_id_fkey")
+            .And.DoesNotContain("room_pkey")
+            .And.DoesNotContain("room_code_key");
+
+        await using var sq = SqliteAppliedDatabase.Create();
+        await sq.AppliesAsync(RoomAndBookingSchema);
+
+        await sq.ExecuteAsync(
+            """
+            PRAGMA foreign_keys = OFF;
+            BEGIN;
+            CREATE TABLE "app.booking_new" (
+              id INTEGER NOT NULL,
+              room_id INTEGER NOT NULL,
+              day TEXT NOT NULL,
+              kind TEXT NOT NULL,
+              CONSTRAINT booking_pkey PRIMARY KEY (id),
+              CONSTRAINT booking_room_id_day_key UNIQUE (room_id, day),
+              CONSTRAINT booking_kind_oneof CHECK (kind IN ('standard', 'vip'))
+            );
+            DROP TABLE "app.booking";
+            ALTER TABLE "app.booking_new" RENAME TO "app.booking";
+            DROP TABLE "app.room";
+            COMMIT;
+            PRAGMA foreign_keys = ON;
+            """
+        );
+
+        var sqStatus = await StatusAsync(sq, RoomAndBookingSchema);
+
+        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(sqStatus.Divergences.Single().Message)
+            .Contains("booking_room_id_fkey")
+            .And.DoesNotContain("room_pkey")
+            .And.DoesNotContain("room_code_key");
     }
 
     public static IEnumerable<string> Projects() => RepositorySchemas.Projects;

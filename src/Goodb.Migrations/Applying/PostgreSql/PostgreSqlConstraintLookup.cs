@@ -6,7 +6,8 @@ using Goodb.SourceGeneration.Ir;
 namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
-/// Looks in the PostgreSQL catalog for all constraints and foreign keys of every live table in a single query.
+/// Looks in the PostgreSQL catalog for all constraints and foreign keys of every live table in a single query. A table
+/// that the database does not hold is left out of the comparison.
 /// </summary>
 internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstraintLookup
 {
@@ -22,7 +23,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         + "JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum), ''), "
         + "coalesce(k.confdeltype::text, ''), "
         + "CASE WHEN k.contype = 'f' THEN pg_catalog.pg_get_constraintdef(k.oid) ELSE '' END, "
-        + "coalesce(current_schema()::text, '') "
+        + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL "
         + "FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(schema_name, table_name, ord) "
         + "LEFT JOIN pg_catalog.pg_namespace n "
         + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, current_schema()) "
@@ -77,12 +78,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
             }
         );
 
-        var builders = new TableAccumulator[tables.Count];
-
-        for (var i = 0; i < builders.Length; i++)
-        {
-            builders[i] = new TableAccumulator();
-        }
+        // Stays null for a table that is not there: it has no constraint to compare.
+        var builders = new TableAccumulator?[tables.Count];
 
         var currentSchema = string.Empty;
 
@@ -99,7 +96,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                 reader.GetValue<string>(7),
                 reader.GetValue<string>(8),
                 reader.GetValue<string>(9),
-                reader.GetValue<string>(10)
+                reader.GetValue<string>(10),
+                reader.GetValue<bool>(11)
             ),
             cancellationToken
         );
@@ -108,19 +106,24 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         {
             currentSchema = row.CurrentSchema;
 
-            if (row.Kind.Length == 0)
+            if (!row.IsTableFound)
             {
                 continue;
             }
 
-            builders[row.Ordinal - 1].Add(row);
+            var builder = builders[row.Ordinal - 1] ??= new TableAccumulator();
+
+            builder.Add(row);
         }
 
         var inspected = new List<InspectedTable>(tables.Count);
 
         for (var i = 0; i < tables.Count; i++)
         {
-            inspected.Add(new InspectedTable(tables[i], builders[i].Build()));
+            if (builders[i] is { } builder)
+            {
+                inspected.Add(new InspectedTable(tables[i], builder.Build()));
+            }
         }
 
         return (inspected, currentSchema);
@@ -162,7 +165,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         string ReferencedColumns,
         string DeleteRuleCode,
         string Definition,
-        string CurrentSchema
+        string CurrentSchema,
+        bool IsTableFound
     );
 
     private sealed class TableAccumulator

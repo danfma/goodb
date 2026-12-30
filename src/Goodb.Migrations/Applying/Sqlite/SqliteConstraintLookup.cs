@@ -8,7 +8,8 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <summary>
 /// Looks in a SQLite database for the constraints and foreign keys of every live table using
 /// <c>PRAGMA table_info</c>, <c>PRAGMA index_list</c>, <c>PRAGMA foreign_key_list</c>, and the lexical
-/// <see cref="SqliteTableDefinition"/> reader for check constraint names.
+/// <see cref="SqliteTableDefinition"/> reader for check constraint names. A table that the database does not hold is left
+/// out of the comparison.
 /// </summary>
 internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLookup
 {
@@ -33,7 +34,18 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
 
         foreach (var table in relevant)
         {
-            var actual = await ReadTableAsync(table, cancellationToken).ConfigureAwait(false);
+            var name = SqliteRenderer.TableName(table.Table);
+
+            var sql = await _catalog.TableSqlAsync(name, cancellationToken).ConfigureAwait(false);
+
+            if (sql is null)
+            {
+                continue;
+            }
+
+            var actual = await ReadTableAsync(table, name, sql, cancellationToken)
+                .ConfigureAwait(false);
+
             inspected.Add(new InspectedTable(table, actual));
         }
 
@@ -42,10 +54,11 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
 
     private async ValueTask<FoundTableConstraints> ReadTableAsync(
         PhysicalTable table,
+        string name,
+        string sql,
         CancellationToken cancellationToken
     )
     {
-        var name = SqliteRenderer.TableName(table.Table);
         var expected = SqliteConstraintDialect.ExpectedOf(table);
 
         var hasPrimaryKey = expected.Any(x => x.Kind == ConstraintIrKind.PrimaryKey);
@@ -63,9 +76,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
             ? await ReadUniquesAsync(name, cancellationToken).ConfigureAwait(false)
             : [];
 
-        var checks = hasChecks
-            ? await ReadChecksAsync(name, cancellationToken).ConfigureAwait(false)
-            : [];
+        var checks = hasChecks ? ChecksOf(sql) : [];
 
         var foreignKeys =
             table.ForeignKeys.Count > 0
@@ -113,27 +124,6 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
         return uniques;
     }
 
-    private async ValueTask<List<FoundCheck>> ReadChecksAsync(
-        string tableName,
-        CancellationToken cancellationToken
-    )
-    {
-        var sql = await _catalog.TableSqlAsync(tableName, cancellationToken).ConfigureAwait(false);
-
-        if (sql is null)
-        {
-            return [];
-        }
-
-        return
-        [
-            .. SqliteTableDefinition
-                .Of(sql)
-                .Rules.Where(x => x.Kind == SqliteRuleKind.Check && x.Name is not null)
-                .Select(x => new FoundCheck(x.Name!)),
-        ];
-    }
-
     private async ValueTask<List<FoundForeignKey>> ReadForeignKeysAsync(
         string tableName,
         CancellationToken cancellationToken
@@ -155,6 +145,14 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
                 )),
         ];
     }
+
+    private static List<FoundCheck> ChecksOf(string sql) =>
+        [
+            .. SqliteTableDefinition
+                .Of(sql)
+                .Rules.Where(x => x.Kind == SqliteRuleKind.Check && x.Name is not null)
+                .Select(x => new FoundCheck(x.Name!)),
+        ];
 
     private static DatabaseDeleteAction DeleteActionFromText(string text)
     {

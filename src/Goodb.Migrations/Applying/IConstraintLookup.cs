@@ -9,7 +9,7 @@ internal interface IConstraintLookup
 {
     /// <summary>
     /// Reads the constraints and foreign keys of <paramref name="tables"/> from the database catalog and compares them
-    /// against what the applied migrations declare.
+    /// against what the applied migrations declare. A table that is not in the database has nothing to compare.
     /// </summary>
     ValueTask<ConstraintCatalogReview> ReviewAsync(
         IReadOnlyList<PhysicalTable> tables,
