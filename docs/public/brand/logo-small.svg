@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Small icon (16-32px): 3 bold layers; top ring from concentric ellipses at (256, 110) with axis ratio 3:8 (outer rx=208 ry=78, inner rx=96 ry=36) cut by x + 3y = 682 (right, through (352, 110)) and x + y = 270 (left, through (160, 110)); uniform gap 50, uniform corner radius 12. -->
+  <style>
+    .mint { fill: #27A294; }
+    .teal { fill: #007E71; }
+    .navy { fill: #4273B8; }
+
+    /* The tab of a dark browser: the colours of logo-dark.svg, since these are dim there. */
+    @media (prefers-color-scheme: dark) {
+      .mint { fill: #7CE0D3; }
+      .teal { fill: #00A896; }
+      .navy { fill: #4F7FC4; }
+    }
+  </style>
+
+  <g id="top-ring" inkscape:label="Top Ring" inkscape:groupmode="layer">
+    <path class="mint" d="M 424.63 64.34 A 208 78 0 1 0 98.35 160.88 A 12 12 0 0 0 111.63 158.37 L 157.1 112.9 A 12 12 0 0 0 160.33 107.01 A 96 36 0 1 1 349.26 101.46 A 12 12 0 0 0 363.11 106.3 L 422.89 86.37 A 12 12 0 0 0 424.63 64.34 Z"/>
+  </g>
+
+  <g id="middle-g" inkscape:label="Middle G" inkscape:groupmode="layer">
+    <path class="teal" d="M 48 160 A 208 78 0 0 0 215.1 236.48 A 12 12 0 0 0 228 224.51 L 228 196 A 12 12 0 0 1 240 184 L 452 184 A 12 12 0 0 1 464 196 L 464 252 A 208 78 0 0 1 48 252 Z"/>
+  </g>
+
+  <g id="bottom-disk" inkscape:label="Bottom Disk" inkscape:groupmode="layer">
+    <path class="navy" d="M 48 302 A 208 78 0 0 0 464 302 L 464 394 A 208 78 0 0 1 48 394 Z"/>
+  </g>
+</svg>

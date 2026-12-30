@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Top ring: concentric ellipses centred at (256, 136) with axis ratio 3:8 (0.375) — outer rx=160 ry=60, inner rx=88 ry=33 — cut by lines x + 3y = 752 (right, through inner vertex (344, 136)) and x + y = 304 (left, through inner vertex (168, 136)), rounded at both ends with r=8; uniform gap 20 and uniform corner radius 8 everywhere. -->
+  <style>
+    .mint { fill: #7CE0D3; }
+    .teal { fill: #00A896; }
+    .navy { fill: #4F7FC4; }
+  </style>
+
+  <g id="top-ring" inkscape:label="Top Ring" inkscape:groupmode="layer">
+    <path class="mint" d="M 393.95 105.61 A 160 60 0 1 0 125.36 170.64 A 8 8 0 0 0 134.77 169.23 L 165.98 138.02 A 8 8 0 0 0 168.2 133.78 A 88 33 0 1 1 342.3 129.54 A 8 8 0 0 0 351.89 133.37 L 392.18 119.94 A 8 8 0 0 0 393.95 105.61 Z"/>
+  </g>
+
+  <g id="upper-disk" inkscape:label="Upper Disk" inkscape:groupmode="layer">
+    <path class="mint" d="M 96 156 A 160 60 0 0 0 234.41 215.45 A 8 8 0 0 1 242 223.44 L 242 267.42 A 8 8 0 0 1 233.58 275.41 A 160 60 0 0 1 96 216 Z"/>
+  </g>
+
+  <g id="middle-disk" inkscape:label="Middle Disk" inkscape:groupmode="layer">
+    <path class="teal" d="M 96 236 A 160 60 0 0 0 308.96 292.62 A 8 8 0 0 1 318 300.55 L 318 344.41 A 8 8 0 0 1 311.09 352.33 A 160 60 0 0 1 96 296 Z"/>
+  </g>
+
+  <g id="g-crossbar" inkscape:label="G Crossbar" inkscape:groupmode="layer">
+    <path class="teal" d="M 270 216 L 408 216 A 8 8 0 0 1 416 224 L 416 296 A 160 60 0 0 1 348.04 345.08 A 8 8 0 0 1 338 337.34 L 338 277.34 A 8 8 0 0 0 328.5 269.49 A 160 60 0 0 1 270.27 275.76 A 8 8 0 0 1 262 267.77 L 262 224 A 8 8 0 0 1 270 216 Z"/>
+  </g>
+
+  <g id="bottom-disk" inkscape:label="Bottom Disk" inkscape:groupmode="layer">
+    <path class="navy" d="M 96 316 A 160 60 0 0 0 416 316 L 416 376 A 160 60 0 0 1 96 376 Z"/>
+  </g>
+</svg>

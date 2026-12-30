@@ -1,5 +1,5 @@
 // What makes a build one of the two parts of the site: its base, the switch between versions, and the
-// notice. The build of the published version puts this file over the pages and the tools of its tag, so it
+// notice. It also puts the mark of Goodb on every build. The build of the published version puts this file over the pages and the tools of its tag, so it
 // imports nothing.
 //
 // A tag whose configuration imports this file gets the one of the working tree: the names it exports, and the
@@ -11,18 +11,22 @@ export function partFromEnvironment(env = process.env) {
 }
 
 /**
- * Returns `config` as the `part` of the site. `part` has `current` (`published` or `next`), `base`,
+ * Returns `config` with the mark of Goodb, as the `part` of the site when it is one. `part` has `current` (`published` or `next`), `base`,
  * `publishedBase`, `nextBase`, `version` and `tag`; the published one also has `ref`, the tag or branch of its pages, and
  * the next one `publishedPages`, the HTML files of the published part.
  */
 export function withPart(config, part) {
   // A tag whose own configuration calls this already is left as it is.
-  if (part === null || config.themeConfig?.versions) {
+  if (config.themeConfig?.versions) {
     return config;
   }
 
+  if (part === null) {
+    return marked(config, config.base ?? '/');
+  }
+
   const published = part.current === 'published';
-  const framed = published ? linkedToRef(config, part.ref) : config;
+  const framed = marked(published ? linkedToRef(config, part.ref) : config, part.base);
 
   return {
     ...framed,
@@ -41,6 +45,22 @@ export function withPart(config, part) {
         : { show: true, tag: part.tag, version: part.version },
     },
     ...(published ? {} : { transformPageData: linkToPublished(framed.transformPageData, part) }),
+  };
+}
+
+// The files are those of `docs/public/brand`, which `build-site.mjs` puts over a tag too. VitePress adds the
+// base to the address of the logo, and not to that of the icon of the tab.
+function marked(config, base) {
+  return {
+    ...config,
+    // The note of the folder of the mark is a file of the folder, and not a page.
+    srcExclude: [...(config.srcExclude ?? []), 'public/**'],
+    head: [...(config.head ?? []), ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}brand/logo-small.svg` }]],
+    themeConfig: {
+      ...config.themeConfig,
+      // The title of the site is beside it, so it says nothing more.
+      logo: { light: '/brand/logo.svg', dark: '/brand/logo-dark.svg', alt: '' },
+    },
   };
 }
 

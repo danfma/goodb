@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildSite } from './build-site.mjs';
+import { buildSite, FRAME } from './build-site.mjs';
 import { checkBuiltSite } from './built-links.mjs';
 import { publishedHref, withPart } from './frame.mjs';
 import { publishedSource } from './version.mjs';
@@ -86,6 +86,13 @@ test('the published pages of a docs branch are edited there, and those of a tag 
   assert.equal(patternOf('docs-v0.1.0-alpha.1'), `${repositoryUrl}/edit/docs-v0.1.0-alpha.1/docs/:path`);
 });
 
+test('a build that is no part of the site has the mark, at its own base', () => {
+  const config = withPart({ base: '/goodb/' }, null);
+
+  assert.deepEqual(config.head, [['link', { rel: 'icon', type: 'image/svg+xml', href: '/goodb/brand/logo-small.svg' }]]);
+  assert.equal(config.themeConfig.logo.dark, '/brand/logo-dark.svg');
+});
+
 test('a page of next leads to the same page of the published version, or to its home page', () => {
   const published = { publishedBase: '/goodb/', publishedPages: ['index.html', 'guides/a.html', 'pt/index.html'] };
 
@@ -101,7 +108,7 @@ test('the tools of the tag build its pages, with the base, the switch and the no
   try {
     // What `main` has after the tag: new pages, and a configuration that applies the frame itself, which the
     // root must not apply twice once a tag has it too.
-    for (const name of ['frame.mjs', 'version-notice.mjs', 'theme']) {
+    for (const name of FRAME) {
       cpSync(join(tools, name), join(root, 'docs/.vitepress', name), { recursive: true });
     }
 
@@ -146,6 +153,29 @@ test('the tools of the tag build its pages, with the base, the switch and the no
       assert.match(switcher, new RegExp(`href="${current}" aria-current="true"`));
       assert.match(switcher, new RegExp(`href="${other}"(?! aria-current)`));
     }
+
+    // The tag has no file of the mark: both parts take them, and the addresses of their own base, from this tree.
+    for (const [folder, base] of [
+      ['', '/goodb/'],
+      ['next/', '/goodb/next/'],
+    ]) {
+      for (const home of ['index.html', 'pt/index.html']) {
+        const html = read(`${folder}${home}`);
+
+        assert.match(html, new RegExp(`<link rel="icon" type="image/svg\\+xml" href="${base}brand/logo-small.svg">`));
+
+        for (const file of ['logo.svg', 'logo-dark.svg', 'wordmark.svg', 'wordmark-dark.svg']) {
+          assert.match(html, new RegExp(`<img[^>]* src="${base}brand/${file}"`), `${folder}${home} shows ${file}`);
+        }
+      }
+
+      assert.ok(existsSync(join(dist, folder, 'brand/logo-small.svg')));
+      assert.ok(!existsSync(join(dist, folder, 'public')), 'the note of the mark is not a page');
+    }
+
+    // The wordmark is on the home pages alone.
+    assert.doesNotMatch(read('guide.html'), /brand\/wordmark/);
+    assert.doesNotMatch(read('next/guide.html'), /brand\/wordmark/);
 
     assert.doesNotMatch(read('index.html'), /version-notice/);
     assert.doesNotMatch(read('guide.html'), /version-notice/);

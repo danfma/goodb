@@ -3,7 +3,7 @@
 //
 // The pages of the tag are built with the tools of the tag, which know its pages: its sidebar, its grammars,
 // and the C# sources of its diagnostics. Only what makes the two parts one site, which a tag may not have,
-// is put over them from this folder: `frame.mjs` and the theme.
+// is put over them: `frame.mjs` and the theme, from this folder, and the files of the mark, from `public/brand`.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,8 @@ import { partFromEnvironment, withPart } from './frame.mjs';
 export default withPart(config, partFromEnvironment());
 `;
 
-const FRAME = ['frame.mjs', 'version-notice.mjs', 'theme'];
+// Relative to the `.vitepress` folder.
+export const FRAME = ['frame.mjs', 'version-notice.mjs', 'theme', '../public/brand'];
 
 /** Puts the files of `ref` in `directory`, without touching the working tree or the git data. */
 export function extractRef(repositoryRoot, ref, directory) {

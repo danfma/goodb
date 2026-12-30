@@ -1,4 +1,9 @@
-# Goodb
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/brand/wordmark-dark.svg">
+    <img src="docs/public/brand/wordmark.svg" alt="Goodb" width="328" height="96">
+  </picture>
+</h1>
 
 Goodb is an AOT-first ORM for .NET 10 and later. You author schema and data-access units in GoodbQL, and a Roslyn source generator turns those files into generated C# types, session extension methods, and build-time SQL.
 

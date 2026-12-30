@@ -17,7 +17,9 @@ export function englishPages(docs) {
       folder !== 'node_modules' &&
       !folder.startsWith('.') &&
       path !== 'diagnostics/examples' &&
-      path !== 'benchmarks/results',
+      path !== 'benchmarks/results' &&
+      // Files that the site copies as they are.
+      path !== 'public',
   ).filter((file) => !/\[[^\]]+\]\.md$/.test(file));
 }
 
