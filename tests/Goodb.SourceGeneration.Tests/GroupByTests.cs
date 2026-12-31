@@ -3236,6 +3236,49 @@ public sealed class GroupByTests
         await Assert.That(plainCompare).Contains("g.shop.id");
     }
 
+    [Test]
+    public async Task A_computed_member_has_parentheses_where_an_operator_reads_it()
+    {
+        const string Sales = """
+            module shop
+
+            entity Sale { id: Int @primary; kind: Int; low: Int; high: Int; weight: Float; scale: Float; total: Double; open: Bool }
+            """;
+
+        const string Units = """
+            query computed() {
+              from s in Sale
+              group { s.total; gap = s.low - s.high; ratio = s.weight / s.scale; either = s.low > s.high || s.open } by s.kind into g
+              select {
+                g.kind
+                negated = sum(from x in g select -x.gap)
+                divided = sum(from x in g select x.total / x.ratio)
+                neither = count(from x in g where !x.either)
+              }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Sales, Units)).IsEmpty();
+
+        var generated = Filled.Generated(Sales, Units);
+
+        await Assert.That(generated).Contains("sum(- (\"s\".\"low\" - \"s\".\"high\"))");
+        await Assert
+            .That(generated)
+            .Contains("NOT (\"s\".\"low\" > \"s\".\"high\" OR \"s\".\"open\")");
+
+        // PostgreSQL writes the cast, which holds the division, and SQLite writes nothing for it.
+        await Assert
+            .That(generated)
+            .Contains(
+                "\"s\".\"total\" / CAST(\"s\".\"weight\" / \"s\".\"scale\" AS double precision)"
+            );
+
+        await Assert
+            .That(generated)
+            .Contains("\"s\".\"total\" / (\"s\".\"weight\" / \"s\".\"scale\")");
+    }
+
     private static string QueriesPart(string generated) =>
         generated.Substring(
             generated.IndexOf("class ShopQueries", System.StringComparison.Ordinal)

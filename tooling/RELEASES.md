@@ -15,6 +15,15 @@
 - A view that has such an aggregate or such an average has another SQL now: a database that has the old one gets the warning of another
   query from `status` and `baseline`, and on SQLite from `apply` too, until the view is made again.
 
+### Language — a computed member of a group is one value under an operator (#355)
+
+- **It gave a wrong value and no error.** With `group { gap = s.low - s.high } by … into g`, `-x.gap` was `(-low) - high`, on both
+  databases. It is `-(low - high)` now. Build again what reads a computed member of a group so.
+- `!x.either`, `x.either == x.open`, `x.either in values` and `x.either is null` took only a part of a member that is a condition, as
+  `either = s.low > s.high || s.open`. PostgreSQL refused some of them as a syntax error.
+- On SQLite, a member that is computed in a `Float` or in a narrower whole number lost its place beside a wider one: `x.total / x.ratio`
+  was `total / weight / scale`, and `x.large - x.gap` was `large - low - high`. The SQL of everything else is the same, byte for byte.
+
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 
 - `@materialized` before a `view` has PostgreSQL keep its rows. After its query, `rules` takes `primary`, `unique` and `index`, which

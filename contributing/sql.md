@@ -23,6 +23,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - `pick n per key` closes the present block, as a page does. The block numbers its rows (`RowNumberExpr` with `PartitionBy`) and
   the next one keeps the first (`WithinFirstExpr`). The number is made in `QueryStages`, when the order of the blocks before is
   known. Why it is no `LATERAL` is in [094](../specs/094-pick-per/spec.md).
+- An operand does not always come with the parentheses of its author: a member of `group { … }` is put as it is where it is read.
+  The renderer adds them, by what the operand is (`RenderTerm`, `RenderNegation`, `RenderTested`, `Denied`). A new operator has to
+  do so too, and to ask `AsWritten`, since SQLite writes nothing for some casts (#355).
 - A clause that may be left out is a `ConditionalExpr`, and an `or where` group an `AnyOfExpr` (102). An `AnyOfExpr` is one whole
   condition of a clause, alone or joined by AND as in `AggregateExpr.Filter`, and an operand of nothing else: with nothing on it is no condition, which no value says.
   `ComposeAnyOf` writes its parentheses and its ` OR ` as pieces of their own, which `SqlFragment.Among` asks for by how many

@@ -1,0 +1,115 @@
+# What a computed member is where another expression reads it (#355).
+module precedence
+
+entity Reading {
+  id: Int @primary
+  kind: Int
+  low: Int
+  high: Int
+  large: Long
+  weight: Float
+  scale: Float
+  total: Double
+  price: Decimal
+  cost: Decimal
+  open: Bool
+  paid: Bool?
+}
+
+mutation add_reading(id: Int, kind: Int, low: Int, high: Int, large: Long, weight: Float, scale: Float, total: Double, price: Decimal, cost: Decimal, open: Bool, paid: Bool?) {
+  insert Reading r { r.id = id; r.kind = kind; r.low = low; r.high = high; r.large = large; r.weight = weight; r.scale = scale; r.total = total; r.price = price; r.cost = cost; r.open = open; r.paid = paid } returning r
+}
+
+query negated() {
+  from s in Reading
+  group { gap = s.low - s.high; net = s.price - s.cost } by s.kind into g
+  select {
+    g.kind
+    sum = sum(from x in g select -x.gap)
+    mean = average(from x in g select -x.gap)
+    net = sum(from x in g select -x.net)
+  }
+}
+
+query divided() {
+  from s in Reading
+  group { s.total; s.large; ratio = s.weight / s.scale; part = s.low * s.high } by s.kind into g
+  select {
+    g.kind
+    ratio = sum(from x in g select x.total / x.ratio)
+    part = sum(from x in g select x.large / x.part)
+    rest = sum(from x in g select x.large % x.part)
+  }
+}
+
+query subtracted() {
+  from s in Reading
+  group { s.total; s.large; s.low; s.price; gap = s.low - s.high; loss = s.weight - s.scale; net = s.price - s.cost } by s.kind into g
+  select {
+    g.kind
+    same = sum(from x in g select x.low - x.gap)
+    wider = sum(from x in g select x.large - x.gap)
+    real = sum(from x in g select x.total - x.loss)
+    times = sum(from x in g select x.total * x.loss)
+    negated = sum(from x in g select -x.loss * x.total)
+    exact = sum(from x in g select x.price - x.net)
+  }
+}
+
+query conditions() {
+  from s in Reading
+  group { s.open; either = s.low > s.high || s.open; closed = !s.open; more = s.low > s.high; unpaid = !s.paid; settled = s.paid || s.open } by s.kind into g
+  select {
+    g.kind
+    neither = count(from x in g where !x.either)
+    both = count(from x in g where x.either && x.more)
+    left_equal = count(from x in g where x.either == x.open)
+    right_equal = count(from x in g where x.open == x.either)
+    right_closed = count(from x in g where x.open == x.closed)
+    right_more = count(from x in g where x.open != x.more)
+    chosen = sum(from x in g select !x.either ? 1 : 0)
+    unknown = count(from x in g where x.unpaid is null)
+    unsettled = count(from x in g where x.settled is null)
+  }
+}
+
+query closed_in(values: List<Bool>) {
+  from s in Reading
+  group { closed = !s.open; either = s.low > s.high || s.open } by s.kind into g
+  select {
+    g.kind
+    closed = count(from x in g where x.closed in values)
+    either = count(from x in g where x.either in values)
+  }
+}
+
+# The other ways in which an expression is put inside another.
+query named() {
+  from s in Reading
+  let gap = s.low - s.high
+  let other = gap
+  let ratio = s.weight / s.scale
+  let either = s.low > s.high || s.open
+  order by s.id
+  select { s.id; negated = -other; ratio = s.total / ratio; neither = !either }
+}
+
+query of_source() {
+  from r in (from s in Reading select { s.id; s.total; s.open; gap = s.low - s.high; ratio = s.weight / s.scale; either = s.low > s.high || s.open })
+  order by r.id
+  select { r.id; negated = -r.gap; ratio = r.total / r.ratio; neither = !r.either }
+}
+
+query of_nested() {
+  from s in Reading
+  where s.id == 1
+  let rows = (from t in Reading select { t.total; gap = t.low - t.high; ratio = t.weight / t.scale; either = t.low > t.high || t.open })
+  select {
+    s.id
+    named_negated = sum(from r in rows select -r.gap)
+    named_ratio = sum(from r in rows select r.total / r.ratio)
+    named_neither = count(from r in rows where !r.either)
+    negated = sum(from r in (from t in Reading select { gap = t.low - t.high }) select -r.gap)
+    ratio = sum(from r in (from t in Reading select { t.total; ratio = t.weight / t.scale }) select r.total / r.ratio)
+  }
+}

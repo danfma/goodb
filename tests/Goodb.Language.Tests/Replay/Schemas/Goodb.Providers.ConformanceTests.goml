@@ -654,6 +654,22 @@ create @table("tb_purchases")
 entity Purchase { id: Int @primary; label: String; buyer: Buyer }
 create entity Jotting { id: Int @primary; body: String }
 
+create module precedence
+create entity Reading {
+  id: Int @primary
+  kind: Int
+  low: Int
+  high: Int
+  large: Long
+  weight: Float
+  scale: Float
+  total: Double
+  price: Decimal
+  cost: Decimal
+  open: Bool
+  paid: Bool?
+}
+
 create module press
 
 create @table("press_authors")

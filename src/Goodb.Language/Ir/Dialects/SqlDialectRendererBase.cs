@@ -175,7 +175,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes one side of a comparison made as <paramref name="type"/>.</summary>
     protected string RenderCompared(SqlExpr operand, GoodbType type, bool numbered) =>
-        RenderOperand(RenderExpr(operand, numbered), type);
+        RenderOperand(RenderTested(operand, numbered), type);
 
     /// <summary>
     /// Keeps what a dialect writes to compare as <paramref name="type"/> from deciding how the expression around it
@@ -1749,7 +1749,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         expr switch
         {
             LogicalExpr l => RenderLogical(l, x => RenderCondition(x, numbered)),
-            NotExpr n => "NOT " + RenderCondition(n.Operand, numbered),
+            NotExpr n => "NOT " + Denied(n.Operand, RenderCondition(n.Operand, numbered)),
             GroupExpr g => "(" + RenderCondition(g.Inner, numbered) + ")",
             AnyOfExpr any => RenderAnyOf(any, numbered),
             _ => RenderBare(expr, numbered),
@@ -1908,7 +1908,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),
             ComparisonExpr c => RenderComparison(c, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
-            NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
+            NotExpr n => "NOT " + Denied(n.Operand, RenderExpr(n.Operand, numbered)),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
             NowExpr => NativeFunc("now"),
             NullExpr => "NULL",
@@ -1963,7 +1963,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderMembership(x, numbered),
-            IsNullExpr n => RenderExpr(n.Operand, numbered)
+            IsNullExpr n => RenderTested(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
             CheckConditionExpr c => "(" + IndexCondition(c.Condition) + ")",
             _ => RenderOverRows(expr, numbered),
@@ -2069,7 +2069,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + right;
 
     // The space keeps two minus signs from starting a comment.
-    protected virtual string RenderNegation(NegateExpr negation, string operand) => "- " + operand;
+    protected virtual string RenderNegation(NegateExpr negation, string operand) =>
+        "- " + (AsWritten(negation.Operand) is ArithmeticExpr ? "(" + operand + ")" : operand);
 
     /// <summary>Writes a collection of values as one JSON text. SQLite stores it as one, so it is the column itself.</summary>
     protected virtual string RenderCollectionText(string sql, GoodbType type) => sql;
@@ -2143,6 +2144,34 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected abstract string RenderByteRange(string sql);
 
+    // A member of 'group { … }' is put as it is where it is read, without the parentheses that an author would have to
+    // write, so what an operator takes is asked of the tree.
+    private static string Denied(SqlExpr operand, string sql) =>
+        operand is LogicalExpr ? "(" + sql + ")" : sql;
+
+    // A condition is no operand of '=', of IN or of IS NULL without parentheses.
+    private string RenderTested(SqlExpr operand, bool numbered)
+    {
+        var sql = RenderExpr(operand, numbered);
+
+        var isCondition =
+            operand
+            is LogicalExpr
+                or NotExpr
+                or ComparisonExpr
+                or InExpr
+                or InListExpr
+                or IsNullExpr;
+
+        return isCondition ? "(" + sql + ")" : sql;
+    }
+
+    // A cast for which the dialect writes nothing leaves its operand beside the operator around it.
+    private SqlExpr AsWritten(SqlExpr operand) =>
+        operand is CastExpr cast && RenderCast(string.Empty, cast.From, cast.To).Length == 0
+            ? AsWritten(cast.Operand)
+            : operand;
+
     // An operand that binds less tightly than the operation around it keeps its own grouping, as in the tree.
     private string RenderTerm(
         SqlExpr operand,
@@ -2154,7 +2183,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var sql = RenderExpr(operand, numbered);
 
         var needsGroup =
-            operand is ArithmeticExpr inner
+            AsWritten(operand) is ArithmeticExpr inner
             && (
                 Precedence(inner.Operator) < Precedence(around)
                 || (isRight && Precedence(inner.Operator) == Precedence(around))
