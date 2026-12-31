@@ -153,7 +153,7 @@ internal sealed partial class UnitParser
 
             return parameter with
             {
-                Default = ParameterDefault.Null,
+                Default = parameter.MayBeMissing ? ParameterDefault.Null : ParameterDefault.Refused,
             };
         }
 

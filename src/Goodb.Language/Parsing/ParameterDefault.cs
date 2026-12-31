@@ -13,7 +13,10 @@ internal sealed record ParameterDefault(LiteralExpression? Literal, string Writt
     /// <summary>The value <c>null</c>.</summary>
     public static ParameterDefault Null { get; } = new(Literal: null, NullWord);
 
-    /// <summary>One that was reported. It keeps the place of a default, so that nothing is said of the order.</summary>
+    /// <summary>
+    /// One that was reported, or one still being written at the cursor of a type that takes no <c>null</c>. It keeps the
+    /// place of a default, so that nothing is said of the order.
+    /// </summary>
     public static ParameterDefault Refused { get; } = new(Literal: null, string.Empty);
 
     public bool IsNull => Literal is null && !IsRefused;

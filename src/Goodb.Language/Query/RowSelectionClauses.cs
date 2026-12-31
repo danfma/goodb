@@ -96,6 +96,8 @@ internal static class RowSelectionClauses
             return null;
         }
 
+        var declared = parameters.FirstOrDefault(x => x.Name == parameter.Name);
+
         if (!operand.Type.IsInteger)
         {
             scope.Invalid(
@@ -104,10 +106,7 @@ internal static class RowSelectionClauses
             );
         }
         // The generated method refuses a negative number before it runs, which only a number can be asked (045).
-        else if (
-            parameters.FirstOrDefault(x => x.Name == parameter.Name) is
-            { CSharp: not null } converted
-        )
+        else if (declared is { CSharp: not null } converted)
         {
             diagnostics.Add(
                 new DiagnosticInfo(
@@ -118,16 +117,13 @@ internal static class RowSelectionClauses
             );
         }
 
-        if (nonNegative.All(x => x.Name != parameter.Name))
+        if (declared is not null && nonNegative.All(x => x.Name != parameter.Name))
         {
-            nonNegative.AddRange(parameters.Where(x => x.Name == parameter.Name));
+            nonNegative.Add(declared);
         }
 
         // Every call that leaves it out would be refused.
-        if (
-            parameters.FirstOrDefault(x => x.Name == parameter.Name)?.Default is
-            { IsNegative: true, Literal: { } negative }
-        )
+        if (declared?.Default is { IsNegative: true, Literal: { } negative })
         {
             diagnostics.Add(
                 new DiagnosticInfo(

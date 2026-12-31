@@ -228,13 +228,18 @@ public sealed class ParameterDefaultTests
     }
 
     [Test]
-    [Arguments("p: Set<Int> = null", "ORM001 'null':")]
-    [Arguments("p: Set<Int> = 1", "ORM001 '1':")]
-    [Arguments("p: Set<Int>? = 1", "ORM333 '?':")]
-    [Arguments("p: Map<Int, String> = null", "ORM001 'null':")]
+    [Arguments("p: Set<Int> = null", "ORM001 'null':", "takes no default; leave out '= null'")]
+    [Arguments("p: Set<Int> = 1", "ORM001 '1':", "takes no default; leave out '= 1'")]
+    [Arguments("p: Set<Int>? = 1", "ORM333 '?':", "neither it nor its items may be missing")]
+    [Arguments(
+        "p: Map<Int, String> = null",
+        "ORM001 'null':",
+        "takes no default; leave out '= null'"
+    )]
     public async Task What_takes_no_default_is_not_told_to_write_one(
         string parameter,
-        string expected
+        string expected,
+        string message
     )
     {
         var diagnostics = UnitRun.Diagnostics(
@@ -243,7 +248,31 @@ public sealed class ParameterDefaultTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith(expected);
-        await Assert.That(diagnostics[0]).DoesNotContain(">? = null'").Or.StartsWith("ORM333");
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    // Zero written with a sign is not under zero.
+    [Test]
+    [Arguments("take p", "p: Int = -0")]
+    [Arguments("skip p", "p: Int = -0")]
+    public async Task A_page_takes_a_default_of_minus_zero(string clause, string parameter)
+    {
+        var unit = $"query q({parameter}) {{ from a in Article order by a.id {clause} select a }}";
+
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+        await Assert.That(UnitRun.CompileErrors(unit)).IsEmpty();
+    }
+
+    // The default that was refused is all that is said: a use of the parameter adds nothing.
+    [Test]
+    public async Task A_refused_default_is_the_one_error_where_the_parameter_is_used()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q(p: Int? = \"x\") { from a in Article where a.words == p select a }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM001 '\"x\"':");
     }
 
     // The value was read before the clause, and what else it is made of may be missing too.
