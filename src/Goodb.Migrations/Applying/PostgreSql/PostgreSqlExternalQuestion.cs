@@ -99,7 +99,8 @@ internal static class PostgreSqlExternalQuestion
 
         return PostgreSqlText.Block(
             "DECLARE lacking text; BEGIN "
-                + $"SELECT string_agg(said, chr(10) || '  ' ORDER BY external, place) INTO lacking FROM ({asked}) AS asked(external, place, said); "
+                + $"SELECT string_agg(said, chr(10) || '  ' ORDER BY external, place) INTO lacking "
+                + $"FROM (SELECT min(external) AS external, min(place) AS place, said FROM ({asked}) AS every(external, place, said) GROUP BY said) AS asked; "
                 + $"IF lacking IS NOT NULL THEN RAISE EXCEPTION USING MESSAGE = {Literal(head)} || lacking; END IF; END"
         );
     }

@@ -10,8 +10,8 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 /// <param name="Table">It, as the declaration says it, under the name that the database has for it then.</param>
 /// <param name="Columns">
-/// The columns that are looked for, each as every declaration of it that is held says it, and first as the message does: a
-/// column differs when it is as none of them says.
+/// The columns that are looked for, each as this declaration says it and, where that is otherwise, as the last one does: a
+/// column differs when it is as neither says.
 /// </param>
 internal sealed record AskedExternal(
     PhysicalTable Table,
@@ -33,21 +33,11 @@ internal sealed record AskedExternal(
 
     /// <summary>Of a declaration, what the last one would refuse too.</summary>
     /// <param name="table">The declaration.</param>
-    /// <param name="earlier">Those before it that are asked for at the same moment, the newest first.</param>
     /// <param name="last">The last one.</param>
     /// <param name="hasLaterName">Whether the last one gives the table another name.</param>
-    public static AskedExternal HeldBy(
-        PhysicalTable table,
-        IEnumerable<PhysicalTable> earlier,
-        PhysicalTable last,
-        bool hasLaterName
-    )
+    public static AskedExternal HeldBy(PhysicalTable table, PhysicalTable last, bool hasLaterName)
     {
-        var declared = earlier
-            .Prepend(table)
-            .SelectMany(x => x.Columns)
-            .Select(x => x.Definition)
-            .ToLookup(x => x.Name);
+        var declared = table.Columns.Select(x => x.Definition).ToLookup(x => x.Name);
 
         var columns = last
             .Columns.Select(x => x.Definition)

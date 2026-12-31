@@ -50,9 +50,7 @@ internal sealed class ExternalDeclarations
         PreparedMigration? last = null
     )
     {
-        var declared = _files.LastOrDefault(x => x.Steps.Count > 0) is { } final
-            ? PhysicalLowering.ExternalTablesOf(final.Steps[^1].After, _convention)
-            : [];
+        var declared = StandingAt(last?.File.Number ?? int.MaxValue);
 
         if (declared.Count == 0)
         {
@@ -71,7 +69,7 @@ internal sealed class ExternalDeclarations
         var made = ViewsLeftBy(steps);
 
         var asked = declared
-            .Where(x => !shaped.Contains(x.Id) && !made.Contains(x.Declared.Entity!))
+            .Where(x => !shaped.Contains(x.Table.Id) && !made.Contains(x.Table.Declared.Entity!))
             .ToList();
 
         var run = new PendingRun(
@@ -83,50 +81,73 @@ internal sealed class ExternalDeclarations
         var questions = asked.Select(x => QuestionsOf(x, run)).ToList();
 
         return new ExternalQuestions(
-            [.. asked.Select(AskedExternal.Whole)],
-            [.. questions.Select(x => x.BeforeAll).OfType<AskedExternal>()],
+            [.. asked.Select(x => AskedExternal.Whole(x.Table))],
+            [.. questions.SelectMany(x => x.BeforeAll)],
             [.. questions.SelectMany(x => x.AtTheirFiles)]
         );
     }
 
-    private (AskedExternal? BeforeAll, IReadOnlyList<ExternalQuestion> AtTheirFiles) QuestionsOf(
-        PhysicalTable external,
-        PendingRun run
-    )
+    // What is external once every file ran, and what is so where the run stops though no later file declares it: one that a
+    // later file adopts or forgets is left declared.
+    private IReadOnlyList<LastDeclaration> StandingAt(int number)
     {
-        var every = PlacesOf(external.Id).ToList();
+        var final = LeftBy(_files.Count - 1);
+        var known = final.Select(x => x.Table.Id).ToHashSet();
+        var stop = _files.Count(x => x.Migration.File.Number <= number) - 1;
+
+        return [.. final, .. LeftBy(stop).Where(x => !known.Contains(x.Table.Id))];
+    }
+
+    private IEnumerable<LastDeclaration> LeftBy(int place)
+    {
+        while (place >= 0 && _files[place].Steps.Count == 0)
+        {
+            place--;
+        }
+
+        return place < 0 ? [] : _files[place].External.Select(x => new LastDeclaration(x, place));
+    }
+
+    private (
+        IReadOnlyList<AskedExternal> BeforeAll,
+        IReadOnlyList<ExternalQuestion> AtTheirFiles
+    ) QuestionsOf(LastDeclaration external, PendingRun run)
+    {
+        var id = external.Table.Id;
+        var every = PlacesOf(external).ToList();
         var places = Standing(every, run);
         var first = places.Where(x => !run.PutsOff(FileAt(x))).ToList();
 
+        // The last one is asked for whole, and the others would refuse nothing more.
+        var asked = first.Contains(every[0]) ? [every[0]] : first;
+
         return (
-            first.Count == 0 ? null : AskedAt(0, first),
+            [.. asked.Select(x => AskedAt(0, x))],
             [
                 .. places
                     .Where(x => run.Runs(FileAt(x)))
                     .Select(x => new ExternalQuestion(
                         FileAt(x).Name,
-                        AskedAt(x, [x]),
+                        AskedAt(x, x),
                         run.PutsOff(FileAt(x))
                     )),
             ]
         );
 
-        // Those declarations, the newest first, asked for right before the file of a place runs.
-        AskedExternal AskedAt(int moment, IReadOnlyList<int> declarations)
+        // The declaration of a place, asked for right before the file of another one runs.
+        AskedExternal AskedAt(int moment, int place)
         {
-            var newest = declarations[0];
-            var table = NamedAt(moment, _files[newest].After[external.Id], newest, run);
+            var table = NamedAt(moment, _files[place].After[id], place, run);
 
-            if (newest == every[0])
+            if (place == every[0])
             {
                 return AskedExternal.Whole(table);
             }
 
-            var last = NamedAt(moment, external, _files.Count - 1, run);
+            var last = NamedAt(moment, external.Table, external.Place, run);
 
             return AskedExternal.HeldBy(
                 table,
-                declarations.Skip(1).Select(x => _files[x].After[external.Id]),
                 last,
                 hasLaterName: _nameInDatabase(table.Table) != _nameInDatabase(last.Table)
             );
@@ -134,11 +155,11 @@ internal sealed class ExternalDeclarations
     }
 
     // Where it is declared, the newest first: each file that leaves otherwise what a database is asked of it.
-    private IEnumerable<int> PlacesOf(int external) =>
+    private IEnumerable<int> PlacesOf(LastDeclaration external) =>
         Enumerable
-            .Range(0, _files.Count)
+            .Range(0, external.Place + 1)
             .Reverse()
-            .Where(x => _files[x].Declares(external, _nameInDatabase));
+            .Where(x => _files[x].Declares(external.Table.Id, _nameInDatabase));
 
     // The newest that the database has already, and those that run after it.
     private List<int> Standing(IReadOnlyList<int> places, PendingRun run)
@@ -250,6 +271,9 @@ internal sealed class ExternalDeclarations
         );
     }
 
+    // What is external as the file of a place leaves it, which no later file declares anew.
+    private readonly record struct LastDeclaration(PhysicalTable Table, int Place);
+
     // What is about to run: these migrations, up to a number, the first with SQL of a person being that of another.
     private sealed record PendingRun(IReadOnlySet<MigrationName> Names, int Last, int? FirstWithSql)
     {
@@ -284,7 +308,10 @@ internal sealed class ExternalDeclarations
 
         public IReadOnlyList<ReplayStep> Steps { get; }
 
-        /// <summary>What is external once the file ran, by identity. The file has a step.</summary>
+        /// <summary>What is external once the file ran, in the order of the schema. The file has a step.</summary>
+        public IEnumerable<PhysicalTable> External => After.Values;
+
+        /// <summary>The same, by identity.</summary>
         public IReadOnlyDictionary<int, PhysicalTable> After => _after.Value;
 
         // It may make anything. An extension may too, and is not waited for.

@@ -56,7 +56,11 @@ internal static class SqliteExternalQuestion
         // A column that a view computes has no declared type, so that only its name is known.
         var difference =
             "CASE WHEN there.name IS NULL THEN '' "
-            + (isView || isEither ? "WHEN there.type = '' THEN NULL " : string.Empty)
+            + (
+                isView || isEither
+                    ? $"WHEN there.type = '' AND {IsThere(name, "'view'")} THEN NULL "
+                    : string.Empty
+            )
             + $"WHEN {SqliteAffinities.InSql("there.type")} <> declared.affinity "
             + "THEN ' is ' || there.type || ', and the declared type is ' || declared.type "
             + $"WHEN declared.is_filled AND NOT {IsFilled} "

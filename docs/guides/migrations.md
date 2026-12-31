@@ -260,7 +260,7 @@ one `without transaction` that stops nothing in a tool that goes on after an err
 
 One that is **declared more than once** is asked for at each declaration, by the same rule. The last one is asked for whole. The database may be
 past an earlier one, so that one refuses only what the last would refuse too: that nothing is there under either name, that it is of neither
-kind, or that a column of both is as neither says. So what the files between the two make never refers to a table that none of them describes.
+kind, or that a column of both is as neither says. A column that the last one does not declare is not looked for.
 
 - SQL that drops what is external and makes it again goes in **one** file. In two, a run that stops between them leaves nothing to find, and the
   next `apply` refuses before anything runs, since it is declared already. Then make it by hand, and apply again.

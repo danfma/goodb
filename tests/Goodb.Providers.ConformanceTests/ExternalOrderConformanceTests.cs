@@ -364,6 +364,121 @@ public sealed class ExternalOrderConformanceTests
         await Assert.That(await target.RecordedAsync()).IsEqualTo(5);
     }
 
+    // One that the database has already, or that is older, makes no room for what a newer one does not say.
+    [Test]
+    [MatrixDataSource]
+    public async Task One_that_two_others_stand_around_is_asked_for_as_it_says(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool hasTheFirst,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync(idType: "integer", sqliteIdType: "integer", "name");
+
+        string[] files =
+        [
+            Modules,
+            Operator("id: Int @primary"),
+            Operator("id: String @primary"),
+            Ticket,
+            Unrelated,
+            Operator("id: String @primary; name: String"),
+        ];
+
+        if (hasTheFirst)
+        {
+            await target.GiveAsync(byScript: false, from: 1, files[..2]);
+        }
+
+        var said = await target.GiveAsync(byScript, from: hasTheFirst ? 3 : 1, files);
+
+        await Assert.That(said).Contains("ORM436: ");
+        await Assert.That(await target.HasAsync("ticket")).IsFalse();
+        await Assert.That(await target.HasAsync("note")).IsEqualTo(hasTheFirst);
+    }
+
+    // It has the later name alone, and what a file between the two makes refers to the first.
+    [Test]
+    [MatrixDataSource]
+    public async Task What_refers_to_a_name_that_is_gone_is_not_recorded(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+
+        await target.ExecuteAsync(
+            provider == "postgres"
+                ? "CREATE SCHEMA platform; CREATE TABLE platform.staff (id integer PRIMARY KEY)"
+                : "CREATE TABLE \"staff\" (id integer PRIMARY KEY)"
+        );
+
+        await target.GiveAsync(
+            byScript,
+            from: 1,
+            Modules,
+            Operator("id: Int @primary"),
+            Ticket,
+            Unrelated,
+            "external @table(\"staff\") entity platform.Operator { id: Int @primary }"
+        );
+
+        await Assert.That(await target.HasAsync("ticket")).IsFalse();
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(2);
+    }
+
+    // Only a view has a column that SQLite knows no type of; one of a table without it holds anything.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_column_without_a_type_is_held_of_a_view_alone(
+        [Matrix(
+            "TABLE \"pending_all\" (id INTEGER PRIMARY KEY, shop)",
+            "VIEW \"pending_all\" AS SELECT 1 AS id, 2 AS shop"
+        )]
+            string made,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync("sqlite");
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Tables,
+            $"sqlite::sql {{ CREATE {made}; }}",
+            Entity,
+            Late,
+            Unrelated,
+            View
+        );
+
+        var isView = made.StartsWith("VIEW", StringComparison.Ordinal);
+        await Assert.That(said.Contains("ORM436", StringComparison.Ordinal)).IsEqualTo(!isView);
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(isView ? 6 : 2);
+    }
+
+    // No later file declares it: it is adopted or forgotten there, and the script leaves it declared.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_script_asks_for_what_a_later_file_adopts_or_forgets(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix(
+            "adopt entity platform.Operator { id: Int @primary }",
+            "drop entity platform.Operator"
+        )]
+            string after
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        string[] files = [Modules, Operator("id: Int @primary"), after];
+
+        var said = await target.RunAsync(target.ScriptOf(files, from: 1, to: 2));
+
+        await Assert.That(said).Contains("ORM436: ");
+        await Assert.That(await target.HasAsync("note")).IsFalse();
+    }
+
     // Then the first is asked for by its name and its kind alone.
     [Test]
     [MatrixDataSource]

@@ -90,6 +90,7 @@ internal static class ExternalTableCheck
             );
         }
 
-        return differences;
+        // Two declarations of one table may miss the same of it.
+        return [.. differences.Distinct()];
     }
 }
