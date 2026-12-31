@@ -192,8 +192,15 @@ public sealed class IndexConformanceTests
         await using var transaction = await writer.BeginTransactionAsync();
         await writer.OpenTicket(1, "hall", "row a", "one");
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await GoodbPostgres.EnsureCreatedAsync(harness.ConnectionString, timeout.Token);
+        // A wait for a lock fails in the server, however long the rest of the call takes on a busy machine.
+        var waitingForNoLock = new NpgsqlConnectionStringBuilder(harness.ConnectionString)
+        {
+            Options = "-c lock_timeout=2s",
+        }.ConnectionString;
+
+        // Only against a test that hangs.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await GoodbPostgres.EnsureCreatedAsync(waitingForNoLock, timeout.Token);
 
         await transaction.CommitAsync();
 
