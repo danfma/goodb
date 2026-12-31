@@ -1308,6 +1308,10 @@
           "named": true
         },
         {
+          "type": "refresh_statement",
+          "named": true
+        },
+        {
           "type": "returning_clause",
           "named": true
         },
@@ -1816,6 +1820,32 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "refresh_statement",
+    "named": true,
+    "fields": {
+      "module": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -2424,6 +2454,10 @@
         {
           "type": "query_statement",
           "named": true
+        },
+        {
+          "type": "rules_block",
+          "named": true
         }
       ]
     }
@@ -2755,6 +2789,10 @@
     "extra": true
   },
   {
+    "type": "concurrently",
+    "named": false
+  },
+  {
     "type": "delete",
     "named": false
   },
@@ -2940,6 +2978,10 @@
   },
   {
     "type": "record",
+    "named": false
+  },
+  {
+    "type": "refresh",
     "named": false
   },
   {

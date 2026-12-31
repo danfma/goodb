@@ -463,3 +463,17 @@ query either(or: String? = null, code: String? = null) {
 #                                                                                        ^ variable.special
   select p
 }
+
+# 099: a view is read again; both words are names elsewhere.
+mutation read_again(refresh: Int, concurrently: Int) {
+  delete Seat concurrently where concurrently.id == refresh
+#              ^ variable
+  refresh sales.Taking concurrently
+# ^ keyword
+#         ^ property
+#               ^ type
+#                      ^ keyword
+  refresh Taking
+# ^ keyword
+#         ^ type
+}

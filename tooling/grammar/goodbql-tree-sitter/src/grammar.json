@@ -2046,6 +2046,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "rules_block"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "}"
         }
@@ -2548,6 +2560,10 @@
                 {
                   "type": "SYMBOL",
                   "name": "delete_statement"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "refresh_statement"
                 },
                 {
                   "type": "SYMBOL",
@@ -3976,6 +3992,31 @@
             "type": "SYMBOL",
             "name": "where_clause"
           }
+        }
+      ]
+    },
+    "refresh_statement": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "refresh"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_type_name"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "concurrently"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },

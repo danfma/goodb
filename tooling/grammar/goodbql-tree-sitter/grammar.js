@@ -373,13 +373,15 @@ module.exports = grammar({
       '}',
     ),
 
-    // A query that the database keeps, which is read as an entity is (099): `view Name { from … select { … } }`.
+    // A query that the database keeps, which is read as an entity is (099): `view Name { from … select { … } }`, and after
+    // the query the rules of a `@materialized` one.
     view_definition: $ => seq(
       optional($._annotations),
       'view',
       field('name', $.identifier),
       '{',
       repeat($.query_statement),
+      optional($.rules_block),
       '}',
     ),
 
@@ -465,7 +467,13 @@ module.exports = grammar({
 
     mutation_statement: $ => choice(
       seq(
-        choice($.insert_statement, $.update_statement, $.delete_statement, $.returning_clause),
+        choice(
+          $.insert_statement,
+          $.update_statement,
+          $.delete_statement,
+          $.refresh_statement,
+          $.returning_clause,
+        ),
         $._command_item_end,
       ),
       seq(
@@ -647,6 +655,9 @@ module.exports = grammar({
       $.identifier,
       repeat($.where_clause),
     ),
+
+    // `refresh View` and `refresh View concurrently` (099). Both words are names elsewhere.
+    refresh_statement: $ => seq('refresh', $._type_name, optional('concurrently')),
 
     with_clause: $ => seq(
       'with',

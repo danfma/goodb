@@ -123,3 +123,54 @@ adopt view ShopRevenue { from s in Sale select { s.shop } }
                 (expression
                   (identifier))
                 (identifier)))))))))
+
+==================
+A view that keeps its rows has rules after its query (099)
+==================
+
+create @materialized view sales.ShopRevenue {
+  from s in Sale
+  select { s.shop }
+
+  rules {
+    primary(shop)
+    index(shop desc)
+  }
+}
+
+---
+
+(source_file
+  (declare_view
+    (annotation
+      (identifier))
+    (entity_name
+      (identifier)
+      (identifier))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))))

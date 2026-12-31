@@ -58,6 +58,9 @@
   "insert"
   "update"
   "delete"
+  ; 099: reads the query of a materialized view again
+  "refresh"
+  "concurrently"
   "with"
   "returning"
   "set"
@@ -238,6 +241,9 @@
 (update_statement module: (identifier) @property)
 (delete_statement "." . (identifier) @type)
 (delete_statement module: (identifier) @property)
+(refresh_statement "refresh" . (identifier) @type)
+(refresh_statement "." . (identifier) @type)
+(refresh_statement module: (identifier) @property)
 (option_member module: (identifier) @property)
 (into_clause (qualified_identifier (identifier) @type))
 (alias_definition name: (identifier) @type)

@@ -127,6 +127,7 @@ module.exports = grammar(goodbql, {
       $.entity_name,
       '{',
       repeat($.query_statement),
+      optional($.rules_block),
       '}',
       $._end,
     ),

@@ -670,6 +670,10 @@
         {
           "type": "query_statement",
           "named": true
+        },
+        {
+          "type": "rules_block",
+          "named": true
         }
       ]
     }

@@ -90,3 +90,113 @@ external view ShopRevenue {
           (argument
             (expression
               (string_literal))))))))
+
+==================
+A view that keeps its rows has rules after its query (099)
+==================
+
+@materialized
+view ShopRevenue {
+  from s in Sale
+  select { s.shop }
+
+  rules {
+    primary(shop)
+  }
+}
+
+---
+
+(source_file
+  (view_definition
+    (annotation
+      (identifier))
+    (identifier)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))))
+
+==================
+It is read again among the statements of a mutation, and its words are names elsewhere (099)
+==================
+
+mutation sell(refresh: Int, concurrently: Int) {
+  delete Sale s where s.id == refresh
+  refresh ShopRevenue concurrently
+  atomic {
+    refresh sales.ShopRevenue
+    delete Sale concurrently where concurrently.id == concurrently
+  }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (delete_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))))
+    (mutation_statement
+      (refresh_statement
+        (identifier)))
+    (mutation_statement
+      (atomic_block
+        (mutation_statement
+          (refresh_statement
+            (identifier)
+            (identifier)))
+        (mutation_statement
+          (delete_statement
+            (identifier)
+            (identifier)
+            (where_clause
+              (expression
+                (binary_expression
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier)))
+                  (binary_operator)
+                  (expression
+                    (identifier)))))))))))
