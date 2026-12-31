@@ -45,4 +45,5 @@ FOREIGN KEY (captain_id) REFERENCES player (id) DEFERRABLE INITIALLY DEFERRED
   lifted by altering the table: rows there that need each other cannot be written by data statements, and
   rows of other tables that still wait are checked by it too. What a `sql` block does is not known: one that alters a table
   after rows were written has to begin with `SET CONSTRAINTS ALL IMMEDIATE;` itself, since to send it before every block
-  would forbid a block to write a row that another one needs.
+  would forbid a block to write a row that another one needs. That holds until the end of the transaction, so the first
+  data statement after a block is preceded by `… DEFERRED`, whatever the time was before the block.

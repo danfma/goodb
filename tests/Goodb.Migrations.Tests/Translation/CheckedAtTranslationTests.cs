@@ -65,18 +65,32 @@ public sealed class CheckedAtTranslationTests
     [Test]
     public async Task PostgreSql_checks_the_rows_before_it_alters_a_table_and_waits_again_after_it()
     {
-        var statements = StatementsOf(AtCommit, Rows);
-
-        var steps = statements.Select(x =>
-            x.StartsWith("SET CONSTRAINTS", StringComparison.Ordinal)
-                ? x.TrimEnd(';')
-                : x.Split(' ')[0]
-        );
-
         await Assert
-            .That(steps)
+            .That(StepsOf(StatementsOf(AtCommit, Rows)))
             .IsEquivalentTo(
                 ["INSERT", "INSERT", AllAtOnce, "ALTER", "ALTER", AllAtCommit, "INSERT", "INSERT"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
+    }
+
+    // What a block says of the time holds until the end of the transaction, and is not known.
+    [Test]
+    public async Task PostgreSql_has_the_rows_after_a_block_wait_again()
+    {
+        const string blocks = """
+            module app
+            insert Player p { p.id = 10; p.team.id = 1 }
+            postgres::sql { SELECT 1; }
+            postgres::sql { SELECT 2; }
+            insert Team t { t.id = 1 }
+            insert Team t { t.id = 2 }
+            alter entity Player { add name: String? }
+            """;
+
+        await Assert
+            .That(StepsOf(StatementsOf(AtCommit, blocks)))
+            .IsEquivalentTo(
+                ["INSERT", "SELECT", "SELECT", AllAtCommit, "INSERT", "INSERT", AllAtOnce, "ALTER"],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching
             );
     }
@@ -126,6 +140,14 @@ public sealed class CheckedAtTranslationTests
         await Assert.That(inPlace.Script!).DoesNotContain("SET CONSTRAINTS");
         await Assert.That(again.Refusal?.Code).IsEqualTo("ORM243");
     }
+
+    // Each statement by its verb, but for those that say when the keys are checked.
+    private static IEnumerable<string> StepsOf(IEnumerable<string> statements) =>
+        statements.Select(x =>
+            x.StartsWith("SET CONSTRAINTS", StringComparison.Ordinal)
+                ? x.TrimEnd(';')
+                : x.Trim().Split(' ')[0]
+        );
 
     private static string[] StatementsOf(params string[] texts) =>
         [

@@ -6,7 +6,8 @@ namespace Goodb.Migrations.Translation.PostgreSql;
 /// <summary>
 /// Has the foreign keys that are checked at the commit (097) checked before a table is altered. PostgreSQL refuses to
 /// alter a table while a check of its rows waits for the commit (<c>55006</c>). The rows that the statements of a file
-/// write one after another may still need each other: only a change of the schema among them ends that.
+/// write one after another may still need each other: only a change of the schema among them ends that. A <c>sql</c>
+/// block may set the time itself, until the end of the transaction, so the rows that come after one wait again.
 /// </summary>
 internal static class ForeignKeyCheckSwitches
 {
@@ -19,7 +20,7 @@ internal static class ForeignKeyCheckSwitches
         }
 
         var switched = new List<TranslatedUnit>(units.Count);
-        var (time, waits) = (ForeignKeyCheckTime.Commit, false);
+        var (time, waits) = ((ForeignKeyCheckTime?)ForeignKeyCheckTime.Commit, false);
 
         foreach (var unit in units)
         {
@@ -27,17 +28,17 @@ internal static class ForeignKeyCheckSwitches
 
             foreach (var change in unit.Changes)
             {
-                var wanted = TimeFor(change.Change, waits) ?? time;
-
-                if (wanted != time)
+                if (TimeFor(change.Change, time, waits) is { } wanted && wanted != time)
                 {
                     changes.Add(
                         new SourcedChange(new ForeignKeyCheckChange(wanted), change.Source)
                     );
+
                     (time, waits) = (wanted, false);
                 }
 
-                waits |= time == ForeignKeyCheckTime.Commit && IsOfRows(change.Change);
+                waits |= time != ForeignKeyCheckTime.Statement && IsOfRows(change.Change);
+                time = change.Change is RunSql ? null : time;
                 changes.Add(change);
             }
 
@@ -47,12 +48,18 @@ internal static class ForeignKeyCheckSwitches
         return switched;
     }
 
-    // Null for one that goes with either.
-    private static ForeignKeyCheckTime? TimeFor(DatabaseChange change, bool waits) =>
+    // Null for one that goes with either. The time that is now is null after a block, which may have set any: another
+    // block says itself what it needs.
+    private static ForeignKeyCheckTime? TimeFor(
+        DatabaseChange change,
+        ForeignKeyCheckTime? now,
+        bool waits
+    ) =>
         change switch
         {
             // Its own statements alter the tables whose policies are lifted for it, before it and after it.
             WriteRows { ForcedTables.Count: > 0 } => ForeignKeyCheckTime.Statement,
+            RunSql when now is null => null,
             WriteRows or RunSql => ForeignKeyCheckTime.Commit,
             DropStated or StatedPolicy or StatedIndex => null,
             _ => waits || change.TouchesRows ? ForeignKeyCheckTime.Statement : null,

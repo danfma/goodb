@@ -389,6 +389,30 @@ public sealed class CheckedAtMigrationConformanceTests
             .IsEquivalentTo(["1 10"]);
     }
 
+    // The block leaves the checks at each statement until the end of the transaction, whatever came before it.
+    [Test]
+    public async Task PostgreSql_writes_rows_that_need_each_other_after_a_block_that_had_them_checked()
+    {
+        const string rows = """
+            module app
+            insert Team t { t.id = 1; t.captain.id = 10 }
+            insert Player p { p.id = 10; p.team.id = 1 }
+            postgres::sql { SET CONSTRAINTS ALL IMMEDIATE; ALTER TABLE app.team ADD COLUMN note text; }
+            insert Team t { t.id = 2; t.captain.id = 20 }
+            insert Player p { p.id = 20; p.team.id = 2 }
+            alter entity Team { add name: String? }
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, Mutual, rows);
+
+        await Assert
+            .That(
+                await database.RowsAsync("SELECT id || ' ' || captain_id FROM app.team ORDER BY id")
+            )
+            .IsEquivalentTo(["1 10", "2 20"]);
+    }
+
     [Test]
     public async Task The_script_of_PostgreSql_does_the_same()
     {
