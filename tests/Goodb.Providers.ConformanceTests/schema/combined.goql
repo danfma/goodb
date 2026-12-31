@@ -471,3 +471,27 @@ query combined_zone(since: LocalDateTime) {
   order by e.local
   select e
 }
+
+# A write that asks several queries, of its own table too (104).
+mutation mark_combined_payments(least: Decimal) {
+  update Payment p
+  where any(
+    from e in (from x in Payment select { who = x.holder.id; x.amount }) also (from r in Refund select { who = r.holder.id; r.amount })
+    where e.who == p.holder.id && e.amount > least
+  )
+  set { p.units = 77 }
+}
+
+mutation delete_combined_payments(least: Decimal) {
+  delete Payment p
+  where !any(
+    from e in (from x in Payment select { who = x.holder.id; x.amount }) also (from r in Refund select { who = r.holder.id; r.amount })
+    where e.who == p.holder.id && e.amount > least
+  )
+}
+
+query combined_payments_left() {
+  from p in Payment
+  order by p.id
+  select { p.id; p.units }
+}

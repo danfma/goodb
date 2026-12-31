@@ -95,6 +95,15 @@ internal sealed class ExpressionParser(
     /// </summary>
     public string? AggregateRefusalPlace { get; init; }
 
+    /// <summary>The end of the message of that refusal, which says where aggregates are written.</summary>
+    public string AggregateRefusalReason { get; init; } = AggregateRefusal.OutsideAQuery;
+
+    /// <summary>
+    /// What reads the query of <c>any(from …)</c> and <c>all(from …)</c> where no other query may be, as in the
+    /// <c>where</c> of a write (104).
+    /// </summary>
+    public SubqueryParser? ParseExistence { get; init; }
+
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
 
@@ -1441,7 +1450,14 @@ internal sealed class ExpressionParser(
         if (Current.Kind == TokenKind.Cursor)
         {
             cursor?.Takes(
-                new ExpectedAggregateArgument(cursor.CurrentScope, kind, parseSubquery is not null)
+                new ExpectedAggregateArgument(
+                    cursor.CurrentScope,
+                    kind,
+                    QueryReaderOf(kind) is not null
+                )
+                {
+                    IsQueryAlone = parseSubquery is null,
+                }
             );
 
             return Fail(Current, $"expected a collection or a query in '{nameToken.Text}(…)'");
@@ -1513,15 +1529,19 @@ internal sealed class ExpressionParser(
 
     private Expression? ParseAggregateSubquery(Token nameToken, AggregateKind kind, Token open)
     {
-        if (parseSubquery is null)
+        if (QueryReaderOf(kind) is not { } parse)
         {
             RefuseAggregateQuery(nameToken);
 
             return PassOverQuery(open);
         }
 
-        return Nested(() => ParseAggregateQuery(nameToken, kind, open));
+        return Nested(() => ParseAggregateQuery(nameToken, kind, open, parse));
     }
+
+    // What reads a query written directly inside the function, or null where it takes none.
+    private SubqueryParser? QueryReaderOf(AggregateKind kind) =>
+        parseSubquery ?? (AggregateFunctions.IsOfWrites(kind) ? ParseExistence : null);
 
     private void RefuseAggregateQuery(Token nameToken)
     {
@@ -1536,7 +1556,8 @@ internal sealed class ExpressionParser(
             DiagnosticDescriptors.AggregateNotAllowedHere,
             nameToken,
             nameToken.Text,
-            AggregateRefusalPlace ?? checkedBy
+            AggregateRefusalPlace ?? checkedBy,
+            AggregateRefusalReason
         );
     }
 
@@ -1640,9 +1661,14 @@ internal sealed class ExpressionParser(
         return null;
     }
 
-    private Expression? ParseAggregateQuery(Token nameToken, AggregateKind kind, Token open)
+    private Expression? ParseAggregateQuery(
+        Token nameToken,
+        AggregateKind kind,
+        Token open,
+        SubqueryParser parse
+    )
     {
-        var (query, position) = parseSubquery!(Position, _nesting, SubqueryRole.Aggregate);
+        var (query, position) = parse(Position, _nesting, SubqueryRole.Aggregate);
         Position = position;
 
         if (query is null)
@@ -2037,7 +2063,8 @@ internal sealed class ExpressionParser(
                         DiagnosticDescriptors.AggregateNotAllowedHere,
                         first,
                         first.Text,
-                        checkedBy
+                        checkedBy,
+                        AggregateRefusal.OutsideAQuery
                     )
                     : ParseAggregateCall(first, aggregateKind);
             }
@@ -2133,6 +2160,7 @@ internal sealed class ExpressionParser(
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
+                AllowsExistence = ParseExistence is not null,
                 ComparedWith = OtherSide(),
             }
         );

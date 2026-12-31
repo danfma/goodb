@@ -58,7 +58,8 @@ internal static class SchemaCallReader
                 DiagnosticDescriptors.AggregateNotAllowedHere,
                 tokens.LocationOf(called),
                 called.Text,
-                isOfAnIndex ? "an index" : "'@default'"
+                isOfAnIndex ? "an index" : "'@default'",
+                AggregateRefusal.OutsideAQuery
             );
 
             return null;

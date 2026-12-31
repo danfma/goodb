@@ -185,6 +185,7 @@ internal static class MutationPlanner
         var bindingLocations = BindingLocationsOf(terminal, names);
 
         var steps = Steps(terminal).ToList();
+        var isFiltered = true;
 
         for (var i = 0; i < steps.Count; i++)
         {
@@ -224,7 +225,7 @@ internal static class MutationPlanner
                 scope
             );
 
-            var (assignments, collections, where, selection) = TranslateStepBody(
+            var (assignments, collections, filter, selection) = TranslateStepBody(
                 command,
                 terminal,
                 root,
@@ -235,6 +236,10 @@ internal static class MutationPlanner
                 nonNegative,
                 diagnostics
             );
+
+            // A write whose filter is not whole is never planned, whether or not something was reported here.
+            isFiltered &= filter is not null;
+            var where = filter ?? [];
 
             // Bound after the values of the insert, which the statement writes first.
             var conflict = TranslateConflictUpdate(
@@ -334,7 +339,7 @@ internal static class MutationPlanner
             ForgetNamesOfEndedBlock(bindings, steps, i);
         }
 
-        return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+        return isFiltered && ErrorCount(diagnostics) == errorsBefore ? statements : null;
     }
 
     // What only the values that were read tell of an insert from a list.
@@ -441,7 +446,7 @@ internal static class MutationPlanner
     private static (
         List<SqlAssignment> Assignments,
         List<CollectionWrite> Collections,
-        IReadOnlyList<SqlExpr> Where,
+        IReadOnlyList<SqlExpr>? Where,
         TranslatedUpdateSelection? Selection
     ) TranslateStepBody(
         CommandModel command,
@@ -458,9 +463,11 @@ internal static class MutationPlanner
         if (command.Take is { } takeBound)
         {
             var where = WriteFilter.Translate(
-                command.Filters,
+                command,
+                terminal,
                 scope,
-                [.. terminal.DeclaredParameters],
+                nonNegative,
+                diagnostics,
                 qualifyRoot: true
             );
 
@@ -490,11 +497,7 @@ internal static class MutationPlanner
 
         var plainCollections = TranslateCollections(command, root, entities, convention, scope);
 
-        var plainWhere = WriteFilter.Translate(
-            command.Filters,
-            scope,
-            [.. terminal.DeclaredParameters]
-        );
+        var plainWhere = WriteFilter.Translate(command, terminal, scope, nonNegative, diagnostics);
 
         return (plainAssignments, plainCollections, plainWhere, null);
     }

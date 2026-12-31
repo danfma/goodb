@@ -319,6 +319,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>Whether built-in aggregate functions (<c>count</c>, <c>sum</c>, …) may be called here (087).</summary>
     public bool AllowsAggregates { get; init; }
 
+    /// <summary>Whether <c>any</c> and <c>all</c> may be called here where no other of them may (104).</summary>
+    public bool AllowsExistence { get; init; }
+
     /// <summary>Whether <c>??</c> follows the value, so a nullable parameter may stand for a required member.</summary>
     public bool IsCoalesced { get; init; }
 }
@@ -326,12 +329,16 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 /// <summary>What stands inside the parentheses of an aggregate function (087): <c>from</c> or a collection.</summary>
 /// <param name="Scope">The names in scope.</param>
 /// <param name="Kind">Which aggregate function is being written.</param>
-/// <param name="AllowsQuery">Whether a query (<c>from …</c>) is allowed here (true in queries, false in mutations).</param>
+/// <param name="AllowsQuery">Whether a query (<c>from …</c>) is allowed here (in queries, and for <c>any</c> and <c>all</c> in the <c>where</c> of a write).</param>
 internal sealed record ExpectedAggregateArgument(
     CursorScope Scope,
     AggregateKind Kind,
     bool AllowsQuery
-) : Expectation;
+) : Expectation
+{
+    /// <summary>Whether a query is all that it takes, and no collection by its name (104).</summary>
+    public bool IsQueryAlone { get; init; }
+}
 
 /// <summary>A member of the row of a command, which a value is assigned to.</summary>
 /// <param name="Alias">The alias of the row.</param>

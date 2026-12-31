@@ -117,6 +117,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>What translates aggregate functions over collections and inline queries; a mutation has none.</summary>
     public AggregatePlanner? Aggregates { get; set; }
 
+    /// <summary>
+    /// What translates <c>any(from …)</c> and <c>all(from …)</c> of the <c>where</c> of a write (104); null anywhere else.
+    /// </summary>
+    public ExistenceQueries? Existence { get; set; }
+
     /// <summary>The visible names in the current scope.</summary>
     public VisibleNames CurrentNames => _names;
 
@@ -1573,11 +1578,17 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         if (Aggregates is null)
         {
+            if (Existence is { } existence && ExistenceQueries.Takes(call))
+            {
+                return existence.Read(call);
+            }
+
             Report(
                 DiagnosticDescriptors.AggregateNotAllowedHere,
                 call.Location,
                 call.Name,
-                "a 'mutation'"
+                "a 'mutation'",
+                AggregateRefusal.InAMutation
             );
 
             return null;
@@ -2129,9 +2140,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         // What was made of the value before the clause stays without one, whatever the clause says.
-        var filter = IsGuarded(name)
-            ? string.Empty
-            : $", or, for a filter of a query, write 'when {name}'";
+        // A query inside the filter of a write has no 'when' (104).
+        var filter =
+            IsGuarded(name) || Existence is not null
+                ? string.Empty
+                : $", or, for a filter of a query, write 'when {name}'";
 
         InvalidWithoutWhen(
             name,

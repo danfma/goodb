@@ -166,6 +166,10 @@ internal sealed partial class UnitParser
     // Only a query reads queries in parentheses.
     private bool _inQuery;
     private bool _withoutFrom;
+
+    // The write whose 'where' is being read, which takes 'any(from …)' and 'all(from …)' (104), and whether one is.
+    private FilteredWrite? _filtered;
+    private bool _isInExistence;
     private bool _isInMutation;
     private int _parentheses;
 
@@ -2383,9 +2387,8 @@ internal sealed partial class UnitParser
         _said?.Introduce(aliasToken, NameKind.RowAlias, entity);
         _said?.Covers(aliasToken, _tokens[entityStart - 1], aliasToken);
 
-        _commandRow = _cursor is null
-            ? null
-            : new ScopedName(alias, NameOrigin.Row, LocationOf(aliasToken), entity);
+        var row = new ScopedName(alias, NameOrigin.Row, LocationOf(aliasToken), entity);
+        _commandRow = _cursor is null ? null : row;
 
         if (kind == CommandKind.Insert)
         {
@@ -2445,7 +2448,7 @@ internal sealed partial class UnitParser
         var (isRead, resolvedKind) = ParseCommandBody(
             kind,
             name,
-            alias,
+            row,
             assignments,
             filters,
             out isWhole,
@@ -2636,7 +2639,7 @@ internal sealed partial class UnitParser
     private (bool IsRead, CommandKind Kind) ParseCommandBody(
         CommandKind kind,
         string name,
-        string alias,
+        ScopedName row,
         List<Assignment> assignments,
         List<WhereClause> filters,
         out bool isWhole,
@@ -2646,6 +2649,7 @@ internal sealed partial class UnitParser
     {
         conflict = null;
         selection = default;
+        var alias = row.Text;
 
         if (kind == CommandKind.Insert)
         {
@@ -2674,7 +2678,7 @@ internal sealed partial class UnitParser
         }
 
         return (
-            ParseFilteredBody(kind, name, alias, assignments, filters, out isWhole, out selection),
+            ParseFilteredBody(kind, name, row, assignments, filters, out isWhole, out selection),
             kind
         );
     }
@@ -2841,7 +2845,7 @@ internal sealed partial class UnitParser
     private bool ParseFilteredBody(
         CommandKind kind,
         string name,
-        string alias,
+        ScopedName row,
         List<Assignment> assignments,
         List<WhereClause> filters,
         out bool isWhole,
@@ -2856,14 +2860,10 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        // Repeated clauses are joined by '&&' (FR-026).
-        do
+        if (!ParseFiltersOfWrite(kind, row, filters))
         {
-            if (!ParseWherePredicate(filters))
-            {
-                return false;
-            }
-        } while (ConsumeKeyword("where"));
+            return false;
+        }
 
         if (IsOrWhere())
         {
@@ -2906,7 +2906,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.Update);
+        isWhole = ParseAssignmentBlock(row.Text, assignments, RowMemberUse.Update);
 
         return true;
     }
@@ -4198,7 +4198,7 @@ internal sealed partial class UnitParser
         var text = TextBetween(first, _pos - 1);
         var guards = new List<ParameterExpression>();
 
-        ExpectAtCursor("when");
+        ExpectClauseLeftOut("when");
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
@@ -4255,7 +4255,7 @@ internal sealed partial class UnitParser
 
         if (allowWhen)
         {
-            ExpectAtCursor("when");
+            ExpectClauseLeftOut("when");
         }
 
         if (allowWhen && ConsumeKeyword("when") && !ParseGuards(guards))
@@ -4351,6 +4351,8 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
+        RefuseWhenInExistence();
+
         do
         {
             CursorHere?.Takes(
@@ -5820,7 +5822,14 @@ internal sealed partial class UnitParser
         {
             AssignedTo = assignedTo,
             NestedQueryRefusal = nestedQueryRefusal,
-            AggregateRefusalPlace = _inQuery ? null : "a 'mutation'",
+            AggregateRefusalPlace =
+                _inQuery ? null
+                : _isOfAMigration ? "a migration"
+                : "a 'mutation'",
+            AggregateRefusalReason = _isOfAMigration
+                ? AggregateRefusal.OutsideAQuery
+                : AggregateRefusal.InAMutation,
+            ParseExistence = _filtered is not null && !_inQuery ? ParseExistence : null,
             TypeNames = _moduleNames,
             OnBrokenType = () => _isAbandoned = true,
         };

@@ -14,6 +14,14 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
 - A batch is sent once, and takes no statement after a call took it (`BatchClaim`).
 - A run never crosses the border of an `atomic` block.
 
+## The filter of a write
+
+- `WriteFilter` gives null, and no command is planned, when a condition was not translated. What is wrong may have been said with
+  the schema alone, so do not go by whether something was reported: a condition left out writes more rows.
+- `any(from …)` and `all(from …)` are planned as those of a query, by `ExistenceQueries`
+  ([104](../specs/104-any-in-mutations/spec.md)). The planners of a query are in the scope only while one is read, so that nothing
+  else of a mutation reads a collection. The row then needs its alias, and its columns in that condition are written with it.
+
 ## Transactions
 
 - Goodb opens no transaction that nobody asked for. What has to be all or nothing is in `atomic { … }`, and

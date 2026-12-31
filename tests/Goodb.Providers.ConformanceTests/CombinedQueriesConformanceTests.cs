@@ -50,6 +50,27 @@ public sealed class CombinedQueriesConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_write_is_filtered_by_the_rows_of_both_queries(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That(await session.MarkCombinedPayments(100m)).IsEqualTo(0);
+        await Assert.That(await session.MarkCombinedPayments(20m)).IsEqualTo(2);
+        await Assert.That(await session.DeleteCombinedPayments(20m)).IsEqualTo(1);
+        var left = await session.CombinedPaymentsLeft();
+
+        await Assert
+            .That(string.Join(", ", left.Select(x => $"{x.Id} {x.Units}")))
+            .IsEqualTo("1 77, 2 77");
+
+        await session.DeleteCombinedPayments(100m);
+        await Assert.That(await session.CombinedPaymentsLeft()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Equal_rows_stay_and_distinct_removes_them(string provider)
     {
         await using var harness = await SeededAsync(provider);

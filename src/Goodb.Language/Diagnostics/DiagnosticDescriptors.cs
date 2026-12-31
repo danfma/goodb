@@ -2972,11 +2972,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM612 — an aggregate function used where aggregates are not allowed (087).</summary>
+    /// <summary>ORM612 — an aggregate function used where aggregates are not allowed (087), or a <c>when</c> inside one of a write (104).</summary>
     public static readonly DiagnosticDescriptor AggregateNotAllowedHere = new(
         id: "ORM612",
         title: "Aggregate not allowed here",
-        messageFormat: "'{0}' is not allowed in {1}: aggregates are only written in a 'query'",
+        messageFormat: "'{0}' is not allowed in {1}: {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

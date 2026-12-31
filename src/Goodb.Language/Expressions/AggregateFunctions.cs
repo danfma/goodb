@@ -126,6 +126,12 @@ internal static class AggregateFunctions
 
     public static string NameOf(AggregateKind kind) => ShapeOf(kind).Name;
 
+    /// <summary>
+    /// Whether the <c>where</c> of an update and of a delete takes the function, over a query written in full (104).
+    /// </summary>
+    public static bool IsOfWrites(AggregateKind kind) =>
+        kind is AggregateKind.Any or AggregateKind.All;
+
     /// <summary>Maps a removed PascalCase collection aggregate method name (026) to its function kind.</summary>
     public static AggregateKind? FromRemovedMethod(string method) =>
         method switch

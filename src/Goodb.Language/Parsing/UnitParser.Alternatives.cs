@@ -19,7 +19,7 @@ internal sealed partial class UnitParser
         var alternatives = new List<WhereClause>();
         var word = Current;
 
-        ExpectAtCursor("or where");
+        ExpectClauseLeftOut("or where");
 
         while (IsOrWhere())
         {
@@ -30,7 +30,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            ExpectAtCursor("or where");
+            ExpectClauseLeftOut("or where");
         }
 
         if (alternatives.Count == 0)

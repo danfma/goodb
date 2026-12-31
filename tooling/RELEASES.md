@@ -155,6 +155,24 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
 - The index of a `DEFERRABLE` constraint is not the declared one: `status` and `baseline` tell it, and `adopt` refuses it.
 - The grammars read a name after `name:`. The Zed extension pins them, as version 0.42.0.
 
+### Language — `any` and `all` in the `where` of an update and of a delete (104, #292)
+
+```goql
+mutation cancel_empty(owner_id: Uuid) {
+  update Batch b
+  where b.owner.id == owner_id
+    && !any(from item in BatchItem where item.batch.id == b.id)
+  set { b.status = "Cancelled" }
+}
+```
+
+- It was `ORM612`. The query has the meaning, the SQL and the policies that it has in a query, on both databases, and may read
+  the table that is written.
+- A `when` inside it is `ORM612`, since a filter that is left out would write more rows. So stay `count` and the other aggregates,
+  a collection by its name (`any(b.items)`), all of them in any other place of a mutation, and data statements of migrations.
+- The message of `ORM612` in a mutation says where the two may be written. Completion offers them there, and what a query takes
+  inside.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

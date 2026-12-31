@@ -157,8 +157,8 @@ public sealed class SubqueryDiagnosticsTests
 
     [Test]
     [Arguments("update Article a where any(a.tags) set { a.done = true }")]
-    [Arguments("delete Article a where any(from t in a.tags)")]
-    public async Task A_mutation_does_not_read_a_collection(string body)
+    [Arguments("delete Article a where any(a.tags)")]
+    public async Task A_mutation_does_not_read_a_collection_by_its_name(string body)
     {
         var diagnostics = UnitRun.Diagnostics($"mutation m() {{ {body} }}");
 

@@ -35,7 +35,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries](guides/queries.md) and [mutations](guides/mutations.md). |
+| `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries](guides/queries.md) and [mutations](guides/mutations.md). The `where` of an `update` and of a `delete` takes `any(from …)` and `all(from …)`. |
 | Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
 | The first rows of each key (`pick n per key`) | **Implemented** | See [the guide](guides/queries.md#the-first-rows-of-each-key). |

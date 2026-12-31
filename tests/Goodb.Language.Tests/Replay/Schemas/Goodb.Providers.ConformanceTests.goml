@@ -2880,3 +2880,52 @@ create view PaidSale {
   where s.status == "paid"
   select { s.id; s.amount }
 }
+
+create module pruning
+create entity Digest {
+  id: Int @primary
+  status: String
+}
+create entity Batch {
+  id: Int @primary
+  owner: Int
+  region: Int
+  status: String
+  digest: Digest?
+}
+create entity BatchItem {
+  id: Int @primary
+  batch: Batch @when_deleted(delete)
+  done: Bool
+}
+create entity Crate {
+  id: Int @primary
+  full: Bool
+}
+create entity Slot {
+  id: Int @primary
+  crate: Crate @when_deleted(delete)
+  taken: Bool
+}
+
+create module pruning_wards
+create session tenant_id: Uuid
+create entity Ward {
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  status: String
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true)
+  }
+}
+create entity WardEntry {
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  ward: Int
+  done: Bool
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true)
+  }
+}

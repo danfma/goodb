@@ -70,6 +70,64 @@ mutation archive_posts_of(email: String) {
 }
 ```
 
+### Rows With Others, And Without
+
+The `where` of an `update` and of a `delete` takes `any` and `all` over a query, with the meaning that they have in a query:
+
+<!-- example:goql
+entity Batch {
+  id: Uuid @primary;
+  owner_id: Uuid;
+  status: String;
+  digest: Digest?;
+}
+entity BatchItem {
+  id: Uuid @primary;
+  batch: Batch;
+}
+entity Digest {
+  id: Uuid @primary;
+  status: String;
+}
+-->
+```goql
+mutation cancel_empty(owner_id: Uuid) {
+  update Batch b
+  where b.owner_id == owner_id
+    && !any(from item in BatchItem where item.batch.id == b.id)
+  set { b.status = "Cancelled" }
+}
+
+mutation delete_unsent(owner_id: Uuid) {
+  delete Batch b
+  where b.owner_id == owner_id
+    && (b.digest is null || any(from g in Digest where g.id == b.digest.id && g.status == "Open"))
+}
+```
+
+It is one statement, with an `EXISTS` for each query, and gives the number of rows that it wrote. `all` of no rows is true, so
+`all(from item in BatchItem where item.batch.id == b.id select …)` also takes the batches without items.
+
+- **What the query sees.** The policies and the session values of the tables that it reads hold in it, as in any query. It may read
+  the table that is written, under another name, and on both databases it sees the rows as they were before the statement: a
+  `delete` of the rows that have an equal one deletes both.
+- **No `when` inside it** (`ORM612`), and so no `or where`: write `||`. A filter that is left out would write more rows.
+- Only `any(from …)` and `all(from …)`, and only there. A collection by its name (`any(b.items)`), `count` and the other
+  aggregates, and any of them in `set`, in an `insert` or in an `if`, are `ORM612`. Inside the query, everything that a query in
+  parentheses takes is taken, but for `when`.
+- With `order by` and `take` of an `update`, the rows are chosen among those that pass the whole `where`.
+
+**Another transaction may add an item meanwhile.** On PostgreSQL, one that commits between what `any` reads and the end of your
+transaction is not seen, and a batch with an item is cancelled. Where that matters, do one of these:
+
+- Lock the parent first. In a transaction, read the batches with `for update`, and then run the mutation. An insert of an
+  item that refers to a locked batch waits for the end of your transaction. The lock has to be `for update`: the weaker ones
+  let that insert pass.
+- Let a constraint decide. For a `delete`, the foreign key of the item refuses to leave it without its batch, unless it has
+  `@when_deleted(delete)`, which deletes the new item too.
+
+SQLite has one writer at a time, so nothing is written between the two.
+
 No parameter of a mutation has a default (`ORM062`): an argument that is forgotten would widen the rows it changes, or write
 a value that nobody said.
 

@@ -99,17 +99,39 @@ public sealed class NestedWhenTests
         await Assert.That(told[0]).StartsWith("ORM069 'p'");
     }
 
+    // A filter left out of a delete deletes more rows, so none is, however deep the query is (104).
     [Test]
-    [Arguments("where any(from t in a.tags where t.label == p when p)")]
-    [Arguments("where a.words > 0 && any(from t in a.tags where t.label == p when p)")]
-    public async Task A_mutation_leaves_no_filter_out_inside_parentheses(string where)
+    [Arguments("delete Article a where any(from t in a.tags where t.label == p when p)")]
+    [Arguments(
+        "delete Article a where a.words > 0 && !any(from t in a.tags where t.label == p when p)"
+    )]
+    [Arguments(
+        "delete Article a where all(from t in a.tags where t.label == p when p select t.label != \"x\")"
+    )]
+    [Arguments("delete Article a where any(from t in a.tags order by t.id take n when n)")]
+    [Arguments("delete Article a where any(from t in a.tags order by t.id skip n when n)")]
+    [Arguments(
+        "delete Article a where any(from t in a.tags where count(from b in Article where b.title == p when p) > t.article.words)"
+    )]
+    [Arguments(
+        "update Article a where any(from t in a.tags where t.label == p when p) set { a.words = 1 }"
+    )]
+    public async Task A_write_leaves_no_filter_out_inside_parentheses(string write)
     {
-        var unit = $"mutation m(p: String?) {{ delete Article a {where} }}";
+        var unit = $"mutation m(p: String?, n: Int?) {{ {write} }}";
+        var told = UnitRun.Diagnostics(unit);
 
-        // A mutation reads no query in parentheses at all, which is what keeps a 'when' out of one: were it to read them, a
-        // filter left out would write more rows.
-        await Assert.That(UnitRun.DiagnosticIds(unit)).IsEquivalentTo(["ORM612"]);
-        await Assert.That(UnitRun.Generated(unit)).DoesNotContain("DELETE FROM");
+        await Assert.That(told).HasSingleItem();
+
+        await Assert
+            .That(told[0])
+            .StartsWith("ORM612 'when': 'when' is not allowed in a query in the 'where' of a")
+            .And.Contains("would write more rows");
+
+        await Assert
+            .That(UnitRun.Generated(unit))
+            .DoesNotContain("DELETE FROM")
+            .And.DoesNotContain("UPDATE ");
     }
 
     private static string[] Told(string body) =>

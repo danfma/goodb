@@ -165,7 +165,7 @@ internal static class UnitItems
                     .Functions(subject.Module, subject)
                     .Concat(FunctionItems.QualifiedFunctions(subject))
                     .Append(FunctionItems.LibraryCall())
-                    .Concat(expected.AllowsAggregates ? Aggregates() : [])
+                    .Concat(Aggregates(expected))
                     .Concat(
                         SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
                     ),
@@ -206,6 +206,11 @@ internal static class UnitItems
 
         items.Add(new Completion("from", CompletionKind.Keyword) { Rank = CompletionRank.Likely });
 
+        if (expected.IsQueryAlone)
+        {
+            return items;
+        }
+
         if (shape.AcceptsBareCollection)
         {
             items.AddRange(GroupsInScope(expected.Scope));
@@ -230,14 +235,19 @@ internal static class UnitItems
         return items;
     }
 
-    private static IEnumerable<Completion> Aggregates() =>
-        AggregateFunctions.All.Select(x => new Completion(x.Name, CompletionKind.Function)
-        {
-            Detail = x.Detail,
-            Documentation = x.Summary,
-            Snippet = x.Name + "($0)",
-            ValueType = x.Result?.Name,
-        });
+    private static IEnumerable<Completion> Aggregates(ExpectedValue expected) =>
+        AggregateFunctions
+            .All.Where(x =>
+                expected.AllowsAggregates
+                || (expected.AllowsExistence && AggregateFunctions.IsOfWrites(x.Kind))
+            )
+            .Select(x => new Completion(x.Name, CompletionKind.Function)
+            {
+                Detail = x.Detail,
+                Documentation = x.Summary,
+                Snippet = x.Name + "($0)",
+                ValueType = x.Result?.Name,
+            });
 
     private static bool IsRequired(
         AssignedMember? assigned,

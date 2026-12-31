@@ -1,0 +1,180 @@
+# Feature 104: 'any' and 'all' in the 'where' of an update and of a delete.
+module pruning
+
+entity Digest {
+  id: Int @primary
+  status: String
+}
+
+entity Batch {
+  id: Int @primary
+  owner: Int
+  region: Int
+  status: String
+  digest: Digest?
+}
+
+entity BatchItem {
+  id: Int @primary
+  batch: Batch @when_deleted(delete)
+  done: Bool
+}
+
+# Its slots are read by the collection.
+entity Crate {
+  id: Int @primary
+  full: Bool
+  slots: Set<Slot>
+}
+
+entity Slot {
+  id: Int @primary
+  crate: Crate @when_deleted(delete)
+  taken: Bool
+}
+
+mutation add_crate(id: Int) {
+  insert Crate c { c.id = id; c.full = false }
+}
+
+mutation add_slot(id: Int, crate: Int, taken: Bool) {
+  insert Slot s { s.id = id; s.crate.id = crate; s.taken = taken }
+}
+
+mutation fill_crates() {
+  update Crate c
+  where all(from s in c.slots select s.taken) && any(from s in c.slots)
+  set { c.full = true }
+}
+
+mutation delete_crates_without_slots() {
+  delete Crate c
+  where !any(from s in c.slots)
+}
+
+query crates_left() {
+  from c in Crate
+  order by c.id
+  select c
+}
+
+mutation add_digest(id: Int, status: String) {
+  insert Digest d { d.id = id; d.status = status }
+}
+
+mutation add_batch(id: Int, owner: Int, region: Int, digest: Int?) {
+  insert Batch b { b.id = id; b.owner = owner; b.region = region; b.status = "New"; b.digest.id = digest }
+}
+
+mutation add_batch_item(id: Int, batch: Int, done: Bool) {
+  insert BatchItem i { i.id = id; i.batch.id = batch; i.done = done }
+}
+
+query batches_left() {
+  from b in Batch
+  order by b.id
+  select b
+}
+
+mutation cancel_filled(owner: Int) {
+  update Batch b
+  where b.owner == owner && any(from item in BatchItem where item.batch.id == b.id)
+  set { b.status = "Cancelled" }
+}
+
+mutation cancel_empty(owner: Int) {
+  update Batch b
+  where b.owner == owner
+    && !any(from item in BatchItem where item.batch.id == b.id)
+  set { b.status = "Cancelled" }
+}
+
+mutation delete_filled(owner: Int) {
+  delete Batch b
+  where b.owner == owner && any(from item in BatchItem where item.batch.id == b.id)
+}
+
+mutation delete_empty(owner: Int) {
+  delete Batch b
+  where b.owner == owner && !any(from item in BatchItem where item.batch.id == b.id)
+}
+
+mutation close_done(owner: Int) {
+  update Batch b
+  where b.owner == owner && all(from item in BatchItem where item.batch.id == b.id select item.done)
+  set { b.status = "Closed" }
+}
+
+mutation delete_done(owner: Int) {
+  delete Batch b
+  where b.owner == owner && all(from item in BatchItem where item.batch.id == b.id select item.done)
+}
+
+mutation hold_undigested(owner: Int) {
+  update Batch b
+  where b.owner == owner
+    && (b.digest is null || any(from g in Digest where g.id == b.digest.id && g.status == "Open"))
+  set { b.status = "Held" }
+}
+
+mutation delete_undigested(owner: Int) {
+  delete Batch b
+  where b.owner == owner
+    && (b.digest is null || any(from g in Digest where g.id == b.digest.id && g.status == "Open"))
+}
+
+# The reference is read beside the query, so a batch without one is still judged by the query.
+mutation hold_open_or_empty(owner: Int) {
+  update Batch b
+  where b.owner == owner
+    && (b.digest.status == "Open" || !any(from item in BatchItem where item.batch.id == b.id))
+  set { b.status = "Held" }
+}
+
+mutation delete_open_or_empty(owner: Int) {
+  delete Batch b
+  where b.owner == owner
+    && (b.digest.status == "Open" || !any(from item in BatchItem where item.batch.id == b.id))
+}
+
+# The reference of the row that is written is read inside the query.
+mutation delete_beside_open(owner: Int) {
+  delete Batch b
+  where b.owner == owner
+    && any(from o in Batch where o.id != b.id && o.digest.status == b.digest.status)
+}
+
+# Each write takes away what makes the condition true of the other row.
+mutation move_neighbours(owner: Int, base: Int) {
+  update Batch b
+  where b.owner == owner
+    && any(from o in Batch where o.region == b.region && o.id != b.id)
+  set { b.region = base + b.id }
+}
+
+mutation delete_neighbours(owner: Int) {
+  delete Batch b
+  where b.owner == owner
+    && any(from o in Batch where o.region == b.region && o.id != b.id)
+}
+
+mutation cancel_last_empty(owner: Int, size: Int) {
+  update Batch b
+  where b.owner == owner && !any(from item in BatchItem where item.batch.id == b.id)
+  order by b.id descending
+  take size
+  set { b.status = "Cancelled" }
+  returning b.id
+}
+
+mutation delete_filled_among(size: Int) {
+  delete Batch b
+  where b.id > 0
+    && any(from item in BatchItem order by item.id take size select item.batch.id == b.id)
+}
+
+mutation delete_empty_after_adding(id: Int, batch: Int) {
+  with added = (insert BatchItem i { i.id = id; i.batch.id = batch; i.done = false } returning i.id)
+  delete Batch b
+  where !any(from item in BatchItem where item.batch.id == b.id where item.id == added)
+}

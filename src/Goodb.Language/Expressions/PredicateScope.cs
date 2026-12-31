@@ -259,7 +259,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             DiagnosticDescriptors.AggregateNotAllowedHere,
             call.Location,
             call.Name,
-            "a definition"
+            "a definition",
+            AggregateRefusal.OutsideAQuery
         );
 
         return null;

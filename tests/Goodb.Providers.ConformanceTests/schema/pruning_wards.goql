@@ -1,0 +1,57 @@
+# Feature 104: the rows that 'any' and 'all' of a write read are those of the tenant.
+module pruning_wards
+
+session tenant_id: Uuid
+
+entity Ward {
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  status: String
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true)
+  }
+}
+
+# Names its ward by a number alone, so that a row of one tenant can name the ward of another.
+entity WardEntry {
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  ward: Int
+  done: Bool
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true)
+  }
+}
+
+mutation close_empty_wards() {
+  update Ward w
+  where !any(from e in WardEntry where e.ward == w.id)
+  set { w.status = "Closed" }
+}
+
+mutation delete_empty_wards() {
+  delete Ward w
+  where !any(from e in WardEntry where e.ward == w.id)
+}
+
+mutation close_done_wards() {
+  update Ward w
+  where all(from e in WardEntry where e.ward == w.id select e.done)
+  set { w.status = "Closed" }
+}
+
+# As above, with the tenant written in the unit, which holds on every database.
+mutation close_empty_wards_of_tenant() {
+  update Ward w
+  where w.tenant_id == session::tenant_id
+    && !any(from e in WardEntry where e.ward == w.id && e.tenant_id == session::tenant_id)
+  set { w.status = "Closed" }
+}
+
+mutation delete_empty_wards_of_tenant() {
+  delete Ward w
+  where w.tenant_id == session::tenant_id
+    && !any(from e in WardEntry where e.ward == w.id && e.tenant_id == session::tenant_id)
+}

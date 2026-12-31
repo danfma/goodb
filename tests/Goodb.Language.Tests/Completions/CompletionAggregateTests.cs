@@ -57,12 +57,10 @@ public sealed class CompletionAggregateTests
         }
     }
 
-    // Their names are offered to a query alone: a mutation, a check, a default and a policy are offered none.
+    // Their names are offered to a query alone: a value of a mutation, a check, a default and a policy are offered none.
     [Test]
     [Arguments("mutation m() { insert Order o { o.total = | } }")]
     [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = | } }")]
-    [Arguments("mutation m() { update Order o where | set { o.total = 1 } }")]
-    [Arguments("mutation m() { delete Order o where | }")]
     [Arguments("entity E { id: Int @primary; n: Int @check(|) }")]
     [Arguments("entity E { id: Int @primary; n: Int; rules { check(|) } }")]
     [Arguments("entity E { id: Int @primary; made: DateTime @default(|) }")]
@@ -79,6 +77,41 @@ public sealed class CompletionAggregateTests
         {
             await Assert.That(labels).DoesNotContain(aggregate);
         }
+    }
+
+    // The 'where' of a write takes 'any(from …)' and 'all(from …)' alone (104).
+    [Test]
+    [Arguments("mutation m() { update Customer c where | set { c.name = \"a\" } }")]
+    [Arguments("mutation m() { delete Customer c where | }")]
+    [Arguments("mutation m() { delete Customer c where c.id == 1 && !| }")]
+    public async Task The_where_of_a_write_offers_any_and_all(string written)
+    {
+        var labels = Asked.Labels(Schema + written);
+
+        await Assert.That(labels.Intersect(Aggregates)).IsEquivalentTo(["any", "all"]);
+    }
+
+    [Test]
+    [Arguments("any")]
+    [Arguments("all")]
+    public async Task Inside_any_and_all_of_a_write_a_query_is_offered(string function)
+    {
+        const string Prefix = Schema + "mutation m(paid: Bool?) { delete Customer c where ";
+        var source = Asked.Labels($"{Prefix}{function}(from o in | }}");
+        var condition = Asked.Labels($"{Prefix}{function}(from o in c.orders where |) }}");
+        var member = Asked.Labels($"{Prefix}{function}(from o in c.orders where o.|) }}");
+        var after = Asked.Labels($"{Prefix}{function}(from o in c.orders where o.paid |) }}");
+
+        await Assert.That(Asked.Labels($"{Prefix}{function}(|) }}")).IsEquivalentTo(["from"]);
+        await Assert.That(source).Contains("Order").And.Contains("c.orders");
+        await Assert.That(condition.Where(x => x == "c")).HasSingleItem();
+        await Assert.That(condition).Contains("o").And.Contains("count");
+        await Assert.That(member).Contains("paid").And.Contains("customer");
+        await Assert
+            .That(after)
+            .Contains("select")
+            .And.DoesNotContain("when")
+            .And.DoesNotContain("or where");
     }
 
     [Test]

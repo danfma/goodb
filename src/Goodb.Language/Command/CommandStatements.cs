@@ -115,7 +115,7 @@ internal static class CommandStatements
 
         // A subquery in the condition is correlated with the row through its alias.
         var rowAlias =
-            translated.Selection is not null || translated.Where.Any(x => x is ExistsExpr)
+            translated.Selection is not null || translated.Where.Any(SqlInspect.ContainsSubquery)
                 ? cmd.Alias
                 : null;
 
