@@ -1458,8 +1458,14 @@ internal sealed partial class UnitParser
             return RowMemberUse.NestedProjection;
         }
 
-        return _viewName is null ? RowMemberUse.Projection : RowMemberUse.ViewProjection;
+        return _viewName is null ? RowMemberUse.Projection : RowMemberUse.ColumnProjection;
     }
+
+    // Distinct rows are told apart by columns of their own, as those of a view are.
+    private static RowMemberUse ProjectionUseOf(RowMemberUse ofBlock, bool isDistinct) =>
+        isDistinct && ofBlock != RowMemberUse.ValueProjection
+            ? RowMemberUse.ColumnProjection
+            : ofBlock;
 
     // Reads the query that starts at 'position', for the expression it is part of.
     private (QueryBlockModel? Query, int Position) ParseSubquery(
@@ -1956,7 +1962,10 @@ internal sealed partial class UnitParser
             _pos++;
         }
 
-        if (ParseSelect(alias, isNested, group, body.Projects) is not { } select)
+        if (
+            ParseSelect(alias, isNested, group, ProjectionUseOf(body.Projects, isDistinct))
+            is not { } select
+        )
         {
             return null;
         }

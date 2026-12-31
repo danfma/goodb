@@ -147,6 +147,7 @@ public sealed class CompletionViewTests
     [Arguments(
         "query q() { from b in Basket select { b.id; more = (from c in Basket select { c.| }) } }"
     )]
+    [Arguments("query q() { from b in Basket select distinct { b.id; b.| } }")]
     public async Task What_is_offered_in_a_select_is_what_it_accepts(string unit)
     {
         string[] members = ["sale", "note", "labels", "tags", "codes", "stops", "lines", "extras"];

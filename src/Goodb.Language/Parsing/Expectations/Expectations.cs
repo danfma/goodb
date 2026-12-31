@@ -425,8 +425,11 @@ internal enum RowMemberUse
     /// <summary>Those of a query in a member or over a group, which reads no values from other rows.</summary>
     NestedProjection,
 
-    /// <summary>Those of the query of a view, each of which is one column.</summary>
-    ViewProjection,
+    /// <summary>
+    /// Those of the query of a view and of distinct rows: values that are no collection, and to-one references, which
+    /// are as many columns as their key has.
+    /// </summary>
+    ColumnProjection,
 
     /// <summary>Those of a query that is a source, or that is only counted or tested: values alone.</summary>
     ValueProjection,

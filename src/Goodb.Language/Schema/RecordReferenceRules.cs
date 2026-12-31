@@ -20,7 +20,7 @@ internal static class RecordReferenceRules
         IReadOnlyList<string> traits,
         NamingConvention convention,
         System.Func<ReferenceModel, bool> isRecord,
-        System.Func<string, bool> isView
+        System.Func<ReferenceModel, bool> isViewTarget
     )
     {
         var targets = ReferenceTargets.Of(entities);
@@ -36,7 +36,7 @@ internal static class RecordReferenceRules
                         traits,
                         convention,
                         isRecord,
-                        isView
+                        isViewTarget
                     )
                 )
                 .OfType<DiagnosticInfo>()
@@ -51,7 +51,7 @@ internal static class RecordReferenceRules
         IReadOnlyList<string> traits,
         NamingConvention convention,
         System.Func<ReferenceModel, bool> isRecord,
-        System.Func<string, bool> isView
+        System.Func<ReferenceModel, bool> isViewTarget
     )
     {
         if (reference.IsAmbiguous)
@@ -82,7 +82,7 @@ internal static class RecordReferenceRules
                 return EntityKind.Trait.RefusedAsTarget(reference);
             }
 
-            if (isView(reference.TargetEntity))
+            if (isViewTarget(reference))
             {
                 return ViewTargets.Refused(reference);
             }

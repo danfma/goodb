@@ -340,6 +340,40 @@ public sealed class ViewTests
         await Assert.That(said[0]).DoesNotStartWith("ORM689");
     }
 
+    // The module that is written says what is meant, whatever the module of the file has of the name.
+    [Test]
+    [MethodDataSource(nameof(QualifiedViews))]
+    public async Task A_view_that_is_named_with_its_module_is_told_to_be_one(
+        string view,
+        string module,
+        string declaration
+    )
+    {
+        var said = ProjectDiagnostics(
+            view.Replace("module a", "module b", System.StringComparison.Ordinal),
+            "module a\nentity Shop { id: Int @primary }",
+            $"module {module}\n{declaration}"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM689").And.Contains("a view");
+    }
+
+    public static IEnumerable<(string, string, string)> QualifiedViews() =>
+        from view in BothViews
+        from module in BothModules
+        from declaration in ReferringDeclarations
+        select (view, module, declaration);
+
+    private static readonly string[] BothViews = [ViewShop, ExternalViewShop];
+    private static readonly string[] BothModules = ["a", "c"];
+
+    private static readonly string[] ReferringDeclarations =
+    [
+        "entity Note { id: Int @primary; shop: b.Shop }",
+        "record Card { shop: b.Shop }",
+    ];
+
     private static string[] ProjectDiagnostics(params string[] files) =>
         [
             .. GeneratorTestHarness

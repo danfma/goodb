@@ -32,7 +32,7 @@ internal static class RowMemberItems
             RowMemberUse.NestedProjection => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.ToOneReferences(entity, subject)),
-            RowMemberUse.ViewProjection => MemberItems
+            RowMemberUse.ColumnProjection => MemberItems
                 .SingleValueProperties(entity, subject)
                 .Concat(MemberItems.ToOneReferences(entity, subject)),
             RowMemberUse.ValueProjection => MemberItems.Properties(entity, subject),
@@ -66,7 +66,7 @@ internal static class RowMemberItems
                 is RowMemberUse.Selection
                     or RowMemberUse.Projection
                     or RowMemberUse.NestedProjection
-                    or RowMemberUse.ViewProjection
+                    or RowMemberUse.ColumnProjection
                     or RowMemberUse.ValueProjection
             && !expected.IsQualified
             ? written.Concat(OtherNames(expected))

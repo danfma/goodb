@@ -34,6 +34,9 @@ internal static class SchemaValidator
     /// <param name="isView">
     /// Whether a name, as the file writes it, is that of a <c>view</c> of the project (099); without it, none is known.
     /// </param>
+    /// <param name="isViewTarget">
+    /// The same of what a reference leads to, whose module may have been found already; without it, none does.
+    /// </param>
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<EntityModel> reached,
@@ -43,7 +46,8 @@ internal static class SchemaValidator
         TargetDatabase database,
         System.Func<string, bool>? isEntity = null,
         System.Func<string, bool>? isRecord = null,
-        System.Func<string, bool>? isView = null
+        System.Func<string, bool>? isView = null,
+        System.Func<ReferenceModel, bool>? isViewTarget = null
     )
     {
         // A view is no target: what refers to one is told so (099).
@@ -52,7 +56,9 @@ internal static class SchemaValidator
         var referred = ReferenceTargets.Of(reachable);
         var refused = new RefusedReferences(referred, convention);
 
-        diagnostics.AddRange(UndefinedTargets(entities, reachable, traits, isView ?? (_ => false)));
+        diagnostics.AddRange(
+            UndefinedTargets(entities, reachable, traits, isViewTarget ?? (_ => false))
+        );
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred, database))
@@ -154,7 +160,7 @@ internal static class SchemaValidator
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<EntityModel> reachable,
         IReadOnlyList<string> traits,
-        System.Func<string, bool> isView
+        System.Func<ReferenceModel, bool> isViewTarget
     ) =>
         entities
             .SelectMany(x => x.References)
@@ -164,7 +170,7 @@ internal static class SchemaValidator
                 // A trait that another file declares is no type either.
                 traits.Contains(x.TargetEntity)
                     ? EntityKind.Trait.RefusedAsTarget(x)
-                : isView(x.TargetEntity) ? ViewTargets.Refused(x)
+                : isViewTarget(x) ? ViewTargets.Refused(x)
                 : new DiagnosticInfo(
                     DiagnosticDescriptors.UndefinedLinkTarget,
                     x.TargetLocation,

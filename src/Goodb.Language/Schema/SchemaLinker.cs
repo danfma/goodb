@@ -218,7 +218,8 @@ internal sealed class SchemaLinker
                 x => IsDeclared(x, file.ModuleName),
                 x => IsDeclaredRecord(x, file.ModuleName),
                 x => IsRecord(x, file.ModuleName),
-                x => IsView(x, file.ModuleName)
+                x => IsView(x, file.ModuleName),
+                x => IsViewTarget(x, file.ModuleName)
             )
             : linked;
     }
@@ -232,7 +233,8 @@ internal sealed class SchemaLinker
         System.Func<string, bool> isEntity,
         System.Func<string, bool> isRecord,
         System.Func<ReferenceModel, bool> isRecordReference,
-        System.Func<string, bool> isView
+        System.Func<string, bool> isView,
+        System.Func<ReferenceModel, bool> isViewTarget
     )
     {
         var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
@@ -251,7 +253,8 @@ internal sealed class SchemaLinker
                     database,
                     isEntity,
                     isRecord,
-                    isView
+                    isView,
+                    isViewTarget
                 )
             );
 
@@ -264,7 +267,7 @@ internal sealed class SchemaLinker
                     pending.Traits,
                     convention,
                     isRecordReference,
-                    isView
+                    isViewTarget
                 )
             );
         }
@@ -311,6 +314,12 @@ internal sealed class SchemaLinker
 
         return meant.Module is { } found && _views.Declares(found, meant.Name);
     }
+
+    // A reference whose module was found is asked about in that one, which need not be the module of the writer.
+    private bool IsViewTarget(ReferenceModel reference, string module) =>
+        reference.TargetModule is { } found
+            ? _views.Declares(found, reference.TargetEntity)
+            : IsView(reference.TargetEntity, module);
 
     // Whether the name, as a file of the module writes it, is that of a record of the project.
     private bool IsDeclaredRecord(string written, string module)
