@@ -371,6 +371,8 @@ entity Invoice {
 Where the database has a check over the same column that no declaration names, `ORM645` gives the statement that renames
 it, `ALTER TABLE … RENAME CONSTRAINT <existing> TO <declared>`, which reads no row. **Goodb does not compare the
 conditions: compare them before you run it.** If they do not say the same, add the check with the other statement.
+No such statement is given for a `check(…)` of `rules`, nor for a check of a member that reads another column too: rename
+those by hand, or keep their name with `name:`.
 
 To rename them with a migration, ask for the old name first, since a database that the migrations made never had it:
 

@@ -174,10 +174,10 @@ public sealed class ConstraintAgreementTests
             .IsEqualTo(
                 "\"app\".\"person\" has no check constraint named \"person_age_max\". The database has \"person_age_check\" "
                     + "over \"age\", which no declaration names. Goodb does not compare the conditions, so compare them. "
-                    + "Where they say the same, rename it, which reads no row. "
+                    + "Where one says the same, rename it, which reads no row. "
                     + "Run: ALTER TABLE \"app\".\"person\" RENAME CONSTRAINT \"person_age_check\" TO \"person_age_max\"; "
                     + "A check that the schema declares on the member, and not on a scalar, can take the name of the "
-                    + "database with 'name:' instead. Where they do not say the same, add the check. "
+                    + "database with 'name:' instead. Where none says the same, add the check. "
                     + "Run: ALTER TABLE \"app\".\"person\" ADD CONSTRAINT \"person_age_max\" CHECK (\"age\" <= 150);"
             );
     }
@@ -200,8 +200,14 @@ public sealed class ConstraintAgreementTests
         {
             await Assert
                 .That(message)
-                .Contains($"RENAME CONSTRAINT \"person_age_check\" TO \"{name}\";")
-                .And.Contains($"RENAME CONSTRAINT \"person_age_check1\" TO \"{name}\";");
+                .Contains(
+                    "The database has \"person_age_check\", \"person_age_check1\" over \"age\""
+                )
+                .And.Contains(
+                    "rename it, which reads no row. "
+                        + $"Run: ALTER TABLE \"app\".\"person\" RENAME CONSTRAINT \"person_age_check\" TO \"{name}\"; or "
+                        + $"Run: ALTER TABLE \"app\".\"person\" RENAME CONSTRAINT \"person_age_check1\" TO \"{name}\"; A check"
+                );
         }
     }
 
