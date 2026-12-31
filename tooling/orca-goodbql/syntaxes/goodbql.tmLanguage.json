@@ -23,6 +23,9 @@
       "include": "#scalar"
     },
     {
+      "include": "#external-view"
+    },
+    {
       "include": "#entity"
     },
     {
@@ -279,8 +282,14 @@
         {
           "include": "#word-operators"
         },
-        { "match": "\\b(?:asc|desc|delete|restrict)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
-        { "match": "(?<=@checked_at\\()commit(?=\\))", "name": "keyword.control.goodbql" },
+        {
+          "match": "\\b(?:asc|desc|delete|restrict)\\b(?=\\s*[,)])",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "(?<=@checked_at\\()commit(?=\\))",
+          "name": "keyword.control.goodbql"
+        },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
           "name": "variable.other.property.goodbql"
@@ -685,6 +694,36 @@
           "name": "entity.name.namespace.goodbql"
         }
       }
+    },
+    "external-view": {
+      "comment": "A view that something else makes (099): its members, as those of an entity.",
+      "begin": "\\b(external)\\s+(view)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|//|#|/\\*|$))",
+      "end": "(?<=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "entity.name.type.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#members"
+            }
+          ]
+        }
+      ]
     },
     "view": {
       "comment": "'view' with its name (099); elsewhere it is a name.",

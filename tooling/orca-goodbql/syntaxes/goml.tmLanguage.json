@@ -17,6 +17,9 @@
       "include": "#dropped-function"
     },
     {
+      "include": "#external-view"
+    },
+    {
       "include": "#view"
     },
     {
@@ -289,8 +292,14 @@
         {
           "include": "#word-operators"
         },
-        { "match": "\\b(?:asc|desc|delete|restrict)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
-        { "match": "(?<=@checked_at\\()commit(?=\\))", "name": "keyword.control.goodbql" },
+        {
+          "match": "\\b(?:asc|desc|delete|restrict)\\b(?=\\s*[,)])",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "(?<=@checked_at\\()commit(?=\\))",
+          "name": "keyword.control.goodbql"
+        },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
           "name": "variable.other.property.goodbql"
@@ -1063,7 +1072,7 @@
       ]
     },
     "call": {
-      "comment": "Built-in aggregate functions (087) and database functions (042): 'name(\u2026)'. That of another module is read as a member (049).",
+      "comment": "Built-in aggregate functions (087) and database functions (042): 'name(…)'. That of another module is read as a member (049).",
       "patterns": [
         {
           "match": "(?<![A-Za-z0-9_.:])(?:count|any|all|sum|average|min|max)\\b(?=\\s*\\()",
@@ -1582,6 +1591,47 @@
         },
         {
           "include": "#operator"
+        }
+      ]
+    },
+    "external-view": {
+      "comment": "A view that something else makes (099): its members, as those of an entity.",
+      "begin": "\\b(external)(?=(?:\\s+|\\s*@.*\\s)view\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": "(?<=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#annotation"
+        },
+        {
+          "match": "\\b(view)\\s+(?:([A-Za-z_][A-Za-z0-9_]*)\\s*\\.\\s*)?([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
+            },
+            "3": {
+              "name": "entity.name.type.goodbql"
+            }
+          }
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#changes"
+            }
+          ]
         }
       ]
     },
