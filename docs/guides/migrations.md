@@ -721,7 +721,8 @@ traits: `@default(platform.uuidv7())`. `create function` comes before what calls
 
 `create` writes a function with the first default or index that calls it, and leaves `drop function` for you, as a comment. One
 that moved to another module of the schema, the same function in the database, is the exception: `create` writes
-`drop function` for the former declaration once no default calls it. The migration that takes the last member off it,
+`drop function` for the former declaration once no default and no index calls it.
+The migration that takes the last member off it,
 leaving only what is kept to call it, asks with `todo`; where only what is kept called it already, `create` writes
 nothing until nothing does. A new
 signature of a function that a default calls is a comment too: order it with the change of the default.

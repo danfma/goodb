@@ -335,7 +335,7 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
 - A `unique` over a call is an index and **not a constraint**, as one with `where:`: no reference, `Map` key or `GetAsync`
   relies on it, and `matched by` does not name it. `else discard` alone meets it.
 - **The function has to give the same for the same value**, and the build cannot know whether it does. PostgreSQL refuses,
-  when the index is made, one that is not `IMMUTABLE`. On SQLite, one that your program registers has to be registered as
+  when the index is made, one that is not `IMMUTABLE`. On SQLite, one that your program registers has to be
   [registered as deterministic](custom-types-and-database-features.md#on-sqlite) (`isDeterministic: true`), on every
   connection that writes to the table. One that is not deterministic, or is not there, is refused when the index is made:
   give `EnsureCreatedAsync` a data source that registers it. `migration apply` has no function of your application, so
