@@ -35,10 +35,14 @@ internal static class LaterTargets
         var given = entity.Targets.Entities;
         var known = given.Select(NameOf).ToHashSet();
 
-        // A key that changed may refer to an entity that is new.
+        // A key that changed may refer to an entity that is new, or to one that this module did not reach before and may not
+        // reach now, so those that the changed ones reach come with them.
         return ReferenceTargets.Of([
             .. given.Select(x => models.GetValueOrDefault(NameOf(x), x)),
-            .. declared.Where(x => !known.Contains(NameOf(x))),
+            .. declared
+                .Concat(changed.SelectMany(x => x.Targets.Entities))
+                .DistinctBy(NameOf)
+                .Where(x => !known.Contains(NameOf(x))),
         ]);
 
         QualifiedEntityName NameOf(EntityModel other) =>
