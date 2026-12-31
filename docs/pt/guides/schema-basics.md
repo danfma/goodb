@@ -284,7 +284,7 @@ Chaves de versão 7 são ordenadas pelo tempo, o que mantém o índice compacto.
 await session.AddProduct(Guid.CreateVersion7(), "chair");
 ```
 
-Quem pode atribuir o quê, `overwrite` e upsert estão em [queries e mutations](../../guides/mutations.md#values-the-schema-fills). A entidade continua como era: um membro `@generated` é `required` no C#, porque uma entidade é o que uma query retorna.
+Quem pode atribuir o quê, `overwrite` e upsert estão em [queries e mutations](mutations.md#valores-que-o-schema-preenche). A entidade continua como era: um membro `@generated` é `required` no C#, porque uma entidade é o que uma query retorna.
 
 Uma constraint unique sobre vários membros é escrita na entidade. Ela pode citar uma única referência, que vale pela chave estrangeira dela:
 
@@ -305,7 +305,7 @@ entity Shelf {
 }
 ```
 
-A chave primária e cada constraint unique são as chaves que um [upsert](../../guides/mutations.md#upsert-matched-by--else) pode citar em `matched by`.
+A chave primária e cada constraint unique são as chaves que um [upsert](mutations.md#upsert-matched-by--else) pode citar em `matched by`.
 
 ## Valores de sessão e policies
 

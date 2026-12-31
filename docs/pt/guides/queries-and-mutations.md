@@ -13,9 +13,9 @@ const anchors = {
   "a-reference-compared-with-its-key": "../../guides/shapes-joins-and-subqueries",
   "a-shape-and-its-objects": "../../guides/shapes-joins-and-subqueries",
   "aggregates": "../../guides/shapes-joins-and-subqueries",
-  "an-insert-from-a-list": "../../guides/mutations",
+  "an-insert-from-a-list": "mutations#um-insert-a-partir-de-uma-lista",
   "arithmetic": "../../guides/queries",
-  "assigning-only-what-is-missing": "../../guides/mutations",
+  "assigning-only-what-is-missing": "mutations#atribuindo-só-o-que-está-faltando",
   "choices": "../../guides/queries",
   "collections-of-values": "../../guides/advanced-units",
   "collections-with-a-table-of-their-own": "../../guides/advanced-units",
@@ -29,7 +29,7 @@ const anchors = {
   "let": "../../guides/shapes-joins-and-subqueries",
   "lists-and-explicit-streams-stream-query": "../../guides/queries",
   "literals-of-uuid-dates-times-and-json": "../../guides/queries",
-  "mutation": "../../guides/mutations",
+  "mutation": "mutations#mutation",
   "names": "../../guides/queries",
   "names-1": "advanced-units#unit-names",
   "one-item-of-a-map": "../../guides/advanced-units",
@@ -43,13 +43,13 @@ const anchors = {
   "projection-query": "../../guides/queries",
   "queries-in-parentheses": "../../guides/shapes-joins-and-subqueries",
   "query": "../../guides/queries",
-  "records-as-parameters": "../../guides/mutations",
+  "records-as-parameters": "mutations#records-como-parâmetros",
   "references-that-share-members": "../../guides/shapes-joins-and-subqueries",
   "references-to-a-composite-key": "../../guides/shapes-joins-and-subqueries",
   "removed-forms": "../../guides/advanced-units",
-  "returning": "../../guides/mutations",
+  "returning": "mutations#returning",
   "row-locks": "../../guides/shapes-joins-and-subqueries",
-  "several-commands-and-atomic": "../../guides/mutations",
+  "several-commands-and-atomic": "mutations#vários-comandos-e-atomic",
   "several-results-without-from": "../../guides/shapes-joins-and-subqueries",
   "shape-query": "../../guides/shapes-joins-and-subqueries",
   "sql-of-your-own": "../../guides/advanced-units",
@@ -58,16 +58,16 @@ const anchors = {
   "text-1": "queries#text",
   "the-key-of-a-reference": "../../guides/shapes-joins-and-subqueries",
   "unit-names": "../../guides/advanced-units",
-  "upsert-matched-by--else": "../../guides/mutations",
-  "values-the-schema-fills": "../../guides/mutations",
-  "what-it-costs": "../../guides/mutations",
-  "what-may-meet-a-row-insert--matched-by--else": "../../guides/mutations",
-  "what-may-meet-none-update--matched-by--else-insert": "../../guides/mutations",
-  "what-the-method-gives": "../../guides/mutations",
+  "upsert-matched-by--else": "mutations#upsert-matched-by--else",
+  "values-the-schema-fills": "mutations#valores-que-o-schema-preenche",
+  "what-it-costs": "mutations#quanto-custa",
+  "what-may-meet-a-row-insert--matched-by--else": "mutations#o-que-pode-encontrar-uma-linha-insert--matched-by--else",
+  "what-may-meet-none-update--matched-by--else-insert": "mutations#o-que-pode-não-encontrar-nenhuma-update--matched-by--else-insert",
+  "what-the-method-gives": "mutations#o-que-o-método-retorna",
   "where-the-databases-differ": "../../guides/queries",
-  "with-value-flow": "../../guides/mutations",
-  "writing-a-missing-value": "../../guides/mutations",
-  "writing-over-a-filled-value": "../../guides/mutations"
+  "with-value-flow": "mutations#fluxo-de-valores-com-with",
+  "writing-a-missing-value": "mutations#gravando-um-valor-ausente",
+  "writing-over-a-filled-value": "mutations#sobrescrevendo-um-valor-preenchido"
 };
 
 onMounted(() => redirectFromHash(anchors));
@@ -79,5 +79,5 @@ Este guia foi dividido em páginas por assunto, na ordem de aprendizado:
 
 - [Queries](../../guides/queries.md) (em inglês) — Leitura de dados com `query` e `stream query`: aliases, parâmetros, projeções, predicados, aritmética, operações com texto, ordenação, filtros opcionais e paginação.
 - [Shapes, joins e subqueries](../../guides/shapes-joins-and-subqueries.md) (em inglês) — Carregamento de entidades relacionadas com shapes, projeção para os seus próprios tipos em C# com `into`, trabalho com referências e chaves compostas, joins, `let`, subqueries, agregações, queries sem linhas e locks de linha.
-- [Mutations](../../guides/mutations.md) — Escrita de dados com `mutation`: `insert`, `update`, `delete`, valores ausentes, membros preenchidos pelo schema, `returning`, upserts (`matched by … else`), parâmetros record, inserts de listas em massa, blocos `atomic` e bindings `with`.
+- [Mutations](mutations.md) — Escrita de dados com `mutation`: `insert`, `update`, `delete`, valores ausentes, membros preenchidos pelo schema, `returning`, upserts (`matched by … else`), parâmetros record, inserts de listas em massa, blocos `atomic` e bindings `with`.
 - [Grupos, coleções, funções e SQL](../../guides/advanced-units.md) — Organização de units em grupos, leitura e atualização de coleções de valores e tabelas de coleção, chamada de funções do banco de dados, execução de SQL puro e regras de nomes de units.

@@ -7,6 +7,10 @@
     "source": "de023009d510ddca1ef8421c7c5c432f9074a54aee531ecc1bae3872747860c9",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
+  "guides/mutations.md": {
+    "source": "729d19548efca730ac5980a7d7c3383186525afcbd5c374e6bdad3a7e50cc75a",
+    "code": "afa43c90b7c998e4aef987130a1fb5060694ecf9817afec75142bf1e870126c9"
+  },
   "guides/queries-and-mutations.md": {
     "source": "743dd4ee9564feabae993324767fb3d0d3d1116629a11d0e1f1c351d50a6d765",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
