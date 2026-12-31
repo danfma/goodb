@@ -110,7 +110,8 @@ external view ShopRevenue { shop: Uuid; total: Decimal }
   view that reads the table directly has no `security_invoker`, or any view on the way is materialized. What the views
   over the first one have does not matter: one with the option over one without it gave the rows of every tenant (R3),
   and one without it over one with it gave those of the policy (R13). A materialized one holds the rows that its owner
-  read, wherever it stands. The question is one recursive query of the catalog.
+  read, wherever it stands. The question is one recursive query of the catalog. That of a materialized view of the
+  migrations is another one, with its own times (FR-019).
 - **FR-014**: An `external entity` over a view is an error that says `external view`. Only the database knows that it is
   one, so the error is that of `apply`, `status` and `baseline` (`ORM436`), and not of the build. It is a **break**:
   such an entity could be written, where the database let it, and one with a `primary` loses its key type and its
@@ -168,9 +169,15 @@ view DailySales {
   migrations follow the functions that tables call. The query may call it, and the rule names that member.
 - **FR-019**: One that reads a table with a policy is refused, also through other views. It has no row security (R7):
   what it holds is what its owner read, and everybody who may read it reads all of it. Over an `external view` or an
-  `external entity` the build cannot know, and takes it. `apply` asks the question of FR-013 before it makes the view
-  and, of every one that is there, again at the end of a file with a `sql` block, which may have turned it on. It
-  refuses it where there is row level security under it, and `status` says the same afterwards.
+  `external entity` the build cannot know, and takes it. `apply` and a script ask the database before the view is made, by
+  the names that it reads, so that no rows are read for nothing. They ask again at the end of **every** migration,
+  whatever its file has in it, with one statement for all the materialized views that the schema has before or after it:
+  each that is there is followed from its oid down to the tables. Row level security under one refuses the migration
+  whole. An `adopt` reads no rows and is asked about at that end alone. One `without transaction` is asked after its last
+  statement; its statements stay, and it is not recorded. `EnsureCreated` asks before it makes the view and of one that is
+  there, and `status` says it of those that are there. A view that an earlier migration left to something else is not asked
+  about. What a function reads is not known, and row level security of a parent or a partition that no view names is none
+  of the view: PostgreSQL applies the policies of the table that is named.
 - **FR-020**: It is made with its rows. PostgreSQL refuses to read one that was made without them (R6). `std::now()` in
   one is refused: it would be the time of the refresh on PostgreSQL and that of the read on SQLite.
 

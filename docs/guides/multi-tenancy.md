@@ -501,6 +501,6 @@ tenants.
 - **Materialized views** keep the rows that their owner read. A [`@materialized` view](queries.md#views-that-keep-their-rows-materialized)
   over an entity with a policy is refused (`ORM688`), and one over a table that has row level security in the database too (`ORM699`). Use a
   `view`, whose policies hold for who reads. What a **function** reads is not looked for: an `external view` that selects from a function of yours
-  is taken, whatever that function reads.
+  is taken, whatever that function reads, also where it is `SECURITY DEFINER` and reads a table with row level security past its policies.
 - **Timing** and other side channels: a query can take longer because of rows that it does not give.
 - **SQLite**, with `postgres::policy`.

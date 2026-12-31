@@ -327,10 +327,14 @@ alter @materialized view shop.StatusTotal {
 - What comes after it in the same file, as a data statement, a `sql` block or the fill of a column, may write what it reads, so the file ends with a `REFRESH` of
   it. A view that an older migration made is not read again: its rows wait for the next `refresh` of the application.
 - The keys hold for the rows that are there when it is made: write what corrects the rows before it.
+- A new one over another materialized view shows the rows that the other one keeps, which may be older than what the file wrote.
 - `apply` asks PostgreSQL whether a table under it has row level security, and refuses it then (`ORM699`) before the view is made. A script asks
-  the same. Both ask again at the end of each file that has a `sql` block, of every materialized view that is there: a block that turns
-  row level security on under one is refused with its whole file. Drop the view, or remove `@materialized`, in that file. `status` tells
-  of one that got it outside the migrations.
+  the same. Both ask again at the end of every file, whatever is in it, with one statement for all the materialized views that the
+  schema has before or after the file: where row level security came under one, by the file or by hand since, the whole file is
+  refused. Drop the view, or remove `@materialized`, in that file. `status` tells of one that got it outside the migrations.
+- A file `without transaction` is asked after its last statement. What ran stays, and the file is not recorded: drop the view in a
+  migration before it, or turn row level security off again, and apply once more.
+- A view that an earlier file left to something else (`external view`) belongs to whoever has it now, and is not asked about.
 
 ### External Views
 

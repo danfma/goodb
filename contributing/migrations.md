@@ -95,12 +95,14 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A materialized view has no row level security, so nothing that has some may be under it (099). The build knows the policies of the
-  schema (`MaterializedViewRules`). What is external, or was turned on by hand, is asked of the catalog with the one question of `RowSecurityUnderView`: by
-  `apply` and `EnsureCreated` in front of the `CREATE`, by a script in a `DO` block, and by `status` and `adopt`.
+  schema (`MaterializedViewRules`). What is external, or was turned on by hand, is asked of the catalog with `RowSecurityUnderView`: in front of the
+  `CREATE` by the names that the query will read, and of a view that is there from its oid, as a name may be that of another table since.
 - A materialized view is made at its place, as other views are, so what the same file writes after it is not in its rows:
   `ViewsInDatabase.CatchUp` reads it again at the end. A statement that fills a column writes too (`TouchesRows`).
-- The SQL of a person may turn row security on under a materialized view of any file. So `CatchUp` asks the question of `ORM699`
-  again after a `sql` block, before it reads any view.
+- Row security may come under a materialized view by any statement of any file, or by hand between two. So `CatchUp` ends every
+  migration with the question of `ORM699`, and looks for no cause: one `RefuseRowSecurity` for each view that the schema has before or
+  after it, before it reads any view again. Without a transaction it is no statement of the file but
+  `PreparedMigration.LastQuestion`, asked before the record.
 - PostgreSQL has the indexes of a view among the names of its schema, and no table of the model has them:
   `RelationNameRules.OfViews` compares them in a project, and `ReplayedSchemaRules.NamesTakenFrom` in a replay. Neither may run
   for who only completes a file, whose tables may not be ones yet.

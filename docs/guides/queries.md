@@ -894,7 +894,7 @@ mutation refresh_customer_totals() {
   make the migration or the `refresh` fail.
 - **It has no policies.** What it keeps is what its owner read, and who may read the view reads all of it. So one that reads an entity
   with a policy is refused, through other views too (`ORM688`), and the database is asked for row level security that the schema does not say before the view is
-  made (`ORM699`).
+  made, at the end of every migration, and when `EnsureCreated` finds the view there (`ORM699`).
 - It takes no `std::now()`, which would be the time of the last `refresh`.
 - It is made with its rows, which takes as long as its query does.
 
