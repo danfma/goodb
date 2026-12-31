@@ -140,6 +140,13 @@ internal static class EntityStatements
         }
 
         var model = WithoutRepeatedTargets(migration, Declared(migration, statement));
+
+        // Every member is written anew: none waits any more for the key of an entity that comes later.
+        foreach (var reference in entity.Model.References)
+        {
+            migration.Forget(entity, reference.Name);
+        }
+
         database.Replace(entity, model, database.Touch(statement.Location));
 
         // The table is or was of another project, so that the declaration says all that this one has of it.

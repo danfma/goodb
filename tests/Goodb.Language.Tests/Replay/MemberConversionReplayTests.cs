@@ -228,6 +228,20 @@ public sealed class MemberConversionReplayTests
         await Assert.That(said.Length == 0 ? "" : said[..6]).IsEqualTo(code);
     }
 
+    // The new declaration says what the member is: nothing is left of what waited for the entity.
+    [Test]
+    public async Task An_entity_that_is_declared_anew_leaves_no_member_waiting()
+    {
+        var said = Replayed.Said(
+            "create module app; external entity Booking { id: Int @primary; room: Int? }",
+            Altering("alter room: Hall?")
+                + "; adopt entity Booking { id: Int @primary; room: String? }; "
+                + "alter entity Booking { alter room: String? @postgres::column_type(\"varchar\") }"
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
     // The former name of an index is of the columns that its parts have by then, as that of the index is.
     [Test]
     public async Task An_index_is_removed_by_its_former_name_once_a_renamed_part_left_the_key()
