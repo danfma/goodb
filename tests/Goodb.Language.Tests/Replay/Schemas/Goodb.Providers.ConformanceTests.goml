@@ -560,7 +560,7 @@ entity Payment {
 }
 create entity Closing { id: Int @primary; tenant: Int; day: Date? }
 create entity Receipt { id: Int @primary; payment: Payment?; issued_at: DateTime? @index }
-create entity Branch { id: Int @primary; counters: List<Counter>(order: id) }
+create entity Branch { id: Int @primary }
 create entity Counter { id: Int @primary; branch: Branch; zone: String? }
 
 create module moments
