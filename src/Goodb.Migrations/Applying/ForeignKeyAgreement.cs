@@ -71,6 +71,14 @@ internal static class ForeignKeyAgreement
                         + RemedyOf(table.Table, definition, matched, mismatch, dialect)
                 );
 
+                // A key that is altered stays NOT VALID; one that is made again has every row checked.
+                if (mismatch.IsOfTheTimeAlone)
+                {
+                    validationWarnings.AddRange(
+                        NotValidRemarks(table.Table, tableLabel, matched, cols, target, dialect)
+                    );
+                }
+
                 continue;
             }
 
@@ -79,20 +87,9 @@ internal static class ForeignKeyAgreement
                 warnings.Add($"{tableLabel} {KeyLabel(matched, cols, target)} {remark}");
             }
 
-            if (
-                !matched.IsValid
-                && matched.Name is { } fkName
-                && dialect.FormatValidateRemedy(table.Table, fkName) is { } validate
-            )
-            {
-                validationWarnings.Add(
-                    ConstraintAgreement.NotValidMessage(
-                        tableLabel,
-                        KeyLabel(matched, cols, target),
-                        validate
-                    )
-                );
-            }
+            validationWarnings.AddRange(
+                NotValidRemarks(table.Table, tableLabel, matched, cols, target, dialect)
+            );
         }
 
         return new ForeignKeyFindings(tableLabel, mismatched, warnings)
@@ -100,6 +97,30 @@ internal static class ForeignKeyAgreement
             Missing = missing,
             ValidationWarnings = validationWarnings,
         };
+    }
+
+    // None for a key whose rows were checked, or in a database that has no such state.
+    private static IEnumerable<string> NotValidRemarks(
+        TableRef table,
+        string tableLabel,
+        FoundForeignKey matched,
+        string cols,
+        string target,
+        IConstraintDialect dialect
+    )
+    {
+        if (
+            !matched.IsValid
+            && matched.Name is { } name
+            && dialect.FormatValidateRemedy(table, name) is { } validate
+        )
+        {
+            yield return ConstraintAgreement.NotValidMessage(
+                tableLabel,
+                KeyLabel(matched, cols, target),
+                validate
+            );
+        }
     }
 
     // Of a name that the schema writes: a derived one is that of no database that was taken over.

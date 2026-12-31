@@ -319,6 +319,42 @@ public sealed class CheckedAtMigrationConformanceTests
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
     }
 
+    // To alter a key checks no row, and a key that is made again has them all checked.
+    [Test]
+    [Arguments("", "ALTER CONSTRAINT", true)]
+    [Arguments(" @when_deleted(delete)", "DROP CONSTRAINT", false)]
+    public async Task PostgreSql_status_tells_at_once_the_time_and_that_the_rows_were_not_checked(
+        string rule,
+        string remedy,
+        bool isLeftUnchecked
+    )
+    {
+        var declared = Declared.Replace(" @checked_at", $"{rule} @checked_at");
+        await using var database = await AdoptedByPostgreSqlAsync("", declared);
+
+        await database.ExecuteAsync(
+            """
+            ALTER TABLE app.player DROP CONSTRAINT player_team_id_fkey,
+                ADD CONSTRAINT player_team_id_fkey FOREIGN KEY (team_id) REFERENCES app.team (id) NOT VALID;
+            """
+        );
+
+        var status = await StatusAsync(PostgreSql, database.DataSource, declared);
+        var message = status.Divergences.Single().Message;
+
+        await Assert.That(message).Contains(remedy);
+        await Assert.That(status.Warnings).Count().IsEqualTo(isLeftUnchecked ? 1 : 0);
+
+        foreach (var said in status.Warnings.Prepend(message))
+        {
+            await database.ExecuteAsync(
+                said[said.IndexOf("ALTER TABLE", StringComparison.Ordinal)..]
+            );
+        }
+
+        await AssertAgreesAsync(PostgreSql, database.DataSource, declared);
+    }
+
     [Test]
     public async Task The_remedy_of_a_key_that_is_made_again_keeps_the_time_and_says_what_it_would_lose()
     {
