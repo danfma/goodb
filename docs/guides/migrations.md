@@ -1073,6 +1073,10 @@ Then, on each database that applied a converted file, record it again:
 goodb migration mark --converted --connection "…"
 ```
 
+Run it before any `apply`: until then `apply` stops with `ORM240` and runs nothing, a new migration neither. A deployment
+that runs `apply` alone needs this command before it once, on each database that has a history; on a new database there is
+nothing to record, and it is refused.
+
 It takes every applied migration whose file has another hash (`ORM240`) and writes the new hash into its record. Nothing
 runs on the database, the order and the dates of the history stay, and no migration is pending at any moment. All of them
 are written in one transaction, under the lock that `apply` takes, or none.

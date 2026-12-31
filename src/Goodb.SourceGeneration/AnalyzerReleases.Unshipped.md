@@ -35,7 +35,7 @@ ORM045  | GoodbQL | Error    | With binding that is not one value
 ORM046  | GoodbQL | Error    | DateTime literal that is not an instant
 ORM047  | GoodbQL | Error    | Literal that is not a Decimal
 ORM048  | GoodbQL | Error    | DateTime mixed with LocalDateTime
-ORM049  | GoodbQL | Error    | std::now() assigned to a LocalDateTime
+ORM049  | GoodbQL | Error    | now() assigned to a LocalDateTime
 ORM050  | GoodbQL | Error    | Literal that is not a LocalDateTime
 ORM051  | GoodbQL | Error    | Group inside a group
 ORM052  | GoodbQL | Error    | Group name that is not snake_case

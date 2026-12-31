@@ -106,6 +106,41 @@
 (`CS0102`). Two members of one name in C# are now refused there at the second one, as in the `select` of a unit, also in a
 query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
 yours. A query that is a source says `ORM687`, as before.
+
+### Break — what the language brings is called as what a user declares (105, #303)
+
+The methods of a text and of a collection, `std::now()` and `session::x` are gone. Each is `ORM105` at its place, which gives the
+whole text to write. The converter writes them all: see the table of the entry after this one.
+
+- **The functions of the language** are `upper`, `lower`, `trim`, `starts_with`, `ends_with`, `contains`, `length`, `has_key`
+  and `now`. They are called by their name, `lower(trim(b.title))`, and the SQL is the one of before.
+- A function of your module that has one of these names comes first, and `std.lower(x)` is then the one of the language.
+- `upper`, `lower`, `trim` and `length` are keys of an `index` and of a `unique` with no `function` that declares them:
+  `unique(lower(email))`.
+- `@default(now())` and `@default(session.tenant_id)`.
+- `std`, `session` and `pg` name no module, entity, row, binding, parameter or function (`ORM064`). A member may be called
+  `session`.
+- `(a ?? b) in row.tags` no longer writes in the SQL the parentheses that `in` asks for. A view or a data statement of an applied
+  migration that had this form already gives another SQL, and `mark --converted` refuses it: record that one by hand.
+- Functions are nested up to 128 deep.
+- Editors: completion and hover know the functions, and the grammars color them. The Zed extension is version 0.45.0, and the
+  plugin of Orca 0.2.2.
+
+**What to do, in this order**, for a project that has migrations:
+
+1. Convert the project, `.goml` files too: `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- .`. Look at the
+   diff, and write by hand what it lists.
+2. `goodb migration lock`, and commit the files with their lock.
+3. On **each** database that applied a converted file, `goodb migration mark --converted --connection "…"`. It runs nothing of a
+   migration: it compares the SQL that ran with that of the file, and records the new hash. `status` then says that all is up to date.
+4. Only then `goodb migration apply`.
+
+- **Who forgets step 3** loses nothing: `apply` stops at the first converted file with `ORM240`, which gives the command, and runs
+  no migration, not even a new one. Mark the database, and apply again.
+- **A deployment that runs `apply` alone** has to run step 3 before it once on each database that has a history. Take the step
+  out again after that: on a new database, with no history, `mark --converted` is an error, and `apply` alone is right there.
+- Do not write a new migration for the conversion: `create` finds no change.
+
 ### Converter — what the language brings is written as what a user declares (105, #303)
 
 `tooling/convert-annotations` rewrites the forms that go, in `.goql` and `.goml` files, in C# strings and in Markdown:

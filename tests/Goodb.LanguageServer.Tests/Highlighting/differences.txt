@@ -87,3 +87,8 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | pro
 # A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | priced | variable.special | variable
+
+# A function of the module with the name of one of the language (105), which comes before it: the grammar knows no module.
+tests/Goodb.Providers.ConformanceTests/schema/index_calls.goql | lower | function | function.builtin
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | lower | function | function.builtin
+tests/Goodb.Providers.ConformanceTests/schema/written_functions.goql | lower | function | function.builtin

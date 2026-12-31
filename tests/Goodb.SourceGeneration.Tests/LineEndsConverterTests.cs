@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.RegularExpressions;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -16,10 +15,6 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class LineEndsConverterTests
 {
     // The compiler does not read the new ones yet, so the repository still has them.
-    private static readonly Regex FormsOf105 = new(
-        @"session::|std::|\.(ToUpper|ToLower|Trim|StartsWith|EndsWith|Contains|ContainsKey|Length)\b"
-    );
-
     [Test]
     public async Task Removes_trailing_semicolons_and_keeps_same_line_separators()
     {
@@ -948,7 +943,7 @@ public sealed class LineEndsConverterTests
     }
 
     [Test]
-    public async Task Finds_only_the_forms_of_105_in_the_schemas_and_migrations_of_the_repository()
+    public async Task Finds_nothing_to_change_in_the_schemas_and_migrations_of_the_repository()
     {
         var root = RepositoryRoot();
         var copy = Directory.CreateTempSubdirectory("goodb-convert-090-all-");
@@ -980,37 +975,10 @@ public sealed class LineEndsConverterTests
 
             await Assert.That(schemas).IsNotEmpty();
 
-            var before = schemas.ToDictionary(
-                x => Path.Combine(copy.FullName, x),
-                x => File.ReadAllLines(Path.Combine(copy.FullName, x))
-            );
+            var (exitCode, output) = Convert(copy.FullName);
 
-            Convert(copy.FullName);
-
-            // Only a line with one of those forms may be another, and none comes or goes.
-            foreach (var (path, lines) in before)
-            {
-                var after = File.ReadAllLines(path);
-
-                await Assert.That(after.Length).IsEqualTo(lines.Length);
-
-                var changed = lines
-                    .Zip(after)
-                    .Where(x => x.First != x.Second && !FormsOf105.IsMatch(x.First))
-                    .Select(x => $"{path}: {x.First}");
-
-                await Assert.That(changed).IsEmpty();
-            }
-
-            // Nothing is left for a second run, of these forms nor of the earlier ones.
-            var (_, output) = Convert(copy.FullName);
-
-            // The examples of the grammars have no schema that says what 'b.title' is.
-            var said = output
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Where(x => !x.Contains("/tooling/grammar/") || !x.Contains("'.Contains'"));
-
-            await Assert.That(said).IsEmpty();
+            await Assert.That(output).IsEqualTo(string.Empty);
+            await Assert.That(exitCode).IsEqualTo(0);
         }
         finally
         {
