@@ -567,7 +567,8 @@ public sealed partial class CompletionAcceptanceTests
     [GeneratedRegex(@"(?<=\})")]
     private static partial Regex Closed();
 
-    [GeneratedRegex(@"\G\w+\s*[.?(\[:<{]")]
+    // The 'zone' of 'in zone tz' holds the name after it, which is a second item once another word is in its place.
+    [GeneratedRegex(@"\G(\w+\s*[.?(\[:<{]|(?<=\bin\s+)zone\s+[\w""])")]
     private static partial Regex HeldWord();
 
     [GeneratedRegex(@"^\w+ \[(?<kind>\w+) (?<label>[^\]]+)\] (?<path>\S+) ")]

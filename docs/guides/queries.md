@@ -373,8 +373,34 @@ changed its own. In the years before standard time, when the offset of a place h
 `DateTime.MinValue` and `DateTime.MaxValue` are `-infinity` and `infinity` on PostgreSQL. These have a `date`, but reading
 another member of them fails or gives no value there.
 
-**Filter by instants, not by the day.** A condition over the local day computes it for every row, so it does not use the
-index of the column. Compute in C# the two instants where the day begins and ends, and compare the column with them:
+**A filter by the day uses the index of the instant.** Where a `where` compares the `date` of a stored instant with a day,
+by `==`, `<`, `<=`, `>` or `>=`, the statement also bounds the instant itself, in UTC and with room for every zone. The index
+of the column then finds the few days around, and the condition chooses among them:
+
+<!-- example:goql
+entity Sale {
+  id: Uuid @primary;
+  sold_at: DateTime;
+  amount: Decimal;
+}
+-->
+```goql
+query sales_of_day(tz: String, day: Date) {
+  from s in Sale
+  let local = s.sold_at in zone tz
+  where local.date == day
+  select s
+}
+```
+
+It is so in the `where` of a query, of an `update` and of a `delete`, for a condition that has to hold: not for one under `||`
+or `!`, not for `!=`, and not in a `where` that comes after `take`, `pick` or `group`, whose rows no index has. The day is a parameter or a value that is the same for every row, not a member of the row, a query in
+parentheses or a function of the database. The other members, as `local.year`, are computed for every row.
+
+A zone that the database does not know is refused although no row is near the day, where the zone is the same for every row. A
+wrong name in a column (`in zone s.zone`) is refused only if its row is among those that the bounds leave.
+
+To read no more than the day, compute in C# the two instants where it begins and ends, and compare the column with them:
 
 <!-- example:goql
 entity Sale {

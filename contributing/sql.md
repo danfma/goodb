@@ -69,6 +69,10 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   binding keeps its guard, and is judged too where `CallerValues` turns it into what the caller gave. Both read
   `TimeZoneShape.Pattern` ([093](../specs/093-time-zones/spec.md)).
 
+- `InstantRanges` bounds a stored instant beside a condition over its day, for the index. It is asked where a `WHERE` is
+  written, before the block is lowered, so that on SQLite the bounds go in the materialized step. A bound that is `NULL`
+  or strict loses rows at the ends of the calendar: PostgreSQL has `infinity` there, and `date()` of SQLite gives `NULL`.
+
 - SQLite has no function of its own for part of the language. The provider registers `goodb_*` on each connection
   (`ConnectionFunctions.Register`), and SQL that uses a new one works only after it is registered there.
 - A row lock belongs to the block that chooses the page, and `skip` is refused with it, since PostgreSQL locks the rows

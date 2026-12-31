@@ -42,6 +42,7 @@ tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | at | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | day | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | local | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.special | variable
 
 # A group alias written alone as an aggregate argument or 'from' source, as in 'count(g)' or 'from x in g': by its
 # syntax it is indistinguishable from a 'let' collection.

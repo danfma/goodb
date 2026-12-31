@@ -390,6 +390,10 @@ internal static class StatementTables
                 VisitExpr(z.Zone, tables);
                 break;
 
+            case UtcMidnightExpr m:
+                VisitExpr(m.Day, tables);
+                break;
+
             case LikeExpr l:
                 VisitExpr(l.Text, tables);
                 break;

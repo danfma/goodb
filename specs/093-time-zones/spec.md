@@ -36,8 +36,8 @@ query sales_by_day(tz: String) {
   that the database does not know.
 - **FR-005**: `zone` is a word of the language only after `in` and before a value. `x in zone` is still a list parameter
   of that name.
-- **FR-006**: A condition over the local day does not use the index of the column. The guide shows how to filter by the
-  two instants where the day begins and ends.
+- **FR-006**: A `where` that compares the `date` of a stored instant with a day that is the same for every row also bounds
+  the instant in UTC, so that its index is used (#281). The condition stays, and the rows are the same.
 
 ## Decisions
 
@@ -59,6 +59,14 @@ query sales_by_day(tz: String) {
 - A value is not judged against the list: a server may have newer rules than the generator.
 - On PostgreSQL the rules of the zones are those of the server; on SQLite, those of the machine that runs the
   application.
+
+- With the bounds, the index may leave no row to read the zone for, so a zone that is the same for every row is asked for once,
+  in the same condition: a `delete` with an unknown zone fails and does not write nothing. This holds for an empty table
+  too. A wrong zone in a column is refused only where its row is within the bounds.
+- The bounds of FR-006 are a day wider than the day on each side, since no zone is a day from UTC, and do not depend on the
+  zone. They never replace the condition: from one midnight to the next is wrong where the clocks go back over midnight, as in
+  Havana. The upper one is taken in (`<=`): PostgreSQL holds the last `Date` and the last instant as `infinity`, and
+  nothing is before it. SQLite counts no day after `9999-12-31`, so the last instant stands for it.
 
 ## Where the databases differ
 

@@ -713,7 +713,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool isResult = false
     )
     {
-        var block = Lower(written);
+        var block = Lower(InstantRanges.Added(written));
 
         if (block.From is BlockSource { IsMaterialized: true } materialized)
         {
@@ -1051,9 +1051,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return composer.FixedText();
     }
 
-    /// <summary>Writes a <c>WHERE</c> clause inside a collection subquery, splicing conditional pieces when composing.</summary>
-    protected string RenderWhere(EquatableArray<SqlExpr> where, bool numbered)
+    /// <summary>Writes the <c>WHERE</c> of the rows of a collection, splicing conditional pieces when composing.</summary>
+    protected string RenderWhere(SelectBlock rows, bool numbered)
     {
+        var where = InstantRanges.Added(rows).Where;
+
         if (where.Count == 0)
         {
             return string.Empty;
@@ -1475,7 +1477,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     );
 
-    protected void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
+    // The rows of a table that a statement writes.
+    private void AppendWhere(
+        StringBuilder sb,
+        IReadOnlyList<SqlExpr> where,
+        TableRef table,
+        string? alias
+    ) => AppendWhere(sb, InstantRanges.Added(where, table, alias), numbered: true);
+
+    private void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
     {
         if (where.Count > 0)
         {
@@ -1726,6 +1736,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderExpr(z.Zone, numbered),
                 z.IsZoneJudged
             ),
+            UtcMidnightExpr m => RenderUtcMidnight(RenderExpr(m.Day, numbered), m.Days),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
                 + PartitionClause(r.PartitionBy, numbered)
@@ -1850,6 +1861,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <param name="isZoneJudged">Whether the name was judged before the statement is sent.</param>
     protected abstract string RenderInZone(string instant, string zone, bool isZoneJudged);
 
+    /// <summary>Writes the instant at which a day begins in UTC, as a column of instants holds it (093).</summary>
+    /// <param name="day">The day that it is counted from, already written.</param>
+    /// <param name="days">How many days after it; negative for one before.</param>
+    protected abstract string RenderUtcMidnight(string day, int days);
+
     /// <summary>Writes the case-sensitive match of a text against a pattern of the unit.</summary>
     protected abstract string RenderLike(string text, LikePattern pattern);
 
@@ -1927,7 +1943,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var sb = new StringBuilder();
         sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table));
         AppendAlias(sb, delete.Alias);
-        AppendWhere(sb, delete.Where, numbered: true);
+        AppendWhere(sb, delete.Where, delete.Table, delete.Alias);
         AppendReturning(sb, delete.Returning);
         return sb.ToString();
     }
@@ -1944,7 +1960,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         AppendAlias(sb, update.Alias);
         sb.Append(" SET ");
         sb.Append(RenderAssignments(update.Assignments));
-        AppendWhere(sb, update.Where, numbered: true);
+        AppendWhere(sb, update.Where, update.Table, update.Alias);
         AppendReturning(sb, update.Returning);
         return sb.ToString();
     }
@@ -1976,7 +1992,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         sb.Append(" FROM ").Append(table).Append(" AS ").Append(quotedAlias);
         AppendJoins(sb, selection.OrderJoins, numbered: true);
-        AppendWhere(sb, update.Where, numbered: true);
+        AppendWhere(sb, update.Where, update.Table, update.Alias);
         sb.Append(OrderByClause(selection.OrderBy, numbered: true));
         sb.Append(" LIMIT ").Append(Value(selection.Take, numbered: true));
 
@@ -2034,9 +2050,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
         AppendJoins(sb, exists.Joins, numbered);
 
-        var conditions = exists.Conditions.Select(x =>
-            RenderConjunct(x, exists.Conditions.Count, numbered)
-        );
+        var bounded = InstantRanges.Added(exists);
+        var conditions = bounded.Select(x => RenderConjunct(x, bounded.Count, numbered));
 
         return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }

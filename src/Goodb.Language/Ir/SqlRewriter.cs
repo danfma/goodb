@@ -143,6 +143,7 @@ internal sealed class SqlRewriter(
             ByteRangeExpr b => b with { Operand = Next(b.Operand) },
             MomentPartExpr m => m with { Moment = Next(m.Moment) },
             InZoneExpr z => z with { Instant = Next(z.Instant), Zone = Next(z.Zone) },
+            UtcMidnightExpr m => m with { Day = Next(m.Day) },
             LikeExpr l => l with { Text = Next(l.Text) },
             CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
             CoalesceExpr c => c with { Value = Next(c.Value), Fallback = Next(c.Fallback) },

@@ -100,6 +100,7 @@ internal static class SqlInspect
             TextFunctionExpr t => visit(t.Text) || (t.Argument is not null && visit(t.Argument)),
             MomentPartExpr m => visit(m.Moment),
             InZoneExpr z => visit(z.Instant) || visit(z.Zone),
+            UtcMidnightExpr m => visit(m.Day),
             LikeExpr l => visit(l.Text),
             CaseExpr c => visit(c.Condition) || visit(c.Then) || visit(c.Otherwise),
             CoalesceExpr c => visit(c.Value) || visit(c.Fallback),

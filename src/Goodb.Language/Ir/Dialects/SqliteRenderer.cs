@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -667,6 +668,19 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
         "goodb_in_zone(" + instant + ", " + zone + ")";
 
+    // A day is the start of the texts of its instants, so it comes before all of them. SQLite counts no day after the
+    // last of the calendar and gives NULL, for which the last instant stands; before the first there is one.
+    protected override string RenderUtcMidnight(string day, int days) =>
+        days switch
+        {
+            0 => day,
+            < 0 => DayAfter(day, days),
+            _ => "coalesce(" + DayAfter(day, days) + ", " + TextLiteral(LastMicrosecond) + ")",
+        };
+
+    private static string DayAfter(string day, int days) =>
+        "date(" + day + ", '" + days.ToString("+0;-0", CultureInfo.InvariantCulture) + " days')";
+
     // GLOB is the case-sensitive match SQLite has.
     protected override string RenderLike(string text, LikePattern pattern) =>
         text + " GLOB " + TextLiteral(string.Concat(pattern.Pieces.Select(Glob)));
@@ -813,7 +827,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         else
         {
             AppendSource(sb, collection.Rows, numbered);
-            sb.Append(RenderWhere(collection.Rows.Where, numbered));
+            sb.Append(RenderWhere(collection.Rows, numbered));
         }
 
         sb.Append(')');

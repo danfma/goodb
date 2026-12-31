@@ -835,6 +835,19 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
         "(" + instant + " AT TIME ZONE " + (isZoneJudged ? zone : NameOrRefused(zone)) + ")";
 
+    // A date and a whole number of days are a date, and 'infinity' stays what it is.
+    protected override string RenderUtcMidnight(string day, int days)
+    {
+        var counted = days switch
+        {
+            0 => day,
+            < 0 => day + " - " + (-days).ToString(CultureInfo.InvariantCulture),
+            _ => day + " + " + days.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return "((" + counted + ")::timestamp AT TIME ZONE 'UTC')";
+    }
+
     // PostgreSQL reads '-03:00' with the sign the other way round, and says nothing (093). SQL has no way to raise an
     // error in an expression, so a text of another shape than a name becomes one that PostgreSQL refuses: a zone of
     // POSIX that opens '<' and never closes it. A missing name stays missing. "C" is for a column of a collation that
@@ -939,7 +952,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             else
             {
                 AppendSource(sb, collection.Rows, numbered);
-                sb.Append(RenderWhere(collection.Rows.Where, numbered));
+                sb.Append(RenderWhere(collection.Rows, numbered));
             }
 
             sb.Append(") ").Append(Quote(collection.Alias));

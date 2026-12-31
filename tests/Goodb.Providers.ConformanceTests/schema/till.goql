@@ -1,0 +1,137 @@
+module till
+
+# A filter by the day of an instant in a time zone, which reads by the index of the instant (093).
+entity Payment {
+  id: Int @primary
+  tenant: Int
+  paid_at: DateTime?
+  zone: String?
+  due: Date?
+
+  rules {
+    index(tenant, paid_at)
+  }
+}
+
+entity Closing { id: Int @primary; tenant: Int; day: Date? }
+entity Receipt { id: Int @primary; payment: Payment?; issued_at: DateTime? @index }
+
+mutation add_payment(id: Int, tenant: Int, paid_at: DateTime?, zone: String?, due: Date?) {
+  insert Payment p { p.id = id; p.tenant = tenant; p.paid_at = paid_at; p.zone = zone; p.due = due }
+}
+mutation add_closing(id: Int, tenant: Int, day: Date?) { insert Closing c { c.id = id; c.tenant = tenant; c.day = day } }
+mutation add_receipt(id: Int, payment: Int?, issued_at: DateTime?) { insert Receipt r { r.id = id; r.payment.id = payment; r.issued_at = issued_at } }
+
+# What each comparison says of each row. A value that is selected takes no range, so it judges the filters below.
+query judged(tz: String, day: Date) {
+  from p in Payment
+  order by p.id
+  select {
+    p.id
+    on = (p.paid_at in zone tz).date == day ? 1 : 0
+    before = (p.paid_at in zone tz).date < day ? 1 : 0
+    until = (p.paid_at in zone tz).date <= day ? 1 : 0
+    after = (p.paid_at in zone tz).date > day ? 1 : 0
+    since = (p.paid_at in zone tz).date >= day ? 1 : 0
+    not_on = !((p.paid_at in zone tz).date == day) ? 1 : 0
+    own = (p.paid_at in zone p.zone).date == day ? 1 : 0
+  }
+}
+
+query paid_on(tz: String, day: Date) { from p in Payment where (p.paid_at in zone tz).date == day order by p.id select { p.id } }
+query paid_before(tz: String, day: Date) { from p in Payment where (p.paid_at in zone tz).date < day order by p.id select { p.id } }
+query paid_until(tz: String, day: Date) { from p in Payment where (p.paid_at in zone tz).date <= day order by p.id select { p.id } }
+query paid_after(tz: String, day: Date) { from p in Payment where (p.paid_at in zone tz).date > day order by p.id select { p.id } }
+query paid_since(tz: String, day: Date) { from p in Payment where (p.paid_at in zone tz).date >= day order by p.id select { p.id } }
+query day_of_paid(tz: String, day: Date) { from p in Payment where day == (p.paid_at in zone tz).date order by p.id select { p.id } }
+query day_after_paid(tz: String, day: Date) { from p in Payment where day > (p.paid_at in zone tz).date order by p.id select { p.id } }
+query day_before_paid(tz: String, day: Date) { from p in Payment where day < (p.paid_at in zone tz).date order by p.id select { p.id } }
+query not_paid_on(tz: String, day: Date) { from p in Payment where !((p.paid_at in zone tz).date == day) order by p.id select { p.id } }
+query paid_on_there(day: Date) { from p in Payment where (p.paid_at in zone p.zone).date == day order by p.id select { p.id } }
+
+query of_tenant_on(tenant: Int, tz: String, day: Date) {
+  from p in Payment
+  where p.tenant == tenant && (p.paid_at in zone tz).date == day
+  order by p.id
+  select { p.id }
+}
+
+# The time is computed once for each row, by a step before the filter.
+query days_of_tenant(tenant: Int, tz: String, day: Date) {
+  from p in Payment
+  let local = p.paid_at in zone tz
+  where p.tenant == tenant
+  where local.date == day
+  order by p.id
+  select { p.id; local.hour }
+}
+
+query paid_between(tz: String, first: Date? = null, last: Date? = null) {
+  from p in Payment
+  let local = p.paid_at in zone tz
+  where local.date >= first when first
+  where local.date <= last when last
+  order by p.id
+  select { p.id }
+}
+
+# A statement that is put together when it is sent binds the day at each place.
+query paid_on_of(tz: String, day: Date, tenant: Int? = null) {
+  from p in Payment
+  where (p.paid_at in zone tz).date == day
+  where p.tenant == tenant when tenant
+  order by p.id
+  select { p.id }
+}
+
+query paid_since_if(tz: String, first: Date? = null) {
+  from p in Payment
+  where (p.paid_at in zone tz).date >= first when first
+  order by p.id
+  select { p.id }
+}
+
+query payments_of_closings(tz: String) {
+  from c in Closing
+  order by c.id
+  select {
+    c.id
+    paid = count(from p in Payment where p.tenant == c.tenant && (p.paid_at in zone tz).date == c.day)
+    since = count(from p in Payment where p.tenant == c.tenant && c.day <= (p.paid_at in zone tz).date)
+  }
+}
+
+query receipts_on(tz: String, day: Date) {
+  from r in Receipt
+  where (r.payment.paid_at in zone tz).date == day
+  order by r.id
+  select { r.id }
+}
+
+mutation move_day(tz: String, day: Date, due: Date) { update Payment p where (p.paid_at in zone tz).date == day set { p.due = due } }
+mutation drop_receipts(tz: String, day: Date) { delete Receipt r where (r.payment.paid_at in zone tz).date == day }
+mutation drop_receipts_there(day: Date) { delete Receipt r where (r.issued_at in zone r.payment.zone).date == day }
+
+# The first of the day, in the order of the instants.
+mutation move_first(tz: String, day: Date, due: Date) {
+  update Payment p
+  where (p.paid_at in zone tz).date == day
+  order by p.id
+  take 2
+  set { p.due = due }
+}
+
+query closings_with_payments(tz: String, day: Date) {
+  from c in Closing
+  order by c.id
+  select {
+    c.id
+    payments = (from p in Payment where p.tenant == c.tenant && (p.paid_at in zone tz).date == day order by p.id select p.id)
+  }
+}
+
+mutation drop_day(tenant: Int, tz: String, day: Date) { delete Payment p where p.tenant == tenant && (p.paid_at in zone tz).date == day }
+
+query due_on(due: Date) { from p in Payment where p.due == due order by p.id select { p.id } }
+query all_payments() { from p in Payment order by p.id select { p.id } }
+query all_receipts() { from r in Receipt order by r.id select { r.id } }

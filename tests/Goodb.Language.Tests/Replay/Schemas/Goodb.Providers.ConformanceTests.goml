@@ -544,6 +544,23 @@ create entity Sale {
 }
 create entity Refund { id: Int @primary; sale: Sale }
 
+create module till
+
+create
+entity Payment {
+  id: Int @primary
+  tenant: Int
+  paid_at: DateTime?
+  zone: String?
+  due: Date?
+
+  rules {
+    index(tenant, paid_at)
+  }
+}
+create entity Closing { id: Int @primary; tenant: Int; day: Date? }
+create entity Receipt { id: Int @primary; payment: Payment?; issued_at: DateTime? @index }
+
 create module moments
 
 create entity Moment {

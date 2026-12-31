@@ -46,6 +46,14 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - SQLite refuses a migration that brings the policy even when a later one removes it. If no database has applied it,
   correct it there too and run `goodb migration lock`.
 
+### SQL — a filter by the day of an instant uses the index of the instant (093, #281)
+
+- `where (s.sold_at in zone tz).date == day`, and the same with `<`, `<=`, `>` and `>=`, also bounds `sold_at` in UTC, on both
+  databases, in queries, `update` and `delete`. It read every row that the other conditions leave. The rows of the result are the same.
+- A zone that the database does not know, in a parameter, a literal or a value of the session, now fails such a statement also
+  where the table is empty. A wrong zone in a column fails it only if the instant of its row is near the day.
+- The text of these statements is longer, for who compares it. Nothing has to be written another way.
+
 ### Migrations — `ORM598` says more exactly what to do (#237)
 
 - A foreign key that is made again over other columns, where the one of the database has `ON DELETE SET NULL` and the

@@ -892,6 +892,12 @@ internal sealed record MomentPartExpr(SqlExpr Moment, MomentPart Part) : SqlExpr
 /// </param>
 internal sealed record InZoneExpr(SqlExpr Instant, SqlExpr Zone, bool IsZoneJudged) : SqlExpr;
 
+/// <summary>
+/// The instant at which the day <paramref name="Days"/> after <paramref name="Day"/> begins in UTC (093), in the form
+/// that a column of instants is stored in. It is never missing where the day is not.
+/// </summary>
+internal sealed record UtcMidnightExpr(SqlExpr Day, int Days) : SqlExpr;
+
 /// <summary>Whether a text matches a pattern written in the unit, which is therefore part of the SQL.</summary>
 internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
 
