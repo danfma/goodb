@@ -23,7 +23,8 @@ The build, the language server and the tool say the same `ORM` errors, from one 
    left out in `WithheldDeclarations`. A type that an example names with `@csharp` goes in
    `GeneratedCodeCompilation.TypesOfTheExamples`. The Roslyn of these tests is older than that of the SDK, and
    misses some errors in extension blocks (`CS0542`).
-9. If people will meet it often, put it in the table of mistakes of `llms.txt`, which no test reads.
+9. If people will meet it often, put it in the table of mistakes of `llms.txt`, and what stands around its
+   samples in `LlmsTextPlaces`: each sample of the row is compiled.
 
 A rule that a half-written unit breaks has to stay quiet there: test it with `ProjectCheck.Run`, as
 `CoalesceAssignmentUnfinishedTests` does. The generator stops at the syntax error, so a test of the generator passes and

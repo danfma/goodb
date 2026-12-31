@@ -29,10 +29,6 @@ internal sealed record LlmsTextPlace(LlmsTextSource Wrong, LlmsTextSource Right)
 /// </summary>
 internal static class LlmsTextPlaces
 {
-    /// <summary>What <c>into</c> names in the examples.</summary>
-    public const string Application =
-        "namespace Bookshop { public sealed record BookCard(string Title, string Writer); }";
-
     /// <summary>Rows that only <c>goodb migration</c> or a person can tell.</summary>
     public static readonly IReadOnlyList<string> OutsideOfTheBuild =
     [
@@ -47,6 +43,10 @@ internal static class LlmsTextPlaces
     private static readonly LlmsTextPlace Statement = CSharp("Guid id");
 
     private static readonly LlmsTextPlace OfBooks = Units(Books);
+
+    private static readonly LlmsTextPlace PageOfBooks = Units(
+        "query q() { from b in Book order by b.id $ select b }"
+    );
 
     private static readonly LlmsTextPlace SelectOfBooks = Units(
         "query q(PARAMETERS) { from b in Book $ }"
@@ -138,11 +138,7 @@ internal static class LlmsTextPlaces
             ["`where b.id == @id`"] = [OfBooks],
             ["`where title == p`"] = [OfBooks],
             ["`order by b.price desc`"] = [OfBooks],
-            ["`orderby b.price`, `limit 5`, `offset 5`"] =
-            [
-                OfBooks,
-                Units("query q() { from b in Book order by b.id $ select b }"),
-            ],
+            ["`orderby b.price`, `limit 5`, `offset 5`"] = [OfBooks, PageOfBooks, PageOfBooks],
             [
                 """`where b.pages > 1 and b.pages < 9`, `where b.pages < 1 or b.pages > 9`, `where not b.title.Contains("x")`"""
             ] = [OfBooks],
@@ -186,10 +182,7 @@ internal static class LlmsTextPlaces
             ["`take 5` — without `order by`"] = [OfBooks],
             ["`take 1 per b.author`, `pick 1 per b.author` — without `order by`"] =
             [
-                new(
-                    Units("query q() { from b in Book order by b.id $ select b }").Wrong,
-                    OfBooks.Right
-                ),
+                new(PageOfBooks.Wrong, OfBooks.Right),
                 OfBooks,
             ],
             ["`where b.title.ToLower() == p` — where SQLite is one of the databases"] = [OfBooks],
@@ -270,7 +263,7 @@ internal static class LlmsTextPlaces
         GoodbQl(
             around.Replace(
                 "PARAMETERS",
-                "id: Uuid, p: String, author_id: Long, text: String? = null",
+                "id: Uuid, p: String, author: Author, author_id: Long, text: String? = null",
                 StringComparison.Ordinal
             )
         );

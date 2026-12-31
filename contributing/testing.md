@@ -87,7 +87,9 @@ job that runs tests uploads its TRX files as `test-trx-<name>`, or `ci` says tha
 - Test projects are not AOT (Testcontainers, Npgsql). What has to be AOT has a use in one of the two smoke tests, which
   CI publishes.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
-  `ExampleCompilationTests`). The C# of `llms.txt` and its table of mistakes are checked by hand.
+  `ExampleCompilationTests`). So are the samples in the tables of `llms.txt` (`LlmsTextTableTests`): a row needs its place
+  in `LlmsTextPlaces`, and what follows a dash in a cell is a remark that no test reads. The blocks of C# of `llms.txt` are
+  checked by hand.
 - `CompletionAcceptanceTests`, `CompletionRepositoryTests` and `HoverRepositoryTests` judge a fixed number of places of the
   files of the repository, drawn with a fixed seed (`RepositoryDraw`). The first and the last judge each with only the
   files that it reaches (`ProjectReach`). A change of a `.goql` file changes what is drawn, so it may find an error that

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -9,7 +8,7 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 // The parsers take each file of the examples by itself; only the generator says whether the names in them exist.
-public sealed partial class ExampleCompilationTests
+public sealed class ExampleCompilationTests
 {
     [Test]
     public async Task The_examples_of_the_grammars_compile()
@@ -54,17 +53,8 @@ public sealed partial class ExampleCompilationTests
     [Test]
     public async Task The_examples_of_llms_txt_compile()
     {
-        var text = File.ReadAllText(Path.Combine(RepositoryRoot.Folder, "llms.txt"));
-        var goql = string.Join("\n", GoodbQlBlock().Matches(text).Select(x => x.Groups[1].Value));
-        var file = new TestAdditionalText("schema/bookshop.goql", goql);
-
-        const string application = """
-            namespace Bookshop;
-
-            public sealed record BookCard(string Title, string Writer);
-            """;
-
-        var (generated, problems) = Compile([file], application);
+        var file = new TestAdditionalText("schema/bookshop.goql", LlmsText.GoodbQl);
+        var (generated, problems) = Compile([file], LlmsText.Application);
 
         await Assert.That(generated).Contains("partial class Book");
         await Assert.That(generated).Contains("BookPage(");
@@ -89,7 +79,4 @@ public sealed partial class ExampleCompilationTests
 
         return (string.Join("\n", result.GeneratedTrees), string.Join("\n", problems));
     }
-
-    [GeneratedRegex("```goql\\r?\\n(.*?)```", RegexOptions.Singleline)]
-    private static partial Regex GoodbQlBlock();
 }

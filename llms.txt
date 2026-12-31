@@ -43,7 +43,7 @@ Every `.goql` file starts with `module <name>` (`ORM095`). Entities are `PascalC
   - Entity rules (`entity`, `abstract entity`, `trait`, `external entity`): a single `rules { ... }` block at the end of the body, after all members, with unprefixed rules separated by new lines (or `;` on one line): `primary`, `unique`, `check`, `index`, `policy`, `postgres::index`, `postgres::policy`, `postgres::check`, `sqlite::check` (`ORM620` member after `rules`, `ORM621` duplicate `rules`, `ORM622` empty `rules`, `ORM105` `@` inside `rules`). `rules` is contextual.
   - **One place**: a rule over one own member belongs on the member (`@primary`, `@unique` including on to-one references, `@index`, `@postgres::index(using:)`, GoodbQL `@check(...)`; writing it in `rules` is `ORM623`); `where:` and `include:` belong only in `rules` (`ORM624` on a member). Multi-member rules, `desc`, `where:`, `include:`, `ref.part`, inherited members, `primary(ref)`, 0- or multi-member `check`, `check` naming a reference, SQL `check` (`language: "sql"`, allowed in either), and `policy`/`postgres::policy` live in `rules`.
 - **Member annotations**: `@primary`, `@generated` (the only key member, `Short`/`Int`/`Long`), `@concurrency` (a required number, starts at `0`, `+1` on every `update`), `@default(value)` (a literal, `std::now()` or a declared `function`), `@unique`, `@index`, `@check(expr)`, `@one_of(…)`, `@min`/`@max`/`@range(least, most)`/`@min_exclusive`/`@max_exclusive`, `@min_length`/`@max_length`/`@length(min, max)`, `@regex("…")` (PostgreSQL), `@column("…")`, `@postgres::index(using: "gin")`, and `@postgres::column_type("citext")` (another type for the column on PostgreSQL; the C# type stays, `ORM393` when it does not fit). `name: "…"` goes last. All of them are in the [guide of types][types].
-- **Checks**: write the condition in GoodbQL, without quotes. What it cannot say is SQL, with columns and a `name:`: `check("length(code) = 11", language: "sql", name: "code_length")`. The build does not read that SQL, and the rename of a column does not change it. `postgres::check(…)` and `sqlite::check(…)` hold in one database. A missing value passes a check: write `@check((level ?? 0) <= 5)` where it should not.
+- **Checks**: write the condition in GoodbQL, without quotes. What it cannot say is SQL, with columns and a `name:`: `check("length(code) = 11", language: "sql", name: "code_length")`. The build does not read that SQL, and the rename of a column does not change it. `postgres::check(…)` and `sqlite::check(…)` hold in one database. A missing value passes a check: write `@check((level ?? 0) <= 5)` where it should not (not over a `Decimal` or a `Float`, `ORM132`, unless the project is of PostgreSQL alone).
 - **Indexes** (both databases): `index(a, b desc, where: status == "open", name: "ix_x")` in `rules`, or `@index` on a member for it alone. Goodb makes none by itself, and PostgreSQL does not index a foreign key: write `author: Author @index`.
   - **Not constraints**: `unique(a, b, where: deleted_at is null)`, `unique(shop, code, nulls: same)` (two nulls are one value; PostgreSQL 15+; needs an optional member, `ORM510`) and a `unique` over a call are indexes, so no reference, `Map` key or `GetAsync` relies on them. `matched by` names only the one with `where:`.
   - A key may be a part of a reference (`index(room.id, day desc)`), or the call of a declared `function` over own members and literals (`unique(lower(email))` with `function lower(value: String): String = "lower"`, `ORM692` for another argument). The function has to be `IMMUTABLE` on PostgreSQL and deterministic on SQLite, whose `lower` changes ASCII only. A query uses the index when it writes the same call.
@@ -531,7 +531,7 @@ No code tells these: both sides build. The names are those of the examples above
 | `order by b.price take 20` | `order by b.price, b.id take 20` | none | Rows that tie have no order: one may be on two pages, or on none |
 | `select b` — by habit | `select b { id; title }` | none | Every column is read, sent and kept |
 | `var any = (await session.Search(["draft"], 1)).Count > 0;` | `query has_draft() { select any(from b in Book where b.status == "draft") }` | none | It reads no row |
-| `where k.tenant_id == tenant` — in each unit | `policy(tenant_id == session::tenant_id)` — in `rules`, once | none | The unit that forgets it reads every tenant. SQLite has no policies: there the `where` is what there is |
+| `where k.tenant_id == tenant` — in each unit | `postgres::policy(tenant_id == session::tenant_id)` — in `rules`, once | none | The unit that forgets it reads every tenant. SQLite isolates nothing: where the project runs on it, keep the `where` too |
 | `if (rating is < 1 or > 5) { throw new ArgumentOutOfRangeException(nameof(rating)); }` | `rating: Int @range(1, 5)` — so with `check`, `unique` and `@when_deleted` | none | Another program, a migration and two calls at once go past C# |
 | `writer: Author` | `writer: Author @index` | none | PostgreSQL does not index a foreign key: a filter by it and a delete of its target read the whole table |
 | `where b.id == id set { b.title = title }` | `where b.id == id && b.version == version set { b.title = title }` — `version` is `@concurrency` | none | The second of two editors writes over the first. With the version, it writes no row and gives `0` |
@@ -550,9 +550,9 @@ No code tells these: both sides build. The names are those of the examples above
 | `where b.pages > 1 and b.pages < 9`, `where b.pages < 1 or b.pages > 9`, `where not b.title.Contains("x")` | `where b.pages > 1 && b.pages < 9`, `where b.pages < 1 \|\| b.pages > 9`, `where !b.title.Contains("x")` | `ORM020` |
 | `where b.translator == null` | `where b.translator is null` | `ORM001` |
 | `where b.title == text` — `text: String? = null` | `where b.title == text when text` | `ORM061` |
-| `where b.title == p or where b.isbn == p` | `where b.title == p \|\| b.isbn == p` — or a `when` in one of them | `ORM698` |
-| `where b.title like p` | `where b.title.Contains(p)` — `like` takes a literal, `like "The %"` | `ORM065` |
-| `where b.author == author_id` | `where b.author.id == author_id` — or `author: Author`, a key | `ORM634` |
+| `where b.title == p or where b.isbn == p` | `where b.title == p \|\| b.isbn == p`, `where b.title == p or where b.isbn == text when text` | `ORM698` |
+| `where b.title like p` | `where b.title.Contains(p)`, `where b.title like "The %"` — a literal alone | `ORM065` |
+| `where b.author == author_id` | `where b.author.id == author_id`, `where b.author == author` — `author: Author`, a key | `ORM634` |
 | `b.author = author_id` | `b.author.id = author_id` | `ORM635` |
 | `select b.title` | `select { b.title }` | `ORM001` |
 | `select { }`, `select b { id, title }` | `select b`, `select b { id; title }` | `ORM001`, `ORM656` |
@@ -573,7 +573,7 @@ No code tells these: both sides build. The names are those of the examples above
 | `query q(size: Int = 20, id: Uuid)` | `query q(id: Uuid, size: Int = 20)` | `ORM063` |
 | `stream mutation m(id: Uuid)` | `mutation m(id: Uuid)` | `ORM584` |
 | `b.version = 1` — a `@concurrency` or `@generated` member | `b.pages = 1` — leave it out; in an `insert`, `overwrite` | `ORM158` |
-| `with a = (insert Author x { x.name = name } returning x)` | `with a = (insert Author x { x.name = name })` — its key, or `returning x.id` | `ORM045` |
+| `with a = (insert Author x { x.name = name } returning x)` | `with a = (insert Author x { x.name = name })` — the binding holds the key; `returning x.name` gives another value | `ORM045` |
 | `with a = (insert Author x { x.name = name }); update Book b where b.id == id set { b.author = a }` | `atomic { with a = (insert Author x { x.name = name }); update Book b where b.id == id set { b.author = a } }` | `ORM585` |
 | `id: uuid`, `name: string`, `pages: int` | `id: Uuid`, `name: String`, `pages: Int` | `ORM003` |
 | `id: Uuid name: String` | `id: Uuid; name: String` | `ORM655` |
@@ -600,7 +600,7 @@ For `.goml` files that a database applied, then run `goodb migration lock`, and 
 | `@unique(book, position) entity Shelf { id: Uuid @primary; book: Book; position: Int }` | `entity Shelf { id: Uuid @primary; book: Book; position: Int; rules { unique(book, position) } }` | `ORM105` | alpha.2 |
 | `room: Room(tenant_id: tenant_id, code: room_code)` | `room: Room by (tenant_id shared, code)` | `ORM105` | alpha.2 |
 | `c.orders.Any(o => o.quantity > 1)` | `any(from o in c.orders where o.quantity > 1)` | `ORM105` | alpha.2 |
-| `code: String @length(8)` | `code: String @length(8, 8)` — or `String(8)`, the size of the column | `ORM118` | alpha.2 |
+| `code: String @length(8)` | `code: String @length(8, 8)`, `code: String(8)` — exactly 8, or the size of the column | `ORM118` | alpha.2 |
 | `entity Date { id: Uuid @primary }` — the name of a type | `@table("date") entity Day { id: Uuid @primary }` | `ORM323` | alpha.2 |
 | `var id = book.AuthorId;` | `var id = book.Author.Id;` | `CS1061` | alpha.3 |
 | `await session.GetAsync<Book>(id);` | `await session.GetAsync(new BookKey(id));` | `CS1503` | alpha.3 |
