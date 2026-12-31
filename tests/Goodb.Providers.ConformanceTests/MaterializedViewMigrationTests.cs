@@ -68,6 +68,39 @@ public sealed class MaterializedViewMigrationTests
             .IsEquivalentTo(["daily_pkey", "daily_total_idx"]);
     }
 
+    // A 'unique' that takes two nulls for one value (101) is a key of the view too, and finds the rows of a refresh.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Its_key_may_take_nulls_for_the_same(bool byScript)
+    {
+        const string noted =
+            "module sales\ncreate @materialized view Daily { from s in Sale where s.id < 3 select { s.shop; s.note } rules { unique(note, nulls: same) } }";
+
+        await using var database = await GivenAsync(
+            byScript,
+            Sales,
+            "sql { INSERT INTO sales.sale (id, shop, amount, note) VALUES (1, 1, 5, NULL), (2, 1, 20, 'a'); }",
+            noted
+        );
+
+        await database.ExecuteAsync(
+            "UPDATE sales.sale SET shop = 7; REFRESH MATERIALIZED VIEW CONCURRENTLY sales.daily"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT shop, note FROM sales.daily ORDER BY note"))
+            .IsEquivalentTo(["7|a", "7|"]);
+
+        await database.ExecuteAsync("UPDATE sales.sale SET note = NULL");
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync("REFRESH MATERIALIZED VIEW CONCURRENTLY sales.daily")
+            )
+            .Throws<PostgresException>();
+    }
+
     [Test]
     [Arguments(true)]
     [Arguments(false)]

@@ -888,7 +888,8 @@ mutation refresh_customer_totals() {
 
 - **On SQLite it is a plain view**, whose rows are always the present ones, and `refresh` sends nothing. A program that needs the
   former rows does not find them there: do not read one to know how things were.
-- `rules` comes after the query, and takes `primary`, `unique` and `index` over the members of the view. They are indexes of
+- `rules` comes after the query, and takes `primary`, `unique` and `index` over the members of the view. They call no function: give
+  the call a name in the `select`, and index that member. They are indexes of
   PostgreSQL, and SQLite gets none. A `primary` gives no key type and no `GetAsync`: read the view with a query. Two rows with one key
   make the migration or the `refresh` fail.
 - **It has no policies.** What it keeps is what its owner read, and who may read the view reads all of it. So one that reads an entity

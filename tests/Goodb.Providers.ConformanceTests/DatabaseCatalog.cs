@@ -38,6 +38,8 @@ internal static class DatabaseCatalog
         UNION ALL
         SELECT format('index %s.%s %s', schemaname, tablename, indexdef) FROM pg_indexes
         WHERE schemaname !~ '^pg_' AND schemaname <> 'information_schema'
+          -- Those of tables, as the columns are: a view that keeps its rows has indexes too (099).
+          AND NOT EXISTS (SELECT 1 FROM pg_matviews m WHERE m.schemaname = pg_indexes.schemaname AND m.matviewname = pg_indexes.tablename)
         """;
 
     // The type of the sequence behind a numbered column, which its own catalog holds.

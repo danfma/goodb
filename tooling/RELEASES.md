@@ -5,7 +5,7 @@
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 
 - `@materialized` before a `view` has PostgreSQL keep its rows. After its query, `rules` takes `primary`, `unique` and `index`, which
-  are its indexes. On SQLite it is a plain view, with the present rows and no index.
+  are its indexes, over its members and no call of a function. On SQLite it is a plain view, with the present rows and no index.
 - `refresh View` and `refresh View concurrently` are statements of a mutation, which run its query again. They count no rows: alone
   they give a plain `ValueTask`, and beside other commands they leave the result as it is. SQLite is sent nothing.
 - **It never shows what a policy hides**: one that reads an entity with a policy is an error, through other views too (`ORM688`). Row level

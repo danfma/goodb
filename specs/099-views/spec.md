@@ -164,7 +164,8 @@ view DailySales {
   until a `refresh` cannot be tested there, and the guide says so.
 - **FR-018**: `rules` takes `primary`, `unique` and `index`, and only on a materialized view. PostgreSQL has no
   constraints on one (R6), so `primary` and `unique` are unique indexes. SQLite indexes no view (R15), so there they
-  hold nothing: rows that break them are found on PostgreSQL alone.
+  hold nothing: rows that break them are found on PostgreSQL alone. They name members and call no function (101): the
+  migrations follow the functions that tables call. The query may call it, and the rule names that member.
 - **FR-019**: One that reads a table with a policy is refused, also through other views. It has no row security (R7):
   what it holds is what its owner read, and everybody who may read it reads all of it. Over an `external view` or an
   `external entity` the build cannot know, and takes it. `apply` asks the question of FR-013 before it makes the view
@@ -218,6 +219,7 @@ The numbers of the new ones are taken when their part is written: the next after
 | a view and an entity of one name | build | `ORM013` | as for two entities, with the word of each |
 | `rules` in a view that is not materialized | build | new | View 'ShopRevenue' has 'rules', which only a materialized view takes; write '@materialized' before it, or remove them |
 | `check`, `policy` and the rest in the `rules` of a view | build | new | 'check' is no rule of a materialized view, which takes 'primary', 'unique' and 'index' |
+| the call of a function in the `rules` of a view | build | new | The 'rules' of 'DailySales' call 'lower(name)', and those of a materialized view name its members alone; give the call a name in its 'select', and index that member |
 | `@materialized` over a table with a policy | build | new | 'DailySales' is materialized and reads 'sales.Sale', which has a policy: a materialized view has no row security and would show the rows of every tenant; remove '@materialized' |
 | `select s`, a nested object or a collection in a view | build | new | View 'ShopRevenue' has 'lines', which is no column: select its members, each with a name |
 | `order by` in a view, without `take` or `pick` | build | new | View 'ShopRevenue' has an 'order by' that nothing keeps: order the query that reads the view, or write 'take' or 'pick' after it |
