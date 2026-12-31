@@ -88,6 +88,31 @@ group customers {
   }
 }
 
+# A page and its total in one statement. The filter is written once, and what reads it has the members that it names.
+query book_page_with_total(offset: Int, status: String? = null) {
+  let matching = (
+    from b in Book
+    where b.status == status when status
+    select { b.id; b.title; b.status }
+  )
+  select {
+    items = (from m in matching order by m.title, m.id skip offset take 20 select { m.id; m.title })
+    total = count(matching)
+    has_draft = any(from m in matching where m.status == "draft")
+  }
+}
+
+# One filter or another, whichever is given, and a filter in parentheses that is left out alone.
+query find_books(title: String? = null, writer: String? = null, language: String? = null) {
+  from b in Book
+  where b.translator.id is null
+  where b.title == title when title
+  or where b.author.name == writer when writer
+  where any(from e in b.editions where e.language == language when language)
+  order by b.title, b.id
+  select b { id; title }
+}
+
 # The value of the session, where a parameter could stand.
 stream query own_notes() {
   from n in ShopNote

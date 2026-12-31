@@ -737,20 +737,18 @@ query orders_page(customer: Uuid, offset: Int, status: String? = null) {
     from o in Order
     where o.customer.id == customer
     where o.status == status when status
-    select o
+    select { o.id; o.total; o.day; o.open }
   )
   select {
     items = (
-      from o in Order
-      where o.customer.id == customer
-      where o.status == status when status
-      order by o.day descending
+      from m in matching
+      order by m.day descending
       skip offset
       take 20
-      select o { id; total }
+      select { m.id; m.total }
     )
     total = count(matching)
-    has_open = any(from o in matching where o.open)
+    has_open = any(from m in matching where m.open)
   }
 }
 
@@ -759,14 +757,17 @@ query order_count(customer: Uuid) {
 }
 ```
 
+- **Write a filter once.** The `let` names the rows that match, and each result reads them: the page and the total cannot disagree.
+  A query that others read as their source names the members that it gives (`select { o.id; o.total }`), and those are the ones
+  that `m` has; selecting the row (`select o`) is `ORM687`.
 - Each selected value may be a query in parentheses (a collection or an aggregate), a call of a declared function, a parameter,
   a `let` defined before `select`, `session::name`, `std::now()`, or an expression over them.
 - Aggregates over no rows follow the rules above: `count` is `0`, `any` is `false`, `all` is `true`, `sum` is `0`, and
   `average`, `min`, and `max` are `null`.
 - `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
   `select` is `ORM059`.
-- Optional filters (`where … when`, `skip … when`, `take … when`) work inside the parenthesized queries of a query without
-  `from`, and so do `group`, `session::x`, and `postgres::policy`.
+- [Optional filters](queries.md#optional-filters) (`when` and `or where`) work inside the parenthesized queries, as in those of any
+  query, and so do `group`, `session::x`, and `postgres::policy`.
 - Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
   `select { }` are refused (`ORM375`).
 
