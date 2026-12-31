@@ -878,7 +878,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RepeatedForeignKeyName = new(
         id: "ORM032",
         title: "Two things of one name in the database",
-        messageFormat: "'{0}' would name both {1} and {2} in the database, and PostgreSQL takes one foreign key of a name in a table; name {3} with '@foreign_key(name: \"…\")'",
+        messageFormat: "'{0}' would name both {1} and {2} in the database, and PostgreSQL takes one foreign key of a name in a table; {3} with '@foreign_key(name: \"…\")'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

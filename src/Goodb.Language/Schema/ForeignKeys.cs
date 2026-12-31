@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ForeignKeys
 {
     /// <summary>
-    /// One for each to-one reference, named as <c>@foreign_key</c> says (091), or <c>{table}_{column}_fkey</c>
+    /// One for each to-one reference, in the order of <see cref="EntityColumns.ToOne"/>, named as <c>@foreign_key</c> says (091), or <c>{table}_{column}_fkey</c>
     /// (shortened past 63 bytes). A reference only reaches the entities of <paramref name="targets"/>; one that reaches
     /// none, or one without a key, throws: without its key the column would have a type that nobody chose.
     /// </summary>

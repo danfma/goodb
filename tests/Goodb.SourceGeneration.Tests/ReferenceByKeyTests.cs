@@ -1644,6 +1644,42 @@ public sealed class ReferenceByKeyTests
             .IsEquivalentTo([PlaceOfMember(named, "b: ")]);
     }
 
+    // The name on 'a' is ORM625 already, and one on 'b' would be too.
+    [Test]
+    public async Task A_twin_that_has_a_name_leaves_the_other_without_the_advice_to_write_one()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "x: Teacher by (id shared with n); "
+                    + "a: Student by (id shared with n) @foreign_key(name: \"k\"); "
+                    + "b: Student by (id shared with n)"
+            )
+        );
+
+        await Assert
+            .That(
+                ErrorsOf(result)
+                    .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+                    .Any(x => x.Contains("name one of them"))
+            )
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task The_reference_to_name_is_told_to_take_another_name_when_it_has_one()
+    {
+        var schema = OneColumnForTwoReferences(
+            "a: Student by (id shared with n); b: Student by (id shared with n); "
+                + "x: Teacher by (id shared with n) @foreign_key(name: \"booking_n_fkey\")"
+        );
+
+        var error = ErrorsOf(Run(schema)).Single(x => PlaceOf(x) == PlaceOfMember(schema, "x: "));
+
+        await Assert
+            .That(error.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("give 'x' another name with '@foreign_key(name:");
+    }
+
     // No name can be written on any of the four, so only the pairs are told.
     [Test]
     public async Task Two_pairs_over_the_same_columns_are_told_as_two_pairs()

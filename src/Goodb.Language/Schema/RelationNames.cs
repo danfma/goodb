@@ -248,7 +248,7 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                     named.Name,
                     other.DescriptionByReference,
                     named.DescriptionByReference,
-                    OneToName(named, other),
+                    AdviceToName(named, other),
                 ])
             );
         }
@@ -272,16 +272,6 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
     // each is told as a key written twice.
     private bool IsLeftToThePairs(Relation named, Relation other) =>
         named.HasTwin && other.HasTwin && AreKeysOfOneDerivedName(named, other);
-
-    private static string OneToName(Relation named, Relation other)
-    {
-        if (named.HasTwin)
-        {
-            return $"'{other.Reference!.Name}'";
-        }
-
-        return other.HasTwin ? $"'{named.Reference!.Name}'" : "one of them";
-    }
 
     // Tables first, so that a constraint named like a table is the one reported.
     private IEnumerable<Relation> Named(int owner, EntityModel entity, CreateTableStatement table)
@@ -429,6 +419,21 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 IsCountedKey = countsEach,
             };
         }
+    }
+
+    // What to do with '@foreign_key': a name on a reference that has a twin would be ORM625.
+    private static string AdviceToName(Relation named, Relation other)
+    {
+        if (!named.HasTwin && !other.HasTwin)
+        {
+            return "name one of them";
+        }
+
+        var alone = named.HasTwin ? other : named;
+
+        return alone.IsWritten
+            ? $"give '{alone.Reference!.Name}' another name"
+            : $"name '{alone.Reference!.Name}'";
     }
 
     private static bool HasEachColumnOnce(CreateTableStatement table) =>
