@@ -40,6 +40,14 @@ mutation hand_badges(sponsor: Int) {
   update Badge b where b.id > 0 set { b.sponsor.id = sponsor } returning b.id
 }
 
+mutation hand_first_badge(sponsor: Int) {
+  update Badge b where b.id > 0 order by b.id take 1 set { b.sponsor.id = sponsor } returning b.id
+}
+
+mutation hand_first_badges(sponsor: Int, count: Int) {
+  update Badge b where b.id > 0 order by b.id take count set { b.sponsor.id = sponsor } returning b.id
+}
+
 mutation remove_player(id: Int) { delete Player p where p.id == id }
 mutation remove_team(id: Int) { delete Team t where t.id == id }
 mutation remove_badge(id: Int) { delete Badge b where b.id == id }

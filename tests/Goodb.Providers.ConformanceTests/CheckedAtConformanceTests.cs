@@ -176,6 +176,54 @@ public sealed class CheckedAtConformanceTests
         await Assert.That(badges.Select(x => x.Sponsor?.Id)).IsEquivalentTo([1, (int?)1]);
     }
 
+    // It starts with WITH, so on SQLite it is streamed as a read, without a transaction of its own. Whoever stops at a row
+    // ends it in the disposal of the reader: both drivers have to tell the failure of the key there, or the caller would
+    // take the write for one that was kept.
+    [Test]
+    [Arguments("postgres", false)]
+    [Arguments("postgres", true)]
+    [Arguments("sqlite", false)]
+    [Arguments("sqlite", true)]
+    public async Task A_bounded_update_whose_rows_are_not_all_read_tells_that_nothing_was_kept(
+        string provider,
+        bool hasValues
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await FoundAsync(harness);
+
+        await using var session = hasValues
+            ? await harness.Factory.OpenSessionAsync(new CheckedAtSessionValues { Tenant = 1 })
+            : await harness.Factory.OpenSessionAsync();
+
+        await session.AddBadge(100, 10, 1);
+        await session.AddBadge(101, 10, 1);
+
+        var one = QueryCapture.Of(session, x => x.HandFirstBadge(9));
+        var several = QueryCapture.Of(session, x => x.HandFirstBadges(9, 2));
+
+        var listed = await FailureOf(async () => await session.HandFirstBadge(9));
+        var single = await FailureOf(async () => await session.QuerySingleOrDefaultAsync(one));
+        var left = await FailureOf(async () => await FirstOf(session.QueryAsync(several)));
+
+        await AssertForeignKeyAsync(listed, provider);
+        await AssertForeignKeyAsync(single, provider);
+        await AssertForeignKeyAsync(left, provider);
+
+        var badges = await session.Badges();
+
+        await Assert.That(badges.Select(x => x.Sponsor?.Id)).IsEquivalentTo([1, (int?)1]);
+
+        // One that the key allows is kept, whether all its rows are read or not.
+        await session.FoundTeam(9, "Greens", 90, 90);
+        await FirstOf(session.QueryAsync(several));
+
+        await using var other = await harness.Factory.OpenSessionAsync();
+        var kept = await other.Badges();
+
+        await Assert.That(kept.Select(x => x.Sponsor?.Id)).IsEquivalentTo([9, (int?)9]);
+    }
+
     // Two commands are one transaction only where something says so: PostgreSQL gets these in one batch, by chance.
     [Test]
     public async Task Two_commands_without_a_block_are_two_transactions_on_SQLite()
@@ -369,6 +417,16 @@ public sealed class CheckedAtConformanceTests
         var failure = await Assert.That(async () => await call()).Throws<DbException>();
 
         return failure!;
+    }
+
+    private static async ValueTask<TRow> FirstOf<TRow>(IAsyncEnumerable<TRow> rows)
+    {
+        await foreach (var row in rows)
+        {
+            return row;
+        }
+
+        throw new InvalidOperationException("The statement gave no row.");
     }
 
     private static async Task AssertForeignKeyAsync(DbException failure, string provider)

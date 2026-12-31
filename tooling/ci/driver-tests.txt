@@ -43,6 +43,7 @@ MatchedByConformanceTests
 
 # Connections, transactions and enumerations
 TransactionConformanceTests
+CheckedAtConformanceTests
 AtomicBlockConformanceTests
 CheckpointReleaseConformanceTests
 ExistingConnectionConformanceTests
