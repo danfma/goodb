@@ -1,4 +1,4 @@
-# Feature 103: a `let` of an inner query is computed once for each row of every loop around it.
+# Feature 103: a `let` of an inner query read twice that names no row is one for each row of every loop around it.
 module nested_lets
 
 # Each call gives the next number, so equal numbers are one call. PostgreSQL is told that it is costly.

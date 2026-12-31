@@ -234,7 +234,9 @@ function net(total: Decimal, discount: Decimal?) {
   own.
 - **Correction, on both databases**: such a `let` of an inner query that is read twice or more and names no row, as
   `(from o in Order let m = new_id() select { o.id; m; again = m })` for each customer, had the same values for every
-  customer. It is another one for each row of both loops now, also in an aggregate, `any` and `all`. After a `group` of the
+  customer. It is another one for each row of both loops now, also in an aggregate, `any` and `all`. A `let` of an inner
+  query that reads a group around it by `count(g)` or `any(g)` alone counts as one that names no row. One that names
+  another `let` that is computed once counts as one that names a row. After a `group` of the
   inner query that no `skip`, `take` or `pick` follows, nothing can tie it, and its SQL is as it was. So is the SQL of a
   `let` that names a row, of its query or of one around it: a function that gives a new value each time may give the same
   one for several outer rows.

@@ -449,14 +449,15 @@ parameter `text`. `where o.name == t || o.note == t` cannot search the index of 
 reads nothing of the outer row runs again for each outer row, and not once. Write `lower(text)` in the condition itself,
 or pass the value ready as a parameter.
 
-In a query in parentheses, a `let` that is read twice or more, calls a function of the database and names no row is another
-one for each of its rows and for each row of the queries around it: ten customers with five rows each have fifty. One that
-names a row, of that query or of one around it, is not tied to the other rows. So a function that gives a new value each
-time may give the same one for several outer rows, or another one. The same holds for a `let` that is read once, and there
-an index over the function serves the condition. Such a function may also repeat between outer rows where the `let`
-follows a `group` in the parentheses with no `skip`, `take` or `pick` between them, as in
+In a query in parentheses, a `let` that is read twice or more, calls a function of the database and names no row is
+another one for each of its rows and for each row of the queries around it: ten customers with five rows each have
+fifty. A `let` of an inner query that reads a group around it by `count(g)` or `any(g)` alone counts as one that names
+no row. One that names a row, of that query or of one around it, is not tied to the other rows. One that names another
+`let` that is computed once counts as one that names a row. So a function that gives a new value each time may give the
+same one for several outer rows, or another one. The same holds for a `let` that is read once, and there an index over
+the function serves the condition. Such a function may also repeat between outer rows where the `let` follows a `group`
+in the parentheses with no `skip`, `take` or `pick` between them, as in
 `(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, and where it is called with no `let`.
-
 
 `let` of a collection or of a query in parentheses names the query, which is read where it is used.
 
