@@ -181,6 +181,18 @@ public sealed class AdoptedIndexConformanceTests
     }
 
     [Test]
+    public async Task A_plain_index_that_is_adopted_is_told_by_script_of_its_collations()
+    {
+        var directory = Directory(Created, "alter entity Sale { adopt index(at) }");
+
+        await Assert
+            .That(string.Join('\n', directory.Sequence.Migrations[1].ScriptNotes))
+            .Contains(
+                "the calls and the collations in the key of the adopted index \"sale_at_idx\" are not compared"
+            );
+    }
+
+    [Test]
     public async Task The_error_of_an_index_that_is_there_says_that_adopt_exists()
     {
         await using var database = await AppliedDatabase.CreateAsync();

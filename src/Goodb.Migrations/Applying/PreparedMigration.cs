@@ -179,15 +179,10 @@ internal sealed class PreparedMigration
                 + "the database."
             )
             .Concat(
-                adopted
-                    .Where(x =>
-                        x.Index.Index.IsUnique
-                        || x.Index.Index.Columns.Any(y => y.Expression is not null)
-                    )
-                    .Select(x =>
-                        $"{x.Source}: the calls and the collations in the key of the adopted index "
-                        + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
-                    )
+                adopted.Select(x =>
+                    $"{x.Source}: the calls and the collations in the key of the adopted index "
+                    + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
+                )
             );
 
     // What makes a policy, says one that is there already (049), or makes one that a table lacks.
