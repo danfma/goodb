@@ -30,6 +30,17 @@ On PostgreSQL, `status` says `ORM645`, and `apply` and `baseline` warn, of a pri
 has as `DEFERRABLE`, also `INITIALLY IMMEDIATE`, with the `ALTER TABLE` that makes it again as declared. They took it for the
 declared one, though `else discard` and the other forms of `on conflict` fail with it at run time.
 
+### Language — a function declared by a name that is syntax of PostgreSQL is `ORM370`, a break (#338)
+
+`function first_of(a: DateTime?, b: DateTime): DateTime = "coalesce"` built, and PostgreSQL said that no such function
+exists. The build now refuses `coalesce`, `greatest`, `least`, `nullif`, `trim`, `cast`, `current_timestamp` and the other
+names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, and says what to write (`a ?? b`).
+
+- **What to change**: a function of your own that has one of these names, in any case, and was declared without its schema
+  worked through the `search_path`. Write the schema: `"public.trim"`.
+- `sqlite::"coalesce"`, a name with a schema of yours, and a project of SQLite alone stay as they were.
+- A migration that already declares such a name is still read.
+
 ### Editors — completion offers the rows alone after `group` (#301)
 
 - A `let`, and a row of an outer query, were offered there, and the build refused them (`ORM616`).

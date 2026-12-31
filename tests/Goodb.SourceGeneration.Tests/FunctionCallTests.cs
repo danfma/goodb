@@ -39,6 +39,99 @@ public sealed class FunctionCallTests
         await Assert.That(Ids(result)).Contains("ORM370");
     }
 
+    // PostgreSQL has these as forms of its syntax alone, and a name in quotes is never one (#338).
+    [Test]
+    [Arguments("\"coalesce\"", "'a ?? b'")]
+    [Arguments("\"COALESCE\"", "'a ?? b'")]
+    [Arguments("postgres::\"coalesce\", sqlite::\"coalesce\"", "'a ?? b'")]
+    [Arguments("\"pg_catalog.greatest\"", "'a > b ? a : b'")]
+    [Arguments("postgres::\"trim\"", "\"btrim\"")]
+    [Arguments("postgres::\"nullif\"", "'a == b ? null : a'")]
+    [Arguments("postgres::\"grouping\"", "a function of your own")]
+    public async Task A_name_that_is_syntax_of_PostgreSQL_is_reported_with_what_to_write(
+        string target,
+        string written
+    )
+    {
+        var result = Run($"function f(x: String?, y: String): String = {target}");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
+        await Assert.That(Messages(result)).Contains("syntax of PostgreSQL");
+        await Assert.That(Messages(result)).Contains(written);
+    }
+
+    [Test]
+    [Arguments("cast")]
+    [Arguments("coalesce")]
+    [Arguments("current_catalog")]
+    [Arguments("current_date")]
+    [Arguments("current_role")]
+    [Arguments("current_time")]
+    [Arguments("current_timestamp")]
+    [Arguments("greatest")]
+    [Arguments("grouping")]
+    [Arguments("json_array")]
+    [Arguments("json_arrayagg")]
+    [Arguments("json_exists")]
+    [Arguments("json_objectagg")]
+    [Arguments("json_query")]
+    [Arguments("json_scalar")]
+    [Arguments("json_serialize")]
+    [Arguments("json_table")]
+    [Arguments("json_value")]
+    [Arguments("least")]
+    [Arguments("localtime")]
+    [Arguments("localtimestamp")]
+    [Arguments("merge_action")]
+    [Arguments("nullif")]
+    [Arguments("treat")]
+    [Arguments("trim")]
+    [Arguments("user")]
+    [Arguments("xmlattributes")]
+    [Arguments("xmlconcat")]
+    [Arguments("xmlelement")]
+    [Arguments("xmlforest")]
+    [Arguments("xmlnamespaces")]
+    [Arguments("xmlparse")]
+    [Arguments("xmlpi")]
+    [Arguments("xmlroot")]
+    [Arguments("xmlserialize")]
+    [Arguments("xmltable")]
+    public async Task Every_name_that_is_syntax_alone_is_refused(string name)
+    {
+        var result = Run($"function f(x: String): String = postgres::\"{name}\"");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
+    }
+
+    [Test]
+    [Arguments("\"coalesce\"", true)]
+    [Arguments("postgres::\"coalesce\"", false)]
+    [Arguments("\"pg_catalog.coalesce\"", false)]
+    public async Task The_name_of_SQLite_is_said_only_where_the_name_serves_it(
+        string target,
+        bool isSaid
+    )
+    {
+        var result = Run($"function f(x: String?, y: String): String = {target}");
+
+        await Assert.That(Messages(result).Contains("sqlite::\"coalesce\"")).IsEqualTo(isSaid);
+    }
+
+    [Test]
+    [Arguments("sqlite::\"coalesce\"")]
+    [Arguments("postgres::\"public.first_of\", sqlite::\"coalesce\"")]
+    [Arguments("\"public.coalesce\"")]
+    [Arguments("\"substring\"")]
+    [Arguments("\"pg_catalog.position\"")]
+    [Arguments("\"overlay\"")]
+    public async Task A_name_that_a_database_has_as_a_function_is_none_of_them(string target)
+    {
+        var result = Run($"function f(x: String?, y: String): String = {target}");
+
+        await Assert.That(Ids(result)).IsEmpty();
+    }
+
     [Test]
     public async Task A_name_in_what_is_no_database_is_reported()
     {

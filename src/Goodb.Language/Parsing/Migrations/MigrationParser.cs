@@ -410,7 +410,13 @@ internal sealed partial class MigrationParser
     private DatabaseFunction? ReadFunction()
     {
         var names = new ModuleNames(new([]), new([]), new([]));
-        var function = FunctionSyntax.Read(_tokens, names, inBlock: _blockDepth > 0);
+
+        var function = FunctionSyntax.Read(
+            _tokens,
+            names,
+            inBlock: _blockDepth > 0,
+            isMigration: true
+        );
 
         return function is { IsBroken: false } ? function : null;
     }

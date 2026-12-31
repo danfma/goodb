@@ -21,26 +21,35 @@ internal sealed class FunctionSyntax
     private readonly TokenStream _tokens;
     private readonly ModuleNames _names;
     private readonly bool _inBlock;
+    private readonly bool _isMigration;
 
     private string _function = string.Empty;
     private bool _isBroken;
 
-    private FunctionSyntax(TokenStream tokens, ModuleNames names, bool inBlock)
+    private FunctionSyntax(TokenStream tokens, ModuleNames names, bool inBlock, bool isMigration)
     {
         _tokens = tokens;
         _names = names;
         _inBlock = inBlock;
+        _isMigration = isMigration;
     }
 
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
     /// is refused is still given, marked as broken.
     /// </summary>
+    /// <param name="tokens">The tokens, at the word.</param>
+    /// <param name="names">The names of the module.</param>
+    /// <param name="inBlock">Whether the declaration stands between braces.</param>
+    /// <param name="isMigration">
+    /// Whether a migration says it. One that was applied is not written again, so it may keep a name that a schema is refused (#338).
+    /// </param>
     public static DatabaseFunction? Read(
         TokenStream tokens,
         ModuleNames names,
-        bool inBlock = false
-    ) => new FunctionSyntax(tokens, names, inBlock).Read();
+        bool inBlock = false,
+        bool isMigration = false
+    ) => new FunctionSyntax(tokens, names, inBlock, isMigration).Read();
 
     private DatabaseFunction? Read()
     {
@@ -521,21 +530,25 @@ internal sealed class FunctionSyntax
         }
         else
         {
-            targets.Add(new FunctionTarget(database, name));
+            var target = new FunctionTarget(database, name);
+            targets.Add(target);
 
-            if (name.LimitOfPostgreSql is { } limit)
+            if ((name.LimitOfPostgreSql ?? SyntaxFormProblem(target)) is { } refusal)
             {
                 _tokens.ReportLimitOfPostgreSql(
                     DiagnosticDescriptors.InvalidFunctionDeclaration,
                     _tokens.LocationOf(text),
                     _function,
-                    limit
+                    refusal
                 );
             }
         }
 
         return true;
     }
+
+    private string? SyntaxFormProblem(FunctionTarget target) =>
+        _isMigration ? null : PostgreSqlSyntaxForms.ProblemOf(target);
 
     // The word of 'database::', if one is written.
     private Token? ReadPrefix()

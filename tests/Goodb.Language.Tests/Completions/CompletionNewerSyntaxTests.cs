@@ -54,7 +54,7 @@ public sealed class CompletionNewerSyntaxTests
         session seen: DateTime
         session opened: WallTime
         function stamped(): DateTime = "now"
-        function walled(): LocalDateTime = "localtimestamp"
+        function walled(): LocalDateTime = "public.wall_time"
         entity Slot { at: LocalDateTime @primary }
         entity A {
             id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; done: Bool; later: LocalDateTime?; due: Slot

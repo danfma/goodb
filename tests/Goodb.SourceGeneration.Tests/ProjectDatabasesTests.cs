@@ -259,6 +259,7 @@ public sealed class ProjectDatabasesTests
     )]
     [Arguments("ORM370", "function far(x: Int): Int = \"" + Long + "a\"")]
     [Arguments("ORM370", "function far(x: Int): Int = \"" + Long + "a.f\"")]
+    [Arguments("ORM370", "function first_of(a: Int?, b: Int): Int = \"coalesce\"")]
     [Arguments("ORM508", "entity A { id: Int @primary; j: JsonText @index }")]
     [Arguments("ORM508", "entity A { id: Int @primary; j: JsonText; rules { index(id, j) } }")]
     [Arguments(

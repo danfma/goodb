@@ -341,7 +341,9 @@ Isso cria `CREATE UNIQUE INDEX … ON "account" (lower(email)) WHERE …`: `Ada@
 query usa o índice quando escreve a mesma chamada, `where lower(a.email) == lower(email)`.
 
 - Os argumentos são membros de valor da entidade e literais. Uma operação, outra chamada, um valor da sessão e uma parte
-  de uma referência são recusados (`ORM692`): declare uma única função do banco que faça tudo. Uma referência, uma
+  de uma referência são recusados (`ORM692`): declare uma única função do banco que faça tudo. `sent_at ?? created_at`
+  também é uma: crie uma função `IMMUTABLE` que faça isso e declare-a como
+  `function first_of(a: DateTime?, b: DateTime): DateTime = postgres::"public.first_of", sqlite::"coalesce"`. Uma referência, uma
   coleção de entidades, um tipo errado e uma chamada que não lê nenhum membro são `ORM508`.
 - Um membro que pode ser nulo precisa de um parâmetro com `?`, como
   `function lower_of(value: String?): String? = "lower"`. Dois nulos são dois valores, a menos que o índice diga

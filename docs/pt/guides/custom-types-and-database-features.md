@@ -460,7 +460,20 @@ O texto é o nome no banco, `name` ou `schema.name`, com as maiúsculas e minús
 - `postgres::"…", sqlite::"…"` dá um nome para cada banco citado. Uma unit que chama uma função sem nome para o banco da sua sessão lança `NotSupportedException` antes de qualquer instrução rodar.
 - Uma função não pode ter o nome de outra função, `alias` ou unit do seu módulo (`ORM371`), e nenhuma linha, `let`, lambda ou parâmetro das units do módulo pode ter o nome dela.
 
-`nullif`, `coalesce` e `greatest` (assim como `least`) são sintaxe do PostgreSQL e não funções dele: um nome é escrito entre aspas, então uma declaração de uma delas faz build e falha quando uma unit que a chama roda ali. O GoodbQL escreve `coalesce` como `??`.
+Alguns nomes que parecem funções são só sintaxe do PostgreSQL, e um nome entre aspas nunca é um deles. Uma declaração que dá um deles ao PostgreSQL, sem schema ou em `pg_catalog`, é `ORM370`, que diz o que escrever:
+
+| Nome | Em GoodbQL |
+| --- | --- |
+| `coalesce` | `a ?? b` |
+| `greatest`, `least` | `a > b ? a : b`, `a < b ? a : b`. Diferem quando um deles falta: o PostgreSQL dá o outro. |
+| `nullif` | `a == b ? null : a`, só como valor atribuído |
+| `trim` | A função `"btrim"`, que tira espaços, ou `a.Trim()`, que tira todo espaço em branco |
+| `cast` | `a as Type` |
+| `current_timestamp`, `localtimestamp`, `current_date` | `std::now()`, `std::now() in zone tz`, `(std::now() in zone tz).date` |
+| `current_role`, `user`, `current_catalog` | as funções `"current_user"` e `"current_database"` |
+| `current_time`, `localtime`, `grouping`, `merge_action`, `treat`, e as formas `xml…` e `json_…` | nada |
+
+`extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` e `xmlexists` também são funções, chamadas com vírgulas e sem palavras: `position` é `"position"(texto, parte)`. Uma função sua pode ter qualquer nome, com o seu schema: `postgres::"public.coalesce"`. O SQLite tem funções com alguns desses nomes, então `sqlite::"coalesce"` é aceito, e também `"coalesce"` em um projeto só de SQLite. Uma migration escrita antes continua a ser lida com um nome desses.
 
 ### Tipos de coluna de uma função
 

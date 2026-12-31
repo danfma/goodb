@@ -579,8 +579,24 @@ identifier**: nothing of it is SQL.
 - A function cannot take the name of another function, `alias` or unit of its module (`ORM371`), and no row, `let`, lambda
   or parameter of the module's units can take its name.
 
-`nullif`, `coalesce` and `greatest` (like `least`) are syntax of PostgreSQL and no functions of it: a name is written quoted,
-so a declaration of one of them builds and fails when a unit that calls it runs there. GoodbQL writes `coalesce` as `??`.
+Some names that look like functions are syntax of PostgreSQL alone, and a quoted name is never one of them. A declaration
+that gives one to PostgreSQL, without a schema or in `pg_catalog`, is `ORM370`, which says what to write:
+
+| Name | In GoodbQL |
+| --- | --- |
+| `coalesce` | `a ?? b` |
+| `greatest`, `least` | `a > b ? a : b`, `a < b ? a : b`. They differ where one is missing: PostgreSQL gives the other one. |
+| `nullif` | `a == b ? null : a`, only as a value that is assigned |
+| `trim` | The function `"btrim"`, which takes spaces off, or `a.Trim()`, which takes off every white space |
+| `cast` | `a as Type` |
+| `current_timestamp`, `localtimestamp`, `current_date` | `std::now()`, `std::now() in zone tz`, `(std::now() in zone tz).date` |
+| `current_role`, `user`, `current_catalog` | the functions `"current_user"` and `"current_database"` |
+| `current_time`, `localtime`, `grouping`, `merge_action`, `treat`, and the `xml…` and `json_…` forms | nothing |
+
+`extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` and `xmlexists` are functions too, called with
+commas and no words: `position` is `"position"(text, part)`. A function of your own may have any name, with its schema:
+`postgres::"public.coalesce"`. SQLite has functions of some of these names, so `sqlite::"coalesce"` is taken, and so is
+`"coalesce"` in a project of SQLite alone. A migration that was written before still reads such a name.
 
 ### Column Types Of A Function
 

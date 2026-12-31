@@ -329,7 +329,9 @@ It creates `CREATE UNIQUE INDEX … ON "account" (lower(email)) WHERE …`: `Ada
 query uses the index when it writes the same call, `where lower(a.email) == lower(email)`.
 
 - The arguments are value members of the entity and literals. An operation, another call, a value of the session and a part
-  of a reference are refused (`ORM692`): declare one function of the database that does it all. A reference, a collection of
+  of a reference are refused (`ORM692`): declare one function of the database that does it all. `sent_at ?? created_at` is
+  one too: create a function that is `IMMUTABLE` and does it, and declare it as
+  `function first_of(a: DateTime?, b: DateTime): DateTime = postgres::"public.first_of", sqlite::"coalesce"`. A reference, a collection of
   entities, a wrong type and a call that reads no member are `ORM508`.
 - A member that can be null needs a parameter with `?`, as `function lower_of(value: String?): String? = "lower"`. Two
   nulls are two values, unless the index says [`nulls: same`](#nulls-that-are-the-same).

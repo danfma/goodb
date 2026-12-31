@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using TUnit.Assertions;
@@ -108,21 +107,6 @@ public sealed class OwnSqlConformanceTests
         await Assert.That(written).IsEqualTo(1);
 
         await Assert.That(free).IsEqualTo(new Job(2, null));
-    }
-
-    // A declared function is called by its quoted name, which these have none of on PostgreSQL.
-    [Test]
-    [Arguments("coalesce")]
-    [Arguments("nullif")]
-    [Arguments("greatest")]
-    [Arguments("least")]
-    public async Task What_is_syntax_of_SQL_is_no_function_of_PostgreSQL(string name)
-    {
-        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-
-        await Assert
-            .That(async () => await harness.ExecuteAsync($"SELECT \"{name}\"(1, 2)"))
-            .Throws<DbException>();
     }
 
     private static Task<List<Job>> TakeAsync(ISession session, int count) =>

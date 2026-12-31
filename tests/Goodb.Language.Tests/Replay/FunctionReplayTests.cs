@@ -36,6 +36,19 @@ public class FunctionReplayTests
         await Assert.That(sql).Contains("DEFAULT \"other\"(CAST('A' AS text))");
     }
 
+    // A schema is refused such a name (#338), and a migration that was applied before has to be read all the same.
+    [Test]
+    public async Task A_migration_that_names_syntax_of_PostgreSQL_is_still_read()
+    {
+        var said = Replayed.Said(
+            Created,
+            "module app\ncreate function first_of(a: Int?, b: Int): Int = \"coalesce\"",
+            "module app\ndrop function first_of"
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+
     [Test]
     [Arguments("create function new_code(): String = \"x\"")]
     [Arguments("alter function missing(): String = \"x\"")]
