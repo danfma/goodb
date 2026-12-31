@@ -41,14 +41,14 @@ public sealed class SchemaCacheabilityTests
     [Test]
     public async Task Two_files_that_refer_to_each_other_are_read_again_each_for_its_own_change()
     {
-        const string academic =
-            "module academic\nentity Menu { id: Int @primary; operator: platform.Operator }";
+        const string kitchen =
+            "module kitchen\nentity Menu { id: Int @primary; operator: platform.Operator }";
 
         const string platform =
-            "module platform\nentity Operator { id: Int @primary; menus: Set<academic.Menu> }";
+            "module platform\nentity Operator { id: Int @primary; menus: Set<kitchen.Menu> }";
 
         var compilation = CSharpCompilation.Create("Tests");
-        var first = new TestAdditionalText("schema/academic.goql", academic);
+        var first = new TestAdditionalText("schema/kitchen.goql", kitchen);
 
         var driver = GeneratorTestHarness.CreateDriver(
             first,
@@ -60,8 +60,8 @@ public sealed class SchemaCacheabilityTests
         driver = driver.ReplaceAdditionalText(
             first,
             new TestAdditionalText(
-                "schema/academic.goql",
-                academic + "\n# said again\nquery menus() { from m in Menu select m }"
+                "schema/kitchen.goql",
+                kitchen + "\n# said again\nquery menus() { from m in Menu select m }"
             )
         );
 
@@ -98,8 +98,8 @@ public sealed class SchemaCacheabilityTests
         string members
     )
     {
-        const string academic =
-            "module academic\nsession tenant: Int\n"
+        const string kitchen =
+            "module kitchen\nsession tenant: Int\n"
             + "entity Menu { id: Int @primary; operator: platform.Operator }";
 
         var platform =
@@ -112,7 +112,7 @@ public sealed class SchemaCacheabilityTests
         var second = new TestAdditionalText("schema/platform.goql", platform);
 
         var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("schema/academic.goql", academic),
+            new TestAdditionalText("schema/kitchen.goql", kitchen),
             second
         );
 

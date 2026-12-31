@@ -1,7 +1,7 @@
 # Feature 049: two modules that refer to each other, one of them by a key of two columns.
-module academic
+module kitchen
 
-entity ClassGroup {
+entity Season {
   year: Int
   code: Int
   title: String
@@ -16,7 +16,7 @@ entity ClassGroup {
 entity Menu {
   id: Int @primary
   title: String
-  class_group: ClassGroup
+  season: Season
   operator: platform.Operator
 }
 
@@ -41,23 +41,23 @@ mutation open_menu(operator: Int, name: String, year: Int, code: Int, menu: Int,
       x.id = operator
       x.name = name
     })
-    with g = (insert ClassGroup c {
-      c.year = year
-      c.code = code
-      c.title = title
-      c.lead = o
+    with s = (insert Season n {
+      n.year = year
+      n.code = code
+      n.title = title
+      n.lead = o
     })
     insert Menu m {
       m.id = menu
       m.title = title
-      m.class_group = g
+      m.season = s
       m.operator = o
     }
     returning m.id
   }
 }
 
-mutation settle(operator: Int, home: ClassGroup) {
+mutation settle(operator: Int, home: Season) {
   update platform.Operator o
   where o.id == operator
   set { o.home = home }
@@ -66,12 +66,12 @@ mutation settle(operator: Int, home: ClassGroup) {
 stream query menus_by_operator() {
   from m in Menu
   order by m.operator.name, m.id
-  select m { title; class_group: { year; code; title; lead: { name } }; operator: { name; home: { title } } }
+  select m { title; season: { year; code; title; lead: { name } }; operator: { name; home: { title } } }
 }
 
 stream query operators_with_work() {
   from o in platform.Operator
-  where any(from m in o.menus where m.class_group.year > 0)
+  where any(from m in o.menus where m.season.year > 0)
   order by o.id
   select o {
     name

@@ -1,5 +1,5 @@
 using Goodb.Abstractions.Sessions;
-using Goodb.Providers.ConformanceTests.Schema.Academic;
+using Goodb.Providers.ConformanceTests.Schema.Kitchen;
 using Goodb.Providers.ConformanceTests.Schema.Platform;
 using Goodb.Providers.ConformanceTests.Schema.Roster;
 using TUnit.Assertions;
@@ -105,7 +105,7 @@ public sealed class RecordAcrossFilesConformanceTests
 
         var returned = (
             await session.AddOperators([
-                new NewOperator(2, "bea", new ClassGroupKey(2026, 1)),
+                new NewOperator(2, "bea", new SeasonKey(2026, 1)),
                 new NewOperator(3, "cid", null),
             ])
         )

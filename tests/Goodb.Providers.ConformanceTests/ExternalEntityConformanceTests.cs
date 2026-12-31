@@ -14,9 +14,9 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class ExternalEntityConformanceTests
 {
     private const string Migration =
-        "create module platform; create module academic; "
+        "create module platform; create module kitchen; "
         + "external @table(\"operators\") entity platform.Operator { id: Int @primary; name: String; }; "
-        + "create entity academic.Menu { id: Int @primary; operator: platform.Operator; }";
+        + "create entity kitchen.Menu { id: Int @primary; operator: platform.Operator; }";
 
     private const string PostgreSqlTable =
         "CREATE SCHEMA platform; CREATE TABLE platform.operators (id integer PRIMARY KEY, name varchar(80) NOT NULL); "
@@ -42,7 +42,7 @@ public sealed class ExternalEntityConformanceTests
         await Assert
             .That(
                 await database.RowsAsync(
-                    "SELECT count(*) FROM pg_namespace WHERE nspname IN ('academic', 'platform')"
+                    "SELECT count(*) FROM pg_namespace WHERE nspname IN ('kitchen', 'platform')"
                 )
             )
             .IsEquivalentTo(["0"]);
@@ -83,12 +83,10 @@ public sealed class ExternalEntityConformanceTests
         );
 
         await Assert.That(report.Refusal).IsNull();
-        await database.ExecuteAsync("INSERT INTO academic.menu VALUES (1, 1)");
+        await database.ExecuteAsync("INSERT INTO kitchen.menu VALUES (1, 1)");
 
         await Assert
-            .That(async () =>
-                await database.ExecuteAsync("INSERT INTO academic.menu VALUES (2, 9)")
-            )
+            .That(async () => await database.ExecuteAsync("INSERT INTO kitchen.menu VALUES (2, 9)"))
             .Throws<Exception>();
     }
 
@@ -99,7 +97,7 @@ public sealed class ExternalEntityConformanceTests
 
         await database.ExecuteAsync(
             "CREATE SCHEMA platform; CREATE TABLE platform.operators (id integer PRIMARY KEY); "
-                + "CREATE SCHEMA academic; CREATE TABLE academic.menu (id integer PRIMARY KEY, operator_id integer)"
+                + "CREATE SCHEMA kitchen; CREATE TABLE kitchen.menu (id integer PRIMARY KEY, operator_id integer)"
         );
 
         var directory = Directory(("base", Migration));
@@ -138,7 +136,7 @@ public sealed class ExternalEntityConformanceTests
         var applied = await database.ApplyAsync(SqliteDirectory(Migration));
 
         await Assert.That(applied.Refusal).IsNull();
-        await database.ExecuteAsync("INSERT INTO \"academic.menu\" VALUES (1, 1)");
+        await database.ExecuteAsync("INSERT INTO \"kitchen.menu\" VALUES (1, 1)");
     }
 
     [Test]

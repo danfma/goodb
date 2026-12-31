@@ -30,10 +30,10 @@ means that declaration and no other. `module.Name` is read wherever such a name 
 collection, `extending`, `alias Name = module.Type`, the type of a parameter, `from x in module.Entity`, `join`,
 `insert`, `update` and `delete`.
 
-<!-- example:goql schema/class_group.goql
-module academic;
+<!-- example:goql schema/season.goql
+module kitchen;
 
-entity ClassGroup {
+entity Season {
   id: Uuid @primary;
 }
 -->
@@ -45,11 +45,11 @@ external entity Operator {
 }
 -->
 ```goql
-module academic
+module kitchen
 
 entity Menu {
   id: Uuid @primary
-  class_group: ClassGroup        # an entity of another file, found by its name
+  season: Season                 # an entity of another file, found by its name
   operator: platform.Operator    # the module is written only where it says more
 }
 ```

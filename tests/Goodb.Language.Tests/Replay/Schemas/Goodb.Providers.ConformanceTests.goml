@@ -1512,12 +1512,12 @@ create entity Enrollment {
   school: School by (tenant_id shared, id)
 }
 
-create module academic
+create module kitchen
 create module platform
 module platform
 create function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
-create entity academic.Stamp { code: String @default(platform.swapped("a-b", "-", "+")); id: Int @primary }
-create entity academic.ClassGroup {
+create entity kitchen.Stamp { code: String @default(platform.swapped("a-b", "-", "+")); id: Int @primary }
+create entity kitchen.Season {
   year: Int
   code: Int
   title: String
@@ -1527,11 +1527,11 @@ create entity academic.ClassGroup {
     primary(year, code)
   }
 }
-create entity platform.Operator { id: Int @primary; name: String; home: academic.ClassGroup? }
-create entity academic.Menu {
+create entity platform.Operator { id: Int @primary; name: String; home: kitchen.Season? }
+create entity kitchen.Menu {
   id: Int @primary
   title: String
-  class_group: academic.ClassGroup
+  season: kitchen.Season
   operator: platform.Operator
 }
 

@@ -1,5 +1,5 @@
 using Goodb.Abstractions.Sessions;
-using Goodb.Providers.ConformanceTests.Schema.Academic;
+using Goodb.Providers.ConformanceTests.Schema.Kitchen;
 using Goodb.Providers.ConformanceTests.Schema.Platform;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -22,7 +22,7 @@ public sealed class ModuleReferenceConformanceTests
 
             await session.OpenMenu(2, "bea", 2026, 2, 20, "lunch");
             await session.OpenMenu(1, "ana", 2026, 1, 10, "soup");
-            await session.Settle(1, new ClassGroupKey(2026, 2));
+            await session.Settle(1, new SeasonKey(2026, 2));
 
             var menus = await session.MenusByOperator().ToListAsync();
             var operators = await session.OperatorsWithWork().ToListAsync();
@@ -30,7 +30,7 @@ public sealed class ModuleReferenceConformanceTests
             return
             [
                 .. menus.Select(x =>
-                    $"{x.Title}:{x.ClassGroup.Year}.{x.ClassGroup.Code}:{x.ClassGroup.Lead.Name}:"
+                    $"{x.Title}:{x.Season.Year}.{x.Season.Code}:{x.Season.Lead.Name}:"
                     + $"{x.Operator.Name}:{x.Operator.Home?.Title ?? "-"}"
                 ),
                 .. operators.Select(x =>
@@ -53,8 +53,8 @@ public sealed class ModuleReferenceConformanceTests
 
     // 072: the statement of the insert calls the function of the other module, and so does the column.
     [Test]
-    [Arguments("postgres", "academic.stamp")]
-    [Arguments("sqlite", "\"academic.stamp\"")]
+    [Arguments("postgres", "kitchen.stamp")]
+    [Arguments("sqlite", "\"kitchen.stamp\"")]
     public async Task A_default_that_calls_a_function_of_another_module_fills_the_member(
         string provider,
         string table
@@ -82,7 +82,7 @@ public sealed class ModuleReferenceConformanceTests
         await session.OpenMenu(1, "ana", 2026, 1, 10, "soup");
 
         await Assert
-            .That(async () => await session.Settle(1, new ClassGroupKey(1999, 9)))
+            .That(async () => await session.Settle(1, new SeasonKey(1999, 9)))
             .Throws<Exception>();
     }
 }

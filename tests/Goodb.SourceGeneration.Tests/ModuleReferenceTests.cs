@@ -20,10 +20,10 @@ public sealed class ModuleReferenceTests
         }
         """;
 
-    private const string Groups = """
-        module academic
+    private const string Seasons = """
+        module kitchen
 
-        entity ClassGroup {
+        entity Season {
           id: Uuid @primary
           title: String
           menus: Set<Menu>
@@ -31,11 +31,11 @@ public sealed class ModuleReferenceTests
         """;
 
     private const string Menus = """
-        module academic
+        module kitchen
 
         entity Menu {
           id: Uuid @primary
-          class_group: ClassGroup
+          season: Season
           operator: platform.Operator
         }
         """;
@@ -44,15 +44,15 @@ public sealed class ModuleReferenceTests
     public async Task A_reference_reaches_an_entity_of_another_file_and_of_another_module()
     {
         const string units = """
-            module academic
+            module kitchen
 
             query menus() {
               from m in Menu
-              order by m.class_group.title, m.operator.name
-              select { m.id; group = m.class_group.title; by = m.operator.name }
+              order by m.season.title, m.operator.name
+              select { m.id; season = m.season.title; by = m.operator.name }
             }
 
-            query groups() { from c in ClassGroup select c { title; menus: { id; operator: { name } } } }
+            query seasons() { from s in Season select s { title; menus: { id; operator: { name } } } }
 
             query operators() { from o in platform.Operator select o }
 
@@ -61,10 +61,10 @@ public sealed class ModuleReferenceTests
             }
             """;
 
-        await Assert.That(Problems(Platform, Groups, Menus, units)).IsEmpty();
+        await Assert.That(Problems(Platform, Seasons, Menus, units)).IsEmpty();
 
         var errors = GeneratedCodeCompilation.Errors(
-            [Platform, Groups, Menus, units],
+            [Platform, Seasons, Menus, units],
             string.Empty
         );
 
@@ -171,7 +171,7 @@ public sealed class ModuleReferenceTests
     [Test]
     public async Task An_external_entity_is_mapped_and_never_created()
     {
-        var generated = Generated(Platform, Groups, Menus);
+        var generated = Generated(Platform, Seasons, Menus);
         var binding = Source(Platform, "Operator.Binding");
 
         await Assert.That(binding).DoesNotContain("CREATE TABLE");
@@ -199,7 +199,7 @@ public sealed class ModuleReferenceTests
     public async Task An_alias_with_the_name_of_a_module_that_the_unit_qualifies_by_is_refused()
     {
         const string units = """
-            module academic
+            module kitchen
 
             query q() {
               from platform in Menu
@@ -209,7 +209,7 @@ public sealed class ModuleReferenceTests
             """;
 
         await Assert
-            .That(Problems(Platform, Groups, Menus, units).Select(x => x.Id))
+            .That(Problems(Platform, Seasons, Menus, units).Select(x => x.Id))
             .Contains("ORM434");
     }
 

@@ -59,9 +59,9 @@ public sealed class DataStatementReplayTests
     {
         var said = Replayed.Said(
             "create module platform; create entity Operator { id: Int @primary; name: String }",
-            "create module academic; create entity Operator { id: Int @primary }",
+            "create module kitchen; create entity Operator { id: Int @primary }",
             """
-            module academic
+            module kitchen
             create entity Other { id: Int @primary }
             insert platform.Operator o { o.id = 1; o.name = "a" }
             update platform.Operator o where o.id == 1 set { o.name = "b" }

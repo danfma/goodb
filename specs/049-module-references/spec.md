@@ -7,11 +7,11 @@ project. No file is ever named. Where the name alone does not say which, `module
 a table that this project does not own.
 
 ```goql
-module academic;
+module kitchen;
 
 entity Menu {
   id: Uuid @primary;
-  class_group: ClassGroup;        // an entity of another file, found by its name
+  season: Season;                 // an entity of another file, found by its name
   operator: platform.Operator;    // the module is written only where it says more
 }
 ```

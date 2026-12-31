@@ -13,7 +13,7 @@ trait Identified { id: Uuid @primary @default(new_id()); }
 ```
 
 ```goql
-module academic;
+module kitchen;
 entity Menu extending platform.Identified { name: String; }
 ```
 

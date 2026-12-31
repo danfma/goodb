@@ -5,8 +5,8 @@ An external entity, and types with the module they are in
 @table("operators")
 external entity Operator extending shared.Stamped {
   id: Uuid @primary;
-  group: academic.ClassGroup?;
-  menus: Set<academic.Menu>;
+  season: kitchen.Season?;
+  menus: Set<kitchen.Menu>;
 }
 
 ---
@@ -50,7 +50,7 @@ external entity Operator extending shared.Stamped {
 A collection reads from an entity of another module
 ==================
 
-module academic;
+module kitchen;
 
 entity Page {
   locales: Set<String>(from: platform.Label, value: locale);
@@ -86,7 +86,7 @@ entity Page {
 A join reads an entity of another module
 ==================
 
-module academic;
+module kitchen;
 
 query held() {
   from p in Page
