@@ -120,3 +120,10 @@ create view PublishedBook {
     b.author
   }
 }
+
+external @table("sales_by_book") view BookSales {
+  book: Book
+  copies: Int
+  revenue: Decimal @column("total")
+  view: String?
+}

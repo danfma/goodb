@@ -57,6 +57,17 @@ view LatestSale {
   select { s.id; s.shop }
 }
 
+# One that the SQL of a test makes, and that is read as those above.
+external view OpenSale {
+  id: Int
+  shop: Shop
+  amount: Decimal
+  sold: DateTime
+  code: Uuid
+  gift: Bool
+  remark: String? @column("note")
+}
+
 mutation revenue_add_shop(id: Int, name: String) {
   insert Shop s { s.id = id; s.name = name }
 }
@@ -107,6 +118,14 @@ query revenue_shops_with_sales() {
   from h in Shop
   order by h.id
   select { h.name; views = count(from r in ShopRevenue where r.shop.id == h.id) }
+}
+
+query revenue_open(least: Decimal, code: Uuid) {
+  from o in OpenSale
+  join h in Shop on o.shop.id == h.id
+  where o.amount > least && o.code == code && o.gift
+  order by o.sold
+  select { o.id; shop = o.shop.name; o.amount; o.sold; o.code; o.remark }
 }
 
 query revenue_notes() {

@@ -59,6 +59,8 @@ public sealed partial class CompletionAcceptanceTests
         "takes a parameter of type",
         "is held by",
         "is not a condition",
+        // ORM132: in a check, where the same member begins a comparison.
+        "not a condition; compare it with",
         "is a row",
         "is a record, which is no value; write one of its members",
         // ORM687: a query of a source selects 'r.holder.id', which begins with the reference that is offered.

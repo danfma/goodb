@@ -106,10 +106,11 @@ external view ShopRevenue { shop: Uuid; total: Decimal }
 - **FR-012**: `apply`, `status` and `baseline` look for it as they do for an `external entity`: that it is there and is
   a view (materialized ones included), and each declared column with its type. A difference is `ORM436`. On SQLite a
   column that is computed has no declared type (R15), so there only its name is compared.
-- **FR-013**: `status` warns when it reads a table that has row level security, directly or through other views, and one
-  of the views on the way has no `security_invoker`, or is materialized. That every view on the way has it matters: one
-  with it over one without it gave the rows of every tenant (R3). The question is one recursive query of the catalog
-  (R13).
+- **FR-013**: `status` warns when it reads a table that has row level security, directly or through other views, and the
+  view that reads the table directly has no `security_invoker`, or any view on the way is materialized. What the views
+  over the first one have does not matter: one with the option over one without it gave the rows of every tenant (R3),
+  and one without it over one with it gave those of the policy (R13). A materialized one holds the rows that its owner
+  read, wherever it stands. The question is one recursive query of the catalog.
 - **FR-014**: An `external entity` over a view is an error that says `external view`. Only the database knows that it is
   one, so the error is that of `apply`, `status` and `baseline` (`ORM436`), and not of the build. It is a **break**:
   such an entity could be written, where the database let it, and one with a `primary` loses its key type and its
@@ -657,7 +658,7 @@ brings.
 | R10 | A parameter in a view | `there is no parameter $1`; SQLite: `parameters are not allowed in views` |
 | R11 | Under a view: drop a column that it reads, change its type or only its size, drop the table or the key that it groups by; rename a column and the table; add a column, a check, a default, `NOT NULL`; replace the view; drop and make it; the replacement of O3 | the first five refused; the next done, and the view follows; the next done; only a column at the end is taken; the grants and the comment are gone; the grants stay |
 | R12 | `pg_get_viewdef` of two views of one text, one of them temporary, and of one whose column was renamed under it beside a new one | equal |
-| R13 | A recursive query over `pg_rewrite` and `pg_depend` with six kinds of views over a table with row level security | said that rows are let out for a view without the option, one with it over that one, a materialized one and one with it over that; said that they are not for one with it over the table; left out one that reads no table |
+| R13 | A recursive query over `pg_rewrite` and `pg_depend` with six kinds of views over a table with row level security | said that rows are let out for a view without the option, one with it over that one, a materialized one and one with it over that; said that they are not for one with it over the table; left out one that reads no table. Then every way of three views (with the option, without it, materialized), read by a role under the policy, on 16, 17 and 18: 23 of 27 let rows out, which are those whose view next to the table has no option and those with a materialized one anywhere. The four that hold are the views with the option next to the table, with or without it in the two over them |
 | R14 | SQLite: a view over a table and over a function that are not there; a view with `goodb_*` in a connection without them | made, and `no such table` or `no such function` when read. In that connection `RENAME` and `DROP COLUMN` of a table that the view does not read failed too, and `ADD COLUMN` and `DROP VIEW` were done |
 | | SQLite: drop a view that another view reads | done, and the other fails when read |
 | R15 | SQLite: write to a view, index it, ask for its columns | `cannot modify … because it is a view`; `views may not be indexed`; a column that is computed has an empty type |

@@ -82,8 +82,9 @@ internal sealed record SchemaModel(
     /// <summary>Its entities and its views (099), which are read by one kind of name.</summary>
     public IEnumerable<EntityModel> Declared => Entities.Concat(Views);
 
-    /// <summary>The entities that a reference of the file may reach.</summary>
-    public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated, .. Reached];
+    /// <summary>The entities that a reference of the file may reach, of which a view is none (099).</summary>
+    public IReadOnlyList<EntityModel> Reachable =>
+        [.. Entities.Concat(Repeated).Concat(Reached).Where(x => !x.IsView)];
 
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0 && !LeavesMembersOut;
@@ -232,6 +233,9 @@ internal sealed record EntityModel(
 
     public bool IsView => View is not null;
 
+    /// <summary>Whether it is a view that something else makes, so that its members are declared (099).</summary>
+    public bool IsExternalView => IsExternal && IsView;
+
     /// <summary>The word that a message says what it is with.</summary>
     public string Noun => IsView ? "view" : "entity";
 
@@ -273,7 +277,9 @@ internal sealed record EntityModel(
 }
 
 /// <summary>What an entity that is a view is read from (099).</summary>
-/// <param name="Query">Its query; null where it could not be read, which has been said.</param>
+/// <param name="Query">
+/// Its query; null where it could not be read, which has been said, and for an external one, which declares its members.
+/// </param>
 internal sealed record ViewModel(QueryModel? Query)
 {
     /// <summary>The entities that it reads, directly and through other views, as <c>module.Entity</c>, in order.</summary>

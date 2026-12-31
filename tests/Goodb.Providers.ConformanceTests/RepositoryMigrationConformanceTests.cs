@@ -29,6 +29,7 @@ public sealed class RepositoryMigrationConformanceTests
 
         var directory = LanguageMigrations.Directory(text);
         await using var database = await AppliedDatabase.CreateAsync();
+        await ViewsOfAnother.MakeAsync(database, directory);
 
         var applier = new MigrationApplier(database.DataSource, "1");
 

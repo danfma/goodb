@@ -2840,6 +2840,16 @@ create view LatestSale {
   select { s.id; s.shop }
 }
 
+external view OpenSale {
+  id: Int
+  shop: Shop
+  amount: Decimal
+  sold: DateTime
+  code: Uuid
+  gift: Bool
+  remark: String? @column("note")
+}
+
 // Views (099).
 create module revenue_apart
 

@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Changes;
 
@@ -36,6 +37,18 @@ internal sealed class DropView(TableRef view, ViewNote? note, IReadOnlyList<Tabl
     public IReadOnlyList<TableRef> Others { get; } = others;
 
     public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
+}
+
+/// <summary>
+/// A view that a migration adopts (099): the database has it, so nothing of it runs, and <c>apply</c> looks for it before
+/// the migration runs.
+/// </summary>
+internal sealed class StatedView(ResolvedView view) : DatabaseChange
+{
+    public ResolvedView View { get; } = view;
+
+    // Nothing of it runs.
+    public override IEnumerable<string> Schemas => [];
 }
 
 /// <summary>Makes a view, which is not there.</summary>

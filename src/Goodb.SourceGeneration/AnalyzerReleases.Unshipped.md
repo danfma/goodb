@@ -219,7 +219,7 @@ ORM501  | GoodbQL | Error    | SQL of a check is a text
 ORM502  | GoodbQL | Error    | SQL check without a name
 ORM503  | GoodbQL | Error    | SQL that leaves its parentheses
 ORM504  | GoodbQL | Error    | SQL check on a scalar
-ORM430  | GoodbQL | Error    | 'external' without an entity
+ORM430  | GoodbQL | Error    | 'external' without an entity or a view
 ORM431  | GoodbQL | Error    | Extending an external entity
 ORM432  | GoodbQL | Error    | Managed and external under one name
 ORM433  | GoodbQL | Error    | Policy on an external entity

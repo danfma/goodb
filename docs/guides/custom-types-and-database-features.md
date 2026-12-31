@@ -1,6 +1,6 @@
 # Custom Types And Database Features
 
-Mapping C# types with `@csharp`, database and column names, PostgreSQL column types, PostgreSQL-only schemas, external entities, database functions, and PostgreSQL extensions.
+Mapping C# types with `@csharp`, database and column names, PostgreSQL column types, PostgreSQL-only schemas, external entities and views, database functions, and PostgreSQL extensions.
 
 ## Types Of Your Own In C#
 
@@ -515,7 +515,42 @@ external entity Operator {
   `index` or `postgres::index` in `rules`: Goodb makes nothing in its table. It takes a partial `unique(…, where: …)` in
   `rules`, which says that the table has that unique index: `matched by` may name it, and `apply` does not look for it.
 - One project may not declare an entity of one name both ways (`ORM432`).
+- It maps a table. For a view of the database write `external view`: `apply`, `status` and `baseline` refuse an
+  `external entity` that is one (`ORM436`).
 - See [migrations](migrations.md#external-entities) for what `apply` looks for in the database.
+
+### External Views
+
+`external view` maps a view that this project does not make. It declares the columns that are read, and is read as any other
+[view](queries.md#views):
+
+```goql
+module sales
+
+entity Shop {
+  id: Uuid @primary
+  name: String
+}
+
+@table("shop_revenue")
+external view ShopRevenue {
+  shop: Shop
+  total: Decimal @column("sum")
+}
+
+query shop_revenue_by_shop(shop: Uuid) {
+  from r in ShopRevenue where r.shop.id == shop select r
+}
+```
+
+- `EnsureCreated` and the migrations never make, change or drop it. `apply`, `status` and `baseline`
+  [look for it](migrations.md#external-views). A materialized view of PostgreSQL is one too.
+- It is never written to, and nothing refers to it (`ORM689`).
+- Its members take `@column` and `@postgres::column_type`. It has no key, so no `GetAsync`, no `rules`, no collection of entities, and it extends
+  nothing (`ORM688`).
+- **Goodb does not know what it reads.** A unit over it is not compared with the values of the session, and no role is refused for a
+  policy of a table under it. On PostgreSQL the policies hold for who reads only when the view that
+  reads the table has `security_invoker` and none on the way is materialized; `goodb migration status` warns of the others.
 
 ## Functions Of The Database
 

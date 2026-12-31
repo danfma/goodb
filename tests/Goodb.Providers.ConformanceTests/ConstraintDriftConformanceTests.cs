@@ -873,6 +873,8 @@ public sealed class ConstraintDriftConformanceTests
         var prepared = Directory(text);
         await using var database = await AppliedDatabase.CreateAsync();
 
+        await ViewsOfAnother.MakeAsync(database, prepared);
+
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             prepared,
             allowDestructive: true
@@ -906,6 +908,8 @@ public sealed class ConstraintDriftConformanceTests
 
         var prepared = SqliteDirectory(text);
         await using var database = SqliteAppliedDatabase.Create();
+
+        await ViewsOfAnother.MakeAsync(database, prepared);
 
         var report = await database.ApplyAsync(prepared);
 

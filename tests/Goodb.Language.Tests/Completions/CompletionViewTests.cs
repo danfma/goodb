@@ -11,6 +11,7 @@ public sealed class CompletionViewTests
         module sales
         entity Sale { id: Int @primary; amount: Int }
         view Large { from s in Sale where s.amount > 10 select { s.id; s.amount } }
+        external view Legacy { id: Int; amount: Int }
 
         """;
 
@@ -19,7 +20,20 @@ public sealed class CompletionViewTests
     [Arguments("view Other { from l in |")]
     public async Task It_is_offered_as_what_is_read(string unit)
     {
-        await Assert.That(Asked.Labels(Sales + unit)).Contains("Large").And.Contains("Sale");
+        await Assert
+            .That(Asked.Labels(Sales + unit))
+            .Contains("Large")
+            .And.Contains("Legacy")
+            .And.Contains("Sale");
+    }
+
+    [Test]
+    public async Task One_that_something_else_makes_is_offered_after_external()
+    {
+        await Assert
+            .That(Asked.Labels(Sales + "external |"))
+            .Contains("view")
+            .And.Contains("entity");
     }
 
     [Test]
@@ -33,6 +47,7 @@ public sealed class CompletionViewTests
         await Assert
             .That(Asked.Labels(Sales + declaration))
             .DoesNotContain("Large")
+            .And.DoesNotContain("Legacy")
             .And.Contains("Sale");
     }
 

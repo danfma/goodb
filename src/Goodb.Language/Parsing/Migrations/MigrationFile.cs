@@ -83,7 +83,8 @@ internal enum EntityOrigin
 }
 
 /// <summary>
-/// <c>create entity</c>, <c>external entity</c> or <c>adopt entity</c>, with what stands over it and its members.
+/// <c>create entity</c>, <c>external entity</c>, <c>external view</c> or <c>adopt entity</c>, with what stands over it and
+/// its members.
 /// </summary>
 internal sealed record CreateEntity(
     DeclarationName Entity,
@@ -95,6 +96,9 @@ internal sealed record CreateEntity(
     EntityOrigin Origin = EntityOrigin.Created
 ) : StructuralStatement(Location)
 {
+    /// <summary>Whether it is <c>external view</c> (099), whose members are columns and which has no rule.</summary>
+    public bool IsView { get; init; }
+
     /// <summary>The indexes that stand over it (063); those of a member are in the member.</summary>
     public EquatableArray<IndexModel> Indexes { get; init; } = new([]);
 
@@ -126,7 +130,9 @@ internal sealed record AlterFunction(DatabaseFunction Function, LocationInfo Loc
 internal sealed record DropFunction(string Name, LocationInfo Location)
     : StructuralStatement(Location);
 
-/// <summary><c>create view</c> or <c>alter view</c> (099), each of which declares the view whole.</summary>
+/// <summary>
+/// <c>create view</c>, <c>alter view</c> or <c>adopt view</c> (099), each of which declares the view whole.
+/// </summary>
 /// <param name="View">The view.</param>
 /// <param name="Table">What <c>@table</c> calls it in the database, or none.</param>
 /// <param name="Schema">The <c>schema:</c> of that <c>@table</c>.</param>
@@ -140,9 +146,13 @@ internal sealed record DeclareView(
     QueryModel Query,
     bool IsNew,
     LocationInfo Location
-) : StructuralStatement(Location);
+) : StructuralStatement(Location)
+{
+    /// <summary>Whether it is <c>adopt view</c>: an external view is of the project from here on, as it is.</summary>
+    public bool IsAdopted { get; init; }
+}
 
-/// <summary><c>drop view name;</c></summary>
+/// <summary><c>drop view name;</c>, which only forgets an external one.</summary>
 internal sealed record DropView(DeclarationName View, LocationInfo Location)
     : StructuralStatement(Location);
 

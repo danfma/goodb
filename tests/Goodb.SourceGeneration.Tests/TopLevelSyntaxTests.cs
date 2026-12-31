@@ -67,7 +67,7 @@ public sealed class TopLevelSyntaxTests
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains(
-                "'entity', 'abstract entity', 'external entity', 'view', 'scalar', 'query', 'stream query', 'mutation' or 'group'"
+                "'entity', 'abstract entity', 'external entity', 'view', 'external view', 'scalar', 'query', 'stream query', 'mutation' or 'group'"
             );
     }
 }

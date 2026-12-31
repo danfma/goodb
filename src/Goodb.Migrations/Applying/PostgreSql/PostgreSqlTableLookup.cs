@@ -32,9 +32,10 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
 
-    // A view or a foreign table may be what an external entity maps, though not what a baseline records.
+    // A foreign table may be what an external entity maps, though not what a baseline records, and a view is what an
+    // external view does.
     private const string Readable =
-        "SELECT c.relname::text FROM pg_catalog.pg_class c "
+        "SELECT c.relkind::text FROM pg_catalog.pg_class c "
         + OfTable
         + "AND c.relkind IN ('r', 'p', 'f', 'v', 'm')";
 
@@ -199,7 +200,14 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
         if (found.Count == 0)
         {
-            return [$"table {looked}, of the external entity {table.Declared.Entity}"];
+            return [ExternalDifference.Missing(table, looked.ToString())];
+        }
+
+        var kind = found[0] is "v" or "m" ? FoundRelation.View : FoundRelation.Table;
+
+        if (ExternalDifference.OfKind(table, looked.ToString(), kind) is { } other)
+        {
+            return [other];
         }
 
         var differences = new List<string>();
@@ -211,7 +219,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
             if (difference is not null)
             {
-                differences.Add($"{difference} (external entity {table.Declared.Entity})");
+                differences.Add(ExternalDifference.OfColumn(table, difference));
             }
         }
 

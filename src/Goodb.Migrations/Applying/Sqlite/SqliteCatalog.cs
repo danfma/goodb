@@ -98,6 +98,17 @@ internal sealed class SqliteCatalog(IDbSession session)
             table
         );
 
+    /// <summary>Whether what has the name is a <c>table</c> or a <c>view</c>; none when nothing has.</summary>
+    public ValueTask<List<string>> RelationsAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        TextsAsync(
+            "SELECT type FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name = @p1 COLLATE NOCASE",
+            cancellationToken,
+            name
+        );
+
     /// <summary>The indexes and triggers of a table that have a statement; those of its constraints have none.</summary>
     public ValueTask<List<SqliteObject>> AttachedAsync(
         string table,

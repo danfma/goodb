@@ -172,8 +172,8 @@ internal sealed partial class MigrationParser
         _tokens.Current.Text switch
         {
             "create" => ReadCreate(),
-            "external" => ReadWholeEntity(EntityOrigin.External),
-            "adopt" => ReadWholeEntity(EntityOrigin.Adopted),
+            "external" => ReadWhole(EntityOrigin.External),
+            "adopt" => ReadWhole(EntityOrigin.Adopted),
             "alter" => ReadAlter(),
             "module" => ReadModuleScope(),
             "rename" => ReadRename(),
@@ -281,8 +281,9 @@ internal sealed partial class MigrationParser
         return null;
     }
 
-    // ( "external" | "adopt" ) annotations "entity" … , with the body of 'create entity'.
-    private CreateEntity? ReadWholeEntity(EntityOrigin origin)
+    // ( "external" | "adopt" ) annotations "entity" … , with the body of 'create entity', as "external" annotations "view"
+    // has too; "adopt" annotations "view" has the query of 'create view'.
+    private StructuralStatement? ReadWhole(EntityOrigin origin)
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
@@ -300,8 +301,15 @@ internal sealed partial class MigrationParser
                 : null;
         }
 
+        if (_tokens.IsKeyword("view"))
+        {
+            return origin == EntityOrigin.External
+                ? ReadExternalView(annotations, location)
+                : ReadAdoptedView(annotations, location);
+        }
+
         RefuseDangling(annotations);
-        Expected($"'entity' after '{keyword.Text}'");
+        Expected($"'entity' or 'view' after '{keyword.Text}'");
         SkipRestOfBlock();
 
         return null;
@@ -877,9 +885,9 @@ internal sealed partial class MigrationParser
             case "create":
                 return Declared(ReadCreate());
             case "external":
-                return ReadWholeEntity(EntityOrigin.External);
+                return ReadWhole(EntityOrigin.External);
             case "adopt":
-                return ReadWholeEntity(EntityOrigin.Adopted);
+                return ReadWhole(EntityOrigin.Adopted);
             case "alter":
                 return Declared(ReadAlter());
             case "rename":

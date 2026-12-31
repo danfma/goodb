@@ -194,7 +194,17 @@ internal sealed class ReplayedMigration
 
         if (module is not null && module.Entities.TryGetValue(name.Name, out var entity))
         {
-            return entity;
+            if (!entity.Model.IsExternalView)
+            {
+                return entity;
+            }
+
+            Refuse(
+                name.Location,
+                $"'{name.Name}' is an external view and no entity; write 'external view {name.Name}' whole, or 'drop view {name.Name}'."
+            );
+
+            return null;
         }
 
         Refuse(

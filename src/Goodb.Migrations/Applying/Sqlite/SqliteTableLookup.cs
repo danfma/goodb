@@ -119,31 +119,39 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     {
         var name = SqliteRenderer.TableName(table.Table);
         var quoted = Renderer.Quote(name);
-        var entity = table.Declared.Entity;
+
+        var kinds = await _catalog.RelationsAsync(name, cancellationToken).ConfigureAwait(false);
+
+        if (kinds.Count == 0)
+        {
+            return [ExternalDifference.Missing(table, quoted)];
+        }
+
+        var kind = kinds[0] == "view" ? FoundRelation.View : FoundRelation.Table;
+
+        if (ExternalDifference.OfKind(table, quoted, kind) is { } other)
+        {
+            return [other];
+        }
 
         var there = (
             await _catalog.DeclaredColumnsAsync(name, cancellationToken).ConfigureAwait(false)
         ).ToDictionary(x => x.Name, SqliteNameComparer.Instance);
 
-        // A table has a column at least.
-        if (there.Count == 0)
-        {
-            return [$"table {quoted}, of the external entity {entity}"];
-        }
-
         return
         [
             .. table
-                .Columns.Select(x => DifferenceOf(x.Definition, there, quoted))
+                .Columns.Select(x => DifferenceOf(x.Definition, there, quoted, kind))
                 .OfType<string>()
-                .Select(x => $"{x} (external entity {entity})"),
+                .Select(x => ExternalDifference.OfColumn(table, x)),
         ];
     }
 
     private static string? DifferenceOf(
         ColumnDef column,
         Dictionary<string, SqliteDeclaredColumn> there,
-        string table
+        string table,
+        FoundRelation kind
     )
     {
         var name = $"column \"{column.Name}\" of {table}";
@@ -151,6 +159,12 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
         if (!there.TryGetValue(column.Name, out var found))
         {
             return name;
+        }
+
+        // A column that a view computes has no declared type, so that only its name is known.
+        if (kind == FoundRelation.View && found.Type.Length == 0)
+        {
+            return null;
         }
 
         var declared = Renderer.TypeName(column.DslType);

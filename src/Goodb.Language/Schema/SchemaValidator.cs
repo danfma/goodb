@@ -46,7 +46,8 @@ internal static class SchemaValidator
         System.Func<string, bool>? isView = null
     )
     {
-        List<EntityModel> reachable = [.. entities, .. reached];
+        // A view is no target: what refers to one is told so (099).
+        List<EntityModel> reachable = [.. entities.Concat(reached).Where(x => !x.IsView)];
         var diagnostics = new List<DiagnosticInfo>();
         var referred = ReferenceTargets.Of(reachable);
         var refused = new RefusedReferences(referred, convention);

@@ -98,6 +98,21 @@ internal sealed class MigrationTranslation
             }
             else if (units[i].Statement is CreateEntity { Origin: not EntityOrigin.Created } stated)
             {
+                if (stated.IsView)
+                {
+                    PutOff(migration);
+
+                    migration.AddFollowing(
+                        _views.Leave(units[i], stated.Entity, out var unleft),
+                        _tables
+                    );
+
+                    if (unleft is not null)
+                    {
+                        migration.Refuse(units[i], unleft);
+                    }
+                }
+
                 // 049: what a table is to the project changes, and the database keeps it as it is.
                 Stated(migration, units[i], stated.Entity, TablesAfter(units, i));
             }
@@ -108,7 +123,14 @@ internal sealed class MigrationTranslation
                 var tables = _tables;
                 adopted.AddRange(Change(migration, units[i], after));
                 var way = _views.MakeWay(migration.ChangesFrom(start));
-                IReadOnlyList<DatabaseChange> views = [.. way, .. _views.Follow(units[i])];
+                var followed = _views.Follow(units[i], out var unfollowed);
+                IReadOnlyList<DatabaseChange> views = [.. way, .. followed];
+
+                if (unfollowed is not null)
+                {
+                    migration.Refuse(units[i], unfollowed);
+                }
+
                 migration.AddBefore(start, units[i].Statement, views, tables);
             }
         }

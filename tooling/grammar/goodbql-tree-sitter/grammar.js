@@ -40,6 +40,7 @@ module.exports = grammar({
       $.record_definition,
       $.entity_definition,
       $.view_definition,
+      $.external_view_definition,
       $.query_definition,
       $.mutation_definition,
       $.group_definition,
@@ -374,6 +375,17 @@ module.exports = grammar({
       field('name', $.identifier),
       '{',
       repeat($.query_statement),
+      '}',
+    ),
+
+    // A view that something else makes, which declares its members as an entity does (099).
+    external_view_definition: $ => seq(
+      optional($._annotations),
+      'external',
+      'view',
+      field('name', $.identifier),
+      '{',
+      repeat($.member_declaration),
       '}',
     ),
 

@@ -44,10 +44,51 @@ internal sealed class ViewsInDatabase(
     /// <summary>Drops every view before SQL that a person wrote to change tables, which is not read.</summary>
     public IReadOnlyList<DatabaseChange> MakeWayForAny() => Drop(_ => true);
 
-    /// <summary>Follows what a statement does to the names of the views, and drops those that it drops.</summary>
-    public IReadOnlyList<DatabaseChange> Follow(ReplayUnit unit)
+    /// <summary>
+    /// Leaves a view to something else (<c>external view</c>), as the migrations made it so far: what this one says of it
+    /// before is done, and it is of the migrations no more.
+    /// </summary>
+    /// <param name="unit">The statement.</param>
+    /// <param name="view">The view, with its module.</param>
+    /// <param name="problem">Why it cannot be left, or null.</param>
+    public IReadOnlyList<DatabaseChange> Leave(
+        ReplayUnit unit,
+        DeclarationName view,
+        out string? problem
+    )
+    {
+        problem = null;
+
+        var isOfTheMigrations = unit.Before.Modules.Any(x =>
+            x.ModuleName == view.Module && x.Views.Any(y => y.Name == view.Name)
+        );
+
+        if (!isOfTheMigrations)
+        {
+            return [];
+        }
+
+        var changes = TakeTo(unit.Before);
+
+        if (_made.RemoveAll(x => x.Name == NameOf(view.Module!, view.Name)) == 0)
+        {
+            problem =
+                $"the view '{view.Name}' does not read what there is here, so it cannot be made before it is left; "
+                + "write 'external view' in a migration of its own";
+        }
+
+        return changes;
+    }
+
+    /// <summary>
+    /// Follows what a statement does to the names of the views, takes those that it adopts, and drops those that it drops.
+    /// </summary>
+    /// <param name="unit">The statements.</param>
+    /// <param name="problem">Why one of them cannot be followed, or null.</param>
+    public IReadOnlyList<DatabaseChange> Follow(ReplayUnit unit, out string? problem)
     {
         var changes = new List<DatabaseChange>();
+        problem = null;
 
         foreach (var statement in unit.Steps.Select(x => x.Statement).Distinct())
         {
@@ -55,6 +96,20 @@ internal sealed class ViewsInDatabase(
             {
                 case RenameModule rename:
                     Rename(rename.From.Name, rename.To.Name);
+                    break;
+
+                case DeclareView { IsAdopted: true } adopt:
+                    if (Adopt(unit.After, NameOf(adopt.View.Module!, adopt.View.Name)) is { } view)
+                    {
+                        changes.Add(new StatedView(view));
+                    }
+                    else
+                    {
+                        problem =
+                            $"the view '{adopt.View.Name}' does not read what there is here; write 'adopt view' in a "
+                            + "migration of its own";
+                    }
+
                     break;
 
                 // At its place, as what follows may take its name. A later view of that name takes nothing of it.
@@ -108,6 +163,28 @@ internal sealed class ViewsInDatabase(
         }
 
         return changes;
+    }
+
+    // What reads the adopted one was made while it was external, and is read again: from here on it goes before it.
+    private ResolvedView? Adopt(SchemaState state, string name)
+    {
+        var views = ReplayedViewRules.ViewsOf(state, convention);
+        var adopted = views.FirstOrDefault(x => NameOf(x.Module, x.Model.Name) == name);
+
+        if (adopted is null)
+        {
+            return null;
+        }
+
+        _made.Add(new MadeView(name, adopted));
+
+        var ordered = views.Select(MadeAs).OfType<MadeView>().ToList();
+
+        var others = _made.Where(x => ordered.All(y => y.Name != x.Name)).ToList();
+        _made.Clear();
+        _made.AddRange([.. ordered, .. others]);
+
+        return adopted;
     }
 
     // With those that read them, which go first.
@@ -174,5 +251,21 @@ internal sealed class ViewsInDatabase(
 
     // The name is the one that it has now, and the view as it was made. One that a statement drops is
     // forgotten: nothing of it comes back.
+    // One whose text is the same is what the migration says of it, and another one is still what was made.
+    private MadeView? MadeAs(ResolvedView view)
+    {
+        if (_made.Find(x => x.Name == NameOf(view.Module, view.Model.Name)) is not { } made)
+        {
+            return null;
+        }
+
+        return database.Written(view) == database.Written(made.View)
+            ? made with
+            {
+                View = view,
+            }
+            : made;
+    }
+
     private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false);
 }

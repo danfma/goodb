@@ -14,6 +14,11 @@ internal static class EntityStatements
 {
     public static bool Create(ReplayedMigration migration, CreateEntity statement)
     {
+        if (statement.IsView && !ViewStatements.GivesWay(migration, statement))
+        {
+            return false;
+        }
+
         if (statement.Origin != EntityOrigin.Created && Existing(migration, statement) is { } known)
         {
             return DeclareAnew(migration, known, statement);
@@ -97,6 +102,16 @@ internal static class EntityStatements
             migration.Refuse(
                 statement.Entity.Location,
                 $"Entity '{entity.Name}' is kept since {entity.KeptSince}; restore it first."
+            );
+
+            return false;
+        }
+
+        if (statement.Origin == EntityOrigin.Adopted && entity.Model.IsView)
+        {
+            migration.Refuse(
+                statement.Entity.Location,
+                $"'{entity.Name}' is an external view, which has no table to adopt; 'adopt view' takes it with its query."
             );
 
             return false;
@@ -345,24 +360,47 @@ internal static class EntityStatements
 
     public static bool Drop(ReplayedMigration migration, DropDeclaration statement)
     {
-        if (migration.Entity(statement.Name) is not { } entity)
+        if (
+            migration.Entity(statement.Name) is not { } entity
+            || RefuseReferred(migration, entity, statement.Name.Location)
+        )
         {
             return false;
         }
 
-        if (Referring(migration, entity) is { } referring)
-        {
-            migration.Refuse(
-                statement.Name.Location,
-                $"{referring} still refers to {entity.Name}; keep or drop it first."
-            );
+        Forget(migration, entity, statement.Location);
 
-            return false;
-        }
+        return true;
+    }
 
+    /// <summary>Takes an entity out of the schema, with nothing said of what refers to it.</summary>
+    public static void Forget(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        LocationInfo location
+    )
+    {
         var database = migration.Database;
-        database.Gone[entity.QualifiedName] = migration.Trace(statement.Location, "dropped");
+        database.Gone[entity.QualifiedName] = migration.Trace(location, "dropped");
         database.Drop(entity);
+    }
+
+    /// <summary>Refuses to take away an entity that a live member of another one refers to.</summary>
+    public static bool RefuseReferred(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        LocationInfo location
+    )
+    {
+        if (Referring(migration, entity) is not { } referring)
+        {
+            return false;
+        }
+
+        migration.Refuse(
+            location,
+            $"{referring} still refers to {entity.Name}; keep or drop it first."
+        );
 
         return true;
     }
@@ -493,6 +531,7 @@ internal static class EntityStatements
             ]),
             Policies = statement.Policies,
             IsExternal = statement.Origin == EntityOrigin.External,
+            View = statement.IsView ? new ViewModel(Query: null) : null,
         };
 
         // Each name once, so that the members of many entities are read in a time that grows with them.

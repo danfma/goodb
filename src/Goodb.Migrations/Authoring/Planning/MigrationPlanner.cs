@@ -51,7 +51,7 @@ internal sealed class MigrationPlanner
         (_match, _blockage) = BlockedEntities.Of(replayed, project);
         _leaving = KeepOrder.Of(_match, _blockage);
         _keys = KeyRedefinitions.Of(Writable, project);
-        _views = new ViewLines(replayed.Live.Views, project.Views);
+        _views = new ViewLines(replayed.Live.Views, project.Views, [.. project.Entities]);
 
         _externals = ExternalKeyChanges.Of(
             ExternalEntityStatements.Of(_match, _blockage),
@@ -214,7 +214,20 @@ internal sealed class MigrationPlanner
     {
         foreach (var (view, lines) in _views.Declared)
         {
-            if (_blockage.Entities.Count == 0)
+            if (_leaving.Any(x => IsTableUnder(view, x)))
+            {
+                _migration.Add(
+                    view.Module,
+                    new ChangeLine(
+                        "todo",
+                        [
+                            $"'{view.Name}' had a table of this project, and is an external view now. Move the rows that you need, write 'drop entity {view.Name}', and then:",
+                            .. lines,
+                        ]
+                    )
+                );
+            }
+            else if (_blockage.Entities.Count == 0)
             {
                 _migration.AddVerbatim(view.Module, lines);
             }
@@ -227,6 +240,13 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    // A table has rows, so that an external view does not take its name before somebody drops it.
+    private static bool IsTableUnder(ViewShape view, EntityShape entity) =>
+        view.External is not null
+        && !entity.Model.IsExternal
+        && entity.Module == view.Module
+        && entity.Name == view.Name;
 
     private void WriteModules()
     {
@@ -710,7 +730,13 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
-        foreach (var entity in _leaving.Where(x => x.Model.IsExternal || !IsReferrerOfRedefined(x)))
+        var leaving = _leaving.Where(x =>
+            !_views.TakesThePlaceOf(x)
+            && !_views.Declared.Any(y => IsTableUnder(y.View, x))
+            && (x.Model.IsExternal || !IsReferrerOfRedefined(x))
+        );
+
+        foreach (var entity in leaving)
         {
             _migration.Add(
                 entity.Module,
@@ -719,13 +745,13 @@ internal sealed class MigrationPlanner
         }
 
         // One that came back only for a restored default leaves again in the same migration (072).
-        var leaving = _replayed
+        var leavingModules = _replayed
             .Live.Modules.Where(x => x.Entities.All(_leaving.Contains))
             .Select(x => x.Name)
             .Concat(ModulesToRestore())
             .Where(x => _project.Module(x) is null);
 
-        foreach (var module in leaving)
+        foreach (var module in leavingModules)
         {
             _migration.Add(
                 StayingCallerOf(module) is { } caller

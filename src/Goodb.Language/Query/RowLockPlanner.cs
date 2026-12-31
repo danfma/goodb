@@ -68,7 +68,9 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             {
                 Refuse(
                     location,
-                    $"'{view.Name}' is a view; lock the rows of the entities that it reads"
+                    view.IsExternal
+                        ? $"'{view.Name}' is a view that this project does not make, and its rows are not locked"
+                        : $"'{view.Name}' is a view; lock the rows of the entities that it reads"
                 );
             }
         }

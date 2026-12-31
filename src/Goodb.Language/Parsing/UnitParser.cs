@@ -949,7 +949,7 @@ internal sealed partial class UnitParser
         {
             var expected = inGroup
                 ? "'query', 'stream query' or 'mutation'"
-                : "'entity', 'abstract entity', 'external entity', 'view', 'scalar', 'query', 'stream query', 'mutation' or 'group'";
+                : "'entity', 'abstract entity', 'external entity', 'view', 'external view', 'scalar', 'query', 'stream query', 'mutation' or 'group'";
 
             Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }

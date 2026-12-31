@@ -82,6 +82,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   which `DROP CONSTRAINT` would then take.
 - No pragma of SQLite says that a foreign key is deferred: `SqliteForeignKeyCheckTimes` reads it from the text of the table.
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
-  [049](../specs/049-module-references/spec.md)).
-- `adopt` runs nothing and records what is there. An index is looked for before its migration (`AdoptedIndexCheck`), and
+  [049](../specs/049-module-references/spec.md)). An `external view` is checked there too: it is an `EntityModel` with
+  `IsExternalView`, among the entities of its module and not among its `Views`, which are those with a query (099).
+- What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
+  `pg_depend` for the warning of `status`, and nothing else asks for it.
+- `adopt` runs nothing and records what is there. An index and a view are looked for before their migration
+  (`AdoptedIndexCheck`, `AdoptedViewCheck`), and
   `AdoptionRules` refuses to adopt one over other columns ([063](../specs/063-indexes/spec.md)).

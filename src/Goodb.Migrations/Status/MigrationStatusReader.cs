@@ -171,13 +171,23 @@ internal sealed class MigrationStatusReader(
 
         var plan = prepared.PendingAfter(reading.Records);
 
+        var externals = prepared.ExternalTablesBefore(plan.Migrations);
+
         var external = await ExternalTableCheck
-            .RefusalAsync(
-                database.TablesOf(session),
-                prepared.ExternalTablesBefore(plan.Migrations),
-                cancellationToken
-            )
+            .RefusalAsync(database.TablesOf(session), externals, cancellationToken)
             .ConfigureAwait(false);
+
+        var unheldReads = new List<string>();
+
+        foreach (var view in externals.Where(x => x.External!.IsView))
+        {
+            unheldReads.AddRange(
+                await database
+                    .ViewsOf(session)
+                    .UnheldReadsAsync(view.Table, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
 
         // Of the migrations that the database has: what is pending is not there yet.
         var review = plan.Refusal is null
@@ -266,6 +276,7 @@ internal sealed class MigrationStatusReader(
                 .. review.ForeignKeys.Warnings,
                 .. review.Constraints.Warnings,
                 .. review.Views.Warnings,
+                .. unheldReads,
             ],
         };
     }

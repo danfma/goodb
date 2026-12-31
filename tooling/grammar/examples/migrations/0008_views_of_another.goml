@@ -1,0 +1,25 @@
+// Views that something else makes (099). A migration declares what is read of them, and runs nothing.
+module bookshop
+
+external @table("sales_by_book") view BookSales {
+  book: Book
+  copies: Int
+  revenue: Decimal @column("total")
+  view: String?
+}
+
+external view bookshop.ShortBook { id: Uuid; title: String; view: String? }
+external view bookshop.OldBook { id: Uuid }
+
+// One that the migrations take: 'apply' compares its query with that of the database, and makes nothing.
+adopt view ShortBook {
+  from b in Book
+  where b.pages < 100
+  select { b.id; b.title }
+}
+
+// It is of the migrations now, so that this drops it.
+drop view ShortBook
+
+// This forgets the view, and leaves it in the database.
+drop view OldBook

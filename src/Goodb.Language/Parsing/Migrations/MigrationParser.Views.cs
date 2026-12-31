@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -41,6 +43,69 @@ internal sealed partial class MigrationParser
         ExpectEnd();
 
         return new DeclareView(name, declared.Table, declared.Schema, query, isNew, location);
+    }
+
+    private DeclareView? ReadAdoptedView(
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    ) =>
+        ReadView(annotations, location, isNew: false) is { } view
+            ? view with
+            {
+                IsAdopted = true,
+            }
+            : null;
+
+    // annotations "view" Name "{" members "}", which declares the columns that the project reads.
+    private CreateEntity? ReadExternalView(
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        _tokens.Advance(); // 'view'
+
+        if (ReadEntityName("a view") is not { } name)
+        {
+            return null;
+        }
+
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.View, name.Name)
+        );
+
+        var bodyAt = _tokens.Position;
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the view body"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var (members, _) = ReadCreatedMembers(name.Name);
+        ExpectClosingBrace("the view body");
+
+        ExternalViewRules.RefuseBody(
+            _tokens,
+            name.Name,
+            bodyAt,
+            members.Select(x => x.Parsed).OfType<ReferenceMember>().Select(x => x.Reference)
+        );
+
+        return new CreateEntity(
+            name,
+            declared.Table,
+            declared.Schema,
+            new EquatableArray<ConstraintModel>([]),
+            new EquatableArray<MigrationMember>([.. members]),
+            location,
+            EntityOrigin.External
+        )
+        {
+            IsView = true,
+        };
     }
 
     private DropView? ReadDroppedView(LocationInfo location)

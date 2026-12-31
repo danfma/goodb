@@ -81,6 +81,15 @@ entity Chapter {
   }
 }
 
+# A view that another project makes (099): its members are the columns that are read.
+@table("sales_by_book")
+external view BookSales {
+  book: Book
+  copies: Int
+  revenue: Decimal @column("total")
+  view: String?
+}
+
 entity Review {
   id: Uuid @primary
   book: Book

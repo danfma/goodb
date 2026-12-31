@@ -50,11 +50,19 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
     {
         var linked = SchemaLinker.Link([.. modules], convention, target);
 
-        return new SchemaShape([
-            .. ModuleFunctions.Called(linked).Select(x => ModuleShape.Of(x, convention, target)),
-        ])
+        var shapes = ModuleFunctions
+            .Called(linked)
+            .Select(x => ModuleShape.Of(x, convention, target))
+            .ToList();
+
+        return new SchemaShape(shapes)
         {
-            Views = ViewShape.InOrder(linked, convention, target),
+            // One that something else makes reads nothing that is known, and may be what the others read.
+            Views =
+            [
+                .. shapes.SelectMany(x => x.ExternalViews).Select(ViewShape.OfExternal),
+                .. ViewShape.InOrder(linked, convention, target),
+            ],
         };
     }
 }
@@ -77,6 +85,9 @@ internal sealed record ModuleShape(
     /// <summary>Whether it declares a view (099), which has its database schema.</summary>
     public bool HasViews { get; init; }
 
+    /// <summary>The views that something else makes (099), whose members it declares; none is among its entities.</summary>
+    public IReadOnlyList<EntityShape> ExternalViews { get; init; } = [];
+
     /// <summary>Its session values (041).</summary>
     public IReadOnlyList<SessionValueModel> Sessions { get; init; } = [];
 
@@ -95,30 +106,27 @@ internal sealed record ModuleShape(
         var schema = EntityTables.SchemaOf(module, convention);
         var targets = ReferenceTargets.Of(module.Reachable);
 
-        return new ModuleShape(
-            module.ModuleName,
-            schema,
-            module.ModuleSchema,
-            [
-                .. module
-                    .Entities.Where(x => !x.IsTemplate)
-                    .Select(x =>
-                        EntityShapes.Of(
-                            x,
-                            module.ModuleName,
-                            schema,
-                            targets,
-                            convention,
-                            module.Sessions,
-                            DeclaredFunctions.Of(module),
-                            target
-                        )
-                    ),
-            ]
-        )
+        var shapes = module
+            .Entities.Where(x => !x.IsTemplate)
+            .Select(x =>
+                EntityShapes.Of(
+                    x,
+                    module.ModuleName,
+                    schema,
+                    targets,
+                    convention,
+                    module.Sessions,
+                    DeclaredFunctions.Of(module),
+                    target
+                )
+            )
+            .ToLookup(x => x.Model.IsView);
+
+        return new ModuleShape(module.ModuleName, schema, module.ModuleSchema, [.. shapes[false]])
         {
             Sessions = module.Sessions,
-            HasViews = module.Views.Count > 0,
+            HasViews = module.Views.Count > 0 || shapes[true].Any(),
+            ExternalViews = [.. shapes[true]],
             Functions = module.ModuleFunctions,
         };
     }

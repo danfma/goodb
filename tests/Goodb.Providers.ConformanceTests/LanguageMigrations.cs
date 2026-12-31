@@ -3,9 +3,11 @@ using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
@@ -102,8 +104,22 @@ internal static class LanguageMigrations
     /// <summary>A database made at once of the live part of a state.</summary>
     public static async Task<ChangedDatabase> CreatedAsync(SchemaState state) =>
         await ChangedDatabase.CreateAsync(
-            LoweredSchema.From(DatabaseLowering.Lower(state.Modules, NamingConvention.SnakeCase))
+            LoweredSchema.From(
+                DatabaseLowering.Lower(
+                    [.. state.Modules.Select(WithoutExternalViews)],
+                    NamingConvention.SnakeCase
+                )
+            )
         );
+
+    // What another project makes as a view is no table of this one.
+    private static SchemaModel WithoutExternalViews(SchemaModel module) =>
+        module with
+        {
+            Entities = new EquatableArray<EntityModel>([
+                .. module.Entities.Where(x => !x.IsExternalView),
+            ]),
+        };
 
     private static bool IsOfTheHistory(string line) =>
         line.Contains("migration_history", StringComparison.Ordinal) || line == "schema goodb";

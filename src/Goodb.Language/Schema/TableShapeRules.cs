@@ -26,7 +26,8 @@ internal static class TableShapeRules
 
     private static IEnumerable<DiagnosticInfo> Columns(EntityModel entity, TargetDatabase database)
     {
-        if (entity.Properties.Count == 0 && !EntityColumns.ToOne(entity).Any())
+        // An external view has no table, and its own words for it (099).
+        if (!entity.IsView && entity.Properties.Count == 0 && !EntityColumns.ToOne(entity).Any())
         {
             yield return new DiagnosticInfo(
                 database.IsPostgreSqlAlone()

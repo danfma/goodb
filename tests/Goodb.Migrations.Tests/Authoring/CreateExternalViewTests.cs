@@ -1,0 +1,146 @@
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>What <c>create</c> writes of an <c>external view</c> (099).</summary>
+public class CreateExternalViewTests
+{
+    private const string Sales = """
+        module sales
+
+        entity Shop {
+          id: Int @primary
+          name: String
+        }
+
+        entity Sale {
+          id: Int @primary
+          shop: Shop
+          amount: Int
+        }
+
+        """;
+
+    private const string External =
+        Sales
+        + "@table(\"revenue_v\") external view Revenue { shop: Shop; total: Int @column(\"sum\"); note: String? }";
+
+    private const string Entity =
+        Sales
+        + "@table(\"revenue_v\") external entity Revenue { shop: Shop; total: Int @column(\"sum\") @primary; note: String? }";
+
+    private const string Managed =
+        Sales
+        + "@table(\"revenue_v\") view Revenue { from s in Sale select { s.shop; total = s.amount } }";
+
+    private const string Whole = """
+        module sales
+
+        external @table("revenue_v") view Revenue {
+          total: Int @column("sum")
+          note: String?
+          shop: Shop
+        }
+
+        """;
+
+    [Test]
+    public async Task A_new_one_is_declared_whole_after_what_it_refers_to()
+    {
+        var text = Schemas.Created([], External);
+
+        await Assert.That(text).EndsWith(Whole["module sales\n".Length..]);
+        await Assert.That(Schemas.Created([text], External)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(External)]
+    [Arguments(Entity)]
+    [Arguments(Managed)]
+    public async Task What_comes_to_it_is_its_declaration_alone(string before)
+    {
+        var first = Schemas.Created([], before);
+        var changed = External.Replace("note", "remark");
+
+        var second = Schemas.Created([first], changed);
+
+        await Assert.That(second).IsEqualTo(Whole.Replace("note", "remark"));
+        await Assert.That(Schemas.Created([first, second], changed)).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_external_entity_takes_its_place_without_a_drop()
+    {
+        var first = Schemas.Created([], External);
+        var second = Schemas.Created([first], Entity);
+
+        await Assert.That(second).Contains("external @table(\"revenue_v\") entity Revenue {");
+        await Assert.That(second).DoesNotContain("drop");
+        await Assert.That(Schemas.Created([first, second], Entity)).IsEmpty();
+    }
+
+    [Test]
+    public async Task One_that_the_project_takes_is_adopted_with_its_query()
+    {
+        var first = Schemas.Created([], External);
+        var second = Schemas.Created([first], Managed);
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module sales\n\nadopt @table(\"revenue_v\") view Revenue {\n  from s in Sale select { s.shop; total = s.amount }\n}\n"
+            );
+
+        await Assert.That(Schemas.Created([first, second], Managed)).IsEmpty();
+    }
+
+    // Its rows are not given up without a word: the file stops until somebody says so, and what it then says is read.
+    [Test]
+    public async Task A_table_of_the_project_is_not_dropped_for_it()
+    {
+        var before = Sales + "@table(\"revenue_v\") entity Revenue { id: Int @primary }";
+        var first = Schemas.Created([], before);
+
+        var second = Schemas.Created([first], External);
+
+        await Assert.That(second).Contains("todo").And.Contains("write 'drop entity Revenue'");
+        await Assert.That(second).DoesNotContain("keep entity");
+
+        var decided = "module sales\n\ndrop entity Revenue\n" + Whole["module sales\n".Length..];
+
+        await Assert.That(Schemas.Created([first, decided], External)).IsEmpty();
+    }
+
+    [Test]
+    public async Task One_that_left_is_forgotten()
+    {
+        var first = Schemas.Created([], External);
+
+        await Assert
+            .That(Schemas.Created([first], Sales))
+            .IsEqualTo("module sales\n\ndrop view Revenue\n");
+    }
+
+    [Test]
+    public async Task A_view_that_reads_it_comes_after_it()
+    {
+        var text = Schemas.Created(
+            [],
+            Sales
+                + "view Large { from r in Revenue select { r.total } }\nexternal view Revenue { total: Int }"
+        );
+
+        await Assert
+            .That(text.IndexOf("create view Large", StringComparison.Ordinal))
+            .IsGreaterThan(text.IndexOf("external view Revenue", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_module_of_external_views_alone_is_created()
+    {
+        var text = Schemas.Created([], "module reports\nexternal view Total { amount: Int }");
+
+        await Assert
+            .That(text)
+            .Contains("create module reports")
+            .And.Contains("external view Total");
+    }
+}

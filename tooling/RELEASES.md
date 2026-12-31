@@ -276,6 +276,41 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   `baseline` refuses when one is missing.
 - The Tree-sitter and TextMate grammars read `view` in `.goql` and in `.goml` files. The plugin of Orca, 0.2.0, colors it.
 
+### Language, migrations — `external view`, a view that the project does not make (099, #262)
+
+- `external view Name { members }` declares the columns that are read of a view which something else makes, a materialized one too. It
+  is read as a `view` is. It has no key, and is never written, made, altered or dropped. Its members take `@column` and
+  `@postgres::column_type`, and `@table("…")` stands before it.
+- **Break: an `external entity` over a view is refused.** `apply`, `status` and `baseline` say `ORM436`, with what to write. Before:
+
+  ```
+  @table("shop_revenue")
+  external entity ShopRevenue { shop: Uuid @primary; total: Decimal }
+  ```
+  ```csharp
+  var revenue = await session.GetAsync(new ShopRevenueKey(shop));
+  ```
+
+  After:
+
+  ```
+  @table("shop_revenue")
+  external view ShopRevenue { shop: Uuid; total: Decimal }
+
+  query shop_revenue_by_shop(shop: Uuid) { from r in ShopRevenue where r.shop == shop select r }
+  ```
+  ```csharp
+  var revenue = await session.ShopRevenueByShop(shop);
+  ```
+
+  Then `goodb migration create` writes the `external view` in a new migration. The files that are applied stay as they are.
+- **Migrations**: `external view …` declares it whole and runs nothing, also in place of an `external entity` or a `view` of its name.
+  `drop view …` forgets it. `adopt view …` takes it as a `view` of the project: `apply` refuses it (`ORM691`) when the view of the
+  database is another one, and gives both queries.
+- `apply`, `status` and `baseline` check that it is a view with the declared columns (`ORM436`). On PostgreSQL `status` warns when it
+  reads a table with row level security through a view without `security_invoker`, or through a materialized one.
+- The Tree-sitter and TextMate grammars read `external view` and `adopt view`.
+
 ### Language — messages about a rule name it as it is written (#133)
 
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,

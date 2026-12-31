@@ -16,6 +16,9 @@ internal sealed record ViewShape(string Module, EntityModel Model)
 {
     public string Name => Model.Name;
 
+    /// <summary>What it declares of one that something else makes; null for one of the migrations.</summary>
+    public EntityShape? External { get; init; }
+
     /// <summary>The text of its query, as it is written.</summary>
     public string Text => Model.View?.Query?.ViewText ?? string.Empty;
 
@@ -24,6 +27,18 @@ internal sealed record ViewShape(string Module, EntityModel Model)
     /// what became of those is told by their own entities.
     /// </summary>
     public bool Says(ViewShape other) =>
+        (External, other.External) switch
+        {
+            (null, null) => SaysTheQueryOf(other),
+            ({ } one, { } another) => one.HasTableOf(another)
+                && MembersOf(one).SequenceEqual(MembersOf(another)),
+            _ => false,
+        };
+
+    public static ViewShape OfExternal(EntityShape view) =>
+        new(view.Module, view.Model) { External = view };
+
+    private bool SaysTheQueryOf(ViewShape other) =>
         Model.NameOverride == other.Model.NameOverride
         && Model.SchemaOverride == other.Model.SchemaOverride
         && WordsOf(Text).SequenceEqual(WordsOf(other.Text));
@@ -61,6 +76,9 @@ internal sealed record ViewShape(string Module, EntityModel Model)
 
         return [.. views.OrderBy(x => places.GetValueOrDefault((x.Module, x.Name), int.MaxValue))];
     }
+
+    private static IEnumerable<MemberShape> MembersOf(EntityShape view) =>
+        view.Members.OrderBy(x => x.Name, StringComparer.Ordinal);
 
     // The ';' between two clauses or members is a line end too. Before what goes on with the expression above it, it
     // is not.

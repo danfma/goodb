@@ -120,6 +120,33 @@ public sealed class ViewReadConformanceTests
     }
 
     [Test]
+    [Arguments("postgres", "revenue.open_sale", "revenue.sale")]
+    [Arguments("sqlite", "\"revenue.open_sale\"", "\"revenue.sale\"")]
+    public async Task A_view_that_the_project_does_not_make_is_read_as_one_that_it_makes(
+        string provider,
+        string view,
+        string table
+    )
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await harness.ExecuteAsync(
+            $"CREATE VIEW {view} AS SELECT id, shop_id, amount, sold, code, gift, note FROM {table} WHERE status = 'open'"
+        );
+
+        var open = await session.RevenueOpen(least: 9m, Code);
+
+        await Assert.That(open.Count).IsEqualTo(1);
+        await Assert.That(open[0].Id).IsEqualTo(2);
+        await Assert.That(open[0].Shop).IsEqualTo("north");
+        await Assert.That(open[0].Amount).IsEqualTo(50m);
+        await Assert.That(open[0].Sold).IsEqualTo(Morning.AddDays(1));
+        await Assert.That(open[0].Code).IsEqualTo(Code);
+        await Assert.That(open[0].Remark).IsEqualTo("later");
+    }
+
+    [Test]
     public async Task Making_the_schema_again_leaves_the_views_and_makes_those_that_are_missing()
     {
         await using var postgres = await SeededAsync("postgres");

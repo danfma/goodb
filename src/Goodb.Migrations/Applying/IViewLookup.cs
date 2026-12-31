@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Applying;
@@ -14,7 +15,7 @@ internal sealed record ViewFindings(string Name, bool IsThere)
     public string? Warning { get; init; }
 }
 
-/// <summary>Looks in a database for the views that the migrations made (099).</summary>
+/// <summary>Looks in a database for the views that the migrations made, adopt or only read (099).</summary>
 internal interface IViewLookup
 {
     /// <param name="view">A view of the replayed state.</param>
@@ -23,6 +24,25 @@ internal interface IViewLookup
     ValueTask<ViewFindings> LookForAsync(
         ResolvedView view,
         bool comparesQueries,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Why the view of the database is not one that a migration adopts, or null. One whose query could not be compared is
+    /// not taken for it.
+    /// </summary>
+    /// <param name="view">The view, as the migration says it.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<string?> UnadoptedAsync(ResolvedView view, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For each table with row level security that the view reads, directly or through others, where the
+    /// policies stop to hold who asks: the view that reads it, with the rights of its owner, or one on the way that keeps rows.
+    /// </summary>
+    /// <param name="view">What the database calls the view.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<IReadOnlyList<string>> UnheldReadsAsync(
+        TableRef view,
         CancellationToken cancellationToken
     );
 }

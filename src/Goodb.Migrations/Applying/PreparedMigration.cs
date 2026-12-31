@@ -39,7 +39,7 @@ internal sealed class PreparedMigration
 
     /// <summary>
     /// The notes of its script, which looks at no database: <see cref="Notes"/>, and that the conditions of the adopted
-    /// indexes are not compared, as <c>apply</c> compares them.
+    /// indexes and the adopted views are not compared, as <c>apply</c> compares them.
     /// </summary>
     public IReadOnlyList<string> ScriptNotes => [.. Notes, .. UncomparedNotes];
 
@@ -50,6 +50,13 @@ internal sealed class PreparedMigration
 
     /// <summary>The indexes that the database has to have before it runs (063), each with what says it.</summary>
     public IReadOnlyList<(StatedIndex Index, StatementSource Source)> Adopted
+    {
+        get;
+        private init;
+    } = [];
+
+    /// <summary>The views that the database has to have before it runs (099), each with what says it.</summary>
+    public IReadOnlyList<(StatedView View, StatementSource Source)> AdoptedViews
     {
         get;
         private init;
@@ -132,6 +139,11 @@ internal sealed class PreparedMigration
             .Select(x => (Index: (StatedIndex)x.Change, x.Source))
             .ToList();
 
+        var adoptedViews = changes
+            .Where(x => x.Change is StatedView)
+            .Select(x => (View: (StatedView)x.Change, x.Source))
+            .ToList();
+
         return new PreparedMigration(
             file,
             hash,
@@ -147,8 +159,9 @@ internal sealed class PreparedMigration
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
             Notes = [.. notes ?? [], .. OperatorClassNotesOf(adopted)],
-            UncomparedNotes = [.. UncomparedNotesOf(adopted)],
+            UncomparedNotes = [.. UncomparedNotesOf(adopted), .. ViewNotesOf(adoptedViews)],
             Adopted = adopted,
+            AdoptedViews = adoptedViews,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
                 .Select(x => PolicyOf(x.Change))
@@ -184,6 +197,13 @@ internal sealed class PreparedMigration
                     + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
                 )
             );
+
+    private static IEnumerable<string> ViewNotesOf(
+        IEnumerable<(StatedView View, StatementSource Source)> adopted
+    ) =>
+        adopted.Select(x =>
+            $"{x.Source}: the adopted view \"{x.View.View.Name.Name}\" is not compared with that of the database."
+        );
 
     // What makes a policy, says one that is there already (049), or makes one that a table lacks.
     private static AddPolicy? PolicyOf(DatabaseChange change) =>

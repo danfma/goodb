@@ -2506,11 +2506,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM430 — 'external' without an entity.</summary>
+    /// <summary>ORM430 — 'external' without an entity or a view.</summary>
     public static readonly DiagnosticDescriptor ExternalWithoutEntity = new(
         id: "ORM430",
-        title: "'external' without an entity",
-        messageFormat: "'external' stands before 'entity' alone: {0}",
+        title: "'external' without an entity or a view",
+        messageFormat: "'external' stands before 'entity' or 'view' alone: {0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

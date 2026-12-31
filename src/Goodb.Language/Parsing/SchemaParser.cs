@@ -67,7 +67,7 @@ internal sealed class SchemaParser
         Unknown,
         Entity,
         AbstractEntity,
-        ExternalEntity,
+        External,
         Trait,
         View,
         Scalar,
@@ -80,7 +80,8 @@ internal sealed class SchemaParser
     [
         ("entity", "entity", DeclaredWord.Entity),
         ("abstract", "abstract entity", DeclaredWord.AbstractEntity),
-        ("external", "external entity", DeclaredWord.ExternalEntity),
+        ("external", "external entity", DeclaredWord.External),
+        ("external", "external view", DeclaredWord.External),
         ("trait", "trait", DeclaredWord.Trait),
         ("view", "view", DeclaredWord.View),
         ("scalar", "scalar", DeclaredWord.Scalar),
@@ -423,9 +424,9 @@ internal sealed class SchemaParser
                 _tokens.Error("expected 'entity' after 'abstract'");
             }
         }
-        else if (declared == DeclaredWord.ExternalEntity)
+        else if (declared == DeclaredWord.External)
         {
-            ParseExternalEntity(annotations, entities);
+            ParseExternal(annotations, entities);
         }
         else if (declared == DeclaredWord.Trait)
         {
@@ -492,13 +493,18 @@ internal sealed class SchemaParser
         }
     }
 
-    // external := annotation* 'external' 'entity' …, which maps a table that this project does not manage (049).
-    private void ParseExternalEntity(List<Annotation> annotations, List<EntityModel> entities)
+    // external := annotation* 'external' ('entity' | 'view') …, which maps a table (049) or a view (099) that this project
+    // does not manage.
+    private void ParseExternal(List<Annotation> annotations, List<EntityModel> entities)
     {
         var word = _tokens.Advance(); // 'external'
-        ExpectAtCursor("entity");
 
-        if (_tokens.IsKeyword("entity"))
+        if (_tokens.IsAtCursor)
+        {
+            _tokens.Asked?.Expects(new ExpectedWords(["entity", "view"]));
+        }
+
+        if (_tokens.IsKeyword("entity") || _tokens.IsKeyword("view"))
         {
             AddEntity(ParseEntity(annotations, EntityKind.Concrete, isExternal: true), entities);
 
@@ -510,7 +516,7 @@ internal sealed class SchemaParser
         _tokens.Report(
             DiagnosticDescriptors.ExternalWithoutEntity,
             _tokens.LocationOf(word),
-            "write 'external entity Name { … }'"
+            "write 'external entity Name { … }' or 'external view Name { … }'"
         );
 
         // What was meant to be external is left out, with whatever it holds.
@@ -724,17 +730,19 @@ internal sealed class SchemaParser
     }
 
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' member* '}'
+    // An external view declares its members as an entity does (099).
     private EntityModel? ParseEntity(
         IReadOnlyList<Annotation> annotations,
         EntityKind kind,
         bool isExternal = false
     )
     {
-        var word = _tokens.Advance().Text; // 'entity' or 'trait'
+        var word = _tokens.Advance().Text; // 'entity', 'trait' or 'view'
+        var isView = word == "view";
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            var article = kind == EntityKind.Trait ? "a" : "an";
+            var article = kind == EntityKind.Trait || isView ? "a" : "an";
             _tokens.Error($"expected {article} {word} name after '{word}'");
 
             return null;
@@ -763,12 +771,15 @@ internal sealed class SchemaParser
 
         var entityTarget = new AnnotationTarget(kind.Declaration(), name);
 
-        EntityRulePlacement.ReportOldEntityAnnotations(_tokens, annotations, written);
+        if (!isView)
+        {
+            EntityRulePlacement.ReportOldEntityAnnotations(_tokens, annotations, written);
+        }
 
         var declared = DeclarationAnnotations.Read(
             _tokens,
             [.. annotations, .. afterName],
-            entityTarget
+            isView ? new AnnotationTarget(DeclarationKind.View, name) : entityTarget
         );
 
         // A trait is as new as annotations, so it never had a 'db(…)'.
@@ -786,6 +797,7 @@ internal sealed class SchemaParser
             return null;
         }
 
+        var bodyAt = _tokens.Position;
         var members = new EntityMembers { Declaration = $"{word} {name}" };
         members.Constraints.AddRange(declared.Constraints);
         members.Policies.AddRange(declared.Policies);
@@ -793,6 +805,12 @@ internal sealed class SchemaParser
         ParseEntityBody(name, members, entityTarget);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
         _tokens.Covered(nameToken, _declarationStart);
+
+        if (isView)
+        {
+            ExternalViewRules.RefuseBases(_tokens, nameToken, extends);
+            ExternalViewRules.RefuseBody(_tokens, name, bodyAt, members.References);
+        }
 
         if (kind.CountsOnce())
         {
@@ -828,6 +846,7 @@ internal sealed class SchemaParser
             Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
             Module = _moduleName,
             IsExternal = isExternal,
+            View = isView ? new ViewModel(Query: null) : null,
             Collections = new EquatableArray<TableCollectionModel>([.. composed.Collections]),
             Indexes = new EquatableArray<IndexModel>([.. indexes]),
         };

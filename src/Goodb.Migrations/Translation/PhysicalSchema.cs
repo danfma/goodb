@@ -94,6 +94,11 @@ internal sealed record PhysicalTable(
 
     public TableRef Table => Declared.Table;
 
+    /// <summary>
+    /// The entity or the view that something else makes (049, 099), as it is declared; null for one of the project.
+    /// </summary>
+    public EntityModel? External { get; init; }
+
     /// <summary>The name that a declaration of an index of the entity has in the database (063), or null.</summary>
     public required Func<IndexModel, string?> IndexName { get; init; }
 

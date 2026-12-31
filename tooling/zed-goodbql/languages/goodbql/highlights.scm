@@ -240,6 +240,7 @@
 (trait_definition name: (identifier) @type)
 (record_definition name: (identifier) @type)
 (view_definition name: (identifier) @type)
+(external_view_definition name: (identifier) @type)
 
 ; Unit names: each becomes a method
 (query_definition "query" . (identifier) @function)

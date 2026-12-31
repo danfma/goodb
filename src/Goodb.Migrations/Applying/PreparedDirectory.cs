@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Views;
 
@@ -82,12 +83,47 @@ internal sealed class PreparedDirectory : IMigrationSource
             )
             .ToHashSet();
 
+        var made = ViewsLeftBy(Directory.Replayed.Steps.Where(x => files.Contains(x.File)));
+
         return
         [
             .. PhysicalLowering
                 .ExternalTablesOf(Directory.Replayed.Final, Directory.Convention)
-                .Where(x => !shaped.Contains(x.Id)),
+                .Where(x => !shaped.Contains(x.Id) && !made.Contains(x.Declared.Entity!)),
         ];
+    }
+
+    // The views that these steps make, under the names that they have after them: one that is declared external
+    // afterwards is not there before them. A view has no identity, so its name is followed.
+    private static HashSet<string> ViewsLeftBy(IEnumerable<ReplayStep> steps)
+    {
+        var made = new HashSet<string>();
+
+        foreach (var step in steps)
+        {
+            switch (step.Statement)
+            {
+                case RenameModule rename:
+                    made =
+                    [
+                        .. made.Select(x =>
+                            x.StartsWith($"{rename.From.Name}.", StringComparison.Ordinal)
+                                ? rename.To.Name + x[rename.From.Name.Length..]
+                                : x
+                        ),
+                    ];
+
+                    break;
+                case DeclareView { IsNew: true } view:
+                    made.Add($"{view.View.Module}.{view.View.Name}");
+                    break;
+                case DropView drop:
+                    made.Remove($"{drop.View.Module}.{drop.View.Name}");
+                    break;
+            }
+        }
+
+        return made;
     }
 
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied)

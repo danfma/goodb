@@ -732,6 +732,7 @@ query large_orders(least: Decimal) {
 - On PostgreSQL every view is made `WITH (security_invoker = true)`, so the policies of the tables under it hold for who reads. Such
   a unit needs the values of the session that it would need over the tables, and the role needs `SELECT` on the view and on what the
   view reads. It takes PostgreSQL 15: an older server is refused before anything is made (`ORM690`).
+- A view that something else makes is an [`external view`](custom-types-and-database-features.md#external-views).
 - `EnsureCreated` makes the views after the tables. [Migrations](migrations.md#views) make them, and make them again when a table
   that they read changes.
 

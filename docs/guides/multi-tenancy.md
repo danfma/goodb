@@ -159,8 +159,8 @@ names the setting and shows no value, and your transaction goes on.
   is not seen by that session: open another.
 - SQL of your own that you send through the session is not compared, nor is a statement that touches no policed table in a
   unit that reads no session value.
-- **Goodb does not see what the database reaches by itself.** A `function` that a unit calls, a view mapped as an entity
-  without a policy, or a trigger may read a policed table: its policies then apply to what you set, and nothing is compared.
+- **Goodb does not see what the database reaches by itself.** A `function` that a unit calls, an
+  [`external view`](custom-types-and-database-features.md#external-views), or a trigger may read a policed table: its policies then apply to what you set, and nothing is compared.
 - **The policy of the schema has to be on the table.** The check of the role asks for it by its name and by the comment that
   Goodb writes, so a policy that you wrote by hand is not it. Run for the table the statements of the policy that
   `goodb migration script` gives. A permissive policy of yours left beside it is refused too, as PostgreSQL would join the
@@ -497,6 +497,6 @@ tenants.
   earlier minor versions of PostgreSQL (16.15 and 18.6, as measured) give no row, so the condition can be probed too;
   16.16 fails there as well. The row is never changed. Put the tenant in the key to avoid both.
 - **Views and functions** that run as their owner (`SECURITY DEFINER`, and views without `security_invoker`) read past
-  the policy.
+  the policy. `goodb migration status` warns of an `external view` that does.
 - **Timing** and other side channels: a query can take longer because of rows that it does not give.
 - **SQLite**, with `postgres::policy`.

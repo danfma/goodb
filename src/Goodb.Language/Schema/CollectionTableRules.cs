@@ -112,6 +112,11 @@ internal static class CollectionTableRules
         System.Func<string, bool> isView
     )
     {
+        if (isView(collection.Element))
+        {
+            return ViewTargets.Refused(collection);
+        }
+
         if (isEntity(collection.Element))
         {
             return Refused(
@@ -119,11 +124,6 @@ internal static class CollectionTableRules
                 collection.ElementLocation,
                 collection.Element
             );
-        }
-
-        if (isView(collection.Element))
-        {
-            return ViewTargets.Refused(collection);
         }
 
         // A record of the module is already on the collection, so one that is found by its name is of another.

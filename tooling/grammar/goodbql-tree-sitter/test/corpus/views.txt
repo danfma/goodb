@@ -53,3 +53,40 @@ view ShopRevenue {
                 (expression
                   (identifier))
                 (identifier)))))))))
+
+==================
+A view that something else makes declares its members (099)
+==================
+
+@table("revenue")
+external view ShopRevenue {
+  shop: Shop
+  total: Int @column("sum")
+}
+
+---
+
+(source_file
+  (external_view_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))))

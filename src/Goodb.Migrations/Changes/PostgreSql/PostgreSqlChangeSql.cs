@@ -53,7 +53,7 @@ internal static class PostgreSqlChangeSql
             RunSql x => AsWritten(x, source),
             IndexChange x => [IndexSql.Of(x, source)],
             WriteRows x => Write(x, source),
-            DropStated or StatedPolicy or StatedIndex => [],
+            DropStated or StatedPolicy or StatedIndex or StatedView => [],
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };

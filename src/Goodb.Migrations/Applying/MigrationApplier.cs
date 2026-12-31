@@ -215,6 +215,21 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, adopted.Refusal) { Rows = rows };
             }
 
+            var otherView = await AdoptedViewCheck
+                .RefusalAsync(
+                    held,
+                    database.ViewsOf(held.Session),
+                    migration,
+                    applied,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (otherView is not null)
+            {
+                return new ApplyReport(applied, otherView) { Rows = rows };
+            }
+
             var run = new MigrationRun(
                 held,
                 history,

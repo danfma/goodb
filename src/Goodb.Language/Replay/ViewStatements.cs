@@ -18,8 +18,17 @@ internal static class ViewStatements
         if (
             RefuseInDeclare(migration, statement)
             || migration.LiveModule(statement.View.Module!, location) is not { } module
-            || (!statement.IsNew && !Exists(migration, module, statement.View))
         )
+        {
+            return false;
+        }
+
+        if (statement.IsAdopted)
+        {
+            return Adopt(migration, module, statement);
+        }
+
+        if (!statement.IsNew && !Exists(migration, module, statement.View))
         {
             return false;
         }
@@ -38,7 +47,9 @@ internal static class ViewStatements
         {
             migration.Refuse(
                 location,
-                $"There is an entity '{name}' in module '{module.Name}' already."
+                External(module, name) is null
+                    ? $"There is an entity '{name}' in module '{module.Name}' already."
+                    : $"'{name}' is an external view of module '{module.Name}'; 'adopt view' takes it as it is."
             );
 
             return false;
@@ -55,8 +66,20 @@ internal static class ViewStatements
             RefuseInDeclare(migration, statement)
             || migration.LiveModule(statement.View.Module!, statement.View.Location)
                 is not { } module
-            || !Exists(migration, module, statement.View)
         )
+        {
+            return false;
+        }
+
+        // Of one that the migrations did not make, nothing is dropped.
+        if (External(module, statement.View.Name) is { } external)
+        {
+            EntityStatements.Forget(migration, external, statement.Location);
+
+            return true;
+        }
+
+        if (!Exists(migration, module, statement.View))
         {
             return false;
         }
@@ -65,6 +88,74 @@ internal static class ViewStatements
 
         return true;
     }
+
+    /// <summary>
+    /// Makes way for an <c>external view</c>: a view of the migrations of that name is one that something else makes from
+    /// here on, and stays as it is. A table is no view, so an entity of the project is dropped by a statement of its own.
+    /// </summary>
+    public static bool GivesWay(ReplayedMigration migration, CreateEntity statement)
+    {
+        var view = statement.Entity;
+
+        if (
+            RefuseInDeclare(migration, statement)
+            || migration.LiveModule(view.Module!, view.Location) is not { } module
+        )
+        {
+            return false;
+        }
+
+        if (!module.Entities.TryGetValue(view.Name, out var entity))
+        {
+            module.ForgetView(view.Name);
+
+            return true;
+        }
+
+        if (!entity.Model.IsExternal)
+        {
+            migration.Refuse(
+                view.Location,
+                $"Entity '{entity.Name}' has a table of this project, and a view is another thing; write 'drop entity {entity.Name}' first."
+            );
+
+            return false;
+        }
+
+        return !EntityStatements.RefuseReferred(migration, entity, view.Location);
+    }
+
+    // The view stays as it is, and its query is of the project from here on.
+    private static bool Adopt(
+        ReplayedMigration migration,
+        ReplayedModule module,
+        DeclareView statement
+    )
+    {
+        var name = statement.View.Name;
+
+        if (External(module, name) is not { } external)
+        {
+            migration.Refuse(
+                statement.View.Location,
+                module.HasView(name)
+                    ? $"View '{name}' is of the migrations already; 'adopt' is for an external one."
+                    : $"'adopt' is for an external view, and there is no external view '{name}'; 'create view' makes one."
+            );
+
+            return false;
+        }
+
+        EntityStatements.Forget(migration, external, statement.Location);
+        module.PutView(Model(module, statement));
+
+        return true;
+    }
+
+    private static ReplayedEntity? External(ReplayedModule module, string name) =>
+        module.Entities.TryGetValue(name, out var entity) && entity.Model.IsExternalView
+            ? entity
+            : null;
 
     /// <summary>Refuses to give an entity the name of a view of the module, which C# would have twice.</summary>
     public static bool RefuseNameOfView(
@@ -115,7 +206,9 @@ internal static class ViewStatements
 
         migration.Refuse(
             view.Location,
-            $"There is no view '{view.Name}' in module '{module.Name}'."
+            External(module, view.Name) is null
+                ? $"There is no view '{view.Name}' in module '{module.Name}'."
+                : $"'{view.Name}' is an external view, which the migrations do not change; write 'external view {view.Name}' whole."
         );
 
         return false;

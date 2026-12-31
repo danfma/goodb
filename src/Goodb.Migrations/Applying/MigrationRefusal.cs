@@ -76,6 +76,17 @@ internal sealed record MigrationRefusal(string Code, string Message)
             Cited = [.. unadopted.SelectMany(x => x.Cited)],
         };
 
+    /// <summary>A migration that adopts a view which the database has otherwise (099), and so did not begin.</summary>
+    public static MigrationRefusal Unadopted(
+        PreparedMigration migration,
+        IReadOnlyList<string> views,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.ViewDiffers,
+            $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
+        );
+
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
         PreparedMigration migration,

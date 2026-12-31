@@ -77,6 +77,7 @@ module.exports = grammar(goodbql, {
       $.declare_function,
       $.drop_function,
       $.declare_view,
+      $.external_view,
       $.drop_view,
       $.alter_module,
       $.alter_entity,
@@ -117,14 +118,27 @@ module.exports = grammar(goodbql, {
 
     drop_function: $ => seq('drop', 'function', field('name', $.identifier), $._end),
 
-    // `create view …` and `alter view …`, which restate the view whole as a schema writes it (099).
+    // `create view …` and `alter view …`, which restate the view whole as a schema writes it, and `adopt view …` of one that
+    // the database has (099).
     declare_view: $ => seq(
-      choice('create', 'alter'),
+      choice('create', 'alter', 'adopt'),
       optional($._annotations),
       'view',
       $.entity_name,
       '{',
       repeat($.query_statement),
+      '}',
+      $._end,
+    ),
+
+    // `external view …`, of one that something else makes: its members, as those of an entity (099).
+    external_view: $ => seq(
+      'external',
+      optional($._annotations),
+      'view',
+      $.entity_name,
+      '{',
+      repeat($.member_declaration),
       '}',
       $._end,
     ),

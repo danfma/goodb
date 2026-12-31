@@ -246,10 +246,20 @@ internal static class MutationJudge
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.ViewIsNoTable,
                 x.Location,
-                new EquatableArray<string>([
-                    $"'{x.Entity!.Model.Name}' is a view, which is read and never written; write to the entities that it reads: {string.Join(", ", x.Entity.Model.View!.Reads)}",
-                ])
+                new EquatableArray<string>([NeverWritten(x.Entity!.Model)])
             ));
+
+    // What another project makes is not said to be written there: an external view, and a view of nothing else, reads no
+    // entity that is known.
+    private static string NeverWritten(EntityModel view)
+    {
+        var said =
+            $"'{view.Name}' is {(view.IsExternal ? "an external view" : "a view")}, which is read and never written";
+
+        return view.View!.Reads.Count == 0
+            ? said
+            : $"{said}; write to the entities that it reads: {string.Join(", ", view.View.Reads)}";
+    }
 
     // Each statement is held to its own rules, whatever is wrong with another. What the bindings hold is judged once all
     // of them are accepted, and where the main statement writes it once that is accepted too.

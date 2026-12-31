@@ -633,6 +633,10 @@
           "named": true
         },
         {
+          "type": "external_view",
+          "named": true
+        },
+        {
           "type": "rename_entity",
           "named": true
         },
@@ -1014,6 +1018,29 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "external_view",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "entity_name",
+          "named": true
+        },
+        {
+          "type": "member_declaration",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -2366,6 +2393,10 @@
         },
         {
           "type": "drop_view",
+          "named": true
+        },
+        {
+          "type": "external_view",
           "named": true
         },
         {

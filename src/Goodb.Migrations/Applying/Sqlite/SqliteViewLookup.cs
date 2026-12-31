@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Translation.Sqlite;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Views;
 
@@ -20,17 +21,8 @@ internal sealed class SqliteViewLookup(IDbSession session) : IViewLookup
         CancellationToken cancellationToken
     )
     {
-        var name = SqliteRenderer.TableName(view.Name);
-        var quoted = SqliteRenderer.Instance.Quote(name);
-
-        var found = await _catalog
-            .RowsAsync(
-                "SELECT type, coalesce(sql, '') FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name = @p1 COLLATE NOCASE",
-                static x => (Type: x.GetValue<string>(0), Sql: x.GetValue<string>(1)),
-                cancellationToken,
-                name
-            )
-            .ConfigureAwait(false);
+        var quoted = QuotedName(view);
+        var found = await FoundAsync(view, cancellationToken).ConfigureAwait(false);
 
         if (found.Count == 0)
         {
@@ -57,6 +49,49 @@ internal sealed class SqliteViewLookup(IDbSession session) : IViewLookup
                         + "'CREATE VIEW' that 'goodb migration script' writes.",
         };
     }
+
+    /// <inheritdoc/>
+    public async ValueTask<string?> UnadoptedAsync(
+        ResolvedView view,
+        CancellationToken cancellationToken
+    )
+    {
+        var quoted = QuotedName(view);
+        var found = await FoundAsync(view, cancellationToken).ConfigureAwait(false);
+
+        if (found.Count == 0)
+        {
+            return $"the view {quoted} is not there";
+        }
+
+        var (type, sql) = found[0];
+        var declared = SqliteTranslation.Instance.Written(view);
+
+        return type != "view" ? $"{quoted} is not the view of the file: it is a {type}"
+            : BodyOf(sql) == BodyOf(declared) ? null
+            : $"{quoted} is not the view of the file: its query is another one.\n  In the database: {sql}\n  In the file: {declared}";
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>SQLite has no policies, which a view could leave behind.</remarks>
+    public ValueTask<IReadOnlyList<string>> UnheldReadsAsync(
+        TableRef view,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
+
+    private ValueTask<List<(string Type, string Sql)>> FoundAsync(
+        ResolvedView view,
+        CancellationToken cancellationToken
+    ) =>
+        _catalog.RowsAsync(
+            "SELECT type, coalesce(sql, '') FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name = @p1 COLLATE NOCASE",
+            static x => (Type: x.GetValue<string>(0), Sql: x.GetValue<string>(1)),
+            cancellationToken,
+            SqliteRenderer.TableName(view.Name)
+        );
+
+    private static string QuotedName(ResolvedView view) =>
+        SqliteRenderer.Instance.Quote(SqliteRenderer.TableName(view.Name));
 
     // From its name on: SQLite writes the words before it again.
     private static string BodyOf(string sql) => sql[Math.Max(0, sql.IndexOf('"'))..];

@@ -34,6 +34,7 @@ public sealed class NameIndexRepositoryTests
         "on",
         "order",
         "by",
+        "external",
         "ascending",
         "descending",
         "desc",

@@ -8,6 +8,7 @@
 (trait_definition "trait" @context name: (identifier) @name) @item
 (record_definition "record" @context name: (identifier) @name) @item
 (view_definition "view" @context name: (identifier) @name) @item
+(external_view_definition "view" @context name: (identifier) @name) @item
 (entity_definition "entity" @context (identifier) @name) @item
 (member_declaration name: (identifier) @name) @item
 (rules_block "rules" @name) @item

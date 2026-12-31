@@ -77,3 +77,49 @@ create entity view { view: Int }
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+A view that something else makes, and one that is taken from it (099)
+==================
+
+external @table("revenue") view sales.ShopRevenue { shop: Int; view: Int }
+adopt view ShopRevenue { from s in Sale select { s.shop } }
+
+---
+
+(source_file
+  (external_view
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (entity_name
+      (identifier)
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))))
+  (declare_view
+    (entity_name
+      (identifier))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))

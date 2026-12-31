@@ -282,8 +282,54 @@ drop view shop.LargeOrder
   file.
 - A view needs PostgreSQL 15. `apply` asks the server before the first pending migration and refuses with `ORM690`, with nothing applied. A
   script asks at the start of each migration that makes a view, so those before it stay.
-- A view that no migration made is yours. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
+- A view that no migration made is yours, one that is declared `external view` too. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
   make it again after.
+
+### External Views
+
+A migration declares an [external view](custom-types-and-database-features.md#external-views) whole, which runs nothing:
+
+<!-- example:goml
+create module sales;
+create entity sales.Sale { id: Uuid @primary; shop: Uuid; amount: Decimal };
+-->
+```goml
+external @table("shop_revenue") view sales.ShopRevenue {
+  shop: Uuid
+  amount: Decimal
+}
+```
+
+- `create` writes it when the view is new or changed, and when an `external entity` or a `view` of that name becomes one. A view that
+  the migrations made stays in the database, and they no longer manage it.
+- An `entity` of the project that becomes one has a table with rows, so `create` writes a `todo` that asks for its `drop entity`.
+- `drop view` of an external view forgets it, and runs nothing.
+- An external view that **becomes a `view`** is written `adopt view`, with its query. It makes nothing:
+
+<!-- example:goml
+create module sales;
+create entity sales.Sale { id: Uuid @primary; shop: Uuid; amount: Decimal };
+external @table("shop_revenue") view sales.ShopRevenue { shop: Uuid; amount: Decimal };
+-->
+```goml
+adopt @table("shop_revenue") view sales.ShopRevenue {
+  from s in Sale
+  where s.amount > 0
+  select { s.shop; s.amount }
+}
+```
+
+  Before the migration runs, `apply` compares what is there. It refuses (`ORM691`) when the view is missing, lacks a column, has no
+  `security_invoker` on PostgreSQL, or has another query, and gives both queries. A script does not compare them, and says so.
+
+`apply`, `status` and `baseline` look for every external view: that it is there, that it is a view, and that it has each declared
+column with its type. A difference is `ORM436`. SQLite gives a computed column no type, so only its name is looked for.
+They are looked for before the first migration runs, so on a new database the view has to be there already. One over tables that these
+migrations make cannot be: declare it `view`.
+
+On PostgreSQL `status` also **warns** when an external view reads a table with row level security, directly or through other views, and
+the view that reads the table has no `security_invoker`, or one on the way is materialized: it then shows rows that the policy hides from who asks. The
+message names the view, and what its owner can do.
 
 ## References By Key And Shared Parts
 

@@ -167,7 +167,8 @@ right to create schemas in the database, even when the schema is there: PostgreS
 A table that another project owns, or that nobody here changes, is an
 [`external entity`](custom-types-and-database-features.md#external-entities): it is mapped as any other, `EnsureCreated` and the migrations never
 create, alter or drop it, and `apply`, `status` and `baseline` check that the declared columns are there
-([`ORM436`](migrations.md#external-entities)).
+([`ORM436`](migrations.md#external-entities)). A view is an
+[`external view`](custom-types-and-database-features.md#external-views), which is read and never written.
 
 ### Taking Over A Table That Has Row Level Security
 
