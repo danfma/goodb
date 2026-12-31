@@ -85,6 +85,13 @@ rules {
 - SQLite refuses a migration that brings the policy even when a later one removes it. If no database has applied it,
   correct it there too and run `goodb migration lock`.
 
+### SQL — the day of an instant has a range in the order and in the joins of a collection (093, #307)
+
+- `(from k in b.counters order by count(from p in Payment where (p.paid_at in zone k.zone).date == day) select k.id)`, over
+  a `List`, also bounds `paid_at`, and so does such a query in the `on` of a `join` of a collection. The zone is a column of
+  a row of the collection, and the index of the instant was not used there. The rows of the result are the same.
+- As in the other places, a wrong zone in a column fails the statement there only if an instant is near the day.
+
 ### SQL — a filter by the day of an instant uses the index of the instant (093, #281)
 
 - `where (s.sold_at in zone tz).date == day`, and the same with `<`, `<=`, `>` and `>=`, also bounds `sold_at` in UTC, on both

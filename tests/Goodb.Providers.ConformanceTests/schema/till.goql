@@ -16,11 +16,17 @@ entity Payment {
 entity Closing { id: Int @primary; tenant: Int; day: Date? }
 entity Receipt { id: Int @primary; payment: Payment?; issued_at: DateTime? @index }
 
+# A branch has the payments of the tenant of its number.
+entity Branch { id: Int @primary; counters: List<Counter>(order: id) }
+entity Counter { id: Int @primary; branch: Branch; zone: String? }
+
 mutation add_payment(id: Int, tenant: Int, paid_at: DateTime?, zone: String?, due: Date?) {
   insert Payment p { p.id = id; p.tenant = tenant; p.paid_at = paid_at; p.zone = zone; p.due = due }
 }
 mutation add_closing(id: Int, tenant: Int, day: Date?) { insert Closing c { c.id = id; c.tenant = tenant; c.day = day } }
 mutation add_receipt(id: Int, payment: Int?, issued_at: DateTime?) { insert Receipt r { r.id = id; r.payment.id = payment; r.issued_at = issued_at } }
+mutation add_branch(id: Int) { insert Branch b { b.id = id } }
+mutation add_counter(id: Int, branch: Int, zone: String?) { insert Counter k { k.id = id; k.branch.id = branch; k.zone = zone } }
 
 # What each comparison says of each row. A value that is selected takes no range, so it judges the filters below.
 query judged(tz: String, day: Date) {
@@ -123,6 +129,48 @@ query closings_in_a_zone(day: Date, tz: String? = null) {
   let z = tz ?? "UTC"
   order by c.id
   select { c.id; used = z; paid = count(from p in Payment where (p.paid_at in zone z).date == day) }
+}
+
+# The zone is of a row of the collection, in the order of a list and in a join (#307).
+query busiest_counters(day: Date) {
+  from b in Branch
+  order by b.id
+  select { b.id; counters = (from k in b.counters order by count(from p in Payment where p.tenant == k.branch.id && (p.paid_at in zone k.zone).date == day) descending select k.id) }
+}
+
+query counters_by_payments(day: Date) {
+  from b in Branch
+  order by b.id
+  select {
+    b.id
+    counters = (
+      from k in Counter
+      join c in Closing on c.id == count(from p in Payment where p.tenant == k.branch.id && (p.paid_at in zone k.zone).date == day)
+      where k.branch.id == b.id
+      select { k.id; paid = c.id }
+    )
+  }
+}
+
+# A condition under '||' takes no range, so these two judge the ones above.
+query busiest_counters_judged(day: Date) {
+  from b in Branch
+  order by b.id
+  select { b.id; counters = (from k in b.counters order by count(from p in Payment where p.tenant == k.branch.id && ((p.paid_at in zone k.zone).date == day || p.id < 0)) descending select k.id) }
+}
+
+query counters_by_payments_judged(day: Date) {
+  from b in Branch
+  order by b.id
+  select {
+    b.id
+    counters = (
+      from k in Counter
+      join c in Closing on c.id == count(from p in Payment where p.tenant == k.branch.id && ((p.paid_at in zone k.zone).date == day || p.id < 0))
+      where k.branch.id == b.id
+      select { k.id; paid = c.id }
+    )
+  }
 }
 
 mutation move_day(tz: String, day: Date, due: Date) { update Payment p where (p.paid_at in zone tz).date == day set { p.due = due } }

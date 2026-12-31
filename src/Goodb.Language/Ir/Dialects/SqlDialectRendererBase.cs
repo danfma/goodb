@@ -748,6 +748,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return inner;
     }
 
+    // The joins, the condition and the order of a collection read its own rows.
+    private SqlDialectRendererBase WithinRowsOf(CollectionItem collection) =>
+        Within(collection.Rows.From, collection.Rows.Joins);
+
     private void ComposeLowered(
         SqlComposer composer,
         SelectBlock block,
@@ -779,7 +783,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var joins = new StringBuilder();
         AppendJoins(joins, block.Joins, numbered);
-        AppendCollections(joins, block.Items, numbered);
+
+        foreach (var collection in block.Items.OfType<CollectionItem>())
+        {
+            WithinRowsOf(collection).AppendCollections(joins, [collection], numbered);
+        }
+
         AppendSpliced(composer, joins.ToString(), default);
 
         ComposeWhere(composer, block.Where, numbered);
@@ -1092,10 +1101,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     /// <summary>Writes the <c>WHERE</c> of the rows of a collection, splicing conditional pieces when composing.</summary>
+    // The renderer is the one of the rows already: 'WithinRowsOf'.
     protected string RenderWhere(SelectBlock rows, bool numbered)
     {
         var where = InstantRanges.Added(rows, _around).Where;
-        var inner = Within(rows.From, rows.Joins);
 
         if (where.Count == 0)
         {
@@ -1105,12 +1114,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         if (_spliced is null)
         {
             var sb = new StringBuilder();
-            inner.AppendWhere(sb, where, numbered);
+            AppendWhere(sb, where, numbered);
             return sb.ToString();
         }
 
         var composer = new SqlComposer();
-        inner.ComposeWhere(composer, where, numbered);
+        ComposeWhere(composer, where, numbered);
 
         return composer.HasConditionals ? Splice(composer.Fragments()) : composer.FixedText();
     }
@@ -1820,7 +1829,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool numbered
     )
     {
-        var entries = RenderCollection(collection, numbered);
+        var entries = WithinRowsOf(collection).RenderCollection(collection, numbered);
 
         return entries.Count == collection.Columns.Count
             ? entries

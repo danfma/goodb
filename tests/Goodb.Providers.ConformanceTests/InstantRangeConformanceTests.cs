@@ -19,6 +19,14 @@ public sealed class InstantRangeConformanceTests
 {
     private const string Havana = "America/Havana";
 
+    // A payment every five minutes for some months, all of one tenant.
+    private const string ManyPayments = """
+        INSERT INTO "till"."payment" ("id", "tenant", "paid_at")
+        SELECT n, 1, TIMESTAMPTZ '2025-10-01 00:00:00Z' + n * INTERVAL '5 minutes' FROM generate_series(1, 50000) n;
+        ANALYZE "till"."payment";
+
+        """;
+
     private static readonly DateOnly Day = new(2025, 11, 2);
 
     private static readonly string[] Zones =
@@ -416,6 +424,133 @@ public sealed class InstantRangeConformanceTests
                     : @"tenant_paid_at_idx \(tenant=\? AND paid_at>\? AND paid_at<\?\)"
             );
     }
+
+    // A counter of each zone, one of none, and one of a branch without payments (#307).
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_collection_reads_the_zone_of_its_own_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+        await AddCountersAsync(session);
+        var differences = new List<string>();
+
+        foreach (var day in Days)
+        {
+            var ordered = Counters(await session.BusiestCounters(day));
+            var judgedOrder = Counters(await session.BusiestCountersJudged(day));
+            var joined = Counters(await session.CountersByPayments(day));
+            var judgedJoin = Counters(await session.CountersByPaymentsJudged(day));
+
+            if (ordered != judgedOrder || joined != judgedJoin)
+            {
+                differences.Add($"{day:O}: {ordered} | {judgedOrder} | {joined} | {judgedJoin}");
+            }
+        }
+
+        await Assert.That(string.Join('\n', differences)).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(Counters(await session.CountersByPayments(Day)))
+            .IsEqualTo("1: 1=48 2=50 3=48 4=48 5=48 6=0; 2: 7=0");
+
+        await Assert
+            .That(Counters(await session.BusiestCounters(Day)))
+            .IsEqualTo("1: 2 1 3 4 5 6; 2: 7");
+    }
+
+    // The planner has enough rows to choose, and reads the whole table where the instant has no bounds.
+    [Test]
+    [Arguments("postgres", "order")]
+    [Arguments("sqlite", "order")]
+    [Arguments("postgres", "join")]
+    [Arguments("sqlite", "join")]
+    public async Task The_index_of_the_instant_is_read_in_a_collection(string provider, string unit)
+    {
+        var isPostgres = provider == "postgres";
+        var log = new RecordedLog();
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await using var factory = isPostgres
+            ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
+            : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
+
+        await using var session = await factory.OpenSessionAsync();
+
+        await (
+            unit switch
+            {
+                "order" => Run(async () => await session.BusiestCounters(Day)),
+                _ => Run(async () => await session.CountersByPayments(Day)),
+            }
+        );
+
+        var sql = log.Entries[^1].Sql;
+
+        var plan = isPostgres
+            ? string.Join(
+                '\n',
+                await harness.RowsAsync(
+                    ManyPayments + "EXPLAIN " + sql.Replace("$1", $"DATE '{Day:O}'")
+                )
+            )
+            : await SqlitePlanAsync(harness.ConnectionString, sql);
+
+        await Assert
+            .That(plan)
+            .Matches(
+                isPostgres
+                    ? @"Index Cond: \(\(tenant = k\.branch_id\) AND \(paid_at >= .*\) AND \(paid_at <= .*\)\)"
+                    : @"tenant_paid_at_idx \(tenant=\? AND paid_at>\? AND paid_at<\?\)"
+            );
+    }
+
+    private static async Task AddCountersAsync(ISession session)
+    {
+        await session.AddBranch(1);
+        await session.AddBranch(2);
+
+        for (var i = 0; i < Zones.Length; i++)
+        {
+            await session.AddCounter(i + 1, 1, Zones[i]);
+        }
+
+        await session.AddCounter(6, 1, null);
+        await session.AddCounter(7, 2, Havana);
+
+        // One closing for each number of payments that a day may have.
+        for (var i = 0; i <= 50; i++)
+        {
+            await session.AddClosing(i, 1, null);
+        }
+    }
+
+    private static string Counters(IEnumerable<BusiestCountersResult> branches) =>
+        string.Join("; ", branches.Select(x => $"{x.Id}: {Ids(x.Counters)}"));
+
+    private static string Counters(IEnumerable<BusiestCountersJudgedResult> branches) =>
+        string.Join("; ", branches.Select(x => $"{x.Id}: {Ids(x.Counters)}"));
+
+    private static string Counters(IEnumerable<CountersByPaymentsResult> branches) =>
+        string.Join(
+            "; ",
+            branches.Select(x =>
+                $"{x.Id}: {Counts(x.Counters.Select(counter => (counter.Id, counter.Paid)))}"
+            )
+        );
+
+    private static string Counters(IEnumerable<CountersByPaymentsJudgedResult> branches) =>
+        string.Join(
+            "; ",
+            branches.Select(x =>
+                $"{x.Id}: {Counts(x.Counters.Select(counter => (counter.Id, counter.Paid)))}"
+            )
+        );
+
+    // The rows of a join come in no order.
+    private static string Counts(IEnumerable<(int Id, int Paid)> counters) =>
+        string.Join(' ', counters.OrderBy(x => x.Id).Select(x => $"{x.Id}={x.Paid}"));
 
     private static async Task Run(Func<Task> call) => await call();
 

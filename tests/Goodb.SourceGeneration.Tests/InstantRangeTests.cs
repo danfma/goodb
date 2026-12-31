@@ -237,6 +237,31 @@ public sealed class InstantRangeTests
         await Assert.That(text).DoesNotContain("now()");
     }
 
+    // The places of the rows of a collection that are written in its own subquery, on both databases (#307).
+    [Test]
+    [Arguments("from h in c.branches order by COUNT select h.id")]
+    [Arguments(
+        "from h in Branch join o in Shop on o.id == COUNT where h.shop.id == c.id select o.id"
+    )]
+    [Arguments("from h in c.branches where COUNT > 0 select h.id")]
+    [Arguments("from h in c.branches select { h.id; n = COUNT }")]
+    public async Task A_column_of_a_row_of_a_collection_is_a_zone_of_a_column(string rows)
+    {
+        const string Sales = "count(from s in Sale where (s.sold_at in zone h.tz).date == day)";
+
+        var text = Text(
+            $$"""
+            query read(day: Date) {
+              from c in Shop
+              select { c.id; found = ({{rows.Replace("COUNT", Sales)}}) }
+            }
+            """
+        );
+
+        await Assert.That(Count(text, Regex.Escape("::timestamp AT TIME ZONE 'UTC'"))).IsEqualTo(2);
+        await Assert.That(Count(text, Regex.Escape("coalesce(date("))).IsEqualTo(1);
+    }
+
     [Test]
     public async Task A_range_is_part_of_what_a_when_leaves_out()
     {
@@ -299,7 +324,8 @@ public sealed class InstantRangeTests
                     $$"""
                     module app
 
-                    entity Shop { id: Int @primary; opened: Date; tz: String }
+                    entity Shop { id: Int @primary; opened: Date; tz: String; branches: List<Branch>(order: id) }
+                    entity Branch { id: Int @primary; shop: Shop; tz: String }
 
                     entity Sale {
                       id: Int @primary
