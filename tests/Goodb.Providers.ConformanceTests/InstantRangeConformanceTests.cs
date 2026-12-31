@@ -312,6 +312,29 @@ public sealed class InstantRangeConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_unknown_zone_of_a_query_or_of_a_value_around_is_refused(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+        await session.AddPayment(2000, 9, null, "America/Nowhere", null);
+        await session.AddClosing(1, 1, null);
+        var far = new DateOnly(1950, 1, 1);
+
+        Func<Task>[] calls =
+        [
+            async () => await session.PaidOnOfSome(far),
+            async () => await session.ClosingsInAZone("America/Nowhere", far),
+        ];
+
+        foreach (var call in calls)
+        {
+            await Assert.That(call).Throws<DbException>().WithMessageContaining("not recognized");
+        }
+    }
+
+    [Test]
     [Arguments("postgres", "of")]
     [Arguments("sqlite", "of")]
     [Arguments("postgres", "computed")]

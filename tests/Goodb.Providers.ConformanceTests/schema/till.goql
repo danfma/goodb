@@ -108,6 +108,22 @@ query receipts_on(tz: String, day: Date) {
   select { r.id }
 }
 
+# A zone that a query gives may be the same for every row, and is asked of none of them alone.
+query paid_on_of_some(day: Date) {
+  from p in Payment
+  where (p.paid_at in zone max(from q in Payment where q.tenant == 9 select q.zone)).date == day
+  order by p.id
+  select { p.id }
+}
+
+# A value of the query around, computed once, is no column of a stored row.
+query closings_in_a_zone(tz: String? = null, day: Date) {
+  from c in Closing
+  let z = tz ?? "UTC"
+  order by c.id
+  select { c.id; z; paid = count(from p in Payment where (p.paid_at in zone z).date == day) }
+}
+
 mutation move_day(tz: String, day: Date, due: Date) { update Payment p where (p.paid_at in zone tz).date == day set { p.due = due } }
 mutation drop_receipts(tz: String, day: Date) { delete Receipt r where (r.payment.paid_at in zone tz).date == day }
 mutation drop_receipts_there(day: Date) { delete Receipt r where (r.issued_at in zone r.payment.zone).date == day }

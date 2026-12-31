@@ -159,6 +159,61 @@ public sealed class InstantRangeTests
         await Assert.That(Count(text, Regex.Escape("::timestamp AT TIME ZONE 'UTC'"))).IsEqualTo(1);
     }
 
+    // Asked for once it cannot be, and no row says it: with bounds, a wrong one could end a statement in silence.
+    [Test]
+    [Arguments("zone_of(tz)")]
+    [Arguments("zone_of(s.name)")]
+    [Arguments("max(from h in Shop select h.tz)")]
+    [Arguments("(s.shop.tz ?? tz)")]
+    public async Task A_zone_that_is_neither_asked_for_once_nor_a_column_has_no_bounds(string zone)
+    {
+        var text = Text(
+            $$"""
+            function zone_of(name: String): String = "public.zone_of"
+            query read(tz: String, day: Date) { from s in Sale where s.name == tz && (s.sold_at in zone {{zone}}).date == day select s }
+            """
+        );
+
+        await Assert.That(text).DoesNotContain("::timestamp AT TIME ZONE 'UTC'");
+        await Assert.That(text).DoesNotContain("coalesce(date(");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("take 5")]
+    public async Task A_value_of_the_query_around_is_no_column_to_take_a_zone_from(string page)
+    {
+        var text = Text(
+            $$"""
+            query read(tz: String? = null, day: Date) {
+              from h in Shop
+              let z = tz ?? "UTC"
+              {{page}}
+              select { h.id; z; n = count(from s in Sale where (s.sold_at in zone z).date == day) }
+            }
+            """
+        );
+
+        await Assert.That(text).DoesNotContain("::timestamp AT TIME ZONE 'UTC'");
+        await Assert.That(text).DoesNotContain("coalesce(date(");
+    }
+
+    [Test]
+    public async Task A_column_of_the_row_around_is_a_zone_of_a_column()
+    {
+        var text = Text(
+            """
+            query read(day: Date) {
+              from h in Shop
+              select { h.id; n = count(from s in Sale where (s.sold_at in zone h.tz).date == day) }
+            }
+            """
+        );
+
+        await Assert.That(Count(text, Regex.Escape("::timestamp AT TIME ZONE 'UTC'"))).IsEqualTo(2);
+        await Assert.That(text).DoesNotContain("now()");
+    }
+
     [Test]
     public async Task A_range_is_part_of_what_a_when_leaves_out()
     {
