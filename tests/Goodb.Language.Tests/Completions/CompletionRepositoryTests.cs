@@ -7,8 +7,8 @@ namespace Goodb.SourceGeneration.Completions;
 
 /// <summary>
 /// Over every file of the repository: the text is cut at each name that is used, and in its middle, and the name that
-/// stood there is among the items. The whole takes minutes, so a sample with a fixed seed is run, and
-/// <c>GOODB_ALL_CUTS=1</c> runs all of it.
+/// stood there is among the items. A fixed number of cuts is judged, drawn with a fixed seed, so that the time does not
+/// grow with the repository, and <c>GOODB_ALL_CUTS=1</c> judges all of them.
 /// </summary>
 /// <remarks>
 /// A cut takes away what the file declares after it, which an editor does not do, so a name that is missed is asked again
@@ -18,18 +18,15 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionRepositoryTests
 {
     private const int Seed = 39;
-    private const double SampledShare = 0.06;
+    private const int JudgedCuts = 1200;
 
     [Test]
     public async Task The_name_that_stood_where_the_text_is_cut_is_offered()
     {
         var isWhole = Environment.GetEnvironmentVariable("GOODB_ALL_CUTS") == "1";
-        var random = new Random(Seed);
-
-        var cuts = RepositoryProjects
-            .All()
-            .SelectMany(files => CutsIn(files, isWhole, random))
-            .ToList();
+        var projects = RepositoryProjects.All().Select(x => CutsIn(x).ToList()).ToList();
+        var drawn = RepositoryDraw.Order(projects, new Random(Seed));
+        List<Cut> cuts = isWhole ? [.. drawn] : [.. drawn.Take(JudgedCuts)];
 
         // Chosen in order, so that the seed says which, and judged side by side: CheckedProject is immutable and each
         // worker keeps its own DeclarationComments so unchanged files are read once per thread.
@@ -48,18 +45,14 @@ public sealed class CompletionRepositoryTests
         var failures = results.Where(x => x.Failure is not null).Select(x => x.Failure!).ToList();
 
         Console.WriteLine(
-            $"cuts: {cuts.Count}; missed only without the rest of the file: {lostWithTheRest}; missed in files that do not check: {ofBrokenFiles}; missed: {failures.Count}"
+            $"cuts: {cuts.Count} of {drawn.Count}; missed only without the rest of the file: {lostWithTheRest}; missed in files that do not check: {ofBrokenFiles}; missed: {failures.Count}"
         );
 
-        await Assert.That(cuts.Count).IsGreaterThan(1000);
+        await Assert.That(cuts.Count).IsEqualTo(isWhole ? drawn.Count : JudgedCuts);
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
     }
 
-    private static IEnumerable<Cut> CutsIn(
-        IReadOnlyList<ProjectFile> files,
-        bool isWhole,
-        Random random
-    )
+    private static IEnumerable<Cut> CutsIn(IReadOnlyList<ProjectFile> files)
     {
         var names = new NameIndex();
         var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
@@ -99,11 +92,6 @@ public sealed class CompletionRepositoryTests
 
                 foreach (var offset in new[] { span.Start, middle })
                 {
-                    if (random.NextDouble() >= SampledShare && !isWhole)
-                    {
-                        continue;
-                    }
-
                     yield return new Cut(
                         texts,
                         others,

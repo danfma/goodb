@@ -1,0 +1,57 @@
+name: Language over the repository
+
+# The tests over the files of the repository judge a small sample in a pull request. This judges a larger one, every night
+# and by hand. No release waits for it.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 5 * * *'
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  repository:
+    name: language over the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # What the tests over the files of the repository judge: every cut and file, and one in a hundred of the places
+      # where an item is accepted.
+      GOODB_ALL_CUTS: '1'
+      GOODB_ACCEPTED_SHARE: '0.01'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Run the tests over the repository
+        run: |
+          # The stars are needed: TUnit selects nothing for '(A)|(B)'.
+          dotnet run -c Release --project tests/Goodb.Language.Tests -- --no-progress --disable-logo --no-ansi \
+            --results-directory "$RUNNER_TEMP/results" \
+            --treenode-filter "/*/*/(CompletionAcceptanceTests*)|(CompletionRepositoryTests*)|(HoverRepositoryTests*)/*"
+
+      - name: Upload HTML test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: ${{ runner.temp }}/results/**/*.html
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore

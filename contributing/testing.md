@@ -69,6 +69,13 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
   CI publishes.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
   `ExampleCompilationTests`). The C# of `llms.txt` and its table of mistakes are checked by hand.
+- `CompletionAcceptanceTests`, `CompletionRepositoryTests` and `HoverRepositoryTests` judge a fixed number of places of the
+  files of the repository, drawn with a fixed seed (`RepositoryDraw`). The first and the last judge each with only the
+  files that it reaches (`ProjectReach`). A change of a `.goql` file changes what is drawn, so it may find an error that
+  was there before. `language-over-repository.yml` judges more every night, with `GOODB_ACCEPTED_SHARE` (a share of the
+  places of the first) and `GOODB_ALL_CUTS=1` (all of the other two).
+- What the completions offer and the check refuses is named, one by one, in `KnownRefusals` of
+  `CompletionAcceptanceTests`. A correction takes its lines away.
 - A test that something is fast compares growth with itself, and never a time with a limit.
 - A test of a stack runs in a process of its own that never optimises (`ColdNestingLimitTests`): the tests before it
   warm the generator up, and the frames of a method with a long `switch` are then up to ten times smaller than in a build.
