@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -221,8 +222,191 @@ public sealed class MemberConversionReplayTests
         var relation = Booking(members + "room: Room by (tenant_id shared, code)", rule, "room");
         var removal = Altering("remove " + removed);
 
-        await Assert.That(Sql(value, Declaring(Change))).IsEqualTo(Sql(relation));
-        await Assert.That(Sql(value, Declaring(Change), removal)).IsEqualTo(Sql(relation, removal));
+        await Assert.That(Rules(value, Declaring(Change))).IsEqualTo(Rules(relation));
+        await Assert
+            .That(Rules(value, Declaring(Change), removal))
+            .IsEqualTo(Rules(relation, removal));
+    }
+
+    // The order that 'create' writes for a key that becomes a relation beside a new one.
+    [Test]
+    public async Task In_a_declare_the_whole_key_becomes_a_relation_beside_a_new_one()
+    {
+        var said = Replayed.Said(
+            Booking("room: Int @primary; note: String", "", ""),
+            Declaring("alter room: Room; add id: Int @primary")
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
+    // A file may take a rule away by the name that it had before the 'alter', and then has the rules that it says.
+    [Test]
+    [Arguments("unique(owner.id, day)", "remove unique(owner.id, day)", "")]
+    [Arguments(
+        "unique(owner.id, day)",
+        "remove unique(owner.id, day); add unique(owner, day)",
+        "unique(owner, day)"
+    )]
+    [Arguments(
+        "unique(owner.id, day)",
+        "add unique(owner, day); remove unique(owner.id, day)",
+        "unique(owner, day)"
+    )]
+    [Arguments(
+        "unique(owner.id, day, name: \"one\")",
+        "remove unique(owner.id, day, name: \"one\")",
+        ""
+    )]
+    [Arguments("index(owner.id, day)", "remove index(name: \"booking_owner_id_day_idx\")", "")]
+    [Arguments(
+        "index(owner.id, day)",
+        "add index(owner, day); remove index(name: \"booking_owner_id_day_idx\")",
+        "index(owner, day)"
+    )]
+    public async Task A_rule_is_removed_by_the_name_that_it_had(
+        string rule,
+        string changes,
+        string left
+    )
+    {
+        const string members = "id: Int @primary; day: Int; ";
+
+        var before = Booking(members + "owner: Room", rule, "");
+        var after = Booking(members + "owner: Int", left, "");
+
+        var inOneBlock = Altering("alter owner: Int; " + changes);
+        var inTwo = Altering("alter owner: Int") + $"; alter entity Booking {{ {changes} }}";
+
+        await Assert.That(Rules(before, inOneBlock)).IsEqualTo(Rules(after));
+        await Assert.That(Rules(before, inTwo)).IsEqualTo(Rules(after));
+    }
+
+    [Test]
+    public async Task A_rule_is_removed_by_the_name_that_it_had_after_a_rename()
+    {
+        const string members = "id: Int @primary; day: Int; ";
+
+        var before = Booking(
+            members + "owner: Room",
+            "unique(owner.id, day); index(owner.id, day)",
+            ""
+        );
+
+        var change = Altering(
+            "alter owner: Int; rename owner to boss; remove unique(boss.id, day); "
+                + "remove index(name: \"booking_owner_id_day_idx\")"
+        );
+
+        await Assert
+            .That(Rules(before, change))
+            .IsEqualTo(Rules(Booking(members + "boss: Int", "", "")));
+    }
+
+    [Test]
+    public async Task A_rule_is_removed_by_the_name_that_it_had_once_the_value_is_a_relation_again()
+    {
+        const string members = "id: Int @primary; day: Int; owner: Room";
+
+        var change = Altering("alter owner: Int; alter owner: Room; remove unique(owner.id, day)");
+
+        await Assert
+            .That(Rules(Booking(members, "unique(owner.id, day)", ""), change))
+            .IsEqualTo(Rules(Booking(members, "", "")));
+    }
+
+    [Test]
+    public async Task A_primary_key_is_removed_by_the_name_that_it_had()
+    {
+        const string members = "id: Int; day: Int; ";
+
+        var before = Booking(members + "owner: Room", "primary(owner.id, day)", "");
+
+        var change = Altering(
+            "alter owner: Int; remove primary(owner.id, day); add primary(owner, day)"
+        );
+
+        await Assert
+            .That(Rules(before, change))
+            .IsEqualTo(Rules(Booking(members + "owner: Int", "primary(owner, day)", "")));
+    }
+
+    // It did so before there were conversions, and a database may have run it.
+    [Test]
+    [Arguments("unique(HERE, day)")]
+    [Arguments("index(HERE, day)")]
+    public async Task What_names_the_member_names_the_whole_relation_to_an_entity_that_comes_later(
+        string rule
+    )
+    {
+        const string hall =
+            "create entity Hall { id: Int @primary; tenant_id: Int; code: String; rules { unique(tenant_id, code) } }";
+
+        const string members = "id: Int @primary; tenant_id: Int; day: Int; ";
+        const string relation = "room: Hall by (tenant_id shared, code)";
+
+        var before = Booking(members + "room: String", rule, "room");
+        var after = Booking(members + relation, rule, "room") + "; " + hall;
+
+        await Assert
+            .That(Rules(before, Altering("alter " + relation) + "; " + hall))
+            .IsEqualTo(Rules(after));
+    }
+
+    [Test]
+    public async Task A_relation_that_shares_every_part_of_a_later_key_is_refused()
+    {
+        var before = Booking("id: Int @primary; tenant_id: Int; c: String; room: String", "", "");
+
+        var said = Replayed.Said(
+            before,
+            Altering("alter room: Hall by (tenant_id shared, code shared with c)")
+                + "; create entity Hall { id: Int @primary; tenant_id: Int; code: String; "
+                + "rules { unique(tenant_id, code) } }"
+        );
+
+        await Assert.That(said).StartsWith("ORM236 0002(");
+    }
+
+    // The columns are the same and hold the data, which 'drop' and 'add' would lose.
+    [Test]
+    [Arguments("room", false)]
+    [Arguments("room.code", false)]
+    [Arguments("room.code", true)]
+    public async Task A_reference_that_was_kept_before_comes_back_in_a_declare(
+        string part,
+        bool isDeclared
+    )
+    {
+        var before =
+            Booking(
+                "id: Int @primary; tenant_id: Int; room_code: String",
+                "unique(tenant_id, room_code)",
+                ""
+            )
+            + "; create entity Line { id: Int @primary; booking: Booking by (tenant_id, room_code) }";
+
+        var restore = $"alter entity Line {{ restore booking: Booking by (tenant_id, {part}) }}";
+
+        var said = Replayed.Said(
+            before,
+            "module app; alter entity Line { keep booking }",
+            Altering(Change),
+            isDeclared
+                ? $"module app; declare {{ {restore} }} run {{ sql {{ SELECT 1 }} }}"
+                : "module app; " + restore
+        );
+
+        if (isDeclared)
+        {
+            await Assert.That(said).IsEqualTo("");
+
+            return;
+        }
+
+        await Assert.That(said).StartsWith("ORM236 0004(");
+        await Assert.That(said).Contains("write it with 'declare'");
+        await Assert.That(said).DoesNotContain("drop");
     }
 
     [Test]
@@ -345,6 +529,19 @@ public sealed class MemberConversionReplayTests
     // Without the place, which is that of the 'alter'.
     private static string MessageOf(string said) =>
         said[(said.IndexOf("): ", System.StringComparison.Ordinal) + 1)..];
+
+    // The tables, and the indexes, which are no part of them.
+    private static string Rules(params string[] migrations)
+    {
+        var state = Replayed.State(migrations);
+
+        var indexes = state
+            .Modules.SelectMany(x => x.Entities)
+            .SelectMany(x => x.Indexes)
+            .Select(x => string.Join(",", x.Members.Select(y => y.Name)));
+
+        return Replayed.Sql(state) + "\n" + string.Join("\n", indexes);
+    }
 
     private static string Sql(params string[] migrations) =>
         Replayed.Sql(Replayed.State(migrations));

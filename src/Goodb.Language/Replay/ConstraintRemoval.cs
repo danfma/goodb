@@ -66,6 +66,13 @@ internal sealed class ConstraintRemoval
             return true;
         }
 
+        if (WithoutFormer(x => Matches(x, owner: null)) is { } left)
+        {
+            Replace(left, change.Location);
+
+            return true;
+        }
+
         // Those that a kept column keeps.
         if (members.Count == 1 && Database.Column(_entity, members[0]) is { } column)
         {
@@ -112,6 +119,16 @@ internal sealed class ConstraintRemoval
         bool Matches(ConstraintModel constraint, PropertyModel? owner) =>
             constraint.Kind == ConstraintKind.Primary
             && (owner is null ? constraint.Targets.SequenceEqual(members) : isMarked);
+
+        if (
+            !Model.Constrained().Any(x => Matches(x.Constraint, x.Owner))
+            && WithoutFormer(x => Matches(x, owner: null)) is { } left
+        )
+        {
+            Replace(left, change.Location);
+
+            return true;
+        }
 
         return RemoveMatching(
             Matches,
@@ -187,6 +204,10 @@ internal sealed class ConstraintRemoval
 
         return true;
     }
+
+    // Without those that were such before a relation that they name became a value (086).
+    private EntityModel? WithoutFormer(System.Func<ConstraintModel, bool> wasSuch) =>
+        _migration.FormerRulesOf(_entity).WithoutConstraints(Model, wasSuch);
 
     private bool RemoveMatching(
         System.Func<ConstraintModel, PropertyModel?, bool> matches,

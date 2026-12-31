@@ -76,7 +76,7 @@ public sealed class KeptKeyNameTests
             .IsEqualTo(
                 "ORM236 0004(1,36): Ticket.seat was kept with the columns 'seat_row', 'seat_column', and parts of the "
                     + "key of Seat were renamed since; a part that was renamed has to take its name again for the "
-                    + "restore; otherwise drop the member and add it."
+                    + "restore; otherwise write it with 'declare'."
             );
 
         await Assert

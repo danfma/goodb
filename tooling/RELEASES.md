@@ -13,6 +13,14 @@
   `declare`, or left the column for you to decide.
 - A member that is the whole primary key, that another relation shares, or that a policy or an index with a call reads, stays a value
   (`ORM236`).
+- Inside a `declare` nothing follows the member and nothing of this is refused: a file that was applied gives the schema that it gave. So
+  does one that takes a rule away by the name that it had, as `remove unique(owner.id, day)` after `alter owner: Int`.
+- **Break**: a value that becomes a relation which shares every part of its key, to an entity that comes later in the file, is `ORM236`. The
+  migration dropped the column of the value, with its data, and did not ask for `--allow-destructive`. Write `drop` for the member, or
+  a `declare`.
+- A value that becomes a relation to an entity that comes later in the file is held to its type and size there (`ORM236`, `ORM255`), as
+  where the entity is there already. It replayed, and `apply` refused it.
+- The `restore` of a reference whose parts have other names since says `declare`, and no longer to drop the member, which loses the data.
 
 ### Language, migrations — `count(…) as Long` is a `bigint` all the way, and a view with other aliases is the declared one (#337)
 

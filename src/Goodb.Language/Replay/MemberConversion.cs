@@ -59,7 +59,12 @@ internal sealed class MemberConversion
             return null;
         }
 
-        var ownPart = relation.KeyParts.Count > 1 ? PartName.MemberOf(own[0].Part) : null;
+        // What names the member has always named the whole of a relation to an entity that is not there yet: a file that a
+        // database ran goes on giving what it gave.
+        var ownPart =
+            columns is not null && relation.KeyParts.Count > 1
+                ? PartName.MemberOf(own[0].Part)
+                : null;
 
         return new MemberConversion(relation.Name, ownPart, columns ?? [], isToRelation: true);
     }
@@ -104,17 +109,24 @@ internal sealed class MemberConversion
 
     /// <summary>The entity that has the member, with every rule under the names of after the conversion.</summary>
     public EntityModel Follow(EntityModel entity) =>
-        entity with
-        {
-            Properties = new EquatableArray<PropertyModel>([
-                .. entity.Properties.Select(x => x with { Constraints = Follow(x.Constraints) }),
-            ]),
-            Constraints = Follow(entity.Constraints),
-            Indexes = new EquatableArray<IndexModel>([.. entity.Indexes.Select(Follow)]),
-            Policies = new EquatableArray<PolicyModel>([
-                .. entity.Policies.Select(x => x with { Condition = Follow(x.Condition) }),
-            ]),
-        };
+        IsToRelation && !SharesParts
+            ? entity
+            : entity with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    .. entity.Properties.Select(x =>
+                        x with
+                        {
+                            Constraints = Follow(x.Constraints),
+                        }
+                    ),
+                ]),
+                Constraints = Follow(entity.Constraints),
+                Indexes = new EquatableArray<IndexModel>([.. entity.Indexes.Select(Follow)]),
+                Policies = new EquatableArray<PolicyModel>([
+                    .. entity.Policies.Select(x => x with { Condition = Follow(x.Condition) }),
+                ]),
+            };
 
     /// <summary>An entity whose <paramref name="reference"/> names the member as a part of the key that it refers to.</summary>
     public EntityModel FollowPart(EntityModel owner, string reference) =>

@@ -234,9 +234,8 @@ internal sealed class EntityAlteration
         var conversion = Conversions.Of(restated, name);
 
         // What stays over the member is followed before the member is there with rules of its own.
-        var model = conversion is null
-            ? restated
-            : conversion.Follow(stripped).With(change.Member.Parsed);
+        var followed = conversion?.Follow(stripped);
+        var model = followed is null ? restated : followed.With(change.Member.Parsed);
 
         if (RefuseKeptColumns(ColumnsOf(model, name), name, location))
         {
@@ -278,6 +277,11 @@ internal sealed class EntityAlteration
 
         if (conversion is not null)
         {
+            if (!conversion.IsToRelation)
+            {
+                _migration.FormerRulesOf(_entity).Followed(stripped, followed!);
+            }
+
             Conversions.FollowParts(conversion, location);
         }
 
@@ -417,7 +421,7 @@ internal sealed class EntityAlteration
             );
         }
 
-        if (KeptColumns.RefuseOtherParts(_migration, kept, location, "drop the member and add it"))
+        if (KeptColumns.RefuseOtherParts(_migration, kept, location, "write it with 'declare'"))
         {
             return true;
         }
@@ -432,7 +436,7 @@ internal sealed class EntityAlteration
                 location,
                 $"{_entity.Name}.{name} was kept with the columns "
                     + $"{string.Join(", ", parts.Select(x => $"'{x.Column}'"))}, which are not those of the member; "
-                    + "drop the member and add it."
+                    + "write it with 'declare'."
             );
 
             return true;
@@ -674,6 +678,7 @@ internal sealed class EntityAlteration
         Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
         Rekey(_migration.LaterKeys, from, to);
+        _migration.FormerRulesOf(_entity).Renamed(Model, model, from, to);
         Replace(model, location);
         RenameShared(from, to, location);
         Database.RenameKeyMember(_entity, from, to);
@@ -865,12 +870,17 @@ internal sealed class EntityAlteration
 
         var removed = new HashSet<IndexModel>(Model.Indexes.Where(IsNamed));
 
-        if (removed.Count == 0)
+        var model =
+            removed.Count > 0
+                ? Model.WithoutIndexes(removed.Contains)
+                : _migration.FormerRulesOf(_entity).WithoutIndexes(Model, IsNamed);
+
+        if (model is null)
         {
             return Refuse(change.Location, $"{_entity.Name} has no index named '{change.Name}'.");
         }
 
-        Replace(Model.WithoutIndexes(removed.Contains), change.Location);
+        Replace(model, change.Location);
 
         return true;
     }

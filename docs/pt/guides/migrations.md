@@ -466,6 +466,9 @@ alter entity Booking {
 - Um índice, um `unique`, um `check`, uma chave primária de vários membros e um `by (…)` de outra entidade que citam o membro
   continuam citando a coluna dele, que passa a ser `room.code`. Escreva-os assim no schema. Uma view que lê o membro é
   alterada no mesmo arquivo.
+- Crie a entidade a que a relação se refere antes do `alter`. Quando ela vem depois no arquivo, o que cita o membro cita
+  todas as colunas da relação, também as compartilhadas. O mesmo vale dentro de um `declare`.
+- Uma referência que foi mantida antes de o membro a que ela se refere virar relação é restaurada em um `declare`.
 - O `create` escreve a mudança quando tem certeza: o membro tem o mesmo nome, ou a mesma coluna, e a parte tem o mesmo tipo
   e tamanho. Senão, escreve o que escreve para dois membros quaisquer.
 

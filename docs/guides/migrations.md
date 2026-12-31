@@ -456,6 +456,9 @@ alter entity Booking {
 - An index, a `unique`, a `check`, a primary key of several members and a `by (…)` of another entity that name the member
   go on naming its column, which is `room.code` from then on. Write them so in the schema. A view that reads the
   member is altered in the same file.
+- Create the entity that the relation refers to before the `alter`. Where it comes later in the file, what names the member
+  names every column of the relation, the shared ones too. So it does inside a `declare`.
+- A reference that was kept before the member that it refers by became a relation is restored in a `declare`.
 - `create` writes the change where it is sure: the member has the same name, or the same column, and the part has the same
   type and size. Otherwise it writes what it writes for any two members.
 
