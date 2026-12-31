@@ -28,6 +28,9 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
         static IReadOnlyList<(int Entity, string? Member)> NamesOf(PhysicalColumn column) =>
             [.. column.Path.Select(x => (x.Entity, Member: (string?)x.Member))];
 
+        static bool IsPartAndValue(PhysicalColumn part, PhysicalColumn value) =>
+            part.Path.Count > 0 && value.Part.Length == 0;
+
         static bool IsOneTheStartOfTheOther(
             IReadOnlyList<(int Entity, string? Member)> one,
             IReadOnlyList<(int Entity, string? Member)> other
@@ -46,6 +49,11 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
         {
             var columns = before.Columns.Where(x => x.Member == member).ToList();
 
+            if (IsConvertedWhole(columns, column))
+            {
+                return columns[0];
+            }
+
             if (column.Part.Length == 0)
             {
                 return columns.FirstOrDefault(x => x.Part.Length == 0);
@@ -61,6 +69,16 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
             return columns.FirstOrDefault(x => NamesOf(x).SequenceEqual(path))
                 ?? Converted(columns, column, path);
         }
+
+        // A value that became a relation over its one column, or the other way (086), where the key that it refers to is of
+        // several columns: that of the relation holds a part of the key, and that of the value none.
+        bool IsConvertedWhole(List<PhysicalColumn> columns, PhysicalColumn column) =>
+            columns is [{ } was]
+            && after.Columns.Count(x => x.Member == column.Member) == 1
+            && (
+                IsPartAndValue(was, column) && !after.References.Contains(column.Member)
+                || IsPartAndValue(column, was) && !before.References.Contains(was.Member)
+            );
 
         // The part whose value became a relation, or the other way (086): the one way goes on where the other ends. The
         // relation has one column of its own, so that a single column of each side is read through that member.

@@ -70,6 +70,22 @@ public class CreateMemberConversionTests
     }
 
     [Test]
+    [Arguments("place: String; room_code: String;", Relation)]
+    [Arguments(Relation, "room_code: String;")]
+    public async Task A_relation_by_the_primary_key_is_written_the_same(string before, string after)
+    {
+        const string Keyed =
+            "module app; entity Room { tenant_id: Int; code: String; rules { primary(tenant_id, code) } } "
+            + "entity Booking { id: Int @primary; tenant_id: Int; ";
+
+        var text = Second(Keyed + before + " }", Keyed + after + " }");
+
+        await Assert.That(text).Contains("\n  rename ");
+        await Assert.That(text).DoesNotContain("declare");
+        await Assert.That(text).DoesNotContain("todo");
+    }
+
+    [Test]
     [Arguments("room_code: Int;", Relation)]
     [Arguments("room_code: String(10);", Relation)]
     [Arguments("place: String;", Relation)]

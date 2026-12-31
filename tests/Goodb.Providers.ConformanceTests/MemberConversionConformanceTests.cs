@@ -26,6 +26,15 @@ public sealed class MemberConversionConformanceTests
 
         """;
 
+    private const string RoomOfItsKey = """
+        create module app
+        create entity Room {
+          id: Int; tenant_id: Int; code: String
+          rules { primary(tenant_id, code) }
+        }
+
+        """;
+
     private const string Change =
         "module app; alter entity Booking { rename room_code to room; alter room: Room by (tenant_id shared, code) }";
 
@@ -61,16 +70,21 @@ public sealed class MemberConversionConformanceTests
         "INSERT INTO [app.booking] (id, tenant_id, room_code, day) VALUES (12, 1, 'B2', 7);";
 
     [Test]
-    [Arguments(Ruled, false)]
-    [Arguments(Ruled, true)]
-    [Arguments(Keyed, false)]
-    [Arguments(Keyed, true)]
+    [Arguments(Room, Ruled, false)]
+    [Arguments(Room, Ruled, true)]
+    [Arguments(Room, Keyed, false)]
+    [Arguments(Room, Keyed, true)]
+    [Arguments(RoomOfItsKey, Ruled, false)]
+    [Arguments(RoomOfItsKey, Ruled, true)]
+    [Arguments(RoomOfItsKey, Keyed, false)]
+    [Arguments(RoomOfItsKey, Keyed, true)]
     public async Task The_rows_and_all_that_is_over_them_stay_there_and_back(
+        string room,
         string booking,
         bool isScript
     )
     {
-        var steps = new[] { Room + booking, Change, WayBack };
+        var steps = new[] { room + booking, Change, WayBack };
 
         foreach (var database in await DatabasesAsync(isScript))
         {
@@ -150,9 +164,14 @@ public sealed class MemberConversionConformanceTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task A_member_that_keeps_its_name_takes_the_column_of_the_relation(bool isScript)
+    [Arguments(Room, false)]
+    [Arguments(Room, true)]
+    [Arguments(RoomOfItsKey, false)]
+    [Arguments(RoomOfItsKey, true)]
+    public async Task A_member_that_keeps_its_name_takes_the_column_of_the_relation(
+        string room,
+        bool isScript
+    )
     {
         const string named =
             "create entity Booking { id: Int @primary; tenant_id: Int; room: String?; day: Int; rules { index(room, day) } }";
@@ -166,15 +185,15 @@ public sealed class MemberConversionConformanceTests
         {
             await using var _ = database;
 
-            await database.MigratesAsync(Room + named);
+            await database.MigratesAsync(room + named);
 
             await database.ExecuteAsync(
                 Rooms
                     + "INSERT INTO [app.booking] (id, tenant_id, room, day) VALUES (10, 1, 'A1', 5), (11, 1, NULL, 6);"
             );
 
-            await database.MigratesAsync(Room + named, change);
-            await Assert.That(await database.DifferenceAsync(Room + named, change)).IsEmpty();
+            await database.MigratesAsync(room + named, change);
+            await Assert.That(await database.DifferenceAsync(room + named, change)).IsEmpty();
 
             await Assert
                 .That(
@@ -184,8 +203,8 @@ public sealed class MemberConversionConformanceTests
                 )
                 .IsEquivalentTo(["10|A1", "11|-"]);
 
-            await database.MigratesAsync(Room + named, change, back);
-            await Assert.That(await database.DifferenceAsync(Room + named, change, back)).IsEmpty();
+            await database.MigratesAsync(room + named, change, back);
+            await Assert.That(await database.DifferenceAsync(room + named, change, back)).IsEmpty();
 
             await Assert
                 .That(
