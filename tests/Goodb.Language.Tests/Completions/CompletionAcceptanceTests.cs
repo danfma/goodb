@@ -61,6 +61,8 @@ public sealed partial class CompletionAcceptanceTests
         "is not a condition",
         "is a row",
         "is a record, which is no value; write one of its members",
+        // ORM687: a query of a source selects 'r.holder.id', which begins with the reference that is offered.
+        "is the key of a reference; select a part of it",
         "is a relationship",
         "is a collection",
         "is a list",
