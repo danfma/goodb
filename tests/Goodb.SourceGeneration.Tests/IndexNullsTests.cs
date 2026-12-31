@@ -83,7 +83,7 @@ public sealed class IndexNullsTests
     }
 
     [Test]
-    public async Task No_reference_and_no_conflict_names_it()
+    public async Task No_reference_names_it()
     {
         var reference = Filled.Diagnostics(
             Schema("unique(shop, code, nulls: same);")
@@ -93,13 +93,6 @@ public sealed class IndexNullsTests
         await Assert
             .That(string.Join("\n", reference))
             .Contains("whose member 'code' cannot be part of a referenced key");
-
-        var conflict = Filled.Diagnostics(
-            Schema("unique(shop, code, nulls: same);"),
-            "mutation add(h: Room) { insert T t matched by t.shop, t.code { t.id = 1; t.shop = 1; t.name = \"n\"; t.hall = h } else discard }"
-        );
-
-        await Assert.That(string.Join("\n", conflict)).Contains("is not a key of 'T'");
     }
 
     private static string[] Reported(string rule) => Filled.Diagnostics(Schema(rule));

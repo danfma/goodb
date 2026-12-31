@@ -251,7 +251,7 @@ internal static class RowMemberItems
             );
     }
 
-    // A key of the conflict is one of the entity, or the members of a partial unique index (063): a member goes with
+    // A key of the conflict is one of the entity, or the members of a unique index (063, 101): a member goes with
     // those that are written.
     private static bool MayConflict(
         EntityModel entity,

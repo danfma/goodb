@@ -391,7 +391,9 @@ do texto vazio.
 - Ele fica ao lado de `where:`, de `name:` e da chamada de uma função, cujo nulo também é um valor só. `index(…)` não o
   aceita.
 - É um índice, e **não uma constraint**, nos dois bancos, como um com `where:`: nenhuma referência, chave de `Map` ou
-  `GetAsync` se apoia nele, e `matched by` não o cita. Só `else discard` o encontra.
+  `GetAsync` se apoia nele.
+- Um [upsert](mutations.md#upsert-matched-by--else) cita um que não tenha a chamada de uma função: `matched by p.shop, p.code` encontra a linha sem código quando
+  o código está ausente. O `==` de um `where` continua sem encontrar linha alguma com um valor ausente.
 
 ### O que só o PostgreSQL tem
 

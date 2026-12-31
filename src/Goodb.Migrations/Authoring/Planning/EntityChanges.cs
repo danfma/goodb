@@ -681,7 +681,7 @@ internal sealed class EntityChanges
                 index.Declaration.IsUnique
                 && !Source.Indexes.Any(index.SaysTheSameAs)
                 // A null may repeat another one, and so may what a function gives for it (101).
-                && (!index.Declaration.IsMatchedByMembers || members.Any(HasValues));
+                && (!index.Declaration.HoldsNullsApart || members.Any(HasValues));
 
             _changes.Add(
                 BlockPosition.Constraint,

@@ -359,19 +359,52 @@ Com uma segunda constraint `unique`, duas sessões que inserem a **mesma linha n
 
 ### O que pode encontrar uma linha (`insert … matched by … else`)
 
-- **Chave (`matched by`)**: cita a chave primária, uma constraint unique ou os membros de um [índice unique parcial](types-and-constraints.md#índices-unique-parciais), em qualquer ordem; uma referência vale pela chave estrangeira dela, e `s.room.id` pela coluna daquela parte (`ORM090`). `matched by` é escrito também para a chave primária. Só `else discard` pode vir sem ele, e então significa qualquer chave unique; `else keep` ou `else update` sem `matched by`, e `matched by` sem `else`, são `ORM590`.
+- **Chave (`matched by`)**: cita a chave primária, uma constraint unique ou os membros de um [índice unique parcial](types-and-constraints.md#índices-unique-parciais) ou de um `unique` com [`nulls: same`](#uma-chave-que-pode-estar-ausente), em qualquer ordem; uma referência vale pela chave estrangeira dela, e `s.room.id` pela coluna daquela parte (`ORM090`). `matched by` é escrito também para a chave primária. Só `else discard` pode vir sem ele, e então significa qualquer chave unique; `else keep` ou `else update` sem `matched by`, e `matched by` sem `else`, são `ORM590`.
 - **`where` depois de `matched by`**: escolhe entre dois índices unique parciais sobre os mesmos membros (`ORM512`). Ele corresponde à condição do índice (`ORM511`), e uma chave não parcial não aceita nenhum (`ORM514`). Com um único índice parcial, omita-o: o build o escreve. Um índice sobre a única chave `Int` ou `Long` junto com outros membros não é um alvo (`ORM093`) no SQLite; um projeto [somente para PostgreSQL](custom-types-and-database-features.md#um-schema-que-roda-só-no-postgresql) o aceita.
 - **`else discard`**: deixa a linha existente intacta e retorna `null` (ou omite a linha em uma lista). Sem `matched by`, observa qualquer chave unique (e, no PostgreSQL, qualquer constraint de exclusão não deferrable, como um `EXCLUDE USING gist` adicionado em `postgres::sql`, mas não uma deferrable). Violações de `NOT NULL`, checks ou chaves estrangeiras continuam falhando.
-- **`else keep`**: deixa a linha existente intacta e a retorna (a segunda instrução do lote, na mesma ida ao banco). Exige `returning` ou um binding `with` (`ORM581`). Não incrementa `@concurrency`. Sobre uma lista, membros opcionais no alvo e índices unique parciais são recusados (`ORM582`).
+- **`else keep`**: deixa a linha existente intacta e a retorna (a segunda instrução do lote, na mesma ida ao banco). Exige `returning` ou um binding `with` (`ORM581`). Não incrementa `@concurrency`. Sobre uma lista, membros opcionais no alvo (a menos que o `unique` diga `nulls: same`) e índices unique parciais são recusados (`ORM582`).
 - **`else update`**: cada bloco é inteiro. Escreva `same` para copiar as atribuições do `insert` (exceto membros da chave primária, membros do `matched by` e atribuições `overwrite`); uma atribuição em `{ … }` prevalece sobre a copiada, e `except alias.member, …` deixa de fora um membro copiado (`ORM591` para um membro que não é copiado nem atribuído no bloco). Sem `same` nem `{ … }`, ou com um `same` que não deixa nada, é `ORM059`.
 - **Em `else update` e `if`**: o alias é a linha **armazenada**; os parâmetros e o item da lista são o que está chegando. `=` aceita o que aceita em `set`, `+=` e `-=` alteram o valor armazenado, e `??=` preenche um ausente. Atribuir um membro do `matched by` é `ORM091`; atribuir um membro da chave primária é `ORM592`. Defaults não tocam a linha; um membro `@concurrency` contado recebe 1 a mais; `overwrite` e `@generated` são recusados; o alias não pode ser `excluded` (`ORM093`).
 - **Condição (`if`)**: aceita membros da linha, parâmetros, membros do item da lista, `session::x` e literais — nenhuma outra entidade, nenhuma subquery, nenhuma agregação (`ORM093`), e precisa ler a linha armazenada (`ORM594`). Quando o `if` não é satisfeito, a linha permanece completamente intocada: nenhum valor muda, não há incremento de `@concurrency` e nenhum trigger de `UPDATE` dispara. **Uma comparação com um valor ausente (`NULL`) não é satisfeita**; escreva `r.seen_at is null || r.seen_at <= seen_at` se um valor armazenado ausente deve ser substituído. O que o método retorna quando recusado é escolhido pelo `else keep` ou `else discard` no final (padrão: `else discard`).
 - **Chaves geradas**: `matched by` sobre uma chave primária `@generated` sem `overwrite` nunca encontra uma linha (`ORM160`). Em outra chave unique, funciona como de costume e `returning` dá a chave armazenada (no PostgreSQL, uma linha em conflito ainda consome um valor da sequence).
 - **Permissões e locks (PostgreSQL)**: tanto `insert … else update` quanto `update … else insert` executam `INSERT … ON CONFLICT DO UPDATE`, então a role do banco precisa **das permissões de `INSERT` e de `UPDATE`** (e as policies `for: "insert"` e `for: "update"` se aplicam), mesmo quando a linha já existe. Quando o `if` não é satisfeito, o PostgreSQL ainda mantém o lock da linha em conflito durante a transação.
 
+### Uma chave que pode estar ausente
+
+Um [`unique` com `nulls: same`](types-and-constraints.md#nulos-que-são-iguais) toma dois valores ausentes por um só, e o `matched by` o segue: um valor ausente encontra a linha cujo membro está ausente.
+
+```goql
+module canteen
+
+entity Menu {
+  id: Uuid @primary
+  room_id: Uuid?
+  week: Date
+  meals: String
+
+  rules {
+    unique(room_id, week, nulls: same)
+  }
+}
+
+# Without a room, it is the menu of the whole house, and there is one for each week.
+mutation save_menu(id: Uuid, room_id: Uuid?, week: Date, meals: String) {
+  update Menu m matched by m.room_id == room_id, m.week == week {
+    m.meals = meals
+  } else insert same {
+    m.id = id
+  }
+}
+```
+
+- **Um `null` passado por engano altera a linha que não tem valor.** Nada o impede: o `unique` diz que a linha é essa.
+- Todas as formas acima o aceitam, também sobre uma lista, onde dois itens sem o membro são [uma chave repetida](#uma-chave-repetida-em-uma-lista). Uma lista com `else update` ou `else keep` precisa atribuir cada membro da chave: escreva `m.room_id = null` para nenhum (`ORM582`).
+- Só o `matched by` faz isso. Em um `where`, `m.room_id == room_id` com um valor ausente não encontra linha alguma, e sobre um `unique` sem `nulls: same` um valor ausente não encontra nenhuma.
+- Não declare outra chave sobre os mesmos membros. O `matched by` cita essa outra, a constraint ou o índice parcial sem `nulls: same`, e um valor ausente passa a depender do banco: um `insert` encontra a linha sem valor no PostgreSQL, e é recusado pelo índice com `nulls: same` no SQLite. O `where` escolhe entre os parciais.
+
 ### O que pode não encontrar nenhuma (`update … matched by … else insert`)
 
-- `matched by` dá os valores da chave apenas com `==` (`p.path == path, …`, mais um `where` opcional para um índice parcial); a linha nova obtém a chave dali. `update … matched by` sem `else insert`, ou sobre uma lista, é `ORM590`. O mesmo vale para um valor de chave que possa estar ausente (`null`, um `name: Type?`, um membro opcional de um record, um valor `with` opcional): um valor ausente não encontra nenhuma linha, e cada chamada inseriria mais uma. Um valor calculado (`a ?? b`, uma função) não é avaliado.
+- `matched by` dá os valores da chave apenas com `==` (`p.path == path, …`, mais um `where` opcional para um índice parcial); a linha nova obtém a chave dali. `update … matched by` sem `else insert`, ou sobre uma lista, é `ORM590`. O mesmo vale para um valor de chave que possa estar ausente (`null`, um `name: Type?`, um membro opcional de um record, um valor `with` opcional): um valor ausente não encontra nenhuma linha, e cada chamada inseriria mais uma. Sobre um `unique` com [`nulls: same`](#uma-chave-que-pode-estar-ausente), o valor de um membro opcional pode estar ausente. Um valor calculado (`a ?? b`, uma função) não é avaliado.
 - Uma referência na chave é comparada inteira com a chave dela (`m.team == team`, com `team: Team`) ou pelas partes próprias que a chave tem (`m.team.id == team_id`; `t.seat.zone == zone, t.seat.number == number`). Uma parte que a chave deixa de fora, como em `unique(seat.zone)`, é atribuída em `else insert`.
 - O `where` de um índice parcial apenas escolhe o índice: ele não filtra a linha que é atualizada. Uma linha nova que não o satisfaz fica fora do índice, então a próxima chamada não a encontra e insere outra. Atribua em `else insert` os membros que o `where` lê.
 - `else insert same` copia as atribuições `=` do bloco `update`. Um `+=`, `-=`, `??=`, uma atualização de chave de map ou um valor que lê a linha armazenada não tem significado em uma linha nova (`ORM593`) até que `{ … }` o atribua ou `except` o cite.
@@ -494,7 +527,7 @@ mutation add_shifts(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
 - Uma lista vazia não grava nada e não envia nada. Uma lista ou um item nulo lança `ArgumentNullException`.
 - Uma posição que um insert calcula (`index:`) segue a ordem da lista, para cada dono, depois das posições que o dono já tem. Dois inserts ao mesmo tempo podem obter as mesmas posições, como podem dois inserts simples; um `unique` sobre o dono e a posição recusa o segundo, inteiro.
 - Uma referência que compartilha membros da linha e recebe a chave de outro dono recusa a instrução inteira (`SharedPartMismatchException`).
-- `matched by … else` (`else discard`, `else keep`, `else update`) se aplica a cada item. Em `else update`, `row.name` é o valor que o item teria gravado, então o insert precisa atribuir aquele membro, como ele é, a uma coluna do tipo dele, e uma referência que compartilha membros da linha não é lida (`ORM445`). Uma chave repetida na lista com `else update` lança [`DuplicateKeyInListException`](#uma-chave-repetida-em-uma-lista) nos dois bancos e não grava nada — também com `if`, porque a própria instrução verifica os itens por chave. Com `else keep`, ou com `else update` e `order by row`, um alvo com um membro opcional ou um índice unique parcial é recusado (`ORM582`).
+- `matched by … else` (`else discard`, `else keep`, `else update`) se aplica a cada item. Em `else update`, `row.name` é o valor que o item teria gravado, então o insert precisa atribuir aquele membro, como ele é, a uma coluna do tipo dele, e uma referência que compartilha membros da linha não é lida (`ORM445`). Uma chave repetida na lista com `else update` lança [`DuplicateKeyInListException`](#uma-chave-repetida-em-uma-lista) nos dois bancos e não grava nada — também com `if`, porque a própria instrução verifica os itens por chave. Com `else keep`, ou com `else update` e `order by row`, um alvo com um membro opcional (a menos que o `unique` diga `nulls: same`) ou um índice unique parcial é recusado (`ORM582`).
 - Depois de um binding `with`, uma lista é inserida depois do pai dela. Um binding não guarda muitas linhas (`ORM443`). Antes do último comando de uma mutation, o que a lista retorna é descartado.
 - `from … in` só aceita um parâmetro que seja uma lista de records (`ORM442`): uma lista de valores simples não serve. Ele não é escrito em uma migration, não grava uma coleção com `table:` e lê no máximo 64 membros (`ORM443`).
 

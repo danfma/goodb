@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — `matched by` takes a `unique` with `nulls: same` (101, #339)
+
+- `matched by` named no `unique(…, nulls: same)` (`ORM090`). It does now, in every form, and there **a missing value meets the row whose
+  member is missing**: `update Menu m matched by m.room_id == room_id, … else insert same` saves the one menu without a room.
+- `==` in a `where` does not change, nor does `matched by` over any other key. A reference, a `Map` key and `GetAsync` go on not relying on it.
+- A list with `else update` or `else keep` that leaves a member of such a key out is `ORM582`; write `= null`.
+
 ### Migrations — a member becomes a relation over the same column, and back (086, #146)
 
 - `rename room_code to room` and `alter room: Room by (tenant_id shared, code)` in one block are one change: the column and its data stay,

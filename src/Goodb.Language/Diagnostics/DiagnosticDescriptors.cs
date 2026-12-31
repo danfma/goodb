@@ -2832,7 +2832,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM582 — a list insert with <c>else keep</c>, or with <c>else update</c> and <c>order by</c>, over an optional target member or partial index (080, 083).</summary>
+    /// <summary>ORM582 — a list insert with <c>else keep</c>, or with <c>else update</c> and <c>order by</c>, over an optional target member or partial index (080, 083), or one that leaves out a member of a key whose nulls are the same (101).</summary>
     public static readonly DiagnosticDescriptor ConflictTargetUnreliableInList = new(
         id: "ORM582",
         title: "'matched by' target cannot match every item of a list",

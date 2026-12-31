@@ -147,10 +147,10 @@ internal sealed record IndexModel(
     public bool HasCall => Members.Any(x => x.Call is not null);
 
     /// <summary>
-    /// Whether its members name the key of a row: they alone are its key in both databases (101). What looks for the key of a row by its members, as
-    /// <c>matched by</c> and a reference do, passes over any other index.
+    /// Whether rows that lack a member are apart from every other row to it, as they are to a constraint: neither a call
+    /// nor <c>nulls: same</c> (101) says otherwise.
     /// </summary>
-    public bool IsMatchedByMembers => !HasCall && !AreNullsSame;
+    public bool HoldsNullsApart => !HasCall && !AreNullsSame;
 
     /// <summary>
     /// The members that it names, in the key, in <c>include:</c> and in a condition of GoodbQL: SQL is not read. That of

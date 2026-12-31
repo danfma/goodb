@@ -310,7 +310,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         );
 
         var predicates = kept.Key.Select(
-            (col, i) => $"__t.{Quote(col.Column)} = {RenderKeptKeyValue(kept.KeyValues[i], col)}"
+            (col, i) =>
+                KeptKeyIs(
+                    kept,
+                    col,
+                    "__t." + Quote(col.Column),
+                    RenderKeptKeyValue(kept.KeyValues[i], col)
+                )
         );
 
         var sql = new StringBuilder();
@@ -331,6 +337,23 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return sql.ToString();
     }
+
+    /// <summary>The condition that a column of the key of a kept row has the value of the item, both written.</summary>
+    protected string KeptKeyIs(
+        SelectKeptRowsStatement kept,
+        ColumnExpr column,
+        string stored,
+        string value
+    ) =>
+        kept.SameNulls.Contains(column.Column)
+            ? RenderSameKeyValue(stored, value, column.Type)
+            : stored + " = " + value;
+
+    /// <summary>
+    /// The condition that a column and a value are one to an index whose nulls are the same (101), in the form that uses
+    /// that index.
+    /// </summary>
+    protected abstract string RenderSameKeyValue(string column, string value, GoodbType type);
 
     /// <summary>Renders the value of one part of the key of <see cref="SelectKeptRowsStatement"/>, as its column holds it.</summary>
     protected virtual string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
@@ -405,7 +428,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         // Without a target, any unique key that conflicts leaves the row that is there.
         if (conflict.Key.Count > 0)
         {
-            sb.Append(" (").Append(string.Join(", ", conflict.Key.Select(Quote))).Append(')');
+            sb.Append(" (")
+                .Append(string.Join(", ", conflict.Key.SelectMany(x => TargetParts(conflict, x))))
+                .Append(')');
         }
 
         // A partial index is told by its condition, which the database wants as the index has it.
@@ -427,6 +452,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             sb.Append(" WHERE ").Append(RenderExpr(updateCondition));
         }
     }
+
+    // A column whose nulls are the same is told as the index has it.
+    private IEnumerable<string> TargetParts(ConflictResolution conflict, string column) =>
+        conflict.SameNulls.FirstOrDefault(x => x.Column == column) is { } same
+            ? IndexKeyParts(same).Select(x => x.Sql)
+            : [Quote(column)];
 
     protected string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
         string.Join(", ", assignments.Select(x => Quote(x.Column) + " = " + RenderValue(x.Value)));
@@ -1966,6 +1997,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             IsNullExpr n => RenderTested(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
             CheckConditionExpr c => "(" + IndexCondition(c.Condition) + ")",
+            SameKeyValueExpr s => RenderSameKeyValue(
+                RenderExpr(s.Column, numbered),
+                RenderExpr(s.Value, numbered),
+                s.Column.Type
+            ),
             _ => RenderOverRows(expr, numbered),
         };
 

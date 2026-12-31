@@ -66,6 +66,15 @@ internal static class ListUpsertDuplicates
         return candidate;
     }
 
+    /// <summary>
+    /// What tells that an item may meet a row at all, beside the condition of the index: that each part of its key has a
+    /// value, unless two nulls are one to the index (101).
+    /// </summary>
+    public static IEnumerable<string> PresenceOf(
+        ConflictResolution conflict,
+        IEnumerable<(string Column, string Sql)> parts
+    ) => parts.Where(x => !conflict.HasSameNulls(x.Column)).Select(x => x.Sql + " IS NOT NULL");
+
     private static bool HasAllKeyColumns(InsertStatement insert, ConflictResolution conflict)
     {
         if (conflict.Key.Count == 0)
@@ -134,6 +143,7 @@ internal static class ListUpsertDuplicates
             InListExpr x => HasCallOrScalar(x.Operand),
             GroupExpr g => HasCallOrScalar(g.Inner),
             IsNullExpr n => HasCallOrScalar(n.Operand),
+            SameKeyValueExpr s => HasCallOrScalar(s.Value),
             ArithmeticExpr a => HasCallOrScalar(a.Left) || HasCallOrScalar(a.Right),
             NegateExpr n => HasCallOrScalar(n.Operand),
             BitExpr b => HasCallOrScalar(b.Left) || HasCallOrScalar(b.Right),

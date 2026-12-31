@@ -59,9 +59,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         var counted = isInIndex is null ? parts : [.. parts, isInIndex];
 
-        var conflicts = parts
-            .Select(x => x + " IS NOT NULL")
-            .Concat(isInIndex is null ? [] : [isInIndex]);
+        var conflicts = ListUpsertDuplicates
+            .PresenceOf(conflict, parts.Select((x, i) => (conflict.Key[i], x)))
+            .Concat(isInIndex is null ? [] : [isInIndex])
+            .Prepend(
+                $"row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
+            );
 
         var first = key[0];
         var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
@@ -73,8 +76,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 .. values.Select(
                     (x, i) =>
                         i == first
-                            ? $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
-                                + $" AND {string.Join(" AND ", conflicts)}"
+                            ? "CASE WHEN "
+                                + string.Join(" AND ", conflicts)
                                 + $" THEN {RenderDuplicateMismatch(prefix, position, x)} ELSE {x} END"
                             : x
                 ),
@@ -153,7 +156,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderSelectKeptRows(SelectKeptRowsStatement kept)
     {
-        var checkCol = "__t." + Quote(kept.Key[0].Column);
+        // A row that is there may have no value in a column whose nulls are the same, so it is told by one of its own.
+        var found = ListUpsertDuplicates.UniqueOrdinalAlias(kept.Returning);
+
+        var checkCol =
+            kept.SameNulls.Count == 0 ? "__t." + Quote(kept.Key[0].Column) : "__t." + found;
 
         var returned = kept.Returning.Select(
             (x, i) =>
@@ -170,7 +177,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             (x, i) => $"{RenderKeptKeyValue(kept.KeyValues[i], x)} AS __k{i}"
         );
 
-        var predicates = kept.Key.Select((x, i) => $"__t.{Quote(x.Column)} = __items.__k{i}");
+        var predicates = string.Join(
+            " AND ",
+            kept.Key.Select(
+                (x, i) => KeptKeyIs(kept, x, "__t." + Quote(x.Column), $"__items.__k{i}")
+            )
+        );
 
         var sql = new StringBuilder();
 
@@ -186,9 +198,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             .Append(" FROM ")
             .Append(InsertedItems(kept.Rows.Binds))
             .Append(" OFFSET 0) AS __items LEFT JOIN ")
-            .Append(QualifyTable(kept.Table))
-            .Append(" AS __t ON ")
-            .Append(string.Join(" AND ", predicates));
+            .Append(
+                kept.SameNulls.Count == 0
+                    ? $"{QualifyTable(kept.Table)} AS __t ON {predicates}"
+                    : RowOfTheItem(kept, found, predicates)
+            );
 
         if (kept.OrderByItem)
         {
@@ -197,6 +211,20 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         return sql.ToString();
     }
+
+    // No join is made by a condition with OR, for which PostgreSQL reads the whole table. Here it is asked once for each
+    // item, and answered by the index; OFFSET 0 keeps it from being made a join again.
+    private string RowOfTheItem(SelectKeptRowsStatement kept, string found, string predicates)
+    {
+        var columns = kept.Returning.Select(x => ", __t." + Quote(x.Column)).Distinct();
+
+        return $"LATERAL (SELECT true AS {found}{string.Concat(columns)} FROM {QualifyTable(kept.Table)} AS __t"
+            + $" WHERE {predicates} OFFSET 0) AS __t ON true";
+    }
+
+    // One of the two is a search of the index, whether the value is missing or not; 'IS NOT DISTINCT FROM' is none.
+    protected override string RenderSameKeyValue(string column, string value, GoodbType type) =>
+        $"({column} = {value} OR ({column} IS NULL AND {value} IS NULL))";
 
     protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column)
     {
@@ -323,13 +351,18 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 .Select(i => $"__items.__k{i}")
                 .ToList();
 
-            var notNulls = keyRefs.Select(k => $"{k} IS NOT NULL");
+            var conflicts = ListUpsertDuplicates
+                .PresenceOf(insert.OnConflict!, keyRefs.Select((x, i) => (joinKey[i].Column, x)))
+                .Prepend(
+                    $"row_number() OVER (PARTITION BY {string.Join(", ", keyRefs)} ORDER BY {ItemOrder}) = 2"
+                );
+
             var firstVal = selectedList[firstKeyPos];
             var prefix = ListUpsertDuplicates.PrefixOf(insert, insert.OnConflict!);
 
             selectedList[firstKeyPos] =
-                $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", keyRefs)} ORDER BY {ItemOrder}) = 2"
-                + $" AND {string.Join(" AND ", notNulls)}"
+                "CASE WHEN "
+                + string.Join(" AND ", conflicts)
                 + $" THEN {RenderDuplicateMismatch(prefix, ItemOrder + " - 1", firstVal)} ELSE {firstVal} END";
         }
 
@@ -369,13 +402,16 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         var keyList = string.Join(", ", keyAliases);
 
         // PostgreSQL has no hash for 'IS NOT DISTINCT FROM': the key, no part of which is missing, is compared with '=',
-        // or every row would be compared with every item. What only tells the items apart may be missing.
+        // or every row would be compared with every item. What only tells the items apart may be missing. A part of the
+        // key whose nulls are the same (101) is compared as an array, where two nulls are equal, and which has a hash.
         var joinPredicate = string.Join(
             " AND ",
             keyAliases.Select(
                 (k, i) =>
                     i < ordered.JoinKey.Count
-                        ? $"__written.{k} = __items.{k}"
+                        ? insert.OnConflict is { } target && target.HasSameNulls(joinKey[i].Column)
+                            ? $"ARRAY[__written.{k}] = ARRAY[__items.{k}]"
+                            : $"__written.{k} = __items.{k}"
                         : $"__written.{k} IS NOT DISTINCT FROM __items.{k}"
             )
         );

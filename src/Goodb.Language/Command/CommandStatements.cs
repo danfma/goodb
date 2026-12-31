@@ -259,11 +259,14 @@ internal static class CommandStatements
             ? new PrimaryKeyColumn(EntityColumns.ValueColumn(single, convention), single.DslType)
             : null;
 
+        var target = conflict.IsForAnyKey
+            ? null
+            : TargetOf(command, conflict, root, entities, convention);
+
         return new ConflictResolution(translated.ConflictKey, update, primaryKey)
         {
-            Condition = conflict.IsForAnyKey
-                ? null
-                : IndexCondition(command, conflict, root, entities, convention),
+            Condition = (target as ConflictTarget.PartialIndex)?.Condition,
+            SameNulls = target?.SameNulls ?? [],
             Columns = command.Rows is null ? [] : ColumnsOfTheTable(root, entities, convention),
             ListTarget =
                 command.Rows is { } rows && conflict.IsUpdate
@@ -276,8 +279,7 @@ internal static class CommandStatements
         };
     }
 
-    // That of the partial index that the target names; a constraint has none.
-    private static CheckCondition? IndexCondition(
+    private static ConflictTarget TargetOf(
         CommandModel command,
         ConflictClause conflict,
         CatalogEntity root,
@@ -286,11 +288,10 @@ internal static class CommandStatements
     ) =>
         ConflictTarget.Of(command.Name, conflict, root, entities, convention) switch
         {
-            ConflictTarget.PartialIndex index => index.Condition,
-            ConflictTarget.Constraint => null,
-            _ => throw new InvalidOperationException(
+            ConflictTarget.Refused => throw new InvalidOperationException(
                 $"Mutation '{command.Name}' reached its statement with a conflict target that names nothing."
             ),
+            var target => target,
         };
 
     /// <summary>The columns of the key of an <c>on conflict</c>.</summary>
@@ -378,27 +379,15 @@ internal static class CommandStatements
 
         var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
         var returned = ReturningColumns(shape, root, entities, convention);
+        var target = TargetOf(cmd, cmd.Conflict, root, entities, convention);
 
         return cmd.Rows is null
-            ? PlainKeepLookup(
-                cmd,
-                root,
-                entities,
-                convention,
-                table,
-                written,
-                conflictCols,
-                returned,
-                translated
-            )
-            : ListKeepLookup(cmd, table, written, conflictCols, returned, translated);
+            ? PlainKeepLookup(target, table, written, conflictCols, returned, translated)
+            : ListKeepLookup(cmd, target, table, written, conflictCols, returned, translated);
     }
 
     private static KeptLookup PlainKeepLookup(
-        CommandModel cmd,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention,
+        ConflictTarget target,
         TableRef table,
         IReadOnlyList<SqlAssignment> written,
         IReadOnlyList<ColumnExpr> conflictCols,
@@ -417,10 +406,14 @@ internal static class CommandStatements
                 ? new NullExpr()
                 : SchemaFill.Expression(unwrapped, col.Type);
 
-            predicates.Add(new ComparisonExpr(col, ComparisonOperator.Equal, rhs, col.Type));
+            predicates.Add(
+                target.SameNulls.Any(x => x.Column == col.Column)
+                    ? new SameKeyValueExpr(col, rhs)
+                    : new ComparisonExpr(col, ComparisonOperator.Equal, rhs, col.Type)
+            );
         }
 
-        if (IndexCondition(cmd, cmd.Conflict!, root, entities, convention) is { } condition)
+        if (target is ConflictTarget.PartialIndex { Condition: var condition })
         {
             predicates.Add(new CheckConditionExpr(condition));
         }
@@ -459,6 +452,7 @@ internal static class CommandStatements
 
     private static KeptLookup ListKeepLookup(
         CommandModel cmd,
+        ConflictTarget target,
         TableRef table,
         IReadOnlyList<SqlAssignment> written,
         IReadOnlyList<ColumnExpr> conflictCols,
@@ -529,7 +523,10 @@ internal static class CommandStatements
             new EquatableArray<ColumnExpr>([.. conflictCols]),
             new EquatableArray<SqlValue>([.. keyValues]),
             cmd.OrderByItem is not null
-        );
+        )
+        {
+            SameNulls = new EquatableArray<string>([.. target.SameNulls.Select(x => x.Column!)]),
+        };
 
         return new KeptLookup(select, selectBinds);
     }
@@ -598,6 +595,7 @@ internal static class CommandStatements
             var seen = new HashSet<string>(keyCols.Select(x => x.Column), StringComparer.Ordinal);
 
             var extraColumns = IgnoreDisambiguationColumns(
+                command,
                 ignore,
                 root,
                 entities,
@@ -628,6 +626,7 @@ internal static class CommandStatements
     // An earlier item ignored on another unique key (or partial unique index condition) must not lend its ordinality
     // to a later item that shares the PK.
     private static IEnumerable<string> IgnoreDisambiguationColumns(
+        CommandModel command,
         ConflictClause ignore,
         CatalogEntity root,
         EntityCatalog entities,
@@ -646,12 +645,16 @@ internal static class CommandStatements
 
         if (!ignore.IsForAnyKey)
         {
+            var sameNulls =
+                TargetOf(command, ignore, root, entities, convention).SameNulls.Count > 0;
+
             // By columns, as the target finds its index: a part and the member that holds it are one (040, 096).
             var keyColumns = new HashSet<string>(translated.ConflictKey, StringComparer.Ordinal);
 
             var matchingPartial = uniqueIndexes
                 .Where(x =>
-                    x.IsMatchedByMembers
+                    !x.HasCall
+                    && x.AreNullsSame == sameNulls
                     && (x.Where is not null || x.Sql is not null)
                     && keyColumns.SetEquals(x.Members.SelectMany(m => ColumnsOf(m.Name)))
                 )

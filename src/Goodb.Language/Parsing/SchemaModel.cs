@@ -217,11 +217,11 @@ internal sealed record EntityModel(
     public EquatableArray<IndexModel> Indexes { get; init; } = new([]);
 
     /// <summary>
-    /// The unique indexes that name the key of a row by its members alone, as <c>matched by</c> does: none with a call
-    /// or with <c>nulls: same</c> (101), which hold rows apart by more than the values of the members.
+    /// The unique indexes that <c>matched by</c> names by their members: none with a call (101), which holds rows apart by
+    /// more than the values of the members.
     /// </summary>
     public IEnumerable<IndexModel> UniqueIndexesOverMembers =>
-        Indexes.Where(x => x.IsUnique && x.IsMatchedByMembers);
+        Indexes.Where(x => x.IsUnique && !x.HasCall);
 
     /// <summary>
     /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).

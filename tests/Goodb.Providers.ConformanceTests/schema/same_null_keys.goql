@@ -1,0 +1,249 @@
+# Feature 101, #339: `matched by` over a unique whose nulls are the same.
+module same_null_keys
+
+session tenant: Int
+session clearance: Int
+
+entity Room { id: Int @primary }
+
+entity HouseMenu {
+  id: Int @primary
+  room: Room?
+  week: Int
+  price: Decimal?
+  meals: String
+  version: Int
+
+  rules {
+    unique(room, week, price, nulls: same)
+  }
+}
+
+entity Shift {
+  id: Int @primary
+  code: String?
+  day: Int?
+  active: Bool
+  note: String
+
+  rules {
+    unique(code, day, nulls: same, where: active)
+  }
+}
+
+entity HiddenNote {
+  id: Int @primary
+  tenant_id: Int @default(session.tenant)
+  code: String?
+  level: Int
+  body: String
+
+  rules {
+    postgres::policy(tenant_id == session.tenant)
+    postgres::policy(level <= session.clearance)
+    unique(tenant_id, code, nulls: same)
+  }
+}
+
+# Two keys over the same members: 'matched by' names the constraint.
+entity HallLocker {
+  id: Int @primary
+  hall: Int
+  code: String?
+  note: String
+
+  rules {
+    unique(hall, code)
+    unique(hall, code, nulls: same, name: "locker_one_without_code")
+  }
+}
+
+record NewHouseMenu {
+  id: Int
+  room: Room?
+  week: Int
+  price: Decimal?
+  meals: String
+  version: Int
+}
+
+record NewShift {
+  id: Int
+  code: String?
+  day: Int?
+  active: Bool
+  note: String
+}
+
+record NewHiddenNote {
+  id: Int
+  code: String?
+  level: Int
+  body: String
+}
+
+mutation add_room(id: Int) {
+  insert Room r { r.id = id }
+}
+
+mutation save(id: Int, room: Int?, week: Int, price: Decimal?, meals: String) {
+  update HouseMenu m matched by m.room.id == room, m.week == week, m.price == price {
+    m.meals = meals
+    m.version += 1
+  } else insert same { m.id = id; m.version = 1 }
+  returning m
+}
+
+# The key that a binding holds may be missing too.
+mutation save_like(id: Int, like: Int, week: Int, meals: String) {
+  with price = (update HouseMenu l where l.id == like set { l.version += 1 } returning l.price)
+  update HouseMenu m matched by m.room == null, m.week == week, m.price == price { m.meals = meals }
+  else insert same { m.id = id; m.version = 1 }
+  returning m
+}
+
+mutation keep(id: Int, room: Room?, week: Int, price: Decimal?, meals: String) {
+  insert HouseMenu m matched by m.price, m.room, m.week {
+    m.id = id; m.room = room; m.week = week; m.price = price; m.meals = meals; m.version = 1
+  } else keep
+  returning m
+}
+
+# What is not written is missing.
+mutation keep_of_the_house(id: Int, week: Int, meals: String) {
+  insert HouseMenu m matched by m.room, m.week, m.price { m.id = id; m.week = week; m.meals = meals; m.version = 1 }
+  else keep
+  returning m
+}
+
+mutation discard_menu(id: Int, room: Room?, week: Int, price: Decimal?, meals: String) {
+  insert HouseMenu m matched by m.room, m.week, m.price {
+    m.id = id; m.room = room; m.week = week; m.price = price; m.meals = meals; m.version = 1
+  } else discard
+  returning m
+}
+
+mutation raise_or_keep(id: Int, room: Room?, week: Int, price: Decimal?, meals: String, version: Int) {
+  atomic {
+    insert HouseMenu m matched by m.room, m.week, m.price {
+      m.id = id; m.room = room; m.week = week; m.price = price; m.meals = meals; m.version = version
+    } else update same if m.version < version else keep
+    returning m
+  }
+}
+
+mutation save_all(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else update same
+}
+
+mutation save_all_newer(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else update same if m.version < row.version
+}
+
+mutation save_all_in_order(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else update same
+  returning m
+  order by row
+}
+
+mutation save_newer_in_order(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else update same if m.version < row.version
+  returning m
+  order by row
+}
+
+mutation keep_all(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else keep
+  returning m
+  order by row
+}
+
+mutation discard_all(menus: List<NewHouseMenu>) {
+  insert HouseMenu m from row in menus matched by m.room, m.week, m.price {
+    m.id = row.id; m.room = row.room; m.week = row.week; m.price = row.price; m.meals = row.meals; m.version = row.version
+  } else discard
+  returning m
+  order by row
+}
+
+mutation save_shift(id: Int, code: String?, day: Int?, note: String) {
+  update Shift s matched by s.code == code, s.day == day { s.note = note }
+  else insert same { s.id = id; s.active = true }
+  returning s
+}
+
+mutation keep_shift(id: Int, code: String?, day: Int?, active: Bool, note: String) {
+  insert Shift s matched by s.code, s.day where s.active {
+    s.id = id; s.code = code; s.day = day; s.active = active; s.note = note
+  } else keep
+  returning s
+}
+
+mutation save_shifts(shifts: List<NewShift>) {
+  insert Shift s from row in shifts matched by s.code, s.day {
+    s.id = row.id; s.code = row.code; s.day = row.day; s.active = row.active; s.note = row.note
+  } else update same
+}
+
+mutation save_secret(id: Int, tenant_id: Int, code: String?, level: Int, body: String) {
+  update HiddenNote s matched by s.tenant_id == tenant_id, s.code == code { s.body = body }
+  else insert same { s.id = id; s.level = level }
+  returning s
+}
+
+mutation keep_secret(id: Int, code: String?, level: Int, body: String) {
+  insert HiddenNote s matched by s.tenant_id, s.code { s.id = id; s.code = code; s.level = level; s.body = body }
+  else keep
+  returning s
+}
+
+mutation keep_secrets(secrets: List<NewHiddenNote>) {
+  insert HiddenNote s from row in secrets matched by s.tenant_id, s.code {
+    s.id = row.id; s.code = row.code; s.level = row.level; s.body = row.body
+  } else keep
+  returning s
+  order by row
+}
+
+query menus() {
+  from m in HouseMenu
+  order by m.id
+  select m
+}
+
+query shifts() {
+  from s in Shift
+  order by s.id
+  select s
+}
+
+query secrets() {
+  from s in HiddenNote
+  order by s.id
+  select s
+}
+
+mutation save_locker(id: Int, hall: Int, code: String?, note: String) {
+  insert HallLocker l matched by l.hall, l.code {
+    l.id = id
+    l.hall = hall
+    l.code = code
+    l.note = note
+  } else update same
+}
+
+query lockers() {
+  from l in HallLocker
+  order by l.id
+  select l
+}

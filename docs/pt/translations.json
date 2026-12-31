@@ -32,8 +32,8 @@
     "code": "2812da7bbfe841de75da2e58ef348c44922bb5ffd4e96938382ec15ca7103a66"
   },
   "guides/mutations.md": {
-    "source": "70ead79e7da6297dba634027846869b388468a029447c108762a83074b56e149",
-    "code": "2e8fb1f0ec59bc7d6635670c12fc482a15383e5118674929ed3f25ca5770334a"
+    "source": "2e046601acb4d95e66ddf792b74d87210d9bfbfa068eff99816e83dfbff85407",
+    "code": "728ed18d4ff1ea8f336e6f570cf6784168e69fea48d9b388dc3fe46e04f3eda3"
   },
   "guides/naming-and-generated-code.md": {
     "source": "e70401ddafde8d9c751ff15f00e427f5aea82c5525c2459a1ae95c149c910091",
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "63d5274a8cded1c560ff0b9e5032fbd7ff156cbe5e0f3dc61d23596d6890a3c3",
+    "source": "b458cf6e6fd741b92e5d7bcdb1b2c823a353aca664d46d5a25ed3b88dcd6037c",
     "code": "b9f5daf6e0c0e7aaaba4757793c6513c2bdfc9fb8e17d1c9dcef1f76a37a74fc"
   },
   "index.md": {

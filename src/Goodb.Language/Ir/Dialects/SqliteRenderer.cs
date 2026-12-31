@@ -87,12 +87,21 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             isInIndex
         );
 
-        var parts = key.Select(x => values[x]).ToList();
+        var parts = key.Select(x =>
+                conflict.SameNulls.Count > 0 && isInIndex is null
+                    ? AsStored(insert, conflict, values, x)
+                    : values[x]
+            )
+            .ToList();
+
         var counted = isInIndex is null ? parts : [.. parts, isInIndex];
 
-        var conflicts = parts
-            .Select(x => x + " IS NOT NULL")
-            .Concat(isInIndex is null ? [] : [isInIndex]);
+        var conflicts = ListUpsertDuplicates
+            .PresenceOf(conflict, parts.Select((x, i) => (conflict.Key[i], x)))
+            .Concat(isInIndex is null ? [] : [isInIndex])
+            .Prepend(
+                $"row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
+            );
 
         var first = key[0];
         var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
@@ -103,8 +112,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                 .. values.Select(
                     (x, i) =>
                         i == first
-                            ? $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
-                                + $" AND {string.Join(" AND ", conflicts)}"
+                            ? "CASE WHEN "
+                                + string.Join(" AND ", conflicts)
                                 + $" THEN {RenderDuplicateMismatch(prefix, ordinal)} ELSE {x} END"
                             : x
                 ),
@@ -159,6 +168,17 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
         AsStored(RenderValue(value), column.Stored);
+
+    // The value that an item gives a column, compared as the column compares it.
+    private string AsStored(
+        InsertStatement insert,
+        ConflictResolution conflict,
+        IReadOnlyList<string> values,
+        int position
+    ) =>
+        conflict.Columns.FirstOrDefault(x => x.Column == insert.Columns[position]) is { } column
+            ? AsStored(values[position], column.Stored)
+            : values[position];
 
     private string AsStored(string value, StoredType type) =>
         type.Value == GoodbType.Decimal
@@ -242,16 +262,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         var (source, values) = base.InsertedRows(insert, rows);
 
-        var columnsByName = conflict.Columns.ToDictionary(
-            x => x.Column,
-            System.StringComparer.Ordinal
-        );
-
-        var parts = key.Select(index =>
-            columnsByName.TryGetValue(insert.Columns[index], out var col)
-                ? AsStored(values[index], col.Stored)
-                : values[index]
-        );
+        var parts = key.Select(x => AsStored(insert, conflict, values, x));
 
         var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
 
@@ -338,16 +349,23 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         var sql = IndexKey(key);
 
-        var filled = key.IsDecimal
-            ? $"ifnull({sql}, '0') COLLATE {DecimalCollation}"
-            : $"ifnull({sql}, '')";
-
         return
         [
-            new IndexKeyPart(filled, null, key.Descending),
+            new IndexKeyPart(Filled(sql, key.IsDecimal), null, key.Descending),
             new IndexKeyPart(sql + " IS NULL", null, Descending: false),
         ];
     }
+
+    // SQLite searches an index over an expression only by that expression.
+    protected override string RenderSameKeyValue(string column, string value, GoodbType type)
+    {
+        var isDecimal = type == GoodbType.Decimal;
+
+        return $"({Filled(column, isDecimal)} = {Filled(value, isDecimal)} AND ({column} IS NULL) = ({value} IS NULL))";
+    }
+
+    private static string Filled(string sql, bool isDecimal) =>
+        isDecimal ? $"ifnull({sql}, '0') COLLATE {DecimalCollation}" : $"ifnull({sql}, '')";
 
     // SQLite has one set of names for every table, so a derived name carries the module as that of the table does.
     public override string IndexName(TableRef table, IndexDef index) =>

@@ -98,5 +98,8 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   `IN (SELECT … LIMIT …)`, which PostgreSQL may run again and then changes more rows than `take` says. The CTE stands
   first, so its parameters are numbered before those of `set` ([088](../specs/088-bounded-update/spec.md)).
 - A target of `matched by` that is a partial index repeats the condition of the index (`ConflictTarget`).
+- A column whose nulls are the same (101) is compared by `SameKeyValueExpr`, whose form in each database is the one that uses
+  the index. PostgreSQL uses it for `a = b OR (a IS NULL AND b IS NULL)` in a `WHERE`, not in the `ON` of a join, so a list
+  asks it in a `LATERAL`. `IS NOT DISTINCT FROM` uses none, and has no hash: `ARRAY[a] = ARRAY[b]` has one.
 - Prove a change on both databases: a test in `tests/Goodb.Providers.ConformanceTests` runs on the two
   ([testing](testing.md)).

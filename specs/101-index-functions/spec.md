@@ -119,7 +119,9 @@ else insert same { m.id = id }
   there, and PostgreSQL has a hash for it, which it does not for `IS NOT DISTINCT FROM`.
 - **FR-045**: Two items of a list without the member are one key twice: `DuplicateKeyInListException` on both databases.
 - **FR-046**: What named a key before names the same one: a primary key or constraint over the members first, then a partial index
-  without `nulls: same`. Only then, or where `where` picks it, is it one with `nulls: same`.
+  without `nulls: same`. Only then, or where `where` picks it, is it one with `nulls: same`. Its SQL does not change, so
+  neither does what it does with a missing value beside a `nulls: same`: PostgreSQL infers both indexes from the columns
+  and meets the row, SQLite infers the one named and the other refuses the row.
 - **FR-047**: Refused, with codes that are there: a list with `else keep` or `order by row` over one with `where:`, as over any
   partial index, and a list with `else update` or `else keep` that leaves a member of the key out (`ORM582`: write `= null`); on
   SQLite, a key with the only `Int` or `Long` key of the row beside others (`ORM093`).
