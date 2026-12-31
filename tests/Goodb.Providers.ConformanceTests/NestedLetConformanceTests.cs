@@ -100,6 +100,75 @@ public sealed class NestedLetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_condition_that_a_plan_may_judge_early_is_judged_for_each_outer_row(
+        string provider
+    )
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        var single = await session.JudgedBeforeAJoin();
+        await Assert
+            .That(string.Join(", ", single.Select(x => x.Rows.Count).Order()))
+            .IsEqualTo("0, 5, 5, 5");
+
+        await database.RestartAsync();
+
+        // Each owner has the fifteen pairs of an item and a spot.
+        var several = await session.JudgedBeforeAJoinOfTheKey();
+        await Assert
+            .That(string.Join(", ", several.Select(x => x.Rows.Count).Order()))
+            .IsEqualTo("0, 15, 15, 15");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_that_reads_a_computed_one_is_tied_to_the_rows_that_neither_reads(
+        string provider
+    )
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        await AssertDistinctAsync((await session.OfAValueOfNoRow(0)).Select(x => x.N), 4);
+
+        await AssertDistinctAsync(
+            (await session.OfAValueOfTheOutermostRow())
+                .SelectMany(x => x.Spots)
+                .Select(x => x.N!.Value),
+            12
+        );
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_follows_an_inner_group_builds_and_runs(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        await AssertDistinctAsync(
+            (await session.OfAGroupAround()).SelectMany(x => x.Rows).Select(x => x.N),
+            20
+        );
+
+        await Assert.That((await session.GroupA()).Sum(x => x.Rows.Count)).IsEqualTo(20);
+        await Assert.That((await session.GroupB()).Count).IsEqualTo(12);
+        await Assert.That((await session.GroupC()).Count).IsEqualTo(4);
+
+        await Assert
+            .That((await session.GroupD()).SelectMany(x => x.Rows).All(x => x.M == x.Name))
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Each_row_of_three_loops_has_its_own(string provider)
     {
         await using var database = await NumberedDatabase.CreateAsync(provider);

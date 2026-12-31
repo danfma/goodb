@@ -71,11 +71,10 @@ internal sealed class ComputedValues(
     }
 
     /// <summary>
-    /// Whether the value, written where it is read, would be the same one for several rows of a query around: it calls a
-    /// function of the database, and neither it nor what chooses the rows here says of which of those rows it is.
+    /// Whether the value may be another one for each row of a query around, and says nothing of which of them it is: written
+    /// where it is read, it would be the same one for several.
     /// </summary>
-    public bool IsRepeatedAround(Operand value) =>
-        LoopsUnreadBy(value).Any(x => !stages.AreChosenBy(x.Key));
+    public bool IsOfTheRowsAround(Operand value) => LoopsUnreadBy(value).Any();
 
     // As in the query itself, a value that names something of a row is tied to nothing else of it.
     private IEnumerable<RowLoop> LoopsUnreadBy(Operand value) =>

@@ -411,6 +411,10 @@ public sealed class WrittenFunctionTests
         "WHERE (\"x\".\"id\" IS NULL OR TRUE) AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
     )]
     [Arguments(
+        "select { o.id; c = (from x in Customer where x.id == o.id let m = new_id() select { x.id; m }) }",
+        "AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
+    )]
+    [Arguments(
         "join c in Customer on c.id == o.count select { o.id; n = count(from x in Ware let m = new_id() where pair(m) == (x.id > 0) select x) }",
         "AND num_nulls(\"o\".\"id\") >= 0 AND num_nulls(\"c\".\"id\") >= 0 OFFSET 0"
     )]
@@ -433,12 +437,11 @@ public sealed class WrittenFunctionTests
         await Assert.That(Sql(clauses)).DoesNotContain("OR TRUE");
     }
 
-    // What the inner rows are chosen by, or the value itself, says already of which outer row it is.
+    // The value itself says already of which outer row it is, or is the same for all.
     [Test]
     [Arguments("let m = std::now() select { x.id; m; again = m }")]
     [Arguments("let m = x.name + \"!\" select { x.id; m; again = m }")]
     [Arguments("let m = lower(o.name) select { x.id; m; again = m }")]
-    [Arguments("where x.id == o.id let m = new_id() select { x.id; m }")]
     public async Task An_inner_let_that_is_of_one_outer_row_is_not_tied_to_it(string inner)
     {
         await Assert
@@ -446,20 +449,29 @@ public sealed class WrittenFunctionTests
             .DoesNotContain("num_nulls");
     }
 
+    // Nothing ties a value to the row around after an inner group, and the function may always give the same.
     [Test]
-    [Arguments("", true)]
-    [Arguments("where x.id > o.count", true)]
-    [Arguments("where x.id == o.id", false)]
-    public async Task An_inner_let_after_a_group_that_nothing_ties_is_refused(
-        string where,
-        bool isRefused
-    )
+    [Arguments("let m = new_id() select { g.name; m }")]
+    [Arguments("let m = new_id() select { g.name; m; again = m }")]
+    [Arguments("let m = lower(g.name) select { g.name; m }")]
+    public async Task An_inner_let_after_a_group_is_written_where_it_is_read(string inner)
     {
-        var unit =
-            $"query q() {{ from o in Order select {{ o.id; c = (from x in Customer {where} group x by x.name into g let m = new_id() select {{ g.name; m }}) }} }}";
+        await Assert
+            .That(
+                Sql($"select {{ o.id; c = (from x in Customer group x by x.name into g {inner}) }}")
+            )
+            .DoesNotContain("num_nulls");
+    }
 
-        string[] expected = isRefused ? ["ORM703"] : [];
-        await Assert.That(Reported(unit)).IsEquivalentTo(expected);
+    [Test]
+    public async Task On_sqlite_the_step_of_an_inner_let_reads_the_outer_row()
+    {
+        const string unit =
+            "query q() { from o in Order select { o.id; c = (from x in Customer let m = new_id() select { x.id; m; again = m }) } }";
+
+        await Assert
+            .That(Sql(GeneratedOutput.Run(Schema + unit), "Sqlite"))
+            .Contains("(\"o\".\"id\" <> \"o\".\"id\") IS NOT TRUE");
     }
 
     [Test]
@@ -715,7 +727,7 @@ public sealed class WrittenFunctionTests
     private static string Sql(string clauses) =>
         Sql(GeneratedOutput.Run(Schema + $"query q() {{ from o in Order {clauses} }}"));
 
-    private static string Sql(GeneratorDriverRunResult result)
+    private static string Sql(GeneratorDriverRunResult result, string database = "PostgreSql")
     {
         return string.Join(
                 "\n",
@@ -723,7 +735,7 @@ public sealed class WrittenFunctionTests
                     .Results.Single()
                     .GeneratedSources.Where(x =>
                         x.HintName.Contains("Queries")
-                        && x.HintName.EndsWith("PostgreSql.g.cs", StringComparison.Ordinal)
+                        && x.HintName.EndsWith($"{database}.g.cs", StringComparison.Ordinal)
                     )
                     .Select(x => x.SourceText.ToString())
             )

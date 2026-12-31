@@ -15,6 +15,7 @@ tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.spe
 # A 'let' or parameter given back whole, as in 'select next' or 'select rate': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | rate | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | next | variable.special | variable
 
 # The alias of a row written alone, as in 'where p is null': by its syntax it is a value.
@@ -27,6 +28,10 @@ tooling/grammar/fixtures/edge-cases.goql | group | variable | variable.special
 # A 'let' written alone as a member of a select list, as above.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | label | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | spent | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | k | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | m | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | t | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | property
 
 # A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special
@@ -50,6 +55,7 @@ tests/Goodb.Providers.ConformanceTests/schema/combined.goql | g | variable | var
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/precedence.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/revenue.goql | g | variable | variable.special

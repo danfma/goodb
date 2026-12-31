@@ -5,6 +5,7 @@ module nested_lets
 function next_number(): Long = postgres::"nested_lets.next_number", sqlite::"calls_next_number"
 function next_after(value: Int): Long = postgres::"nested_lets.next_after", sqlite::"calls_next_after"
 function next_named(value: String): Long = postgres::"nested_lets.next_named", sqlite::"calls_next_named"
+function lower(value: String): String = "lower"
 function given(value: Long) { value == value ? value : value }
 
 entity Owner {
@@ -63,6 +64,90 @@ query of_the_owner_of_pairs_read_once() {
   from o in Owner
   join s in Spot on s.line > o.id - 10
   select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n }) }
+}
+
+# The condition reads only the item and the number, so a plan may judge it before the join that reads the owner.
+query judged_before_a_join() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item
+      join s in Spot on s.line == o.id - o.id + 1 && s.place == 1
+      let n = next_number()
+      where n > i.id - i.id + 5
+      select { i.id }
+    )
+  }
+}
+
+query judged_before_a_join_of_the_key() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item
+      join s in Spot on s.line * 0 == o.id * 0
+      let n = next_number()
+      where n > i.id - i.id + 15
+      select { i.id; s.line }
+    )
+  }
+}
+
+# A value that is computed once may read no row, or a row around alone: what reads it is of no other row for that.
+query of_a_value_of_no_row(first: Int) {
+  from o in Owner
+  let k = first + 1
+  let n = next_after(k)
+  select { o.id; k; n; again = given(n) }
+}
+
+query of_a_value_of_the_outermost_row() {
+  from o in Owner
+  select {
+    o.id
+    spots = (
+      from s in Spot
+      let k = o.id + 1
+      where k > 0
+      select { s.line; s.place; k; n = max(from i in Item let n = next_after(k) select n) }
+    )
+  }
+}
+
+# The numbers of a group around are read by a value of the inner query.
+query of_a_group_around() {
+  from i in Item
+  group i by owner = i.owner.id into g
+  let c = count(g)
+  select { g.owner; rows = (from x in Item let n = next_after(c) select { x.id; n }) }
+}
+
+# After an inner group nothing ties a value to the rows around: these build, and give what the database gives.
+query group_a() {
+  from i in Item
+  group i by owner = i.owner.id into g
+  let c = count(g)
+  select { g.owner; rows = (from x in Item group x by k = x.id into h let n = next_after(c) select { h.k; n }) }
+}
+
+query group_b() {
+  from o in Owner
+  join s in Spot on s.line > 0 && sum(from i in Item group i by k = i.owner.id into g let n = next_after(s.line) select n) > 0
+  select { o.id; s.line }
+}
+
+query group_c() {
+  from o in Owner
+  let t = next_after(o.id)
+  let u = (from i in Item group i by k = i.owner.id into g let n = given(t) select { g.k; n })
+  select { o.id; t }
+}
+
+query group_d() {
+  from o in Owner
+  select { o.id; rows = (from x in Owner group x by x.name into g let m = lower(g.name) select { g.name; m }) }
 }
 
 query compared() {

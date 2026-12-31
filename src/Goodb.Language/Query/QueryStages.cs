@@ -197,40 +197,6 @@ internal sealed class QueryStages
                 _ => null,
             };
 
-    /// <summary>
-    /// Whether the rows so far are always chosen by all of these columns of a row around, so that nothing keeps them for
-    /// another row than that one (103). What a <c>when</c> may leave out, and a join that may add nothing, do not count.
-    /// </summary>
-    public bool AreChosenBy(EquatableArray<ColumnExpr> columns)
-    {
-        var read = new HashSet<(string? Alias, string Column)>();
-
-        var collector = new SqlRewriter(x =>
-        {
-            read.Add((x.Alias, x.Column));
-
-            return x;
-        });
-
-        var conditions = All.SelectMany(stage =>
-            stage
-                .Where.Where(x => x is not (ConditionalExpr or AnyOfExpr))
-                .Concat(
-                    stage
-                        .Steps.OfType<SqlJoin>()
-                        .Where(x => x.Kind == JoinKind.Inner)
-                        .Select(x => x.On)
-                )
-        );
-
-        foreach (var condition in conditions)
-        {
-            collector.Rewrite(condition);
-        }
-
-        return columns.All(x => read.Contains((x.Alias, x.Column)));
-    }
-
     public static string AliasOf(SqlJoinClause step) =>
         step is SqlJoin join ? join.Target.Alias! : ((ComputeJoin)step).Alias;
 
