@@ -227,6 +227,8 @@ external entity platform.Operator {
 ```
 
 - `create` writes it when an external entity is new or changed. The whole entity is written again, not an `alter`.
+- One whose **key changes** is written right before the `declare` that gives the references to it their new columns. Write
+  no other statement between the two: it would make the foreign keys before their columns are there.
 - An entity that **becomes external** is written the same way. The table stays, and the migrations no longer manage it.
 - A **kept** entity that comes back as external needs no `restore entity`: the statement brings it back and runs nothing.
 - `drop entity` of an external entity forgets it, and needs no `--allow-destructive`.

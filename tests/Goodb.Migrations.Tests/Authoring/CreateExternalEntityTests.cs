@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Emit;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 using static Goodb.Migrations.Tests.Authoring.Schemas;
@@ -65,6 +66,103 @@ public sealed class CreateExternalEntityTests
         await Assert.That(third).DoesNotContain("restore");
         await Assert.That(third).Contains("external entity Operator {");
         await Assert.That(Created([first, kept, third], External)).DoesNotContain("entity");
+    }
+
+    // 260: a statement between the two would make the foreign key over columns that the 'declare' has yet to give.
+    [Test]
+    public async Task Nothing_stands_between_the_new_key_of_an_external_entity_and_the_declare_that_follows_it()
+    {
+        const string before =
+            "module m; external entity Seat { code: Int @primary; hall: Int } "
+            + "entity Ticket { id: Int @primary; seat: Seat }";
+
+        const string after =
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } "
+            + "external entity Hall { id: Int @primary } "
+            + "@table(\"tickets\") entity Ticket { id: Int @primary; seat: Seat } "
+            + "entity Usher { id: Int @primary; hall: Hall } "
+            + "entity Stub { id: Int @primary; seat: Seat }";
+
+        var first = Created([], before);
+        var second = Created([first], after);
+
+        await Assert
+            .That(
+                second
+                    .Split('\n')
+                    .Where(x =>
+                        x.Contains("entity") || x.StartsWith("declare", StringComparison.Ordinal)
+                    )
+            )
+            .IsEquivalentTo(
+                [
+                    "external entity Hall {",
+                    "alter @table(\"tickets\") entity Ticket",
+                    "create entity Usher {",
+                    "external entity Seat {",
+                    "declare {",
+                    "  alter entity Ticket {",
+                    "create entity Stub {",
+                ],
+                CollectionOrdering.Matching
+            );
+    }
+
+    // Its columns are those of the new key again, so a 'restore' of its own would do, were the other table not to change.
+    [Test]
+    public async Task A_kept_entity_comes_back_in_the_declare_that_follows_the_new_key_of_an_external_entity()
+    {
+        const string one = "module m; external entity Seat { code: Int @primary; hall: Int } ";
+
+        const string two =
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } ";
+
+        const string ticket = "entity Ticket { id: Int @primary; seat: Seat } ";
+        const string stub = "entity Stub { id: Int @primary; seat: Seat }";
+
+        var texts = new List<string>();
+
+        foreach (var project in new[] { one + ticket + stub, one + ticket, two + ticket })
+        {
+            texts.Add(Created([.. texts], project).Replace("  todo", ""));
+        }
+
+        var back = Created([.. texts], one + ticket + stub);
+
+        await Assert
+            .That(back.Split('\n').Where(x => x.Contains("entity")).Select(x => x.TrimEnd()))
+            .IsEquivalentTo(
+                [
+                    "external entity Seat {",
+                    "  // The entity comes back with its rows, which may be out of date.",
+                    "  restore entity Stub",
+                    "  alter entity Ticket {",
+                    "  alter entity Stub {",
+                ],
+                CollectionOrdering.Matching
+            );
+
+        await Assert
+            .That(Created([.. texts, back.Replace("  todo", "")], one + ticket + stub))
+            .DoesNotContain("entity");
+    }
+
+    // Where no 'declare' follows it, what may refer to it comes after it, as ever.
+    [Test]
+    public async Task An_external_entity_with_the_same_key_stays_before_every_table()
+    {
+        const string ticket = "entity Ticket { id: Int @primary; seat: Seat }";
+        var first = Created([], "module m; external entity Seat { code: Int @primary } " + ticket);
+
+        var second = Created(
+            [first],
+            "module m; external entity Seat { code: Int @primary; hall: Int } @table(\"tickets\") "
+                + ticket
+        );
+
+        await Assert
+            .That(second.IndexOf("external entity Seat", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("alter @table(", StringComparison.Ordinal));
     }
 
     // 'adopt' would only say that the table has the policy, so it is added in a statement that makes it.

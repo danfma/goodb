@@ -703,7 +703,7 @@ internal sealed class EntityChanges
             )
         );
 
-    // The table is renamed after the external entities, and before every other block of it.
+    // The table is renamed after what is removed ahead of the external entities, and before every other block of it.
     private static string NameAt(RemovalPlace place, string before, string afterRename) =>
         place == RemovalPlace.AheadOfExternals ? before : afterRename;
 

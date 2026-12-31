@@ -159,6 +159,17 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - `migration create` knows the names that such a table has. It wrote an index or a constraint of another entity under a name
   that is taken, and the file was refused; it now says who has the name.
 
+### Migrations — an external entity takes its new key right before the `declare` that follows it (#260)
+
+- `migration create` wrote a migration that no database took where the key of an `external entity` changed together with
+  something else: a table that takes another name with `@table`, a new entity, a kept one that comes back, or the policy or
+  an index of an entity that is adopted. PostgreSQL refused it with
+  `column "…" referenced in foreign key constraint does not exist`, and on SQLite Goodb refused it with
+  `'…' is held by other columns than it was; write it with 'declare'`. The external entity now stands right before the
+  `declare`. What does not refer to it comes before it, and a new entity that does comes after the `declare`.
+- A file that was written before stays as it is. One that is refused so is corrected by moving the statements between the
+  external entity and the `declare`: above the external entity, or below the `declare` where they refer to it.
+
 ### Indexes — a part of a reference (096, #143)
 
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that

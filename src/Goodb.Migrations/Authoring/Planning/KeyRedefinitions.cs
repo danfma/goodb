@@ -35,7 +35,12 @@ internal sealed class KeyRedefinitions
     /// The new entities that wait for the <c>declare</c>: those that refer to an entity of it, and those that refer to one
     /// that waits. A foreign key is created before the <c>run</c>, when both tables have to be there.
     /// </summary>
-    public IReadOnlySet<QualifiedEntityName> WaitingAmong(IReadOnlyList<EntityShape> created)
+    /// <param name="created">The new entities.</param>
+    /// <param name="externals">The external entities that are declared right before the <c>declare</c>.</param>
+    public IReadOnlySet<QualifiedEntityName> WaitingAmong(
+        IReadOnlyList<EntityShape> created,
+        ExternalKeyChanges externals
+    )
     {
         var waiting = new HashSet<QualifiedEntityName>();
 
@@ -48,8 +53,10 @@ internal sealed class KeyRedefinitions
 
         bool IsNextToWait(EntityShape entity) =>
             !waiting.Contains(entity.QualifiedName)
-            && entity.Members.Any(x =>
-                x.IsReference && (Has(entity.TargetOf(x)) || waiting.Contains(entity.TargetOf(x)))
+            && (
+                IsReferredBy(entity)
+                || externals.AreReferredBy(entity)
+                || entity.Members.Any(x => x.IsReference && waiting.Contains(entity.TargetOf(x)))
             );
     }
 

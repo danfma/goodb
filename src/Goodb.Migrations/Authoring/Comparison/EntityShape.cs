@@ -115,6 +115,10 @@ internal sealed record EntityShape(
     public bool RefersTo(QualifiedEntityName entity) =>
         Members.Any(x => x.IsReference && TargetOf(x) == entity);
 
+    /// <summary>The entities that the references go to, of the members that <paramref name="isAskedAbout"/> takes.</summary>
+    public IEnumerable<QualifiedEntityName> TargetsOf(System.Func<string, bool> isAskedAbout) =>
+        Members.Where(x => x.IsReference && isAskedAbout(x.Name)).Select(TargetOf);
+
     /// <summary>The constraints over the columns of that member and no other.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
         Constraints.Where(x => x.OwnerMember == member);

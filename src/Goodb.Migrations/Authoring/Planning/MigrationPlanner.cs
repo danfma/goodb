@@ -26,6 +26,7 @@ internal sealed class MigrationPlanner
     private readonly Blockage _blockage;
     private readonly IReadOnlyList<EntityShape> _leaving;
     private readonly KeyRedefinitions _keys;
+    private readonly ExternalKeyChanges _externals;
     private readonly MigrationText _migration = new();
     private readonly DeclareBlock _declare = new();
     private readonly HashSet<EntityPair> _declared = [];
@@ -49,6 +50,13 @@ internal sealed class MigrationPlanner
         (_match, _blockage) = BlockedEntities.Of(replayed, project);
         _leaving = KeepOrder.Of(_match, _blockage);
         _keys = KeyRedefinitions.Of(Writable, project);
+
+        _externals = ExternalKeyChanges.Of(
+            ExternalEntityStatements.Of(_match, _blockage),
+            _match,
+            Writable,
+            _keys
+        );
     }
 
     private IEnumerable<EntityPair> Writable =>
@@ -105,7 +113,12 @@ internal sealed class MigrationPlanner
         WriteModules();
         PlanChanges();
         WriteAheadOfExternals();
-        WriteExternals();
+
+        foreach (var external in _externals.BeforeReferrers)
+        {
+            WriteExternal(external);
+            WriteAdopted(external);
+        }
 
         // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
         foreach (var pair in Writable.Where(x => x.IsRestored))
@@ -119,15 +132,25 @@ internal sealed class MigrationPlanner
         }
 
         var created = Created.ToList();
-        var waiting = _keys.WaitingAmong(created);
+        var waiting = _keys.WaitingAmong(created, _externals);
 
         foreach (var entity in created.Where(x => !waiting.Contains(x.QualifiedName)))
         {
             Create(entity);
         }
 
+        foreach (var external in _externals.BeforeDeclare)
+        {
+            WriteExternal(external);
+        }
+
         var needed = NeededByDeclare(created, waiting);
         WriteDeclare([.. created.Where(x => needed.Contains(x.QualifiedName))]);
+
+        foreach (var external in _externals.BeforeDeclare)
+        {
+            WriteAdopted(external);
+        }
 
         foreach (
             var entity in created.Where(x =>
@@ -149,8 +172,8 @@ internal sealed class MigrationPlanner
     {
         var pairs = Writable.Select(x => (Pair: x, Declared: _keys.DeclaredIn(x))).ToList();
 
-        var externals = ExternalEntityStatements
-            .Of(_match, _blockage)
+        var externals = _externals
+            .BeforeReferrers.Concat(_externals.BeforeDeclare)
             .Select(x => x.Entity)
             .ToList();
 
@@ -312,37 +335,35 @@ internal sealed class MigrationPlanner
             .Where(x => x.IsRestored)
             .Any(x => _replayed.IsCalledByMember(x.Kept!, module, function));
 
-    // Before what may refer to them.
-    private void WriteExternals()
+    private void WriteExternal(DeclaredWhole external) =>
+        _migration.AddBlock(
+            external.Entity.Module,
+            Head(external.Entity, external.Entity.Name, external.Verb),
+            Body(external.Entity, external.Verb, external.Indexes)
+        );
+
+    // What its table has not, and takes from the project once it is adopted.
+    private void WriteAdopted(DeclaredWhole external)
     {
-        foreach (
-            var (verb, entity, indexes, after) in ExternalEntityStatements.Of(_match, _blockage)
-        )
+        var entity = external.Entity;
+
+        if (external.IndexesAfter.Count > 0)
         {
             _migration.AddBlock(
                 entity.Module,
-                Head(entity, entity.Name, verb),
-                Body(entity, verb, indexes)
+                $"alter entity {entity.Name}",
+                AdoptedIndexes.LinesOf(external.IndexesAfter)
             );
+        }
 
-            if (after.Count > 0)
-            {
-                _migration.AddBlock(
-                    entity.Module,
-                    $"alter entity {entity.Name}",
-                    AdoptedIndexes.LinesOf(after)
-                );
-            }
-
-            // 'adopt' says what a table has and makes nothing, and the table of another owner has no policy of Goodb.
-            if (entity.Model.Policies.Count > 0)
-            {
-                _migration.AddBlock(
-                    entity.Module,
-                    $"alter entity {entity.Name}",
-                    AdoptedPolicies.LinesOf(entity.Model, _replayed.Target)
-                );
-            }
+        // 'adopt' says what a table has and makes nothing, and the table of another owner has no policy of Goodb.
+        if (entity.Model.Policies.Count > 0)
+        {
+            _migration.AddBlock(
+                entity.Module,
+                $"alter entity {entity.Name}",
+                AdoptedPolicies.LinesOf(entity.Model, _replayed.Target)
+            );
         }
     }
 
@@ -390,7 +411,7 @@ internal sealed class MigrationPlanner
             {
                 var declared = _keys.DeclaredIn(pair);
 
-                return Referred(pair.Target, declared.Has);
+                return pair.Target.TargetsOf(declared.Has);
             })
         );
 
@@ -400,7 +421,7 @@ internal sealed class MigrationPlanner
             {
                 var entity = created.First(x => x.QualifiedName == name);
 
-                foreach (var next in Referred(entity, _ => true))
+                foreach (var next in entity.TargetsOf(_ => true))
                 {
                     reached.Push(next);
                 }
@@ -409,14 +430,6 @@ internal sealed class MigrationPlanner
 
         return needed;
     }
-
-    private static IEnumerable<QualifiedEntityName> Referred(
-        EntityShape entity,
-        Func<string, bool> isAskedAbout
-    ) =>
-        entity
-            .Members.Where(x => x.IsReference && isAskedAbout(x.Name))
-            .Select(x => entity.TargetOf(x));
 
     private void Create(EntityShape entity) =>
         _migration.AddBlock(entity.Module, Head(entity, entity.Name), Body(entity));
@@ -508,9 +521,10 @@ internal sealed class MigrationPlanner
 
         var removals = RemovalsOfPartsThatLeft(pair);
 
-        // A target whose key this migration changes has the other one until its 'declare'.
+        // A target whose key this migration changes has the other one until its 'declare', or until right before it.
         if (
             _keys.IsReferredBy(pair.Target)
+            || _externals.AreReferredBy(pair.Target)
             || removals.Count > 0
             || references.Any(x => !HasKeyFor(pair, x))
         )

@@ -55,6 +55,21 @@ public sealed class KeyPartMigrationConformanceTests
         "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'school.sheet' AND sql IS NOT NULL "
         + "ORDER BY name";
 
+    // One entity with either of two keys, which an external table has both of, and what refers to it.
+    private const string OneColumn = "Enrollment { code: Int @primary; tenant_id: Int } ";
+
+    private const string TwoColumns =
+        "Enrollment { code: Int; tenant_id: Int; rules { primary(tenant_id, code) } } ";
+
+    private const string Referrer =
+        "entity Sheet { id: Int @primary; seat: Int; enrollment: Enrollment } ";
+
+    private const string AtSheets = "@table(\"sheets\") ";
+
+    private const string OfTwoColumns = "external entity " + TwoColumns + Referrer;
+
+    private const string Note = "entity Note { id: Int @primary }";
+
     private const string IndexesOfAPart =
         "index(enrollment.id, sheet_date desc); unique(enrollment.id, where: student_id > 0)";
 
@@ -881,6 +896,154 @@ public sealed class KeyPartMigrationConformanceTests
             .IsEqualTo(await made.TableSqlAsync("school.sheet"));
     }
 
+    // The next statement that runs would make the foreign key anew over the columns of the new key, which only the SQL of
+    // the 'declare' makes: whatever else the migration has goes before the external entity, or after that SQL (260).
+    [Test]
+    [Arguments(OneColumn + Referrer, "external entity " + TwoColumns + AtSheets + Referrer)]
+    [Arguments(TwoColumns + AtSheets + Referrer, "external entity " + OneColumn + Referrer)]
+    [Arguments(
+        OneColumn
+            + "entity Sheet { id: Int @primary; seat: Int; enrollment: Enrollment; rules { index(enrollment, seat) } }",
+        "external entity " + TwoColumns + AtSheets + Referrer
+    )]
+    [Arguments(OneColumn + Referrer, OfTwoColumns, "module school @schema(\"moved\"); ")]
+    [Arguments(OneColumn + Referrer, OfTwoColumns + Note)]
+    [Arguments(
+        OneColumn + Referrer,
+        OfTwoColumns + "entity Note { id: Int @primary; enrollment: Enrollment }"
+    )]
+    [Arguments(
+        OneColumn + Referrer,
+        OfTwoColumns
+            + "external entity Seal { id: Int @primary; enrollment: Enrollment } "
+            + "entity Note { id: Int @primary; seal: Seal }"
+    )]
+    [Arguments(OneColumn + Referrer, OfTwoColumns + Note, "module school; ", Note)]
+    [Arguments(
+        OneColumn + Referrer,
+        OfTwoColumns + "@table(\"notes\") " + Note,
+        "module school; ",
+        Note
+    )]
+    [Arguments(
+        OneColumn + Referrer,
+        "entity Enrollment { code: Int; tenant_id: Int; "
+            + "rules { primary(tenant_id, code); index(code, tenant_id); postgres::policy(tenant_id == session::tenant) } } "
+            + Referrer,
+        "module school; session tenant: Int; "
+    )]
+    public async Task What_else_changes_does_not_make_the_key_to_an_external_entity_before_its_columns(
+        string before,
+        string after,
+        string module = "module school; ",
+        string keptMeanwhile = ""
+    )
+    {
+        var first = "external entity " + before;
+        List<string> texts = [Authored(SchemaState.Empty, first + keptMeanwhile)];
+
+        if (keptMeanwhile.Length > 0)
+        {
+            texts.Add(Authored(Replayed([.. texts]), first));
+        }
+
+        var schema = module.Contains("moved", StringComparison.Ordinal) ? "moved" : "school";
+        var isRenamed = after.Contains(AtSheets, StringComparison.Ordinal);
+        var table = isRenamed ? "sheets" : "sheet";
+        var tableOnSqlite = isRenamed ? table : $"{schema}.{table}";
+
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.ExecuteAsync(ExternalTables("\"school.", "\"moved.", "\""));
+
+        // What refers to a table that is adopted is as what refers to it while it is external.
+        var external = after.StartsWith("external", StringComparison.Ordinal)
+            ? after
+            : OfTwoColumns;
+
+        await made.AppliesAsync(Authored(SchemaState.Empty, external, module));
+        var remade = await made.TableSqlAsync(tableOnSqlite);
+
+        var (columns, key, target) = KeyAfter(after);
+
+        texts.Add(
+            Authored(Replayed([.. texts]), after, module)
+                .Replace(
+                    "  todo",
+                    $"postgres::sql {{ {ColumnsMade($"{schema}.{table}", table, columns)} "
+                        + $"ALTER TABLE {schema}.{table} ADD CONSTRAINT {table}_{columns}_fkey "
+                        + $"{key} REFERENCES {schema}.enrollment {target}; }}; "
+                        + $"sqlite::sql {{ DROP TABLE \"{tableOnSqlite}\"; {remade}; }}"
+                )
+        );
+
+        await Assert.That(Authored(Replayed([.. texts]), after, module)).IsEmpty();
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA school; CREATE SCHEMA moved; " + ExternalTables("school.", "moved.", "")
+        );
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory([.. texts])
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                        + $"WHERE conrelid = '{schema}.{table}'::regclass AND contype = 'f'"
+                )
+            )
+            .IsEquivalentTo([$"{key} REFERENCES {schema}.enrollment{target}"]);
+
+        await using var onSqlite = SqliteAppliedDatabase.Create();
+        await onSqlite.ExecuteAsync(ExternalTables("\"school.", "\"moved.", "\""));
+        await onSqlite.AppliesAsync([.. texts]);
+
+        await Assert.That(await onSqlite.TableSqlAsync(tableOnSqlite)).IsEqualTo(remade);
+    }
+
+    // An entity of the project changes its key in the 'declare' itself, after the table has its new name (260).
+    [Test]
+    [Arguments(OneColumn + Referrer, TwoColumns + AtSheets + Referrer)]
+    [Arguments(TwoColumns + AtSheets + Referrer, OneColumn + Referrer)]
+    public async Task A_table_takes_another_name_as_the_key_of_its_target_in_the_project_changes(
+        string before,
+        string after
+    )
+    {
+        var project = "entity " + after;
+        var first = Authored(SchemaState.Empty, "entity " + before);
+
+        var isRenamed = after.Contains(AtSheets, StringComparison.Ordinal);
+        var table = isRenamed ? "sheets" : "sheet";
+        var tableOnSqlite = isRenamed ? table : $"school.{table}";
+
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.AppliesAsync(Authored(SchemaState.Empty, project));
+
+        var (columns, key, target) = KeyAfter(after);
+
+        var run =
+            $"postgres::sql {{ {ColumnsMade($"school.{table}", table, columns)} "
+            + $"ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_pkey, ADD CONSTRAINT enrollment_pkey PRIMARY KEY {target}; "
+            + $"ALTER TABLE school.{table} ADD CONSTRAINT {table}_{columns}_fkey {key} REFERENCES school.enrollment {target}; }}; "
+            + $"sqlite::sql {{ DROP TABLE \"{tableOnSqlite}\"; DROP TABLE \"school.enrollment\"; "
+            + $"{await made.TableSqlAsync("school.enrollment")}; {await made.TableSqlAsync(tableOnSqlite)}; }}";
+
+        string[] texts = [first, Authored(Replayed(first), project).Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
     // The columns stay and the name that the index had does not: the database still has the index, and has it once (096).
     [Test]
     [Arguments("index(enrollment.tenant_id, seat)", "index(tenant_id, seat)", "")]
@@ -1233,6 +1396,35 @@ public sealed class KeyPartMigrationConformanceTests
         );
     }
 
+    // The tables of another owner, in both schemas, with a key for either reference.
+    private static string ExternalTables(string school, string moved, string quote) =>
+        string.Concat(
+            new[] { school, moved }.Select(x =>
+                $"CREATE TABLE {x}enrollment{quote} (code INTEGER PRIMARY KEY NOT NULL, tenant_id INTEGER NOT NULL, UNIQUE (tenant_id, code)); "
+            )
+        )
+        + $"CREATE TABLE {school}seal{quote} (id INTEGER PRIMARY KEY NOT NULL, enrollment_tenant_id INTEGER NOT NULL, enrollment_code INTEGER NOT NULL);";
+
+    // The foreign key that a sheet has in that project: its columns as they name it, and what the catalog says of it.
+    private static (string Columns, string Key, string Target) KeyAfter(string project) =>
+        project.Contains("primary(tenant_id", StringComparison.Ordinal)
+            ? (
+                "enrollment_tenant_id_enrollment_code",
+                "FOREIGN KEY (enrollment_tenant_id, enrollment_code)",
+                "(tenant_id, code)"
+            )
+            : ("enrollment_id", "FOREIGN KEY (enrollment_id)", "(code)");
+
+    // Takes the foreign key of a sheet away, and gives it the columns of the other one.
+    private static string ColumnsMade(string table, string name, string columns) =>
+        columns == "enrollment_id"
+            ? $"ALTER TABLE {table} DROP CONSTRAINT {name}_enrollment_tenant_id_enrollment_code_fkey; "
+                + $"ALTER TABLE {table} DROP COLUMN enrollment_tenant_id; "
+                + $"ALTER TABLE {table} RENAME COLUMN enrollment_code TO enrollment_id;"
+            : $"ALTER TABLE {table} DROP CONSTRAINT {name}_enrollment_id_fkey; "
+                + $"ALTER TABLE {table} RENAME COLUMN enrollment_id TO enrollment_code; "
+                + $"ALTER TABLE {table} ADD COLUMN enrollment_tenant_id integer NOT NULL;";
+
     private static SchemaState Replayed(params string[] texts) =>
         MigrationReplay
             .Run(
@@ -1245,10 +1437,14 @@ public sealed class KeyPartMigrationConformanceTests
             )
             .Final;
 
-    private static MigrationPlan Planned(SchemaState state, string project)
+    private static MigrationPlan Planned(
+        SchemaState state,
+        string project,
+        string module = "module school; "
+    )
     {
         var declared = DeclaredSchema.Read(
-            [new SchemaSource("schema/school.goql", "module school; " + project, "snake_case")],
+            [new SchemaSource("schema/school.goql", module + project, "snake_case")],
             NamingConvention.SnakeCase
         );
 
@@ -1260,8 +1456,11 @@ public sealed class KeyPartMigrationConformanceTests
         );
     }
 
-    private static string Authored(SchemaState state, string project) =>
-        Planned(state, project).Text;
+    private static string Authored(
+        SchemaState state,
+        string project,
+        string module = "module school; "
+    ) => Planned(state, project, module).Text;
 
     // Applies each file to an empty database, and holds what it then has to the schema.
     private static async Task<AppliedDatabase> AppliesAsync(params string[] texts)
