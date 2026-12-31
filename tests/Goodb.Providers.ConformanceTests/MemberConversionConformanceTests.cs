@@ -134,6 +134,42 @@ public sealed class MemberConversionConformanceTests
         }
     }
 
+    // Both columns are 'text', so that the smaller size asks nothing of the column. No row can refer to the new entity yet.
+    [Test]
+    [Arguments("String(20)? @postgres::column_type(\"text\")", false)]
+    [Arguments("String(20)? @postgres::column_type(\"text\")", true)]
+    [Arguments("String?", false)]
+    [Arguments("String?", true)]
+    public async Task A_value_becomes_a_relation_to_a_later_entity_of_a_smaller_size(
+        string value,
+        bool isScript
+    )
+    {
+        var steps = new[]
+        {
+            $"create module app; create entity Booking {{ id: Int @primary; room: {value} }}",
+            "module app; alter entity Booking { alter room: Hall? }; "
+                + "create entity Hall { code: String(5) @primary @postgres::column_type(\"text\") }",
+        };
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(steps[..1]);
+
+            await database.ExecuteAsync("INSERT INTO [app.booking] (id, room) VALUES (10, NULL);");
+
+            await database.MigratesAsync(steps);
+
+            await Assert.That(await database.DifferenceAsync(steps)).IsEmpty();
+
+            await Assert
+                .That(await database.RowsAsync("SELECT id FROM [app.booking]"))
+                .IsEquivalentTo(["10"]);
+        }
+    }
+
     [Test]
     [Arguments(Room, Ruled, false)]
     [Arguments(Room, Ruled, true)]

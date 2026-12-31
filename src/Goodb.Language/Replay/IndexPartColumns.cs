@@ -60,6 +60,7 @@ internal sealed class IndexPartColumns
             }
 
             var columns = ColumnsOf(entity);
+            entity.FormerRules.HoldPartColumns(columns);
 
             if (IndexesHolding(entity, columns) is { } indexes)
             {

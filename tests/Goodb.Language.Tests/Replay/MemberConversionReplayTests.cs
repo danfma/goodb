@@ -182,6 +182,45 @@ public sealed class MemberConversionReplayTests
         await Assert.That(MessageOf(late)).IsEqualTo(MessageOf(early));
     }
 
+    // Both columns are 'text', so that 'apply' takes it, and a database may have run it.
+    [Test]
+    [Arguments("String(20)? @postgres::column_type(\"text\")")]
+    [Arguments("String?")]
+    public async Task An_entity_that_comes_later_may_have_a_smaller_size_over_the_same_column(
+        string value
+    )
+    {
+        const string hall =
+            "create entity Hall { code: String(5) @primary @postgres::column_type(\"text\") }";
+
+        var before = Booking("id: Int @primary; room: " + value, "", "");
+
+        var said = Replayed.Said(before, Altering("alter room: Hall?") + "; " + hall);
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
+    // The former name of an index is of the columns that its parts have by then, as that of the index is.
+    [Test]
+    public async Task An_index_is_removed_by_its_former_name_once_a_renamed_part_left_the_key()
+    {
+        const string desk = "; create entity Desk { a: Int; b: Int; rules { primary(a, b) } }";
+        const string members = "id: Int @primary; owner: Room; desk: Desk";
+
+        var before = Booking(members, "index(owner.id, desk.a)", "") + desk;
+
+        var change =
+            Altering("alter owner: Int")
+            + "; alter entity Desk { rename a to c }; "
+            + "declare { alter entity Desk { remove primary(c, b); add primary(b) } } run { sql { SELECT 1 } }; "
+            + "alter entity Booking { remove index(name: \"booking_owner_id_desk_c_idx\") }";
+
+        await Assert.That(Replayed.Said(before, change)).IsEqualTo("");
+        await Assert
+            .That(Replayed.State(before, change).Modules[0].Entities.SelectMany(x => x.Indexes))
+            .IsEmpty();
+    }
+
     // LATE is where the entity is created. The member is judged by the value that it was at the start.
     [Test]
     [Arguments("alter room: Hall; rename room to place; LATE", "String to Int")]

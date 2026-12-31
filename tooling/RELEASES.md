@@ -16,13 +16,14 @@
 - Inside a `declare` nothing follows the member and nothing of this is refused: a file that was applied gives the schema that it gave. So
   does one that takes a rule away by the name that it had, as `remove unique(owner.id, day)` after `alter owner: Int`.
 - **Break**: a value that becomes a relation which shares every part of its key, to an entity that comes later in the file, is `ORM236`. The
-  migration dropped the column of the value, with its data, and did not ask for `--allow-destructive`. Write `drop` for the member, or
-  a `declare`.
+  migration dropped the column of the value, with its data, once it was given `--allow-destructive` (`ORM245` without it). Write `drop`
+  for the member, or a `declare`.
   **If a database already ran such a file**, that column is gone. Write in the file what it did, `drop room` and
   `add room: Hall by (tenant_id shared, code shared with c)` in place of the `alter`, run `goodb migration lock`, and then
   `goodb migration mark --converted` on each database: the SQL is the same, and nothing runs.
-- A value that becomes a relation to an entity that comes later in the file is held to its type and size there (`ORM236`, `ORM255`), as
-  where the entity is there already, once the parts that `by (…)` names are there. It replayed, and `apply` refused it. Where a
+- A value that becomes a relation to an entity that comes later in the file is held to its type and to the type of its column there
+  (`ORM236`, `ORM255`), as where the entity is there already, once the parts that `by (…)` names are there. It replayed, and `apply`
+  refused it. A smaller size over the same column, as under `@postgres::column_type("text")`, is taken as it was. Where a
   `declare` creates the entity, `apply` still is what refuses it.
 - The `restore` of a reference whose parts have other names since says `declare`, and no longer to drop the member, which loses the data.
 

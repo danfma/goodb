@@ -50,6 +50,10 @@ internal sealed class FormerRules
         _indexes = [.. _indexes.Select((x, i) => x with { Was = former.Indexes[i] })];
     }
 
+    /// <summary>Has the former indexes hold the columns of the parts that they name, as those of the entity do (096).</summary>
+    public void HoldPartColumns(Dictionary<string, IReadOnlyList<string>> columns) =>
+        _indexes = [.. _indexes.Select(x => x with { Was = x.Was.HoldingPartColumns(columns) })];
+
     /// <summary>Those of the constraints that the entity still has, as they were, that were such.</summary>
     public IEnumerable<ConstraintModel> Constraints(
         EntityModel entity,

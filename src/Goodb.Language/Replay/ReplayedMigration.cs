@@ -139,7 +139,8 @@ internal sealed class ReplayedMigration
             is { HoldsColumns: false };
 
     // As where the entity is there already: the relation has the one column that the value had, which holds what it held
-    // (086).
+    // (086). Not so for the size: a file that a database ran may have made it smaller, which 'apply' takes where the type
+    // of the column stays the same.
     private void JudgeConverted(
         ReplayedEntity owner,
         string member,
@@ -160,7 +161,12 @@ internal sealed class ReplayedMigration
         }
         else if (own.Count == 1)
         {
-            new ColumnRetyping(this, owner).Refuse(member, value, HeldColumn.Of(own[0]), location);
+            new ColumnRetyping(this, owner).RefuseType(
+                member,
+                value,
+                HeldColumn.Of(own[0]),
+                location
+            );
         }
     }
 
