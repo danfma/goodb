@@ -29,3 +29,16 @@ stream query place(id: Uuid) {
   where p.id == id
   select p { name; kept: { name; quantity } }
 }
+
+# A view, whose reference is followed (099).
+view KeptPlace {
+  from p in Place
+  where p.name != "unnamed"
+  select { p.id; p.name; p.kept }
+}
+
+query kept_places(id: Uuid) {
+  from k in KeptPlace
+  where k.id == id
+  select { k.name; quantity = k.kept.quantity }
+}

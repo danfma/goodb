@@ -215,7 +215,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             items,
             "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
         )
-        && Matches(provider, "places", await Places(session), "crossed/crossed/1")
+        && Matches(provider, "places", await Places(session), "crossed/crossed/1 crossed:1")
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(
             provider,
@@ -461,6 +461,11 @@ static async Task<string> Places(ISession session)
             CultureInfo.InvariantCulture,
             $"{place.Name}/{place.Kept.Name}/{place.Kept.Quantity}"
         );
+    }
+
+    foreach (var kept in await session.KeptPlaces(id))
+    {
+        read.Append(CultureInfo.InvariantCulture, $" {kept.Name}:{kept.Quantity}");
     }
 
     return read.ToString();

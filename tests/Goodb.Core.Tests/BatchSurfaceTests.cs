@@ -16,7 +16,7 @@ public sealed class BatchSurfaceTests
     [Arguments(typeof(BatchedCount), "RowsAffected")]
     [Arguments(
         typeof(SqlStatement),
-        "BindParameters,CommandsOn,DuplicateKeyInList,LocksRows,MayTakeLong,PolicedCommands,PolicedTables,Sql,UnitReadsSessionValues"
+        "BindParameters,CommandsOn,DuplicateKeyInList,LocksRows,MayTakeLong,PolicedCommands,PolicedTables,PolicedViews,Sql,UnitReadsSessionValues"
     )]
     public async Task What_the_application_holds_takes_no_answer(Type held, string members)
     {

@@ -69,7 +69,10 @@ public sealed class LoweringConformanceTests
         await using var connection = new NpgsqlConnection(lowered.ConnectionString);
         await connection.OpenAsync();
 
-        foreach (var sql in StatementsOf(project, DialectId.PostgreSql))
+        foreach (
+            var sql in StatementsOf(project, DialectId.PostgreSql)
+                .Concat(SchemasOfViewsAlone(project))
+        )
         {
             await using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -139,6 +142,10 @@ public sealed class LoweringConformanceTests
 
     private static IReadOnlyList<string> StatementsOf(string project, DialectId dialect) =>
         RepositorySchemas.Statements(TablesOf(project), RendererOf(dialect));
+
+    // The lowering gives tables. The schema of a module that has none comes with the first of its views (099).
+    private static IEnumerable<string> SchemasOfViewsAlone(string project) =>
+        project == RepositorySchemas.Conformance ? ["CREATE SCHEMA \"revenue_apart\""] : [];
 
     private static DatabaseTables TablesOf(string project) =>
         project == RepositorySchemas.Conformance
