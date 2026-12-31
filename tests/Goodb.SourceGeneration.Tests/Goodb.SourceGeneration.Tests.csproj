@@ -19,6 +19,12 @@
        do it. -->
   <ItemGroup>
     <Compile Include="../Goodb.Parity.Tests/Reports.cs" Link="Agreement/Reports.cs" />
+    <Compile Include="../Goodb.Parity.Tests/CorpusProjects.cs" Link="Agreement/CorpusProjects.cs" />
+    <None
+      Include="../Goodb.Parity.Tests/Corpus/**/*.corpus"
+      LinkBase="Corpus"
+      CopyToOutputDirectory="PreserveNewest"
+    />
     <Compile
       Include="../Goodb.Providers.ConformanceTests/RepositorySchemas.cs"
       Link="Agreement/RepositorySchemas.cs"

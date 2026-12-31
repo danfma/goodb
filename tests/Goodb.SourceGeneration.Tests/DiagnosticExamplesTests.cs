@@ -130,6 +130,37 @@ public sealed partial class DiagnosticExamplesTests
         }
     }
 
+    /// <summary>The C# that is generated beside the error has no errors of its own (#251).</summary>
+    [Test]
+    [MethodDataSource(nameof(CompiledExamples))]
+    public async Task The_code_generated_for_an_example_adds_no_error_of_csharp(string id)
+    {
+        var example = ParseExampleFile(
+            await File.ReadAllTextAsync(Path.Combine(ExamplesFolder, $"{id}.md"))
+        );
+
+        var written = JoinCSharp(example.ExampleBlocks);
+
+        var errors = GeneratedCodeCompilation.Errors(
+            BuildAdditionalTexts(example.ExampleBlocks, example.ExampleSettings),
+            written.Length > 0 ? written : GeneratedCodeCompilation.TypesOfTheExamples,
+            BuildProperties(example.ExampleSettings)
+        );
+
+        await Assert.That(errors).IsEmpty();
+    }
+
+    // What only a database can tell is of no code that is generated.
+    public static IEnumerable<string> CompiledExamples() =>
+        ExampleIds()
+            .Where(x =>
+                ParseExampleFile(
+                    File.ReadAllText(Path.Combine(ExamplesFolder, $"{x}.md"))
+                ).VerifyMode
+                    is null
+            )
+            .Order(StringComparer.Ordinal);
+
     private static void VerifyExample(string filePath, List<string> failures)
     {
         var id = Path.GetFileNameWithoutExtension(filePath);

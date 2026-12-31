@@ -17,7 +17,13 @@ The build, the language server and the tool say the same `ORM` errors, from one 
 7. Add its page, `docs/diagnostics/examples/<ORMnnn>.md`, with an example that gives it and one that does not. Tests run
    both (`DiagnosticExamplesTests`, and `RuntimeDiagnosticExamplesUseCases` for `verify: runtime`). A page that cannot
    be written yet is a line in `docs/diagnostics/missing-examples.txt`. One of the two has to be there.
-8. If people will meet it often, put it in the table of mistakes of `llms.txt`, which no test reads.
+8. The code that is generated beside the error has to compile, or people read errors of C# in files that they did not
+   write. Tests compile it for the project of step 6 and for the example of step 7 (`GeneratedCodeAfterErrorsTests`,
+   `DiagnosticExamplesTests`). A file with an error generates nothing by itself. A rule about several files says what is
+   left out in `WithheldDeclarations`. A type that an example names with `@csharp` goes in
+   `GeneratedCodeCompilation.TypesOfTheExamples`. The Roslyn of these tests is older than that of the SDK, and
+   misses some errors in extension blocks (`CS0542`).
+9. If people will meet it often, put it in the table of mistakes of `llms.txt`, which no test reads.
 
 A rule that a half-written unit breaks has to stay quiet there: test it with `ProjectCheck.Run`, as
 `CoalesceAssignmentUnfinishedTests` does. The generator stops at the syntax error, so a test of the generator passes and

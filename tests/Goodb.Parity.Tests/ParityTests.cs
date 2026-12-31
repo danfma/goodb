@@ -38,42 +38,14 @@ public sealed class ParityTests
     // 060, 077 and 095: of a property of the project, which no file is the place of.
     private static readonly string[] RulesOfTheSettings = ["ORM495", "ORM564", "ORM680", "ORM681"];
 
-    // Not '.goql', so that what reads every schema of the repository does not take these for schemas of it.
-    private const string Suffix = ".corpus";
-
-    public static IEnumerable<string> Rules() =>
-        Directory
-            .GetDirectories(CorpusFolder)
-            .Select(x => Path.GetFileName(x))
-            .Order(StringComparer.Ordinal);
-
-    private static string CorpusFolder => Path.Combine(AppContext.BaseDirectory, "Corpus");
+    public static IEnumerable<string> Rules() => CorpusProjects.Rules();
 
     [Test]
     [MethodDataSource(nameof(Rules))]
     public async Task Both_say_the_same_of_a_project_that_breaks_a_rule(string rule)
     {
-        var files = FilesUnder(Path.Combine(CorpusFolder, rule));
-
-        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
-        {
-            // Only a project of SQLite alone is told that it cannot lock rows (059), use skip locked or hold a policy.
-            Database = rule is "ORM494" or "ORM654" or "ORM696"
-                ? TargetDatabase.Sqlite
-                : TargetDatabase.Every,
-
-            Accessibility =
-                rule == "ORM495" ? TypeAccessibility.Unrecognized : TypeAccessibility.Public,
-
-            DatabasesProblem = rule switch
-            {
-                "ORM564" => DatabasesProblem.Unrecognized,
-                "ORM680" => DatabasesProblem.Missing,
-                "ORM681" => DatabasesProblem.Renamed,
-                _ => DatabasesProblem.None,
-            },
-        };
-
+        var files = CorpusProjects.FilesOf(rule);
+        var settings = CorpusProjects.SettingsOf(rule);
         var library = Reports.OfTheLibrary(files, settings);
 
         await Assert.That(library.Any(x => x.StartsWith(rule, StringComparison.Ordinal))).IsTrue();
@@ -497,19 +469,6 @@ public sealed class ParityTests
             await Assert.That(library.Count).IsEqualTo(generator.Count);
         }
     }
-
-    private static List<(string Path, string Text)> FilesUnder(string folder) =>
-        [
-            .. Directory
-                .GetFiles(folder, "*.goql" + Suffix, SearchOption.AllDirectories)
-                .Order(StringComparer.Ordinal)
-                .Select(x =>
-                    (
-                        Path.GetRelativePath(folder, x).Replace('\\', '/')[..^Suffix.Length],
-                        File.ReadAllText(x)
-                    )
-                ),
-        ];
 
     // A diagnostic with no length points at nothing that is written.
     private static bool IsNowhere(string line) =>

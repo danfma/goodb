@@ -17,6 +17,36 @@ internal static class GeneratedCodeCompilation
             .Select(x => MetadataReference.CreateFromFile(x)),
     ];
 
+    /// <summary>
+    /// The types of the user that the examples of diagnostics name with <c>@csharp</c>. A new example that names another
+    /// needs it here, as its project would not compile without one.
+    /// </summary>
+    public static readonly string TypesOfTheExamples = string.Join(
+        "\n",
+        new (string Name, string Held)[]
+        {
+            ("Address", "string"),
+            ("Email", "string"),
+            ("Other", "string"),
+            ("PageSize", "int"),
+            ("Size", "int"),
+            ("Tag", "string"),
+        }.Select(x =>
+            $$"""
+            namespace Domain
+            {
+                public readonly record struct {{x.Name}}({{x.Held}} Value)
+                    : Goodb.Abstractions.Mapping.IDatabaseConverter<{{x.Name}}, {{x.Held}}>
+                {
+                    public static {{x.Name}} FromDatabase({{x.Held}} value) => new(value);
+
+                    public static {{x.Held}} ToDatabase({{x.Name}} value) => value.Value;
+                }
+            }
+            """
+        )
+    );
+
     public static IReadOnlyList<Diagnostic> Errors(string goql, string userCode) =>
         Errors([goql], userCode);
 
@@ -51,6 +81,13 @@ internal static class GeneratedCodeCompilation
         string userCode,
         IReadOnlyList<string>? warnings = null
     ) => Errors(files, userCode, warnings, properties: null);
+
+    /// <summary>The same, in a project that hands the generator the options given.</summary>
+    public static IReadOnlyList<Diagnostic> Errors(
+        IReadOnlyList<AdditionalText> files,
+        string userCode,
+        AnalyzerConfigOptionsProvider options
+    ) => Errors(files, userCode, warnings: null, options);
 
     private static IReadOnlyList<Diagnostic> Errors(
         IReadOnlyList<AdditionalText> files,

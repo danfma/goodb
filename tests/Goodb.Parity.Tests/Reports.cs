@@ -26,7 +26,7 @@ internal static class Reports
             .Create(
                 generators: [new SourceGeneration.GoodbGenerator().AsSourceGenerator()],
                 additionalTexts: [.. files.Select(x => new Given(x.Path, x.Text))],
-                optionsProvider: new Settings(settings)
+                optionsProvider: OptionsOf(settings)
             )
             .RunGenerators(CSharpCompilation.Create("Parity"))
             .GetRunResult()
@@ -53,6 +53,10 @@ internal static class Reports
             })
         );
     }
+
+    /// <summary>The settings of a project as the build gives them to the generator.</summary>
+    public static AnalyzerConfigOptionsProvider OptionsOf(ProjectSettings settings) =>
+        new Settings(settings);
 
     public static IReadOnlyList<string> OfTheLibrary(
         IReadOnlyList<(string Path, string Text)> files,
@@ -146,7 +150,6 @@ internal static class Reports
             SourceText.From(text);
     }
 
-    // The settings of a project as the build gives them to the generator.
     private sealed class Settings(ProjectSettings settings) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } =

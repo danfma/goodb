@@ -1,3 +1,4 @@
+using Goodb.Parity.Tests;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -209,7 +210,23 @@ public sealed class GeneratedCodeAfterErrorsTests
         await Assert.That(GeneratedCodeCompilation.Errors(files, string.Empty)).IsEmpty();
     }
 
+    /// <summary>A new diagnostic has a project in the corpus, so it is asked this too (#251).</summary>
+    [Test]
+    [MethodDataSource(nameof(Rules))]
+    public async Task A_project_that_breaks_a_rule_has_no_error_of_csharp(string rule)
+    {
+        var errors = GeneratedCodeCompilation.Errors(
+            [.. CorpusProjects.FilesOf(rule).Select(x => new TestAdditionalText(x.Path, x.Text))],
+            GeneratedCodeCompilation.TypesOfTheExamples,
+            Reports.OptionsOf(CorpusProjects.SettingsOf(rule))
+        );
+
+        await Assert.That(errors).IsEmpty();
+    }
+
     public static IEnumerable<string> EveryUnit() => Units;
+
+    public static IEnumerable<string> Rules() => CorpusProjects.Rules();
 
     private static IEnumerable<string> Told(string[] files) =>
         Run(InOneModule(files)).Diagnostics.Select(x => x.Id);
