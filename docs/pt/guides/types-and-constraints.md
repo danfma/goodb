@@ -321,8 +321,6 @@ declara](custom-types-and-database-features.md#funções-do-banco-de-dados), de 
 pelo resultado dela:
 
 ```goql
-function lower(value: String): String = "lower"
-
 entity Account {
   id: Long @primary
   email: String
