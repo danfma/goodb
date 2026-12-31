@@ -297,6 +297,62 @@ public sealed class CombinedQueriesConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_column_of_a_join_keeps_its_name_in_a_query_that_is_sealed(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var first = await session.CombinedJoinedPickFirst();
+        var second = await session.CombinedJoinedPickSecond();
+        var page = await session.CombinedJoinedAfterPage();
+
+        await Assert
+            .That(
+                first
+                    .Select(x => (x.Id, x.Name))
+                    .SequenceEqual([(2, "ada"), (3, "bo"), (11, "R1"), (12, "R2")])
+            )
+            .IsTrue();
+
+        await Assert
+            .That(
+                second
+                    .Select(x => (x.Id, x.Name))
+                    .SequenceEqual([(2, "ada"), (3, "bo"), (11, "R1"), (12, "R2")])
+            )
+            .IsTrue();
+
+        await Assert
+            .That(
+                page.Select(x => (x.Id, x.Name)).SequenceEqual([(2, "ada"), (11, "R1"), (12, "R2")])
+            )
+            .IsTrue();
+    }
+
+    // SQLite orders every number before every text, and a Decimal is a text there.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_count_of_groups_beside_a_decimal_is_ordered_as_one(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var rows = await session.CombinedCountsAndAmounts();
+        var single = await session.CombinedSingleCountsAndAmounts();
+
+        await Assert
+            .That(rows.Select(x => x.Value).SequenceEqual([1m, 1.5m, 2m, 9.5m, 100m]))
+            .IsTrue();
+
+        await Assert
+            .That(single.Select(x => x.Value).SequenceEqual([1m, 1.5m, 9.5m, 100m]))
+            .IsTrue();
+    }
+
+    [Test]
     public async Task The_policy_of_each_table_holds_inside_each_query()
     {
         await using var school = await IsolatedSchool.CreateAsync();

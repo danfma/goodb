@@ -352,3 +352,65 @@ query combined_picked() {
   order by e.holder, e.amount descending
   select e
 }
+
+# The column of a join gets another name when the query is sealed, and is still the member: first, and second.
+query combined_joined_pick_first() {
+  from e in (
+    from p in Payment
+    join h in Holder on h.id == p.holder.id
+    order by p.amount descending
+    pick 1 per h.id
+    select { p.id; h.name }
+  ) also (from r in Refund select { r.id; name = r.code })
+  order by e.id
+  select e
+}
+
+query combined_joined_pick_second() {
+  from e in (from r in Refund select { r.id; name = r.code }) also (
+    from p in Payment
+    join h in Holder on h.id == p.holder.id
+    order by p.amount descending
+    pick 1 per h.id
+    select { p.id; h.name }
+  )
+  order by e.id
+  select e
+}
+
+query combined_joined_after_page() {
+  from e in (
+    from p in Payment
+    join h in Holder on h.id == p.holder.id
+    order by p.id
+    take 2
+    where p.id > 1
+    select { p.id; h.name }
+  ) also (from r in Refund select { r.id; name = r.code })
+  order by e.id
+  select e
+}
+
+# SQLite asks the sum of a Decimal around the groups, so the count is a column of a block of its own.
+query combined_counts_and_amounts() {
+  from e in (
+    from p in Payment
+    group p by p.holder.id into g
+    where sum(from x in g select x.amount) > 1
+    select { value = count(g) }
+  ) also (from p in Payment select { value = p.amount })
+  order by e.value
+  select e
+}
+
+# The condition reads the count as the number that it is, and not as what the member is kept as.
+query combined_single_counts_and_amounts() {
+  from e in (
+    from p in Payment
+    group p by p.holder.id into g
+    where sum(from x in g select x.amount) > 1000 || count(g) < 2
+    select { value = count(g) }
+  ) also (from p in Payment select { value = p.amount })
+  order by e.value
+  select e
+}

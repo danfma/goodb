@@ -82,6 +82,21 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert.That(string.Join("\n", named)).IsEqualTo(string.Join("\n", written));
     }
 
+    // The value becomes one of the type of the member in the block of the groups, and the block around only reads it.
+    [Test]
+    public async Task A_count_of_groups_that_are_sealed_is_converted_inside()
+    {
+        var statements = Statements(
+            "query q() { from e in (from p in Payment group p by p.holder.id into g where sum(from x in g select x.amount) > 1 select { v = count(g) }) also (from p in Payment select { v = p.amount }) select e }"
+        );
+
+        await Assert
+            .That(string.Join("\n", statements))
+            .Contains(
+                "SELECT \"p\".\"__gs0\" AS \"v\" FROM (SELECT CAST(count(*) AS TEXT) AS \"__gs0\""
+            );
+    }
+
     [Test]
     [Arguments("query q() { from e in (from p in Payment select { p.id }) select e }")]
     [Arguments(

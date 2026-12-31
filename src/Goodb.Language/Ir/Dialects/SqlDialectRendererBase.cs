@@ -1536,11 +1536,19 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             var converted = RenderConverted(sql, item.Expr, from, to);
             var name = item.Alias ?? ((ColumnExpr)item.Expr).Column;
 
-            return converted == sql && item.Alias is null ? sql : converted + " AS " + Quote(name);
+            return converted == sql && IsNamedByItsColumn(item)
+                ? sql
+                : converted + " AS " + Quote(name);
         }
 
-        return item.Alias is null ? sql : sql + " AS " + Quote(item.Alias);
+        // What a 'distinct' compares by a collation has no name of its own.
+        return item.Alias is null || (!distinct && IsNamedByItsColumn(item))
+            ? sql
+            : sql + " AS " + Quote(item.Alias);
     }
+
+    private static bool IsNamedByItsColumn(ExpressionItem item) =>
+        item.Alias is null || (item.Expr is ColumnExpr column && column.Column == item.Alias);
 
     // One entry more or less would shift the ordinal of every member after the collection.
     private IReadOnlyList<string> RenderCollectionInItsOrdinals(

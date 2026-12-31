@@ -268,10 +268,7 @@ internal sealed record PlannedQueryRows(
         var type = value?.Type ?? member.Stored.Value;
         var sql = value is null ? new NullExpr() : PredicateTranslator.Output(value);
 
-        // SQLite compares the values of a 'distinct' by a collation, and what has one has no name of its own.
-        var isNamedSo =
-            !Query.Select.Distinct && sql is ColumnExpr column && column.Column == member.Name;
-
-        return new ExpressionItem(sql, isNamedSo ? null : member.Name) { ValueType = type };
+        // Named even where the column has that name: a block that is sealed around it may give the column another one.
+        return new ExpressionItem(sql, member.Name) { ValueType = type };
     }
 }
