@@ -355,6 +355,10 @@ public sealed class RuleMessageTests
         "record R @max_length(3) { a: Int }",
         "'@max_length' goes after the type of a member"
     )]
+    [Arguments(
+        "record R @checked_at(commit) { a: Int }",
+        "'@checked_at' goes after the type of a member"
+    )]
     [Arguments("record R @unique { a: Int }", "'@unique' does not go after the name of 'record R'")]
     public async Task An_annotation_after_the_name_of_a_record_is_not_sent_to_rules(
         string record,
@@ -369,6 +373,7 @@ public sealed class RuleMessageTests
     [Test]
     [Arguments("alter entity A @check(amount > 0, name: \"c\");")]
     [Arguments("alter entity A @max_length(3);")]
+    [Arguments("alter entity A @checked_at(commit);")]
     public async Task What_stands_after_the_name_of_alter_entity_is_refused_once(string text)
     {
         var messages = Parse(text).Diagnostics.Select(x => x.Message).ToArray();

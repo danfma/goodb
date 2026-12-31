@@ -3,8 +3,8 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying;
 
-/// <summary>The <c>ON DELETE</c> action read from a database catalog (084).</summary>
-internal enum DatabaseDeleteAction
+/// <summary>What a foreign key does with its rows, as read from a database catalog (084).</summary>
+internal enum DatabaseReferentialAction
 {
     NoAction,
     Cascade,
@@ -18,7 +18,7 @@ internal sealed record FoundForeignKey(
     string? Name,
     TableRef Target,
     IReadOnlyList<ForeignKeyColumn> Columns,
-    DatabaseDeleteAction Action,
+    DatabaseReferentialAction Action,
     IReadOnlyList<string> SetNullColumns,
     bool IsValid = true
 )
@@ -29,8 +29,8 @@ internal sealed record FoundForeignKey(
     /// <summary>Whether a transaction may change when it is checked, whatever <see cref="CheckTime"/> is.</summary>
     public bool IsDeferrable { get; init; }
 
-    /// <summary>The <c>ON UPDATE</c> action, or null for that of the default. GoodbQL has no word for it.</summary>
-    public string? UpdateAction { get; init; }
+    /// <summary>The <c>ON UPDATE</c> action, which GoodbQL has no word for.</summary>
+    public DatabaseReferentialAction UpdateAction { get; init; }
 
     /// <summary>Whether it is <c>MATCH FULL</c>, which GoodbQL has no word for either.</summary>
     public bool IsMatchFull { get; init; }

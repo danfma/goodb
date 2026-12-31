@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -125,20 +126,39 @@ public sealed class CheckedAtTests
     }
 
     [Test]
-    [Arguments("entity E { id: Int @primary; title: String @checked_at(commit) }")]
-    [Arguments("entity E { id: Int @primary; title: String @unique @checked_at(commit) }")]
     [Arguments(
-        "entity A { id: Int @primary } entity E { id: Int @primary; items: Set<A> @checked_at(commit) }"
+        "entity E { id: Int @primary; title: String @checked_at(commit) }",
+        "'@checked_at' says when a foreign key is checked, so it only applies to a reference to an entity, not value member 'title'"
     )]
-    [Arguments("entity E { id: Int @primary; tags: Set<String> @checked_at(commit) }")]
-    [Arguments("@checked_at(commit) entity E { id: Int @primary }")]
-    [Arguments("scalar Code extending String @checked_at(commit)")]
     [Arguments(
-        "entity E { id: Int @primary; title: String; rules { unique(title) @checked_at(commit) } }"
+        "entity E { id: Int @primary; title: String @unique @checked_at(commit) }",
+        "'@checked_at' says when a foreign key is checked, so it only applies to a reference to an entity, not value member 'title'"
     )]
-    public async Task What_is_no_reference_does_not_take_it(string declaration)
+    [Arguments(
+        "entity A { id: Int @primary } entity E { id: Int @primary; items: Set<A> @checked_at(commit) }",
+        "'@checked_at' is not supported on collection member 'items', which has no column"
+    )]
+    [Arguments(
+        "entity E { id: Int @primary; tags: Set<String> @checked_at(commit) }",
+        "'@checked_at' is not supported on collection member 'tags', which takes '@column'"
+    )]
+    [Arguments(
+        "@checked_at(commit) entity E { id: Int @primary }",
+        "'@checked_at' is about one member; write it after the type of the member"
+    )]
+    [Arguments(
+        "scalar Code extending String @checked_at(commit)",
+        "'@checked_at' means nothing on scalar 'Code'; write it on a reference to an entity"
+    )]
+    [Arguments(
+        "entity E { id: Int @primary; title: String; rules { unique(title) @checked_at(commit) } }",
+        "'@checked_at' is about one member; write it after the type of the member"
+    )]
+    public async Task What_is_no_reference_does_not_take_it(string declaration, string message)
     {
-        await Assert.That(ErrorsOf(Run($"module app\n{declaration}\n"))).IsNotEmpty();
+        var refusal = ErrorsOf(Run($"module app\n{declaration}\n")).Single(x => x.Id == "ORM036");
+
+        await Assert.That(refusal.GetMessage(CultureInfo.InvariantCulture)).IsEqualTo(message);
     }
 
     [Test]

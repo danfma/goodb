@@ -143,7 +143,14 @@ internal static class AnnotationCatalog
     /// <summary>Whether it is written after the type of a member, when it is no rule of an entity.</summary>
     public static bool IsOfAMember(string name) =>
         Find(name)?.Constraint is not null
-        || name is Column or Generated or Default or ColumnType or WhenDeleted or ForeignKey;
+        || name
+            is Column
+                or Generated
+                or Default
+                or ColumnType
+                or WhenDeleted
+                or ForeignKey
+                or CheckedAt;
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>
     public static string NameOf(ConstraintKind kind) => All.First(x => x.Constraint == kind).Name;

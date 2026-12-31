@@ -151,12 +151,12 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
             Name: null,
             new TableRef(null, target),
             columns,
-            DeleteActionFromText(rows[0].OnDelete),
+            ActionFromText(rows[0].OnDelete),
             []
         )
         {
             CheckTime = checkTimes.Of(target, columns),
-            UpdateAction = UpdateActionFromText(rows[0].OnUpdate),
+            UpdateAction = ActionFromText(rows[0].OnUpdate),
         };
     }
 
@@ -168,31 +168,28 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
                 .Select(x => new FoundCheck(x.Name!)),
         ];
 
-    private static string? UpdateActionFromText(string text) =>
-        string.Equals(text, "NO ACTION", StringComparison.OrdinalIgnoreCase) ? null : text;
-
-    private static DatabaseDeleteAction DeleteActionFromText(string text)
+    private static DatabaseReferentialAction ActionFromText(string text)
     {
         if (string.Equals(text, "CASCADE", StringComparison.OrdinalIgnoreCase))
         {
-            return DatabaseDeleteAction.Cascade;
+            return DatabaseReferentialAction.Cascade;
         }
 
         if (string.Equals(text, "SET NULL", StringComparison.OrdinalIgnoreCase))
         {
-            return DatabaseDeleteAction.SetNull;
+            return DatabaseReferentialAction.SetNull;
         }
 
         if (string.Equals(text, "SET DEFAULT", StringComparison.OrdinalIgnoreCase))
         {
-            return DatabaseDeleteAction.SetDefault;
+            return DatabaseReferentialAction.SetDefault;
         }
 
         if (string.Equals(text, "RESTRICT", StringComparison.OrdinalIgnoreCase))
         {
-            return DatabaseDeleteAction.Restrict;
+            return DatabaseReferentialAction.Restrict;
         }
 
-        return DatabaseDeleteAction.NoAction;
+        return DatabaseReferentialAction.NoAction;
     }
 }

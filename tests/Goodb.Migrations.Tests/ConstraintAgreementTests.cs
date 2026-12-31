@@ -49,7 +49,7 @@ public sealed class ConstraintAgreementTests
                     "custom_fk",
                     new TableRef("app", "room"),
                     [new ForeignKeyColumn("room_id", "id")],
-                    DatabaseDeleteAction.NoAction,
+                    DatabaseReferentialAction.NoAction,
                     []
                 ),
             ]
@@ -81,7 +81,7 @@ public sealed class ConstraintAgreementTests
                     "booking_room_id_fkey",
                     new TableRef("app", "room"),
                     [new ForeignKeyColumn("room_id", "id")],
-                    DatabaseDeleteAction.NoAction,
+                    DatabaseReferentialAction.NoAction,
                     []
                 ),
             ]
@@ -126,7 +126,7 @@ public sealed class ConstraintAgreementTests
                     "booking_room_id_fkey",
                     new TableRef("app", "room"),
                     [new ForeignKeyColumn("room_id", "id")],
-                    DatabaseDeleteAction.NoAction,
+                    DatabaseReferentialAction.NoAction,
                     []
                 ),
             ]
@@ -189,7 +189,7 @@ public sealed class ConstraintAgreementTests
                     "fk_unvalidated",
                     new TableRef("app", "room"),
                     [new ForeignKeyColumn("room_id", "id")],
-                    DatabaseDeleteAction.NoAction,
+                    DatabaseReferentialAction.NoAction,
                     [],
                     IsValid: false
                 ),
@@ -239,7 +239,7 @@ public sealed class ConstraintAgreementTests
                     "contract_account_id_fkey",
                     new TableRef("app", "account"),
                     [new ForeignKeyColumn("account_id", "id")],
-                    DatabaseDeleteAction.NoAction,
+                    DatabaseReferentialAction.NoAction,
                     [],
                     IsValid: false
                 ),

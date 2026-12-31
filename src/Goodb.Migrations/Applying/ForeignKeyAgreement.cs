@@ -155,12 +155,17 @@ internal static class ForeignKeyAgreement
 
         if (definition.DeleteRule != ForeignKeyDeleteRule.None)
         {
-            declared.Add(FormatAction(ActionOf(definition.DeleteRule), definition.SetNullColumns));
+            declared.Add(
+                ForeignKeyClauseText.OnDelete(
+                    ActionOf(definition.DeleteRule),
+                    definition.SetNullColumns
+                )
+            );
         }
 
         if (definition.CheckTime != ForeignKeyCheckTime.Statement)
         {
-            declared.Add(FormatCheckTime(definition.CheckTime));
+            declared.Add(ForeignKeyClauseText.CheckedAt(definition.CheckTime));
         }
 
         var optionsClause =
@@ -179,10 +184,10 @@ internal static class ForeignKeyAgreement
     {
         if (
             definition.DeleteRule == ForeignKeyDeleteRule.None
-            && matched.Action != DatabaseDeleteAction.NoAction
+            && matched.Action != DatabaseReferentialAction.NoAction
         )
         {
-            yield return FormatAction(matched.Action, matched.SetNullColumns);
+            yield return ForeignKeyClauseText.OnDelete(matched.Action, matched.SetNullColumns);
         }
 
         if (
@@ -190,7 +195,7 @@ internal static class ForeignKeyAgreement
             && matched.CheckTime != ForeignKeyCheckTime.Statement
         )
         {
-            yield return FormatCheckTime(matched.CheckTime);
+            yield return ForeignKeyClauseText.CheckedAt(matched.CheckTime);
         }
     }
 
@@ -224,8 +229,13 @@ internal static class ForeignKeyAgreement
 
         if (hasOtherRule)
         {
-            actual.Add(FormatAction(matched.Action, matched.SetNullColumns));
-            declared.Add(FormatAction(ActionOf(definition.DeleteRule), definition.SetNullColumns));
+            actual.Add(ForeignKeyClauseText.OnDelete(matched.Action, matched.SetNullColumns));
+            declared.Add(
+                ForeignKeyClauseText.OnDelete(
+                    ActionOf(definition.DeleteRule),
+                    definition.SetNullColumns
+                )
+            );
         }
 
         if (
@@ -233,8 +243,8 @@ internal static class ForeignKeyAgreement
             && definition.CheckTime != matched.CheckTime
         )
         {
-            actual.Add(FormatCheckTime(matched.CheckTime));
-            declared.Add(FormatCheckTime(definition.CheckTime));
+            actual.Add(ForeignKeyClauseText.CheckedAt(matched.CheckTime));
+            declared.Add(ForeignKeyClauseText.CheckedAt(definition.CheckTime));
         }
 
         return declared.Count == 0
@@ -387,34 +397,14 @@ internal static class ForeignKeyAgreement
             ? $"foreign key \"{name}\" over {cols} to {target}"
             : $"foreign key over {cols} to {target}";
 
-    private static DatabaseDeleteAction ActionOf(ForeignKeyDeleteRule rule) =>
+    private static DatabaseReferentialAction ActionOf(ForeignKeyDeleteRule rule) =>
         rule switch
         {
-            ForeignKeyDeleteRule.Delete => DatabaseDeleteAction.Cascade,
-            ForeignKeyDeleteRule.Null => DatabaseDeleteAction.SetNull,
-            ForeignKeyDeleteRule.Restrict => DatabaseDeleteAction.Restrict,
-            _ => DatabaseDeleteAction.NoAction,
+            ForeignKeyDeleteRule.Delete => DatabaseReferentialAction.Cascade,
+            ForeignKeyDeleteRule.Null => DatabaseReferentialAction.SetNull,
+            ForeignKeyDeleteRule.Restrict => DatabaseReferentialAction.Restrict,
+            _ => DatabaseReferentialAction.NoAction,
         };
-
-    internal static string FormatAction(
-        DatabaseDeleteAction action,
-        IReadOnlyList<string> setNullColumns
-    ) =>
-        action switch
-        {
-            DatabaseDeleteAction.Cascade => "ON DELETE CASCADE",
-            DatabaseDeleteAction.SetNull when setNullColumns.Count > 0 =>
-                $"ON DELETE SET NULL ({string.Join(", ", setNullColumns)})",
-            DatabaseDeleteAction.SetNull => "ON DELETE SET NULL",
-            DatabaseDeleteAction.SetDefault => "ON DELETE SET DEFAULT",
-            DatabaseDeleteAction.Restrict => "ON DELETE RESTRICT",
-            _ => "ON DELETE NO ACTION",
-        };
-
-    private static string FormatCheckTime(ForeignKeyCheckTime time) =>
-        time == ForeignKeyCheckTime.Commit
-            ? "DEFERRABLE INITIALLY DEFERRED"
-            : "INITIALLY IMMEDIATE";
 
     private static bool OptionsMatch(
         ForeignKeyDef expected,

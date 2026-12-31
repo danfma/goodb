@@ -59,9 +59,9 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
             yield return "MATCH FULL";
         }
 
-        if (found.UpdateAction is { } action)
+        if (found.UpdateAction != DatabaseReferentialAction.NoAction)
         {
-            yield return $"ON UPDATE {action}";
+            yield return ForeignKeyClauseText.OnUpdate(found.UpdateAction);
         }
 
         if (deleteRule is not null)
@@ -75,7 +75,7 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
         }
     }
 
-    private static AdoptedDeleteRule DeleteRuleOf(
+    private static ReplacementDeleteRule DeleteRuleOf(
         ForeignKeyDef declared,
         FoundForeignKey found,
         IConstraintDialect dialect
@@ -83,19 +83,27 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
     {
         if (declared.DeleteRule != ForeignKeyDeleteRule.None)
         {
-            return new AdoptedDeleteRule(declared.DeleteRule, declared.SetNullColumns, Lost: null);
+            return new ReplacementDeleteRule(
+                declared.DeleteRule,
+                declared.SetNullColumns,
+                Lost: null
+            );
         }
 
         return found.Action switch
         {
-            DatabaseDeleteAction.Cascade => new(ForeignKeyDeleteRule.Delete, [], Lost: null),
-            DatabaseDeleteAction.Restrict => new(ForeignKeyDeleteRule.Restrict, [], Lost: null),
-            DatabaseDeleteAction.SetNull => SetNullOf(declared, found, dialect),
+            DatabaseReferentialAction.Cascade => new(ForeignKeyDeleteRule.Delete, [], Lost: null),
+            DatabaseReferentialAction.Restrict => new(
+                ForeignKeyDeleteRule.Restrict,
+                [],
+                Lost: null
+            ),
+            DatabaseReferentialAction.SetNull => SetNullOf(declared, found, dialect),
             // SET DEFAULT has no word in GoodbQL.
-            DatabaseDeleteAction.SetDefault => new(
+            DatabaseReferentialAction.SetDefault => new(
                 ForeignKeyDeleteRule.None,
                 [],
-                ForeignKeyAgreement.FormatAction(found.Action, [])
+                ForeignKeyClauseText.OnDelete(found.Action, [])
             ),
             _ => new(ForeignKeyDeleteRule.None, [], Lost: null),
         };
@@ -103,7 +111,7 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
 
     // The two keys may be over other columns. The new one sets to null those that the old one did and it has itself: a
     // database takes no other, and a column that was left as it was may take no null.
-    private static AdoptedDeleteRule SetNullOf(
+    private static ReplacementDeleteRule SetNullOf(
         ForeignKeyDef declared,
         FoundForeignKey found,
         IConstraintDialect dialect
@@ -120,14 +128,14 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
             .ToList();
 
         var isOfAll = kept.Count == declared.Columns.Count;
-        var lost = ForeignKeyAgreement.FormatAction(DatabaseDeleteAction.SetNull, before);
+        var lost = ForeignKeyClauseText.OnDelete(DatabaseReferentialAction.SetNull, before);
 
         if (kept.Count == 0 || (!isOfAll && !dialect.SetsSomeColumnsToNull))
         {
-            return new AdoptedDeleteRule(ForeignKeyDeleteRule.None, [], lost);
+            return new ReplacementDeleteRule(ForeignKeyDeleteRule.None, [], lost);
         }
 
-        return new AdoptedDeleteRule(
+        return new ReplacementDeleteRule(
             ForeignKeyDeleteRule.Null,
             isOfAll ? [] : kept,
             kept.Count == before.Count ? null : lost
@@ -135,7 +143,7 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
     }
 
     /// <summary>The delete rule of the key that is made, and that of the database where it is not kept whole.</summary>
-    private sealed record AdoptedDeleteRule(
+    private sealed record ReplacementDeleteRule(
         ForeignKeyDeleteRule Rule,
         IReadOnlyList<string> SetNullColumns,
         string? Lost

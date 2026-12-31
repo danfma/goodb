@@ -24,9 +24,10 @@ public class QueryCapture : DispatchProxy
         capture._session = session;
 
         // The method is stopped where it sends its statement.
-        _ = call(proxy).AsTask().Exception;
+        var stopped = call(proxy).AsTask().Exception;
 
-        return (CompiledQuery<TRow>)capture._query!;
+        return capture._query as CompiledQuery<TRow>
+            ?? throw new InvalidOperationException("The method sent no such query.", stopped);
     }
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)

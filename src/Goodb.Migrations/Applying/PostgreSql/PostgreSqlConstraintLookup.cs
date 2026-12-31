@@ -136,24 +136,14 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         return (inspected, currentSchema);
     }
 
-    private static DatabaseDeleteAction DeleteActionFromCode(string code) =>
+    private static DatabaseReferentialAction ActionFromCode(string code) =>
         code switch
         {
-            "c" => DatabaseDeleteAction.Cascade,
-            "n" => DatabaseDeleteAction.SetNull,
-            "d" => DatabaseDeleteAction.SetDefault,
-            "r" => DatabaseDeleteAction.Restrict,
-            _ => DatabaseDeleteAction.NoAction,
-        };
-
-    private static string? UpdateActionFromCode(string code) =>
-        code switch
-        {
-            "c" => "CASCADE",
-            "n" => "SET NULL",
-            "d" => "SET DEFAULT",
-            "r" => "RESTRICT",
-            _ => null,
+            "c" => DatabaseReferentialAction.Cascade,
+            "n" => DatabaseReferentialAction.SetNull,
+            "d" => DatabaseReferentialAction.SetDefault,
+            "r" => DatabaseReferentialAction.Restrict,
+            _ => DatabaseReferentialAction.NoAction,
         };
 
     private static string[] SplitColumns(string raw) => raw.Length == 0 ? [] : raw.Split('\x1f');
@@ -225,7 +215,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                             row.Name,
                             new TableRef(row.ReferencedSchema, row.ReferencedTable),
                             PairColumns(row.Columns, row.ReferencedColumns),
-                            DeleteActionFromCode(row.DeleteRuleCode),
+                            ActionFromCode(row.DeleteRuleCode),
                             PostgreSqlSetNullColumns.Parse(row.Definition),
                             row.IsValid
                         )
@@ -234,7 +224,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                                 ? ForeignKeyCheckTime.Commit
                                 : ForeignKeyCheckTime.Statement,
                             IsDeferrable = row.IsDeferrable,
-                            UpdateAction = UpdateActionFromCode(row.UpdateRuleCode),
+                            UpdateAction = ActionFromCode(row.UpdateRuleCode),
                             IsMatchFull = row.IsMatchFull,
                         }
                     );
