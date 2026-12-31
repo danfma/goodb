@@ -241,7 +241,9 @@ public sealed class CheckedAtMigrationConformanceTests
                 .And.Contains(
                     "rebuild \"app.player\" with the clause of its foreign key over \"team_id\""
                 )
-                .And.Contains("only DEFERRABLE INITIALLY DEFERRED added");
+                .And.Contains(
+                    "only DEFERRABLE INITIALLY DEFERRED added (in place of its [NOT] DEFERRABLE [INITIALLY …], if it has one)"
+                );
 
             await database.ExecuteAsync("DROP TABLE goodb_migration_history");
             await BaselineAsync(LanguageMigrations.SqliteDirectory([AtOnce]), database.DataSource);

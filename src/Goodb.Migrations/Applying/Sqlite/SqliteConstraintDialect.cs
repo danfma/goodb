@@ -56,7 +56,7 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
         return RebuildRemedy(
             Renderer.QualifyTable(table),
             $"the clause of its foreign key over {columns} kept as it is written there and only {time} added "
-                + "(in place of another DEFERRABLE, if it has one)"
+                + "(in place of its [NOT] DEFERRABLE [INITIALLY …], if it has one)"
         );
     }
 
