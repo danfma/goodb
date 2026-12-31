@@ -50,8 +50,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   gives, for the parser, the planner (`AggregatePlanner`), completion and hover. A query is their argument without
   parentheses of its own ([087](../specs/087-aggregates/spec.md)).
 - `sum(c.orders.each.total)` becomes its query in the parser (`EachForm`), so nothing plans it a second time. The parser
-  does not know the schema, where a member may be named `each`. Who does asks `AggregateCallExpression.ReadBy`, which goes
-  back to the path as it was written where that path is a collection itself.
+  does not know the schema, where a member may be named `each`. Code that does calls
+  `AggregateCallExpression.ReadBy`, which goes back to the path as it was written where that path is a collection itself.
 - `null` is a value only where one is assigned (`PredicateTranslator.Assigned`, `NullExpression`). `Type?` on a
   parameter is a value that may be missing, and `optional` is a filter that is left out: they are not the same thing
   ([052](../specs/052-missing-values/spec.md)).

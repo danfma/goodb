@@ -81,6 +81,47 @@ public sealed class CompletionEachTests
         await Assert.That(Offered(body)).DoesNotContain("each");
     }
 
+    [Test]
+    [Arguments("max(h.owner.each.names)")]
+    [Arguments("max(h.owner.orders.each.code)")]
+    public async Task A_let_has_the_type_of_the_member_named_each_and_of_the_short_form(
+        string value
+    )
+    {
+        const string Holders = """
+            entity Holder {
+                id: Int @primary
+                owner: Owner
+            }
+
+            entity Owner {
+                id: Int @primary
+                each: Named
+                orders: Set<Order>
+            }
+
+            entity Named {
+                id: Int @primary
+                names: Set<String>(from: Label, value: text)
+            }
+
+            entity Label {
+                id: Int @primary
+                named: Named
+                text: String
+            }
+
+            """;
+
+        var offered = Asked.Labels(
+            Schema
+                + Holders
+                + $"query q() {{ from h in Holder let v = {value} where v.| select h }}"
+        );
+
+        await Assert.That(offered).Contains("StartsWith");
+    }
+
     private static string Offered(string body) =>
         string.Join(
             ",",

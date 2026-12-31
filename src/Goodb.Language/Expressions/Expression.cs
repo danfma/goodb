@@ -548,6 +548,10 @@ internal sealed record AggregateCallExpression(
     /// The call as the schema has it. A member may be named <c>each</c>: where <paramref name="isCollection"/> says that
     /// the path is a collection itself, it is the argument, and not the query that the parser read in it.
     /// </summary>
+    /// <remarks>
+    /// Each caller says what a collection is to it: the planner, what it can open; the editor, what has a value to
+    /// aggregate.
+    /// </remarks>
     public AggregateCallExpression ReadBy(System.Func<NameExpression, bool> isCollection) =>
         Each?.Path is { } path && isCollection(path)
             ? this with

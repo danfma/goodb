@@ -82,7 +82,7 @@ internal sealed class NamesInScope
 
     /// <summary>
     /// What <paramref name="name"/>, written alone as the source of a query, stands for: a group, a <c>let</c> or a row;
-    /// or <see langword="null"/>, where it is that of an entity.
+    /// or <see langword="null"/>, where it is none of them.
     /// </summary>
     public NameOrigin? OriginOfSource(string name) =>
         IsGroup(name) ? NameOrigin.Group
