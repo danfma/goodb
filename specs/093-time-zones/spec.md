@@ -67,7 +67,8 @@ query sales_by_day(tz: String) {
   refused only where its row is within the bounds.
 - There are no bounds where the zone can neither be asked for once nor is a column of a stored row: one of a function of
   the database, of a query, of an aggregate, of a value computed from a column, or of a value that a query around
-  computes, which the SQL reads as a column too.
+  computes, which the SQL reads as a column too. A column of a query around has none either where that query's rows
+  are those of a step or of a page of it, which is read as no table: the rows are the same, and the index is not used.
 - The bounds of FR-006 are a day wider than the day on each side, since no zone is a day from UTC, and do not depend on the
   zone. They never replace the condition: from one midnight to the next is wrong where the clocks go back over midnight, as in
   Havana. The upper one is taken in (`<=`): PostgreSQL holds the last `Date` and the last instant as `infinity`, and

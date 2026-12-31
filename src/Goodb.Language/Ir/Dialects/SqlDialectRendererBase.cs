@@ -719,14 +719,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var block = Lower(InstantRanges.Added(written, _around));
 
-        Within(InstantRanges.Tables(block.From, block.Joins))
-            .ComposeLowered(composer, block, numbered, isResult);
+        Within(block.From, block.Joins).ComposeLowered(composer, block, numbered, isResult);
     }
 
-    private SqlDialectRendererBase Within(IEnumerable<string> tables)
+    private SqlDialectRendererBase Within(RowSource? from, IReadOnlyList<SqlJoinClause> joins)
     {
         var inner = (SqlDialectRendererBase)MemberwiseClone();
-        inner._around = [.. _around, .. tables];
+        inner._around = InstantRanges.RowAliases(_around, from, joins);
 
         return inner;
     }
@@ -1078,7 +1077,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderWhere(SelectBlock rows, bool numbered)
     {
         var where = InstantRanges.Added(rows, _around).Where;
-        var inner = Within(InstantRanges.Tables(rows.From, rows.Joins));
+        var inner = Within(rows.From, rows.Joins);
 
         if (where.Count == 0)
         {
@@ -1508,7 +1507,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         TableRef table,
         string? alias
     ) =>
-        Within(alias is null ? [] : [alias])
+        Within(new TableSource(table, alias), [])
             .AppendWhere(sb, InstantRanges.Added(where, table, alias, _around), numbered: true);
 
     private void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
@@ -2074,7 +2073,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderExists(ExistsExpr exists, bool numbered)
     {
         var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
-        var inner = Within(InstantRanges.Tables(from: null, exists.Joins));
+        var inner = Within(from: null, exists.Joins);
         inner.AppendJoins(sb, exists.Joins, numbered);
 
         var bounded = InstantRanges.Added(exists, _around);

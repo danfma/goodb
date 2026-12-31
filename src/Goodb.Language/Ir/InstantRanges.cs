@@ -15,7 +15,7 @@ internal sealed class InstantRanges
     private readonly bool _isBare;
     private readonly HashSet<string> _tables;
     private readonly HashSet<string> _own;
-    private readonly HashSet<string> _rows;
+    private readonly HashSet<string> _rowAliases;
     private readonly Dictionary<string, SqlExpr> _computed;
     private readonly IReadOnlyList<SqlExpr> _where;
 
@@ -28,6 +28,7 @@ internal sealed class InstantRanges
     )
     {
         var joined = joins.OfType<SqlJoin>().ToList();
+
         var related = where
             .OfType<ExistsExpr>()
             .SelectMany(x => x.Joins)
@@ -36,7 +37,7 @@ internal sealed class InstantRanges
 
         _isBare = from is TableSource { Alias: null };
         _tables = [.. Tables(from, joins)];
-        _rows = [.. around, .. _tables, .. Tables(from: null, related)];
+        _rowAliases = [.. RowAliases(around, from, joins), .. Tables(from: null, related)];
 
         // A row that is joined, here or in the 'EXISTS' of a write, is of the row that it is joined to.
         _own =
@@ -135,7 +136,9 @@ internal sealed class InstantRanges
         {
             GroupExpr group => IsColumnOfARow(group.Inner),
             GuardedExpr guarded => IsColumnOfARow(guarded.Value),
-            ColumnExpr column => column.Alias is null ? _isBare : _rows.Contains(column.Alias),
+            ColumnExpr column => column.Alias is null
+                ? _isBare
+                : _rowAliases.Contains(column.Alias),
             _ => false,
         };
 
@@ -168,8 +171,34 @@ internal sealed class InstantRanges
             _ => expression,
         };
 
-    /// <summary>The aliases of the tables that a source and its joins read.</summary>
-    public static IEnumerable<string> Tables(RowSource? from, IReadOnlyList<SqlJoinClause> joins) =>
+    /// <summary>The aliases whose columns are those of a stored row, inside a source and its joins.</summary>
+    /// <param name="around">Those of what the source is inside of.</param>
+    /// <param name="from">The source.</param>
+    /// <param name="joins">Its joins.</param>
+    // A source that is no table hides the table around of the same name, as an inner query may repeat one that the
+    // query around joins later.
+    public static HashSet<string> RowAliases(
+        IEnumerable<string> around,
+        RowSource? from,
+        IReadOnlyList<SqlJoinClause> joins
+    )
+    {
+        var aliases = new HashSet<string>(around);
+
+        if (from is not (null or TableSource) && from.Alias is { } hidden)
+        {
+            aliases.Remove(hidden);
+        }
+
+        aliases.UnionWith(Tables(from, joins));
+
+        return aliases;
+    }
+
+    private static IEnumerable<string> Tables(
+        RowSource? from,
+        IReadOnlyList<SqlJoinClause> joins
+    ) =>
         joins
             .OfType<SqlJoin>()
             .Select(x => x.Target)
