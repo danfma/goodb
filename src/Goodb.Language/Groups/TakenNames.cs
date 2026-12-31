@@ -20,15 +20,33 @@ internal static class TakenNames
         ProjectSettings settings
     )
     {
-        var declared = EntityDeclarations.FirstOfEach(schemas).Select(DeclaredEntities.Of);
+        var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
+        var namespaces = NamespaceUnits.Of(units, declared.Select(DeclaredEntities.Of), settings);
+        var scopes = namespaces.ToList();
+        var refused = scopes.SelectMany(NamespaceTypeRules.Refused).ToList();
+        var keys = KeyTypeCollisionRules.Withheld(schemas, settings);
 
-        return new WithheldDeclarations([
-            .. NamespaceUnits
-                .Of(units, declared, settings)
-                .SelectMany(UnitNameRules.Refused)
-                .Select(x => x.Unit.NameLocation)
-                .OfType<LocationInfo>()
-                .Distinct(),
-        ]);
+        return new WithheldDeclarations(
+            [
+                .. refused
+                    .Select(x => x.Declared)
+                    .OfType<WithheldType>()
+                    .Concat(EntityDeclarations.SecondOfAType(declared, settings))
+                    .Concat(GeneratedNameRules.Refused(schemas, settings))
+                    .Concat(KeyHolders.OfRepeatedEntities(declared, settings))
+                    .Concat(keys.Types)
+                    .Distinct(),
+            ],
+            [
+                .. refused
+                    .Select(x => x.Unit)
+                    .OfType<PlacedUnit>()
+                    .Concat(scopes.SelectMany(UnitNameRules.Refused))
+                    .Select(x => x.Unit.NameLocation)
+                    .OfType<LocationInfo>()
+                    .Distinct(),
+            ],
+            [.. keys.Keys.Distinct()]
+        );
     }
 }

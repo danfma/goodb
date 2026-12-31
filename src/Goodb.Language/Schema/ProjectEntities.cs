@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="namespace">The namespace of its type.</param>
 /// <param name="hasHomonym">Whether another module declares an entity of the same name.</param>
 /// <param name="recordOf">The C# record of a <c>record</c>, for the items of the collections.</param>
-/// <param name="isWithheld">Whether its file has an error, so that none of its types is generated.</param>
+/// <param name="isWithheld">Whether its type is not generated, for an error of its file or for its name.</param>
 internal sealed class ProjectEntity(
     EntityModel model,
     string module,
@@ -32,7 +32,7 @@ internal sealed class ProjectEntity(
 
     public string Module => module;
 
-    /// <summary>Whether its file has an error, so that none of its types is generated.</summary>
+    /// <summary>Whether its type is not generated, for an error of its file or for its name.</summary>
     public bool IsWithheld => isWithheld;
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
@@ -61,7 +61,7 @@ internal sealed record ProjectRecord(string TypeName, RecordModel Model)
     /// <summary>The C# record, from the global namespace.</summary>
     public string ClrName => $"global::{TypeName}";
 
-    /// <summary>Whether its file has an error, so that it is not generated.</summary>
+    /// <summary>Whether it is not generated, for an error of its file or for its name.</summary>
     public bool IsWithheld { get; init; }
 }
 
@@ -118,19 +118,24 @@ internal sealed class ProjectEntities
                             item
                         )
                         {
-                            IsWithheld = !x.IsValid,
+                            IsWithheld =
+                                !x.IsValid || Withheld.Holds(DeclaredTypeKind.Record, x, item.Name),
                         }
                     )
                 )
             )
             .GroupBy(x => x.Key)
-            .ToDictionary(x => x.Key, x => x.First().Record);
+            // Of two of one name (ORM131), the one that is generated.
+            .ToDictionary(x => x.Key, x => x.OrderBy(d => d.Record.IsWithheld).First().Record);
 
         // File by file, so that nothing is looked up by a schema, whose hash is that of all it declares.
         foreach (var schema in files)
         {
             var @namespace = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
             var defaultSchema = EntityTables.SchemaOf(schema, settings.Naming);
+
+            bool IsWithheld(EntityModel entity) =>
+                !schema.IsValid || Withheld.Holds(DeclaredTypeKind.Entity, schema, entity.Name);
 
             ProjectEntity Declared(EntityModel entity) =>
                 new(
@@ -140,7 +145,7 @@ internal sealed class ProjectEntities
                     @namespace,
                     homonyms.Contains(entity.Name),
                     item => Record(item.Module, item.Name)?.TypeName,
-                    isWithheld: !schema.IsValid
+                    isWithheld: IsWithheld(entity)
                 );
 
             foreach (var value in schema.Sessions)
@@ -156,8 +161,8 @@ internal sealed class ProjectEntities
             {
                 Add(Declared(entity));
 
-                // One of a file with an error has no binding to ask, and that error leaves no build to protect.
-                if (entity.Policies.Count > 0 && !entity.IsTemplate && schema.IsValid)
+                // One that is not generated has no binding to ask, and its error leaves no build to protect.
+                if (entity.Policies.Count > 0 && !entity.IsTemplate && !IsWithheld(entity))
                 {
                     var table = EntityTables.Of(entity, defaultSchema, settings.Naming);
 
@@ -249,7 +254,7 @@ internal sealed class ProjectEntities
         return others.Count == 1 ? others[0].Value : null;
     }
 
-    /// <summary>Whether a C# type is that of a <c>record</c> that is not generated, for an error of its file.</summary>
+    /// <summary>Whether a C# type is that of a <c>record</c> that is not generated, for an error of its file or for its name.</summary>
     public bool WithholdsRecord(string typeName) =>
         _records.Values.Any(x => x.IsWithheld && x.TypeName == typeName);
 

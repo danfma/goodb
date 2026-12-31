@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Groups;
 
@@ -11,13 +12,6 @@ namespace Goodb.SourceGeneration.Groups;
 /// </summary>
 internal static class NamespaceTypeRules
 {
-    private enum TypeOrigin
-    {
-        Entity,
-        Group,
-        Other,
-    }
-
     public static IEnumerable<DiagnosticInfo> Check(NamespaceUnits scope) =>
         Types(scope)
             .GroupBy(x => x.Name, System.StringComparer.Ordinal)
@@ -34,6 +28,20 @@ internal static class NamespaceTypeRules
                         other.Location,
                         new EquatableArray<string>([x.Key, first.Description, other.Description])
                     ));
+            });
+
+    /// <summary>
+    /// What gives way where two types have one name. What somebody declared by that very name does, so that all that is
+    /// generated for the others stays; of two that were declared, or of two that were not, the later one does.
+    /// </summary>
+    public static IEnumerable<NamespaceType> Refused(NamespaceUnits scope) =>
+        Types(scope)
+            .GroupBy(x => x.Name, System.StringComparer.Ordinal)
+            .SelectMany(x =>
+            {
+                var holder = x.FirstOrDefault(type => type.Declared is null) ?? x.First();
+
+                return x.Where(type => !ReferenceEquals(type, holder));
             });
 
     // What the build takes from the schema first, so that a clash is reported at the unit where there is one.
@@ -55,7 +63,10 @@ internal static class NamespaceTypeRules
                     $"the entity '{x.Key}'",
                     x.Value,
                     TypeOrigin.Entity
-                ))
+                )
+                {
+                    Declared = new WithheldType(DeclaredTypeKind.Entity, x.Value.FilePath, x.Key),
+                })
             )
             .Concat(
                 entities.Select(x => new NamespaceType(
@@ -71,10 +82,18 @@ internal static class NamespaceTypeRules
                     $"the record '{x.Name}'",
                     x.Location,
                     TypeOrigin.Other
-                ))
+                )
+                {
+                    Declared = new WithheldType(
+                        DeclaredTypeKind.Record,
+                        x.Location.FilePath,
+                        x.Name
+                    ),
+                })
             )
             .Concat(UnitClasses(scope))
             .Concat(GroupTypes(scope))
+            .Concat(DeclaringClass(scope))
             .Concat(Records(scope));
     }
 
@@ -104,6 +123,17 @@ internal static class NamespaceTypeRules
             );
         });
 
+    // An entity of its name is told at each group (ORM054).
+    private static IEnumerable<NamespaceType> DeclaringClass(NamespaceUnits scope) =>
+        scope
+            .Groups.Take(1)
+            .Select(x => new NamespaceType(
+                scope.DeclaringClass,
+                "the class of the groups of the module",
+                LocationOf(x.First()),
+                TypeOrigin.Group
+            ));
+
     // Two units of one name are reported as such (ORM057), so only the first of them is counted.
     private static IEnumerable<NamespaceType> Records(NamespaceUnits scope) =>
         scope
@@ -117,18 +147,41 @@ internal static class NamespaceTypeRules
                     $"a result of {(x.Unit.IsMutation ? "mutation" : "query")} '{x.Unit.Name}'",
                     LocationOf(x),
                     TypeOrigin.Other
-                ))
+                )
+                {
+                    Unit = x,
+                })
             );
 
     private static LocationInfo LocationOf(PlacedUnit placed) =>
         placed.Unit.NameLocation ?? InFile(placed.FilePath);
 
     private static LocationInfo InFile(string filePath) => new(filePath, default, default);
+}
 
-    private sealed record NamespaceType(
-        string Name,
-        string Description,
-        LocationInfo Location,
-        TypeOrigin Origin
-    );
+/// <summary>What a type of a namespace is made for.</summary>
+internal enum TypeOrigin
+{
+    Entity,
+    Group,
+    Other,
+}
+
+/// <summary>A type that the generator writes in a namespace.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Description">What it is, for a message.</param>
+/// <param name="Location">Where what it is made for is named.</param>
+/// <param name="Origin">What it is made for.</param>
+internal sealed record NamespaceType(
+    string Name,
+    string Description,
+    LocationInfo Location,
+    TypeOrigin Origin
+)
+{
+    /// <summary>The entity or record that was declared by the name; null for a type that is named after another thing.</summary>
+    public WithheldType? Declared { get; init; }
+
+    /// <summary>The unit whose result it is, or null.</summary>
+    public PlacedUnit? Unit { get; init; }
 }

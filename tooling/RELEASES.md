@@ -68,13 +68,17 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 
 ### Generator — two things of one name in C# leave no errors of C# in generated code (#251)
 
-- Where a name was taken, both things were generated, and the build added `CS0102`, `CS0111`, `CS0542`
+- Where a name was taken, both things were generated, and the build added `CS0101`, `CS0111`, `CS0260`, `CS0261`, `CS1503`
   and others to the `ORM` error. One of the two is generated now, until the error is corrected:
   - of queries and mutations of one name (`ORM057`), the first; one named as a member of its group (`ORM056`) or as the
     class that holds it (`ORM115`) is left out, and so is a group named as the class of the groups (`ORM054`), with its
-    units.
-- A query or mutation that is left out is not found by C# of yours that calls it, also where it was before. The others
-  stay.
+    units;
+  - an entity or a `record` gives way to the type of a group, of a key, of a binding, of a result or of the table of a
+    collection that needs its name (`ORM054`, `ORM131`, `ORM343`, `ORM548`, `ORM632`), and the second of two of one name to
+    the first. What refers to such an entity stays, with its key.
+- A query or mutation that is left out, or that reaches an entity or a `record` that is, is not found by C# of yours that
+  calls it, also where it was before. The others stay.
+- A `record` named as the class of the groups of its module (`AppGroups`) is `ORM131`. It was only `CS0261`.
 
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 

@@ -106,8 +106,8 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     public int RefusedReferencesNamed { get; private set; }
 
     /// <summary>
-    /// How many times what was asked for was an entity or a record of a file with an error. None of its types is
-    /// generated, so no unit that reaches one is either (#240).
+    /// How many times what was asked for was an entity or a record that is not generated, for an error of its file
+    /// (#240) or for its name (#251), so that no unit that reaches it is either.
     /// </summary>
     public int WithheldTypesReached { get; private set; }
 

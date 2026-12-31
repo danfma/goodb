@@ -273,7 +273,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
-        // ORM548 / ORM632: what is not generated, or is generated under another name of a file, so that the generator goes on.
+        // ORM548: what is not generated, or is generated under another name of a file, so that the generator goes on.
         var clashingNames = declaredSchemas
             .Combine(config)
             .Select(
@@ -284,17 +284,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.ClashingNames);
 
-        var clashingKeys = declaredSchemas
-            .Combine(config)
-            .Select(
-                static (pair, _) =>
-                    new EquatableArray<ClashingKey>([
-                        .. KeyTypeCollisionRules.Skipped(pair.Left, pair.Right),
-                    ])
-            )
-            .WithTrackingName(TrackingNames.ClashingKeys);
-
-        // The units that would take the name of another (#251).
+        // Every other name that is taken, by a key, a class or a unit (#251).
         var withheldDeclarations = declaredSchemas
             .Combine(unitDeclarations.Collect())
             .Combine(config)
@@ -320,10 +310,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 .Combine(config)
                 .Combine(sharedNames)
                 .Combine(clashingNames)
-                .Combine(clashingKeys),
+                .Combine(withheldDeclarations),
             static (productionContext, pair) =>
             {
-                var ((((schema, generatorConfig), shared), clashing), skippedKeys) = pair;
+                var ((((schema, generatorConfig), shared), clashing), withheld) = pair;
 
                 foreach (
                     var diagnostic in SchemaReader.ProblemsOf(
@@ -353,7 +343,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var item in schema.Records)
                 {
-                    if (IsClashing(ClashKind.Record, item.Name, isSameType: true))
+                    if (withheld.Holds(DeclaredTypeKind.Record, schema, item.Name))
                     {
                         continue;
                     }
@@ -429,15 +419,38 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     var entitySkippedKeys = new HashSet<string>(
-                        skippedKeys
-                            .Where(x =>
+                        withheld
+                            .Keys.Where(x =>
                                 x.Kind == KeyClashKind.EntityKey
-                                && x.Namespace == @namespace
+                                && x.SchemaPath == schema.FilePath
                                 && x.EntityName == entity.Name
                             )
                             .Select(x => x.TypeName),
                         StringComparer.Ordinal
                     );
+
+                    if (withheld.Holds(DeclaredTypeKind.Entity, schema, entity.Name))
+                    {
+                        var keys = EntityEmitter.EmitKeysAlone(
+                            @namespace,
+                            entity,
+                            targets,
+                            generatorConfig,
+                            entitySkippedKeys
+                        );
+
+                        if (keys is not null)
+                        {
+                            productionContext.AddSource(
+                                SourceFile
+                                    .Entity(@namespace, entity.Name, schema.FilePath)
+                                    .HintName(shared),
+                                keys
+                            );
+                        }
+
+                        continue;
+                    }
 
                     var hasKeyType = !entitySkippedKeys.Contains(
                         EntityKeyProperties.TypeName(entity.Name)
@@ -445,7 +458,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                     var extensionsName = ReferenceKeyTypes.KeyExtensionsTypeName(schema.ModuleName);
 
-                    var hasKeyExtensions = !skippedKeys.Contains(
+                    var hasKeyExtensions = !withheld.Keys.Contains(
                         ClashingKey.ForKeyExtensions(@namespace, extensionsName)
                     );
 
@@ -931,10 +944,7 @@ internal static class TrackingNames
     /// <summary>The step that finds what would be generated under a name that is taken (048).</summary>
     public const string ClashingNames = "ClashingNames";
 
-    /// <summary>The step that finds key types and key extension names that collide (086).</summary>
-    public const string ClashingKeys = "ClashingKeys";
-
-    /// <summary>The step that finds what is not generated because its name is taken (#251).</summary>
+    /// <summary>The step that finds what is not generated because its name is taken (086, #251).</summary>
     public const string WithheldDeclarations = "WithheldDeclarations";
 
     /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>

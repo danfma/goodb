@@ -20,10 +20,17 @@ internal enum KeyClashKind
 /// <summary>One generated key declaration that must be suppressed from emission because its name collides (086).</summary>
 internal readonly record struct ClashingKey
 {
-    private ClashingKey(KeyClashKind kind, string @namespace, string entityName, string typeName)
+    private ClashingKey(
+        KeyClashKind kind,
+        string @namespace,
+        string schemaPath,
+        string entityName,
+        string typeName
+    )
     {
         Kind = kind;
         Namespace = @namespace;
+        SchemaPath = schemaPath;
         EntityName = entityName;
         TypeName = typeName;
     }
@@ -32,16 +39,31 @@ internal readonly record struct ClashingKey
 
     public string Namespace { get; }
 
+    /// <summary>The file of the entity: two modules may give one namespace an entity of one name each.</summary>
+    public string SchemaPath { get; }
+
     public string EntityName { get; }
 
     public string TypeName { get; }
 
-    public static ClashingKey ForEntityKey(string @namespace, string entityName, string typeName) =>
-        new(KeyClashKind.EntityKey, @namespace, entityName, typeName);
+    public static ClashingKey ForEntityKey(
+        string @namespace,
+        string schemaPath,
+        string entityName,
+        string typeName
+    ) => new(KeyClashKind.EntityKey, @namespace, schemaPath, entityName, typeName);
 
     public static ClashingKey ForKeyExtensions(string @namespace, string typeName) =>
-        new(KeyClashKind.KeyExtensions, @namespace, string.Empty, typeName);
+        new(KeyClashKind.KeyExtensions, @namespace, string.Empty, string.Empty, typeName);
 }
+
+/// <summary>What the collisions of the key types leave out.</summary>
+/// <param name="Types">The entities and records.</param>
+/// <param name="Keys">The key types, and the classes of their extensions.</param>
+internal sealed record WithheldKeys(
+    IReadOnlyList<WithheldType> Types,
+    IReadOnlyList<ClashingKey> Keys
+);
 
 /// <summary>
 /// Detects and suppresses collisions between generated key types (<c>&lt;Entity&gt;Key</c>,
@@ -60,17 +82,67 @@ internal static class KeyTypeCollisionRules
             .Select(x => x.Diagnostic)
             .OfType<DiagnosticInfo>();
 
-    /// <summary>Key declarations that must be skipped during emission to avoid cascading C# errors.</summary>
-    public static HashSet<ClashingKey> Skipped(
+    /// <summary>
+    /// What is not generated where a key type has the name of another type. An entity or a record of that name gives way
+    /// to the key, which the entities that refer to it hold. Of two keys the later one gives way, and with it its entity
+    /// and what holds it (#251).
+    /// </summary>
+    public static WithheldKeys Withheld(
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
-    ) => [.. new CollisionCheck(schemas, settings).Run().Select(x => x.Clashing)];
+    )
+    {
+        var collisions = new CollisionCheck(schemas, settings).Run().ToList();
+        var keys = collisions.Select(x => x.Clashing).OfType<ClashingKey>().ToList();
 
-    private sealed record KeyTypeCollision(DiagnosticInfo? Diagnostic, ClashingKey Clashing);
+        return new WithheldKeys(
+            [
+                .. collisions.Select(x => x.Taken).OfType<WithheldType>(),
+                .. OwnersAndHoldersOf(keys, schemas, settings),
+            ],
+            keys
+        );
+    }
+
+    private static IEnumerable<WithheldType> OwnersAndHoldersOf(
+        IReadOnlyList<ClashingKey> keys,
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    )
+    {
+        var ofEntities = keys.Where(x => x.Kind == KeyClashKind.EntityKey).ToList();
+
+        if (ofEntities.Count == 0)
+        {
+            return [];
+        }
+
+        var holders = KeyHolders.Of(
+            [.. EntityDeclarations.FirstOfEach(schemas)],
+            settings,
+            held =>
+                ofEntities.Any(x =>
+                    x.TypeName == held.KeyType.Name
+                    && x.EntityName == held.Target.Name
+                    && x.SchemaPath == held.Target.DeclaredIn
+                )
+        );
+
+        return ofEntities
+            .Select(x => new WithheldType(DeclaredTypeKind.Entity, x.SchemaPath, x.EntityName))
+            .Concat(holders);
+    }
+
+    // One of the two gives way, or neither where the two keys are of one entity, which has one type for both.
+    private sealed record KeyTypeCollision(
+        DiagnosticInfo? Diagnostic,
+        ClashingKey? Clashing = null,
+        WithheldType? Taken = null
+    );
 
     private sealed record DeclaredEntity(string Namespace, SchemaModel Schema, EntityModel Entity);
 
-    private sealed record DeclaredRecord(string Namespace, RecordModel Record);
+    private sealed record DeclaredRecord(string Namespace, SchemaModel Schema, RecordModel Record);
 
     private sealed class CollisionCheck(
         IReadOnlyList<SchemaModel> schemas,
@@ -78,7 +150,12 @@ internal static class KeyTypeCollisionRules
     )
     {
         private readonly NamespaceIndex _index = NamespaceIndex.Build(schemas, settings);
-        private readonly Dictionary<(string Namespace, string Name), string> _seenKeyTypes = [];
+
+        private readonly Dictionary<
+            (string Namespace, string Name),
+            DeclaredEntity
+        > _seenKeyTypes = [];
+
         private readonly HashSet<(string Namespace, string Name)> _checkedExtensions = [];
 
         public IEnumerable<KeyTypeCollision> Run()
@@ -196,9 +273,8 @@ internal static class KeyTypeCollisionRules
         )
         {
             var entityName = entry.Entity.Name;
-            var clashing = ClashingKey.ForEntityKey(entry.Namespace, entityName, primaryName);
 
-            // Composite-PK <Entity>Key colliding with an entity reports ORM343 and still suppresses emission.
+            // Composite-PK <Entity>Key colliding with an entity reports ORM343.
             if (
                 isComposite
                 && _index.EntitiesByName.TryGetValue(
@@ -213,14 +289,13 @@ internal static class KeyTypeCollisionRules
                         clashed.Entity.NameLocation ?? EntityDeclarations.FileOf(clashed.Schema),
                         new EquatableArray<string>([clashed.Entity.Name, entityName])
                     ),
-                    clashing
+                    Taken: EntityOf(clashed)
                 );
             }
 
             foreach (
                 var collision in CheckKeyTypeName(
-                    entry.Namespace,
-                    entityName,
+                    entry,
                     primaryName,
                     entityLocation,
                     checkEntities: !isComposite
@@ -238,7 +313,7 @@ internal static class KeyTypeCollisionRules
                 )
             )
             {
-                yield return new KeyTypeCollision(Diagnostic: null, clashing);
+                yield return new KeyTypeCollision(Diagnostic: null, KeyOf(entry, primaryName));
             }
         }
 
@@ -248,13 +323,11 @@ internal static class KeyTypeCollisionRules
             LocationInfo entityLocation
         )
         {
-            var entityName = entry.Entity.Name;
             var keyName = alternate.KeyType.Name;
 
             foreach (
                 var collision in CheckKeyTypeName(
-                    entry.Namespace,
-                    entityName,
+                    entry,
                     keyName,
                     alternate.Location ?? entityLocation,
                     checkEntities: true
@@ -269,22 +342,19 @@ internal static class KeyTypeCollisionRules
                 || ReferenceKeyTypes.HasDuplicatePartNames(alternate.KeyType)
             )
             {
-                yield return new KeyTypeCollision(
-                    Diagnostic: null,
-                    ClashingKey.ForEntityKey(entry.Namespace, entityName, keyName)
-                );
+                yield return new KeyTypeCollision(Diagnostic: null, KeyOf(entry, keyName));
             }
         }
 
         private IEnumerable<KeyTypeCollision> CheckKeyTypeName(
-            string @namespace,
-            string entityName,
+            DeclaredEntity entry,
             string keyName,
             LocationInfo location,
             bool checkEntities
         )
         {
-            var clashing = ClashingKey.ForEntityKey(@namespace, entityName, keyName);
+            var @namespace = entry.Namespace;
+            var entityName = entry.Entity.Name;
 
             if (
                 checkEntities
@@ -301,7 +371,7 @@ internal static class KeyTypeCollisionRules
                             $"entity '{found.Entity.Name}'",
                         ])
                     ),
-                    clashing
+                    Taken: EntityOf(found)
                 );
             }
 
@@ -317,16 +387,16 @@ internal static class KeyTypeCollisionRules
                             $"record '{record.Record.Name}'",
                         ])
                     ),
-                    clashing
+                    Taken: RecordOf(record)
                 );
             }
 
             if (_seenKeyTypes.TryGetValue((@namespace, keyName), out var previousOwner))
             {
                 var other =
-                    previousOwner == entityName
+                    previousOwner.Entity.Name == entityName
                         ? $"another key of '{entityName}'"
-                        : $"a key type of '{previousOwner}'";
+                        : $"a key type of '{previousOwner.Entity.Name}'";
 
                 yield return new KeyTypeCollision(
                     new DiagnosticInfo(
@@ -334,14 +404,28 @@ internal static class KeyTypeCollisionRules
                         location,
                         new EquatableArray<string>([keyName, entityName, other])
                     ),
-                    clashing
+                    ReferenceEquals(previousOwner, entry) ? null : KeyOf(entry, keyName)
                 );
             }
             else
             {
-                _seenKeyTypes[(@namespace, keyName)] = entityName;
+                _seenKeyTypes[(@namespace, keyName)] = entry;
             }
         }
+
+        private static ClashingKey KeyOf(DeclaredEntity owner, string keyName) =>
+            ClashingKey.ForEntityKey(
+                owner.Namespace,
+                owner.Schema.FilePath,
+                owner.Entity.Name,
+                keyName
+            );
+
+        private static WithheldType EntityOf(DeclaredEntity entity) =>
+            new(DeclaredTypeKind.Entity, entity.Schema.FilePath, entity.Entity.Name);
+
+        private static WithheldType RecordOf(DeclaredRecord record) =>
+            new(DeclaredTypeKind.Record, record.Schema.FilePath, record.Record.Name);
     }
 
     private sealed class NamespaceIndex(
@@ -385,7 +469,7 @@ internal static class KeyTypeCollisionRules
                 {
                     var ns = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-                    return schema.Records.Select(record => new DeclaredRecord(ns, record));
+                    return schema.Records.Select(record => new DeclaredRecord(ns, schema, record));
                 })
                 .ToList();
 

@@ -29,6 +29,20 @@ internal static class GeneratedNameRules
                 ])
             );
 
+    /// <summary>The entities and records that give their name to the class of a table (#251).</summary>
+    public static IEnumerable<WithheldType> Refused(
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    ) =>
+        from clash in Clashes(schemas, settings)
+        let later = clash.Later
+        where later.IsSameType && later.Kind is ClashKind.Entity or ClashKind.Record
+        select new WithheldType(
+            later.Kind == ClashKind.Entity ? DeclaredTypeKind.Entity : DeclaredTypeKind.Record,
+            later.SchemaPath,
+            later.Declared
+        );
+
     private static IEnumerable<GeneratedNameClash> Told(IReadOnlyList<GeneratedThing> named)
     {
         for (var i = 1; i < named.Count; i++)

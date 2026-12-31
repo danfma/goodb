@@ -172,16 +172,7 @@ internal static class EntityDeclarations
         IEnumerable<SchemaModel> schemas,
         ProjectSettings settings
     ) =>
-        Concrete(schemas)
-            .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
-            .Select(x => x.First())
-            .GroupBy(x =>
-                (
-                    Namespace: settings.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName),
-                    x.Entity.Name
-                )
-            )
-            .Where(x => x.Count() > 1)
+        OfOneType(schemas, settings)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.RepeatedTypeName,
                 NameOf(x.Last()),
@@ -191,6 +182,33 @@ internal static class EntityDeclarations
                     $"that of module '{x.Last().Schema.ModuleName}'",
                 ])
             ));
+
+    /// <summary>The entities that are not generated, as another module has given their type (#251).</summary>
+    public static IEnumerable<WithheldType> SecondOfAType(
+        IEnumerable<SchemaModel> schemas,
+        ProjectSettings settings
+    ) =>
+        OfOneType(schemas, settings)
+            .SelectMany(x => x.Skip(1))
+            .Select(x => new WithheldType(
+                DeclaredTypeKind.Entity,
+                x.Schema.FilePath,
+                x.Entity.Name
+            ));
+
+    private static IEnumerable<
+        IGrouping<(string Namespace, string Name), (SchemaModel Schema, EntityModel Entity)>
+    > OfOneType(IEnumerable<SchemaModel> schemas, ProjectSettings settings) =>
+        Concrete(schemas)
+            .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
+            .Select(x => x.First())
+            .GroupBy(x =>
+                (
+                    Namespace: settings.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName),
+                    x.Entity.Name
+                )
+            )
+            .Where(x => x.Count() > 1);
 
     /// <summary>
     /// ORM131 for two records of one module in two namespaces (048): a unit names a record by its module, so it could
