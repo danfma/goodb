@@ -208,6 +208,18 @@ query asked_aggregates_of_a_page() {
   }
 }
 
+# An average may be a quotient in SQL, which is one value also on the right of another operation (#337).
+query divided_averages() {
+  from n in CastNumber
+  group n by n.tiny into g
+  where 6.0 / average(from x in g select x.single) as Double > 1.5 && 6.0 / average(from x in g select x.whole) > 1.5
+  select {
+    asked = 6.0 / average(from x in g select x.single) as Double
+    grouped = 6.0 / (average(from x in g select x.single)) as Double
+    plain = 6.0 / average(from x in g select x.whole)
+  }
+}
+
 query texts_above(minimum: Decimal) {
   from t in CastText
   where t.content as Decimal > minimum

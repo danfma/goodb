@@ -2160,8 +2160,20 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 || (isRight && Precedence(inner.Operator) == Precedence(around))
             );
 
-        return needsGroup || operand is NegateExpr ? "(" + sql + ")" : sql;
+        var divides =
+            isRight
+            && Precedence(around) == Precedence(ArithmeticOperator.Divide)
+            && operand is AggregateExpr aggregate
+            && IsWrittenAsQuotient(aggregate);
+
+        return needsGroup || divides || operand is NegateExpr ? "(" + sql + ")" : sql;
     }
+
+    // Both dialects write an average as its sum over its count, except a Decimal and a Float, which a call closes.
+    private static bool IsWrittenAsQuotient(AggregateExpr aggregate) =>
+        aggregate.Function == AggregateFunction.Average
+        && aggregate.Type != GoodbType.Decimal
+        && aggregate.Type.Name != "Float";
 
     private static int Precedence(ArithmeticOperator operation) =>
         operation is ArithmeticOperator.Add or ArithmeticOperator.Subtract ? 1 : 2;

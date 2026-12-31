@@ -9,8 +9,11 @@
   computed in the asked type, on both databases. Without `as`, the SQL is the one that it was.
 - On PostgreSQL, `adopt view`, `status` and `baseline` take a view that differs from the declared one in its aliases alone for that view.
   They said `ORM691`, or warned. All else is still a difference.
-- A view that has such an aggregate has another SQL now: a database that has the old one gets the warning of another query from `status`, until
-  the view is made again.
+- An average that the SQL writes as a sum over a count divided twice on the right of a division: `6.0 / average(…)` gave a wrong value,
+  without an error, on both databases. It has parentheses now, also on the right of `*` and `%`. A query or a view that has one of
+  these forms has another SQL, and one that divides by an average gives another value, the right one.
+- A view that has such an aggregate or such an average has another SQL now: a database that has the old one gets the warning of another
+  query from `status` and `baseline`, and on SQLite from `apply` too, until the view is made again.
 
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 

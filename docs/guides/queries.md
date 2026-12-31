@@ -570,9 +570,10 @@ A cast to the type that the value has already is `ORM669`. `as` is not taken in 
 migration (`ORM674`), and the item of a `Map` is cast in parentheses: `(p.labels["size"]) as Int`. The item is of the base of a scalar, as the C# type of
 the map is.
 
-**An aggregate is computed in the type that is asked for.** `count(…)` is an `Int`, and fails beyond 2,147,483,647 rows;
+**Some aggregates are computed in the type that is asked for.** `count(…)` is an `Int`, and fails beyond 2,147,483,647 rows;
 `count(…) as Long` does not. So are `sum` of an `Int`, a `Short` or a `Byte` `as Long`, `sum` of a `Long` `as Decimal`, and `sum` and
-`average` of a `Float` `as Double`. Write the cast at the call: `let n = count(g) as Long`, and not `n as Long` after a `take`.
+`average` of a `Float` `as Double`. Another type still goes through the aggregate's own first: a `sum` of an `Int` `as Decimal` can
+still overflow an `Int`. Write the cast at the call: `let n = count(g) as Long`, and not `n as Long` after a `take`.
 
 **A column under a cast does not use its index.** `where p.number as String == text` reads every row; to find a row by a number, compare
 the column with a parameter of its own type.

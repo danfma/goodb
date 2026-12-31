@@ -378,7 +378,9 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
   Before the migration runs, `apply` compares what is there. It refuses (`ORM691`) when the view is missing, lacks a column, has no
   `security_invoker` on PostgreSQL, or has another query, and gives both queries. A script does not compare them, and says so.
   On PostgreSQL a query whose tables and subqueries have other aliases, or none, and that is the same in all else is the same query. Any other difference counts:
-  `count(*)` is a `bigint`, so it is `count(g) as Long`, and not `count(g)`, which is an `integer`. SQLite compares the text as it was written.
+  `count(*)` is a `bigint`, so it is `count(g) as Long`, and not `count(g)`, which is an `integer`. With other aliases, a view whose
+  table got, lost or renamed a column since the view was made is still a difference, so `adopt view` refuses it with `ORM691`.
+  SQLite compares the text as it was written.
 
 `apply`, `status` and `baseline` look for every external view: that it is there, that it is a view, and that it has each declared
 column with its type. A difference is `ORM436`. SQLite gives a computed column no type, so only its name is looked for.

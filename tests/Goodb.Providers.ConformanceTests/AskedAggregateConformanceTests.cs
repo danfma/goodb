@@ -38,6 +38,24 @@ public sealed class AskedAggregateConformanceTests
         await Assert.That((paged.NoWholes, paged.NoBigs)).IsEqualTo((0L, 0m));
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_average_divides_once(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Add(session, 1, 2, 2, 2f);
+        await Add(session, 2, 4, 4, 4f);
+
+        var divided = (await session.DividedAverages()).Single();
+
+        await Assert
+            .That((divided.Asked, divided.Grouped, divided.Plain))
+            .IsEqualTo((2.0, 2.0, 2.0));
+    }
+
     private static async Task Add(ISession session, int id, int whole, long big, float single) =>
         await session.AddCastNumber(
             id,

@@ -62,6 +62,31 @@ public sealed class AskedAggregateTests
     }
 
     [Test]
+    [Arguments("6.0 / average(from x in g select x.words)")]
+    [Arguments("2.0 * average(from x in g select x.words)")]
+    public async Task An_average_on_the_right_of_a_product_or_a_quotient_is_one_value(string value)
+    {
+        var generated = Grouped(value);
+
+        await Assert.That(generated).Contains("$1 / (CAST(sum(").Or.Contains("$1 * (CAST(sum(");
+    }
+
+    [Test]
+    [Arguments("average(from x in g select x.words)")]
+    [Arguments("average(from x in g select x.words) / 2.0")]
+    public async Task An_average_elsewhere_has_no_parentheses(string value)
+    {
+        var generated = Grouped(value);
+
+        await Assert.That(generated).Contains("CAST(sum(").And.DoesNotContain("(CAST(sum(");
+    }
+
+    private static string Grouped(string value) =>
+        UnitRun.Generated(
+            $"query q() {{ from a in Article group a by a.order into g select {{ g.order; n = {value} }} }}"
+        );
+
+    [Test]
     public async Task Its_own_type_is_still_refused()
     {
         var said = UnitRun.DiagnosticIds(

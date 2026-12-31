@@ -393,7 +393,8 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
   não tem uma coluna, não tem `security_invoker` no PostgreSQL, ou tem outra query, e mostra as duas queries. Um script
   não as compara, e diz isso. No PostgreSQL, uma query cujas tabelas e subqueries têm outros aliases, ou nenhum, e que é igual em todo o
   resto é a mesma query. Qualquer outra diferença conta: `count(*)` é um `bigint`, então é `count(g) as Long`, e não `count(g)`, que
-  é um `integer`. O SQLite compara o texto como foi escrito.
+  é um `integer`. Com outros aliases, uma view cuja tabela ganhou, perdeu ou renomeou uma coluna desde que a view
+  foi criada ainda é uma diferença, então o `adopt view` a recusa com `ORM691`. O SQLite compara o texto como foi escrito.
 
 `apply`, `status` e `baseline` procuram cada view externa: que ela exista, que seja uma view, e que tenha cada coluna
 declarada com o tipo dela. Uma diferença é `ORM436`. O SQLite não dá tipo a uma coluna calculada, então só o nome dela é
