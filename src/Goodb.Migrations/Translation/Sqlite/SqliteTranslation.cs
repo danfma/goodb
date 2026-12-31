@@ -1,8 +1,11 @@
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Translation.Sqlite;
 
@@ -63,6 +66,15 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     }
 
     public IDatabaseEvolution Begin(NamingConvention convention) => new SqliteEvolution();
+
+    public string Written(ResolvedView view) =>
+        SqliteRenderer.Instance.CreateView(view.Name, view.Columns, view.Statement, view.Binds);
+
+    // Every one of them, whatever it reads. Whether a table is rebuilt is known once the database is read, and SQLite
+    // reads all of its views when one is altered: the shell that runs a script fails there on a view that calls a
+    // function of Goodb.
+    public bool StandsInTheWay(ResolvedView view, DatabaseChange change) =>
+        change is AlterSqliteTable or RenameSqliteTable or DropSqliteTable;
 
     private static bool Repeats(IEnumerable<string> names)
     {

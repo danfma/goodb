@@ -209,6 +209,20 @@ internal sealed class SqliteCatalog(IDbSession session)
             name
         );
 
+    /// <summary>The views and triggers, but those of <paramref name="name"/>, whose statements hold a text.</summary>
+    public ValueTask<List<string>> ViewsAndTriggersWritingAsync(
+        string name,
+        string written,
+        CancellationToken cancellationToken
+    ) =>
+        TextsAsync(
+            "SELECT type || ' \"' || name || '\"' FROM main.sqlite_schema WHERE type IN ('view', 'trigger') "
+                + "AND tbl_name <> @p1 COLLATE NOCASE AND instr(lower(sql), lower(@p2)) > 0 ORDER BY 1",
+            cancellationToken,
+            name,
+            written
+        );
+
     /// <summary>Whether the session has a temporary object of that name, which would stand before a table.</summary>
     public async ValueTask<bool> HasTemporaryAsync(
         string name,

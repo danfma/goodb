@@ -1,0 +1,136 @@
+using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.Migrations.Changes.PostgreSql;
+
+/// <summary>
+/// The statements of a view (099). <c>DROP VIEW</c> loses its owner, its privileges and its comments, so they are noted
+/// before it, in a setting that ends with the transaction, and given back to the view that takes its place.
+/// </summary>
+internal static class ViewSql
+{
+    private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
+
+    // Without a 'CASCADE': a view that no file knows stops the migration, with its name.
+    public static IEnumerable<ChangeSql> Of(DropView change, StatementSource source)
+    {
+        var view = Renderer.QualifyTable(change.View);
+
+        if (change.Note is { } note)
+        {
+            yield return new ChangeSql(Noting(view, note), source);
+        }
+
+        yield return new ChangeSql($"DROP VIEW {view}", source);
+    }
+
+    public static IEnumerable<ChangeSql> Of(MakeView change, StatementSource source)
+    {
+        yield return new ChangeSql(
+            Renderer.CreateView(change.View, change.Columns, change.Query, change.Binds),
+            source
+        );
+
+        if (change.Note is { } note)
+        {
+            yield return new ChangeSql(
+                GivingBack(Renderer.QualifyTable(change.View), note),
+                source
+            );
+        }
+    }
+
+    private static string Setting(ViewNote note) =>
+        PostgreSqlText.Literal($"goodb.view_{note.Value}");
+
+    // A view without privileges of its own has null for them, which is what a new one has.
+    private static string Noting(string view, ViewNote note) =>
+        PostgreSqlText.Block(
+            $"""
+            BEGIN
+                PERFORM set_config({Setting(note)}, (
+                    SELECT json_build_object(
+                        'owner', pg_get_userbyid(c.relowner),
+                        'comment', obj_description(c.oid, 'pg_class'),
+                        'privileges', (
+                            SELECT json_agg(json_build_object(
+                                'to', CASE a.grantee WHEN 0 THEN NULL ELSE pg_get_userbyid(a.grantee) END,
+                                'what', a.privilege_type,
+                                'grantable', a.is_grantable
+                            )) FROM aclexplode(c.relacl) a
+                        ),
+                        'columns', (
+                            SELECT json_agg(json_build_object(
+                                'name', t.attname,
+                                'comment', col_description(c.oid, t.attnum),
+                                'privileges', (
+                                    SELECT json_agg(json_build_object(
+                                        'to', CASE a.grantee WHEN 0 THEN NULL ELSE pg_get_userbyid(a.grantee) END,
+                                        'what', a.privilege_type,
+                                        'grantable', a.is_grantable
+                                    )) FROM aclexplode(t.attacl) a
+                                )
+                            )) FROM pg_attribute t WHERE t.attrelid = c.oid AND t.attnum > 0 AND NOT t.attisdropped
+                        ),
+                        'has_privileges', c.relacl IS NOT NULL
+                    )::text
+                    FROM pg_class c WHERE c.oid = {PostgreSqlText.Literal(view)}::regclass
+                ), true);
+            END
+            """
+        );
+
+    // What 'ALTER DEFAULT PRIVILEGES' gave the new view goes first: it was not on the one that was there.
+    private static string GivingBack(string view, ViewNote note) =>
+        PostgreSqlText.Block(
+            $"""
+            DECLARE
+                noted json := current_setting({Setting(note)})::json;
+                made regclass := {PostgreSqlText.Literal(view)}::regclass;
+                given record;
+                part record;
+            BEGIN
+                IF noted->>'owner' <> (SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = made) THEN
+                    EXECUTE format('ALTER VIEW %s OWNER TO %I', made, noted->>'owner');
+                END IF;
+                FOR given IN
+                    SELECT DISTINCT a.grantee AS id, c.relowner AS owner
+                    FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = made
+                LOOP
+                    IF given.id <> given.owner OR (noted->>'has_privileges')::boolean THEN
+                        EXECUTE format('REVOKE ALL ON %s FROM %s', made,
+                            CASE given.id WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(given.id)) END);
+                    END IF;
+                END LOOP;
+                IF (noted->>'has_privileges')::boolean THEN
+                    EXECUTE format('REVOKE ALL ON %s FROM %I', made, noted->>'owner');
+                END IF;
+                IF json_typeof(noted->'privileges') = 'array' THEN
+                    FOR given IN SELECT * FROM json_to_recordset(noted->'privileges') AS x("to" text, what text, grantable boolean) LOOP
+                        EXECUTE format('GRANT %s ON %s TO %s%s', given.what, made,
+                            coalesce(quote_ident(given."to"), 'PUBLIC'),
+                            CASE WHEN given.grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+                    END LOOP;
+                END IF;
+                IF noted->>'comment' IS NOT NULL THEN
+                    EXECUTE format('COMMENT ON VIEW %s IS %L', made, noted->>'comment');
+                END IF;
+                FOR part IN
+                    SELECT x.* FROM json_to_recordset(noted->'columns') AS x(name text, comment text, privileges json)
+                    JOIN pg_attribute t ON t.attrelid = made AND t.attname = x.name AND t.attnum > 0 AND NOT t.attisdropped
+                LOOP
+                    IF part.comment IS NOT NULL THEN
+                        EXECUTE format('COMMENT ON COLUMN %s.%I IS %L', made, part.name, part.comment);
+                    END IF;
+                    IF json_typeof(part.privileges) = 'array' THEN
+                        FOR given IN SELECT * FROM json_to_recordset(part.privileges) AS x("to" text, what text, grantable boolean) LOOP
+                            EXECUTE format('GRANT %s (%I) ON %s TO %s%s', given.what, part.name, made,
+                                coalesce(quote_ident(given."to"), 'PUBLIC'),
+                                CASE WHEN given.grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+                        END LOOP;
+                    END IF;
+                END LOOP;
+            END
+            """
+        );
+}

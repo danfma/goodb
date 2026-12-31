@@ -71,3 +71,12 @@ create entity File { id: Int @primary; content: Bytes; preview: Bytes?; folder: 
 create entity Crate { id: Int @primary; label: String; weight: Decimal?; packed: DateTime? }
 create module places
 create entity places.Place { id: Uuid @primary; name: String; kept: smoke.Item }
+
+// Views (099).
+module places
+
+create view KeptPlace {
+  from p in Place
+  where p.name != "unnamed"
+  select { p.id; p.name; p.kept }
+}

@@ -156,12 +156,17 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
     private static void Statements(StringBuilder script, PreparedMigration migration)
     {
-        foreach (var statement in migration.Statements)
+        foreach (var statement in migration.Statements.Where(x => x is not SqliteReadOfView))
         {
+            if (statement is SqliteDropViewStatement view)
+            {
+                RefuseDependents(script, view.View);
+            }
+
             if (statement is SqliteDropTableStatement drop)
             {
                 RefuseUnknownColumns(script, drop);
-                RefuseDependents(script, drop);
+                RefuseDependents(script, SqliteRenderer.TableName(drop.Drop.Table.Table));
             }
 
             if (statement is SqliteAlterationStatement { Alteration: var alteration })
@@ -281,12 +286,11 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
     // By the name as a statement writes it, which is in quotes where it has a point. A view that only holds the name in a
     // text is refused too.
-    private static void RefuseDependents(StringBuilder script, SqliteDropTableStatement drop)
+    private static void RefuseDependents(StringBuilder script, string table)
     {
-        var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
         var name = SqliteNameComparer.Fold(table);
 
-        var written = WrittenForms(name);
+        var written = SqliteTableGuard.WrittenForms(name);
 
         var names = string.Join(
             " OR ",
@@ -300,11 +304,6 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             $"{DiagnosticDescriptors.SqliteWouldLose.Id}: a view or a trigger refers to {table}"
         );
     }
-
-    private static string[] WrittenForms(string name) =>
-        name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
-            ? [name]
-            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
 
     // A check that fails is an error, whose message holds its name.
     private static void Guard(StringBuilder script, string condition, string failure)

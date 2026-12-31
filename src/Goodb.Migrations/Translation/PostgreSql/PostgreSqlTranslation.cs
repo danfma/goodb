@@ -1,3 +1,4 @@
+using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
@@ -5,6 +6,7 @@ using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Translation.PostgreSql;
 
@@ -71,6 +73,34 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
 
     public IDatabaseEvolution Begin(NamingConvention convention) =>
         new PostgreSqlEvolution(convention);
+
+    public string Written(ResolvedView view) =>
+        PostgreSqlRenderer.Instance.CreateView(view.Name, view.Columns, view.Statement, view.Binds);
+
+    // PostgreSQL lets a view be when a column, a constraint or an index comes, and when a default changes. A key that goes
+    // may be the one that a view groups by.
+    public bool StandsInTheWay(ResolvedView view, DatabaseChange change) =>
+        change switch
+        {
+            DropColumn or RenameColumn or ChangeColumnType => Reads(
+                view,
+                ((ColumnChange)change).Table
+            ),
+            DropConstraint or DropConstraintByName => Reads(view, ((ConstraintChange)change).Table),
+            DropTable x => Reads(view, x.Table),
+            MoveTable x => Reads(view, x.Table),
+            RenameTable x => Reads(view, x.Table),
+            RenameSchema x => IsIn(view, x.From),
+            DropSchema x => IsIn(view, x.Schema),
+            _ => false,
+        };
+
+    // Whether '@table' gives a name is nothing to the database.
+    private static bool Reads(ResolvedView view, TableRef table) =>
+        view.Tables.Any(x => x.Schema == table.Schema && x.Name == table.Name);
+
+    private static bool IsIn(ResolvedView view, string schema) =>
+        view.Name.Schema == schema || view.Tables.Any(x => x.Schema == schema);
 
     // As two members that are each written '@primary', which the replay sees at the end of the file alone.
     private static bool HasTwoKeys(PhysicalTable table)

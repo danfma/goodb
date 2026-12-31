@@ -35,6 +35,8 @@ internal static class PostgreSqlChangeSql
             DropPolicy x => Drop(x, source),
             ForceRowSecurity x => [One(Renderer.ForceRowSecurity(x.Table), source)],
             UnforceRowSecurity x => [One(Renderer.UnforceRowSecurity(x.Table), source)],
+            DropView x => ViewSql.Of(x, source),
+            MakeView x => ViewSql.Of(x, source),
             DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],
             MoveTable x => [One($"{Alter(x.Table)} SET SCHEMA {Renderer.Quote(x.Schema)}", source)],
             RenameTable x => [One($"{Alter(x.Table)} RENAME TO {Renderer.Quote(x.Name)}", source)],

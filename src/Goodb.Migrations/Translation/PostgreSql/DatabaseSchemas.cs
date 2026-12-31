@@ -99,7 +99,8 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
     /// <summary>Takes it that the database has the schema of the table.</summary>
     public void Take(PhysicalTable table) => _made.Add(table.Table.Schema!);
 
-    private void Ensure(string schema, OrderedChanges changes)
+    /// <summary>Writes the creation of the schema, when it is not there.</summary>
+    public void Ensure(string schema, OrderedChanges changes)
     {
         if (_made.Add(schema))
         {

@@ -2785,3 +2785,60 @@ create entity Refund {
 create module revenue
 create entity Shop { id: Int @primary; name: String }
 create entity Sale { id: Int @primary; shop: Shop; status: String; amount: Decimal; sold: DateTime; code: Uuid; gift: Bool; note: String? }
+
+// Views (099).
+module isolation
+
+create view PupilCard {
+  from p in Pupil
+  select { p.id; p.name }
+}
+
+create view PupilName {
+  from c in PupilCard
+  select { c.name }
+}
+
+// Views (099).
+module revenue
+
+create view ShopRevenue {
+  from s in Sale
+  where s.status == "paid"
+  group s by s.shop into g
+  select { g.shop; total = sum(from s in g select s.amount) }
+}
+
+create view AgedRevenue {
+  from r in BigRevenue
+  where r.total < 1000
+  select { r.shop; r.total }
+}
+
+create view BigRevenue {
+  from r in ShopRevenue
+  where r.total >= 9.5
+  select { r.shop; r.total }
+}
+
+create view SaleLine {
+  from s in Sale
+  join h in Shop on s.shop.id == h.id
+  select { s.id; shop_name = h.name; s.amount; s.sold; s.code; s.gift; s.note }
+}
+
+create view LatestSale {
+  from s in Sale
+  order by s.sold descending
+  pick 1 per s.shop
+  select { s.id; s.shop }
+}
+
+// Views (099).
+create module revenue_apart
+
+create view PaidSale {
+  from s in revenue.Sale
+  where s.status == "paid"
+  select { s.id; s.amount }
+}

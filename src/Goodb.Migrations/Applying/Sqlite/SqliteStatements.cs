@@ -34,3 +34,17 @@ internal sealed record SqliteDropTableStatement(
     StatementSource Source,
     DropSqliteTable Drop
 ) : ChangeSql(Sql, Source);
+
+/// <summary>The drop of a view (099), before which it is looked for what reads it that no migration knows.</summary>
+/// <param name="Sql">The statement.</param>
+/// <param name="Source">The statement of the file it comes from.</param>
+/// <param name="View">The name of the view in the database.</param>
+internal sealed record SqliteDropViewStatement(string Sql, StatementSource Source, string View)
+    : ChangeSql(Sql, Source);
+
+/// <summary>
+/// The first read of a view, which fails when something that it reads is not there. A script leaves it out: the shell that
+/// runs it has no functions of Goodb, which the view may call (099).
+/// </summary>
+internal sealed record SqliteReadOfView(string Sql, StatementSource Source)
+    : ChangeSql(Sql, Source);

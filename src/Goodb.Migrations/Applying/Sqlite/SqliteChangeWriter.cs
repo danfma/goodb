@@ -3,6 +3,7 @@ using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using DropView = Goodb.Migrations.Changes.DropView;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -32,6 +33,15 @@ internal sealed class SqliteChangeWriter : IChangeWriter
                     x
                 ),
             ],
+            DropView x =>
+            [
+                new SqliteDropViewStatement(
+                    $"DROP VIEW {Renderer.QualifyTable(x.View)}",
+                    source,
+                    SqliteRenderer.TableName(x.View)
+                ),
+            ],
+            MakeView x => Make(x, source),
             RenameSqliteTable x =>
             [
                 new ChangeSql(
@@ -75,6 +85,24 @@ internal sealed class SqliteChangeWriter : IChangeWriter
             $"CREATE TABLE {Renderer.QualifyTable(table.Table)} ({Renderer.TableElements(table)})",
             source
         );
+
+    // SQLite makes a view over what is not there, and only the first read fails. So it is read where it is made.
+    private static IEnumerable<ChangeSql> Make(MakeView change, StatementSource source)
+    {
+        var columns = string.Join(", ", change.Columns.Select(Renderer.Quote));
+
+        return
+        [
+            new ChangeSql(
+                Renderer.CreateView(change.View, change.Columns, change.Query, change.Binds),
+                source
+            ),
+            new SqliteReadOfView(
+                $"SELECT {columns} FROM {Renderer.QualifyTable(change.View)} LIMIT 0",
+                source
+            ),
+        ];
+    }
 
     private static IEnumerable<ChangeSql> Alter(AlterSqliteTable change, StatementSource source)
     {

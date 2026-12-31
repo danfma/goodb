@@ -181,6 +181,42 @@ internal static class SqliteTableGuard
         }
     }
 
+    /// <summary>
+    /// Refuses to drop a view that another view, or a trigger, reads. Those that the migrations know are dropped before
+    /// it, and SQLite says nothing of any other (099).
+    /// </summary>
+    public static async ValueTask RefuseReadersAsync(
+        SqliteCatalog catalog,
+        string view,
+        CancellationToken cancellationToken
+    )
+    {
+        var naming = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var written in WrittenForms(view))
+        {
+            naming.UnionWith(
+                await catalog
+                    .ViewsAndTriggersWritingAsync(view, written, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
+        if (naming.Count > 0)
+        {
+            throw Lost(
+                view,
+                $"is read by {string.Join(", ", naming)}; drop it in a 'sql' block before, and create it again after"
+            );
+        }
+    }
+
+    /// <summary>How a statement writes a name, which is in quotes where it has a point.</summary>
+    public static string[] WrittenForms(string name) =>
+        name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
+            ? [name]
+            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
+
     /// <param name="table">The name of the table.</param>
     /// <param name="problem">What would be lost.</param>
     /// <param name="cited">The SQL of the database that <paramref name="problem"/> cites.</param>

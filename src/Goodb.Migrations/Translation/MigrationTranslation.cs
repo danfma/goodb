@@ -20,6 +20,8 @@ internal sealed class MigrationTranslation
     // Every statement of an extension of the migrations, in their order, to tell where each is moved afterwards.
     private readonly IReadOnlyList<ExtensionStatement> _extensions;
 
+    private readonly ViewsInDatabase _views;
+
     // The tables of the state that the last unit left.
     private IReadOnlyList<PhysicalTable> _tables = [];
 
@@ -33,6 +35,7 @@ internal sealed class MigrationTranslation
         _convention = convention;
         _database = database;
         _evolution = database.Begin(convention);
+        _views = new ViewsInDatabase(convention, database, _evolution);
     }
 
     /// <param name="files">The migrations that <paramref name="replay"/> read, in its order.</param>
@@ -65,12 +68,21 @@ internal sealed class MigrationTranslation
         var before = _tables;
         var adopted = new List<AdoptedIndex>();
         var units = ReplayUnit.Of(steps).ToList();
+        _views.BeginMigration();
 
         for (var i = 0; i < units.Count; i++)
         {
             if (units[i].IsRun)
             {
                 PutOff(migration);
+
+                migration.AddFollowing(
+                    units[i].Statement is Declare
+                        ? _views.MakeWayForAny()
+                        : _views.TakeTo(units[i].Before),
+                    _tables
+                );
+
                 Run(migration, units, i);
             }
             else if (units[i].Statement is ExtensionStatement extension)
@@ -92,11 +104,22 @@ internal sealed class MigrationTranslation
             else
             {
                 var after = Join(units, i);
+                var start = migration.Count;
+                var tables = _tables;
                 adopted.AddRange(Change(migration, units[i], after));
+                var way = _views.MakeWay(migration.ChangesFrom(start));
+                migration.AddBefore(start, units[i].Statement, way, tables);
+                _views.Follow(units[i]);
             }
         }
 
         PutOff(migration);
+
+        if (steps.Count > 0)
+        {
+            migration.AddFollowing(_views.TakeTo(steps[^1].After), _tables);
+        }
+
         Judge(migration, adopted, steps, before);
 
         return migration.Result(_evolution);
@@ -327,8 +350,13 @@ internal sealed class MigrationTranslation
             .Any(x => x is AddIndex { IsAdopted: true });
 
     // What the database put off, as the foreign keys that the statements since the last SQL of a person brought.
-    private void PutOff(Translating migration) =>
-        migration.AddPutOff(_evolution.PutOff(_tables), _tables);
+    private void PutOff(Translating migration)
+    {
+        var changes = _evolution.PutOff(_tables);
+
+        migration.AddFollowing(_views.MakeWay(changes), _tables);
+        migration.AddFollowing(changes, _tables);
+    }
 
     // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
     // Gaining 'force: true' alone (replacing an unforced policy with the same forced policy) narrows and is not
@@ -492,7 +520,7 @@ internal sealed class MigrationTranslation
         }
 
         // Told at the last statement before it that changed the model.
-        public void AddPutOff(
+        public void AddFollowing(
             IReadOnlyList<DatabaseChange> changes,
             IReadOnlyList<PhysicalTable> tables
         )
@@ -501,6 +529,34 @@ internal sealed class MigrationTranslation
             {
                 var sourced = changes.Select(x => new SourcedChange(x, _last));
                 _units.Add(new TranslatedUnit([.. sourced], tables, tables));
+            }
+        }
+
+        public int Count => _units.Count;
+
+        public IReadOnlyList<DatabaseChange> ChangesFrom(int unit) =>
+            [.. _units.Skip(unit).SelectMany(x => x.Changes).Select(x => x.Change)];
+
+        // What has to go before a unit that is written already.
+        public void AddBefore(
+            int unit,
+            ChangeStatement statement,
+            IReadOnlyList<DatabaseChange> changes,
+            IReadOnlyList<PhysicalTable> tables
+        )
+        {
+            if (changes.Count > 0)
+            {
+                var source = Source(statement);
+
+                _units.Insert(
+                    unit,
+                    new TranslatedUnit(
+                        [.. changes.Select(x => new SourcedChange(x, source))],
+                        tables,
+                        tables
+                    )
+                );
             }
         }
 

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Translation;
 
@@ -58,6 +59,12 @@ internal interface IDatabaseTranslation
 
     /// <summary>Follows the migrations of one replay, from a database that has nothing.</summary>
     IDatabaseEvolution Begin(NamingConvention convention);
+
+    /// <summary>The statement that makes a view (099), by which two of them are told apart.</summary>
+    string Written(ResolvedView view);
+
+    /// <summary>Whether the view has to be dropped before such a change, and made again after it (099).</summary>
+    bool StandsInTheWay(ResolvedView view, DatabaseChange change);
 }
 
 /// <summary>What a database has while the statements of one replay are taken to it, one after another.</summary>
@@ -104,6 +111,9 @@ internal interface IDatabaseEvolution
     /// Takes the table of that entity out of those of the project, without dropping it: it is of another one (049).
     /// </summary>
     void Forget(int entity);
+
+    /// <summary>What the database needs before a view of that schema is made (099).</summary>
+    IReadOnlyList<DatabaseChange> SchemaOf(TableRef view) => [];
 
     /// <summary>The change that runs a data statement of a migration over <paramref name="tables"/>.</summary>
     WriteRows WriteRows(

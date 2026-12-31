@@ -85,6 +85,14 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
         ];
     }
 
+    public IReadOnlyList<DatabaseChange> SchemaOf(TableRef view)
+    {
+        var changes = new OrderedChanges();
+        _schemas.Ensure(view.Schema!, changes);
+
+        return [.. changes.InOrder()];
+    }
+
     public void Forget(int entity) => _foreignKeys.Forget(entity);
 
     public WriteRows WriteRows(
