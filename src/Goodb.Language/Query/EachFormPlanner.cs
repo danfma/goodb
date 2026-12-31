@@ -8,12 +8,18 @@ using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Query;
 
-// 087: the short form 'sum(c.orders.each.total)', whose query the parser made. What it may be is asked here, where the
-// schema is known.
-internal sealed partial class AggregatePlanner
+/// <summary>
+/// Reads the short form of an aggregate, as <c>sum(c.orders.each.total)</c>, whose query the parser made (087). What it
+/// may be is asked here, where the schema is known, and so is what is said of any other use of <c>each</c> in an argument.
+/// </summary>
+internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
 {
-    // The call to plan, or null after reporting why its 'each' is refused.
-    private AggregateCallExpression? WithEachRead(AggregateCallExpression call)
+    private readonly CollectionPathCheck _paths = new(scope, context);
+
+    /// <summary>
+    /// The call to plan, or <see langword="null"/> after reporting why its <c>each</c> is refused.
+    /// </summary>
+    public AggregateCallExpression? Read(AggregateCallExpression call)
     {
         // The parser says so only where the word is written.
         if (call.Each is not { } written)
@@ -281,18 +287,7 @@ internal sealed partial class AggregatePlanner
         var source = path.UpTo(each);
         var root = source.Segments[0];
 
-        if (scope.ReportIfPreGroup(root))
-        {
-            return;
-        }
-
-        if (
-            scope.Row(root.Text) is { } row
-            && (
-                !scope.CheckConditionalAccess(source.Segments, row)
-                || ReportUnknownSegment(row.Entity, source.Segments)
-            )
-        )
+        if (_paths.Refuses(source.Segments))
         {
             return;
         }

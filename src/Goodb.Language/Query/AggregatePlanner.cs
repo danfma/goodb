@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Query;
 /// Translates aggregate function calls (<c>count</c>, <c>any</c>, <c>all</c>, <c>sum</c>, <c>average</c>, <c>min</c>,
 /// <c>max</c>) over collections and inline queries into SQL expressions (087).
 /// </summary>
-internal sealed partial class AggregatePlanner(
+internal sealed class AggregatePlanner(
     UnitScope scope,
     PlanningContext context,
     CollectionPlanner collections
@@ -22,10 +22,12 @@ internal sealed partial class AggregatePlanner(
     private const string ValueName = "__v";
 
     private readonly GroupAggregatePlanner _groupAggregates = new(scope, context);
+    private readonly EachFormPlanner _eachForms = new(scope, context);
+    private readonly CollectionPathCheck _paths = new(scope, context);
 
     /// <summary>Plans <paramref name="call"/>, or returns <see langword="null"/> after reporting why it fails.</summary>
     public Operand? Read(AggregateCallExpression call) =>
-        WithEachRead(call) is { } read ? ReadArgument(read) : null;
+        _eachForms.Read(call) is { } read ? ReadArgument(read) : null;
 
     private Operand? ReadArgument(AggregateCallExpression call)
     {
@@ -378,7 +380,7 @@ internal sealed partial class AggregatePlanner(
     {
         if (call.Argument.Unwrapped is NameExpression path)
         {
-            if (scope.ReportIfPreGroup(path.Segments[0]))
+            if (_paths.Refuses(path.Segments))
             {
                 return null;
             }
@@ -406,18 +408,8 @@ internal sealed partial class AggregatePlanner(
                     );
                 }
             }
-            else if (scope.Row(path.Segments[0].Text) is { } row)
+            else if (scope.Row(path.Segments[0].Text) is not null)
             {
-                if (!scope.CheckConditionalAccess(path.Segments, row))
-                {
-                    return null;
-                }
-
-                if (ReportUnknownSegment(row.Entity, path.Segments))
-                {
-                    return null;
-                }
-
                 return InvalidArgument(
                     call.Location,
                     $"'{call.Name}' takes a collection or a query, not '{path.Path}'"
@@ -426,52 +418,6 @@ internal sealed partial class AggregatePlanner(
         }
 
         return InvalidArgument(call.Location, $"'{call.Name}' takes a collection or a query");
-    }
-
-    // Walks reference hops so an unknown member at any depth reports ORM011 rather than ORM610.
-    private bool ReportUnknownSegment(CatalogEntity entity, EquatableArray<NameSegment> segments)
-    {
-        var current = entity;
-
-        for (var i = 1; i < segments.Count; i++)
-        {
-            var segment = segments[i];
-            var isLast = i == segments.Count - 1;
-
-            if (
-                current.Model.References.FirstOrDefault(x => x.Name == segment.Text) is
-                { } reference
-            )
-            {
-                if (
-                    isLast
-                    || reference.Kind != ReferenceKind.Ref
-                    || context.Entities.Target(current, reference) is not { } next
-                )
-                {
-                    return false;
-                }
-
-                current = next;
-                continue;
-            }
-
-            if (current.Model.Properties.Any(x => x.Name == segment.Text))
-            {
-                return false;
-            }
-
-            context.Report(
-                DiagnosticDescriptors.UnknownQueryColumn,
-                segment.Location,
-                segment.Text,
-                current.Model.Name
-            );
-
-            return true;
-        }
-
-        return false;
     }
 
     private Operand? Exists(AggregateCallExpression call, AggregateRows aggregate)
