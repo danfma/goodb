@@ -44,6 +44,10 @@ public sealed class GeneratedTypeNameTests
         "QResultOwnerB"
     )]
     [Arguments(
+        "entity A { K } entity QResultList { K } query q() { let late = (from a in A select { a.id }); from b in A select { b.id; list = late } }",
+        "QResultList"
+    )]
+    [Arguments(
         "entity A { K r: A? } entity QResultR { K } query q() { from a in A select a { r: { id } } }",
         "QResultR"
     )]
