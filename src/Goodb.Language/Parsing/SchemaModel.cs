@@ -79,6 +79,9 @@ internal sealed record SchemaModel(
     /// </summary>
     public EquatableArray<EntityModel> Reached { get; init; }
 
+    /// <summary>Its entities and its views (099), which are read by one kind of name.</summary>
+    public IEnumerable<EntityModel> Declared => Entities.Concat(Views);
+
     /// <summary>The entities that a reference of the file may reach.</summary>
     public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated, .. Reached];
 
@@ -228,6 +231,9 @@ internal sealed record EntityModel(
     public ViewModel? View { get; init; }
 
     public bool IsView => View is not null;
+
+    /// <summary>The word that a message says what it is with.</summary>
+    public string Noun => IsView ? "view" : "entity";
 
     /// <summary>For the table of a collection, the policies of its owner, which its rows are held by (048).</summary>
     public EquatableArray<PolicyModel> OwnerPolicies { get; init; } = new([]);

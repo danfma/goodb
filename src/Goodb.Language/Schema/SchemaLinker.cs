@@ -47,7 +47,10 @@ internal sealed class SchemaLinker
         );
 
         _views = new DeclarationIndex(
-            ordered.SelectMany(x => x.Views, (file, view) => (file.ModuleName, view.Name))
+            ordered.SelectMany(
+                x => x.Declared.Where(e => e.IsView),
+                (file, view) => (file.ModuleName, view.Name)
+            )
         );
 
         _moduleSchemas = ordered

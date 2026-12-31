@@ -535,7 +535,7 @@ internal sealed class ProjectEntities
         new(
             files
                 .SelectMany(
-                    x => x.Entities.Concat(x.Views),
+                    x => x.Declared,
                     (schema, entity) => (schema.ModuleName, Entity: entity)
                 )
                 .Where(x => !x.Entity.IsTemplate)

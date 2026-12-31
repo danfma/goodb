@@ -74,9 +74,9 @@ internal static class EntityDeclarations
         EntityModel entity,
         IEnumerable<(SchemaModel Schema, EntityModel Entity)> declarations
     ) =>
-        declarations.Select(x => x.Entity.IsView).Distinct().Count() == 1 ? string.Empty
-        : entity.IsView ? " as 'view'"
-        : " as 'entity'";
+        declarations.Select(x => x.Entity.IsView).Distinct().Count() == 1
+            ? string.Empty
+            : $" as '{entity.Noun}'";
 
     /// <summary>
     /// ORM100 for each module whose files do not give it one database schema. A file says something when it declares
@@ -275,8 +275,7 @@ internal static class EntityDeclarations
         let own = settings.NamespaceOf(schema.FilePath, schema.ModuleName)
         let taken = schemas
             .Where(x =>
-                x.ModuleName == schema.ModuleName
-                && x.Entities.Concat(x.Views).Any(e => e.Name == item.Name)
+                x.ModuleName == schema.ModuleName && x.Declared.Any(e => e.Name == item.Name)
             )
             .Select(x => settings.NamespaceOf(x.FilePath, x.ModuleName))
             .FirstOrDefault(x => x != own)
@@ -392,9 +391,6 @@ internal static class EntityDeclarations
     ) =>
         schemas
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(
-                x => x.Entities.Concat(x.Views),
-                (schema, entity) => (Schema: schema, Entity: entity)
-            )
+            .SelectMany(x => x.Declared, (schema, entity) => (Schema: schema, Entity: entity))
             .Where(x => !x.Entity.IsTemplate);
 }

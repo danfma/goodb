@@ -49,8 +49,7 @@ internal sealed record DeclaredEntities(
             schema.FilePath,
             new EquatableArray<DeclaredEntity>(
                 schema
-                    .Entities.Where(x => !x.IsTemplate)
-                    .Concat(schema.Views)
+                    .Declared.Where(x => !x.IsTemplate)
                     .Select(x => new DeclaredEntity(x.Name, location(x)))
                     .ToArray()
             )
