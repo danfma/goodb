@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime;
 
 namespace Goodb.SourceGeneration.Tests;
 
@@ -6,6 +7,9 @@ namespace Goodb.SourceGeneration.Tests;
 internal static class ReadingGrowth
 {
     private const int Rounds = 15;
+
+    // Above what the longest of the texts allocates, about 50 MB.
+    private const long Allowance = 128 * 1024 * 1024;
 
     /// <summary>
     /// The least time of reading <paramref name="large"/> over the least time of reading <paramref name="small"/>.
@@ -25,12 +29,22 @@ internal static class ReadingGrowth
         return rounds.Min(x => x.Large) / rounds.Min(x => x.Small);
     }
 
+    // A collection costs what survives it, which grows with the text and starts only past some size: it would be
+    // measured in the long reading and not in the short one. So none runs while the clock does.
     private static TimeSpan TimeOf(Action<string> read, string text)
     {
-        GC.Collect();
+        // Collects first, so that each reading starts from the same heap.
+        GC.TryStartNoGCRegion(Allowance);
         var started = Stopwatch.GetTimestamp();
         read(text);
+        var elapsed = Stopwatch.GetElapsedTime(started);
 
-        return Stopwatch.GetElapsedTime(started);
+        // A reading that allocates more than the allowance, as a faulty one may, has left the region by itself.
+        if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+        {
+            GC.EndNoGCRegion();
+        }
+
+        return elapsed;
     }
 }
