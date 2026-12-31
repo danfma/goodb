@@ -652,6 +652,27 @@ public class CreateKeyPartTests
         await Assert.That(rounds.Migrations[^1]).DoesNotContain("index(");
     }
 
+    // A shared part that moves to the front moves its member too: the index is written anew, and the file replays.
+    [Test]
+    public async Task An_index_that_is_written_anew_as_a_shared_part_moves_first_replays()
+    {
+        static string School(string key) =>
+            "module school; entity Room { building: Int; number: Int; tenant_id: Int; "
+            + $"rules {{ primary({key}) }} }} "
+            + "entity Booking { id: Int @primary; tenant_id: Int; day: Int; "
+            + "room: Room by (building, number, tenant_id shared); rules { index(room, day) } }";
+
+        var rounds = new CreateRounds();
+
+        await Assert
+            .That(rounds.Create(Schemas.Project(School("building, number, tenant_id"))))
+            .IsNull();
+
+        await Assert
+            .That(rounds.Create(Schemas.Project(School("tenant_id, building, number"))))
+            .IsNull();
+    }
+
     // The name of an index is that of its columns: it is removed before the key that names them changes (096).
     [Test]
     [Arguments("index(room.code, day)", "index(room.code, day)")]
