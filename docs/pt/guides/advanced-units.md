@@ -235,6 +235,46 @@ Um parâmetro ou um resultado pode nomear o tipo PostgreSQL do seu valor, para q
 
 Um `@check` não chama uma função (`ORM374`): o banco exige ali que ela dê o mesmo resultado sempre, o que a declaração não diz. Um `@default` pode chamar uma, com literais como argumentos: veja [um default dado por uma função](schema-basics.md#um-default-dado-por-uma-função).
 
+## Funções com corpo
+
+Um cálculo que várias units repetem pode ter um nome. Uma função com um corpo entre chaves é escrita em GoodbQL, no nível de um módulo:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  rate: Decimal
+}
+-->
+```goql
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+
+function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decimal {
+  let base = net(total, discount)
+  base + base * rate
+}
+
+query totals() {
+  from o in Order
+  where net(o.total, o.discount) > 100
+  select { o.id; net = net(o.total, o.discount); taxed = net_with_tax(o.total, o.discount, o.rate) }
+}
+```
+
+**O build escreve o corpo onde a função é chamada**: `net(o.total, o.discount)` é `o.total - COALESCE(o.discount, 0)` no SQL. O banco não tem essa função, nenhuma migration a menciona, o SQLite também a tem, e um índice sobre o que o corpo lê continua atendendo um `where` que a chama.
+
+- `=` nomeia uma função do banco, e `{ }` é um corpo: qualquer número de `let`, e então uma expressão, que é o resultado. Não há `return`.
+- O tipo do resultado pode ser omitido, e então é o do corpo, com `?` quando o corpo pode ser null. O hover o mostra. Onde ele é escrito, o corpo precisa ser desse tipo (`ORM702`).
+- Um parâmetro é um tipo de valor, com `?` onde aceita null. Coleções e `@postgres::column_type` são de funções do banco (`ORM370`).
+- Ela é chamada onde uma função do banco é, em queries e mutations, como `module.name` a partir de outro módulo e a partir de outros corpos. O banco guarda o que está em um `check`, uma `policy`, uma `view`, um índice ou um `@default`, e nenhum deles chama uma (`ORM374`, `ORM508`, `ORM156`). Escreva a expressão na view, ou chame a função na query que a lê.
+- Um corpo só calcula: ele não lê nenhuma query, não agrega linhas e não lê nenhum valor `session::` (`ORM700`). Passe-os a ele como argumentos.
+- Uma função não chama a si mesma, diretamente ou através de outras (`ORM701`, com o caminho), e aquilo em que uma chamada se transforma tem um limite de tamanho (`ORM704`).
+
+Um argumento é um valor só, por mais vezes que o corpo o leia. Um que pode ser outro valor a cada vez que é calculado, como o que uma função do banco dá, é calculado uma vez para cada linha, antes da cláusula que faz a chamada. Onde não há lugar para isso, é `ORM703`: em uma mutation, em uma query entre parênteses, depois de um `group`, no `on` de um `join`, nas chaves de um `group` ou de um `pick`, onde ele lê a linha de um `join`, ou um `let` que é calculado uma vez, de antes de um `pick`, ou de antes de uma página (`skip`, `take`) seguida por outra cláusula, em uma cláusula com `when`, e em um lado de `? :`, `??`, `&&` ou `||` que não é sempre calculado. Dê um nome a ele com um `let` da query antes, ou passe-o como um parâmetro da unit. Um argumento que o corpo não lê segue as mesmas regras, e não está no SQL; tampouco está um `let` que só argumentos assim citam.
+
 ## SQL próprio
 
 Para o que o GoodbQL ainda não diz, como uma query recursiva ou uma variável de sessão, uma sessão executa SQL que você escreve, com um resultado tipado e na mesma transação das units. **O build não verifica esse SQL**: um erro nele, ou uma coluna lida como outro tipo, é um erro na execução. É o SQL de um banco só, então mantenha-o junto do código que sabe qual banco ele tem.

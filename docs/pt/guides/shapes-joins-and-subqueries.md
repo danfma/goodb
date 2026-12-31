@@ -373,7 +373,7 @@ catch (SharedPartMismatchException mismatch)
 }
 ```
 
-Nenhuma linha é gravada, também por um `update` que alcança várias linhas das quais uma difere. A exceção não cita nenhum valor, e
+Nenhuma linha é gravada, nem mesmo por um `update` que alcança várias linhas das quais uma difere. A exceção não cita nenhum valor, e
 não é a cara de "nenhuma linha foi encontrada": isso continua sendo uma contagem 0 ou um resultado nulo. Para um item de um `insert` a partir de uma lista,
 `Position` dá o índice do item, começando em zero, e a mensagem também cita o índice e o parâmetro de lista; sem uma
 lista, ou quando foi o banco que achou a divergência, `Position` é `null`.
@@ -433,7 +433,32 @@ assim como todas as formas desta seção em um `check`.
 
 ## Let
 
-`let name = value` dá nome a um valor que toda cláusula posterior, e o resultado, podem ler. Um valor lido mais de uma vez é calculado uma vez para cada linha: `let id = new_id()`, que chama uma função do banco e não cita nada da linha, é outro em cada linha, e o mesmo onde quer que a linha o leia. Depois de um `group` que nenhum `take` ou `skip` segue, um `let` é escrito onde é lido, então `new_id()` seria outro em cada lugar.
+`let name = value` dá nome a um valor que toda cláusula posterior, e o resultado, podem ler. Um valor lido uma única vez é
+escrito onde é lido. Um valor lido duas vezes ou mais é calculado uma vez para cada linha: `let id = new_id()`, que chama uma
+função do banco e não cita nenhuma linha, é outro em cada linha, e o mesmo onde quer que a linha o leia. Uma leitura em
+uma agregação, em uma query entre parênteses ou no `order by` antes de um `skip`, `take` ou `pick` conta como duas, e o
+mesmo vale para um argumento que o corpo de uma função lê duas vezes.
+
+Um valor que é calculado uma vez é calculado antes que qualquer `? :`, `??`, `&&` ou `||` que o leia seja avaliado. Então
+uma chamada que pode falhar, como a raiz quadrada de um número que pode ser negativo, deve ficar dentro do ramo, e não no
+`let`. Depois de um `group` sem nenhum `skip`, `take` ou `pick` entre ele e o `let`, um `let` é escrito onde é lido, então
+`new_id()` seria outro em cada lugar.
+
+Isso tem um custo onde o valor chama uma função do banco e não cita nenhuma linha, como `let t = lower(text)` faz com um
+parâmetro `text`. `where o.name == t || o.note == t` não consegue fazer busca pelo índice de `name`. E uma query entre
+parênteses que não lê nada da linha externa roda de novo para cada linha externa, e não uma única vez. Escreva
+`lower(text)` na própria condição, ou passe o valor já pronto como parâmetro.
+
+Em uma query entre parênteses, um `let` que é lido duas vezes ou mais, chama uma função do banco e não cita nenhuma linha
+é outro para cada uma das linhas dela e para cada linha das queries ao redor: dez clientes com cinco linhas cada têm
+cinquenta. Um `let` de uma query interna que lê um grupo ao redor dela só por `count(g)` ou `any(g)` conta como um que não
+cita nenhuma linha. Um que cita uma linha, daquela query ou de uma ao redor, não fica preso às outras linhas. Um que cita
+outro `let` que é calculado uma vez conta como um que cita uma linha. Então uma função que dá um valor novo a cada vez
+pode dar o mesmo para várias linhas externas, ou outro. O mesmo vale para um `let` que é lido uma única vez, e ali um
+índice sobre a função atende à condição. Uma função dessas também pode se repetir entre linhas externas onde o `let` vem
+depois de um `group` nos parênteses sem nenhum `skip`, `take` ou `pick` entre eles, como em
+`(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, e onde ela é chamada sem `let`.
+
 Um `let` de uma coleção ou de uma query entre parênteses dá nome à query, que é lida onde é usada.
 
 <!-- example:define customer_orders goql
@@ -527,7 +552,7 @@ by` e `take` incluídos.
 
 Com `order by` e `take` depois de `also`, o PostgreSQL pode ter de ler e ordenar todas as linhas que os filtros das queries
 deixam, enquanto uma página de uma única query pode parar na sua última linha a partir de um índice. Para uma página sobre uma tabela grande, meça com
-`EXPLAIN (ANALYZE)`. Onde ele ordenar todas, dê a cada query o mesmo `order by` e um `take` próprio, e mantenha os de
+`EXPLAIN (ANALYZE)`. Onde ele ordenar todas, dê a cada query o mesmo `order by` e um `take` próprio, e mantenha os que vêm
 depois do `also`: cada query pode então parar cedo, e só as linhas delas são postas em ordem. Cada uma traz tantas linhas quanto a página,
 mais as que o `skip` pula. Isso dá a mesma página só onde nenhuma cláusula depois de `also` remove, repete
 ou agrupa linhas, como `where`, `join`, `distinct` ou `group` fazem. Onde as listas não precisam ser uma só, escreva duas queries.

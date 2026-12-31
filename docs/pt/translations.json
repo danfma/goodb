@@ -4,11 +4,11 @@
     "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
   },
   "guides/advanced-units.md": {
-    "source": "034b054dde6f2df7e0179d65e95c58048de20b7b168f59e49f4415f6b0bd3b59",
-    "code": "df4336fbedf96a94992d2e2ea8a396d7b2f0620bafce32585dbbdeda832eed4a"
+    "source": "be126a9937eab5d62d16f9760468837f13d03e7194d7c811c5120981befaeb0a",
+    "code": "222ae8a7b99e188881208b89e45628bc30954aa1ddee6db112972dad6934b0f3"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "24a77bab488c9cc62e4b69d305b04692b9a620f874f2b9a6384b5591b24b20c1",
+    "source": "9cddf4684c9ce2a8ed6d159beff6b442a1c28df4a876f123f2a8a58fa9311124",
     "code": "fece5a6ef9a644bebec8c41c0aedd7024133786a1ffb3ae14b148900b6f2fd7e"
   },
   "guides/existing-databases.md": {
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "1597a589542d2bc0f3824b29f1480dffcc1447429d6a9303303aef9399fad951",
+    "source": "379bed9db3a3a73dd63580491bd2c6b87852ec18046b1fcd42a9ea088a1fa63f",
     "code": "588b56f709f2c4b09791241497a52397342973c52f21b2a7514ff7cd5eeb0165"
   },
   "guides/testing.md": {
