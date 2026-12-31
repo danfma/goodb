@@ -668,7 +668,7 @@ A chave primária da tabela é o dono e depois a chave (`Map`), a posição (`Li
 
 Como item de uma coleção com `table:`, um record guarda apenas valores, no máximo 63, e não serve para um `Set` (`ORM414`). `@column` e as constraints se aplicam ali, onde ele é armazenado. Um membro `JsonText` é mantido como está escrito e nunca é comparado, então um item que tem um não é removido com `-=` nem procurado com `Contains`.
 
-**Leitura.** Como uma coleção de entidades, ela não é um membro da classe da entidade: um shape a pede, como em `select c { id; titles; addresses }`, e ela vem na mesma ida ao banco. Um `List` vem na ordem das posições. Um `List` ou `Map` de um `record` também aceita um shape dos membros, `addresses: { street; zip }`. [Gravar e pesquisar](../../guides/advanced-units.md#collections-with-a-table-of-their-own) funcionam como para uma coluna.
+**Leitura.** Como uma coleção de entidades, ela não é um membro da classe da entidade: um shape a pede, como em `select c { id; titles; addresses }`, e ela vem na mesma ida ao banco. Um `List` vem na ordem das posições. Um `List` ou `Map` de um `record` também aceita um shape dos membros, `addresses: { street; zip }`. [Gravar e pesquisar](advanced-units.md#coleções-com-tabela-própria) funcionam como para uma coluna.
 
 **As colunas que a tabela tem para si.** Um item de um `record` é lido com os membros dele e com dois ou três nomes que a tabela acrescenta, que uma query usa onde quer que possa citar um membro do item (`any`, `all`, `count` e um shape dos itens):
 

@@ -219,7 +219,7 @@ await transaction.CommitAsync();
 - Algumas chamadas lançam antes de enviar qualquer coisa e deixam a transação como estava, apta a receber commit: um `skip` ou `take` negativo, e uma data e hora do tipo errado passada a uma mutation de vários comandos, que é verificada antes da primeira instrução. Uma mutation que lança depois que uma instrução dela rodou proíbe o commit, também quando nenhuma instrução falhou: a um `insert` que um trigger do banco transforma em nada falta a linha que ele deve dar.
 - Um `returning` que não encontra nenhuma linha não é uma falha: ele dá `null` ([Returning](mutations.md#returning)).
 - Depois que a transação termina, a sessão volta a um commit por unit e pode iniciar outra transação.
-- As units de um [grupo](../../guides/advanced-units.md#groups) participam como qualquer outra: `session.Todos.Create(…)` e `transaction.Session.Todos.Create(…)` rodam dentro da transação.
+- As units de um [grupo](advanced-units.md#grupos) participam como qualquer outra: `session.Todos.Create(…)` e `transaction.Session.Todos.Create(…)` rodam dentro da transação.
 - Uma query que [bloqueia linhas](../../guides/shapes-joins-and-subqueries.md#row-locks) (em inglês) só roda dentro de uma transação, e as mantém até ela terminar.
 
 ### Um commit que o banco recusa

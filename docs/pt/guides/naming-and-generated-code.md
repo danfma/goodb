@@ -31,7 +31,7 @@ session.UsersByEmail("ada@example.com")
 
 Da mesma forma, `create_user` vira `CreateUser`.
 
-O nome de um [grupo](../../guides/advanced-units.md#groups) também é em snake_case. `group old_products` no módulo `shop` vira:
+O nome de um [grupo](advanced-units.md#grupos) também é em snake_case. `group old_products` no módulo `shop` vira:
 
 | Gerado | Nome |
 | --- | --- |

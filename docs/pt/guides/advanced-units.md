@@ -1,0 +1,341 @@
+# Grupos, coleções, funções e SQL
+
+Organização de units em grupos, leitura e atualização de coleções de valores e tabelas de coleção, chamada de funções do banco de dados, execução de SQL puro e regras de nomes de units.
+
+## Grupos
+
+`group` reúne units sob uma propriedade da sessão:
+
+<!-- example:goql
+entity Product {
+  id: Int @primary;
+  name: String;
+}
+-->
+```goodbql
+group products {
+  query by_id(id: Int) {
+    from p in Product
+    where p.id == id
+    select p
+  }
+
+  mutation rename(id: Int, name: String) {
+    update Product p
+    where p.id == id
+    set { p.name = name }
+  }
+}
+```
+
+```csharp
+await session.Products.Rename(3, "Syrup");
+
+var products = session.Products; // a struct that holds only the session: nothing is allocated
+
+foreach (var product in await products.ById(3)) { }
+```
+
+- O nome do grupo é em snake_case, porque vira uma propriedade (`ORM052`). Agrupar é opcional: units fora de um grupo ficam diretamente na sessão.
+- Um grupo contém units `query` e `mutation`, não entidades nem scalars, nem outro grupo (`ORM051`).
+- Um grupo pode ser dividido em vários arquivos da mesma pasta e módulo.
+- Um grupo é uma visão da sessão: as units dele rodam na [transação](sessions-and-transactions.md) aberta, quer você o alcance pela sessão ou por `transaction.Session`.
+- Um tipo de resultado que o gerador declara leva o nome do grupo: `ProductsByNameResult`.
+
+Acrescente os seus próprios membros a um grupo com um bloco extension. `Session` é a sessão de onde o grupo veio:
+
+```csharp
+extension(ProductsGroup products)
+{
+    public async ValueTask RenameAll(IReadOnlyDictionary<int, string> names)
+    {
+        await using var transaction = await products.Session.JoinOrBeginTransactionAsync();
+
+        foreach (var (id, name) in names)
+        {
+            await products.Rename(id, name);
+        }
+
+        await transaction.CommitAsync();
+    }
+}
+```
+
+O build recusa estes nomes:
+
+| Código | Caso |
+| --- | --- |
+| `ORM053` | Um grupo e uma unit fora de qualquer grupo têm o mesmo nome em C# |
+| `ORM054` | Um tipo de que o grupo precisa (`ProductsGroup`, `ShopGroups`) é uma entidade, ou o grupo se chama `<module>_groups` |
+| `ORM055` | Um grupo, ou uma unit fora de qualquer grupo, com o nome de um membro da sessão ou de `object`, como `dialect` ou `get_type` |
+| `ORM056` | Uma unit de um grupo chamada `session`, `equals`, `get_hash_code`, `get_type`, `to_string` ou como o próprio tipo do grupo |
+| `ORM057` | Duas units de um grupo, ou duas units fora de qualquer grupo, com o mesmo nome em C#, em qualquer dos arquivos |
+
+Um grupo com o nome de uma entidade (`group product` com `entity Product`) não tem problema.
+
+Dois módulos podem declarar cada um `group products`. Em um arquivo que importa os dois namespaces, o C# recusa `session.Products` como ambíguo (`CS9339`, ou `CS9286` em um compilador mais antigo). Importe só um deles, ou nomeie o tipo de cada grupo e crie-o a partir da sessão, que é tudo o que `session.Products` faz:
+
+```csharp
+using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
+using SalesProducts = MyApp.Schema.Sales.ProductsGroup;
+
+var catalogProducts = new CatalogProducts(session);
+var salesProducts = new SalesProducts(session);
+```
+
+## Coleções de valores
+
+[Uma coleção de valores](references-and-collections.md#coleções-de-valores) é uma coluna, e estas instruções a leem, gravam e pesquisam. `Set<V>`, `List<V>`, `Bag<V>` e `Map<K, V>` também são tipos de parâmetro, com os tipos C# do membro.
+
+<!-- example:define product_values goql
+entity Product {
+  id: Long @primary;
+  tags: Set<String>;
+  images: List<String>;
+  titles: Map<String, String>;
+}
+-->
+
+<!-- example:uses product_values -->
+```goql
+mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title: String) {
+  update Product p where p.id == id set {
+    p.tags += tag
+    p.titles[language] = title
+  }
+}
+
+query tagged(tag: String) {
+  from p in Product
+  where p.tags.Contains(tag) && p.titles.ContainsKey("en")
+  select p { id; tags; images = count(p.images) }
+}
+```
+
+**Escrita.** Cada instrução calcula o novo valor a partir do armazenado, então duas que rodam ao mesmo tempo mantêm os itens das duas.
+
+| Escrito | Faz |
+| --- | --- |
+| `p.tags = tags` | grava a coleção inteira, a partir de um parâmetro do mesmo tipo e mesmos tipos de item |
+| `p.tags += x` | um `Set` acrescenta o que não está lá; um `List` ou um `Bag` anexa. `x` é um valor ou um parâmetro do tipo da coleção |
+| `p.tags -= x` | remove todo item igual a `x`, ou a um dos itens de `x` |
+| `p.titles[key] = value` | define um item de um `Map` |
+| `p.titles -= key` | remove um item de um `Map`, estivesse ele lá ou não |
+
+Um `insert` que omite o membro grava uma coleção vazia. Uma instrução atribui um membro uma vez.
+
+**Pesquisa.** `p.tags.Contains(x)` e `x in p.tags` são a mesma coisa, em um `Set`, um `List` e um `Bag`; `p.titles.ContainsKey(k)` consulta um `Map`; `count(p.tags)` conta itens ou entradas. Coleções não são comparadas com `==`, nem usadas para ordenar ou agrupar.
+
+No PostgreSQL, as pesquisas são `@>` e `?`, que um índice GIN atende ([índices](../../guides/types-and-constraints.md#indexes)):
+
+```goodbql
+entity Product {
+  id: Int @primary
+  tags: Set<String> @postgres::index(using: "gin")
+  titles: Map<String, String> @postgres::index(using: "gin")
+}
+```
+
+Uma coleção [lida de uma entidade](references-and-collections.md#lidas-de-uma-entidade) é lida e pesquisada da mesma forma, e é gravada através daquela entidade.
+
+### Um item de um Map
+
+`map[key]` é o item da chave, em `select`, `where` e `let`. Pode não haver nenhum, então ele é **sempre opcional**:
+
+<!-- example:uses product_values -->
+```goql
+query titled(locale: String) {
+  from p in Product
+  let title = p.titles[locale]
+  where title is not null
+  select p { id; title = title }
+}
+```
+
+- A chave é qualquer expressão do tipo da chave do map. Um literal de outro tipo não faz build.
+- Em um map de valores, o item é o valor. Em um [map de entidades](references-and-collections.md#coleções), é a entidade: `p.titles[locale]?.text`, `title = p.titles[locale] { text }` em um shape, ou ela inteira.
+- As regras de opcionalidade se aplicam: `?.` alcança um membro, e `is null` ou `is not null` pergunta se há um item.
+- Um item de um map de entidades é lido com um join no dono e na chave, que o índice da chave unique atende. Citar o mesmo item mais de uma vez o lê uma vez só.
+- Só um `Map` tem itens por chave. Um `List`, um `Set` e um `Bag` recusam `[…]` (`ORM405`): a posição de um elemento de um `List` seria ambígua, já que o index dele pode ter buracos.
+
+## Coleções com tabela própria
+
+[Uma coleção com `table`](references-and-collections.md#coleções-com-tabela-própria) é gravada com as grafias acima: `=`, `+=`, `-=`, `p.titles[key] = value` e `p.titles -= key`. Um `record` e as coleções dele são tipos de parâmetro.
+
+<!-- example:goql
+record Address {
+  street: String;
+  zip: String?;
+}
+
+entity Customer {
+  id: Long @primary;
+  addresses: List<Address>(table: "customer_addresses");
+}
+-->
+```goql
+mutation move_in(id: Long, address: Address) {
+  update Customer c where c.id == id set { c.addresses += address }
+}
+
+query living_at(zip: String) {
+  from c in Customer
+  where any(from a in c.addresses where a.zip == zip)
+  select c { id; addresses: { street; zip } }
+}
+```
+
+- Um comando que altera uma tabela dessas executa várias instruções em **uma única transação**: a dele, ou a da sessão ou do bloco [`atomic`](sessions-and-transactions.md#tudo-ou-nada-atomic) que o contém. A primeira bloqueia as linhas do dono, para que dois appends em um mesmo `List` permaneçam ambos. No PostgreSQL, as instruções sobre os itens de todos os donos são uma única ida ao banco.
+- `=` apaga os itens que não estão na nova coleção e insere ou atualiza os demais.
+- Duas chaves de um `Map` que são armazenadas como uma só (uma data e hora ou um horário, até o microssegundo) lançam antes de gravar qualquer coisa.
+- `+=` acrescenta o que um `Set` não tem e anexa a um `List` depois da maior posição dele. `-=` remove todo item igual, comparando todos os membros de um `record`; as posições mantêm o buraco.
+- Quando o dono tem `@concurrency`, o comando soma 1 à versão dele, tenha um item mudado ou não.
+- O resultado de um `update` é o número de linhas do dono que ele encontrou.
+- A chave de um dono que tem itens não pode mudar: a chave estrangeira dos itens a recusa, como a de uma referência.
+- Um `insert` pode atribuir uma coleção inteira, e deixa vazio o que não atribui. `+=`, `-=`, `[key]` e `else update` com uma atribuição dessas falham no build.
+- `any`, `all`, `count`, `Contains`, `in` e `ContainsKey` leem as linhas do dono. Dentro de `from a in c.addresses`, `a` é o valor, ou o item de um `record` com os seus membros.
+
+## Funções do banco de dados
+
+Uma [função declarada](../../guides/custom-types-and-database-features.md#functions-of-the-database) é chamada pelo nome no módulo dela, e como `module.name` a partir de outro (`module::name` é `ORM105`). Uma chamada é uma expressão do tipo declarado, em qualquer lugar onde caiba uma expressão: `where`, `select`, `order by`, `let`, `join … on`, agregações, shapes, os valores de um `insert` ou de um `update` e como argumento de outra chamada.
+
+<!-- example:goql
+function unaccent(value: String): String = "public.unaccent";
+
+entity User {
+  id: Uuid @primary;
+  name: String;
+}
+-->
+```goql
+query by_name(name: String) {
+  from u in User
+  where unaccent(u.name) == unaccent(name)
+  order by unaccent(u.name)
+  select { u.id; plain = unaccent(u.name) }
+}
+```
+
+Um argumento é convertido para o tipo do parâmetro como o C# converte sem cast, e um que pode ser null só vai para um parâmetro com `?` (`ORM373`). Valores do chamador são vinculados, nunca escritos dentro do SQL.
+
+Uma query também pode selecionar chamadas sem `from`, e dá uma linha: `select f(…)` dá o valor, e `select { a = f(…); … }` um record `{Unit}Result`. O método dela retorna um `ValueTask`, como o de toda query sem `from`: veja [Vários resultados sem `from`](../../guides/shapes-joins-and-subqueries.md#several-results-without-from) (em inglês). Uma função é declarada para dar um valor. Uma que dá várias linhas no banco (`RETURNS SETOF`), ou nenhuma, faz uma query dessas lançar `InvalidOperationException`: leia as linhas dela com uma [instrução própria](#sql-próprio).
+
+<!-- example:goql
+function next_number_of(seq: String): Long = "public.next_number_of";
+-->
+```goql
+query next_number(seq: String) {
+  select next_number_of(seq)
+}
+```
+
+Em uma query sobre linhas, quantas vezes o banco chama uma função é decisão dele, então uma que dá outro resultado a cada vez, como o próximo número de uma sequence, pode dar um número para todas as linhas em um banco e um para cada no outro. Chame-a em um `insert`, ou em uma query sem `from`.
+
+Um parâmetro ou um resultado pode nomear o tipo PostgreSQL do seu valor, para que uma coluna desse tipo seja passada como está e todo o resto sofra cast para ele: veja [tipos de coluna de uma função](../../guides/custom-types-and-database-features.md#column-types-of-a-function).
+
+Um `@check` não chama uma função (`ORM374`): o banco exige ali que ela dê o mesmo resultado sempre, o que a declaração não diz. Um `@default` pode chamar uma, com literais como argumentos: veja [um default dado por uma função](schema-basics.md#um-default-dado-por-uma-função).
+
+## SQL próprio
+
+Para o que o GoodbQL ainda não diz, como uma query recursiva ou uma variável de sessão, uma sessão executa SQL que você escreve, com um resultado tipado e na mesma transação das units. **O build não verifica esse SQL**: um erro nele, ou uma coluna lida como outro tipo, é um erro na execução. É o SQL de um banco só, então mantenha-o junto do código que sabe qual banco ele tem.
+
+- `session.QueryAsync(new CompiledQuery<T>(statement, row => …))` dá as linhas. `row.GetValue<T>(i)` lê a coluna na posição `i`, a partir de 0, e `row.IsNull(i)` diz se ela é NULL; leia uma coluna opcional só depois de perguntar.
+- `session.ExecuteWriteAsync(statement)` executa uma instrução que altera linhas e dá quantas ela alterou.
+- `new SqlStatement(sql, parameters => parameters.Write(1, value))` carrega os valores, que nunca são escritos dentro do SQL. O primeiro parâmetro é 1. O PostgreSQL o escreve `$1`, `$2`, …; no SQLite, escreva `@p1`, `@p2`, …, que são os nomes que o provider dele vincula.
+
+Isto percorre uma árvore de categorias no PostgreSQL, o que exige uma query recursiva:
+
+```csharp
+using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
+
+public sealed record Category(int Id, string? Note);
+
+public static class CategoryTree
+{
+    private const string Subtree = """
+        WITH RECURSIVE subtree AS (
+            SELECT id, note FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id, c.note FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        SELECT id, note FROM subtree ORDER BY id
+        """;
+
+    private const string Hide = """
+        WITH RECURSIVE subtree AS (
+            SELECT id FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        UPDATE categories SET hidden_by = $2 WHERE id IN (SELECT id FROM subtree)
+        """;
+
+    extension(ISession session)
+    {
+        public IAsyncEnumerable<Category> CategoriesUnder(int root) =>
+            session.QueryAsync(new CompiledQuery<Category>(
+                new SqlStatement(Subtree, parameters => parameters.Write(1, root)),
+                static row => new Category(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
+
+        public ValueTask<int> HideCategoriesUnder(int root, string editor) =>
+            session.ExecuteWriteAsync(new SqlStatement(
+                Hide,
+                parameters =>
+                {
+                    parameters.Write(1, root);
+                    parameters.Write(2, editor);
+                }));
+    }
+}
+```
+
+As instruções participam da transação da sessão, como as units:
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+
+var under = await session.CategoriesUnder(1).ToListAsync();
+var hidden = await session.HideCategoriesUnder(1, "editor-1");
+
+await transaction.CommitAsync();
+```
+
+Uma query só roda quando é lida, e uma chamada de uma sessão termina antes de a próxima começar: aqui o `ToListAsync` lê todas as linhas antes de `HideCategoriesUnder` rodar.
+
+## Nomes de units
+
+O build também recusa, na linha que o escreve, um nome que o banco ou o C# não conseguem aceitar:
+
+| Código | Caso |
+| --- | --- |
+| `ORM028` | Dois membros de um resultado, shape, lista de `returning` ou entidade com um mesmo nome em C#, como `a_b` e `aB` |
+| `ORM115` | Um membro ou unit cujo nome não deixa nenhum nome em C# (`_`), é um que um record já tem (`equals`, `get_type`, `clone`) ou é o nome do tipo que o contém |
+| `ORM116` | Uma coluna chamada `ctid`, `xmin`, `xmax`, `cmin`, `cmax` ou `tableoid`, que o PostgreSQL adiciona a toda tabela |
+| `ORM131` | Dois tipos de um namespace com o mesmo nome: uma entidade, o `<Entity>Binding` dela, `<Module>Queries`, `<Module>Commands`, a struct de um grupo, `<Module>SessionValues` onde o módulo declara um valor de `session`, um `record` e os records de resultados e shapes (`<Unit>Result` e `<Unit>Result<Reference>` para um shape aninhado) |
+| `ORM150` | `returning` de um único membro opcional em um `update` ou um `delete` |
+
+Uma entidade é uma classe com o próprio nome, então um nome que o C# reserva (`class`, `int`, `event`, `record`, `file`, `var` e semelhantes) é `ORM115`, assim como `Equals` e `GetHashCode` para uma entidade com chave primária.
+
+Um parâmetro ou um binding `with` pode ser uma keyword do C# ou um nome que o código gerado usa, mas não um que comece com `__` (`ORM117`). Os nomes de uma unit diferem entre si, já que compartilham um escopo: um parâmetro ou binding com o nome de um anterior é `ORM130`. Uma unit com um parâmetro ou binding chamado `cancellationToken` recebe o token dela como `__cancellationToken`.
+
+Um membro de entidade, ou uma referência a uma entidade, mantém a coluna quando é renomeado: `version: Int @column("xmin_value")`. Para uma renomeação dessas, o `migration create` escreve um `todo` com o `rename` em um comentário: remova o comentário, e a coluna fica como está ([migrations](../../guides/migrations.md#the-files) (em inglês)).
+
+## Formas removidas
+
+| Removido | Escreva no lugar |
+| --- | --- |
+| `from User u` | `from u in User` |
+| `@email` | `email` |
+| `asc`, `desc` | `ascending`, `descending` |
+| `orderby` | `order by` |
+| `limit`, `offset` | `take`, `skip` |
+| `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
+| `= …;`, `.email`, `:=` | blocos delimitados por chaves, `u.email`, `=` |
+| `on conflict (…) update \| ignore \| keep` | `matched by … { … } else update \| discard \| keep` |
+| `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` |
+| `select a { id, title }` (vírgula dentro de `{ … }`) | `select a { id; title }` ou um item por linha |
+
+Palavras que se escrevem separadas são recusadas quando juntas, em qualquer combinação de maiúsculas e minúsculas, com a grafia a usar: `orderby` (`order by`), `orderByDescending` (`order by … descending`), `thenby` e `thenByDescending` (`order by a, b`), `matchedby` (`matched by`), `notin` (`not in`), `isnull`, `isnot` e `isnotnull` (`is null`, `is not`, `is not null`). O erro é `ORM020`. Como nomes, essas palavras continuam livres.
+
+Veja a [nota de migração](../../../tooling/docs/migration-016-predicates.md) (em inglês).
