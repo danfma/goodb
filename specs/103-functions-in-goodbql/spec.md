@@ -1,0 +1,87 @@
+# Feature 103: functions written in GoodbQL
+
+A `function` named one that the database has (042). With `{ }` it is written here (#31), and the build writes its body in
+the SQL of each call.
+
+```goql
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+
+function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decimal {
+  let base = net(total, discount)
+  base + base * rate
+}
+```
+
+`select { o.id, net = net(o.total, o.discount) }` is `SELECT o.id, o.total - COALESCE(o.discount, 0) AS net`.
+
+## The declaration
+
+- **FR-001**: After the parameters, `=` names a function of the database and `{ }` holds a body: any number of `let`, then
+  one expression, which is the result. There is no `return`. Each ends as an item does (090).
+- **FR-002**: The type of the result may be left out before `{ }`, and is then that of the expression. When it is written,
+  the expression has to be of that type, and may lack a value only where the type has `?` (`ORM702`). It stays required
+  before `=`.
+- **FR-003**: A body reads its parameters, its `let`s, literals, `std::now()` and other functions, of the database or
+  written. It has no `from`, no aggregate and no `session::` (`ORM700`).
+- **FR-004**: A parameter is one value. A collection, and `@postgres::column_type` on a parameter or on the result, are of
+  functions of the database alone (`ORM370`): nothing is sent to one that is written here.
+- **FR-005**: A function that calls itself, directly or through others, is `ORM701`, with the path. It is told once for a
+  circle, and what calls a function that was refused says nothing more.
+- **FR-006**: An error inside a body is told once, in the body, whether something calls it or not. An error of a call, as a
+  wrong argument, is told at the call.
+- **FR-007**: Names follow the rules of functions of the database: one namespace for both (`ORM371`), found in the module
+  of what is being read, and `module.name(…)` for another one. A body finds the names of the module that declares it. A
+  parameter or a `let` has no name of a function, of another parameter or of another `let` of the body.
+
+## The call
+
+- **FR-010**: The arguments are held to the parameters as those of a function of the database are (`ORM373`): how many,
+  their types, and no value that can be missing for a parameter without `?`. Inside the body, an argument has the type of
+  its parameter, so a body means the same at every call.
+- **FR-011**: The body is written in the place of the call, on both databases, with parentheses where what is around it or
+  inside it would bind in another way. A null argument is a null inside.
+- **FR-012**: An argument that the body reads more than once gives the same in each place. One that gives the same each time
+  it is computed (members, parameters, literals, and what is computed from them) is written in each. One that calls a
+  function of the database or reads rows may give another value the next time, so it is computed once:
+  - by a name: `let id = new_id()` before `f(id)` is held once, since a `let` counts how many times the body reads it;
+  - where the call stands in a clause of a query, or in its result, and is always computed, by a `let` that the build adds;
+  - anywhere else it is refused (`ORM703`): in a mutation, in a query in parentheses or an aggregate, after a `group`, in a
+    clause with `when`, and in a part that may be skipped (`? :`, `??`, `&&`, `||`), where computing it before would run
+    what the query says not to run.
+  A `let` of the body is held to the same rule.
+- **FR-013**: An argument that no part of the body reads is checked and not written.
+- **FR-014**: What a call becomes has at most 512 levels and 4096 parts (`ORM704`): functions that call others twice double
+  at each step.
+- **FR-015**: A unit that calls one does not run on a database where a function that the body calls has no name, as if it
+  called that function itself.
+
+## Where it is called
+
+| Place | Called | Why |
+| --- | --- | --- |
+| `where`, `on` of a `join` | yes | An expression of the statement. An index over what the body reads still serves |
+| `select`, a computed member of a shape | yes | The same |
+| `order by`, the key of a `group`, the key of a `pick` | yes | The same |
+| `let` of a query | yes | The same, computed once where it is read twice |
+| An aggregate and a query in parentheses | yes | The same; an argument is not held there (FR-012) |
+| The value of a `set` or of an insert, the `where` of a mutation, a `with` | yes, where one of the database is | The same; an argument is not held there |
+| A `view` | as in any query, when it lands | It is a query |
+| `check` | no (`ORM374`) | A check is kept in migrations and compared with the database. A body that changes would change the rows that a table takes with no migration that says so, and a check computes by rules of its own |
+| `policy`, `postgres::policy` | no (`ORM374`) | The same, and it isolates rows |
+| `index`, `unique`, `where:` of one | no (`ORM508`, `ORM374`) | An index has members and calls of the database (101), and no expression |
+| `@default` | no (`ORM156`) | Rule 6 of the issue: it keeps to functions of the database |
+| The data statements of a migration | no | A migration is replayed as it was written, and a body would change under it |
+
+Migrations keep nothing of these functions: a `.goml` has no `create function` with a body, and a change of one plans
+nothing.
+
+## Editors
+
+The type of the result that was found is in hover and in the detail of a completion. A body that is still being typed
+takes no other declaration of the file with it, and completion works inside it, over the parameters and the `let`s.
+
+## Later
+
+Functions of C# that run inside PostgreSQL, and a body that reads rows.
