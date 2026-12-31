@@ -85,16 +85,6 @@ internal sealed record ReferenceColumn(
     /// </summary>
     public string? Part => PartHolder ?? (Path.Count > 0 ? Path[0] : null);
 
-    /// <summary>The same column once a member of the target is called otherwise.</summary>
-    public ReferenceColumn WithPartRenamed(string from, string to) =>
-        this with
-        {
-            PartHolder = PartHolder == from ? to : PartHolder,
-            Path = new EquatableArray<string>([
-                .. Path.Select((x, i) => i == 0 && x == from ? to : x),
-            ]),
-        };
-
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 
@@ -115,6 +105,16 @@ internal sealed record ReferenceColumn(
 
     /// <summary>The property of the key type of the target that holds it: without the name of the reference.</summary>
     public string KeyProperty => string.Concat(Names.Skip(1).Select(Naming.ToPascalCase));
+
+    /// <summary>The same column once a member of the target is called otherwise.</summary>
+    public ReferenceColumn WithPartRenamed(string from, string to) =>
+        this with
+        {
+            PartHolder = PartHolder == from ? to : PartHolder,
+            Path = new EquatableArray<string>([
+                .. Path.Select((x, i) => i == 0 && x == from ? to : x),
+            ]),
+        };
 
     /// <summary>What names the part in the column, after the name of the reference.</summary>
     public string Suffix(NamingConvention convention) =>

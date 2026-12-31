@@ -572,12 +572,7 @@ public sealed class KeyPartMigrationConformanceTests
                 $"module school; keep entity Sheet; {rename}",
                 "module school; alter entity Enrollment { rename code to id }",
             ],
-        ];
-
-        // Another member takes the name that the part had.
-        histories =
-        [
-            .. histories,
+            // Another member takes the name that the part had.
             [
                 first,
                 "module school; keep entity Sheet",
@@ -666,6 +661,224 @@ public sealed class KeyPartMigrationConformanceTests
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(texts);
         await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    // The index of a kept table stays as it was too (225).
+    [Test]
+    public async Task A_kept_table_keeps_its_index_over_a_part_that_is_renamed()
+    {
+        string[] texts =
+        [
+            Authored(SchemaState.Empty, Keyed + IndexedSheet),
+            "module school; keep entity Sheet",
+            "module school; alter entity Enrollment { rename id to code }",
+        ];
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts)
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(await database.RowsAsync(Indexes))
+            .IsEquivalentTo(["sheet_enrollment_id_seat_idx (enrollment_id, seat)"]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+
+        await Assert
+            .That((await sqlite.RowsAsync(SqliteIndexes)).Single())
+            .Contains("sheet_enrollment_id_seat_idx");
+    }
+
+    // Two 'unique' that are told apart by their names, as the key loses a part (247).
+    [Test]
+    public async Task A_unique_with_a_twin_is_made_anew_as_the_key_of_the_target_loses_a_part()
+    {
+        const string sheet =
+            "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment; rules { RULES } }";
+
+        var project =
+            "entity Enrollment { tenant_id: Int; id: Int @primary; number: Int } "
+            + sheet.Replace("RULES", "unique(enrollment.id, seat)");
+
+        var first = Authored(
+            SchemaState.Empty,
+            Keyed
+                + sheet.Replace(
+                    "RULES",
+                    "unique(enrollment.id, seat); unique(enrollment.tenant_id, seat)"
+                )
+        );
+
+        var changed = Authored(Replayed(first), project);
+
+        var run =
+            "postgres::sql { ALTER TABLE school.sheet DROP CONSTRAINT sheet_enrollment_tenant_id_enrollment_id_fkey; "
+            + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_enrollment_tenant_id_seat_key; "
+            + "ALTER TABLE school.sheet DROP COLUMN enrollment_tenant_id; "
+            + "ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_pkey; "
+            + "ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_pkey PRIMARY KEY (id); "
+            + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_enrollment_id_fkey "
+            + "FOREIGN KEY (enrollment_id) REFERENCES school.enrollment (id); }; "
+            + "sqlite::sql { DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; "
+            + await TablesOnSqliteAsync(project)
+            + "; }";
+
+        string[] texts = [first, changed.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Uniques))
+            .IsEquivalentTo(["UNIQUE (enrollment_id, seat)"]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    // The index follows the key of the other reference, whose part its own shares: the person who changes the key removes
+    // it, and Goodb adds the new one (248).
+    [Test]
+    public async Task An_index_over_a_shared_part_is_made_anew_as_the_key_of_the_other_reference_changes()
+    {
+        const string index = "sheet_site_id_enrollment_number_seat_idx";
+
+        static string School(string site, string rule) =>
+            $"entity Site {{ {site} }} "
+            + "entity Enrollment { id: Int @primary; site: Site; number: Int; rules { unique(site, number) } } "
+            + "entity Sheet { code: Int @primary; seat: Int; site: Site; enrollment: Enrollment by (site shared, number); "
+            + rule
+            + " }";
+
+        const string rekeyed = "code: Int; zone: Int; rules { primary(code, zone) }";
+        var project = School(rekeyed, "rules { index(enrollment, seat desc) }");
+
+        var first = Authored(
+            SchemaState.Empty,
+            School("code: Int @primary; zone: Int", "rules { index(enrollment, seat) }")
+        );
+
+        var changed = Authored(Replayed(first), project);
+        const string site = "REFERENCES school.site (code, zone)";
+
+        var run =
+            "postgres::sql { "
+            + $"DROP INDEX school.{index}; "
+            + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_site_id_enrollment_number_fkey; "
+            + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_site_id_fkey; "
+            + "ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_site_id_fkey; "
+            + "ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_site_id_number_key; "
+            + "ALTER TABLE school.site DROP CONSTRAINT site_pkey; "
+            + "ALTER TABLE school.site ADD CONSTRAINT site_pkey PRIMARY KEY (code, zone); "
+            + "ALTER TABLE school.enrollment RENAME COLUMN site_id TO site_code; "
+            + "ALTER TABLE school.enrollment ADD COLUMN site_zone integer NOT NULL; "
+            + $"ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_site_code_site_zone_fkey FOREIGN KEY (site_code, site_zone) {site}; "
+            + "ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_site_code_site_zone_number_key UNIQUE (site_code, site_zone, number); "
+            + "ALTER TABLE school.sheet RENAME COLUMN site_id TO site_code; "
+            + "ALTER TABLE school.sheet ADD COLUMN site_zone integer NOT NULL; "
+            + $"ALTER TABLE school.sheet ADD CONSTRAINT sheet_site_code_site_zone_fkey FOREIGN KEY (site_code, site_zone) {site}; "
+            + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_site_code_site_zone_enrollment_number_fkey "
+            + "FOREIGN KEY (site_code, site_zone, enrollment_number) REFERENCES school.enrollment (site_code, site_zone, number); }; "
+            + $"sqlite::sql {{ DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; DROP TABLE \"school.site\"; "
+            + await TablesOnSqliteAsync(School(rekeyed, ""))
+            + "; }";
+
+        string[] texts = [first, changed.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Indexes))
+            .IsEquivalentTo([
+                "sheet_site_code_site_zone_enrollment_number_seat_idx (site_code, site_zone, enrollment_number, seat DESC)",
+            ]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That((await sqlite.RowsAsync(SqliteIndexes)).Count).IsEqualTo(1);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    // Goodb removes what follows the key of an external entity, before that key is another one (248).
+    [Test]
+    [Arguments("index(enrollment, seat)", "")]
+    [Arguments("unique(enrollment, seat); unique(enrollment.code, seat, name: \"twin\")", "twin")]
+    public async Task What_follows_the_key_of_an_external_entity_is_removed_before_it_changes(
+        string rules,
+        string left
+    )
+    {
+        const string postgres =
+            "CREATE SCHEMA school; CREATE TABLE school.enrollment (code integer PRIMARY KEY, tenant_id integer NOT NULL, "
+            + "UNIQUE (tenant_id, code))";
+
+        const string sqlite =
+            "CREATE TABLE \"school.enrollment\" (\"code\" INTEGER PRIMARY KEY NOT NULL, \"tenant_id\" INTEGER NOT NULL, "
+            + "UNIQUE (\"tenant_id\", \"code\"))";
+
+        const string sheet = "entity Sheet { id: Int @primary; seat: Int; enrollment: Enrollment; ";
+
+        var project =
+            "external entity Enrollment { code: Int; tenant_id: Int; rules { primary(tenant_id, code) } } "
+            + sheet
+            + "}";
+
+        var first = Authored(
+            SchemaState.Empty,
+            "external entity Enrollment { code: Int @primary; tenant_id: Int } "
+                + sheet
+                + $"rules {{ {rules} }} }}"
+        );
+
+        var changed = Authored(Replayed(first), project);
+
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.ExecuteAsync(sqlite);
+        await made.AppliesAsync(Authored(SchemaState.Empty, project));
+
+        var run =
+            $"postgres::sql {{ ALTER TABLE school.sheet DROP CONSTRAINT sheet_enrollment_id_fkey; "
+            + (left.Length == 0 ? "" : $"ALTER TABLE school.sheet DROP CONSTRAINT {left}; ")
+            + "ALTER TABLE school.sheet RENAME COLUMN enrollment_id TO enrollment_code; "
+            + "ALTER TABLE school.sheet ADD COLUMN enrollment_tenant_id integer NOT NULL; "
+            + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_enrollment_tenant_id_enrollment_code_fkey "
+            + "FOREIGN KEY (enrollment_tenant_id, enrollment_code) REFERENCES school.enrollment (tenant_id, code); }; "
+            + $"sqlite::sql {{ DROP TABLE \"school.sheet\"; {await made.TableSqlAsync("school.sheet")}; }}";
+
+        string[] texts = [first, changed.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync(postgres);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts)
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname = 'school' AND tablename = 'sheet'"
+                )
+            )
+            .IsEquivalentTo(["sheet_pkey"]);
+
+        await using var onSqlite = SqliteAppliedDatabase.Create();
+        await onSqlite.ExecuteAsync(sqlite);
+        await onSqlite.AppliesAsync(texts);
+
+        await Assert
+            .That(await onSqlite.TableSqlAsync("school.sheet"))
+            .IsEqualTo(await made.TableSqlAsync("school.sheet"));
     }
 
     // The columns stay and the name that the index had does not: the database still has the index, and has it once (096).

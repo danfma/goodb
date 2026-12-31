@@ -770,6 +770,37 @@ public class CreateKeyPartTests
         }
     }
 
+    // The key that changes is that of the entity itself, in the block that removes them (247).
+    [Test]
+    [Arguments(
+        "id: Int; rules { primary(tenant_id, id); RULES }",
+        "id: Int @primary; rules { RULES }"
+    )]
+    [Arguments(
+        "id: Int @primary; rules { RULES }",
+        "id: Int; rules { primary(tenant_id, id); RULES }"
+    )]
+    [Arguments(
+        "id: Int; rules { primary(tenant_id, id); RULES }",
+        "id: Int; rules { primary(id, tenant_id); RULES }"
+    )]
+    public async Task A_unique_with_a_twin_over_a_reference_to_its_own_entity_is_removed(
+        string key,
+        string nextKey
+    )
+    {
+        static string School(string written, string rules) =>
+            "module school; entity Sheet { tenant_id: Int; seat: Int; parent: Sheet?; "
+            + written.Replace("RULES", rules)
+            + " }";
+
+        const string twins = "unique(parent, seat); unique(parent.id, seat, name: \"twin\")";
+
+        await Assert
+            .That(Problem(School(key, twins), School(nextKey, "unique(seat, tenant_id)")))
+            .IsNull();
+    }
+
     // The reference that shares a part has the columns of another one, whose target has another key (248).
     [Test]
     [Arguments("index(room, day)", "index(room, day desc)")]

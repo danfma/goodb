@@ -585,6 +585,8 @@ internal sealed class EntityChanges
         IReadOnlyList<MemberShape> written
     )
     {
+        var losesOwnKey = constraints.Removed.Any(x => x.Role == ConstraintRole.PrimaryKey);
+
         foreach (var constraint in constraints.Removed)
         {
             // What a 'declare' adds under this name would go with it, were it removed afterwards.
@@ -595,14 +597,10 @@ internal sealed class EntityChanges
                 );
 
             var place = constraints.IsRemovedByName(constraint)
-                ? _places.Of(x => [constraints.NameWith(constraint, x)], isDeclared)
+                ? _places.Of(x => [constraints.NameWith(constraint, x)], isDeclared, losesOwnKey)
                 : RemovalPlace.OwnBlock;
 
-            // The table is renamed after the external entities.
-            var name =
-                place == RemovalPlace.AheadOfExternals
-                    ? constraint.DatabaseName
-                    : constraints.NameOf(constraint);
+            var name = NameAt(place, constraint.DatabaseName, constraints.NameOf(constraint));
 
             _changes.Remove(
                 place,
@@ -660,11 +658,10 @@ internal sealed class EntityChanges
             var place = _places.Of(
                 x => index.Declarations.Select(y => NameWith(y, x)),
                 isDeclared,
-                index.Declarations.Any(IsNamedByColumnsThatChange)
+                mayChangeMeanwhile: index.Declarations.Any(IsNamedByColumnsThatChange)
             );
 
-            // The table is renamed after the external entities.
-            var name = place == RemovalPlace.AheadOfExternals ? index.DatabaseName : NameOf(index);
+            var name = NameAt(place, index.DatabaseName, NameOf(index));
 
             _changes.Remove(
                 place,
@@ -705,6 +702,10 @@ internal sealed class EntityChanges
                 && before.SequenceEqual(after)
             )
         );
+
+    // The table is renamed after the external entities, and before every other block of it.
+    private static string NameAt(RemovalPlace place, string before, string afterRename) =>
+        place == RemovalPlace.AheadOfExternals ? before : afterRename;
 
     // A derived name follows the table, which is renamed before the block.
     private string NameOf(ComparedIndex index) =>

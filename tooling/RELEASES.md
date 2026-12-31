@@ -130,6 +130,7 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - Where two `unique` of an entity are over the same references, `migration create` removes each by its name, which is made
   of the columns of the key. When the same migration changed that key in a block before, the file was refused with
   `Booking has no 'unique(room.code, day)' named "booking_room_code_day_key"`. The removal now stands first in the `declare`.
+- The same holds where the reference is to the entity itself, whose `remove primary` stood before the removal.
 
 ### Migrations — an index is removed before a key that it follows through another entity changes (#248)
 
@@ -143,6 +144,8 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - With `Booking` kept and `unique(room.id, day)` on it, a rename of `id` in the key of `Room` removed the constraint from
   the table on PostgreSQL, and nothing said so. A primary key over such a part made the migration refused. The table now
   keeps both, over the columns that it had.
+- A database that lost the constraint before does not get it back by itself: where a kept table has a `unique` over a part
+  that was renamed, look whether PostgreSQL still has it, and add it with SQL if not.
 - `migration create` knows the names that such a table has. It wrote an index or a constraint of another entity under a name
   that is taken, and the file was refused; it now says who has the name.
 
