@@ -70,6 +70,9 @@ internal enum NameKind
     /// <summary>The word <c>as</c> when reading a typed value inside a <c>Json</c> document (089).</summary>
     JsonCast,
 
+    /// <summary>The word <c>zone</c> of <c>in zone</c> (093).</summary>
+    InZone,
+
     /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
     SessionValue,
 

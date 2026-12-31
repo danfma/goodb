@@ -110,6 +110,9 @@
 ((function_call function: (identifier) @function.builtin)
   (#match? @function.builtin "^(count|any|all|sum|average|min|max)$"))
 (membership_expression (identifier) @variable.parameter @variable.special)
+; 093: `instant in zone name`, where `zone` is no name
+(zone_expression zone: (identifier) @variable.parameter @variable.special)
+(zone_expression word: (identifier) @keyword)
 
 (insert_statement "insert" . (identifier) @type)
 (update_statement "update" . (identifier) @type)

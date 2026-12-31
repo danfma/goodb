@@ -119,6 +119,36 @@
         }
       ]
     },
+    "in-zone": {
+      "comment": "'instant in zone name' (093): 'zone' is a word only before a value, and the name of a list elsewhere.",
+      "patterns": [
+        {
+          "match": "\\b(in)\\s+(zone)[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|ascending|descending)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(]|\\s*::)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            },
+            "3": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(in)\\s+(zone)\\b(?=\\s*\"|[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|ascending|descending)\\b)[A-Za-z_])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        }
+      ]
+    },
     "word-operators": {
       "comment": "Words only where they stand in a condition; elsewhere they are names.",
       "patterns": [
@@ -239,6 +269,9 @@
         },
         {
           "include": "#constant"
+        },
+        {
+          "include": "#in-zone"
         },
         {
           "include": "#word-operators"
@@ -1223,6 +1256,9 @@
           }
         },
         {
+          "include": "#in-zone"
+        },
+        {
           "match": "\\b(in)\\s+(?!(?:null)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(])",
           "captures": {
             "1": {
@@ -1232,6 +1268,9 @@
               "name": "variable.parameter.goodbql"
             }
           }
+        },
+        {
+          "include": "#in-zone"
         },
         {
           "include": "#word-operators"
@@ -1360,6 +1399,9 @@
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*(?:=(?!=)|\\+=|-=|\\?\\?=|:(?!:)))",
           "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#in-zone"
         },
         {
           "include": "#word-operators"

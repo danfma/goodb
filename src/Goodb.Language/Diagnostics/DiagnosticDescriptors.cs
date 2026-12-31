@@ -3442,6 +3442,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>The literal of an <c>in zone</c> is no time zone (093).</summary>
+    public static readonly DiagnosticDescriptor UnknownTimeZone = new(
+        id: "ORM677",
+        title: "Unknown time zone",
+        messageFormat: "'{0}' is not the name of a time zone; write a name of IANA, such as \"America/Sao_Paulo\" or \"UTC\", and neither an abbreviation nor an offset",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A day, a time or a part of them is read of a <c>DateTime</c> (093).</summary>
+    public static readonly DiagnosticDescriptor InstantWithoutZone = new(
+        id: "ORM678",
+        title: "Member of a DateTime without a time zone",
+        messageFormat: "A DateTime is an instant, so it has no '{0}' until a time zone is given; write '(… in zone \"America/Sao_Paulo\").{0}', with the zone that is meant",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM684 — invalid <c>@checked_at</c> argument or target (097).</summary>
     public static readonly DiagnosticDescriptor InvalidCheckedAt = new(
         id: "ORM684",

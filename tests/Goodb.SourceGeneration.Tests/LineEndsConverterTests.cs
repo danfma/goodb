@@ -495,6 +495,33 @@ public sealed class LineEndsConverterTests
     }
 
     [Test]
+    public async Task Leaves_the_time_zone_of_an_instant_with_it()
+    {
+        const string text = """
+            module app
+
+            query days(tz: String, ids: List<Int>) {
+              from s in Sale
+              where s.sold_at in zone tz > s.at
+              select { s.id; at = s.sold_at in zone tz; own = s.sold_at in zone s.tz; day = (s.sold_at in zone "UTC").date }
+            }
+
+            query found(zone: List<Int>) {
+              from s in Sale
+              where s.id in zone
+              order by s.id
+              select {
+                is_there = s.id in zone
+                s.id
+              }
+            }
+
+            """;
+
+        await AssertLeftAsItIs("zones.goql", text);
+    }
+
+    [Test]
     public async Task Converts_aggregate_queries_and_multiline_json_casts()
     {
         const string before = """

@@ -1,0 +1,11 @@
+module app
+
+entity Sale {
+  id: Int @primary
+  sold_at: DateTime
+}
+
+query local_times() {
+  from s in Sale
+  select { s.id; at = s.sold_at in zone "America/Sao_Paolo" }
+}

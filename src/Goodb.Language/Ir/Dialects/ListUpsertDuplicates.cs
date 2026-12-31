@@ -152,6 +152,8 @@ internal static class ListUpsertDuplicates
             ConcatExpr c => HasCallOrScalar(c.Left) || HasCallOrScalar(c.Right),
             TextFunctionExpr t => HasCallOrScalar(t.Text)
                 || (t.Argument is not null && HasCallOrScalar(t.Argument)),
+            MomentPartExpr m => HasCallOrScalar(m.Moment),
+            InZoneExpr z => HasCallOrScalar(z.Instant) || HasCallOrScalar(z.Zone),
             LikeExpr l => HasCallOrScalar(l.Text),
             CaseExpr c => HasCallOrScalar(c.Condition)
                 || HasCallOrScalar(c.Then)

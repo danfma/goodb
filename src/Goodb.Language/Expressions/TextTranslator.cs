@@ -7,29 +7,26 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>The methods, the property and the patterns of text (025 FR-009 to FR-012).</summary>
 internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
-    public Operand? Property(PropertyExpression property)
+    public Operand? Property(Operand receiver, string name, LocationInfo location)
     {
-        var receiver = expressions.Translate(property.Receiver, expected: null);
-
-        if (receiver is null)
+        if (name != MethodCatalog.Length)
         {
-            return null;
-        }
+            var members = MethodCatalog.PropertiesOf(receiver.Type.Name).Select(x => $"'{x.Name}'");
 
-        if (property.Name != MethodCatalog.Length)
-        {
             scope.Invalid(
-                property.Location,
-                $"'{property.Name}' is not a property of a value; a String has 'Length'"
+                location,
+                receiver.Type.Name is "LocalDateTime" or "Date"
+                    ? $"'{name}' is no member of a {receiver.TypeName}, which has {string.Join(", ", members)}"
+                    : $"'{name}' is not a property of a value; a String has 'Length'"
             );
 
             return null;
         }
 
-        return Length(receiver, property.Location);
+        return Length(receiver, location);
     }
 
-    public Operand? Length(Operand receiver, LocationInfo location)
+    private Operand? Length(Operand receiver, LocationInfo location)
     {
         if (receiver.Type != GoodbType.String && !receiver.Type.IsBinary)
         {

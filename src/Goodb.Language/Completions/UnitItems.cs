@@ -29,6 +29,15 @@ internal static class UnitItems
             : [];
     }
 
+    /// <summary>What may name a time zone after <c>in zone</c> (093).</summary>
+    public static IEnumerable<Completion> TimeZones(
+        ExpectedTimeZone expected,
+        CompletionSubject subject
+    ) =>
+        Values(new ExpectedValue(expected.Scope, OpensQuery: false) { IsNameOnly = true }, subject)
+            .Where(x => x.Kind != CompletionKind.Parameter || x.ValueType == "String")
+            .Concat(SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject));
+
     public static IEnumerable<Completion> JsonValueTypes() =>
         Expressions.JsonValueTypes.All.Select(x => new Completion(x, CompletionKind.ValueType)
         {
@@ -98,7 +107,15 @@ internal static class UnitItems
         {
             var lists = parameters.Where(x => IsCollection(scope, x.Label));
 
-            return names.Concat(lists).Concat(bindings);
+            var isInstant =
+                expected.SoughtBefore is { } sought
+                && new ScopeTypes(scope, subject.Catalog, subject.Module).Of(sought)
+                    is ReceiverType.OfValue { Type: "DateTime" };
+
+            return names
+                .Concat(lists)
+                .Concat(bindings)
+                .Concat(isInstant ? [new Completion("zone", CompletionKind.Keyword)] : []);
         }
 
         var functions = !expected.IsNameOnly

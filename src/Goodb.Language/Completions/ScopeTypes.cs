@@ -71,6 +71,11 @@ internal sealed class ScopeTypes(
             return KeyMemberOf(key, member);
         }
 
+        if (receiver is ReceiverType.OfValue value)
+        {
+            return PropertyOf(value, member);
+        }
+
         if (receiver is not ReceiverType.OfRow { Entity: var entity })
         {
             return null;
@@ -115,6 +120,12 @@ internal sealed class ScopeTypes(
             : new ReceiverType.OfRow(target, reference, entity);
     }
 
+    private static ReceiverType.OfValue? PropertyOf(ReceiverType.OfValue value, string member) =>
+        MethodCatalog.PropertiesOf(value.Type).FirstOrDefault(x => x.Name == member)
+            is { Result: { } result }
+            ? new ReceiverType.OfValue(result)
+            : null;
+
     private ReceiverType? OfExpression(Expression expression) =>
         expression switch
         {
@@ -122,11 +133,14 @@ internal sealed class ScopeTypes(
             ParameterExpression parameter => OfParameter(parameter.Name),
             GroupedExpression grouped => Of(grouped.Children.First()),
             SubqueryExpression subquery => RowsOf(subquery),
-            PropertyExpression { Name: MethodCatalog.Length } => new ReceiverType.OfValue("Int"),
+            PropertyExpression property => Of(property.Receiver) is ReceiverType.OfValue value
+                ? PropertyOf(value, property.Name)
+                : null,
             CallExpression call => OfCall(call),
             AggregateCallExpression call => OfAggregate(call),
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
+            InZoneExpression => new ReceiverType.OfValue("LocalDateTime"),
             JsonValueExpression json => JsonValueTypes.IsSupported(json.TypeName)
                 ? new ReceiverType.OfValue(json.TypeName)
                 : null,

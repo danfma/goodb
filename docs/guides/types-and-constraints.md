@@ -378,6 +378,8 @@ entity Appointment {
   Convert it to the zone you mean, then use `DateTime.SpecifyKind(value, DateTimeKind.Unspecified)`. `new DateTime(2024, 1, 31, 9, 0, 0)`
   is already `Unspecified`.
 - **Mixing** the two types in a filter, an assignment or a `check` is a build error (`ORM048`; `ORM044` through a `with` binding).
+- **Converting.** `s.sold_at in zone "America/Sao_Paulo"` reads a `DateTime` as the `LocalDateTime` of a place, and
+  [its members](queries.md#the-day-of-an-instant) are `date`, `time`, `year`, `month`, `day` and `hour`.
 - **Precision.** Microseconds, as for `DateTime`. On SQLite the text is `yyyy-MM-dd HH:mm:ss.ffffff`, so it sorts by time.
 - **Changing** a member from one type to the other is a change that `migration create` leaves to you, as a `declare` with a
   `todo`. The values are not converted for you: only the application knows which zone they are in.

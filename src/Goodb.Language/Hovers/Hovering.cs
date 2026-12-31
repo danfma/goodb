@@ -94,6 +94,20 @@ internal static class Hovering
             );
         }
 
+        if (name.Kind == NameKind.InZone)
+        {
+            return new Hover(
+                name.Kind,
+                written,
+                Declaration: null,
+                "What the clocks of a time zone show at a DateTime. The zone is a name of IANA, such as "
+                    + "\"America/Sao_Paulo\". Missing where the DateTime or the zone is.",
+                Type: "LocalDateTime",
+                Signature: null,
+                Places: []
+            );
+        }
+
         var declared = WrittenDeclaration.Of(declaration, text, convention);
         var fact = names.FactOf(declaration);
         var isUnit = name.Kind is NameKind.Query or NameKind.Mutation;

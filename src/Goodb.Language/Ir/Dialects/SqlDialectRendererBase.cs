@@ -1597,6 +1597,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     ? []
                     : [.. a.DistinctParts.Select(x => (RenderExpr(x.Expr, numbered), x.Type))]
             ),
+            MomentPartExpr m => RenderMomentPart(RenderExpr(m.Moment, numbered), m.Part),
+            InZoneExpr z => RenderInZone(
+                RenderExpr(z.Instant, numbered),
+                RenderExpr(z.Zone, numbered)
+            ),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
                 + PartitionClause(r.PartitionBy, numbered)
@@ -1708,6 +1713,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         string text,
         string argument
     );
+
+    /// <summary>Writes a part of a <c>LocalDateTime</c> or of a <c>Date</c> already written (093).</summary>
+    protected abstract string RenderMomentPart(string moment, MomentPart part);
+
+    /// <summary>Writes the time on the wall of a zone at an instant, both already written (093).</summary>
+    protected abstract string RenderInZone(string instant, string zone);
 
     /// <summary>Writes the case-sensitive match of a text against a pattern of the unit.</summary>
     protected abstract string RenderLike(string text, LikePattern pattern);

@@ -1,0 +1,112 @@
+module day_book
+
+# The members of a date and of a time on a wall, and the day of an instant in a time zone (093).
+session tz: String
+
+entity Sale {
+  id: Int @primary
+  sold_at: DateTime
+  zone: String?
+  at: LocalDateTime
+  until: LocalDateTime?
+  day: Date
+  due: Date?
+  amount: Decimal
+}
+
+entity Refund { id: Int @primary; sale: Sale }
+
+mutation add_sale(id: Int, sold_at: DateTime, zone: String?, at: LocalDateTime, until: LocalDateTime?, day: Date, due: Date?, amount: Decimal) {
+  insert Sale s {
+    s.id = id; s.sold_at = sold_at; s.zone = zone; s.at = at; s.until = until; s.day = day; s.due = due; s.amount = amount
+  }
+}
+
+mutation add_refund(id: Int, sale: Int) { insert Refund r { r.id = id; r.sale.id = sale } }
+
+query wall_members() {
+  from s in Sale
+  order by s.id
+  select { s.id; s.at.date; s.at.time; s.at.year; s.at.month; s.at.day; s.at.hour }
+}
+
+query missing_members() {
+  from s in Sale
+  order by s.id
+  select { s.id; date = s.until.date; time = s.until.time; hour = s.until.hour; year = s.due.year }
+}
+
+query date_members() {
+  from s in Sale
+  order by s.id
+  select { s.id; s.day.year; s.day.month; day = s.day.day }
+}
+
+query refund_days() {
+  from r in Refund
+  let at = r.sale.at
+  order by r.id
+  select { r.id; r.sale.at.date; at.month }
+}
+
+query sales_at(time: Time) { from s in Sale where s.at.time == time order by s.id select { s.id } }
+query sales_on(day: Date) { from s in Sale where s.at.date == day order by s.id select { s.id } }
+query sales_in_year_of(day: Date) { from s in Sale where s.day.year == day.year order by s.id select { s.id } }
+query sales_after_hour(at: LocalDateTime) { from s in Sale where s.at.hour + 1 > at.hour order by s.id select { s.id } }
+
+query sales_by_month() {
+  from s in Sale
+  group s by s.at.year, s.at.month into g
+  order by g.year, g.month
+  select { g.year; g.month; total = sum(from s in g select s.amount) }
+}
+
+query years_of_days() {
+  from s in Sale
+  group s by day = s.at.date into g
+  order by g.day
+  select { g.day; g.day.year; count = count(g) }
+}
+
+mutation align_day(id: Int) { update Sale s where s.id == id set { s.day = s.at.date; s.due = s.until.date } }
+
+query sales_by_day(tz: String) {
+  from s in Sale
+  let local = s.sold_at in zone tz
+  group s by day = local.date into g
+  order by g.day
+  select { g.day; total = sum(from s in g select s.amount) }
+}
+
+query wall_times(tz: String) {
+  from s in Sale
+  order by s.id
+  select {
+    s.id
+    given = s.sold_at in zone tz
+    own = s.sold_at in zone s.zone
+    literal = s.sold_at in zone "America/Sao_Paulo"
+    hour = (s.sold_at in zone "Asia/Kolkata").hour
+  }
+}
+
+query times_of_the_session() { from s in Sale order by s.id select { s.id; at = s.sold_at in zone session::tz } }
+
+query sold_on(day: Date, tz: String) {
+  from s in Sale
+  where (s.sold_at in zone tz).date == day
+  order by s.id
+  select { s.id }
+}
+
+query sold_before(at: LocalDateTime, tz: String?) { from s in Sale where (s.sold_at in zone tz ?? at) < at order by s.id select { s.id } }
+
+mutation book_day(id: Int, tz: String) { update Sale s where s.id == id set { s.day = (s.sold_at in zone tz).date } }
+
+# A member of the date that is a member itself.
+query years_of_refunds() {
+  from r in Refund
+  let at = r.sale.at
+  order by r.id
+  select { r.id; own = r.sale.at.date.year; named = at.date.month }
+}

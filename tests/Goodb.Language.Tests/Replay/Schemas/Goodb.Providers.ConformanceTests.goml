@@ -529,6 +529,21 @@ create entity Pupil { tenant: Int; id: Int; rules { primary(tenant, id) } }
 create entity Slot { at: DateTime; id: Int; rules { primary(at, id) } }
 create entity Booking { id: Int @primary; tenant: Int; at: DateTime; pupil: Pupil? by (tenant shared, id); slot: Slot? by (at shared, id) }
 
+create module day_book
+create session tz: String
+
+create entity Sale {
+  id: Int @primary
+  sold_at: DateTime
+  zone: String?
+  at: LocalDateTime
+  until: LocalDateTime?
+  day: Date
+  due: Date?
+  amount: Decimal
+}
+create entity Refund { id: Int @primary; sale: Sale }
+
 create module moments
 
 create entity Moment {

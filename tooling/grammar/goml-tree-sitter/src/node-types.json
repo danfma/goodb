@@ -928,6 +928,10 @@
         {
           "type": "string_literal",
           "named": true
+        },
+        {
+          "type": "zone_expression",
+          "named": true
         }
       ]
     }
@@ -2227,6 +2231,54 @@
     "type": "without_transaction",
     "named": true,
     "fields": {}
+  },
+  {
+    "type": "zone_expression",
+    "named": true,
+    "fields": {
+      "word": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "zone": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "qualified_identifier",
+            "named": true
+          },
+          {
+            "type": "session_value",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "!",

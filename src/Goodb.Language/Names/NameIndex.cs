@@ -215,6 +215,21 @@ internal sealed class NameIndex(
         }
     }
 
+    /// <summary>
+    /// Says that a member of the language also declares a name where it is written, as the key of 'by s.at.year' (093).
+    /// </summary>
+    public void DeclareAtMember(LocationInfo location, NameKind kind)
+    {
+        if (
+            _files.TryGetValue(location.FilePath, out var names)
+            && names.TryGetValue(location.TextSpan.Start, out var named)
+            && named is { Kind: NameKind.BuiltinMember, Declaration: null }
+        )
+        {
+            names[location.TextSpan.Start] = new Name(location, kind, location);
+        }
+    }
+
     /// <summary>Says that a member of <paramref name="entity"/> is named; nothing when it has none of the name.</summary>
     public void Member(LocationInfo? location, string written, EntityModel entity)
     {

@@ -677,6 +677,7 @@ module.exports = grammar({
       $.call_expression,
       $.index_expression,
       $.cast_expression,
+      $.zone_expression,
       $.null_test,
       $.membership_expression,
       $.subquery_expression,
@@ -767,6 +768,21 @@ module.exports = grammar({
       $.index_expression,
       'as',
       field('type', choice($.primitive_type, alias($.identifier, $.type_identifier))),
+    )),
+
+    // What the clocks of a time zone show at an instant (093): `s.sold_at in zone "America/Sao_Paulo"`. A list may be
+    // called `zone` too, so the word is read as a name and the highlight query tells it apart. It is as loose as `in`,
+    // which it begins as: the compiler binds it as tightly as a member.
+    zone_expression: $ => prec.left(5, seq(
+      $.expression,
+      'in',
+      field('word', $.identifier),
+      field('zone', choice(
+        $.string_literal,
+        $.identifier,
+        $.session_value,
+        alias($._member_path, $.qualified_identifier),
+      )),
     )),
 
     // --- Tokens -----------------------------------------------------------

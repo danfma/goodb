@@ -21,6 +21,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private TextTranslator Texts => new(scope, this);
 
+    private MomentTranslator Moments => new(scope, this);
+
     private JsonValueTranslator JsonValues => new(scope, this);
 
     /// <summary>Returns the SQL condition, or <see langword="null"/> after reporting why there is none.</summary>
@@ -97,6 +99,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             JsonValueExpression x => JsonValues.Read(x),
             PropertyExpression x => Property(x),
             LikeExpression x => Texts.Like(x),
+            InZoneExpression x => Moments.InZone(x),
             ChoiceExpression x => Choice(x, expected, isAssigned: false),
             CoalesceExpression x => Coalesce(x, expected),
             MembershipExpression x => Membership(x),
@@ -145,9 +148,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         }
 
         return IsNeedless(property.Receiver, property.IsConditional)
-            ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
-            : Texts.Property(property);
+                ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
+            : Translate(property.Receiver, expected: null) is { } receiver
+                ? MemberOf(receiver, property.Name, property.Location)
+            : null;
     }
+
+    private Operand? MemberOf(Operand receiver, string member, LocationInfo location) =>
+        MethodCatalog.MomentMember(member) is { } moment
+            ? Moments.Member(receiver, moment, location)
+            : Texts.Property(receiver, member, location);
 
     // The item of entities that a path of members starts at, with the path, or null.
     private (ItemExpression Item, IReadOnlyList<NameSegment> Path)? ItemOf(
@@ -473,12 +483,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     // 'alias.member.Length' is written like a path, so it is one until no member is found under that name.
     private Operand? Name(NameExpression name)
     {
-        if (!scope.EndsInLength(name))
+        if (!scope.EndsInValueMember(name))
         {
             return scope.Name(name);
         }
 
-        var receiver = scope.Name(
+        var receiver = Name(
             name with
             {
                 Segments = new EquatableArray<NameSegment>([
@@ -487,9 +497,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             }
         );
 
-        return receiver is null
-            ? null
-            : Texts.Length(receiver, name.Segments[name.Segments.Count - 1].Location);
+        var member = name.Segments[name.Segments.Count - 1];
+
+        return receiver is null ? null : MemberOf(receiver, member.Text, member.Location);
     }
 
     private Operand? Function(FunctionExpression call)

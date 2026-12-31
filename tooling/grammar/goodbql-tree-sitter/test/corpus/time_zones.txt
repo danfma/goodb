@@ -1,0 +1,147 @@
+==================
+The time on the clocks of a time zone (093)
+==================
+
+query days(tz: String) {
+  from s in Sale
+  where s.at in zone tz == s.at in zone "UTC"
+  select { a = s.at in zone s.tz; b = s.at in zone session::tz }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (zone_expression
+            (expression
+              (binary_expression
+                (expression
+                  (zone_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (identifier)
+                    (identifier)))
+                (binary_operator)
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))
+            (identifier)
+            (string_literal)))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (zone_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (identifier)
+                (qualified_identifier
+                  (identifier)
+                  (identifier)))))
+          (shape_field
+            (identifier)
+            (expression
+              (zone_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (identifier)
+                (session_value
+                  (identifier))))))))))
+
+==================
+A list that is called zone (093)
+==================
+
+query days(zone: List<Int>) {
+  from s in Sale
+  where s.id in zone
+  order by s.id
+  select {
+    found = s.id in zone
+    s.id
+  }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier))
+          (generic_arguments
+            (type_expression
+              (primitive_type))))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (membership_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (identifier)))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (membership_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))

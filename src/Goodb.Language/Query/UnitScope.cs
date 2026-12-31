@@ -1676,44 +1676,104 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private static bool IsTextOrDocument(GoodbType type) => type.IsText || type.IsJson;
 
-    public override bool EndsInLength(NameExpression name)
+    public override bool EndsInValueMember(NameExpression name)
     {
         var segments = name.Segments;
 
-        if (segments.Count < 2 || segments[segments.Count - 1].Text != "Length")
+        if (segments.Count < 2)
         {
             return false;
         }
 
-        // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text, and after a
-        // record that of the text of a member.
-        var isLength =
-            Row(segments[0].Text) is null && RecordNamed(segments[0].Text) is not null
-                ? segments.Count == 3
-            : Row(segments[0].Text) is not { } row
-                ? segments.Count == 2
-                    && (
-                        unit.Bindings.ContainsKey(segments[0].Text)
-                        || _names.Lets.ContainsKey(segments[0].Text)
-                    )
-            : segments.Count > 2
-                && NavigationPath.Resolve(
-                    row.Entity,
-                    [.. segments.Skip(1).Select(x => x.Text)],
-                    unit.Entities,
-                    unit.Convention,
-                    out _
-                )
-                    is null;
+        var last = segments[segments.Count - 1];
 
-        if (isLength)
+        var isMember =
+            last.Text == MethodCatalog.Length
+                ? IsLength(segments)
+                : MethodCatalog.MomentMember(last.Text) is not null && IsOfAValue(segments);
+
+        if (isMember)
         {
-            var last = segments[segments.Count - 1];
             unit.Names?.Add(last.Location, last.Text, NameKind.BuiltinMember);
         }
 
-        return isLength;
+        return isMember;
     }
+
+    // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text, and after a
+    // record that of the text of a member.
+    private bool IsLength(EquatableArray<NameSegment> segments) =>
+        Row(segments[0].Text) is null && RecordNamed(segments[0].Text) is not null
+            ? segments.Count == 3
+        : Row(segments[0].Text) is not { } row
+            ? segments.Count == 2
+                && (
+                    unit.Bindings.ContainsKey(segments[0].Text)
+                    || _names.Lets.ContainsKey(segments[0].Text)
+                )
+        : segments.Count > 2 && PathOf(row, segments) is null;
+
+    // The names of the parts of a date are also good names of members, so what comes before one has to be a value, and
+    // the whole path no member (093).
+    private bool IsOfAValue(EquatableArray<NameSegment> segments)
+    {
+        var first = segments[0].Text;
+        var before = new EquatableArray<NameSegment>([.. segments.Take(segments.Count - 1)]);
+
+        // 's.at.date.year': what comes before is such a member itself.
+        if (
+            before.Count > 1
+            && MethodCatalog.MomentMember(before[before.Count - 1].Text) is not null
+            && IsOfAValue(before)
+        )
+        {
+            return true;
+        }
+
+        if (Row(first) is { } row)
+        {
+            return segments.Count > 2
+                && PathOf(row, segments) is null
+                && ColumnsAlong(row, segments) is null
+                && (
+                    PathOf(row, before) is not null
+                    || ColumnsAlong(row, before) is { IsReference: false }
+                );
+        }
+
+        if (RecordNamed(first) is { } source)
+        {
+            return segments.Count == 3
+                && source.Record.Members.Any(x => x.Name == segments[1].Text);
+        }
+
+        if (Group(first) is { } group)
+        {
+            return segments.Count == 3
+                && group.Keys.TryGetValue(segments[1].Text, out var key)
+                && key.Value.Key is null;
+        }
+
+        if (GroupShape(first) is { } shape)
+        {
+            return segments.Count == 3
+                && shape.Fields.TryGetValue(segments[1].Text, out var field)
+                && field.Value.Key is null;
+        }
+
+        return segments.Count == 2
+            && !IsKeyName(first)
+            && (unit.Bindings.ContainsKey(first) || _names.Lets.ContainsKey(first));
+    }
+
+    private NavigationPath? PathOf(RowSymbol row, EquatableArray<NameSegment> segments) =>
+        NavigationPath.Resolve(
+            row.Entity,
+            [.. segments.Skip(1).Select(x => x.Text)],
+            unit.Entities,
+            unit.Convention,
+            out _
+        );
 
     /// <summary>Whether an expression reads a member of another entity through a reference of the row.</summary>
     public bool Navigates(Expression expression) =>

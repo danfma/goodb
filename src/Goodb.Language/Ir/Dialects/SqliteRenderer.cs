@@ -634,6 +634,26 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             _ => "length(" + text + ")",
         };
 
+    // A date and a time are a text of one width, 'yyyy-MM-dd HH:mm:ss.ffffff'. A time alone is stored with another number
+    // of digits, which a function of the provider writes.
+    protected override string RenderMomentPart(string moment, MomentPart part) =>
+        part switch
+        {
+            MomentPart.Date => "substr(" + moment + ", 1, 10)",
+            MomentPart.Time => "goodb_time_of_day(" + moment + ")",
+            MomentPart.Year => NumberAt(moment, 1, 4),
+            MomentPart.Month => NumberAt(moment, 6, 2),
+            MomentPart.Day => NumberAt(moment, 9, 2),
+            _ => NumberAt(moment, 12, 2),
+        };
+
+    private static string NumberAt(string moment, int start, int length) =>
+        AsWhole($"substr({moment}, {start}, {length})");
+
+    // SQLite knows no zones, so the provider has the function.
+    protected override string RenderInZone(string instant, string zone) =>
+        "goodb_in_zone(" + instant + ", " + zone + ")";
+
     // GLOB is the case-sensitive match SQLite has.
     protected override string RenderLike(string text, LikePattern pattern) =>
         text + " GLOB " + TextLiteral(string.Concat(pattern.Pieces.Select(Glob)));

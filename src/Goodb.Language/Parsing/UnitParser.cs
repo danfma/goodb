@@ -4809,7 +4809,7 @@ internal sealed partial class UnitParser
                 case TokenKind.Identifier when depth == 1 && StartsMember(i):
                     var next = _tokens[i + 1].Kind;
 
-                    if (next != TokenKind.Dot && _names.IsLet(token.Text))
+                    if (token.Text != alias && _names.IsLet(token.Text))
                     {
                         return true;
                     }

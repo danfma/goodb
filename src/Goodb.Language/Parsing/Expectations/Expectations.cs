@@ -257,6 +257,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 /// </summary>
 internal sealed record ExpectedJsonCast(CursorScope Scope, ItemExpression Item) : Expectation;
 
+/// <summary>The name of a time zone after <c>in zone</c> (093).</summary>
+internal sealed record ExpectedTimeZone(CursorScope Scope) : Expectation;
+
 /// <summary>One of the supported target types after <c>as</c> when reading a <c>Json</c> value (089).</summary>
 internal sealed record ExpectedJsonValueType : Expectation;
 
@@ -286,6 +289,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether what stands here follows <c>in</c>, where a value is a collection or nothing.</summary>
     public bool IsCollectionOnly { get; init; }
+
+    /// <summary>What is before that <c>in</c>, which <c>zone</c> may follow when it is an instant (093).</summary>
+    public Expression? SoughtBefore { get; init; }
 
     /// <summary>Whether built-in aggregate functions (<c>count</c>, <c>sum</c>, …) may be called here (087).</summary>
     public bool AllowsAggregates { get; init; }

@@ -369,6 +369,15 @@ internal static class StatementTables
 
                 break;
 
+            case MomentPartExpr m:
+                VisitExpr(m.Moment, tables);
+                break;
+
+            case InZoneExpr z:
+                VisitExpr(z.Instant, tables);
+                VisitExpr(z.Zone, tables);
+                break;
+
             case LikeExpr l:
                 VisitExpr(l.Text, tables);
                 break;

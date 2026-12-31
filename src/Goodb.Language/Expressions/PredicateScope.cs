@@ -301,8 +301,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
 
-    /// <summary>Whether a name is the <c>Length</c> of what the rest of it names, and no member of its own.</summary>
-    public virtual bool EndsInLength(NameExpression name) => false;
+    /// <summary>Whether a name ends in a member that every value of a type has, as <c>Length</c>, and in none of the schema.</summary>
+    public virtual bool EndsInValueMember(NameExpression name) => false;
 
     public abstract Operand? Parameter(ParameterExpression parameter);
 

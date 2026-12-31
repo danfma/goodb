@@ -787,6 +787,23 @@ internal sealed record TextFunctionExpr(
     SqlExpr? Argument = null
 ) : SqlExpr;
 
+/// <summary>What a <c>LocalDateTime</c> is made of, and a <c>Date</c> (093).</summary>
+internal enum MomentPart
+{
+    Date,
+    Time,
+    Year,
+    Month,
+    Day,
+    Hour,
+}
+
+/// <summary>A part of a <c>LocalDateTime</c> or of a <c>Date</c> (093).</summary>
+internal sealed record MomentPartExpr(SqlExpr Moment, MomentPart Part) : SqlExpr;
+
+/// <summary>What the clocks of a time zone show at an instant (093).</summary>
+internal sealed record InZoneExpr(SqlExpr Instant, SqlExpr Zone) : SqlExpr;
+
 /// <summary>Whether a text matches a pattern written in the unit, which is therefore part of the SQL.</summary>
 internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
 

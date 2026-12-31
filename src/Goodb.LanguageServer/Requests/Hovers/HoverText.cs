@@ -66,6 +66,7 @@ internal static class HoverText
             NameKind.Binding => "result of a with",
             NameKind.AtomicBlock => "block of commands that are all or nothing",
             NameKind.JsonCast => "JSON value read",
+            NameKind.InZone => "time on the clocks of a time zone",
             NameKind.RowAlias => "alias of a row",
             NameKind.GroupAlias => "group of rows",
             NameKind.GroupKey => "group key",

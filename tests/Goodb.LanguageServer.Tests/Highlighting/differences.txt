@@ -38,8 +38,14 @@ tests/Goodb.Providers.ConformanceTests/schema/roster.goql | shift | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql | venue | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.special | variable
 
+# A 'let' or a parameter that is a date or a time, before one of its members (093), as above.
+tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | at | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | day | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | local | variable.special | variable
+
 # A group alias written alone as an aggregate argument or 'from' source, as in 'count(g)' or 'from x in g': by its
 # syntax it is indistinguishable from a 'let' collection.
+tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | variable.special

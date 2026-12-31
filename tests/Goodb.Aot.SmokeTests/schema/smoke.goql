@@ -28,6 +28,11 @@ query absolutes(value: Int) {
   select { own = absolute(value); shifted = absolute(value - 10) }
 }
 
+# The time on the clocks of a place (093), which a function of the provider gives on SQLite.
+query clocks(at: DateTime, tz: String) {
+  select { local = at in zone tz; day = (at in zone tz).date; time = (at in zone "UTC").time }
+}
+
 entity Item {
   id: Uuid @primary
   name: String

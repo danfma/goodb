@@ -155,7 +155,7 @@ query user_contacts(since: DateTime) {
 
 ## Predicates
 
-From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
+From the tightest to the loosest: `.member`, `.Method()` and `in zone`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
 `like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
 
 How far an expression goes is limited, so that the compiler and both databases can run it, in `where`, `select`, assignments,
@@ -175,6 +175,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
+| `at in zone "UTC"`, `at in zone tz` | [What the clocks of a time zone show](#the-day-of-an-instant) at a `DateTime`, a `LocalDateTime`. |
 | `std::now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
@@ -284,6 +285,91 @@ Do not rely on `==` with `std::now()`.
 
 The clock is that of the database: the machine of the server for PostgreSQL, the process itself for SQLite. The time zone
 of the session changes nothing, because a `DateTime` is an instant.
+
+### The Day Of An Instant
+
+A `DateTime` is an instant, which is one day in São Paulo and the next one in Tokyo. `in zone` says where, and gives the
+`LocalDateTime` that the clocks of that place show:
+
+<!-- example:goql
+entity Sale {
+  id: Uuid @primary;
+  sold_at: DateTime;
+  amount: Decimal;
+}
+-->
+```goql
+query sales_by_day(tz: String) {
+  from s in Sale
+  let local = s.sold_at in zone tz
+  group s by day = local.date into g
+  order by g.day
+  select { g.day; total = sum(from s in g select s.amount) }
+}
+
+query sales_by_month() {
+  from s in Sale
+  let local = s.sold_at in zone "America/Sao_Paulo"
+  group s by local.year, local.month into g
+  order by g.year, g.month
+  select { g.year; g.month; total = sum(from s in g select s.amount) }
+}
+```
+
+| Type | Members |
+| --- | --- |
+| `LocalDateTime` | `date` (a `Date`), `time` (a `Time`), `year`, `month`, `day` and `hour` (each an `Int`) |
+| `Date` | `year`, `month` and `day` (each an `Int`) |
+| `DateTime` | None: `s.sold_at.date` is `ORM678`. No zone is assumed, neither UTC nor that of the server. |
+
+- The zone is a literal, a parameter, a member (`s.shop.tz`) or a value of the session (`session::tz`). It is a name of IANA,
+  such as `America/Sao_Paulo` or `UTC`, and neither an abbreviation (`BRT`) nor an offset (`-03:00`).
+- A literal that names no zone is a build error (`ORM677`). Any other unknown name fails the statement when it runs, on both
+  databases. SQLite refuses all but the exact names of IANA. PostgreSQL also takes, in a value, another case
+  (`america/sao_paulo`), an abbreviation and an offset. **It reads the sign of an offset the other way round**: `-03:00` is
+  three hours *ahead* of UTC, so the day is wrong without an error. Check a name that a user gives before you send it.
+- A member of the result is read in parentheses, `(s.sold_at in zone tz).date`, or through a `let`.
+- Where the instant or the zone is missing, so is the result, and a member of a missing value is missing.
+- A `check`, a policy and an index take neither `in zone` nor these members.
+- A list parameter may be called `zone`: `s.id in zone` still looks in it.
+
+**Where the rules of the zones come from.** On PostgreSQL, from the server. On SQLite, from the machine that runs the
+application, by `TimeZoneInfo`. An image without `tzdata`, as many small ones are, knows no zone but `UTC`, and the statement
+fails: install the package. Two machines with different versions of these rules may give different days where a country
+changed its own. In the years before standard time, when the offset of a place had seconds, PostgreSQL counts them and
+`TimeZoneInfo` leaves them out.
+
+`DateTime.MinValue` and `DateTime.MaxValue` are `-infinity` and `infinity` on PostgreSQL. These have a `date`, but reading
+another member of them fails or gives no value there.
+
+**Filter by instants, not by the day.** A condition over the local day computes it for every row, so it does not use the
+index of the column. Compute in C# the two instants where the day begins and ends, and compare the column with them:
+
+<!-- example:goql
+entity Sale {
+  id: Uuid @primary;
+  sold_at: DateTime;
+  amount: Decimal;
+}
+-->
+```goql
+query sales_between(begins: DateTime, ends: DateTime) {
+  from s in Sale
+  where s.sold_at >= begins && s.sold_at < ends
+  select s
+}
+```
+
+```csharp
+var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+var day = new DateTime(2026, 1, 15);
+
+var sales = await session.SalesBetween(
+    TimeZoneInfo.ConvertTimeToUtc(day, zone),
+    TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1), zone));
+```
+
+`ConvertTimeToUtc` throws where the clocks skip midnight, as they did in São Paulo on the first day of daylight saving time.
 
 ## Arithmetic
 

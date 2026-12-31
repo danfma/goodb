@@ -14627,9 +14627,30 @@ internal sealed class LineEndsRewriter
                 or "::";
     }
 
+    // What follows `in zone` on its line (093): a text, or a name that opens no clause and is given no value. A list may
+    // be called `zone` too.
+    private bool IsTimeZone(int index, int limit) =>
+        index >= 2
+        && _code.Is(index - 1, "zone")
+        && _code.Is(index - 2, "in")
+        && !HasLineBreakBetween(_code[index - 1], _code[index])
+        && (
+            _code[index].Kind == Lexeme.Text
+            || (
+                _code[index].Kind == Lexeme.Word
+                && !StartsQueryClause(index, limit)
+                && !(index + 1 < limit && (_code.Is(index + 1, "=") || _code.Is(index + 1, ":")))
+            )
+        );
+
     private bool ContinuesExpressionAt(int index, int limit)
     {
         var token = _code[index];
+
+        if (IsTimeZone(index, limit))
+        {
+            return true;
+        }
 
         if (token.Kind == Lexeme.Punctuation)
         {

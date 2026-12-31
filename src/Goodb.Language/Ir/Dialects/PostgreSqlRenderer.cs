@@ -808,6 +808,24 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             _ => "length(" + text + ")",
         };
 
+    protected override string RenderMomentPart(string moment, MomentPart part) =>
+        part switch
+        {
+            MomentPart.Date => "CAST(" + moment + " AS date)",
+            MomentPart.Time => "CAST(" + moment + " AS time)",
+            MomentPart.Year => Extracted("year", moment),
+            MomentPart.Month => Extracted("month", moment),
+            MomentPart.Day => Extracted("day", moment),
+            _ => Extracted("hour", moment),
+        };
+
+    // 'extract' gives a numeric.
+    private static string Extracted(string field, string moment) =>
+        "CAST(extract(" + field + " FROM " + moment + ") AS integer)";
+
+    protected override string RenderInZone(string instant, string zone) =>
+        "(" + instant + " AT TIME ZONE " + zone + ")";
+
     // LIKE is case-sensitive and takes '\' as its escape.
     protected override string RenderLike(string text, LikePattern pattern) =>
         text + " LIKE " + TextLiteral(string.Concat(pattern.Pieces.Select(Like)));

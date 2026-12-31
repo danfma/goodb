@@ -140,6 +140,8 @@ internal sealed class SqlRewriter(
             },
             FitExpr f => f with { Operand = Next(f.Operand) },
             ByteRangeExpr b => b with { Operand = Next(b.Operand) },
+            MomentPartExpr m => m with { Moment = Next(m.Moment) },
+            InZoneExpr z => z with { Instant = Next(z.Instant), Zone = Next(z.Zone) },
             LikeExpr l => l with { Text = Next(l.Text) },
             CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
             CoalesceExpr c => c with { Value = Next(c.Value), Fallback = Next(c.Fallback) },

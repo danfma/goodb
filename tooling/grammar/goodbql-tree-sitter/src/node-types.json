@@ -571,6 +571,10 @@
         {
           "type": "subquery_expression",
           "named": true
+        },
+        {
+          "type": "zone_expression",
+          "named": true
         }
       ]
     }
@@ -2371,6 +2375,54 @@
         },
         {
           "type": "update_statement",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "zone_expression",
+    "named": true,
+    "fields": {
+      "word": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "zone": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "qualified_identifier",
+            "named": true
+          },
+          {
+            "type": "session_value",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
           "named": true
         }
       ]

@@ -169,9 +169,9 @@ internal static class MemberItems
             return MethodCatalog.OfValues(collection.IsMap).Select(Method);
         }
 
-        return type == "String" ? MethodCatalog.OfText.Select(Method)
-            : type == "Bytes" ? MethodCatalog.OfBinary.Select(Method)
-            : [];
+        return type == "String"
+            ? MethodCatalog.OfText.Select(Method)
+            : MethodCatalog.PropertiesOf(type).Select(Method);
     }
 
     private static Completion Method(MethodShape method) =>

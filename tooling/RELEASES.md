@@ -181,6 +181,18 @@
   compared are `ORM679`, which shows what to write. `pick` and `per` stay free as names.
 - Completion offers `pick` after an `order by`. The grammars read it, and the Zed extension pins them, as version 0.35.0.
 
+### Language — the day of a `DateTime` in a time zone (#150)
+
+- `s.sold_at in zone tz` is the `LocalDateTime` that the clocks of a place show at an instant. The zone is a literal, a
+  parameter, a member or a value of the session, and a name of IANA. An unknown literal is `ORM677`; an unknown name in a
+  value fails the statement.
+- `LocalDateTime` has the members `date`, `time`, `year`, `month`, `day` and `hour`, and `Date` has `year`, `month` and
+  `day`. A `DateTime` has none: `s.sold_at.date` is `ORM678`, which shows `in zone`.
+- `zone` is a word only after `in` and before a value. A list parameter of that name is read as before.
+- On SQLite the provider registers `goodb_in_zone` and `goodb_time_of_day` on every connection. The rules of the zones are
+  those of the machine, so an image without `tzdata` has none.
+- **Editors:** the Tree-sitter and TextMate grammars, completion, hover and semantic tokens know the form.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

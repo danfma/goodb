@@ -65,6 +65,9 @@ internal sealed class ExpressionParser(
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
+    // What stands before the 'in' that the cursor follows.
+    private Expression? _soughtBefore;
+
     // Where the side of a comparison that is read starts, and the side before it, for the one who asks there.
     private (int Start, Expression? Left) _side;
 
@@ -411,6 +414,8 @@ internal sealed class ExpressionParser(
                 return Fail(Current, "expected '[' to start a list of literals");
             }
 
+            _soughtBefore = negated ? null : operand;
+
             return ParsePrimary();
         }
 
@@ -722,7 +727,96 @@ internal sealed class ExpressionParser(
             value = next is null ? null : Link(next, ref chain);
         }
 
-        return value is null ? null : ParseJsonCast(value, ref chain);
+        value = value is null ? null : ParseJsonCast(value, ref chain);
+
+        if (value is null || !StartsInZone())
+        {
+            return value;
+        }
+
+        return inCheck
+            ? Fail(
+                Next,
+                "'in zone' is not taken in a rule of the schema, as a check, a policy or an index; use it in a query or a mutation"
+            )
+            : ParseInZone(value, ref chain);
+    }
+
+    // 'instant in zone name' (093). 'zone' is also a good name for a list, so it is the word only before a value.
+    private bool StartsInZone()
+    {
+        if (
+            !IsWord("in")
+            || StartsNewLineField()
+            || Next is not { Kind: TokenKind.Identifier, Text: "zone" }
+        )
+        {
+            return false;
+        }
+
+        var value = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
+        var isList = parameterNames.Contains("zone");
+
+        return value.Kind switch
+        {
+            TokenKind.String => true,
+            TokenKind.Cursor => !isList,
+            TokenKind.Identifier => (InDelimiters || !ItemEnd.IsNewLine(Next, value))
+                && (
+                    !(ClauseWords.Contains(value.Text) || ContinuesValue(value.Text))
+                    || (parameterNames.Contains(value.Text) && !isList)
+                ),
+            _ => false,
+        };
+    }
+
+    // The words that follow a whole value and open no clause.
+    private static bool ContinuesValue(string word) =>
+        word
+            is "is"
+                or "not"
+                or "like"
+                or "as"
+                or "group"
+                or "into"
+                or "on"
+                or "else"
+                or "by"
+                or "if"
+                or "ascending"
+                or "descending";
+
+    private Expression? ParseInZone(Expression instant, ref int chain)
+    {
+        var location = Take();
+        said?.Declare(Current, NameKind.InZone);
+        Position++; // 'zone'
+
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Takes(new ExpectedTimeZone(cursor.CurrentScope));
+
+            return Fail(Current, "expected the name of a time zone after 'in zone'");
+        }
+
+        var start = Current;
+
+        if (ParsePrimary() is not { } zone)
+        {
+            return null;
+        }
+
+        return
+            zone
+                is NameExpression
+                    or ParameterExpression
+                    or SessionExpression
+                    or LiteralExpression { Kind: LiteralKind.Text }
+            ? Link(new InZoneExpression(instant, zone, location), ref chain)
+            : Fail(
+                start,
+                "'in zone' takes the name of a time zone: a literal, a parameter, a member or a value of the session"
+            );
     }
 
     private bool ContinuesPostfix(Expression value) =>
@@ -1881,12 +1975,14 @@ internal sealed class ExpressionParser(
 
         var opensQuery = Position > 0 && tokens[Position - 1].Kind == TokenKind.LeftParen;
 
+        var followsIn =
+            Position > 0 && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" };
+
         cursor?.Takes(
             new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
             {
-                IsCollectionOnly =
-                    Position > 0
-                    && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" },
+                IsCollectionOnly = followsIn,
+                SoughtBefore = followsIn ? _soughtBefore : null,
                 SoughtIn = _searched,
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,

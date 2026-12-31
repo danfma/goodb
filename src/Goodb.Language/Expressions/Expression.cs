@@ -374,6 +374,25 @@ internal sealed record JsonValueExpression(
         };
 }
 
+/// <summary>
+/// <c>instant in zone name</c>, what the clocks of a time zone show at an instant (093); the location is that of the word
+/// <c>in</c>.
+/// </summary>
+internal sealed record InZoneExpression(Expression Instant, Expression Zone, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Instant, Zone];
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Instant = map(Instant),
+            Zone = map(Zone),
+        };
+}
+
 /// <summary><c>operand like pattern</c>; the location is the word's.</summary>
 internal sealed record LikeExpression(Expression Operand, Expression Pattern, LocationInfo Location)
     : Expression(Location)

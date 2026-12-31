@@ -17,6 +17,9 @@ internal sealed record MethodShape(string Name, string Written, string? Result =
     /// <summary>The function that a method of a <c>String</c> is.</summary>
     public TextFunction? Function { get; init; }
 
+    /// <summary>The part of a date or of a time that a member of it is (093).</summary>
+    public MomentPart? Part { get; init; }
+
     /// <summary>What it takes and gives, as it is shown.</summary>
     public string Signature => Result is null ? Written : Written + ": " + Result;
 }
@@ -53,6 +56,39 @@ internal static class MethodCatalog
         new(Length, "Length", "Int") { IsProperty = true },
     ];
 
+    /// <summary>The members of a <c>LocalDateTime</c> (093).</summary>
+    public static readonly IReadOnlyList<MethodShape> OfLocalDateTime =
+    [
+        Part("date", "Date", MomentPart.Date),
+        Part("time", "Time", MomentPart.Time),
+        Part("year", "Int", MomentPart.Year),
+        Part("month", "Int", MomentPart.Month),
+        Part("day", "Int", MomentPart.Day),
+        Part("hour", "Int", MomentPart.Hour),
+    ];
+
+    /// <summary>The members of a <c>Date</c> (093).</summary>
+    public static readonly IReadOnlyList<MethodShape> OfDate =
+    [
+        .. OfLocalDateTime.Where(x =>
+            x.Part is MomentPart.Year or MomentPart.Month or MomentPart.Day
+        ),
+    ];
+
+    /// <summary>The member of a <c>LocalDateTime</c> of that name, which a <c>Date</c> may have too, or null (093).</summary>
+    public static MethodShape? MomentMember(string name) =>
+        OfLocalDateTime.FirstOrDefault(x => x.Name == name);
+
+    /// <summary>The properties that a value of the type has.</summary>
+    public static IReadOnlyList<MethodShape> PropertiesOf(string type) =>
+        type switch
+        {
+            "String" or "Bytes" => OfBinary,
+            "LocalDateTime" => OfLocalDateTime,
+            "Date" => OfDate,
+            _ => [],
+        };
+
     /// <summary>
     /// What a collection of values that an entity holds has (047): searched with <c>Contains</c> or <c>ContainsKey</c>.
     /// </summary>
@@ -71,4 +107,7 @@ internal static class MethodCatalog
                 ? new(ContainsKey, "ContainsKey(key)", "Bool")
                 : new(Contains, "Contains(value)", "Bool"),
         ];
+
+    private static MethodShape Part(string name, string result, MomentPart part) =>
+        new(name, name, result) { IsProperty = true, Part = part };
 }

@@ -169,7 +169,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                     ? HoistComputed(value, member.Name, $"__gp{fields.Count}", stages, pendingJoins)
                     : value;
 
-            var (kind, declaration) = ResolveSymbol(member.Location, NameKind.ResultMember);
+            var (kind, declaration) = DeclareSymbol(member.Location, NameKind.ResultMember);
             fields[member.Name] = new GroupFieldSymbol(member.Name, kept, kind, declaration);
 
             if (declaration == member.Location)
@@ -228,7 +228,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 stages.Current.GroupBy.Add(new SqlGroupExpr(part.Sql, part.Type));
             }
 
-            var (kind, declaration) = ResolveSymbol(key.NameLocation, NameKind.GroupKey);
+            var (kind, declaration) = DeclareSymbol(key.NameLocation, NameKind.GroupKey);
             keys[key.Name] = new GroupKeySymbol(key.Name, grouped, kind, declaration);
 
             if (declaration == key.NameLocation)
@@ -328,14 +328,19 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         return operand.AsColumn(alias, columnName);
     }
 
-    private (NameKind Kind, LocationInfo Declaration) ResolveSymbol(
+    private (NameKind Kind, LocationInfo Declaration) DeclareSymbol(
         LocationInfo location,
         NameKind fallbackKind
-    ) =>
-        context.Names?.StartingAt(location.FilePath, location.TextSpan.Start)
-            is { Declaration: { } declaration } existing
+    )
+    {
+        context.Names?.DeclareAtMember(location, fallbackKind);
+
+        return
+            context.Names?.StartingAt(location.FilePath, location.TextSpan.Start)
+                is { Declaration: { } declaration } existing
             ? (existing.Kind, declaration)
             : (fallbackKind, location);
+    }
 
     private void ReportKeyOrRows(LocationInfo location, string message) =>
         scope.Report(DiagnosticDescriptors.InvalidGroupKeyOrRows, location, message);

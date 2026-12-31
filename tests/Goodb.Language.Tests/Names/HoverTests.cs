@@ -625,6 +625,36 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task In_zone_and_its_members_show_their_type()
+    {
+        const string source = """
+            module shop
+
+            entity Sale { id: Int @primary; sold_at: DateTime }
+
+            query days(tz: String) {
+                from s in Sale
+                let local = s.sold_at in zone tz
+                let day = local.date
+                group s by local.year, today = day into g
+                select { g.year; g.today }
+            }
+            """;
+
+        var zone = HoverOn(source, "zone tz", inside: "zone");
+
+        await Assert.That(zone.Kind).IsEqualTo(NameKind.InZone);
+        await Assert.That(zone.Type).IsEqualTo("LocalDateTime");
+
+        await Assert
+            .That(HoverOn(source, "let local", inside: "local").Type)
+            .IsEqualTo("LocalDateTime");
+
+        await Assert.That(HoverOn(source, "let day", inside: "day").Type).IsEqualTo("Date");
+        await Assert.That(HoverOn(source, "g.year", inside: "year").Type).IsEqualTo("Int");
+    }
+
+    [Test]
     public async Task When_deleted_restrict_and_all_shared_reference_show_their_rule_and_columns()
     {
         const string schema = """

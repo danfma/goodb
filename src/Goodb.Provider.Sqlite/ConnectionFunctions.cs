@@ -33,5 +33,6 @@ internal static class ConnectionFunctions
         UniqueViolation.Register(connection);
         ValueCollectionFunctions.Register(connection);
         JsonValueFunctions.Register(connection);
+        WallClockFunctions.Register(connection);
     }
 }

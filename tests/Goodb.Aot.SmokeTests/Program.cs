@@ -228,6 +228,12 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "receipts", await Receipts(session), "True/1:True/1")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
+        && Matches(
+            provider,
+            "clocks",
+            await Clocks(session),
+            "2018-01-14T23:30:00/2018-01-14/01:30:00"
+        )
         && Matches(provider, "badges", await Badges(session), "True/one True")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
@@ -953,6 +959,20 @@ static async Task<string> Receipts(ISession session)
     var dropped = await session.DropReceipt(key);
 
     return $"{key.Value > 0}/{found.Count}:{found.Contains(key)}/{dropped}";
+}
+
+// São Paulo had daylight saving time in January of 2018 (093).
+static async Task<string> Clocks(ISession session)
+{
+    var row = await session.Clocks(
+        new DateTime(2018, 1, 15, 1, 30, 0, DateTimeKind.Utc),
+        "America/Sao_Paulo"
+    );
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{row.Local:s}/{row.Day:yyyy-MM-dd}/{row.Time:HH:mm:ss}"
+    );
 }
 
 // Calls of a function of the database in a query without 'from', read as a record.

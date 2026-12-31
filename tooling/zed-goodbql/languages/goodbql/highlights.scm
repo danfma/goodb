@@ -256,6 +256,9 @@
 (when_clause (identifier) @variable.parameter @variable.special)
 (page_bound (identifier) @variable.parameter @variable.special)
 (membership_expression (identifier) @variable.parameter @variable.special)
+; 093: `instant in zone name`, where `zone` is no name
+(zone_expression zone: (identifier) @variable.parameter @variable.special)
+(zone_expression word: (identifier) @keyword)
 
 ; Punctuation
 [

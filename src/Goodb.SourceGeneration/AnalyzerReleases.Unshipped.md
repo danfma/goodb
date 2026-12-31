@@ -325,6 +325,8 @@ ORM673  | GoodbQL | Error    | 'JsonText' cannot be read by key
 ORM674  | GoodbQL | Error    | Reading a JSON value is not allowed here
 ORM675  | GoodbQL | Error    | 'as' only applies to a keyed 'Json' member
 ORM676  | GoodbQL | Error    | Writing inside a 'Json' document is not supported
+ORM677  | GoodbQL | Error    | Unknown time zone
+ORM678  | GoodbQL | Error    | Member of a DateTime without a time zone
 ORM679  | GoodbQL | Error    | Invalid 'pick'
 ORM684  | GoodbQL | Error    | Invalid '@checked_at'
 ORM685  | GoodbQL | Error    | '@checked_at(commit)' with '@when_deleted(restrict)'
