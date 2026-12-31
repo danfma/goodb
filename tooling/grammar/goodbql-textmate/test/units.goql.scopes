@@ -67,7 +67,7 @@ group users {
 #          ^ entity.name.type
 #               ^ variable.other
 #                                  ^ keyword.control
-    delete Session s where s.at < std::now()
+    delete Session s where s.at < now()
 #   ^ keyword.control
 #          ^ entity.name.type
 #                  ^ variable.other
@@ -131,11 +131,12 @@ mutation add_book(isbn: String, author: Long) {
 
 query search(statuses: List<String>, text: String? = null, offset: Int? = null) {
   from b in Book
-  where b.title.Contains(text) when text
-#         ^ variable.other.property
-#               ^ entity.name.function
-#                        ^ variable.parameter
-#                                   ^ variable.parameter
+  where contains(b.title, text) && std.length(b.title) > 1 when text
+#       ^ support.function.builtin
+#                  ^ variable.other.property
+#                         ^ variable.parameter
+#                                      ^ support.function.builtin
+#                                                               ^ variable.parameter
   where b.status in statuses && b.title like "The %"
 #                ^ keyword.control
 #                   ^ variable.parameter

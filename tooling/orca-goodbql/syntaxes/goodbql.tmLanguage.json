@@ -109,11 +109,18 @@
           "name": "constant.language.null.goodbql"
         },
         {
-          "match": "\\bstd::now(?=\\s*\\()",
-          "name": "support.function.builtin.goodbql"
+          "match": "(?<![A-Za-z0-9_.:])(?:(std)\\.)?(upper|lower|trim|starts_with|ends_with|contains|length|has_key|now)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "support.constant.library.goodbql"
+            },
+            "2": {
+              "name": "support.function.builtin.goodbql"
+            }
+          }
         },
         {
-          "match": "\\b(session::)([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "(?<![A-Za-z0-9_.:])(session\\.)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "support.constant.session.goodbql"

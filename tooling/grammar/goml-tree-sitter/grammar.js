@@ -285,6 +285,9 @@ module.exports = grammar(goodbql, {
     // A 'record' is written where it is the item of a collection with a table, which no migration declares apart (048).
     inline_record: $ => seq('record', '{', repeat($.member_declaration), '}'),
 
+    // The clock (105), the one function whose result the rows that are there take.
+    builtin_call: $ => seq(optional(seq('std', '.')), 'now', '(', ')'),
+
     // What the rows that are there take.
     value: $ => choice(
       $.string_literal,

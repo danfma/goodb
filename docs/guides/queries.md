@@ -103,13 +103,14 @@ query search(ids: List<Int>, page: Int, name: String? = null) {
 - **Unknown names.** A bare name that is none of these is a build error that suggests the closest name in scope (`ORM012`), or
   `p.name` when the entity in scope has that member (`ORM024`).
 - **Words of the language** such as `order`, `by`, `from`, `skip`, `take` or `when` can name a parameter: the position decides, as in
-  `skip skip take take` or `x.order = order`. `true`, `false`, `null` and `not` cannot (`ORM064`).
+  `skip skip take take` or `x.order = order`. `true`, `false`, `null` and `not` cannot, nor `std`, `session` and `pg`
+  (`ORM064`).
 
 ### A forgotten alias
 
 `where id == id` would compare a parameter with itself and, in a `delete`, remove every row. It does not build:
 
-- a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `s.Contains(s)` included (`ORM070`);
+- a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `contains(s, s)` included (`ORM070`);
 - each condition joined by `&&` at the top of a `where` has to read a member, so `id == 1` and `all` alone are errors that suggest the
   alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`;
 - in a calculation assigned to a member, a bare name equal to that member is an error when the calculation does not read the member
@@ -184,8 +185,8 @@ From the tightest to the loosest: `.member`, `.Method()` and `in zone`; `!` and 
 How far an expression goes is limited, so that the compiler and both databases can run it, in `where`, `select`, assignments,
 `order by` and `check` alike (`ORM001`):
 
-- parentheses, `!`, signs, `??`, `?:` and the arguments of a method nest at most 128 deep;
-- a chain such as `a && b && c`, `a + b + c` or `a.Trim().Trim()` makes an expression at most 512 levels deep, so about 500
+- parentheses, `!`, signs, `??`, `?:` and the arguments of a function nest at most 128 deep;
+- a chain such as `a && b && c` or `a + b + c` makes an expression at most 512 levels deep, so about 500
   operations in a row. A longer list of values is written `x in [...]` or passed as a list parameter.
 
 The limits are those of one expression. Repeated `where` clauses are joined by `AND` and not counted together, and SQLite
@@ -540,7 +541,7 @@ query part_rates() {
 }
 ```
 
-It binds tighter than every operator, and what follows it takes parentheses: `(p.number as String).Length`.
+It binds tighter than every operator, and needs no parentheses as the argument of a function: `length(p.number as String)`.
 
 | From | To | Result |
 | --- | --- | --- |
@@ -583,14 +584,38 @@ the column with a parameter of its own type.
 | Form | Meaning |
 | --- | --- |
 | `a + b` | Concatenation of `String` and `Char`, at least one a `String`. |
-| `s.Contains(x)`, `s.StartsWith(x)`, `s.EndsWith(x)` | `x` taken literally, case-sensitive. An empty `x` matches every text that is not missing. |
+| `contains(s, x)`, `starts_with(s, x)`, `ends_with(s, x)` | `x` taken literally, case-sensitive. An empty `x` matches every text that is not missing. |
 | `s like "a%_"` | A **literal** pattern, case-sensitive: `%` is any run, `_` one character, `\\%`, `\\_`, `\\\\` are themselves. A parameter is a build error. |
-| `s.ToLower()`, `s.ToUpper()` | SQLite changes ASCII letters only (warning `ORM066`); PostgreSQL follows the collation of the database. |
-| `s.Trim()` | Removes what C# `char.IsWhiteSpace` accepts. |
-| `s.Length` | An `Int` counting code points, not the UTF-16 units of C#. |
+| `lower(s)`, `upper(s)` | SQLite changes ASCII letters only (warning `ORM066`); PostgreSQL follows the collation of the database. |
+| `trim(s)` | Removes what C# `char.IsWhiteSpace` accepts. |
+| `length(s)` | An `Int` counting code points, not the UTF-16 units of C#. Of a `Bytes`, its bytes. |
+
+Where the first argument is missing, so is the result. These are [functions of the language](#the-functions-of-the-language).
 
 Concatenation follows SQL: if **either side is missing, the result is missing**. C# would treat it as empty text. Write
 `(u.nickname ?? "") + u.name` to get that.
+
+## The Functions Of The Language
+
+`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key` and `now` are called by name, with no
+declaration, and a value has no methods.
+
+| Function | Takes | Gives |
+| --- | --- | --- |
+| `upper(text)`, `lower(text)`, `trim(text)` | a `String` | `String` |
+| `starts_with(text, sought)`, `ends_with(text, sought)`, `contains(text, sought)` | two `String` | `Bool` |
+| `length(value)` | a `String` or a `Bytes` | `Int` |
+| `has_key(map, key)` | a `Map` and a key of it | `Bool` |
+| `now()` | nothing | `DateTime` |
+
+- **Your own function comes first.** In a module that declares `function lower(value: String): String = "lower"`, `lower(x)` is
+  that one, and `std.lower(x)` is the one of the language. `std.` may be written everywhere.
+- **The names are free** for everything that is no function: a parameter `now: DateTime` is `now`, and `now()` is the clock.
+- `std`, `session` and `pg` name no module, row, `let`, `with` binding, lambda or parameter (`ORM064`): a `.` after them starts
+  a name of the language.
+- `upper`, `lower`, `trim` and `length` may be a key of an [index](types-and-constraints.md#an-index-over-a-function). A `check` and
+  a policy call none of them.
+- `contains` is of a text. A collection of values is searched with `x in p.tags`.
 
 ## Choices
 

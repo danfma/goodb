@@ -75,8 +75,8 @@ A forced policy is added and removed (082)
 ==================
 
 alter entity Venue {
-  remove postgres::policy(tenant_id == session::tenant_id);
-  add postgres::policy(tenant_id == session::tenant_id, force: true);
+  remove postgres::policy(tenant_id == session.tenant_id);
+  add postgres::policy(tenant_id == session.tenant_id, force: true);
 }
 
 ---
@@ -97,7 +97,9 @@ alter entity Venue {
                   (identifier))
                 (binary_operator)
                 (expression
-                  (session_value
+                  (member_expression
+                    (expression
+                      (identifier))
                     (identifier)))))))))
     (add_change
       (rule_statement
@@ -111,7 +113,9 @@ alter entity Venue {
                   (identifier))
                 (binary_operator)
                 (expression
-                  (session_value
+                  (member_expression
+                    (expression
+                      (identifier))
                     (identifier))))))
           (argument
             (identifier)

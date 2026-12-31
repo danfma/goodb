@@ -116,7 +116,7 @@ The default of a member (029)
 ==================
 
 entity Order {
-  created_at: DateTime @default(std::now());
+  created_at: DateTime @default(now());
 }
 
 ---
@@ -133,7 +133,8 @@ entity Order {
         (argument_list
           (argument
             (expression
-              (builtin_call))))))))
+              (function_call
+                (identifier)))))))))
 
 ==================
 Overwrite is a word in front of an assignment, and a name everywhere else (029)
@@ -584,9 +585,18 @@ entity E { id: Int @postgres::primary @sqlite::column("c"); }
     (identifier)
     (member_declaration
       (identifier)
-      (type_expression (primitive_type))
-      (annotation (dialect) (identifier))
-      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))))
+      (type_expression
+        (primitive_type))
+      (annotation
+        (dialect)
+        (identifier))
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))))
 
 ==================
 A check written in SQL (061)

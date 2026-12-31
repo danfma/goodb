@@ -184,8 +184,10 @@
 (negation_expression "-" @operator)
 (prefix_expression ["+" "~"] @operator)
 
-; Text methods
+; What is called after a '.', a function of another module or of the language
 (call_expression function: (member_expression (identifier) @function .))
+((call_expression function: (member_expression (expression (identifier) @constant.builtin) (identifier) @function.builtin .))
+  (#eq? @constant.builtin "std"))
 
 ; Functions of the database (042): the declaration, and a call with the module it names
 (function_definition name: (identifier) @function)
@@ -193,12 +195,9 @@
 (function_target database: (identifier) @property)
 (function_call function: (identifier) @function)
 
-; Aggregate functions (087): built-in only when called
+; Aggregate functions (087) and those of the language (105): built-in only when called
 ((function_call function: (identifier) @function.builtin)
-  (#match? @function.builtin "^(count|any|all|sum|average|min|max)$"))
-
-; The standard library
-(builtin_call "std::now" @function.builtin)
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now)$"))
 
 ; Literals
 (string_literal) @string
@@ -296,6 +295,8 @@
   "]"
 ] @punctuation.bracket
 
-; The value of the session (041): `session::name`.
-(session_value "session::" @constant.builtin)
-(session_value name: (identifier) @variable.parameter @variable.special)
+; The value of the session (041): `session.name`.
+((member_expression . (expression (identifier) @constant.builtin) (identifier) @variable.parameter @variable.special .)
+  (#eq? @constant.builtin "session"))
+((zone_expression zone: (qualified_identifier . (identifier) @constant.builtin . (identifier) @variable.parameter @variable.special .))
+  (#eq? @constant.builtin "session"))

@@ -59,7 +59,7 @@ public sealed class ViewConformanceTests
     [Arguments("r.id == 1")]
     [Arguments("r.id != 2")]
     [Arguments("r.name == \"it's\"")]
-    [Arguments("r.name.StartsWith(\"it'\")")]
+    [Arguments("starts_with(r.name, \"it'\")")]
     [Arguments("r.name in [\"a\", \"it's\"]")]
     [Arguments("r.mark == \"x\"")]
     [Arguments("r.tiny == 7")]
@@ -77,7 +77,7 @@ public sealed class ViewConformanceTests
     [Arguments("r.day == \"2026-01-02\"")]
     [Arguments("r.time == \"03:04:05\"")]
     [Arguments("(r.note ?? \"none\") == \"none\"")]
-    [Arguments("r.tags.Contains(\"a\")")]
+    [Arguments("\"a\" in r.tags")]
     [Arguments("r.facts[\"a\"] == 1")]
     public async Task A_literal_of_each_type_finds_its_row(string condition)
     {

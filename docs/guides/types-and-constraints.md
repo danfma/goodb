@@ -84,7 +84,7 @@ with nothing after it, `ORM109` wrong arguments.
 
 ### One Database Only
 
-`database::thing` exists in that database only, as `now()` belongs to `std`; the databases are `postgres` and
+`database::thing` exists in that database only, and is written with `::`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency`
 and `@unique` never may. Four names take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
@@ -274,7 +274,7 @@ entity Ticket {
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
   It reads the members of the entity, and a part of the key of a reference that the entity holds, as a
   [check](#check-constraints) does: `index(room.id, day, where: room.id is not null)`. Any other path through a reference, a
-  subquery, a parameter, `now()` and `session::` are refused (`ORM509`), as the databases refuse them.
+  subquery, a parameter, `now()` and `session.` are refused (`ORM509`), as the databases refuse them.
 - What GoodbQL cannot say is written in SQL, as in a [check](#checks-written-in-sql): `index(at, where: "deleted_at IS
   NULL", language: "sql", name: "ix_live")` in `rules`, and the same on `unique(…, where:)`. It names columns, takes a
   `name:` (`ORM502`), and the database reads it, not the build. A renamed column leaves the text as it was: remove the
@@ -304,13 +304,12 @@ the index.
 
 ### An Index Over A Function
 
-A member of `index(…)`, `postgres::index(…)` and `unique(…)` may be the call of a
+A member of `index(…)`, `postgres::index(…)` and `unique(…)` may be the call of
+`upper`, `lower`, `trim` or `length`, which need no declaration, or of a
 [function that the schema declares](custom-types-and-database-features.md#functions-of-the-database), so that the database finds
 or refuses rows by its result:
 
 ```goql
-function lower(value: String): String = "lower"
-
 entity Account {
   id: Long @primary
   email: String
@@ -333,8 +332,8 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
   one too: create a function that is `IMMUTABLE` and does it, and declare it as
   `function first_of(a: DateTime?, b: DateTime): DateTime = postgres::"public.first_of", sqlite::"coalesce"`. A reference, a collection of
   entities, a wrong type and a call that reads no member are `ORM508`.
-- A member that can be null needs a parameter with `?`, as `function lower_of(value: String?): String? = "lower"`. Two
-  nulls are two values, unless the index says [`nulls: same`](#nulls-that-are-the-same).
+- A member that can be null needs a parameter with `?` where the function is declared, as in
+  `function initials_of(name: String?): String? = "initials"`. Those of the language take it as it is. Two nulls are two values, unless the index says [`nulls: same`](#nulls-that-are-the-same).
 - A `unique` over a call is an index and **not a constraint**, as one with `where:`: no reference, `Map` key or `GetAsync`
   relies on it, and `matched by` does not name it. `else discard` alone meets it.
 - **The function has to give the same for the same value**, and the build cannot know whether it does. PostgreSQL refuses,
@@ -344,7 +343,8 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
   give `EnsureCreatedAsync` a data source that registers it. `migration apply` has no function of your application, so
   there an index is over those that SQLite has.
 - **`lower` of SQLite changes the ASCII letters only**: `É` and `é` stay two values there and are one on PostgreSQL,
-  which follows the collation of the column. Register a function of yours where that matters.
+  which follows the collation of the column. Register a function of yours, and
+  declare it, where that matters.
 - SQLite compares a `Decimal` that a function gives as text, so a `unique` over one is refused where the project has
   SQLite (`ORM508`).
 - The function needs a name for each database that has the index: write `postgres::index(…)` for one that only PostgreSQL
@@ -567,8 +567,8 @@ entity Attachment {
 }
 ```
 
-- `==` and `!=` compare the content in the database, and `x in list` takes a `List<Bytes>` parameter. `Length` counts bytes,
-  written `a.content.Length` or `a.content.Length()`; a `@check` has no `Length`, so bound it with `@max_length`,
+- `==` and `!=` compare the content in the database, and `x in list` takes a `List<Bytes>` parameter. `length(a.content)` counts
+  bytes; a `@check` calls no `length`, so bound it with `@max_length`,
   `@min_length` or `@length`, which count bytes too.
 - An empty value is not a missing one.
 - There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three

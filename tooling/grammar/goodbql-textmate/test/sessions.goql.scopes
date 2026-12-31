@@ -3,7 +3,7 @@ session tenant_id: Uuid @setting("app.tenant");
 //      ^ variable.other
 //                 ^ storage.type
 //                       ^ entity.name.function.decorator
-@postgres::policy(owner == session::tenant_id)
+@postgres::policy(owner == session.tenant_id)
 //                         ^ support.constant.session
 //                                  ^ variable.parameter
 entity Note { session: Int; }

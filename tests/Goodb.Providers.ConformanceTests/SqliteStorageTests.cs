@@ -10,7 +10,7 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>What Goodb leaves in a SQLite file, and what it reads of what others left there.</summary>
 public sealed class SqliteStorageTests
 {
-    // What earlier versions and std::now() stored, and what another tool may have stored.
+    // What earlier versions and now() stored, and what another tool may have stored.
     private const string OldRows = """
         INSERT INTO "calendar.host" ("id", "since") VALUES
             (1, '2024-01-01 10:00:00'),

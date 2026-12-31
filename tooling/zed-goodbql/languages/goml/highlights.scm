@@ -123,11 +123,13 @@
 (negation_expression "-" @operator)
 (prefix_expression ["+" "~"] @operator)
 
-; Text methods and built-in aggregate functions
+; What is called after a '.', a function of another module or of the language
 (call_expression function: (member_expression (identifier) @function .))
+((call_expression function: (member_expression (expression (identifier) @constant.builtin) (identifier) @function.builtin .))
+  (#eq? @constant.builtin "std"))
 (function_call function: (identifier) @function)
 ((function_call function: (identifier) @function.builtin)
-  (#match? @function.builtin "^(count|any|all|sum|average|min|max)$"))
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now)$"))
 (membership_expression (identifier) @variable.parameter @variable.special)
 ; 093: `instant in zone name`, where `zone` is no name
 (zone_expression zone: (identifier) @variable.parameter @variable.special)
@@ -137,8 +139,8 @@
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)
 
-; The standard library
-(builtin_call "std::now" @function.builtin)
+; What the rows that are there take of the language
+(builtin_call "now" @function.builtin)
 
 ; Literals
 (string_literal) @string
@@ -179,9 +181,11 @@
   "]"
 ] @punctuation.bracket
 
-; The value of the session (041): `session::name`.
-(session_value "session::" @constant.builtin)
-(session_value name: (identifier) @variable.parameter @variable.special)
+; The value of the session (041): `session.name`.
+((member_expression . (expression (identifier) @constant.builtin) (identifier) @variable.parameter @variable.special .)
+  (#eq? @constant.builtin "session"))
+((zone_expression zone: (qualified_identifier . (identifier) @constant.builtin . (identifier) @variable.parameter @variable.special .))
+  (#eq? @constant.builtin "session"))
 
 "session" @keyword
 

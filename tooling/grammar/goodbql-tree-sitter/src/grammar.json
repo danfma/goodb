@@ -256,23 +256,6 @@
         }
       ]
     },
-    "session_value": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "session::"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          }
-        }
-      ]
-    },
     "_annotations": {
       "type": "REPEAT1",
       "content": {
@@ -4483,15 +4466,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "builtin_call"
-        },
-        {
-          "type": "SYMBOL",
           "name": "function_call"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "session_value"
         },
         {
           "type": "SYMBOL",
@@ -5093,23 +5068,6 @@
         }
       ]
     },
-    "builtin_call": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "std::now"
-        },
-        {
-          "type": "STRING",
-          "value": "("
-        },
-        {
-          "type": "STRING",
-          "value": ")"
-        }
-      ]
-    },
     "function_call": {
       "type": "PREC",
       "value": 11,
@@ -5380,10 +5338,6 @@
                 {
                   "type": "SYMBOL",
                   "name": "identifier"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "session_value"
                 },
                 {
                   "type": "ALIAS",

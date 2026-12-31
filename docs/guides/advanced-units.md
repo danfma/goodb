@@ -129,8 +129,7 @@ query tagged(tag: String) {
 
 An `insert` that leaves the member out writes an empty collection. One statement assigns a member once.
 
-**Searching.** `p.tags.Contains(x)` and `x in p.tags` are the same, on a `Set`, a `List` and a `Bag`; `p.titles.ContainsKey(k)`
-asks a `Map`; `count(p.tags)` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
+**Searching.** `x in p.tags` looks in a `Set`, a `List` and a `Bag`, and `has_key(p.titles, k)` asks a `Map`; `count(p.tags)` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
 
 On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes](types-and-constraints.md#indexes)):
 
@@ -210,7 +209,7 @@ query living_at(zip: String) {
 - The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
 - An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `else update`
   with such an assignment fail the build.
-- `any`, `all`, `count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. Inside `from a in c.addresses`, `a` is the value, or the
+- `any`, `all`, `count`, `in` and `has_key` read the rows of the owner. Inside `from a in c.addresses`, `a` is the value, or the
   item of a `record` with its members.
 
 ## Functions Of The Database
@@ -309,7 +308,7 @@ serves a `where` that calls it.
 - It is called where a function of the database is, in queries and mutations, as `module.name` from another module and from
   other bodies. The database keeps what is in a `check`, a `policy`, a `view`, an index or a `@default`, and none of them calls
   one (`ORM374`, `ORM508`, `ORM156`). Write the expression in the view, or call the function in the query that reads it.
-- A body only computes: it reads no query, aggregates no rows and reads no `session::` value (`ORM700`). Give it those as
+- A body only computes: it reads no query, aggregates no rows and reads no `session.` value (`ORM700`). Give it those as
   arguments.
 - A function does not call itself, directly or through others (`ORM701`, with the path), and what a call becomes has a limit
   of size (`ORM704`).

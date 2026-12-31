@@ -196,7 +196,7 @@ public sealed class PostgreSqlAloneConformanceTests
 
         await Assert.That(floatViolation!.ConstraintName).IsEqualTo("rate_pos");
 
-        // Policy over Decimal ?? filters rows by session::floor_price.
+        // Policy over Decimal ?? filters rows by session.floor_price.
         var role = $"reader_{Guid.NewGuid():N}";
 
         await database.ExecuteAsync(

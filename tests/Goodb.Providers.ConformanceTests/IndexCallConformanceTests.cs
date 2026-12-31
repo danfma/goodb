@@ -155,6 +155,43 @@ public sealed class IndexCallConformanceTests
             .IsEqualTo(Standing.UpToDate);
     }
 
+    // 'upper', 'lower', 'trim' and 'length' are of the language, and no migration creates them (105).
+    [Test]
+    public async Task A_function_of_the_language_is_a_key_with_no_declaration()
+    {
+        const string created =
+            "create module shop; create entity Sale { id: Int @primary; code: String; note: String?; "
+            + "rules { unique(lower(code)); index(length(note)); index(trim(code), name: \"by_trim\"); "
+            + "index(std.upper(code), name: \"by_upper\") } }";
+
+        const string first = " (id, code) VALUES (1, 'Ab')";
+        const string again = " (id, code) VALUES (2, 'aB')";
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await AppliesAsync(postgres, created);
+        await sqlite.AppliesAsync(created);
+
+        await postgres.ExecuteAsync("INSERT INTO shop.sale" + first);
+        await sqlite.ExecuteAsync("INSERT INTO \"shop.sale\"" + first);
+
+        await Assert
+            .That(async () => await postgres.ExecuteAsync("INSERT INTO shop.sale" + again))
+            .Throws<DbException>();
+
+        await Assert
+            .That(async () => await sqlite.ExecuteAsync("INSERT INTO \"shop.sale\"" + again))
+            .Throws<DbException>();
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(postgres, created)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(sqlite, created)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+    }
+
     // The call says the type of its parameter, so what the database has follows the type of the column.
     [Test]
     [Arguments("alter entity Sale { alter at: Long }")]

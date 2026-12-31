@@ -9,7 +9,7 @@ using TUnit.Core;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// <c>std::now()</c> in a condition and in a computed value (034). On SQLite it is a text, which has to be of the
+/// <c>now()</c> in a condition and in a computed value (034). On SQLite it is a text, which has to be of the
 /// form a parameter is stored as, or rows of the same day would compare wrongly without an error.
 /// </summary>
 public sealed class NowConformanceTests

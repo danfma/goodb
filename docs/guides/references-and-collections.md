@@ -880,7 +880,7 @@ that those of an entity take (`@column`, `@max_length`, `@check`, `?`), and not 
 
 As an item of a collection with `table:`, a record holds values only and at most 63 of them, and is not for a `Set`
 (`ORM414`). `@column` and the constraints apply there, where it is stored. A `JsonText` member is kept as it is written and
-never compared, so an item that has one is not removed with `-=` nor sought with `Contains`.
+never compared, so an item that has one is not removed with `-=` nor sought with `in`.
 
 **Reading.** Like a collection of entities, it is not a member of the entity class: a shape takes it, as
 `select c { id; titles; addresses }`, and it comes in the same round trip. A `List` comes in the order of its positions. A

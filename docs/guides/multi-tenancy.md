@@ -30,7 +30,7 @@ entity Student extending TenantOwned {
   The type is a value type, without `?`.
 - `session.tenant_id` reads it, in `policy`, `@default` and units.
 - `postgres::policy(condition)` holds on PostgreSQL only. `policy(condition)` has to hold on every database. The
-  condition is what `check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
+  condition is what `check` takes, plus `session.name`, and reads at least one session value. `name:` pins the name of the
   policy.
 - A policy stands in the `rules` block of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
 - All the policies without [`to:`](#a-role-that-serves-every-tenant) that an entity declares or inherits are **one**
@@ -89,7 +89,7 @@ Modules of one database may read one setting: declare `session tenant_id: Uuid @
 the same type. `OpenSessionAsync` then refuses two records that give it different values.
 
 A session without values **throws**, before anything is sent, on a unit that touches a policed entity or uses
-`session::`, and on `GetAsync` of such an entity. It does not give an empty result.
+`session.`, and on `GetAsync` of such an entity. It does not give an empty result.
 
 The values are sent as `set_config(name, value, true)` in front of every statement, in the same batch. They last for that
 transaction only, so nothing stays on a pooled connection, behind PgBouncer in transaction mode as well.
@@ -146,7 +146,7 @@ await using var session = GoodbPostgres.CreateSession(
 ```
 
 Goodb **writes none of them**. Before each statement that depends on them, one over a policed table or of a unit that reads
-`session::`, it reads `current_setting(name, true)` of **every** value of the session and compares it with the one that you
+`session.`, it reads `current_setting(name, true)` of **every** value of the session and compares it with the one that you
 gave. One that is missing, empty or different throws `InvalidOperationException` before the statement is sent. The message
 names the setting and shows no value, and your transaction goes on.
 
@@ -319,7 +319,7 @@ foreach (var message in await session.PendingMessages(20))
 - **A policy with `to:` adds rows, and never takes one away.** PostgreSQL joins permissive policies with `OR`, and the
   policy without `to:` is for every role. A dispatcher with `to:` `level > 2` and a session of a tenant reads the rows of
   level 3 and above, and those of the tenant.
-- A session without values passes for a role whose `to:` policy reads no `session::`. A role whose `to:` policy reads one
+- A session without values passes for a role whose `to:` policy reads no `session.` value. A role whose `to:` policy reads one
   gives its values, as the application does. What a unit reads itself as `session.x`, a `@default(session.x)` included,
   still needs them.
 - A role has the policy when it **has the privileges** of the role of `to:`: the role itself, a role that inherits from

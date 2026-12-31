@@ -577,7 +577,7 @@ sqlite::sql { CREATE INDEX "audit_at" ON "app.audit" (at); }
 ```
 
 `sql { … }` runs on every database, `postgres::sql { … }` on PostgreSQL alone and `sqlite::sql { … }` on SQLite alone:
-`database::thing` exists in that database only, as `now()` belongs to `std`. There is no form for a list of
+`database::thing` exists in that database only, and is written with `::`. There is no form for a list of
 databases: write one block for each. Neither `postgres` nor `sqlite` is a reserved word.
 
 Earlier versions wrote `sql(postgres) { … }` and `sql(sqlite) { … }`. Each is now `ORM105` with the new text, and the
@@ -1062,7 +1062,7 @@ SQLite database: a path without a file is refused, and so is a database in memor
 
 A trailing `;` at the end of a line stays accepted, so applied `.goml` files that end their statements in `;` keep their
 hash and need no change. If an applied `.goml` file uses a form that a newer version removed (such as commas inside `{ … }`,
-entity annotations outside `rules`, `Target(a: b)`, or a data statement that writes or compares a reference directly as
+entity annotations outside `rules`, `Target(a: b)`, `std::now()`, or a data statement that writes or compares a reference directly as
 `t.boss = 1` or `t.boss == 1`), convert it with `tooling/convert-annotations` and refresh
 `migrations.lock` with `goodb migration lock`. Where the converter cannot tell a reference's key part (for example a
 composite key with several own parts, or a target entity declared outside the folder), it prints a note on that line so

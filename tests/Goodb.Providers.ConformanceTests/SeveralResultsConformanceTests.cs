@@ -147,7 +147,7 @@ public sealed class SeveralResultsConformanceTests
         await Assert.That(plainA.Total).IsEqualTo(2);
         await Assert.That(plainA.Ids.OrderBy(x => x)).IsEquivalentTo([1, 3]);
 
-        // Parameters (required and nullable) and std::now() mixed with subqueries.
+        // Parameters (required and nullable) and now() mixed with subqueries.
         var withNote = await session.OrdersWithParamsAndClock("batch", "present", count_floor: 3);
         var withoutNote = await session.OrdersWithParamsAndClock("batch", null, count_floor: 3);
 

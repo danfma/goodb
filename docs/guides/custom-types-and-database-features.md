@@ -350,8 +350,8 @@ A column of a reference takes the type of the key that it points to, part by par
 ignores case, `inet` orders by address, and an `enum` orders by the order of its values. A parameter is cast to the type of
 the column (`$1::varchar(36)`), so that the index is used; the column is never cast to compare. A `String` parameter is
 cast without the length (`$1::varchar`, `$1::bpchar`), because an explicit cast to `varchar(n)` would cut a longer value
-without an error. A value that is read is cast back to the type of the member, and a text function (`Contains`,
-`ToUpper`, `Length`, `+`) reads the column as `text`. As text, an `inet` has its netmask (`10.0.0.1/32`), and a `char(n)`
+without an error. A value that is read is cast back to the type of the member, and a text function (`contains`,
+`upper`, `length`, `+`) reads the column as `text`. As text, an `inet` has its netmask (`10.0.0.1/32`), and a `char(n)`
 loses its trailing spaces.
 
 **A `Uuid` in a text column** is written in lower case. One that another program wrote in upper case is not found.

@@ -217,7 +217,7 @@ default: only leaving it out gives the default.
 
 A `Type?` parameter is used as an optional member is: on the left of `??`, in arithmetic and text, in a selected value, as an
 argument of a [function](advanced-units.md#functions-of-the-database) that takes a missing value, and in `is null` and `is not null`. While it
-may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Contains`, the key of `map[key]`), it is no condition of its own, and
+may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `contains`, the key of `map[key]`), it is no condition of its own, and
 `skip` and `take` do not take it (`ORM065`). A filter of a query is left out without a value with
 [`when`](queries.md#optional-filters).
 

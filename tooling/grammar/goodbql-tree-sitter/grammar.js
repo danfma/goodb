@@ -78,8 +78,6 @@ module.exports = grammar({
       $._item_end,
     ),
 
-    // `session::name` (041), the value of the session.
-    session_value: $ => seq('session::', field('name', $.identifier)),
 
     // --- Annotations (028) ------------------------------------------------
 
@@ -730,9 +728,7 @@ module.exports = grammar({
     expression: $ => choice(
       $.member_expression,
       $.identifier,
-      $.builtin_call,
       $.function_call,
-      $.session_value,
       $.string_literal,
       $.number_literal,
       $.boolean_literal,
@@ -799,12 +795,9 @@ module.exports = grammar({
     )),
     list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
 
-    // The one function of the standard library.
-    builtin_call: $ => seq('std::now', '(', ')'),
-
-    // A function of the database (042) or an aggregate function (087). An aggregate may take a query directly inside
-    // its parentheses without inner parentheses. That of another module is written `module.name(…)` (049), which reads
-    // as a method call: only the compiler tells them apart.
+    // A function of the language (105), of the database (042) or an aggregate function (087). An aggregate may take a query directly inside
+    // its parentheses without inner parentheses. That of another module is written `module.name(…)` (049), and
+    // that of the language `std.name(…)` too. The value of a session, `session.name`, reads as a member.
     function_call: $ => prec(11, seq(
       field('function', $.identifier),
       '(',
@@ -849,7 +842,6 @@ module.exports = grammar({
       field('zone', choice(
         $.string_literal,
         $.identifier,
-        $.session_value,
         alias($._member_path, $.qualified_identifier),
       )),
     )),

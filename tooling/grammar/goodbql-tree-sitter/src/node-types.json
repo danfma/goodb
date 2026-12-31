@@ -223,11 +223,6 @@
     "fields": {}
   },
   {
-    "type": "builtin_call",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "call_expression",
     "named": true,
     "fields": {
@@ -501,10 +496,6 @@
           "named": true
         },
         {
-          "type": "builtin_call",
-          "named": true
-        },
-        {
           "type": "call_expression",
           "named": true
         },
@@ -558,10 +549,6 @@
         },
         {
           "type": "prefix_expression",
-          "named": true
-        },
-        {
-          "type": "session_value",
           "named": true
         },
         {
@@ -2053,22 +2040,6 @@
     }
   },
   {
-    "type": "session_value",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "shape_expression",
     "named": true,
     "fields": {},
@@ -2589,10 +2560,6 @@
             "named": true
           },
           {
-            "type": "session_value",
-            "named": true
-          },
-          {
             "type": "string_literal",
             "named": true
           }
@@ -3032,10 +2999,6 @@
     "named": false
   },
   {
-    "type": "session::",
-    "named": false
-  },
-  {
     "type": "set",
     "named": false
   },
@@ -3045,10 +3008,6 @@
   },
   {
     "type": "skip",
-    "named": false
-  },
-  {
-    "type": "std::now",
     "named": false
   },
   {

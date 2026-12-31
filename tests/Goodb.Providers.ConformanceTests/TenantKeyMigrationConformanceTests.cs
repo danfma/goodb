@@ -36,10 +36,7 @@ public sealed class TenantKeyMigrationConformanceTests
     public async Task A_first_migration_gives_the_column_of_the_key_its_default()
     {
         await using var database = await AppliedAsync(
-            Created.Replace(
-                "{ tenant_id: Uuid;",
-                "{ tenant_id: Uuid @default(session.tenant_id);"
-            ),
+            Created.Replace("{ tenant_id: Uuid;", "{ tenant_id: Uuid @default(session.tenant_id);"),
             Rows
         );
 

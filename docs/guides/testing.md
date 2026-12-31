@@ -634,7 +634,7 @@ await session.AddNote(Guid.NewGuid(), "not kept");
 // Disposing the transaction without a commit rolls it back.
 ```
 
-A schema without policies and `session::` needs neither the `set_config` nor the values. It does not do when:
+A schema without policies and `session.` values needs neither the `set_config` nor the values. It does not do when:
 
 - **the code under test commits** a transaction of its own, or calls `BeginTransactionAsync`, which such a session refuses
   (`JoinOrBeginTransactionAsync`, and a mutation with `with`, set a savepoint and work);

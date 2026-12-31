@@ -11,9 +11,12 @@ function unaccent(value: String): String = "public.unaccent";
     (identifier)
     (function_parameter
       (identifier)
-      (type_expression (primitive_type)))
-    (type_expression (primitive_type))
-    (function_target (string_literal))))
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_target
+      (string_literal))))
 
 ==================
 A function with a name for each database, taking and giving null
@@ -28,10 +31,16 @@ function fold(value: String?): String? = postgres::"public.fold", sqlite::"fold"
     (identifier)
     (function_parameter
       (identifier)
-      (type_expression (primitive_type)))
-    (type_expression (primitive_type))
-    (function_target (identifier) (string_literal))
-    (function_target (identifier) (string_literal))))
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_target
+      (identifier)
+      (string_literal))
+    (function_target
+      (identifier)
+      (string_literal))))
 
 ==================
 Calls, of this module and of another, in a query without from
@@ -47,16 +56,30 @@ query next(seq: String) {
   (query_definition
     (identifier)
     (parameter_list
-      (parameter (identifier) (type_expression (primitive_type))))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
     (query_statement
       (select_clause
         (shape_expression
           (shape_field
             (identifier)
-            (expression (function_call (identifier) (expression (identifier)))))
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (identifier)))))
           (shape_field
             (identifier)
-            (expression (call_expression (member_expression (expression (identifier)) (identifier)) (expression (identifier))))))))))
+            (expression
+              (call_expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))
+                (expression
+                  (identifier))))))))))
 
 ==================
 A function whose parameters and result take a column type
@@ -71,15 +94,37 @@ function hull(one: String @postgres::column_type("daterange"), other: String? @p
     (identifier)
     (function_parameter
       (identifier)
-      (type_expression (primitive_type))
-      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))
+      (type_expression
+        (primitive_type))
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))
     (function_parameter
       (identifier)
-      (type_expression (primitive_type))
-      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))
-    (type_expression (primitive_type))
-    (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal)))))
-    (function_target (string_literal))))
+      (type_expression
+        (primitive_type))
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))
+    (type_expression
+      (primitive_type))
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (function_target
+      (string_literal))))
 
 ==================
 A function that is written in GoodbQL
@@ -185,3 +230,81 @@ function none(): Int = "none"
       (primitive_type))
     (function_target
       (string_literal))))
+
+================================================================================
+The functions of the language (105)
+================================================================================
+
+query found(now: String) {
+  from a in Article
+  where starts_with(lower(a.title), now) && std.now() > a.at && has_key(a.names, session.locale)
+  select a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (binary_expression
+                (expression
+                  (function_call
+                    (identifier)
+                    (expression
+                      (function_call
+                        (identifier)
+                        (expression
+                          (member_expression
+                            (expression
+                              (identifier))
+                            (identifier)))))
+                    (expression
+                      (identifier))))
+                (binary_operator)
+                (expression
+                  (binary_expression
+                    (expression
+                      (call_expression
+                        (member_expression
+                          (expression
+                            (identifier))
+                          (identifier))))
+                    (binary_operator)
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))))))
+            (binary_operator)
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

@@ -4,8 +4,8 @@ A session value and its use
 
 session tenant_id: Uuid;
 
-@postgres::policy(owner == session::tenant_id)
-trait Owned { owner: Uuid @default(session::tenant_id); }
+@postgres::policy(owner == session.tenant_id)
+trait Owned { owner: Uuid @default(session.tenant_id); }
 
 ---
 
@@ -26,7 +26,9 @@ trait Owned { owner: Uuid @default(session::tenant_id); }
                 (identifier))
               (binary_operator)
               (expression
-                (session_value
+                (member_expression
+                  (expression
+                    (identifier))
                   (identifier))))))))
     (identifier)
     (member_declaration
@@ -38,7 +40,9 @@ trait Owned { owner: Uuid @default(session::tenant_id); }
         (argument_list
           (argument
             (expression
-              (session_value
+              (member_expression
+                (expression
+                  (identifier))
                 (identifier)))))))))
 
 ==================
@@ -125,7 +129,7 @@ entity Message { id: Int @primary; }
 A policy that holds the owner of the table too (082)
 ==================
 
-@postgres::policy(tenant_id == session::tenant_id, force: true)
+@postgres::policy(tenant_id == session.tenant_id, force: true)
 entity Venue { id: Int @primary; }
 
 ---
@@ -143,7 +147,9 @@ entity Venue { id: Int @primary; }
                 (identifier))
               (binary_operator)
               (expression
-                (session_value
+                (member_expression
+                  (expression
+                    (identifier))
                   (identifier))))))
         (argument
           (identifier)

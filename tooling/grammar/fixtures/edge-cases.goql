@@ -81,7 +81,7 @@ mutation purge(name: String) {
 # Text, arithmetic and choices (025).
 stream query text_and_numbers(x: String, n: Int) {
   from b in Book
-  where !b.title.Contains(x) && b.title like "a\\%_%" && b.pages -1 > -n * (b.pages + 2) % 3
+  where !contains(b.title, x) && b.title like "a\\%_%" && b.pages -1 > -n * (b.pages + 2) % 3
   where starts_with((n > 0 ? lower(trim(b.title)) : b.subtitle ?? "none"), "a")
   order by b.editor.name ?? "", b.pages / 2 descending, length(b.title) ascending
   select { total = b.pages * b.price - 1.5; label = b.title + " (" + b.author.name + ")" }

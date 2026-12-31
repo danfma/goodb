@@ -1,6 +1,6 @@
 module clock
 
-# std::now() where a query or a command compares or assigns a value.
+# now() where a query or a command compares or assigns a value.
 scalar Stamp extending DateTime
 
 entity Lease {

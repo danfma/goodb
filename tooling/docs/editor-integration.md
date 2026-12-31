@@ -39,8 +39,8 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | Parameter: its declaration, and a name alone in an expression, or one that a method or `Length` is read of (a parameter, or a `let` or `with` used there) | `variable.parameter` |
 | Local variable of `let` and `with`, where declared | `variable.other.constant` |
 | Alias of a row, module name | `variable.other` |
-| Unit (`query`, `mutation`) and method (`.Contains(…)`) | `entity.name.function` |
-| `std::now` and aggregate functions (`count(…)`, `any(…)`, `all(…)`, `sum(…)`, `average(…)`, `min(…)`, `max(…)`) | `support.function.builtin` |
+| Unit (`query`, `mutation`) and function of another module (`billing.net(…)`) | `entity.name.function` |
+| Functions of the language (`now()`, `lower(…)`, `std.lower(…)`) and aggregate functions (`count(…)`, `any(…)`, `all(…)`, `sum(…)`, `average(…)`, `min(…)`, `max(…)`) | `support.function.builtin` |
 | Group | `entity.name.namespace` |
 | Annotation: `@` and its name | `punctuation.definition.annotation`, `entity.name.function.decorator` |
 | `true`, `false` | `constant.language.boolean` |
@@ -93,7 +93,7 @@ style of the capture, so that only what the queries have wrong changes color. A 
 | Alias of a row, parameter of a lambda over rows, declaration of any lambda parameter | `variable` | `variable` |
 | Member, field of a result, group, name of an argument or of an option | `property` | `property` |
 | Unit, function of the database | `function` | `function` |
-| `std::now` and the like | `function.defaultLibrary` | `function.builtin` |
+| Functions of the language and aggregate functions | `function.defaultLibrary` | `function.builtin` |
 | Method | `method` | `function` |
 | Annotation | `decorator` | `attribute` |
 
