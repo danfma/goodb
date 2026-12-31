@@ -189,6 +189,25 @@ internal static class EntityColumns
             .ToDictionary(x => x.Key, x => x.Last().Columns);
     }
 
+    /// <summary>The columns of the entity that may be null: of its optional members and references.</summary>
+    internal static HashSet<string> NullableColumns(
+        EntityModel entity,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
+        NamingConvention convention
+    ) =>
+        new(
+            entity
+                .Properties.Where(x => x.IsNullable)
+                .Select(x => ValueColumn(x, convention))
+                .Concat(
+                    ToOne(entity)
+                        .Where(x => !x.IsRequired)
+                        .SelectMany(x => columnsOf(x).NullableColumns())
+                        .Select(x => x.Column)
+                ),
+            StringComparer.Ordinal
+        );
+
     // The reference under its own name, and under that of each of its parts.
     private static IEnumerable<(string Name, IReadOnlyList<string> Columns)> ColumnsByName(
         string reference,

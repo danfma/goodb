@@ -14,7 +14,7 @@ internal sealed record FoundIndex(
     bool HasCondition
 )
 {
-    /// <summary>Whether two NULLs are one value to it, which no index that Goodb makes says.</summary>
+    /// <summary>Whether it is <c>NULLS NOT DISTINCT</c>, which SQLite does not have.</summary>
     public bool IsNullsNotDistinct { get; init; }
 
     /// <summary>Whether the database uses it: a build that failed leaves one that it does not.</summary>

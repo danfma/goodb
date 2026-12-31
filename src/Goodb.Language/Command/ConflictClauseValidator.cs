@@ -162,12 +162,16 @@ internal sealed class ConflictClauseValidator(
         }
     }
 
+    // Those of every unique index too, which refuse a row whether or not 'matched by' names them.
     private IEnumerable<string> MembersOfUniqueKeys() =>
         UniqueKeys
             .Of(_entity)
             .SelectMany(x => x)
             .Concat(
-                _entity.UniqueIndexesOverMembers.SelectMany(x => x.Members.Select(y => y.Name))
+                _entity
+                    .Indexes.Where(x => x.IsUnique)
+                    .SelectMany(x => x.Members)
+                    .SelectMany(x => x.ReadNames)
             );
 
     // Without the row there is nothing to tell an optional member that is missing from a row that existed.

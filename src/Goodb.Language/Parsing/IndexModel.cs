@@ -115,6 +115,9 @@ internal sealed record IndexModel(
     /// <summary>The condition that is written in SQL, or null.</summary>
     public CheckSql? Sql { get; init; }
 
+    /// <summary>Whether two nulls are one value to it, as <c>nulls: same</c> says (101).</summary>
+    public bool AreNullsSame { get; init; }
+
     /// <summary>Whether it was written <c>@postgres::index</c>, which SQLite creates nothing for.</summary>
     public bool IsPostgreSqlOnly { get; init; }
 
@@ -133,11 +136,14 @@ internal sealed record IndexModel(
     /// <summary>Whether a member of the key is a part of a reference (096).</summary>
     public bool NamesAPart => Members.Any(x => x.IsPart);
 
-    /// <summary>
-    /// Whether a member of the key is a call (101). What looks for the key of a row by its members, as <c>matched by</c>
-    /// and a reference do, passes over such an index.
-    /// </summary>
+    /// <summary>Whether a member of the key is a call (101).</summary>
     public bool HasCall => Members.Any(x => x.Call is not null);
+
+    /// <summary>
+    /// Whether its members name the key of a row: they alone are its key in both databases (101). What looks for the key of a row by its members, as
+    /// <c>matched by</c> and a reference do, passes over any other index.
+    /// </summary>
+    public bool IsMatchedByMembers => !HasCall && !AreNullsSame;
 
     /// <summary>
     /// The members that it names, in the key, in <c>include:</c> and in a condition of GoodbQL: SQL is not read. That of

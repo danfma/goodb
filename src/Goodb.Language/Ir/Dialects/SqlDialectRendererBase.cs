@@ -586,6 +586,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ? RenderExpr(expression.Sql, numbered: false)
             : Quote(key.Column!);
 
+    /// <summary>The places that it takes in the key of an index of this database.</summary>
+    public virtual IReadOnlyList<IndexKeyPart> IndexKeyParts(IndexColumn key) =>
+        [
+            new IndexKeyPart(IndexKey(key), key.Column, key.Descending)
+            {
+                Shown = key.Expression?.Written ?? key.Column!,
+            },
+        ];
+
+    /// <summary>What stands after the key of an index whose nulls are the same. Default: nothing.</summary>
+    protected virtual string SameNullsClause => string.Empty;
+
+    /// <summary>Whether an index says in words that its nulls are the same, and not by its key.</summary>
+    public bool SaysSameNulls => SameNullsClause.Length > 0;
+
     /// <summary>Empty for a database that the index is not for.</summary>
     protected virtual string RenderCreateIndex(CreateIndexStatement create)
     {
@@ -593,7 +608,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var columns = string.Join(
             ", ",
-            index.Columns.Select(x => IndexKey(x) + (x.Descending ? " DESC" : string.Empty))
+            index
+                .Columns.SelectMany(IndexKeyParts)
+                .Select(x => x.Sql + (x.Descending ? " DESC" : string.Empty))
         );
 
         var included =
@@ -615,6 +632,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             + columns
             + ")"
             + included
+            + (index.AreNullsSame ? SameNullsClause : string.Empty)
             + condition;
     }
 

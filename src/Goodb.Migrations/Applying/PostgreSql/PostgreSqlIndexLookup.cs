@@ -71,7 +71,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 FoundOf(rows),
                 index.Method?.Value ?? "btree",
                 ConstraintNames.AsStored,
-                StringComparer.Ordinal
+                StringComparer.Ordinal,
+                Renderer
             );
 
         var key =

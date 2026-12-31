@@ -50,7 +50,7 @@ internal static class IndexDefinitions
 
         var definitions = entity
             .Indexes.Select(x =>
-                DefinitionOf(entity, table, x, members, columns, convention, functions)
+                DefinitionOf(entity, table, x, members, columns, references, convention, functions)
             )
             // One whose call is refused is none: the build says why, and goes on.
             .OfType<IndexDef>()
@@ -139,7 +139,7 @@ internal static class IndexDefinitions
 
         var included = index.Include.Select(column).Distinct();
 
-        return $"{index.IsUnique}|{index.Method?.Value}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
+        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
     }
 
     public static bool IsSame(IndexDef first, IndexDef second) =>
@@ -175,12 +175,15 @@ internal static class IndexDefinitions
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
+        Dictionary<string, IReadOnlyList<ReferenceColumn>> references,
         NamingConvention convention,
         DeclaredFunctions functions
     )
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var key = new List<IndexColumn>();
+        var nullable = NullableIn(entity, index, references, convention);
+        var decimals = DecimalsIn(entity, references, convention);
 
         foreach (var member in index.Members)
         {
@@ -194,7 +197,13 @@ internal static class IndexDefinitions
                     return null;
                 }
 
-                key.Add(IndexColumn.Over(expression, member.Descending));
+                // What a function gives may be null whatever it reads.
+                key.Add(
+                    IndexColumn.Over(expression, member.Descending) with
+                    {
+                        HasSameNulls = index.AreNullsSame,
+                    }
+                );
 
                 continue;
             }
@@ -203,7 +212,11 @@ internal static class IndexDefinitions
             key.AddRange(
                 KeyColumnsOf(entity, member, columns)
                     .Where(seen.Add)
-                    .Select(x => new IndexColumn(x, member.Descending))
+                    .Select(x => new IndexColumn(x, member.Descending)
+                    {
+                        HasSameNulls = nullable.Contains(x),
+                        IsDecimal = decimals.Contains(x),
+                    })
             );
         }
 
@@ -227,6 +240,7 @@ internal static class IndexDefinitions
         )
         {
             IsNameWritten = index.SqlName is not null,
+            AreNullsSame = index.AreNullsSame,
             IsPostgreSqlOnly = index.IsPostgreSqlOnly,
             Method = index.Method is { } method ? IndexAccessMethod.From(method) : null,
             Include = new EquatableArray<string>([
@@ -236,6 +250,33 @@ internal static class IndexDefinitions
             ]),
         };
     }
+
+    // The columns whose nulls the index takes for one value: none, unless it says so (101).
+    private static HashSet<string> NullableIn(
+        EntityModel entity,
+        IndexModel index,
+        Dictionary<string, IReadOnlyList<ReferenceColumn>> references,
+        NamingConvention convention
+    ) =>
+        index.AreNullsSame
+            ? EntityColumns.NullableColumns(entity, x => references[x.Name], convention)
+            : [];
+
+    private static HashSet<string> DecimalsIn(
+        EntityModel entity,
+        Dictionary<string, IReadOnlyList<ReferenceColumn>> references,
+        NamingConvention convention
+    ) =>
+        new(
+            entity
+                .Properties.Select(x =>
+                    (Column: EntityColumns.ValueColumn(x, convention), x.DslType)
+                )
+                .Concat(references.Values.SelectMany(x => x).Select(x => (x.Column, x.DslType)))
+                .Where(x => GoodbType.From(x.DslType) == GoodbType.Decimal)
+                .Select(x => x.Column),
+            StringComparer.Ordinal
+        );
 
     private static CheckCondition? ConditionOf(
         EntityModel entity,

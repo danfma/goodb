@@ -257,12 +257,15 @@ public sealed class ListPositionTests
     [Test]
     [Arguments("unique(owner, position);")]
     [Arguments("unique(owner, position, where: text != \"\");")]
+    [Arguments("unique(optional, position, nulls: same);")]
+    [Arguments("unique(size(position));")]
     public async Task Ignore_of_any_key_is_refused_where_a_key_is_over_a_position_left_out(
         string key
     )
     {
         var diagnostics = Filled.Diagnostics(
-            Schema("lines: List<Line>(index: position);", key),
+            Schema("lines: List<Line>(index: position);", key)
+                + "\nfunction size(value: Int): Int = \"abs\"",
             Add.Replace("l.small = 1 }", "l.small = 1 } else discard")
         );
 

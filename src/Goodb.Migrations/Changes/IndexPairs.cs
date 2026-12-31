@@ -76,17 +76,24 @@ internal static class IndexPairs
         {
             null => string.Empty,
             SqlCondition sql => renderer.IndexCondition(sql),
-            { } said => QuotedNames.Renamed(renderer.IndexCondition(said), renamed),
+            { } condition => QuotedNames.Renamed(renderer.IndexCondition(condition), renamed),
         };
 
         string NameOf(string column) => ConstraintPairs.Renamed(renamed, column);
 
-        return IndexDefinitions.Said(
+        var said = IndexDefinitions.Said(
             index,
             NameOf,
             x => renderer.IndexKey(x.WithColumns(NameOf)),
             written
         );
+
+        // A member that turns optional takes another place in the key of SQLite (101).
+        var parts = index
+            .Columns.SelectMany(x => renderer.IndexKeyParts(x.WithColumns(NameOf)))
+            .Select(x => x.Sql);
+
+        return $"{said}|{string.Join(",", parts)}";
     }
 }
 

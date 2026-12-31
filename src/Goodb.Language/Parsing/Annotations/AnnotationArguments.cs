@@ -13,6 +13,10 @@ internal static class AnnotationArguments
     public const string Using = "using";
     public const string Include = "include";
     public const string Where = "where";
+    public const string Nulls = "nulls";
+
+    /// <summary>What <c>nulls:</c> takes: two nulls are one value (101).</summary>
+    public const string SameNulls = "same";
 
     /// <summary>The argument of a column type that takes it outside of the table of types (079).</summary>
     public const string Force = "force";
@@ -30,7 +34,7 @@ internal static class AnnotationArguments
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
     private static readonly string[] OfColumnType = [Force];
-    private static readonly string[] OfUnique = [Where, Name];
+    private static readonly string[] OfUnique = [Where, Nulls, Name];
 
     private static readonly string[] OfIndex =
     [
@@ -40,6 +44,9 @@ internal static class AnnotationArguments
         Using,
         Include,
     ];
+
+    // A 'unique' that is an index alone says what its nulls are.
+    private static readonly string[] OfUniqueIndex = [.. OfIndex, Nulls];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
 
@@ -63,7 +70,12 @@ internal static class AnnotationArguments
     {
         var isMember = target is { IsEntity: false };
 
-        return IsIndex(definition, annotation) ? (isMember ? OfMemberIndex : OfIndex)
+        return IsIndex(definition, annotation)
+                ? (
+                    isMember ? OfMemberIndex
+                    : definition.Name == AnnotationCatalog.Unique ? OfUniqueIndex
+                    : OfIndex
+                )
             : definition.Constraint == ConstraintKind.Unique ? (isMember ? NameOnly : OfUnique)
             : definition.Constraint == ConstraintKind.Check ? OfCheck
             : definition.Name == AnnotationCatalog.Policy ? OfPolicy
@@ -76,14 +88,14 @@ internal static class AnnotationArguments
     }
 
     /// <summary>
-    /// Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c> or with the call of a
-    /// function (101).
+    /// Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>, with the call of a
+    /// function or with <c>nulls:</c> (101).
     /// </summary>
     public static bool IsIndex(AnnotationDefinition definition, Annotation annotation) =>
         definition.Name == AnnotationCatalog.Index
         || (
             definition.Name == AnnotationCatalog.Unique
-            && (annotation.IsConditional || annotation.HasCall)
+            && (annotation.IsConditional || annotation.HasCall || annotation.SaysNulls)
         );
 
     /// <summary>Whether a <c>@unique</c> that is a constraint takes what only an index takes (063).</summary>
@@ -153,6 +165,16 @@ internal static class AnnotationArguments
                 if (argument.Kind != TokenKind.Identifier && argument.Items.Count == 0)
                 {
                     return "'include:' takes a member, or members in parentheses";
+                }
+
+                continue;
+            }
+
+            if (argument.Name == Nulls)
+            {
+                if (argument.Kind != TokenKind.Identifier || argument.Value != SameNulls)
+                {
+                    return $"'nulls:' takes '{SameNulls}', which makes two nulls one value; without it they are apart";
                 }
 
                 continue;

@@ -262,3 +262,32 @@ entity Account {
                   (identifier)))))
           (argument
             (identifier)))))))
+
+==================
+Nulls that are the same (101)
+==================
+
+entity Product {
+  rules {
+    unique(shop, code, nulls: same)
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier)))))))

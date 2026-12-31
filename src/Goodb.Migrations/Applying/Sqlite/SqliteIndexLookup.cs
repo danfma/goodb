@@ -44,7 +44,8 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
             found,
             method: null,
             static x => x,
-            SqliteNameComparer.Instance
+            SqliteNameComparer.Instance,
+            Renderer
         );
 
         var key = structure.Count == 0 ? Compared(index, found) : IndexKeyComparison.Same;
@@ -64,16 +65,19 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
         };
     }
 
-    // SQLite keeps what was written, so the calls are compared by their tokens, a COLLATE among them.
+    // SQLite keeps what was written, so the expressions are compared by their tokens, a COLLATE among them.
     private static IndexKeyComparison Compared(IndexDef declared, FoundIndex found)
     {
         var differences = new List<string>();
 
-        var calls = declared.Columns.Zip(found.Key).Where(x => x.First.Expression is not null);
+        var expressions = declared
+            .Columns.SelectMany(Renderer.IndexKeyParts)
+            .Zip(found.Key)
+            .Where(x => x.First.Column is null);
 
-        foreach (var (key, actual) in calls)
+        foreach (var (part, actual) in expressions)
         {
-            var written = Renderer.IndexKey(key);
+            var written = part.Sql;
 
             if (
                 actual.Expression is not { } expression

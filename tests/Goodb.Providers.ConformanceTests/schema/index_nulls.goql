@@ -1,0 +1,29 @@
+# Feature 101: a unique whose nulls are the same.
+module index_nulls
+
+entity Tag {
+  id: Int @primary
+  shop: Int
+  code: String?
+  price: Decimal?
+  parent: Tag?
+
+  rules {
+    unique(shop, code, nulls: same)
+    unique(price, parent, nulls: same, where: shop > 1)
+  }
+}
+
+mutation add_tag(id: Int, shop: Int, code: String?, price: Decimal?) {
+  insert Tag t { t.id = id; t.shop = shop; t.code = code; t.price = price } returning t
+}
+
+mutation keep_tag(id: Int, shop: Int) {
+  insert Tag t { t.id = id; t.shop = shop } else discard
+}
+
+query tags() {
+  from t in Tag
+  order by t.id
+  select t { id }
+}

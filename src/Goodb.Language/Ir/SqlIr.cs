@@ -351,6 +351,12 @@ internal sealed record IndexColumn(string? Column, bool Descending)
     /// <summary>The call that the index is over, or null for a column.</summary>
     public IndexExpression? Expression { get; private init; }
 
+    /// <summary>Whether it may be null and two nulls are one value to the index (101).</summary>
+    public bool HasSameNulls { get; init; }
+
+    /// <summary>Whether it is a column of a <c>Decimal</c>, which SQLite compares by a collation of its own.</summary>
+    public bool IsDecimal { get; init; }
+
     /// <summary>The columns of the table that it reads.</summary>
     public IEnumerable<string> ReadColumns =>
         Expression is { } expression ? expression.Columns : [Column!];
@@ -369,6 +375,16 @@ internal sealed record IndexColumn(string? Column, bool Descending)
 
     public static IndexColumn Over(IndexExpression expression, bool descending) =>
         new(null, descending) { Expression = expression };
+}
+
+/// <summary>One place of the key of an index as a database has it: a member may take more than one (101).</summary>
+/// <param name="Sql">What stands there.</param>
+/// <param name="Column">The column, or null for an expression.</param>
+/// <param name="Descending">Whether the greatest comes first.</param>
+internal sealed record IndexKeyPart(string Sql, string? Column, bool Descending)
+{
+    /// <summary>What a message shows for it: the call as GoodbQL writes it, where it stands by itself.</summary>
+    public string Shown { get; init; } = Sql;
 }
 
 /// <summary>A call of a function of the database over columns of one table, which an index holds (101).</summary>
@@ -417,6 +433,9 @@ internal sealed record IndexDef(
 {
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
+
+    /// <summary>Whether two nulls are one value to it (101).</summary>
+    public bool AreNullsSame { get; init; }
 
     /// <summary>Whether PostgreSQL alone has it (<c>@postgres::index</c>).</summary>
     public bool IsPostgreSqlOnly { get; init; }

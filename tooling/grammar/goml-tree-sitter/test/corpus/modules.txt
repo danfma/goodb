@@ -143,3 +143,31 @@ alter entity Account {
           (argument
             (expression
               (identifier))))))))
+
+==================
+Nulls that are the same (101)
+==================
+
+alter entity Product {
+  add unique(shop, code, nulls: same)
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier)))))))

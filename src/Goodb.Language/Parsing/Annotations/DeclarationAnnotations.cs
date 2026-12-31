@@ -784,6 +784,7 @@ internal static class DeclarationAnnotations
             annotation.Location
         )
         {
+            AreNullsSame = annotation.SaysNulls,
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),

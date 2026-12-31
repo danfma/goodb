@@ -76,7 +76,7 @@ internal sealed class SqliteChangeWriter : IChangeWriter
     private static RowsThatRefuse Repeated(CreateIndex change) =>
         SqliteRefusals.Repeated(
             SqliteRenderer.TableName(change.Table),
-            [.. change.Index.Columns.Select(Renderer.IndexKey)],
+            [.. change.Index.Columns.SelectMany(Renderer.IndexKeyParts).Select(x => x.Sql)],
             change.Index.Condition is { } condition ? Renderer.IndexCondition(condition) : null
         );
 

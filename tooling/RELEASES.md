@@ -112,6 +112,17 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
 - The Tree-sitter and TextMate grammars read `or where`, and completion offers it after a `where`. The Zed extension pins them, as
   version 0.41.0.
 
+### Indexes — nulls that are the same (101, #203)
+
+- `unique(shop, code, nulls: same)` in `rules` refuses a second row whose `code` is null, and null stays apart from an empty
+  text. PostgreSQL makes the index `NULLS NOT DISTINCT`, which needs version 15; SQLite makes it over
+  `(shop, ifnull(code, ''), code IS NULL)`.
+- It is an index and not a constraint, as one with `where:`: no reference, `Map` or `GetAsync` relies on it, and `matched by`
+  does not name it. Without an optional member in the key it is `ORM510`.
+- `create`, `adopt`, `status` and `baseline` know it. An adopted index of PostgreSQL may be that of a constraint
+  `UNIQUE NULLS NOT DISTINCT`, which `remove index` removes. Completion offers `nulls:` and `same`.
+- The grammars read a name after `name:`. The Zed extension pins them, as version 0.42.0.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

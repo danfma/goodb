@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying;
 
@@ -14,24 +15,30 @@ internal static class IndexAgreement
     /// <param name="method">The method that the declaration gives it, or null where the database has one alone.</param>
     /// <param name="named">A name as the database holds it.</param>
     /// <param name="names">How the database compares names.</param>
+    /// <param name="renderer">How the database writes the key.</param>
     public static IReadOnlyList<string> Differences(
         IndexDef declared,
         FoundIndex found,
         string? method,
         Func<string, string> named,
-        IEqualityComparer<string> names
+        IEqualityComparer<string> names,
+        SqlDialectRendererBase renderer
     )
     {
         var differences = new List<string>();
 
         var key = declared
-            .Columns.Select(x =>
-                x.Column is { } column
-                    ? KeyColumn.From(named(column), x.Descending)
-                    : KeyColumn.OfExpression(x.Descending) with
-                    {
-                        Expression = x.Expression!.Written,
-                    }
+            .Columns.SelectMany(x =>
+                renderer
+                    .IndexKeyParts(x)
+                    .Select(y =>
+                        y.Column is { } column
+                            ? KeyColumn.From(named(column), y.Descending)
+                            : KeyColumn.OfExpression(y.Descending) with
+                            {
+                                Expression = y.Shown,
+                            }
+                    )
             )
             .ToList();
 
@@ -84,9 +91,14 @@ internal static class IndexAgreement
             );
         }
 
-        if (found.IsNullsNotDistinct)
+        // Where the database has no such word the key says it.
+        if (renderer.SaysSameNulls && found.IsNullsNotDistinct != declared.AreNullsSame)
         {
-            differences.Add("it is NULLS NOT DISTINCT, and the declared one is not");
+            differences.Add(
+                found.IsNullsNotDistinct
+                    ? "it is NULLS NOT DISTINCT, and the declared one is not"
+                    : "it is not NULLS NOT DISTINCT, and the declared one is"
+            );
         }
 
         if (!found.IsValid)

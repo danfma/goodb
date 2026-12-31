@@ -331,7 +331,7 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
   of a reference are refused (`ORM692`): declare one function of the database that does it all. A reference, a collection of
   entities, a wrong type and a call that reads no member are `ORM508`.
 - A member that can be null needs a parameter with `?`, as `function lower_of(value: String?): String? = "lower"`. Two
-  nulls are two values.
+  nulls are two values, unless the index says [`nulls: same`](#nulls-that-are-the-same).
 - A `unique` over a call is an index and **not a constraint**, as one with `where:`: no reference, `Map` key or `GetAsync`
   relies on it, and `matched by` does not name it. `else discard` alone meets it.
 - **The function has to give the same for the same value**, and the build cannot know whether it does. PostgreSQL refuses,
@@ -346,6 +346,35 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
   SQLite (`ORM508`).
 - The function needs a name for each database that has the index: write `postgres::index(…)` for one that only PostgreSQL
   has.
+
+### Nulls That Are The Same
+
+Two nulls are two values to a `unique`, so it takes any number of rows without the member. `nulls: same` makes them one:
+
+```goql
+entity Product {
+  id: Long @primary
+  shop: Int
+  code: String?
+
+  rules {
+    unique(shop, code, nulls: same)
+  }
+}
+```
+
+A shop has one product without a code, and the second is refused. Null stays apart from every value, the empty text
+included.
+
+- PostgreSQL creates `CREATE UNIQUE INDEX … (shop, code) NULLS NOT DISTINCT`, which **needs PostgreSQL 15**. An older one
+  answers with a syntax error at `NULLS`: `migration apply` and `EnsureCreatedAsync` fail there, and the migration leaves
+  nothing behind. SQLite creates `… (shop, ifnull(code, ''), code IS NULL)`, on any version, and does not search by `code`
+  with it. That expression compares text exactly, whatever collation a table that Goodb did not make gives the column.
+- One member of the key at least has to be optional: over members that all have a value it changes nothing, and is an error
+  (`ORM510`).
+- It stands beside `where:`, `name:` and the call of a function, whose null is one value too. `index(…)` does not take it.
+- It is an index and **not a constraint** on both databases, as one with `where:`: no reference, `Map` key or `GetAsync`
+  relies on it, and `matched by` does not name it. `else discard` alone meets it.
 
 ### What Only PostgreSQL Has
 

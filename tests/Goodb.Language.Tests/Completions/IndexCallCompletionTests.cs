@@ -54,6 +54,17 @@ public sealed class IndexCallCompletionTests
         await Assert.That(Asked.Labels(WithRule(rule))).DoesNotContain("lower");
     }
 
+    [Test]
+    public async Task A_unique_is_offered_what_its_nulls_are()
+    {
+        await Assert.That(Asked.Labels(WithRule("unique(name, |);"))).Contains("nulls");
+        await Assert.That(Asked.Labels(WithRule("index(name, |);"))).DoesNotContain("nulls");
+
+        await Assert
+            .That(Asked.Labels(WithRule("unique(name, nulls: |);")))
+            .IsEquivalentTo(["same"]);
+    }
+
     private static string WithRule(string rule) =>
         Schema
         + $"entity User {{ id: Int @primary; name: String; shop: Shop; rules {{ {rule} }} }}";

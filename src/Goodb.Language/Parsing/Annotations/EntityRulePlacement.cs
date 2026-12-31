@@ -178,15 +178,17 @@ internal static class EntityRulePlacement
             definition.Name == AnnotationCatalog.Index
             && annotation.Arguments.Any(x => x.Name == AnnotationArguments.Include);
 
-        if (!isUniqueWithWhere && !isIndexWithWhere && !isIndexWithInclude)
+        var isUniqueWithNulls = definition.Name == AnnotationCatalog.Unique && annotation.SaysNulls;
+
+        if (!isUniqueWithWhere && !isIndexWithWhere && !isIndexWithInclude && !isUniqueWithNulls)
         {
             return false;
         }
 
         var option =
-            isIndexWithInclude && !isIndexWithWhere
-                ? AnnotationArguments.Include
-                : AnnotationArguments.Where;
+            isUniqueWithWhere || isIndexWithWhere ? AnnotationArguments.Where
+            : isIndexWithInclude ? AnnotationArguments.Include
+            : AnnotationArguments.Nulls;
 
         var entity = target.Entity ?? "…";
         var rule = AsRuleWithMember(annotation, target.Name);
@@ -534,6 +536,7 @@ internal static class EntityRulePlacement
         HashSet<string> ownToOneRefs
     ) =>
         !rule.IsConditional
+        && !rule.SaysNulls
         && positional is [{ Kind: TokenKind.Identifier } one]
         && PartName.PartOf(one.Value) is null
         && (ownScalars.Contains(one.Value) || ownToOneRefs.Contains(one.Value))

@@ -682,7 +682,7 @@ not part of `declare`.
 
 The index is looked for by its name, and what the catalog of the database says of it is compared: its table, its columns in
 order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
-`NULLS NOT DISTINCT` (which no index of Goodb says), whether it is valid, and whether it has a condition.
+`NULLS NOT DISTINCT` (which [`nulls: same`](types-and-constraints.md#nulls-that-are-the-same) says), whether it is valid, and whether it has a condition.
 
 When a partial index matches structurally, its `where` condition is compared too, by `status`, by `baseline` and, for an
 adopted index, by `apply`. On PostgreSQL, Goodb compares `pg_get_expr` of the existing index against that of the declared
@@ -711,6 +711,10 @@ So does a **collation**: an index that orders a column by another collation than
 or a call by another than it has by itself, as `lower(name COLLATE pg_c_utf8)`, is another index. The message names the
 collation. GoodbQL has no form for it, so such an index stays in a [`sql` block](#sql-blocks), under a name that no
 declared index has.
+
+On PostgreSQL, `adopt unique(shop, code, nulls: same, name: "…")` takes the index of a constraint `UNIQUE NULLS NOT DISTINCT`
+too, and `remove index(name: "…")` removes that constraint. On SQLite the key has to be the one that Goodb makes:
+`(shop, ifnull(code, ''), code IS NULL)`.
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 

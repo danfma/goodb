@@ -27,6 +27,9 @@ public sealed class CreateIndexCallTests
         "unique(lower(email), where: name != \"\");",
         "unique(lower(name));",
         "index(fold(email), lower(name));",
+        "unique(name, nick);",
+        "unique(name, nick, nulls: same);",
+        "unique(name, nick, nulls: same, where: id > 0);",
     ];
 
     [Test]
@@ -110,6 +113,54 @@ public sealed class CreateIndexCallTests
         await Assert
             .That(Created([first], Schema("index(lower(email), email desc);")))
             .Contains("add index(lower(email), email desc)");
+    }
+
+    [Test]
+    public async Task A_unique_whose_nulls_are_the_same_is_written_as_declared()
+    {
+        var first = Created([], Schema("unique(name, nick);"));
+
+        await Assert
+            .That(Created([first], Schema("unique(name, nick, nulls: same);")))
+            .Contains("add unique(name, nick, nulls: same)");
+    }
+
+    // Every row that is there has the same null.
+    [Test]
+    [Arguments("unique(nick, mark, nulls: same)", true)]
+    [Arguments("unique(nick, mark)", false)]
+    public async Task It_may_fail_over_members_that_are_new_and_optional(string rule, bool mayFail)
+    {
+        var first = Created([], "module app; entity Item { id: Int @primary }");
+
+        var second = Created(
+            [first],
+            $"module app; entity Item {{ id: Int @primary; nick: String?; mark: Int?; rules {{ {rule} }} }}"
+        );
+
+        await Assert
+            .That(second.Contains("Rows that exist may not satisfy this", StringComparison.Ordinal))
+            .IsEqualTo(mayFail)
+            .Because(second);
+    }
+
+    // It changes nothing over members that all have a value, so it goes with the '?'.
+    [Test]
+    public async Task It_comes_and_goes_with_the_optional_member()
+    {
+        var optional = Schema("unique(name, nick, nulls: same);");
+
+        var required = Schema("unique(name, nick);")
+            .Replace("nick: String?", "nick: String", StringComparison.Ordinal);
+
+        foreach (var (from, to) in new[] { (optional, required), (required, optional) })
+        {
+            var first = Created([], from);
+
+            var second = Created([first], to).Replace("todo", "\"\"", StringComparison.Ordinal);
+
+            await Assert.That(Created([first, second], to)).IsEqualTo(string.Empty).Because(second);
+        }
     }
 
     [Test]
@@ -245,7 +296,7 @@ public sealed class CreateIndexCallTests
         "module app; "
         + Lower
         + Fold
-        + "entity User { id: Int @primary; email: String; name: String"
+        + "entity User { id: Int @primary; email: String; name: String; nick: String?"
         + (rules.Length == 0 ? "" : $"; rules {{ {rules} }}")
         + " }";
 }

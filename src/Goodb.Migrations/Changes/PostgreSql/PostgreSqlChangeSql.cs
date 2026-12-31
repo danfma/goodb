@@ -51,6 +51,7 @@ internal static class PostgreSqlChangeSql
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             ForeignKeyCheckChange x => [One(CheckForeignKeys(x.Time), source)],
             RunSql x => AsWritten(x, source),
+            DropIndex { Index.AreNullsSame: true } x => IndexSql.DropOfSameNulls(x, source),
             IndexChange x => [IndexSql.Of(x, source)],
             WriteRows x => Write(x, source),
             DropStated or StatedPolicy or StatedIndex or StatedView => [],

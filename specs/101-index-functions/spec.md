@@ -60,7 +60,34 @@ entity User {
   column, or than its expression has by itself, is another index, and the message names the collation. No form says a
   collation, so such an index stays in `postgres::sql`.
 
+## 2. Nulls that are the same
+
+```goql
+rules { unique(shop, code, nulls: same) }
+```
+
+- **FR-030**: `nulls: same` in a `unique(…)` of `rules` makes two nulls one value; null stays apart from every value, an empty
+  text and a zero included. It stands beside `where:`, `name:` and calls. `same` is the one value that it takes, and `index`
+  does not take it (`ORM109`).
+- **FR-031**: A column of the key has to be of an optional member or reference, or of an optional member that a call reads.
+  Else it changes nothing, and is `ORM510`.
+- **FR-032**: PostgreSQL has `CREATE UNIQUE INDEX … (shop, code) NULLS NOT DISTINCT`. SQLite has
+  `CREATE UNIQUE INDEX … (shop, ifnull(code, ''), code IS NULL)`: each column that may be null, and each call, takes two
+  places. That of a `Decimal` is `ifnull(price, '0') COLLATE goodb_decimal`, since the function loses the collation of the
+  column, and `1.0` and `1.00` are one value.
+- **FR-033**: It is an index and no constraint, as FR-004 says of a call.
+- **FR-034**: Migrations add, adopt and remove it. A member that turns optional or required makes the index of SQLite again.
+- **FR-035**: `status` and `adopt` compare it both ways: PostgreSQL by its catalog, SQLite by the key. `adopt` takes the index
+  of a constraint `UNIQUE NULLS NOT DISTINCT`, and the removal of such an index drops the constraint, if there is one.
+- **FR-036**: PostgreSQL before 15 answers with a syntax error, and the migration leaves nothing. Goodb does not ask for the
+  version first: the build does not know it, and no other statement does.
+
 ## Decided here
+
+- The issue shows `UNIQUE NULLS NOT DISTINCT (shop, code)`, the constraint. It is an index on PostgreSQL too: it refuses the
+  same rows with the same error, takes `where:` and a call, and is one thing in both databases.
+- A function that gives `T?` over members that all have a value does not count as an optional member: the issue asks for one
+  among the names.
 
 - A reference of one column is refused as an argument. The issue says members and literals, and the column of a reference
   follows the key of its target.

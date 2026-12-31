@@ -642,7 +642,7 @@ internal static class CommandStatements
 
             var matchingPartial = uniqueIndexes
                 .Where(x =>
-                    !x.HasCall
+                    x.IsMatchedByMembers
                     && (x.Where is not null || x.Sql is not null)
                     && keyColumns.SetEquals(x.Members.SelectMany(m => ColumnsOf(m.Name)))
                 )

@@ -1586,6 +1586,9 @@ create function lower(value: String): String = "lower"
 create function lower_of(value: String?): String? = "lower"
 create entity Account { id: Int @primary; email: String; name: String; nick: String?; day: Int; is_closed: Bool; rules { unique(lower(email)); index(lower(name) desc, day); unique(lower_of(nick), where: is_closed == false) } }
 
+create module index_nulls
+create entity Tag { id: Int @primary; shop: Int; code: String?; price: Decimal?; parent: Tag?; rules { unique(shop, code, nulls: same); unique(price, parent, nulls: same, where: shop > 1) } }
+
 create module key_parts
 create entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } }
 create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; marks: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { unique(tenant_id, enrollment.id, sheet_date) } }

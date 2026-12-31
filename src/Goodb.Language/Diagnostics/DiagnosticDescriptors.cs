@@ -2596,10 +2596,10 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM510 — an access method, include or database that an index cannot take (063).</summary>
+    /// <summary>ORM510 — an option that an index cannot take, or that changes nothing (063, 101).</summary>
     public static readonly DiagnosticDescriptor InvalidIndexOption = new(
         id: "ORM510",
-        title: "An access method, include or database that an index cannot take",
+        title: "An access method, include, nulls or database that an index cannot take",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

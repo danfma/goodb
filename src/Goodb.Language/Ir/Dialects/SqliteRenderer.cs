@@ -327,6 +327,28 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public static string TableName(TableRef table) =>
         table.Schema is null || table.IsNameExplicit ? table.Name : table.Schema + "." + table.Name;
 
+    // A null is apart from every value in an index of SQLite, so it takes a value there, and a second place tells it from
+    // a row that has that value (101).
+    public override IReadOnlyList<IndexKeyPart> IndexKeyParts(IndexColumn key)
+    {
+        if (!key.HasSameNulls)
+        {
+            return base.IndexKeyParts(key);
+        }
+
+        var sql = IndexKey(key);
+
+        var filled = key.IsDecimal
+            ? $"ifnull({sql}, '0') COLLATE {DecimalCollation}"
+            : $"ifnull({sql}, '')";
+
+        return
+        [
+            new IndexKeyPart(filled, null, key.Descending),
+            new IndexKeyPart(sql + " IS NULL", null, Descending: false),
+        ];
+    }
+
     // SQLite has one set of names for every table, so a derived name carries the module as that of the table does.
     public override string IndexName(TableRef table, IndexDef index) =>
         index.IsNameWritten || table.Schema is null || table.IsNameExplicit

@@ -95,6 +95,11 @@ internal static class DeclarationText
             arguments.Add("language: \"sql\"");
         }
 
+        if (index.AreNullsSame)
+        {
+            arguments.Add($"{AnnotationArguments.Nulls}: {AnnotationArguments.SameNulls}");
+        }
+
         if (index.SqlName is { } name)
         {
             arguments.Add("name: " + GoodbqlText.Quoted(name));

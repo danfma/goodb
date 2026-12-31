@@ -680,7 +680,8 @@ internal sealed class EntityChanges
             var canFail =
                 index.Declaration.IsUnique
                 && !Source.Indexes.Any(index.SaysTheSameAs)
-                && members.Any(HasValues);
+                // A null may repeat another one, and so may what a function gives for it (101).
+                && (!index.Declaration.IsMatchedByMembers || members.Any(HasValues));
 
             _changes.Add(
                 BlockPosition.Constraint,

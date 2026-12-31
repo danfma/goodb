@@ -32,6 +32,12 @@ internal static class IndexRules
             convention
         );
 
+        var nullable = EntityColumns.NullableColumns(
+            entity,
+            x => referred.ColumnsOf(entity, x, convention),
+            convention
+        );
+
         var diagnostics = new List<DiagnosticInfo>();
 
         foreach (var index in entity.Indexes)
@@ -51,6 +57,23 @@ internal static class IndexRules
             if (diagnostics.Count == before)
             {
                 diagnostics.AddRange(OptionProblems(entity, index, columns));
+
+                if (
+                    index.AreNullsSame
+                    && !index
+                        .Members.SelectMany(x => x.ReadNames)
+                        .SelectMany(x => columns[x])
+                        .Any(nullable.Contains)
+                )
+                {
+                    diagnostics.Add(
+                        Refused(
+                            index.Location,
+                            $"'nulls: same' changes nothing in an index of '{entity.Name}' whose members all have a value; "
+                                + "leave it out, or name an optional member"
+                        )
+                    );
+                }
             }
 
             if (index.Where is not null)

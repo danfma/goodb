@@ -519,6 +519,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
     }
 
+    protected override string SameNullsClause => " NULLS NOT DISTINCT";
+
     // CREATE INDEX IF NOT EXISTS acquires a SHARE lock and checks table ownership even when the index already exists.
     // Check to_regclass first so EnsureCreated skips existing indexes without locking or requiring table ownership.
     protected override string RenderCreateIndex(CreateIndexStatement create)

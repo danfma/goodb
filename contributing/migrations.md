@@ -82,6 +82,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
   `PostgreSqlIndexKey` does the same for a call in the key, with its collation; there a difference is another index
   ([101](../specs/101-index-functions/spec.md)). Both work over the copy of `PostgreSqlTableProbe`.
+- A column of an index may take two places in the key of SQLite (`nulls: same`). Who writes, pairs or compares the key of a
+  database asks its renderer for `IndexKeyParts`, and never for the columns alone.
 - A foreign key is found by its columns and its target, and its name is what the next one gets. A name alone finds none:
   databases that were taken over have names that no schema says, and a schema may give a key the name of another one,
   which `DROP CONSTRAINT` would then take.

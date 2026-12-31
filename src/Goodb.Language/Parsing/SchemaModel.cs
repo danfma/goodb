@@ -200,10 +200,10 @@ internal sealed record EntityModel(
 
     /// <summary>
     /// The unique indexes that name the key of a row by its members alone, as <c>matched by</c> does: none with a call
-    /// (101), which holds rows apart by what a function gives.
+    /// or with <c>nulls: same</c> (101), which hold rows apart by more than the values of the members.
     /// </summary>
     public IEnumerable<IndexModel> UniqueIndexesOverMembers =>
-        Indexes.Where(x => x.IsUnique && !x.HasCall);
+        Indexes.Where(x => x.IsUnique && x.IsMatchedByMembers);
 
     /// <summary>
     /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).

@@ -234,7 +234,7 @@ ORM444  | GoodbQL | Error    | Unknown member of a record
 ORM445  | GoodbQL | Error    | Member of an item that the conflict cannot read
 ORM508  | GoodbQL | Error    | A member that cannot be in an index
 ORM509  | GoodbQL | Error    | A condition that no index can have
-ORM510  | GoodbQL | Error    | An access method, include or database that an index cannot take
+ORM510  | GoodbQL | Error    | An access method, include, nulls or database that an index cannot take
 ORM511  | GoodbQL | Error    | Condition of no partial unique index
 ORM512  | GoodbQL | Error    | Two partial unique indexes fit the conflict target
 ORM514  | GoodbQL | Error    | A condition on a conflict target that is a constraint

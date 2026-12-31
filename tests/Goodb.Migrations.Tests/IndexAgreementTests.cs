@@ -1,6 +1,7 @@
 using Goodb.Migrations.Applying;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -33,7 +34,8 @@ public sealed class IndexAgreementTests
             found,
             method: null,
             static x => x,
-            StringComparer.Ordinal
+            StringComparer.Ordinal,
+            SqliteRenderer.Instance
         );
 
         await Assert.That(differences.Single()).Contains("its key is (code desc), and not");
