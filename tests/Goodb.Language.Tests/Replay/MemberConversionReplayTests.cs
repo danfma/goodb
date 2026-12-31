@@ -413,6 +413,43 @@ public sealed class MemberConversionReplayTests
             .IsEqualTo(Rules(after));
     }
 
+    // The later entity has a key from its first statement, and the part that 'by (…)' names only from a later one.
+    [Test]
+    [Arguments("", "add code: String; add unique(tenant_id, code)", "")]
+    [Arguments("", "add code: String }; alter entity Hall { add unique(tenant_id, code)", "")]
+    [Arguments("; code: String?", "alter code: String; add unique(tenant_id, code)", "")]
+    [Arguments("; code: String?; rules { unique(tenant_id, code) }", "alter code: String", "")]
+    [Arguments("", "add code: Int; add unique(tenant_id, code)", "String to Int")]
+    [Arguments("; code: Int?", "alter code: Int; add unique(tenant_id, code)", "String to Int")]
+    [Arguments("", "add code: String(5); add unique(tenant_id, code)", "varchar(5)")]
+    [Arguments("", "add note: String", "code")]
+    public async Task A_part_that_comes_later_than_its_entity_is_waited_for(
+        string created,
+        string added,
+        string problem
+    )
+    {
+        const string members = "id: Int @primary; tenant_id: Int; ";
+        const string relation = "room: Hall by (tenant_id shared, code)";
+
+        var hall =
+            $"create entity Hall {{ id: Int @primary; tenant_id: Int{created} }}; alter entity Hall {{ {added} }}";
+
+        var before = Booking(members + "room: String", "", "");
+        var change = Altering("alter " + relation) + "; " + hall;
+
+        if (problem.Length > 0)
+        {
+            await Assert.That(Replayed.Said(before, change)).Contains(problem);
+
+            return;
+        }
+
+        await Assert
+            .That(Rules(before, change))
+            .IsEqualTo(Rules(Booking(members + relation, "", "") + "; " + hall));
+    }
+
     [Test]
     public async Task A_relation_that_shares_every_part_of_a_later_key_is_refused()
     {

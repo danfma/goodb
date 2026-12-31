@@ -69,6 +69,36 @@ public sealed class MemberConversionConformanceTests
     private const string Orphan =
         "INSERT INTO [app.booking] (id, tenant_id, room_code, day) VALUES (12, 1, 'B2', 7);";
 
+    // The part that 'by (…)' names comes in a statement after the one that creates its entity.
+    [Test]
+    [Arguments("", "add code: String; add unique(tenant_id, code)", false)]
+    [Arguments("", "add code: String; add unique(tenant_id, code)", true)]
+    [Arguments("; code: String?", "alter code: String; add unique(tenant_id, code)", false)]
+    [Arguments("; code: String?", "alter code: String; add unique(tenant_id, code)", true)]
+    public async Task A_value_becomes_a_relation_to_an_entity_whose_part_comes_later(
+        string created,
+        string added,
+        bool isScript
+    )
+    {
+        var steps = new[]
+        {
+            "create module app; create entity Booking { id: Int @primary; tenant_id: Int; room: String }",
+            "module app; alter entity Booking { alter room: Hall by (tenant_id shared, code) }; "
+                + $"create entity Hall {{ id: Int @primary; tenant_id: Int{created} }}; alter entity Hall {{ {added} }}",
+        };
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(steps[..1]);
+            await database.MigratesAsync(steps);
+
+            await Assert.That(await database.DifferenceAsync(steps)).IsEmpty();
+        }
+    }
+
     [Test]
     [Arguments(Room, Ruled, false)]
     [Arguments(Room, Ruled, true)]

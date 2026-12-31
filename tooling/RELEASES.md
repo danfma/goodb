@@ -18,8 +18,11 @@
 - **Break**: a value that becomes a relation which shares every part of its key, to an entity that comes later in the file, is `ORM236`. The
   migration dropped the column of the value, with its data, and did not ask for `--allow-destructive`. Write `drop` for the member, or
   a `declare`.
+  **If a database already ran such a file**, that column is gone. Write in the file what it did, `drop room` and
+  `add room: Hall by (tenant_id shared, code shared with c)` in place of the `alter`, run `goodb migration lock`, and then
+  `goodb migration mark --converted` on each database: the SQL is the same, and nothing runs.
 - A value that becomes a relation to an entity that comes later in the file is held to its type and size there (`ORM236`, `ORM255`), as
-  where the entity is there already. It replayed, and `apply` refused it.
+  where the entity is there already, once the parts that `by (…)` names are there. It replayed, and `apply` refused it.
 - The `restore` of a reference whose parts have other names since says `declare`, and no longer to drop the member, which loses the data.
 
 ### Language, migrations — `count(…) as Long` is a `bigint` all the way, and a view with other aliases is the declared one (#337)

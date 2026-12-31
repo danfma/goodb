@@ -96,7 +96,8 @@ internal sealed class ReplayedMigration
 
     /// <summary>
     /// Judges the members of <see cref="LaterKeys"/> whose target has a key by now. After each statement: what a later one
-    /// does to the member starts from the columns it has then.
+    /// does to the member starts from the columns it has then. A value waits also for the parts that 'by (…)' names: those
+    /// that never come are told by the rules of the schema, at the end of the file.
     /// </summary>
     public void JudgeLaterKeys()
     {
@@ -107,6 +108,7 @@ internal sealed class ReplayedMigration
             if (
                 Database.References.TargetOf(owner, member) is not { } target
                 || !EntityColumns.HasIdentity(target.Model)
+                || (later.Value.Value is not null && LacksPart(owner, member))
             )
             {
                 continue;
@@ -125,8 +127,19 @@ internal sealed class ReplayedMigration
         }
     }
 
+    // Whether a part of 'by (…)' is not in the target yet, or is there and cannot be of a key, as an optional one.
+    private bool LacksPart(ReplayedEntity owner, string member) =>
+        Database
+            .References.TargetsOf(owner, owner.Model)
+            .SharedProblemOf(
+                owner.Model,
+                owner.Model.References.First(x => x.Name == member),
+                Database.Convention
+            )
+            is { HoldsColumns: false };
+
     // As where the entity is there already: the relation has the one column that the value had, which holds what it held
-    // (086). A key that names nothing of the target is told by the rules of the schema.
+    // (086).
     private void JudgeConverted(
         ReplayedEntity owner,
         string member,
