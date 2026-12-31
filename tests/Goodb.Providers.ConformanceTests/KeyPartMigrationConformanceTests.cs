@@ -642,24 +642,6 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await sqlite.DifferenceAsync(first, second)).IsEmpty();
     }
 
-    private static string ForeignKey(string reference, string part) =>
-        $"ALTER TABLE school.sheet ADD CONSTRAINT sheet_{reference}_tenant_id_{reference}_{part}_fkey "
-        + $"FOREIGN KEY ({reference}_tenant_id, {reference}_{part}) REFERENCES school.enrollment (tenant_id, {part});";
-
-    // SQLite changes no key of a table: the index is dropped by its name, and both tables are made as the project has them.
-    private static async Task<string> MadeAgainOnSqliteAsync(string index, string project)
-    {
-        await using var made = SqliteAppliedDatabase.Create();
-        await made.AppliesAsync(Authored(SchemaState.Empty, project));
-
-        var statements = await made.RowsAsync(
-            "SELECT sql FROM sqlite_master WHERE tbl_name LIKE 'school.%' AND sql IS NOT NULL ORDER BY rowid"
-        );
-
-        return $"sqlite::sql {{ DROP INDEX \"school.{index}\"; DROP TABLE \"school.sheet\"; "
-            + $"DROP TABLE \"school.enrollment\"; {string.Join("; ", statements)}; }}";
-    }
-
     // One made by hand over exactly the column of the part is adopted, and one over the whole reference is not it.
     [Test]
     [Arguments("(enrollment_id, sheet_date)", null)]
@@ -707,6 +689,125 @@ public sealed class KeyPartMigrationConformanceTests
                 Planned(state, "entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int }")
             )
             .ThrowsNothing();
+    }
+
+    // The rule stays under the other name, in the order that each database takes the statements (096).
+    [Test]
+    [Arguments("tenant_id", "UNIQUE (tenant_id, seat)")]
+    [Arguments("enrollment.tenant_id", "UNIQUE (enrollment_tenant_id, seat)")]
+    public async Task A_unique_over_a_shared_part_is_made_again_once_the_reference_stops_sharing(
+        string named,
+        string catalogue
+    )
+    {
+        const string single =
+            "entity Enrollment { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
+
+        const string members = "entity Sheet { code: Int @primary; seat: Int; tenant_id: Int; ";
+        var isOfPart = named != "tenant_id";
+        var referred = isOfPart ? Keyed : single;
+
+        var first = Authored(
+            SchemaState.Empty,
+            $"{referred}{members}enrollment: Enrollment by (tenant_id shared, id); "
+                + "rules { unique(enrollment.tenant_id, seat) } }"
+        );
+
+        var project =
+            $"{referred}{members}enrollment: Enrollment; rules {{ unique({named}, seat) }} }}";
+        var second = Authored(Replayed(first), project);
+
+        // Another column of the reference is of a 'declare', whose SQL a person writes.
+        if (isOfPart)
+        {
+            var again = await TablesOnSqliteAsync(project);
+
+            second = second.Replace(
+                "  todo",
+                "postgres::sql { ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_seat_key; "
+                    + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_enrollment_id_fkey; "
+                    + "ALTER TABLE school.sheet ADD COLUMN enrollment_tenant_id integer NOT NULL; "
+                    + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_enrollment_tenant_id_seat_key UNIQUE (enrollment_tenant_id, seat); "
+                    + ForeignKey("enrollment", "id")
+                    + " }; sqlite::sql { DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; "
+                    + again
+                    + "; }"
+            );
+        }
+
+        await Assert.That(Authored(Replayed(first, second), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(first, second);
+        await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([catalogue]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(first, second);
+        await Assert.That(await sqlite.DifferenceAsync(first, second)).IsEmpty();
+    }
+
+    // The part leaves while the table is kept: 'create' removes the index by the name that the table still has it under.
+    [Test]
+    public async Task A_kept_entity_comes_back_without_its_index_once_the_part_left()
+    {
+        const string index = "sheet_enrollment_id_seat_idx";
+        var rekeyed = Keyed.Replace(", id)", ", number)");
+
+        var project =
+            rekeyed + "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment }";
+
+        string[] kept =
+        [
+            Authored(SchemaState.Empty, Keyed + IndexedSheet),
+            "module school; keep entity Sheet",
+            "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); add primary(tenant_id, number) } } "
+                + "run { postgres::sql { ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_pkey; "
+                + "ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_pkey PRIMARY KEY (tenant_id, number); }; "
+                + $"sqlite::sql {{ DROP TABLE \"school.enrollment\"; {await TablesOnSqliteAsync(rekeyed)}; }} }}",
+        ];
+
+        var restored = Authored(Replayed(kept), project);
+        await Assert.That(restored).Contains($"remove index(name: \"{index}\")");
+
+        var run =
+            $"postgres::sql {{ DROP INDEX school.{index}; "
+            + "ALTER TABLE school.sheet RENAME COLUMN enrollment_id TO enrollment_number; "
+            + ForeignKey("enrollment", "number")
+            + " }; "
+            + await MadeAgainOnSqliteAsync(index, project);
+
+        string[] texts = [.. kept, restored.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+        await Assert.That(await database.RowsAsync(Indexes)).IsEmpty();
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    private static string ForeignKey(string reference, string part) =>
+        $"ALTER TABLE school.sheet ADD CONSTRAINT sheet_{reference}_tenant_id_{reference}_{part}_fkey "
+        + $"FOREIGN KEY ({reference}_tenant_id, {reference}_{part}) REFERENCES school.enrollment (tenant_id, {part});";
+
+    // SQLite changes no key of a table: the index is dropped by its name, and both tables are made as the project has them.
+    private static async Task<string> MadeAgainOnSqliteAsync(string index, string project) =>
+        $"sqlite::sql {{ DROP INDEX \"school.{index}\"; DROP TABLE \"school.sheet\"; "
+        + $"DROP TABLE \"school.enrollment\"; {await TablesOnSqliteAsync(project)}; }}";
+
+    // The SQL that makes the tables of a project, and their indexes.
+    private static async Task<string> TablesOnSqliteAsync(string project)
+    {
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.AppliesAsync(Authored(SchemaState.Empty, project));
+
+        return string.Join(
+            "; ",
+            await made.RowsAsync(
+                "SELECT sql FROM sqlite_master WHERE tbl_name LIKE 'school.%' AND sql IS NOT NULL ORDER BY rowid"
+            )
+        );
     }
 
     private static SchemaState Replayed(params string[] texts) =>

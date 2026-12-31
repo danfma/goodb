@@ -511,6 +511,19 @@ public class CreateKeyPartTests
         await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
     }
 
+    // Who reads the schema after a migration sees what the replay itself holds.
+    [Test]
+    public async Task The_state_has_the_columns_that_an_index_holds_of_its_parts()
+    {
+        var state = Schemas.Replayed(
+            $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ index(enrollment.id, seat) }} }}"
+        );
+
+        var index = state.Modules.Single().Entities.Single(x => x.Name == "Sheet").Indexes.Single();
+
+        await Assert.That(index.Members[0].HeldColumns).IsEquivalentTo(["enrollment_id"]);
+    }
+
     // The name is that of the last rename, two references away and before the part left.
     [Test]
     public async Task An_index_over_a_part_that_is_a_reference_is_removed_by_the_name_that_a_rename_gave_it()

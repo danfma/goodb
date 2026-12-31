@@ -7,8 +7,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
-/// Leaves in the indexes of the live entities the columns of each part of a reference that they name (096): once the part
-/// leaves the key of its target, nothing else says what the index is called.
+/// The columns of each part of a reference that the indexes of the live entities name (096), as they were last: once the
+/// part leaves the key of its target, nothing else says what the index is called.
 /// </summary>
 internal sealed class IndexPartColumns
 {
@@ -18,8 +18,8 @@ internal sealed class IndexPartColumns
     // What changed since the columns were last held.
     private readonly HashSet<ReplayedEntity> _changed = [];
 
-    // The columns that the keys of each entity had when those that refer to it were last looked at.
-    private readonly Dictionary<ReplayedEntity, string> _keys = [];
+    // What the keys of each entity were when those that refer to it were last looked at.
+    private readonly Dictionary<ReplayedEntity, string> _keySignatures = [];
 
     // Whether any index ever named a part: most schemas have none, and pay nothing for it.
     private bool _isNeeded;
@@ -37,11 +37,13 @@ internal sealed class IndexPartColumns
     }
 
     /// <summary>
-    /// Holds the columns as they are now, of what changed since the last time and of what refers to a key that has other
-    /// columns, however far. It is asked after each change, before another one may take a part away.
+    /// The entities whose indexes have other columns to hold than the last time, with the indexes that hold them: those
+    /// of what changed since, and of what refers to a key that has other columns, however far. It is asked after each
+    /// change, before another one may take a part away.
     /// </summary>
-    public void Hold()
+    public IReadOnlyList<(ReplayedEntity Entity, EquatableArray<IndexModel> Indexes)> TakeHeld()
     {
+        var held = new List<(ReplayedEntity, EquatableArray<IndexModel>)>();
         var pending = new Queue<ReplayedEntity>(_isNeeded ? _changed : []);
         var seen = new HashSet<ReplayedEntity>(pending);
         _changed.Clear();
@@ -52,71 +54,67 @@ internal sealed class IndexPartColumns
 
             if (entity.IsDropped)
             {
-                _keys.Remove(entity);
+                _keySignatures.Remove(entity);
 
                 continue;
             }
 
-            HoldOf(entity);
+            var columns = ColumnsOf(entity);
 
-            if (!HasOtherKeys(entity))
+            if (IndexesHolding(entity, columns) is { } indexes)
+            {
+                held.Add((entity, indexes));
+            }
+
+            var signature = KeySignatureOf(entity, columns);
+
+            if (_keySignatures.TryGetValue(entity, out var before) && before == signature)
             {
                 continue;
             }
+
+            _keySignatures[entity] = signature;
 
             foreach (var referrer in _references.Of(entity).Select(x => x.Owner).Where(seen.Add))
             {
                 pending.Enqueue(referrer);
             }
         }
+
+        return held;
     }
 
-    private void HoldOf(ReplayedEntity entity)
+    // Null when they hold these columns already, or name no part. What a kept table holds stays as it was.
+    private static EquatableArray<IndexModel>? IndexesHolding(
+        ReplayedEntity entity,
+        Dictionary<string, IReadOnlyList<string>> columns
+    )
     {
         if (entity.IsKept || !entity.Model.Indexes.Any(x => x.NamesAPart))
         {
-            return;
+            return null;
         }
 
-        var columns = ColumnsOf(entity);
+        var indexes = new EquatableArray<IndexModel>([
+            .. entity.Model.Indexes.Select(x => x.HoldingPartColumns(columns)),
+        ]);
 
-        entity.Model = entity.Model with
-        {
-            Indexes = new EquatableArray<IndexModel>([
-                .. entity.Model.Indexes.Select(x => x.HoldingPartColumns(columns)),
-            ]),
-        };
+        return indexes.Equals(entity.Model.Indexes) ? null : indexes;
     }
 
-    private bool HasOtherKeys(ReplayedEntity entity)
+    // The names and the columns of each key: a part is told by the name of its member.
+    private static string KeySignatureOf(
+        ReplayedEntity entity,
+        Dictionary<string, IReadOnlyList<string>> columns
+    )
     {
-        var columns = ColumnsOf(entity);
-
-        // With the names too: a part is told by that of the member.
-        var keys = string.Join(
+        return string.Join(
             ";",
-            UniqueKeys
-                .Of(entity.Model)
-                .Select(key =>
-                    string.Join(
-                        ",",
-                        key.Select(x =>
-                            columns.TryGetValue(x, out var held)
-                                ? $"{x}:{string.Join("+", held)}"
-                                : x
-                        )
-                    )
-                )
+            UniqueKeys.Of(entity.Model).Select(key => string.Join(",", key.Select(Signed)))
         );
 
-        if (_keys.TryGetValue(entity, out var before) && before == keys)
-        {
-            return false;
-        }
-
-        _keys[entity] = keys;
-
-        return true;
+        string Signed(string name) =>
+            columns.TryGetValue(name, out var found) ? $"{name}:{string.Join("+", found)}" : name;
     }
 
     private Dictionary<string, IReadOnlyList<string>> ColumnsOf(ReplayedEntity entity)

@@ -304,7 +304,14 @@ internal sealed class ReplayedDatabase
     }
 
     /// <summary>After each change: the indexes hold the columns of the parts that they name (096).</summary>
-    public void HoldPartColumns() => _partColumns.Hold();
+    public void HoldPartColumns()
+    {
+        foreach (var (entity, indexes) in _partColumns.TakeHeld())
+        {
+            entity.Model = entity.Model with { Indexes = indexes };
+            entity.Module.Put(entity.Id, entity.Model);
+        }
+    }
 
     /// <summary>Gives an entity another name, another module or both, and follows it wherever it is named.</summary>
     public void Move(ReplayedEntity entity, ReplayedModule module, string name, Touch touch)

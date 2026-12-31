@@ -93,10 +93,10 @@ internal static class IndexDefinitions
             convention
         );
 
-        var ofKey = index.Members.Select(x => ColumnsNowOrHeld(x, columns)).ToList();
+        var keyColumns = index.Members.Select(x => ColumnsNowOrHeld(x, columns)).ToList();
 
-        return ofKey.All(x => x.Count > 0)
-            ? DerivedName(table, index, ofKey.SelectMany(x => x).Distinct())
+        return keyColumns.All(x => x.Count > 0)
+            ? DerivedName(table, index, keyColumns.SelectMany(x => x).Distinct())
             : null;
     }
 
@@ -216,7 +216,7 @@ internal static class IndexDefinitions
     public static string DerivedName(string table, IndexModel index, IEnumerable<string> columns) =>
         ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
 
-    // What a kept table holds of a part stays under the columns that it had, whatever the part is called since.
+    // Those that it has now, and those that were held only once the name is of nothing: a kept table still has them.
     private static IReadOnlyList<string> KeyColumnsOf(
         EntityModel entity,
         IndexMember member,

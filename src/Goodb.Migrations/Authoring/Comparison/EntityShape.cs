@@ -294,14 +294,9 @@ internal sealed record ComparedConstraint(
     private bool NamesAPart =>
         Declaration?.Targets.Any(x => PartName.PartOf(x) is not null) == true;
 
-    // A reference that starts or stops sharing, or whose target has another key, has other columns under its name: a
-    // key that names parts does not follow it, as one that names it whole does.
-    private bool HoldsThePartsOf(ComparedConstraint other) =>
-        HeldParts.Equals(other.HeldParts) || !(NamesAPart || other.NamesAPart);
-
     public bool SaysTheSameAs(ComparedConstraint other) =>
         Role == other.Role
-        && HoldsThePartsOf(other)
+        && HeldPartsRule.IsMetBy(HeldParts, other.HeldParts, NamesAPart || other.NamesAPart)
         && Members.Equals(other.Members)
         && PartLayout.Equals(other.PartLayout)
         && Condition == other.Condition;
@@ -342,9 +337,10 @@ internal sealed record ComparedIndex(
     public bool SaysTheSameAs(ComparedIndex other) =>
         Says == other.Says
         && PartLayout.Equals(other.PartLayout)
-        && (
-            HeldParts.Equals(other.HeldParts)
-            || !(Declaration.NamesAPart || other.Declaration.NamesAPart)
+        && HeldPartsRule.IsMetBy(
+            HeldParts,
+            other.HeldParts,
+            Declaration.NamesAPart || other.Declaration.NamesAPart
         );
 
     public bool IsSameAs(ComparedIndex other) => SaysTheSameAs(other) && Name == other.Name;
