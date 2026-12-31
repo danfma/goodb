@@ -4,7 +4,7 @@ using Testcontainers.PostgreSql;
 namespace Goodb.Testing.PostgreSql;
 
 /// <summary>
-/// The PostgreSQL container that the tests of an assembly share, which starts when first asked for: a container for each test
+/// The PostgreSQL server that the tests of an assembly share, which starts when first asked for: a container for each test
 /// left the machine without memory, and some did not answer in time. What belongs to the whole server, such as a
 /// role, is shared by the tests: give it a name that no other test uses.
 /// </summary>
@@ -16,7 +16,7 @@ public static class PostgresServer
 {
     private static readonly List<string> Preparations = [];
 
-    private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
+    private static readonly Lazy<Task<PostgresEngine>> Engine = new(StartAsync);
 
     /// <summary>
     /// SQL that every database of the server starts with, such as the types that the schemas of an assembly name. It is
@@ -26,7 +26,7 @@ public static class PostgresServer
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
-        if (Container.IsValueCreated)
+        if (Engine.IsValueCreated)
         {
             throw new InvalidOperationException("The server has started already.");
         }
@@ -37,52 +37,69 @@ public static class PostgresServer
     /// <summary>The connection string of the default database of the server.</summary>
     public static async Task<string> ConnectionStringAsync()
     {
-        var server = await Container.Value;
+        var engine = await Engine.Value;
 
-        return server.GetConnectionString();
+        return engine.ConnectionString;
+    }
+
+    /// <summary>Makes an empty database that has what every database of the server starts with.</summary>
+    internal static async Task CreateEmptyDatabaseAsync(string name)
+    {
+        var engine = await Engine.Value;
+
+        await RunAsync(engine.CreateDatabase(name));
+    }
+
+    /// <summary>Runs a statement in the default database of the server.</summary>
+    internal static async Task RunAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(await ConnectionStringAsync());
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
     }
 
     /// <summary>The container, which holds the tools of PostgreSQL, such as <c>psql</c>.</summary>
-    internal static Task<PostgreSqlContainer> ContainerAsync() => Container.Value;
+    /// <exception cref="NotSupportedException">The tests run on a server that somebody else started.</exception>
+    internal static async Task<PostgreSqlContainer> ContainerAsync()
+    {
+        var engine = await Engine.Value;
 
-    /// <summary>Disposes the container, if one started.</summary>
+        return engine.Container;
+    }
+
+    /// <summary>Disposes the container, if one started. A server that somebody else started goes on.</summary>
     public static async Task StopAsync()
     {
-        if (Container is { IsValueCreated: true, Value.IsCompletedSuccessfully: true })
+        if (Engine is { IsValueCreated: true, Value.IsCompletedSuccessfully: true })
         {
-            var server = await Container.Value;
-            await server.DisposeAsync();
+            var engine = await Engine.Value;
+            await engine.DisposeAsync();
         }
     }
 
-    // Every test has pools of its own, and they add up to more than the 100 connections of the default. A test that
-    // creates the schema, and a template, creates the tables of a whole project in one transaction, which locks every one
-    // of them and its indexes, and those that run together do not fit into the 64 locks for each connection of the default ("out of shared memory").
-    private static async Task<PostgreSqlContainer> StartAsync()
+    private static async Task<PostgresEngine> StartAsync()
     {
-        var server = new PostgreSqlBuilder("postgres:16-alpine")
-            .WithCommand("-c", "max_connections=500", "-c", "max_locks_per_transaction=256")
-            .Build();
+        var engine = await PostgresEngine.StartAsync();
 
         try
         {
-            await server.StartAsync();
-            await PrepareTemplateAsync(server);
+            await PrepareTemplateAsync(engine);
 
-            return server;
+            return engine;
         }
         catch
         {
-            await server.DisposeAsync();
+            await engine.DisposeAsync();
             throw;
         }
     }
 
-    private static async Task PrepareTemplateAsync(PostgreSqlContainer server)
+    private static async Task PrepareTemplateAsync(PostgresEngine engine)
     {
-        var template = new NpgsqlConnectionStringBuilder(server.GetConnectionString())
+        var template = new NpgsqlConnectionStringBuilder(engine.ConnectionString)
         {
-            Database = "template1",
+            Database = engine.Template,
             // A connection left to the template would refuse the databases that are copied from it.
             Pooling = false,
         }.ConnectionString;

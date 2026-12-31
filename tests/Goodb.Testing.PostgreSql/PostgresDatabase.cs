@@ -56,7 +56,7 @@ public sealed class PostgresDatabase : IAsyncDisposable
         await ClearPoolAsync();
 
         // For those of a pool of another connection string.
-        await RunOnServerAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+        await PostgresServer.RunAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
     }
 
     /// <summary>
@@ -66,10 +66,10 @@ public sealed class PostgresDatabase : IAsyncDisposable
     internal async Task CloseToConnectionsAsync()
     {
         await ClearPoolAsync();
-        await RunOnServerAsync($"ALTER DATABASE {_name} WITH ALLOW_CONNECTIONS false");
+        await PostgresServer.RunAsync($"ALTER DATABASE {_name} WITH ALLOW_CONNECTIONS false");
 
         // For those of a pool of another connection string.
-        await RunOnServerAsync(
+        await PostgresServer.RunAsync(
             $"SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = '{_name}'"
         );
     }
@@ -79,8 +79,15 @@ public sealed class PostgresDatabase : IAsyncDisposable
     /// The files are copied as they are. The default of PostgreSQL writes each page to its log too, which is meant for a
     /// server that has much else to write.
     /// </remarks>
-    internal Task<PostgresDatabase> CopyAsync() =>
-        CreateAsync($"TEMPLATE {_name} STRATEGY FILE_COPY");
+    internal async Task<PostgresDatabase> CopyAsync()
+    {
+        var name = NewName();
+        await PostgresServer.RunAsync(
+            $"CREATE DATABASE {name} TEMPLATE {_name} STRATEGY FILE_COPY"
+        );
+
+        return await OfNameAsync(name);
+    }
 
     private async Task ClearPoolAsync()
     {
@@ -89,13 +96,18 @@ public sealed class PostgresDatabase : IAsyncDisposable
     }
 
     /// <summary>An empty database.</summary>
-    public static Task<PostgresDatabase> CreateAsync() => CreateAsync(options: string.Empty);
-
-    private static async Task<PostgresDatabase> CreateAsync(string options)
+    public static async Task<PostgresDatabase> CreateAsync()
     {
-        var name = $"test_{Guid.NewGuid():N}";
-        await RunOnServerAsync($"CREATE DATABASE {name} {options}");
+        var name = NewName();
+        await PostgresServer.CreateEmptyDatabaseAsync(name);
 
+        return await OfNameAsync(name);
+    }
+
+    private static string NewName() => $"test_{Guid.NewGuid():N}";
+
+    private static async Task<PostgresDatabase> OfNameAsync(string name)
+    {
         var server = await PostgresServer.ConnectionStringAsync();
 
         var connectionString = new NpgsqlConnectionStringBuilder(server)
@@ -104,14 +116,5 @@ public sealed class PostgresDatabase : IAsyncDisposable
         }.ConnectionString;
 
         return new PostgresDatabase(name, connectionString);
-    }
-
-    private static async Task RunOnServerAsync(string sql)
-    {
-        var server = await PostgresServer.ConnectionStringAsync();
-        await using var connection = new NpgsqlConnection(server);
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync();
     }
 }
