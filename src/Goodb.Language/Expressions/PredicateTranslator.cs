@@ -548,14 +548,79 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return scope.DatabaseCall(call, this);
         }
 
-        if (NativeFunction.Find(call.Library, call.Name) is not { } function)
+        if (call.IsNamedAlone && scope.DeclaresFunction(call.Name))
         {
-            scope.Invalid(call.Location, NativeFunction.Unknown(call.Library!, call.Name));
+            return scope.DatabaseCall(call with { Library = null, IsNamedAlone = false }, this);
+        }
+
+        if (LanguageFunctions.Find(call.Name) is not { } function)
+        {
+            scope.Invalid(call.Location, LanguageFunctions.Unknown(call.Name));
 
             return null;
         }
 
-        return new Operand(function.Sql, function.Type) { Input = function.Call };
+        if (!TakesAsMany(call, function))
+        {
+            return null;
+        }
+
+        return function == LanguageFunctions.HasKey ? HasKey(call)
+            : function.Text is { } text ? Texts.Function(call, text)
+            : new Operand(new NowExpr(), function.Result) { Input = NativeFunction.Now.Call };
+    }
+
+    private bool TakesAsMany(FunctionExpression call, LanguageFunction function)
+    {
+        var count = function.Parameters.Count;
+
+        if (call.Arguments.Count == count)
+        {
+            return true;
+        }
+
+        var taken = count switch
+        {
+            0 => "no argument",
+            1 => "one argument",
+            _ => "two arguments",
+        };
+
+        scope.Invalid(
+            call.Location,
+            $"'{call.Written}' takes {taken}, as in '{function.Signature}'"
+        );
+
+        return false;
+    }
+
+    // Whether a Map has a key: one of a column, one that an entity holds, or one with a table.
+    private Operand? HasKey(FunctionExpression call)
+    {
+        var map = call.Arguments[0];
+
+        if (
+            scope.TableCollectionOf(map) is null
+            && !scope.IsReadValues(map)
+            && !scope.IsValueCollection(map)
+        )
+        {
+            if (Translate(map, expected: null) is { } value)
+            {
+                scope.Invalid(map.Location, $"'{call.Written}' asks a Map, not a {value.TypeName}");
+            }
+
+            return null;
+        }
+
+        return Call(
+            new CallExpression(
+                map,
+                MethodCatalog.ContainsKey,
+                new EquatableArray<Expression>([call.Arguments[1]]),
+                call.Location
+            )
+        );
     }
 
     private Operand? Choice(ChoiceExpression choice, GoodbType? expected, bool isAssigned)

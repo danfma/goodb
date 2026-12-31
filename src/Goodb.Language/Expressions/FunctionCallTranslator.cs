@@ -244,7 +244,8 @@ internal sealed class FunctionCallTranslator(
 
         var advice =
             elsewhere.Count > 0 ? $"; write '{elsewhere[0]}.{call.Name}(…)'"
-            : call.Name == NativeFunction.Now.Name ? $"; the clock is {NativeFunction.Now.Call}"
+            : LanguageFunctions.Find(call.Name) is { } ofLanguage
+                ? $"; that of the language is '{ofLanguage.Qualified}(…)'"
             : string.Empty;
 
         scope.Report(

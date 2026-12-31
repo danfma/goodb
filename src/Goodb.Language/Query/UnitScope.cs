@@ -1879,6 +1879,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             : MethodCatalog.MomentMember(last) is not null && IsOfAValue(segments);
     }
 
+    public override bool DeclaresFunction(string name) =>
+        unit.Entities.Functions.Find(unit.Module, name) is not null
+        // A migration calls the functions of its module in defaults alone, and says so of any other call.
+        || unit.Entities.DefaultFunctions(unit.Module, name) is not null
+        || unit.Entities.Functions.Written.Find(unit.Module, name) is not null;
+
     public override Operand? DatabaseCall(
         FunctionExpression call,
         PredicateTranslator translator

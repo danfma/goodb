@@ -2008,6 +2008,41 @@ internal sealed class ExpressionParser(
         && tokens[Position + 2].Kind == TokenKind.Identifier
         && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
 
+    // A function that the module declares is called by its name, and that of the language after 'std.' (105).
+    private bool IsFunctionOfLanguage(string name) =>
+        LanguageFunctions.Find(name) is not null && !TypeNames.Functions.Contains(name);
+
+    private bool NamesFunctionOfLibrary(Token first) =>
+        !inCheck
+        && first.Text == LanguageFunctions.Library
+        && Next.Kind == TokenKind.Dot
+        && tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind == TokenKind.Identifier
+        && tokens[System.Math.Min(Position + 3, tokens.Count - 1)].Kind == TokenKind.LeftParen;
+
+    // 'name(arguments)' of a function of the language, from its name on; 'first' is where the call starts.
+    private FunctionExpression? ParseLanguageCall(Token first)
+    {
+        var name = Current;
+        Position += 2; // the name and '('
+
+        said?.Word(TokenLocation.Of(filePath, name), name.Text, NameKind.Function);
+
+        if (ParseArguments() is not { } arguments)
+        {
+            return null;
+        }
+
+        return new FunctionExpression(
+            LanguageFunctions.Library,
+            name.Text,
+            new EquatableArray<Expression>([.. arguments]),
+            TokenLocation.Between(filePath, first, tokens[Position - 1])
+        )
+        {
+            IsNamedAlone = first == name,
+        };
+    }
+
     // 'module.name(' where the module is no name of the unit: a method follows a row or a 'let'.
     private bool NamesFunctionOfModule(Token first) =>
         !inCheck
@@ -2059,6 +2094,13 @@ internal sealed class ExpressionParser(
             }
         }
 
+        if (NamesFunctionOfLibrary(first))
+        {
+            Position += 2; // 'std' and '.'
+
+            return ParseLanguageCall(first);
+        }
+
         if (NamesFunctionOfModule(first))
         {
             qualifications?.Qualifies(first.Text);
@@ -2099,7 +2141,9 @@ internal sealed class ExpressionParser(
                     : ParseAggregateCall(first, aggregateKind);
             }
 
-            return inCheck ? RefuseCall() : ParseDatabaseCall(library: null, first);
+            return inCheck ? RefuseCall()
+                : IsFunctionOfLanguage(first.Text) ? ParseLanguageCall(first)
+                : ParseDatabaseCall(library: null, first);
         }
 
         // What follows the name of a parameter is read as what follows any value. A record is read by its members, as a

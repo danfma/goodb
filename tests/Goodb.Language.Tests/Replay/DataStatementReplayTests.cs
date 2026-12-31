@@ -146,7 +146,7 @@ public sealed class DataStatementReplayTests
     [Arguments("insert Customer c { c.id = 1; c.mail = \"b\"; c.version = 1 }", "version")]
     [Arguments("delete Customer c where c.phone == std::nothing()", "nothing")]
     [Arguments(
-        "delete Customer c where lower(c.mail) == \"a\" && reverse(c.mail) == \"a\"",
+        "delete Customer c where fold(c.mail) == \"a\" && reverse(c.mail) == \"a\"",
         "reverse"
     )]
     [Arguments("insert Customer c { c.id = 1; c.mail = \"a\0b\" }", "U+0000")]
@@ -156,6 +156,31 @@ public sealed class DataStatementReplayTests
 
         await Assert.That(said).StartsWith("ORM239 0002(2,");
         await Assert.That(said).Contains(words);
+    }
+
+    // 105: which function a name is depends on what the module has declared at that line.
+    [Test]
+    [Arguments("", "trim(c.mail) == \"a\"", "")]
+    [Arguments("", "trim(c.id) == 1", "takes a String")]
+    [Arguments(
+        "create function trim(value: String): String = \"f\"",
+        "trim(c.mail) == \"a\"",
+        "that of the language is 'std.trim(…)'"
+    )]
+    [Arguments("create function trim(value: Int): Int = \"f\"", "std.trim(c.mail) == \"a\"", "")]
+    public async Task The_function_that_the_module_declares_comes_before_that_of_the_language(
+        string declared,
+        string condition,
+        string refused
+    )
+    {
+        var said = Replayed.Said(
+            Shop + "\n" + declared,
+            "module shop\ndelete Customer c where " + condition
+        );
+
+        await Assert.That(said.Length == 0).IsEqualTo(refused.Length == 0);
+        await Assert.That(said).Contains(refused);
     }
 
     // 048: the statements of the items would be left out, and the migration applied in part.

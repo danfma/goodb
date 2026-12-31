@@ -321,6 +321,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public virtual bool AcceptsUnread(System.Func<Operand?> read) => read() is not null;
 
     /// <summary>
+    /// Whether the module declares a function of the name, which then comes before that of the language (105). The parser
+    /// of a unit knows it, and that of a migration does not: there what is declared depends on the line.
+    /// </summary>
+    public virtual bool DeclaresFunction(string name) => false;
+
+    /// <summary>
     /// A call of a function of the database (042), or of one that is written in GoodbQL (103). A unit and the body of a
     /// function write one, and the others say that there is none here.
     /// </summary>

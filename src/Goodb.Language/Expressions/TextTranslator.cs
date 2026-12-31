@@ -46,6 +46,58 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         };
     }
 
+    /// <summary>A function of the language over a text, or the length of a <c>Bytes</c> (105).</summary>
+    public Operand? Function(FunctionExpression call, TextFunction function)
+    {
+        var looks = call.Arguments.Count > 1;
+        var text = call.Arguments[0];
+
+        if (
+            looks
+            && scope.ReportsSelfComparison(text, call.Arguments[1], call.Written, call.Location)
+        )
+        {
+            return null;
+        }
+
+        var value = expressions.Translate(text, expected: null);
+
+        if (value is null || looks && scope.RefusesMissing(value, call.Location))
+        {
+            return null;
+        }
+
+        var takesBytes = function == TextFunction.Length;
+
+        if (value.Type != GoodbType.String && !(takesBytes && value.Type.IsBinary))
+        {
+            var taken = takesBytes ? "a String or a Bytes" : "a String";
+            scope.Invalid(text.Location, $"'{call.Written}' takes {taken}, not a {value.TypeName}");
+
+            return null;
+        }
+
+        if (looks)
+        {
+            return Search(call.Arguments[1], call.Written, function, value);
+        }
+
+        if (function is TextFunction.ToLower or TextFunction.ToUpper)
+        {
+            scope.Report(DiagnosticDescriptors.AsciiOnlyCase, call.Location, call.Written);
+        }
+
+        var written = value.Type.IsBinary ? TextFunction.ByteLength : function;
+
+        return new Operand(
+            new TextFunctionExpr(written, value.Sql),
+            takesBytes ? GoodbType.Int : GoodbType.String
+        )
+        {
+            Absence = value.Absence,
+        };
+    }
+
     public Operand? Call(CallExpression call)
     {
         if (call.Method == "Length")
@@ -112,7 +164,9 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return null;
         }
 
-        return looks ? Search(call, known, receiver) : Transformed(call, known, receiver);
+        return looks
+            ? Search(call.Arguments[0], call.Method, known, receiver)
+            : Transformed(call, known, receiver);
     }
 
     // Written as a call only for a Bytes (054): a String has 'Length' as a property, as in C#.
@@ -145,9 +199,13 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         return Length(receiver, call.Location);
     }
 
-    private Operand? Search(CallExpression call, TextFunction function, Operand receiver)
+    private Operand? Search(
+        Expression written,
+        string name,
+        TextFunction function,
+        Operand receiver
+    )
     {
-        var written = call.Arguments[0];
         var argument = expressions.Sought(written, GoodbType.String);
 
         if (argument is null)
@@ -159,7 +217,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 written.Location,
-                $"'{call.Method}' looks for a text, not for a {argument.TypeName}"
+                $"'{name}' looks for a text, not for a {argument.TypeName}"
             );
 
             return null;

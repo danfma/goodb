@@ -691,9 +691,12 @@ internal sealed record FunctionExpression(
     /// <summary>Whether <c>::</c> was written where a module takes a <c>.</c> (049), which a <c>@default</c> refuses.</summary>
     public bool UsesColons { get; init; }
 
+    /// <summary>Whether it is a function of the language (105) whose name stands alone, without <c>std.</c>.</summary>
+    public bool IsNamedAlone { get; init; }
+
     /// <summary>The name as it is written.</summary>
     public string Written =>
-        Library is null ? Name
+        Library is null || IsNamedAlone ? Name
         : IsOfTheDatabase ? Library + "." + Name
         : Library + "::" + Name;
 

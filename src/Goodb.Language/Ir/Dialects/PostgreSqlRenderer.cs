@@ -429,10 +429,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     private static readonly string ExactZero = "0." + new string('0', 60);
 
-    // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
-    private const string WhiteSpace =
-        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
-
     public static readonly PostgreSqlRenderer Instance = new();
 
     /// <summary>
@@ -810,24 +806,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         TextFunction function,
         string text,
         string argument
-    ) =>
-        function switch
-        {
-            TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
-            TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
-            // A suffix is a prefix of the text read backwards. 'right' would write the argument twice, which doubles
-            // the statement with every level it is nested in.
-            TextFunction.EndsWith => "starts_with(reverse("
-                + text
-                + "), reverse("
-                + argument
-                + "))",
-            TextFunction.ByteLength => "octet_length(" + text + ")",
-            TextFunction.ToLower => "lower(" + text + ")",
-            TextFunction.ToUpper => "upper(" + text + ")",
-            TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
-            _ => "length(" + text + ")",
-        };
+    ) => LanguageFunctions.SqlOf(function).PostgreSql(text, argument);
 
     protected override string RenderMomentPart(string moment, MomentPart part) =>
         part switch

@@ -325,9 +325,16 @@ internal sealed class AssignedValueValidator(
         string memberLabel
     )
     {
-        var function = NativeFunction.Find(call.Library, call.Name);
+        var function = LanguageFunctions.Find(call.Name);
 
-        if (function?.ConvertsWhenAssignedTo(GoodbType.From(assigned)) == true)
+        // Of the functions, the clock alone has refusals of its own: the translator types what any other gives.
+        if (
+            function is not null
+            && (
+                function != LanguageFunctions.Now
+                || function.ConvertsWhenAssignedTo(GoodbType.From(assigned))
+            )
+        )
         {
             return null;
         }
@@ -337,7 +344,7 @@ internal sealed class AssignedValueValidator(
             (null, _) => Report(
                 DiagnosticDescriptors.InvalidOperand,
                 call.Location,
-                NativeFunction.Unknown(call.Library!, call.Name)
+                LanguageFunctions.Unknown(call.Name)
             ),
             // The function is std::now(), an instant, which each of these refusals says.
             (_, "LocalDateTime") => Report(

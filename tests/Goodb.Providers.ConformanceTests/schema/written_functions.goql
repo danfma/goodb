@@ -19,7 +19,7 @@ function either(first: Bool, second: Bool) { first || second }
 function is_same(value: Uuid) { value == value }
 function is_missing(value: Decimal?) { value is null }
 function labelled(name: String, note: String?) { name + ": " + (note ?? "none") }
-function size_of(name: String) { name.Length }
+function size_of(name: String) { length(name) }
 function repeated(text: String?) { (text ?? "") + "/" + (text ?? "") }
 function echoed(value: Uuid) { value == value ? value : value }
 
