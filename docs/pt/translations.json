@@ -7,6 +7,10 @@
     "source": "034b054dde6f2df7e0179d65e95c58048de20b7b168f59e49f4415f6b0bd3b59",
     "code": "df4336fbedf96a94992d2e2ea8a396d7b2f0620bafce32585dbbdeda832eed4a"
   },
+  "guides/custom-types-and-database-features.md": {
+    "source": "d1b442511732a2f7a386c55a7ed635e3d918d35e65960047470e7b69a36760be",
+    "code": "3fcd192fda283e969cadef134778afdc7335f0574bd6d4e4f2c16729d575c330"
+  },
   "guides/goodbql-schema.md": {
     "source": "de023009d510ddca1ef8421c7c5c432f9074a54aee531ecc1bae3872747860c9",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"

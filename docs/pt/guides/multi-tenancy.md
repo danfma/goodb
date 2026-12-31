@@ -84,7 +84,7 @@ Os valores são enviados como `set_config(name, value, true)` antes de cada inst
 
 Uma aplicação que mantém a própria conexão, e já define esses valores por conta própria, os entrega à [sessão sobre essa conexão](#sobre-uma-conexão-que-define-os-valores-por-conta-própria).
 
-Um tenant pode ser guardado em uma coluna de [outro tipo](../../guides/custom-types-and-database-features.md#column-types), como `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: o valor de sessão continua sendo um `Uuid`, e o Goodb faz o cast onde ele encontra a coluna.
+Um tenant pode ser guardado em uma coluna de [outro tipo](custom-types-and-database-features.md#tipos-de-coluna), como `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: o valor de sessão continua sendo um `Uuid`, e o Goodb faz o cast onde ele encontra a coluna.
 
 Um `insert` que omite um membro com `@default(session::name)` grava o valor da sessão. Uma chave de outro tenant, dada a uma referência que compartilha o tenant, lança `SharedPartMismatchException` antes de enviar qualquer coisa. O mesmo faz um `update` cujo `where` diz o tenant (`where p.tenant_id == session::tenant_id && p.id == id`). Uma policy não conta: um `update` que não diz o tenant só pode comparar a chave com a linha, então a instrução lança a mesma exceção, e [a transação dela acabou](../../guides/shapes-joins-and-subqueries.md#a-key-of-another-owner) (em inglês).
 

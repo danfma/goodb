@@ -154,7 +154,7 @@ public static class UserContactsExtensions
 }
 ```
 
-Um membro pode ter o tipo do usuário que um [scalar com `@csharp`](../../guides/custom-types-and-database-features.md#types-of-your-own-in-c) nomeia.
+Um membro pode ter o tipo do usuário que um [scalar com `@csharp`](custom-types-and-database-features.md#tipos-próprios-em-c) nomeia.
 
 ## Resultados de mutations
 
@@ -181,4 +181,4 @@ var statement = new global::Goodb.Abstractions.Querying.SqlStatement(
 
 A sintaxe de raw string muda a forma do literal C# gerado, não o valor do SQL.
 
-Um projeto de [um único banco](../../guides/custom-types-and-database-features.md#the-databases-of-a-project) tem o SQL no método que o executa, como acima. Em um projeto com os dois, o arquivo dos métodos não tem nenhum: `AppQueries.app.g.cs` pega cada texto de `AppQueries.app.PostgreSql.g.cs` ou de `AppQueries.app.Sqlite.g.cs`, conforme o banco da sessão. O mesmo vale para mutations e para as classes que criam as tabelas.
+Um projeto de [um único banco](custom-types-and-database-features.md#os-bancos-de-um-projeto) tem o SQL no método que o executa, como acima. Em um projeto com os dois, o arquivo dos métodos não tem nenhum: `AppQueries.app.g.cs` pega cada texto de `AppQueries.app.PostgreSql.g.cs` ou de `AppQueries.app.Sqlite.g.cs`, conforme o banco da sessão. O mesmo vale para mutations e para as classes que criam as tabelas.

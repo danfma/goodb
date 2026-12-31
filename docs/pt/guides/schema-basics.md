@@ -241,7 +241,7 @@ entity Product {
 }
 ```
 
-`@default` chama uma [função](../../guides/custom-types-and-database-features.md#functions-of-the-database) declarada pelo módulo onde ele está escrito, ou uma de outro módulo, escrita com o nome dele: `@default(platform.uuidv7())`. O Goodb não tem função própria aqui: quem lê o schema vê que o banco de dados a tem.
+`@default` chama uma [função](custom-types-and-database-features.md#funções-do-banco-de-dados) declarada pelo módulo onde ele está escrito, ou uma de outro módulo, escrita com o nome dele: `@default(platform.uuidv7())`. O Goodb não tem função própria aqui: quem lê o schema vê que o banco de dados a tem.
 
 Um trait ou uma `abstract entity` leva seus defaults para tudo o que o estende, e cada um continua chamando a função do módulo que o declara. O módulo que estende não declara nada, e uma função de mesmo nome nele não muda nada:
 
@@ -271,7 +271,7 @@ No SQLite, a função é uma que a aplicação registra em cada conexão (`Confi
 - registre uma função que dá um valor novo sem `isDeterministic`, ou o SQLite a chama uma única vez para muitas linhas;
 - um `Uuid` é um texto em maiúsculas no SQLite: uma função que gera um retorna `id.ToString("D").ToUpperInvariant()`.
 
-Uma função sem nome para o SQLite fica de fora da coluna no SQLite, e uma unit que a chamaria lança `NotSupportedException`, como faz uma [chamada](../../guides/custom-types-and-database-features.md#functions-of-the-database).
+Uma função sem nome para o SQLite fica de fora da coluna no SQLite, e uma unit que a chamaria lança `NotSupportedException`, como faz uma [chamada](custom-types-and-database-features.md#funções-do-banco-de-dados).
 
 #### Um UUID de versão 7
 

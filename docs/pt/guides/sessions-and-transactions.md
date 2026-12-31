@@ -187,7 +187,7 @@ Quando uma mutation grava em mais de um comando, não todos em um único bloco `
 
 ## Tudo ou nada: `atomic`
 
-Um bloco nunca fica salvo pela metade: uma falha do banco, uma linha que não vem (um trigger que transforma um `insert` em nada), um [converter](../../guides/custom-types-and-database-features.md#types-of-your-own-in-c) seu que lança e um cancelamento desfazem tudo.
+Um bloco nunca fica salvo pela metade: uma falha do banco, uma linha que não vem (um trigger que transforma um `insert` em nada), um [converter](custom-types-and-database-features.md#tipos-próprios-em-c) seu que lança e um cancelamento desfazem tudo.
 
 | Modo | Sem uma transação | Dentro de uma transação da sessão |
 | --- | --- | --- |

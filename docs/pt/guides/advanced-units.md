@@ -197,7 +197,7 @@ query living_at(zip: String) {
 
 ## Funções do banco de dados
 
-Uma [função declarada](../../guides/custom-types-and-database-features.md#functions-of-the-database) é chamada pelo nome no módulo dela, e como `module.name` a partir de outro (`module::name` é `ORM105`). Uma chamada é uma expressão do tipo declarado, em qualquer lugar onde caiba uma expressão: `where`, `select`, `order by`, `let`, `join … on`, agregações, shapes, os valores de um `insert` ou de um `update` e como argumento de outra chamada.
+Uma [função declarada](custom-types-and-database-features.md#funções-do-banco-de-dados) é chamada pelo nome no módulo dela, e como `module.name` a partir de outro (`module::name` é `ORM105`). Uma chamada é uma expressão do tipo declarado, em qualquer lugar onde caiba uma expressão: `where`, `select`, `order by`, `let`, `join … on`, agregações, shapes, os valores de um `insert` ou de um `update` e como argumento de outra chamada.
 
 <!-- example:goql
 function unaccent(value: String): String = "public.unaccent";
@@ -231,7 +231,7 @@ query next_number(seq: String) {
 
 Em uma query sobre linhas, quantas vezes o banco chama uma função é decisão dele, então uma que dá outro resultado a cada vez, como o próximo número de uma sequence, pode dar um número para todas as linhas em um banco e um para cada no outro. Chame-a em um `insert`, ou em uma query sem `from`.
 
-Um parâmetro ou um resultado pode nomear o tipo PostgreSQL do seu valor, para que uma coluna desse tipo seja passada como está e todo o resto sofra cast para ele: veja [tipos de coluna de uma função](../../guides/custom-types-and-database-features.md#column-types-of-a-function).
+Um parâmetro ou um resultado pode nomear o tipo PostgreSQL do seu valor, para que uma coluna desse tipo seja passada como está e todo o resto sofra cast para ele: veja [tipos de coluna de uma função](custom-types-and-database-features.md#tipos-de-coluna-de-uma-função).
 
 Um `@check` não chama uma função (`ORM374`): o banco exige ali que ela dê o mesmo resultado sempre, o que a declaração não diz. Um `@default` pode chamar uma, com literais como argumentos: veja [um default dado por uma função](schema-basics.md#um-default-dado-por-uma-função).
 
