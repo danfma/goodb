@@ -123,6 +123,7 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
   list that the insert leaves out, which is computed.
 - `create`, `adopt`, `status` and `baseline` know it. An adopted index of PostgreSQL may be that of a constraint
   `UNIQUE NULLS NOT DISTINCT`, which `remove index` removes. Completion offers `nulls:` and `same`.
+- The index of a `DEFERRABLE` constraint is not the declared one: `status` and `baseline` tell it, and `adopt` refuses it.
 - The grammars read a name after `name:`. The Zed extension pins them, as version 0.42.0.
 
 ### Language — a key compared with a scalar of yours names the scalar (#240)
