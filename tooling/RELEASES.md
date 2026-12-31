@@ -108,7 +108,8 @@
 - The members are matched by name. `reason = null` in one query makes the member optional in the list. Members that do
   not match are `ORM686`, and a query that selects anything but named values is `ORM687`.
 - A `let` of a query in parentheses may stand before the main `from`: `let paid = (…) from e in paid also refunded`.
-- `also` is not reserved. The grammars of the editors, the completion and the hover know the new source.
+- `also` is not reserved. The grammars of the editors, the completion and the hover know the new source. The Zed
+  extension pins the grammars, as version 0.38.0.
 
 ### Migrations — a shared part that changes on both sides is planned (#162)
 
