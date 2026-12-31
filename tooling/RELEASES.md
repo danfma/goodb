@@ -311,7 +311,8 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   database is another one, and gives both queries.
 - `apply`, `status` and `baseline` check that it is a view with the declared columns (`ORM436`). On PostgreSQL `status` warns when it
   reads a table with row level security through a view without `security_invoker`, or through a materialized one.
-- The Tree-sitter and TextMate grammars read `external view` and `adopt view`.
+- The Tree-sitter and TextMate grammars read `external view` and `adopt view`. The Zed extension pins them and those
+  of `view`, as version 0.40.0.
 
 ### Language — messages about a rule name it as it is written (#133)
 
