@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -166,6 +167,68 @@ public sealed class RefreshTests
             .That(UnitRun.Diagnostics($"{Views}{several}refresh Read }}"))
             .HasSingleItem()
             .And.Contains(x => x.StartsWith("ORM585", StringComparison.Ordinal));
+    }
+
+    // Each shape that a method of it takes, on each database: none awaits nothing (CS1998), and SQLite is sent nothing.
+    [Test]
+    [MatrixDataSource]
+    public async Task What_is_generated_compiles_for_every_database(
+        [Matrix("PostgreSql", "Sqlite", "PostgreSql|Sqlite")] string databases,
+        [Matrix(
+            "refresh Kept",
+            "refresh Kept; refresh Kept concurrently",
+            "atomic { refresh Kept }",
+            "atomic { refresh Kept; delete Job j where j.id == id }; refresh Kept",
+            "delete Job j where j.id == id; refresh Kept",
+            "delete Job j where j.id == id returning j; refresh Kept; refresh Kept concurrently",
+            "refresh Kept; delete Job j where j.id == id",
+            "with n = (delete Job j where j.id == id returning j.words); refresh Kept; update Job j where j.id == 1 set { j.words = n }; refresh Kept",
+            "insert Job j from x in rows { j.id = x.id; j.words = x.words } returning j.id; refresh Kept"
+        )]
+            string body
+    )
+    {
+        var schema = new TestAdditionalText(
+            "schema/app.goql",
+            $$"""
+            module app
+            entity Job { id: Int @primary; words: Int }
+            record NewJob { id: Int; words: Int }
+            @materialized view Kept { from j in Job select { j.id; j.words } rules { primary(id) } }
+            mutation m({{(
+                body.Contains("rows", StringComparison.Ordinal) ? "rows: List<NewJob>"
+                : body.Contains("== id", StringComparison.Ordinal) ? "id: Int"
+                : ""
+            )}}) { {{body}} }
+            """
+        );
+
+        var properties = new Dictionary<string, string>
+        {
+            [TestOptionsProvider.Databases] = databases,
+        };
+
+        var errors = GeneratedCodeCompilation.Errors(
+            [schema],
+            string.Empty,
+            properties,
+            ["CS1998"]
+        );
+
+        var generated = string.Join(
+            "\n",
+            GeneratorTestHarness
+                .CreateDriver(properties, schema)
+                .RunGenerators(CSharpCompilation.Create("Tests"))
+                .GetRunResult()
+                .GeneratedTrees.Select(x => x.ToString())
+        );
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+
+        await Assert
+            .That(generated.Contains("REFRESH MATERIALIZED", StringComparison.Ordinal))
+            .IsEqualTo(databases != "Sqlite");
     }
 
     [Test]

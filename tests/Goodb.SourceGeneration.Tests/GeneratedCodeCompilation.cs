@@ -72,8 +72,9 @@ internal static class GeneratedCodeCompilation
     public static IReadOnlyList<Diagnostic> Errors(
         IReadOnlyList<AdditionalText> files,
         string userCode,
-        Dictionary<string, string> properties
-    ) => Errors(files, userCode, warnings: null, new TestOptionsProvider(properties));
+        Dictionary<string, string> properties,
+        IReadOnlyList<string>? warnings = null
+    ) => Errors(files, userCode, warnings, new TestOptionsProvider(properties));
 
     /// <summary>The same, for files of any path.</summary>
     public static IReadOnlyList<Diagnostic> Errors(

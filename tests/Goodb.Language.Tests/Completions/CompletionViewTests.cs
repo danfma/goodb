@@ -216,4 +216,24 @@ public sealed class CompletionViewTests
             .And.Contains("twice")
             .And.DoesNotContain("amount");
     }
+
+    [Test]
+    public async Task What_a_mutation_refreshes_is_one_that_keeps_its_rows()
+    {
+        const string kept =
+            "@materialized view Kept { from s in Sale select { s.id } rules { primary(id) } }\n";
+
+        await Assert.That(Asked.Labels($"{Sales}{kept}mutation m() {{ | }}")).Contains("refresh");
+
+        await Assert
+            .That(Asked.Labels($"{Sales}{kept}mutation m() {{ refresh | }}"))
+            .Contains("Kept")
+            .And.DoesNotContain("Large")
+            .And.DoesNotContain("Legacy")
+            .And.DoesNotContain("Sale");
+
+        await Assert
+            .That(Asked.Labels($"{Sales}{kept}mutation m() {{ refresh Kept | }}"))
+            .Contains("concurrently");
+    }
 }

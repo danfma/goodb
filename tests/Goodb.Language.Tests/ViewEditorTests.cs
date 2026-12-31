@@ -123,6 +123,22 @@ public sealed class ViewEditorTests
             .IsEqualTo(expected);
     }
 
+    // One error, of what is missing, and none of what is not written yet.
+    [Test]
+    [Arguments("refresh", "ORM001")]
+    [Arguments("refresh Kept", "ORM001")]
+    [Arguments("refresh Kept concurrently", "ORM001")]
+    [Arguments("refresh Kept con }", "ORM001")]
+    [Arguments("refresh Kept }", "")]
+    public async Task A_refresh_half_written_is_told_once(string written, string expected)
+    {
+        var said = Check(
+            $"@materialized view Kept {{ from s in Sale select {{ s.amount }} rules {{ primary(amount) }} }} mutation m() {{ {written}"
+        ).Diagnostics;
+
+        await Assert.That(string.Join(", ", said.Select(x => x.Descriptor.Id))).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task A_member_that_its_rules_name_is_that_of_the_select()
     {
