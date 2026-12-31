@@ -173,8 +173,11 @@ Console.WriteLine(
 // must serialize and deserialize under Native AOT with zero reflection.
 var jsonOptions = new JsonSerializerOptions { TypeInfoResolver = new SmokeKeyJsonResolver() };
 jsonOptions.MakeReadOnly();
-var itemKeyInfo = jsonOptions.GetTypeInfo<ItemKey>();
-var seatKeyInfo = jsonOptions.GetTypeInfo<SeatKey>();
+
+#pragma warning disable CA2263 // GetTypeInfo<T>() came with .NET 11, and this also runs on .NET 10.
+var itemKeyInfo = (JsonTypeInfo<ItemKey>)jsonOptions.GetTypeInfo(typeof(ItemKey));
+var seatKeyInfo = (JsonTypeInfo<SeatKey>)jsonOptions.GetTypeInfo(typeof(SeatKey));
+#pragma warning restore CA2263
 var sampleItemId = Guid.Parse("11111111-2222-3333-4444-555555555555");
 var sampleItemKey = new ItemKey(sampleItemId);
 var itemKeyJson = JsonSerializer.Serialize(sampleItemKey, itemKeyInfo);

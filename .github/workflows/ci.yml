@@ -176,6 +176,16 @@ jobs:
             --report-trx --report-trx-filename "${TEST_NPGSQL_VERSION}__Goodb.Migrations.FunctionalTests__shard2.trx" \
             --results-directory "$out"
 
+      # older-versions.yml runs them on .NET 10, at night and before a release. A call that only .NET 11 has shows here.
+      - name: Compile the AOT Smoke Tests for .NET 10
+        if: ${{ !cancelled() }}
+        env:
+          TestFramework: net10.0
+        run: |
+          TestNpgsqlVersion="$(sed -n 's/.*<NpgsqlVersion[^>]*>\([^<]*\)<\/NpgsqlVersion>.*/\1/p' Directory.Packages.props)"
+          export TestNpgsqlVersion
+          dotnet build tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj -c Release
+
       - name: Upload test TRX results
         if: always()
         uses: actions/upload-artifact@v4

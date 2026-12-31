@@ -32,7 +32,8 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
 
 - What the driver or the runtime decides also has to hold on .NET 10 with Npgsql 9.0.3 and 10.0.4: how a batch, an
   error, a parameter or a type is read. `.github/workflows/older-versions.yml` runs that every night and before a
-  release, and not on a pull request, so run it here when you change it:
+  release, and not on a pull request, which only compiles the AOT smoke test for .NET 10. So run it here when you
+  change it:
 
   ```sh
   dotnet run --project tests/Goodb.Provider.PostgreSql.Tests -p:TestFramework=net10.0 -p:TestNpgsqlVersion=9.0.3

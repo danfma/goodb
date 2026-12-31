@@ -76,7 +76,8 @@ jobs:
             Goodb.Provider.PostgreSql.Tests \
             Goodb.PostgreSqlAlone.Tests \
             Goodb.FunctionalTests \
-            Goodb.Migrations.FunctionalTests
+            Goodb.Migrations.FunctionalTests \
+            Goodb.Aot.SmokeTests
           do
             dotnet build "tests/$project/$project.csproj" -c Release
             grep -F "\"Npgsql/${TestNpgsqlVersion}\"" "tests/$project/bin/Release/net10.0/$project.deps.json"
