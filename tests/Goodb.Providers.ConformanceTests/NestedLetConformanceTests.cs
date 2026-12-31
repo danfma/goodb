@@ -8,9 +8,9 @@ using TUnit.Core;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// Feature 103: a <c>let</c> of an inner query that is read twice and calls a function of the database is another value
-/// for each row of every loop around it, and one that is read once is written where it is read. There are four owners,
-/// of two names, five items and three spots.
+/// Feature 103: a <c>let</c> of an inner query that is read twice, calls a function of the database and names no row is
+/// another value for each row of every loop around it. One that names a row is tied to none, and one that is read once is
+/// written where it is read. There are four owners, of two names, five items and three spots.
 /// </summary>
 public sealed class NestedLetConformanceTests
 {
@@ -31,16 +31,15 @@ public sealed class NestedLetConformanceTests
 
         var ofInner = (await session.OfTheInnerRow()).SelectMany(x => x.Rows).ToList();
         await Assert.That(ofInner.All(x => x.N == x.Again)).IsTrue();
-        await AssertDistinctAsync(ofInner.Select(x => x.N), 20);
+        await Assert.That(ofInner.Count).IsEqualTo(20);
 
         var ofOuter = (await session.OfTheOuterRow()).SelectMany(x => x.Rows).ToList();
         await Assert.That(ofOuter.All(x => x.N == x.Again)).IsTrue();
-        await AssertDistinctAsync(ofOuter.Select(x => x.N), 20);
+        await Assert.That(ofOuter.Count).IsEqualTo(20);
 
-        await AssertDistinctAsync(
-            (await session.OfAReferenceOfTheOuterRow()).SelectMany(x => x.Rows).Select(x => x.N),
-            15
-        );
+        await Assert
+            .That((await session.OfAReferenceOfTheOuterRow()).Sum(x => x.Rows.Count))
+            .IsEqualTo(15);
     }
 
     [Test]
@@ -119,9 +118,7 @@ public sealed class NestedLetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task A_value_that_reads_a_computed_one_is_tied_to_the_rows_that_neither_reads(
-        string provider
-    )
+    public async Task A_value_that_reads_a_computed_one_is_of_its_rows(string provider)
     {
         await using var database = await NumberedDatabase.CreateAsync(provider);
         await using var session = await database.OpenSessionAsync();
@@ -129,12 +126,9 @@ public sealed class NestedLetConformanceTests
 
         await AssertDistinctAsync((await session.OfAValueOfNoRow(0)).Select(x => x.N), 4);
 
-        await AssertDistinctAsync(
-            (await session.OfAValueOfTheOutermostRow())
-                .SelectMany(x => x.Spots)
-                .Select(x => x.N!.Value),
-            12
-        );
+        await Assert
+            .That((await session.OfAValueOfTheOutermostRow()).Sum(x => x.Spots.Count))
+            .IsEqualTo(12);
     }
 
     [Test]
@@ -146,10 +140,7 @@ public sealed class NestedLetConformanceTests
         await using var session = await database.OpenSessionAsync();
         using var all = Assert.Multiple();
 
-        await AssertDistinctAsync(
-            (await session.OfAGroupAround()).SelectMany(x => x.Rows).Select(x => x.N),
-            20
-        );
+        await Assert.That((await session.OfAGroupAround()).Sum(x => x.Rows.Count)).IsEqualTo(20);
 
         await Assert.That((await session.GroupA()).Sum(x => x.Rows.Count)).IsEqualTo(20);
         await Assert.That((await session.GroupB()).Count).IsEqualTo(12);
@@ -174,10 +165,9 @@ public sealed class NestedLetConformanceTests
             12
         );
 
-        await AssertDistinctAsync(
-            (await session.ThreeLevelsOfTheMiddle()).SelectMany(x => x.Spots).Select(x => x.N),
-            12
-        );
+        await Assert
+            .That((await session.ThreeLevelsOfTheMiddle()).Sum(x => x.Spots.Count))
+            .IsEqualTo(12);
 
         var middle = (await session.ThreeLevelsOfTheMiddleAlone())
             .SelectMany(x => x.Spots)
@@ -371,6 +361,28 @@ public sealed class NestedLetConformanceTests
         await Assert
             .That((await session.Namesakes()).Select(x => x.Id).SequenceEqual([1, 2, 3, 4]))
             .IsTrue();
+    }
+
+    // The next number after a query says how many calls it made: one for each of the five items, and not for each owner.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_let_that_names_its_row_is_not_computed_again_for_each_outer_row(
+        string provider
+    )
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        var counted = await session.CountedByNumber();
+        await Assert.That(counted.Select(x => x.N).SequenceEqual([5, 5, 5, 5])).IsTrue();
+        await Assert.That((await session.CallsSoFar()).N - 1).IsEqualTo(5);
+
+        await database.RestartAsync();
+
+        await Assert.That((await session.FirstByNumber()).Count).IsEqualTo(4);
+        await Assert.That((await session.CallsSoFar()).N - 1).IsEqualTo(5);
     }
 
     private static async Task AssertDistinctAsync(IEnumerable<long> numbers, int count)

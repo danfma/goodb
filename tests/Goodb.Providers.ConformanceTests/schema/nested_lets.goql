@@ -63,6 +63,21 @@ query namesakes() {
   select { o.id }
 }
 
+# Both name their own item, so the database may compute each query once, whatever the owners are.
+query counted_by_number() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(from i in Item let k = next_after(i.id) where k > 0 || k < 0 select i) }
+}
+
+query first_by_number() {
+  from o in Owner
+  order by o.id
+  select { o.id; first = (from i in Item let k = next_after(i.id) order by k take 1 select i.id) }
+}
+
+query calls_so_far() { select { n = next_number() } }
+
 query apart() {
   from o in Owner
   select { o.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }

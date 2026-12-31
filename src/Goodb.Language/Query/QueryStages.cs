@@ -164,9 +164,6 @@ internal sealed class QueryStages
 
     private IEnumerable<Stage> All => _closed.Append(Current);
 
-    /// <summary>Whether a row that is joined, or a value that is computed, has the alias in any stage so far.</summary>
-    public bool Has(string alias) => All.Any(x => x.Steps.Any(step => AliasOf(step) == alias));
-
     /// <summary>The columns that tell the rows of the current stage apart: the keys of the groups, once there are any.</summary>
     /// <param name="source">Those of the rows of the source.</param>
     public EquatableArray<ColumnExpr> KeyOfTheRows(IEnumerable<ColumnExpr> source) =>

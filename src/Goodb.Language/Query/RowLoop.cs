@@ -22,7 +22,4 @@ internal sealed class RowLoop(
 
     /// <inheritdoc cref="QueryStages.Behind"/>
     public IEnumerable<string>? Behind(string rows) => stages.Behind(rows);
-
-    /// <summary>Whether a row of the loop has the alias.</summary>
-    public bool Has(string rows) => rows == alias || stages.Has(rows);
 }

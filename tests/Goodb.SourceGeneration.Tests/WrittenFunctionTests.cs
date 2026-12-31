@@ -131,6 +131,11 @@ public sealed class WrittenFunctionTests
     [Arguments("order by joined(lower(o.customer.name)), o.id take 2 select o", "\"lower\"", 1)]
     [Arguments("select { o.id; v = joined(lower(o.customer.name)) }", "\"lower\"", 1)]
     [Arguments(
+        "order by o.id take 2 where o.id > 0 select { o.id; v = joined(lower(o.name)) }",
+        "\"lower\"",
+        1
+    )]
+    [Arguments(
         "let made = new_id() select { o.id; made; again = given(made) }",
         "gen_random_uuid",
         1
@@ -507,6 +512,64 @@ public sealed class WrittenFunctionTests
         await Assert.That(sql).DoesNotContain("LATERAL");
     }
 
+    // A value that names a row, of its query or of the one around, is tied to nothing: the database may compute it once.
+    [Test]
+    [Arguments(
+        """
+            select { o.id; n = count(from i in Customer let k = lower(i.name) where k == "a" || k == "b" select i) }
+            """,
+        """
+            FROM "app"."customer" "i" CROSS JOIN LATERAL (SELECT "lower"(CAST("i"."name" AS text)) AS "k" OFFSET 0) "$k" WHERE "$k"."k" = $1 OR "$k"."k" = $2)
+            """,
+        """
+            (WITH "__step1" AS MATERIALIZED (SELECT "lower"("i"."name") AS "$k.k" FROM "app.customer" "i") SELECT count(*)
+            """
+    )]
+    [Arguments(
+        """
+            where any(from x in Customer let e = lower(x.name) where e == o.name && e != "" select x) select { o.id }
+            """,
+        """
+            FROM "app"."customer" "x" CROSS JOIN LATERAL (SELECT "lower"(CAST("x"."name" AS text)) AS "e" OFFSET 0) "$e" WHERE "$e"."e" = "o"."name" AND "$e"."e" <> $1)
+            """,
+        """
+            EXISTS (WITH "__step1" AS MATERIALIZED (SELECT "lower"("x"."name") AS "$e.e" FROM "app.customer" "x") SELECT 1
+            """
+    )]
+    [Arguments(
+        """
+            select { o.id; first = (from i in Customer let k = lower(i.name) order by k take 1 select i.id) }
+            """,
+        """
+            FROM "app"."customer" "i" CROSS JOIN LATERAL (SELECT "lower"(CAST("i"."name" AS text)) AS "k" OFFSET 0) "$k" ORDER BY "$k"."k" ASC LIMIT 1)
+            """,
+        """
+            (WITH "__step1" AS MATERIALIZED (SELECT "i"."id", "lower"("i"."name") AS "$k.k" FROM "app.customer" "i") SELECT "i"."id"
+            """
+    )]
+    [Arguments(
+        """
+            select { o.id; c = (from x in Customer let m = lower(o.name) select { x.id; m; again = m }) }
+            """,
+        """
+            FROM "app"."customer" "x" CROSS JOIN LATERAL (SELECT "lower"(CAST("o"."name" AS text)) AS "m" OFFSET 0) "$m")
+            """,
+        """
+            (WITH "__step1" AS MATERIALIZED (SELECT "x"."id", "lower"("o"."name") AS "$m.m" FROM "app.customer" "x") SELECT "x"."id"
+            """
+    )]
+    public async Task An_inner_let_that_names_a_row_is_tied_to_none(
+        string clauses,
+        string postgres,
+        string sqlite
+    )
+    {
+        var result = GeneratedOutput.Run(Schema + $"query q() {{ from o in Order {clauses} }}");
+
+        await Assert.That(Sql(result)).Contains(postgres);
+        await Assert.That(Sql(result, "Sqlite")).Contains(sqlite);
+    }
+
     [Test]
     public async Task On_sqlite_the_step_of_an_inner_let_reads_the_outer_row()
     {
@@ -640,6 +703,9 @@ public sealed class WrittenFunctionTests
     )]
     [Arguments(
         "query q() { from o in Order join c in Customer on c.id == o.count && pair(new_id()) select o }"
+    )]
+    [Arguments(
+        "function joined(text: String) { text + text }\nquery q() { from o in Order join c in Customer on c.id == o.count order by o.id take 2 where o.id > 0 select { o.id; v = joined(lower(c.name)) } }"
     )]
     public async Task What_may_change_and_cannot_be_computed_once_is_refused(string unit)
     {

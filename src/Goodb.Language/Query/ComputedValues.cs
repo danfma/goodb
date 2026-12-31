@@ -58,24 +58,23 @@ internal sealed class ComputedValues(
         var alias = context.ComputedAlias(name);
         scope.DeclareAlias(alias);
 
+        // What a function of the database gives may be another value each time, and a value that reads no row says nothing
+        // of the one it is for: it is tied to the rows of the query, and to those of the queries around.
+        var isOfNoRow = SqlInspect.CallsDatabase(value.Sql) && RowsReadBy(value).Count == 0;
+
         stages.Current.Steps.Add(
             new ComputeJoin(alias, name, PredicateTranslator.Output(value))
             {
                 After = [.. stages.Current.Where],
-                PerRowOf = IsOneForAllRows(value) ? KeyOfTheRows() : [],
-                PerRowAround = [.. LoopsUnreadBy(value).SelectMany(x => x.Key).Distinct()],
+                PerRowOf = isOfNoRow && root is not null ? KeyOfTheRows() : [],
+                PerRowAround = isOfNoRow
+                    ? [.. scope.LoopsAround.SelectMany(x => x.Key).Distinct()]
+                    : [],
             }
         );
 
         return value.AsColumn(alias, name);
     }
-
-    // The loops around whose rows a held value is tied to, so that it is computed again for each of them. As in the query
-    // itself, a value that names something of a row is tied to nothing else of it.
-    private IEnumerable<RowLoop> LoopsUnreadBy(Operand value) =>
-        SqlInspect.CallsDatabase(value.Sql)
-            ? scope.LoopsAround.Where(x => !RowsReadBy(value).Any(x.Has))
-            : [];
 
     // Whose rows a value reads: a computed value and a row that a reference leads to are of the rows they are made from,
     // which may be those of a query around alone, or none.
@@ -139,10 +138,4 @@ internal sealed class ComputedValues(
             || unjoined.Contains(alias)
             || joins.Concat(stage.Steps).Any(x => QueryStages.AliasOf(x) == alias);
     }
-
-    // What a function of the database gives may be another value each time, and nothing in this one says of which row it is.
-    private bool IsOneForAllRows(Operand value) =>
-        root is not null
-        && SqlInspect.CallsDatabase(value.Sql)
-        && RowsReadBy(value).All(x => x != root && !stages.Has(x));
 }
