@@ -2674,11 +2674,14 @@ internal sealed partial class UnitParser
 
         if (matched is not null)
         {
-            ReportMatchedByOrElse(
-                matched.Location,
-                mutation,
-                "'matched by' requires an 'else' clause ('else keep', 'else discard', or 'else update')"
-            );
+            if (!EndsInside(isWhole))
+            {
+                ReportMatchedByOrElse(
+                    matched.Location,
+                    mutation,
+                    "'matched by' requires an 'else' clause ('else keep', 'else discard', or 'else update')"
+                );
+            }
 
             return false;
         }

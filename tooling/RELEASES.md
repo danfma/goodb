@@ -56,6 +56,14 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - The same for a schema file that refers to one that is left out only because of a third file.
 - A mutation that writes a collection which `ORM414` refuses no longer stops the generator (`CS8785`).
 
+### Language — a query in a value of a mutation tells one error (#242)
+
+- A query in parentheses where a mutation writes a value (`set`, `insert`, `else update`, `else insert`) told `ORM140`,
+  and then `ORM655` and `ORM024` about what was left of the query, which advised `h.from`. Now `ORM140` alone is told.
+  It is the same for an aggregate of a query, as `count(from p in Payment)`, and its `ORM612`.
+- What follows the query is read on, so what is wrong there is told in the same build. A query that is still being
+  written is refused as one from `(from p` on, and an upsert that ends in it is not asked for its `else` (`ORM590`).
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

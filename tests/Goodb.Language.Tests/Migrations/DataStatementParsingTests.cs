@@ -45,6 +45,10 @@ public sealed class DataStatementParsingTests
     [Arguments("update Role r set { r.name = \"a\" }", "ORM230(1,15)")]
     [Arguments("delete Role r where r.id == 1 drop entity Role", "ORM655(1,30)")]
     [Arguments("insert Role { id = 1 }", "ORM239(1,13)")]
+    [Arguments(
+        "update Role r where r.id == 1 set { r.name = (from p in Role select p.name) ?? r.name }",
+        "ORM239(1,47)"
+    )]
     [Arguments("insert Role r { r.id = 1 } returning r", "ORM239(1,28)")]
     [Arguments("delete Role r where r.id == 1 returning r.id", "ORM239(1,31)")]
     [Arguments("declare { insert Role r { r.id = 1 } } run { }", "ORM230(1,11)")]

@@ -223,11 +223,14 @@ internal sealed partial class UnitParser
 
         if (!IsKeyword("else"))
         {
-            ReportMatchedByOrElse(
-                matchedLocation,
-                mutation,
-                "'update … matched by' requires 'else insert'"
-            );
+            if (!EndsInside(updateWhole))
+            {
+                ReportMatchedByOrElse(
+                    matchedLocation,
+                    mutation,
+                    "'update … matched by' requires 'else insert'"
+                );
+            }
 
             return false;
         }
@@ -637,6 +640,9 @@ internal sealed partial class UnitParser
 
         return true;
     }
+
+    // Whether the text ends in a block that could not be read whole, which was said already: its 'else' may follow.
+    private bool EndsInside(bool isWhole) => !isWhole && Current.Kind == TokenKind.EndOfFile;
 
     private bool CanEndElseUpdate() =>
         Current.Kind is TokenKind.RightBrace or TokenKind.RightParen or TokenKind.Semicolon

@@ -71,6 +71,9 @@ internal sealed class ExpressionParser(
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
 
+    // Whether a query was refused where none may be: what is around it is read on, and the expression is none.
+    private bool _hasRefusedQuery;
+
     // Where the side of a comparison that is read starts, and the side before it, for the one who asks there.
     private (int Start, Expression? Left) _side;
 
@@ -108,6 +111,11 @@ internal sealed class ExpressionParser(
     {
         var start = Current;
         var expression = parse();
+
+        if (_hasRefusedQuery)
+        {
+            return null;
+        }
 
         // What is written around a chain adds levels to it that no link counts.
         return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh(start);
@@ -1103,7 +1111,12 @@ internal sealed class ExpressionParser(
     /// <summary>
     /// The key of the <c>[key]</c> that comes next, or <see langword="null"/> after reporting why it is none.
     /// </summary>
-    public Expression? ParseItemKey() => ReadItemKey()?.Key;
+    public Expression? ParseItemKey()
+    {
+        var key = ReadItemKey()?.Key;
+
+        return _hasRefusedQuery ? null : key;
+    }
 
     // What a method is called on: the path before its name.
     private static NameExpression Receiver(NameExpression path) =>
@@ -1118,7 +1131,7 @@ internal sealed class ExpressionParser(
     {
         if (AggregateFunctions.FromRemovedMethod(method.Text) is { } removedKind)
         {
-            ReportRemovedAggregateMethod(receiverStart, method, removedKind);
+            ReportRemovedAggregateMethod(receiver, receiverStart, method, removedKind);
 
             return null;
         }
@@ -1152,6 +1165,7 @@ internal sealed class ExpressionParser(
 
     // 087 FR-015: PascalCase aggregate methods (.Count, .Any, .All, .Sum, .Average, .Min, .Max) were removed.
     private void ReportRemovedAggregateMethod(
+        Expression receiver,
         int receiverStart,
         NameSegment method,
         AggregateKind kind
@@ -1168,6 +1182,12 @@ internal sealed class ExpressionParser(
         else
         {
             Position = openParen + 1;
+        }
+
+        // The function that would be advised takes the query that was just refused.
+        if (receiver.Unwrapped is RefusedQueryExpression)
+        {
+            return;
         }
 
         var (removed, replacement) = RemovedAggregateSuggestion.For(
@@ -1323,19 +1343,30 @@ internal sealed class ExpressionParser(
         !inCheck
         && IsWord("from")
         && Next is { Kind: TokenKind.Identifier, Text: not ("in" or "not") }
-        && Position + 2 < tokens.Count
-        && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" };
+        && (
+            Position + 2 < tokens.Count
+                && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" }
+            || StartsRefusedQuery()
+        );
+
+    // Where no query may be, 'from x' is refused as one before its 'in' is written, unless 'from' is a parameter.
+    private bool StartsRefusedQuery() =>
+        parseSubquery is null
+        && !parameterNames.Contains("from")
+        && Next.Text is not ("is" or "like" or "as");
 
     private Expression? ParseQueryInParentheses(Token open)
     {
         if (parseSubquery is null)
         {
-            return Report(
+            Report(
                 NestedQueryRefusal?.Descriptor ?? DiagnosticDescriptors.UnsupportedForm,
                 Current,
                 NestedQueryRefusal?.SubqueryMessage
                     ?? "a query in parentheses is only written in a 'query'"
             );
+
+            return PassOverQuery(open);
         }
 
         var (query, position) = parseSubquery(Position, _nesting, SubqueryRole.Parenthesized);
@@ -1355,6 +1386,36 @@ internal sealed class ExpressionParser(
         Position++;
 
         return new SubqueryExpression(query, TokenLocation.Between(filePath, open, close));
+    }
+
+    // Goes on after the ')' of a query that was refused, so that what is left of it is not read as something else (242).
+    // Without its ')', the query takes all that is left of the block around it.
+    private RefusedQueryExpression? PassOverQuery(Token open)
+    {
+        _hasRefusedQuery = true;
+        var (parentheses, braces) = (1, 0);
+
+        for (; Current.Kind != TokenKind.EndOfFile; Position++)
+        {
+            switch (Current.Kind)
+            {
+                case TokenKind.LeftParen:
+                    parentheses++;
+                    break;
+                case TokenKind.RightParen when --parentheses == 0:
+                    var close = Current;
+                    Position++;
+
+                    return new RefusedQueryExpression(TokenLocation.Between(filePath, open, close));
+                case TokenKind.LeftBrace:
+                    braces++;
+                    break;
+                case TokenKind.RightBrace when --braces < 0:
+                    return null;
+            }
+        }
+
+        return null;
     }
 
     // 087: 'count(…)', 'any(…)', 'all(…)', 'sum(…)', 'average(…)', 'min(…)', 'max(…)'.
@@ -1439,21 +1500,30 @@ internal sealed class ExpressionParser(
     {
         if (parseSubquery is null)
         {
-            return RefuseAggregateQuery(nameToken);
+            RefuseAggregateQuery(nameToken);
+
+            return PassOverQuery(open);
         }
 
         return Nested(() => ParseAggregateQuery(nameToken, kind, open));
     }
 
-    private Expression? RefuseAggregateQuery(Token nameToken) =>
-        NestedQueryRefusal is { } refusal
-            ? Report(refusal.Descriptor, nameToken, refusal.AggregateMessage)
-            : Report(
-                DiagnosticDescriptors.AggregateNotAllowedHere,
-                nameToken,
-                nameToken.Text,
-                AggregateRefusalPlace ?? checkedBy
-            );
+    private void RefuseAggregateQuery(Token nameToken)
+    {
+        if (NestedQueryRefusal is { } refusal)
+        {
+            Report(refusal.Descriptor, nameToken, refusal.AggregateMessage);
+
+            return;
+        }
+
+        Report(
+            DiagnosticDescriptors.AggregateNotAllowedHere,
+            nameToken,
+            nameToken.Text,
+            AggregateRefusalPlace ?? checkedBy
+        );
+    }
 
     private Expression? ParseAggregateExpression(Token nameToken, AggregateKind kind)
     {
@@ -1530,7 +1600,10 @@ internal sealed class ExpressionParser(
     {
         if (parseSubquery is null)
         {
-            return RefuseAggregateQuery(nameToken);
+            RefuseAggregateQuery(nameToken);
+            _hasRefusedQuery = true;
+
+            return new RefusedQueryExpression(location);
         }
 
         var root = query.Query.SourceSegments[0];

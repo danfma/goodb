@@ -161,6 +161,15 @@ internal sealed record NotExpression(Expression Operand, LocationInfo Location)
         };
 }
 
+/// <summary>
+/// A query that was refused where none may be. It stands for a value only while what is around it is read: the parser
+/// gives no expression that has one.
+/// </summary>
+internal sealed record RefusedQueryExpression(LocationInfo Location) : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+}
+
 /// <summary>Authored parentheses. They are part of the tree so that a <c>check</c> is written back as it was.</summary>
 internal sealed record GroupedExpression(Expression Inner, LocationInfo Location)
     : Expression(Location)

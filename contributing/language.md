@@ -40,6 +40,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   A place that says nothing completes nothing.
 - A parser that reads the value of an assignment notes where the text ended (`UnitParser.NoteCutShort`), or
   `UnfinishedConsequences` cannot hold back the errors that only follow from a unit that is still being written.
+- A form that is refused in the middle of a value is passed over whole (`ExpressionParser.PassOverQuery`). What is left of
+  it would be read as the next assignment, whose errors are no syntax errors, so `DropSyntaxErrorsAfter` keeps them.
 - Every name that is read goes to `ParserNames`. Definition, hover, references and highlights are lookups in the
   `NameIndex` made of them, and a name that was not recorded is not found.
 - A form that is taken away stays an error with its replacement (`ORM105`, `RemovedFormSuggestion`), and
