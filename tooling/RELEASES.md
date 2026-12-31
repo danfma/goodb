@@ -51,7 +51,7 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - `where (s.sold_at in zone tz).date == day`, and the same with `<`, `<=`, `>` and `>=`, also bounds `sold_at` in UTC, on both
   databases, in queries, `update` and `delete`. It read every row that the other conditions leave. The rows of the result are the same.
 - A zone that the database does not know, in a parameter, a literal or a value of the session, now fails such a statement also
-  where the table is empty. A wrong zone in a column fails it only if the instant of its row is near the day.
+  where the table is empty (not under the `EXISTS` of a `delete` by a member of a reference). A wrong zone in a column fails it only if the instant of its row is near the day.
 - A zone from a function of the database or a query, or computed from a column, has no range: such a filter reads as before.
 - The text of these statements is longer, for who compares it. Nothing has to be written another way.
 
