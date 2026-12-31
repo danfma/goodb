@@ -124,7 +124,7 @@ internal static class KeyTypeCollisionRules
                 ofEntities.Any(x =>
                     x.TypeName == held.KeyType.Name
                     && x.EntityName == held.Target.Name
-                    && x.SchemaPath == held.Target.DeclaredIn
+                    && x.SchemaPath == held.TargetFile
                 )
         );
 

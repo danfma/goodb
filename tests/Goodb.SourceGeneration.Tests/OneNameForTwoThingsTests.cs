@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -831,6 +832,92 @@ public sealed class OneNameForTwoThingsTests
             _ = session.V();
             """
         ),
+        new(
+            "keys of two types and an entity that holds the later one, of one file",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity AByB { id: Int @primary; n: Int }
+                entity Z { id: Int @primary; two: AByB }
+                query z() { from q in Z select q }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                query v() { from p in A select p }
+                query y() { from q in Y select { q.one } }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "Z"
+        ),
+        new(
+            "keys of two types and a record that holds the later one, of one file",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity AByB { id: Int @primary; n: Int }
+                record W { two: AByB }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                query v() { from p in A select p }
+                query y() { from q in Y select { q.one } }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "W"
+        ),
+        new(
+            "keys of two types and an entity that holds the later one, in the file of the later key",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                query v() { from p in A select p }
+                query y() { from q in Y select { q.one } }
+                """,
+                """
+                entity AByB { id: Int @primary; n: Int }
+                entity Z { id: Int @primary; two: AByB }
+                query z() { from q in Z select q }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "Z"
+        ),
+        new(
+            "keys of two types and a record that holds the later one, in the file of the later key",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                query v() { from p in A select p }
+                query y() { from q in Y select { q.one } }
+                """,
+                """
+                entity AByB { id: Int @primary; n: Int }
+                record W { two: AByB }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "W"
+        ),
     ];
 
     [Test]
@@ -857,6 +944,11 @@ public sealed class OneNameForTwoThingsTests
         await Assert.That(Told(files).Distinct()).IsEquivalentTo(clash.Told);
 
         await Assert.That(GeneratedCodeCompilation.Errors(files, caller)).IsEmpty();
+
+        if (clash.Withheld is { } withheld)
+        {
+            await Assert.That(DeclaredTypes(files)).DoesNotContain(withheld);
+        }
     }
 
     // The compiler of today says CS0542 of a property in an extension block that is named as the class around it, and the
@@ -884,6 +976,12 @@ public sealed class OneNameForTwoThingsTests
     private static IEnumerable<string> Told(string[] files) =>
         Run(files).Diagnostics.Select(x => x.Id);
 
+    private static IEnumerable<string> DeclaredTypes(string[] files) =>
+        Run(files)
+            .GeneratedTrees.SelectMany(x => x.GetRoot().DescendantNodes())
+            .OfType<TypeDeclarationSyntax>()
+            .Select(x => x.Identifier.Text);
+
     private static GeneratorDriverRunResult Run(string[] files) =>
         GeneratorTestHarness
             .CreateUntrackedDriver([
@@ -897,7 +995,16 @@ public sealed class OneNameForTwoThingsTests
     /// <param name="Told">The errors of GoodbQL.</param>
     /// <param name="Files">The files, in the module <c>app</c> where they say none.</param>
     /// <param name="Stays">C# that uses what is still generated.</param>
-    public sealed record Clash(string Between, string[] Told, string[] Files, string Stays)
+    /// <param name="Withheld">
+    /// A type that must not be generated, where its C# would compile with the key of another entity in it.
+    /// </param>
+    public sealed record Clash(
+        string Between,
+        string[] Told,
+        string[] Files,
+        string Stays,
+        string? Withheld = null
+    )
     {
         public override string ToString() => Between;
     }

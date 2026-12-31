@@ -8,8 +8,14 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>The key type that a reference holds, as the C# of its owner names it.</summary>
 /// <param name="Module">The module of the entity that it is a key of.</param>
 /// <param name="Target">That entity.</param>
+/// <param name="TargetFile">The file that declares it.</param>
 /// <param name="KeyType">The key type.</param>
-internal sealed record HeldKey(string Module, EntityModel Target, EntityKeyType KeyType);
+internal sealed record HeldKey(
+    string Module,
+    EntityModel Target,
+    string TargetFile,
+    EntityKeyType KeyType
+);
 
 /// <summary>
 /// The entities and records that hold a key which is not generated, so that their C# would not compile (#251).
@@ -76,7 +82,16 @@ internal static class KeyHolders
             held.Any(x =>
                 x.Key is { } key
                 && targets.Target(x.Reference) is { } target
-                && isMissing(new HeldKey(x.Reference.TargetModule ?? file.ModuleName, target, key))
+                && isMissing(
+                    new HeldKey(
+                        x.Reference.TargetModule ?? file.ModuleName,
+                        target,
+                        // Only an entity that is reached from another file says which one declares it.
+                        target.DeclaredIn
+                            ?? file.FilePath,
+                        key
+                    )
+                )
             );
 
         var entities = file
