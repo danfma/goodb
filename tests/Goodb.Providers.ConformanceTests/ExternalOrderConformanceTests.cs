@@ -398,6 +398,54 @@ public sealed class ExternalOrderConformanceTests
         await Assert.That(await target.HasAsync("note")).IsEqualTo(hasTheFirst);
     }
 
+    // Its owner left a view under the name of before. It matters only while the later name does not have what both say.
+    [Test]
+    [MatrixDataSource]
+    public async Task What_is_left_under_a_former_name_matters_while_the_later_one_does_not_fit(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix("integer", "text")] string idType,
+        [Matrix] bool hasTheFirst,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync(idType: "integer", sqliteIdType: "integer", "name");
+        string[] first = [Modules, Operator("id: Int @primary")];
+
+        if (hasTheFirst)
+        {
+            await target.GiveAsync(byScript: false, from: 1, first);
+        }
+
+        await target.ExecuteAsync(
+            provider == "postgres"
+                ? $"""
+                DROP TABLE platform.operator;
+                CREATE TABLE platform.staff (id {idType} PRIMARY KEY);
+                CREATE VIEW platform.operator AS SELECT id FROM platform.staff;
+                """
+                : $"""
+                DROP TABLE "platform.operator";
+                CREATE TABLE "staff" (id {idType} PRIMARY KEY);
+                CREATE VIEW "platform.operator" AS SELECT id FROM "staff";
+                """
+        );
+
+        string[] files =
+        [
+            .. first,
+            Late,
+            Unrelated,
+            "external @table(\"staff\") entity platform.Operator { id: Int @primary }",
+        ];
+
+        var said = await target.GiveAsync(byScript, from: hasTheFirst ? 3 : 1, files);
+
+        var fits = idType == "integer";
+        await Assert.That(said.Contains("ORM436", StringComparison.Ordinal)).IsEqualTo(!fits);
+        await Assert.That(await target.HasAsync("late")).IsEqualTo(fits);
+    }
+
     // It has the later name alone, and what a file between the two makes refers to the first.
     [Test]
     [MatrixDataSource]

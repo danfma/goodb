@@ -49,8 +49,8 @@ internal static class SqliteExternalQuestion
                 ? "SELECT 0, 0, '', '', '', '', 0 WHERE 0"
                 : $"VALUES {string.Join(", ", columns)}";
 
-        var isUnderNoOtherName = external.LaterName is { } later
-            ? $" AND NOT {IsThere(SqliteRenderer.TableName(later), "'table', 'view'")}"
+        var lastDiffers = external.UnderLastName is { } last
+            ? $" AND EXISTS ({Of(last)})"
             : string.Empty;
 
         // A column that a view computes has no declared type, so that only its name is known.
@@ -69,13 +69,13 @@ internal static class SqliteExternalQuestion
         return $"WITH declared(place, way, name, start, type, affinity, is_filled) AS ({declared}), "
             + $"found AS (SELECT name, type, dflt_value, hidden, pk FROM pragma_table_xinfo({Literal(name)}, 'main')) "
             + "SELECT said FROM (SELECT place, min(way), said FROM ("
-            + $"SELECT 0 AS place, 0 AS way, {Literal(ExternalDifference.Missing(table, quoted))} AS said WHERE NOT {IsThere(name, "'table', 'view'")}{isUnderNoOtherName} "
+            + $"SELECT 0 AS place, 0 AS way, {Literal(ExternalDifference.Missing(table, quoted))} AS said WHERE NOT {IsThere(name, "'table', 'view'")} "
             + $"UNION ALL SELECT 0, 0, {Literal(ExternalDifference.OfKind(table, quoted, other)!)} "
             + $"WHERE {IsThere(name, "'table', 'view'")} AND NOT {IsThere(name, kinds)} "
             + $"UNION ALL SELECT declared.place, declared.way, declared.start || {difference} || {Literal(ExternalDifference.OfColumn(table, string.Empty))} "
             + "FROM declared LEFT JOIN found AS there ON there.name = declared.name COLLATE NOCASE "
             + $"WHERE {IsThere(name, kinds)}"
-            + ") GROUP BY place HAVING count(said) = count(*)) ORDER BY place";
+            + $") GROUP BY place HAVING count(said) = count(*){lastDiffers}) ORDER BY place";
     }
 
     private static string Declared(ColumnDef column, string table, int place, int way)

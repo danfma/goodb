@@ -259,8 +259,9 @@ edited while it is not applied. Or write the SQL that lacks in a new file, put t
 one `without transaction` that stops nothing in a tool that goes on after an error, so run it with `psql -v ON_ERROR_STOP=1`.
 
 One that is **declared more than once** is asked for at each declaration, by the same rule. The last one is asked for whole. The database may be
-past an earlier one, so that one refuses only what the last would refuse too: that nothing is there under either name, that it is of neither
-kind, or that a column of both is as neither says. A column that the last one does not declare is not looked for.
+past an earlier one, so that one refuses only what the last would refuse too: that nothing is there, that it is of neither
+kind, or that a column of both is as neither says. A column that the last one does not declare is not
+looked for, and nothing is when the last one gives another name and the database has what fits under that.
 
 - SQL that drops what is external and makes it again goes in **one** file. In two, a run that stops between them leaves nothing to find, and the
   next `apply` refuses before anything runs, since it is declared already. Then make it by hand, and apply again.

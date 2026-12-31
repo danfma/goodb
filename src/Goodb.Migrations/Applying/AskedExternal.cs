@@ -10,7 +10,7 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 /// <param name="Table">It, as the declaration says it, under the name that the database has for it then.</param>
 /// <param name="Columns">
-/// The columns that are looked for, each as this declaration says it and, where that is otherwise, as the last one does: a
+/// The columns that are looked for, each as the last declaration says it and, where that is otherwise, as this one does: a
 /// column differs when it is as neither says.
 /// </param>
 internal sealed record AskedExternal(
@@ -22,10 +22,10 @@ internal sealed record AskedExternal(
     public bool IsOfEitherKind { get; private init; }
 
     /// <summary>
-    /// The name that the later declaration gives, or null when it is the same. When it alone is there, the database is past
-    /// this declaration, and nothing more is asked.
+    /// The same of the name that the last declaration gives, or null when that is this one. Where the database has that as it is
+    /// asked for, it is past this declaration, and what is under this name is of no matter.
     /// </summary>
-    public TableRef? LaterName { get; private init; }
+    public AskedExternal? UnderLastName { get; private init; }
 
     /// <summary>All that the declaration says: no other one follows it.</summary>
     public static AskedExternal Whole(PhysicalTable table) =>
@@ -34,22 +34,29 @@ internal sealed record AskedExternal(
     /// <summary>Of a declaration, what the last one would refuse too.</summary>
     /// <param name="table">The declaration.</param>
     /// <param name="last">The last one.</param>
-    /// <param name="hasLaterName">Whether the last one gives the table another name.</param>
-    public static AskedExternal HeldBy(PhysicalTable table, PhysicalTable last, bool hasLaterName)
+    /// <param name="isNamedAnew">Whether the last one gives the table another name.</param>
+    public static AskedExternal HeldBy(PhysicalTable table, PhysicalTable last, bool isNamedAnew)
     {
         var declared = table.Columns.Select(x => x.Definition).ToLookup(x => x.Name);
 
-        var columns = last
-            .Columns.Select(x => x.Definition)
-            .Where(x => declared.Contains(x.Name))
-            .Select(x =>
-                (IReadOnlyList<ColumnDef>)[.. declared[x.Name].Append(x).DistinctBy(AskedOf)]
-            );
+        IReadOnlyList<IReadOnlyList<ColumnDef>> columns =
+        [
+            .. last
+                .Columns.Select(x => x.Definition)
+                .Where(x => declared.Contains(x.Name))
+                .Select(x =>
+                    (IReadOnlyList<ColumnDef>)[.. declared[x.Name].Prepend(x).DistinctBy(AskedOf)]
+                ),
+        ];
 
-        return new AskedExternal(table, [.. columns])
+        var isOfEitherKind = table.External!.IsView != last.External!.IsView;
+
+        return new AskedExternal(table, columns)
         {
-            IsOfEitherKind = table.External!.IsView != last.External!.IsView,
-            LaterName = hasLaterName ? last.Table : null,
+            IsOfEitherKind = isOfEitherKind,
+            UnderLastName = isNamedAnew
+                ? new AskedExternal(last, columns) { IsOfEitherKind = isOfEitherKind }
+                : null,
         };
     }
 

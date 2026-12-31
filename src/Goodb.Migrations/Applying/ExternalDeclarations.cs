@@ -89,7 +89,7 @@ internal sealed class ExternalDeclarations
 
     // What is external once every file ran, and what is so where the run stops though no later file declares it: one that a
     // later file adopts or forgets is left declared.
-    private IReadOnlyList<LastDeclaration> StandingAt(int number)
+    private IReadOnlyList<StandingExternal> StandingAt(int number)
     {
         var final = LeftBy(_files.Count - 1);
         var known = final.Select(x => x.Table.Id).ToHashSet();
@@ -98,28 +98,28 @@ internal sealed class ExternalDeclarations
         return [.. final, .. LeftBy(stop).Where(x => !known.Contains(x.Table.Id))];
     }
 
-    private IEnumerable<LastDeclaration> LeftBy(int place)
+    private IEnumerable<StandingExternal> LeftBy(int place)
     {
         while (place >= 0 && _files[place].Steps.Count == 0)
         {
             place--;
         }
 
-        return place < 0 ? [] : _files[place].External.Select(x => new LastDeclaration(x, place));
+        return place < 0 ? [] : _files[place].External.Select(x => new StandingExternal(x, place));
     }
 
     private (
         IReadOnlyList<AskedExternal> BeforeAll,
         IReadOnlyList<ExternalQuestion> AtTheirFiles
-    ) QuestionsOf(LastDeclaration external, PendingRun run)
+    ) QuestionsOf(StandingExternal external, PendingRun run)
     {
         var id = external.Table.Id;
         var every = PlacesOf(external).ToList();
         var places = Standing(every, run);
-        var first = places.Where(x => !run.PutsOff(FileAt(x))).ToList();
+        var notPutOff = places.Where(x => !run.PutsOff(FileAt(x))).ToList();
 
         // The last one is asked for whole, and the others would refuse nothing more.
-        var asked = first.Contains(every[0]) ? [every[0]] : first;
+        var asked = notPutOff.Contains(every[0]) ? [every[0]] : notPutOff;
 
         return (
             [.. asked.Select(x => AskedAt(0, x))],
@@ -149,13 +149,13 @@ internal sealed class ExternalDeclarations
             return AskedExternal.HeldBy(
                 table,
                 last,
-                hasLaterName: _nameInDatabase(table.Table) != _nameInDatabase(last.Table)
+                isNamedAnew: _nameInDatabase(table.Table) != _nameInDatabase(last.Table)
             );
         }
     }
 
     // Where it is declared, the newest first: each file that leaves otherwise what a database is asked of it.
-    private IEnumerable<int> PlacesOf(LastDeclaration external) =>
+    private IEnumerable<int> PlacesOf(StandingExternal external) =>
         Enumerable
             .Range(0, external.Place + 1)
             .Reverse()
@@ -272,7 +272,7 @@ internal sealed class ExternalDeclarations
     }
 
     // What is external as the file of a place leaves it, which no later file declares anew.
-    private readonly record struct LastDeclaration(PhysicalTable Table, int Place);
+    private readonly record struct StandingExternal(PhysicalTable Table, int Place);
 
     // What is about to run: these migrations, up to a number, the first with SQL of a person being that of another.
     private sealed record PendingRun(IReadOnlySet<MigrationName> Names, int Last, int? FirstWithSql)

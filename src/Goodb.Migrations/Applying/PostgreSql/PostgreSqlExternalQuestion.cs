@@ -51,12 +51,7 @@ internal static class PostgreSqlExternalQuestion
 
         IEnumerable<string> parts =
         [
-            $"SELECT 0, 0, {Literal(ExternalDifference.Missing(table, name))} WHERE NOT EXISTS (SELECT 1 FROM found)"
-                + (
-                    external.LaterName is { } later
-                        ? $" AND NOT EXISTS ({RelationOf(later)})"
-                        : string.Empty
-                ),
+            $"SELECT 0, 0, {Literal(ExternalDifference.Missing(table, name))} WHERE NOT EXISTS (SELECT 1 FROM found)",
             $"SELECT 0, 0, {Literal(ExternalDifference.OfKind(table, name, other)!)} FROM found "
                 + $"WHERE NOT ({kind})",
             .. external.Columns.SelectMany(
@@ -64,10 +59,14 @@ internal static class PostgreSqlExternalQuestion
             ),
         ];
 
+        var lastDiffers = external.UnderLastName is { } last
+            ? $" AND EXISTS ({PlacedOf(last)})"
+            : string.Empty;
+
         return $"WITH found AS ({RelationOf(table.Table)}) "
             + "SELECT place, (array_agg(said ORDER BY way))[1] AS said "
             + $"FROM ({string.Join(" UNION ALL ", parts)}) AS every(place, way, said) "
-            + "GROUP BY place HAVING count(said) = count(*)";
+            + $"GROUP BY place HAVING count(said) = count(*){lastDiffers}";
     }
 
     private static string RelationOf(TableRef name) =>
