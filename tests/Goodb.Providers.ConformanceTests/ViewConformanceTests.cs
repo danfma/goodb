@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using Goodb.Provider.Sqlite;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -151,6 +152,11 @@ public sealed class ViewConformanceTests
         var table = renderer.QualifyTable(tables.Tables.Single().Table);
 
         await connection.OpenAsync();
+
+        // A view calls the functions of the provider where a query does, and a session gives them to its connection.
+        await using var session = connection is SqliteConnection sqlite
+            ? GoodbSqlite.CreateSession(sqlite)
+            : null;
 
         foreach (
             var sql in RepositorySchemas
