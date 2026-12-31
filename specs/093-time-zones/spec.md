@@ -61,8 +61,13 @@ query sales_by_day(tz: String) {
   application.
 
 - With the bounds, the index may leave no row to read the zone for, so a zone that is the same for every row is asked for once,
-  in the same condition: a `delete` with an unknown zone fails and does not write nothing. This holds for an empty table
-  too. A wrong zone in a column is refused only where its row is within the bounds.
+  in the same condition: a `delete` with an unknown zone fails and does not write nothing. This holds where the table that
+  the statement reads is empty. It does not where the condition is inside an `EXISTS` over its row, as that of a `delete`
+  by a member of a reference: with no row, nothing is asked for and nothing is written. A wrong zone in a column is
+  refused only where its row is within the bounds.
+- There are no bounds where the zone can neither be asked for once nor is a column of a stored row: one of a function of
+  the database, of a query, of an aggregate, of a value computed from a column, or of a value that a query around
+  computes, which the SQL reads as a column too.
 - The bounds of FR-006 are a day wider than the day on each side, since no zone is a day from UTC, and do not depend on the
   zone. They never replace the condition: from one midnight to the next is wrong where the clocks go back over midnight, as in
   Havana. The upper one is taken in (`<=`): PostgreSQL holds the last `Date` and the last instant as `infinity`, and

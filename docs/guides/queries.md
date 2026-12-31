@@ -395,7 +395,9 @@ query sales_of_day(tz: String, day: Date) {
 
 It is so in the `where` of a query, of an `update` and of a `delete`, for a condition that has to hold: not for one under `||`
 or `!`, not for `!=`, and not in a `where` that comes after `take`, `pick` or `group`, whose rows no index has. The day is a parameter or a value that is the same for every row, not a member of the row, a query in
-parentheses or a function of the database. The other members, as `local.year`, are computed for every row.
+parentheses or a function of the database. The other members, as `local.year`, are computed for every row. A zone has a
+range where it is a column or the same for every row: one from a function of the database or a query, or computed from a
+column, as `s.shop.tz ?? tz`, has none.
 
 A zone that the database does not know is refused although no row is near the day, where the zone is the same for every row. A
 wrong name in a column (`in zone s.zone`) is refused only if its row is among those that the bounds leave.
