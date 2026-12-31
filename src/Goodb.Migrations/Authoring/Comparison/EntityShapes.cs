@@ -170,8 +170,18 @@ internal static class EntityShapes
             var seen = SchemaCallModules.SeenFrom(declaration, module);
             var alone = entity with { Indexes = new EquatableArray<IndexModel>([seen]) };
 
-            // It is there: a schema or a replay with an index that no database takes is refused before it is compared.
-            var index = IndexDefinitions.Of(alone, table, targets, convention, functions)[0];
+            // A schema or a replay with an index that no database takes is refused before it is compared.
+            if (
+                IndexDefinitions.Of(alone, table, targets, convention, functions)
+                is not [var index, ..]
+            )
+            {
+                var members = string.Join(", ", declaration.Members.Select(x => x.Name));
+
+                throw new System.InvalidOperationException(
+                    $"No database takes index({members}) of '{module}.{entity.Name}'."
+                );
+            }
 
             // A call is what the schema writes: a function that is another one in the database is altered by itself.
             var said = IndexDefinitions.Said(

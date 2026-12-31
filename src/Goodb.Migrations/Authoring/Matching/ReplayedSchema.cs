@@ -294,9 +294,12 @@ internal sealed class ReplayedSchema(
             return module;
         }
 
-        var model = state.Modules.First(x => x.ModuleName == module.Name);
+        // With the others, as the live ones are read: it names what they declare (049, 101).
+        var moved = state.Modules.Select(x =>
+            x.ModuleName == module.Name ? x with { ModuleSchema = project.Annotated } : x
+        );
 
-        return ModuleShape.Of(model with { ModuleSchema = project.Annotated }, convention, target);
+        return SchemaShape.Of(moved, convention, target).Module(module.Name)!;
     }
 
     /// <summary>The database schema that a module has, whatever its entities are.</summary>

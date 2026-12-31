@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -144,6 +147,98 @@ public sealed class CreateIndexCallTests
             .Contains("The schema no longer declares this function, which an index still calls.");
 
         await Assert.That(text).DoesNotContain("\ndrop function lower");
+    }
+
+    [Test]
+    [Arguments("name: String @default(base.word())", "")]
+    [Arguments("name: String", "rules { unique(base.lower(name)); }")]
+    public async Task A_module_that_moves_keeps_what_calls_a_function_of_another(
+        string member,
+        string rules
+    )
+    {
+        const string Base =
+            "module base; function lower(value: String): String = \"lower\"; "
+            + "function word(): String = \"word\"; entity B { id: Int @primary }";
+
+        string Shop(string annotated) =>
+            $"module shop{annotated}; entity Sale {{ id: Int @primary; {member}; {rules} }}";
+
+        var first = Created([], Base, Shop(""));
+        var moved = Shop(" @schema(\"store\")");
+        var second = Created([first], Base, moved);
+
+        await Assert.That(second).Contains("store");
+        await Assert.That(Created([first, second], Base, moved)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task An_index_that_no_database_takes_says_which_it_is()
+    {
+        const string Base = "module base; function lower(value: String): String = \"lower\"; ";
+
+        const string Shop =
+            "module shop; entity Sale { id: Int @primary; name: String; rules { unique(base.lower(name)); } }";
+
+        // Without the functions of the other modules, which no schema that is compared lacks.
+        var module = Project(Base, Shop).Modules.First(x => x.ModuleName == "shop") with
+        {
+            FunctionsOfOtherModules = new([]),
+        };
+
+        await Assert
+            .That(() => ModuleShape.Of(module, NamingConvention.SnakeCase, TargetDatabase.Every))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("index(base.lower(name)) of 'shop.Sale'");
+    }
+
+    [Test]
+    public async Task The_member_that_a_call_reads_leaves_with_its_index()
+    {
+        var first = Created([], Schema(Rules[1]));
+
+        var changed = Schema("").Replace("email: String; ", "", StringComparison.Ordinal);
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("email");
+        await Assert.That(Created([first, second], changed)).IsEqualTo(string.Empty);
+    }
+
+    // The functions take both types, and 'create' converts the column by itself.
+    [Test]
+    [Arguments("email: String", "email: String?", "unique(maybe(email));")]
+    [Arguments("at: Int", "at: Long", "index(size(at));")]
+    public async Task The_type_of_the_member_that_a_call_reads_changes(
+        string before,
+        string after,
+        string rule
+    )
+    {
+        string Typed(string member) =>
+            "module app; function maybe(value: String?): String = \"lower\"; "
+            + "function size(value: Long): Long = \"abs\"; "
+            + $"entity User {{ id: Int @primary; {member}; rules {{ {rule} }} }}";
+
+        var first = Created([], Typed(before));
+        var second = Created([first], Typed(after));
+
+        await Assert.That(second).Contains("alter entity User");
+        await Assert.That(Created([first, second], Typed(after))).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_function_that_an_index_calls_moves_to_another_module()
+    {
+        var first = Created([], Schema(Rules[1]));
+
+        var app = Schema("unique(base.lower(email));").Replace(Lower, "", StringComparison.Ordinal);
+        var second = Created([first], "module base; " + Lower, app);
+
+        await Assert.That(second).Contains("base.lower(email)");
+
+        await Assert
+            .That(Created([first, second], "module base; " + Lower, app))
+            .IsEqualTo(string.Empty);
     }
 
     private static string Schema(string rules) =>
