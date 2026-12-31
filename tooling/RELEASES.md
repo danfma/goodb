@@ -5,7 +5,8 @@
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one
-  foreign key twice, names both members and stands at the second one, no longer at the name of the entity. In a migration it stays at the statement.
+  foreign key twice, names both members and stands at the second one, no longer at the name of the entity. In a
+  migration it stays at the statement.
 - A reference that is one foreign key with another is no longer told to write `@foreign_key`, which `ORM625` refuses.
   When a third one over the same columns refers to something else, the message says to name that one.
 
