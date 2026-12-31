@@ -12,7 +12,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// (<c>verify: runtime</c>) against real SQLite or PostgreSQL databases via the <c>goodb</c> CLI,
 /// verifying both the user-visible diagnostic output and that the documented fix succeeds.
 /// </summary>
-[NotInParallel]
 public sealed partial class RuntimeDiagnosticExamplesUseCases
 {
     [Test]

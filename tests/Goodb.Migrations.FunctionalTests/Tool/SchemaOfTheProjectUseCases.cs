@@ -3,7 +3,6 @@ using Goodb.Testing.PostgreSql;
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>`goodb migration` run as a user runs it: a process, a real project and a real database.</summary>
-[NotInParallel]
 public sealed class SchemaOfTheProjectUseCases
 {
     private const string Calendar = """
@@ -241,19 +240,7 @@ public sealed class SchemaOfTheProjectUseCases
         solution.AddProject("Entities", Calendar, executable: false);
         solution.AddProject("App", UserSolution.Tasks);
 
-        // The package does not ask for Goodb.Abstractions, which is not published: the app refers to it.
-        var library = solution.PathOf("Entities", "Entities.csproj");
-        var project = await File.ReadAllTextAsync(library);
-
-        await File.WriteAllTextAsync(
-            library,
-            project.Replace(
-                "Goodb.Abstractions.csproj\"",
-                "Goodb.Abstractions.csproj\" PrivateAssets=\"all\"",
-                StringComparison.Ordinal
-            )
-        );
-
+        // The package does not bring Goodb.Abstractions, an assembly that the library refers to: the app has its own.
         await ProcessRun.RequireAsync(
             "dotnet",
             solution.PathOf("Entities"),
@@ -277,7 +264,7 @@ public sealed class SchemaOfTheProjectUseCases
         var application = await File.ReadAllTextAsync(app);
 
         // Its own packages folder, or the package of an earlier run would stand in for this one. By the property of this
-        // project: NUGET_PACKAGES wins over nuget.config, and would also move the packages of the repository's projects.
+        // project, because NUGET_PACKAGES wins over nuget.config.
         await File.WriteAllTextAsync(
             app,
             application.Replace(
@@ -348,11 +335,13 @@ public sealed class SchemaOfTheProjectUseCases
     }
 
     // Its packages bring native libraries of every platform, which are not assemblies.
+    // The provider is a project of the repository, and so is Goodb.Abstractions then, which has to be the same one.
     [Test]
     public async Task A_project_with_native_libraries()
     {
         using var solution = new UserSolution();
-        solution.AddProject("App", UserSolution.Tasks);
+        var abstractions = Repository.Source("Goodb.Abstractions");
+        solution.AddProject("App", UserSolution.Tasks, abstractions: abstractions);
         var file = solution.PathOf("App", "App.csproj");
         var project = await File.ReadAllTextAsync(file);
         var provider = Repository.Source("Goodb.Provider.Sqlite");
@@ -366,7 +355,17 @@ public sealed class SchemaOfTheProjectUseCases
             )
         );
 
-        var created = await solution.GoodbAsync("App", "migration", "create");
+        // What it builds of the repository goes to the folder of the test, as the other tests read what is there.
+        var created = await ProcessRun.StartAsync(
+            "dotnet",
+            solution.PathOf("App"),
+            [Repository.ToolAssembly, "migration", "create"],
+            new Dictionary<string, string?>
+            {
+                ["UseArtifactsOutput"] = "true",
+                ["ArtifactsPath"] = solution.PathOf("artifacts"),
+            }
+        );
 
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
     }

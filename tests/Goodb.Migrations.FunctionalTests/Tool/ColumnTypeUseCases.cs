@@ -4,7 +4,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// The commands of the tool over columns of other types than their members (044), one of them of an extension that the
 /// schema declares in a schema of its own (043).
 /// </summary>
-[NotInParallel]
 public sealed class ColumnTypeUseCases
 {
     private const string Keys = """

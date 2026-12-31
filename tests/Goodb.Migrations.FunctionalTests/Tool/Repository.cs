@@ -9,11 +9,18 @@ public static class Repository
 
     public static string Configuration { get; } = Metadata("Configuration");
 
-    public static string ToolAssembly { get; } =
-        Path.Combine(Root, "src", "Goodb.Tool", "bin", Configuration, "net10.0", "Goodb.Tool.dll");
+    public static string ToolAssembly { get; } = Assembly("Goodb.Tool", "net10.0");
+
+    public static string AbstractionsAssembly { get; } = Assembly("Goodb.Abstractions", "net10.0");
+
+    public static string GeneratorAssembly { get; } =
+        Assembly("Goodb.SourceGeneration", "netstandard2.0");
 
     public static string Source(string project) =>
         Path.Combine(Root, "src", project, project + ".csproj");
+
+    private static string Assembly(string project, string framework) =>
+        Path.Combine(Root, "src", project, "bin", Configuration, framework, project + ".dll");
 
     private static string Metadata(string key) =>
         typeof(Repository)

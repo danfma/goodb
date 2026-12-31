@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>What <c>apply</c> prints when a migration fails after others have run.</summary>
-[NotInParallel]
 public sealed class ApplyFailureUseCases
 {
     [Test]

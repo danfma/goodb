@@ -5,7 +5,6 @@ using System.Text;
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>What the commands that reach a database do with <c>--history-schema</c> and with an interruption.</summary>
-[NotInParallel]
 public sealed class DeploymentOptionUseCases
 {
     private const string Shop = """

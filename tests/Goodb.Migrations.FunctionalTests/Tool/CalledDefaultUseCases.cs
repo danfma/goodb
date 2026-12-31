@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>A data statement that leaves out a member whose default a function gives (specs/031).</summary>
-[NotInParallel]
 public sealed class CalledDefaultUseCases
 {
     private const string Swapped = """

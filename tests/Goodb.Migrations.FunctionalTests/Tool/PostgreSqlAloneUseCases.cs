@@ -3,7 +3,6 @@ using Goodb.Testing.PostgreSql;
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>077: the tool over a schema that runs on PostgreSQL alone.</summary>
-[NotInParallel]
 public sealed class PostgreSqlAloneUseCases
 {
     private const string Property = "GoodbDatabase";

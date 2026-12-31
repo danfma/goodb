@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>The tool installed from its package carries what it needs.</summary>
-[NotInParallel]
 public sealed class InstalledToolUseCases
 {
     [Test]
@@ -11,6 +10,7 @@ public sealed class InstalledToolUseCases
         solution.AddProject("App", UserSolution.Tasks);
         var version = "1.0.0-test." + Guid.NewGuid().ToString("N");
 
+        // Built in the folder of the test: the other tests run the tool that is in the repository meanwhile.
         await ProcessRun.RequireAsync(
             "dotnet",
             Repository.Root,
@@ -20,6 +20,8 @@ public sealed class InstalledToolUseCases
             "Release",
             "-o",
             solution.PathOf("feed"),
+            "--artifacts-path",
+            solution.PathOf("artifacts"),
             $"-p:PackageVersion={version}"
         );
 

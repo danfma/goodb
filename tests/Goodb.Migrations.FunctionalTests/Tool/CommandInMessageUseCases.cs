@@ -4,7 +4,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// The commands that a message tells to run carry the <c>--history-schema</c> and <c>--migrations-dir</c> of the command
 /// in use: copied without them, a <c>mark</c> would act on another history.
 /// </summary>
-[NotInParallel]
 public sealed class CommandInMessageUseCases
 {
     private const string Shop = """

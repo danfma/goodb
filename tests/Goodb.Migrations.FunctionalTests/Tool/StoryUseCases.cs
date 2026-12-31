@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>The stories of specs/031 with the tool, a real project and a real database.</summary>
-[NotInParallel]
 public sealed class StoryUseCases
 {
     private const string Shop = """

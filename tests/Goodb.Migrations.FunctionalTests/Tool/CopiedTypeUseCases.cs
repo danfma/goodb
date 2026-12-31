@@ -6,7 +6,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// A person who writes the SQL of a <c>declare</c> for the columns that the comment over it names has the column types of
 /// a database made from the final schema at once.
 /// </summary>
-[NotInParallel]
 public sealed partial class CopiedTypeUseCases
 {
     private const string Schema = """

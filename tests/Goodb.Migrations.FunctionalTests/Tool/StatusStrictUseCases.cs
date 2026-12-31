@@ -8,7 +8,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// <c>goodb migration status --strict</c>: turns any warning or error of <c>status</c> into exit code 1 with one extra line
 /// explaining why, while leaving output and behaviour without <c>--strict</c> unchanged.
 /// </summary>
-[NotInParallel]
 public sealed class StatusStrictUseCases
 {
     private const string Policed = """

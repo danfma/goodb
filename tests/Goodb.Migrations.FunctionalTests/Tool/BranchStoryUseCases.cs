@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>Story 3 of specs/031, "Two branches that meet", with the tool and a real Git repository.</summary>
-[NotInParallel]
 public sealed class BranchStoryUseCases
 {
     private static string Customer(params string[] members) =>

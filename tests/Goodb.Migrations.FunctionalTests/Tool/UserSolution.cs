@@ -1,8 +1,8 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>
-/// A temporary folder outside the repository that holds the projects of a user of Goodb, which reference the projects of
-/// the repository.
+/// A temporary folder outside the repository that holds the projects of a user of Goodb, which refer to the assemblies
+/// that the build of the repository left, so that building them writes nothing there.
 /// </summary>
 public sealed class UserSolution : IDisposable
 {
@@ -46,6 +46,18 @@ public sealed class UserSolution : IDisposable
     /// An executable or a library named <paramref name="name"/> in its own folder. Its entry point leaves a file behind,
     /// so that a test can tell whether it ran.
     /// </summary>
+    /// <param name="name">The name of the project and of its folder.</param>
+    /// <param name="schema">The text of its schema; null for none.</param>
+    /// <param name="executable">Whether it is a program.</param>
+    /// <param name="framework">Its target framework.</param>
+    /// <param name="references">Other projects of the solution that it refers to.</param>
+    /// <param name="abstractions">
+    /// The project that stands for Goodb.Abstractions; null for the built assembly. A test that gives the one of the
+    /// repository has to build it into a folder of its own: the other tests run at the same time, and read what the
+    /// build of the suite left.
+    /// </param>
+    /// <param name="accessibility">The value of <c>GoodbAccessibility</c>.</param>
+    /// <param name="database">The value of <c>GoodbDatabase</c>; null to leave the property out.</param>
     public void AddProject(
         string name,
         string? schema,
@@ -62,6 +74,10 @@ public sealed class UserSolution : IDisposable
         var databaseLine = database is null
             ? string.Empty
             : $"\n    <GoodbDatabase>{database}</GoodbDatabase>";
+
+        var abstractionsLine = abstractions is null
+            ? $"<Reference Include=\"{Repository.AbstractionsAssembly}\" />"
+            : $"<ProjectReference Include=\"{abstractions}\" />";
 
         Write(
             $"{name}/{name}.csproj",
@@ -82,12 +98,11 @@ public sealed class UserSolution : IDisposable
                 <AdditionalFiles Include="schema/*.goql" />
               </ItemGroup>
               <ItemGroup>
-                <ProjectReference Include="{abstractions ?? Repository.Source(
-                "Goodb.Abstractions"
-            )}" />
-                <ProjectReference Include="{Repository.Source("Goodb.SourceGeneration")}"
-                                  OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-            {string.Concat(projects.Select(x => $"    <ProjectReference Include=\"{x}\" />\n"))}  </ItemGroup>
+                {abstractionsLine}
+                <Analyzer Include="{Repository.GeneratorAssembly}" />
+            {string.Concat(
+                projects.Select(x => $"    <ProjectReference Include=\"{x}\" />\n")
+            )}  </ItemGroup>
             </Project>
             """
         );

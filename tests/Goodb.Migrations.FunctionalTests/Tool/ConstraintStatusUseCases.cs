@@ -4,7 +4,6 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// Issue #68: CLI end-to-end tests for <c>status</c>, <c>status --check</c>, <c>status --strict</c>, <c>apply</c>,
 /// and <c>baseline</c> on PostgreSQL and SQLite when constraints are missing or <c>NOT VALID</c>.
 /// </summary>
-[NotInParallel]
 public sealed class ConstraintStatusUseCases
 {
     private const string Booking = """

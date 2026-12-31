@@ -1,7 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>What the commands make of the files of the migrations (specs/031).</summary>
-[NotInParallel]
 public sealed class MigrationFilesUseCases
 {
     private const string OnlyAbstract = """

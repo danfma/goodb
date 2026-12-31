@@ -4,7 +4,6 @@ using System.Globalization;
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>The commands that build a project stop the build when they are interrupted.</summary>
-[NotInParallel]
 public sealed class InterruptedBuildUseCases
 {
     // The signal goes to the tool alone, as from a supervisor; a terminal sends it to the build too.

@@ -6,7 +6,6 @@ using Goodb.Abstractions.Migrations;
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>Every wrong use ends with an exit code that is not 0 and says why on standard error.</summary>
-[NotInParallel]
 public sealed class WrongUseUseCases
 {
     // Nothing listens there, and no case below gets as far as connecting except the one that says so.
