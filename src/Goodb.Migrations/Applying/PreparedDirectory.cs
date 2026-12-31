@@ -24,11 +24,21 @@ internal sealed record OrderedReplay(
 /// </summary>
 internal sealed class PreparedDirectory : IMigrationSource
 {
+    private readonly Lazy<MigrationSequence> _sequence;
+
     private PreparedDirectory(ReadableDirectory directory, IMigrationDatabase database)
     {
         Database = database;
         Directory = directory;
         InFileOrder = Prepared(directory.Files, directory.Replayed);
+
+        _sequence = new Lazy<MigrationSequence>(() =>
+            MigrationSequence.Of(
+                Database,
+                InFileOrder.Migrations,
+                ExternalDeclarations.Of(Directory, InFileOrder.Migrations, Translation)
+            )
+        );
     }
 
     /// <summary>The kind of database that its statements are for.</summary>
@@ -46,12 +56,7 @@ internal sealed class PreparedDirectory : IMigrationSource
         Directory.IsUndecided ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange) : null;
 
     /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
-    public MigrationSequence Sequence =>
-        MigrationSequence.Of(
-            Database,
-            InFileOrder.Migrations,
-            ExternalDeclarations.Of(Directory, InFileOrder.Migrations)
-        );
+    public MigrationSequence Sequence => _sequence.Value;
 
     /// <summary>
     /// Replays these migrations of the directory in this order, which is that of a database when it got them in

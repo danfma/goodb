@@ -66,6 +66,8 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
             || tables.Any(x => HasTwoKeys(x) || Repeats(x.Columns.Select(c => c.Definition.Name)));
     }
 
+    public string NameInDatabase(TableRef table) => SqliteRenderer.TableName(table);
+
     public IDatabaseEvolution Begin(NamingConvention convention) => new SqliteEvolution();
 
     public string Written(ResolvedView view) =>

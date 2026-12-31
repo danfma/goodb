@@ -113,11 +113,11 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
 
     /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
-        PhysicalTable table,
+        AskedExternal external,
         CancellationToken cancellationToken
     ) =>
         await _catalog
-            .TextsAsync(SqliteExternalQuestion.Of(table), cancellationToken)
+            .TextsAsync(SqliteExternalQuestion.Of(external), cancellationToken)
             .ConfigureAwait(false);
 
     // Those that a kept column still has, which nothing removes by itself.

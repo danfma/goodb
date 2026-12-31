@@ -32,35 +32,54 @@ internal static class PostgreSqlExternalQuestion
     private const string ScaleThere = "((((there.size - 4) & 2047) # 1024) - 1024)";
 
     /// <summary>A row for each difference, in order: none when the database has what is declared.</summary>
-    public static string Of(PhysicalTable table) =>
-        $"SELECT said FROM ({PlacedOf(table)}) AS placed ORDER BY place";
+    public static string Of(AskedExternal external) =>
+        $"SELECT said FROM ({PlacedOf(external)}) AS placed ORDER BY place";
 
-    // With the place of each: nothing of the table or view goes before its columns.
-    private static string PlacedOf(PhysicalTable table)
+    // With the place of each: nothing of the table or view goes before its columns. A column has a row for each way in which
+    // it is held, and differs when it is none of them; the first one says how.
+    private static string PlacedOf(AskedExternal external)
     {
+        var table = external.Table;
         var name = NameOf(table);
         var isView = table.External!.IsView;
         var other = isView ? FoundRelation.Table : FoundRelation.View;
 
+        var kind =
+            external.IsOfEitherKind ? "true"
+            : isView ? "found.is_view"
+            : "NOT found.is_view";
+
         IEnumerable<string> parts =
         [
-            $"SELECT 0, {Literal(ExternalDifference.Missing(table, name))} WHERE NOT EXISTS (SELECT 1 FROM found)",
-            $"SELECT 0, {Literal(ExternalDifference.OfKind(table, name, other)!)} FROM found "
-                + $"WHERE is_view <> {(isView ? "true" : "false")}",
-            .. table.Columns.Select((x, i) => OfColumn(table, x.Definition, i + 1)),
+            $"SELECT 0, 0, {Literal(ExternalDifference.Missing(table, name))} WHERE NOT EXISTS (SELECT 1 FROM found)"
+                + (
+                    external.LaterName is { } later
+                        ? $" AND NOT EXISTS ({RelationOf(later)})"
+                        : string.Empty
+                ),
+            $"SELECT 0, 0, {Literal(ExternalDifference.OfKind(table, name, other)!)} FROM found "
+                + $"WHERE NOT ({kind})",
+            .. external.Columns.SelectMany(
+                (held, i) => held.Select((x, way) => OfColumn(table, x, i + 1, way, kind))
+            ),
         ];
 
-        return $"WITH found AS (SELECT c.oid AS relation, c.relkind IN {Views} AS is_view FROM pg_catalog.pg_class c "
-            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-            + $"WHERE n.nspname = coalesce(nullif({Literal(table.Table.Schema ?? string.Empty)}, '')::name, current_schema()) "
-            + $"AND c.relname = {Literal(table.Table.Name)}::name AND c.relkind IN {Relations}) "
-            + $"SELECT place, said FROM ({string.Join(" UNION ALL ", parts)}) AS every(place, said) WHERE said IS NOT NULL";
+        return $"WITH found AS ({RelationOf(table.Table)}) "
+            + "SELECT place, (array_agg(said ORDER BY way))[1] AS said "
+            + $"FROM ({string.Join(" UNION ALL ", parts)}) AS every(place, way, said) "
+            + "GROUP BY place HAVING count(said) = count(*)";
     }
+
+    private static string RelationOf(TableRef name) =>
+        $"SELECT c.oid AS relation, c.relkind IN {Views} AS is_view FROM pg_catalog.pg_class c "
+        + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+        + $"WHERE n.nspname = coalesce(nullif({Literal(name.Schema ?? string.Empty)}, '')::name, current_schema()) "
+        + $"AND c.relname = {Literal(name.Name)}::name AND c.relkind IN {Relations}";
 
     /// <summary>The block that fails with every difference, before anything of a migration of a script stays.</summary>
     public static string Refusal(
         PreparedMigration migration,
-        IReadOnlyList<PhysicalTable> externals
+        IReadOnlyList<AskedExternal> externals
     )
     {
         var head =
@@ -85,7 +104,13 @@ internal static class PostgreSqlExternalQuestion
         );
     }
 
-    private static string OfColumn(PhysicalTable table, ColumnDef column, int place)
+    private static string OfColumn(
+        PhysicalTable table,
+        ColumnDef column,
+        int place,
+        int way,
+        string kind
+    )
     {
         // That of '@postgres::column_type' (044), or that of the values of the member.
         var type = Literal(PostgreSqlRenderer.Instance.ColumnTypeName(column));
@@ -115,11 +140,11 @@ internal static class PostgreSqlExternalQuestion
         // Its place is a number of ours, and what is null is no difference.
         return string.Create(
                 CultureInfo.InvariantCulture,
-                $"SELECT {place}, {Literal(start)} || {difference} || {Literal(ExternalDifference.OfColumn(table, string.Empty))} "
+                $"SELECT {place}, {way}, {Literal(start)} || {difference} || {Literal(ExternalDifference.OfColumn(table, string.Empty))} "
             )
             + $"FROM found CROSS JOIN (SELECT {declared} AS type) AS declared "
             + $"LEFT JOIN LATERAL ({ColumnThere}{Literal(column.Name)}::name) AS there ON true "
-            + $"WHERE found.is_view = {(table.External!.IsView ? "true" : "false")}";
+            + $"WHERE {kind}";
     }
 
     // A member that names no column type takes 'character varying' for 'text'; one that names it, that type alone.

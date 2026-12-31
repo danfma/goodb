@@ -57,6 +57,9 @@ internal interface IDatabaseTranslation
     /// </summary>
     bool NamesClash(IReadOnlyList<PhysicalTable> tables);
 
+    /// <summary>The whole name that the database has for a table or a view, by which two of them are told apart.</summary>
+    string NameInDatabase(TableRef table);
+
     /// <summary>Follows the migrations of one replay, from a database that has nothing.</summary>
     IDatabaseEvolution Begin(NamingConvention convention);
 

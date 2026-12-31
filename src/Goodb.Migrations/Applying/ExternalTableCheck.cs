@@ -1,5 +1,4 @@
 using System.Data.Common;
-using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.Migrations.Applying;
@@ -13,7 +12,7 @@ internal static class ExternalTableCheck
     /// <returns>Why the database does not have what the external entities declare (<c>ORM436</c>), or null.</returns>
     public static async ValueTask<MigrationRefusal?> RefusalAsync(
         ITableLookup catalog,
-        IReadOnlyList<PhysicalTable> externals,
+        IReadOnlyList<AskedExternal> externals,
         CancellationToken cancellationToken
     )
     {
@@ -34,7 +33,7 @@ internal static class ExternalTableCheck
         IRunLock held,
         ITableLookup catalog,
         PreparedMigration migration,
-        IReadOnlyList<PhysicalTable> externals,
+        IReadOnlyList<AskedExternal> externals,
         IReadOnlyList<string> applied,
         CancellationToken cancellationToken
     )
@@ -71,22 +70,22 @@ internal static class ExternalTableCheck
     }
 
     /// <summary>What is said before the differences, each on a line of its own; it goes on after "the".</summary>
-    public static string Lacking(IReadOnlyList<PhysicalTable> externals) =>
-        $"database does not have what the external {(externals.Any(x => x.External!.IsView) ? "entities and views" : "entities")} declare:\n  ";
+    public static string Lacking(IReadOnlyList<AskedExternal> externals) =>
+        $"database does not have what the external {(externals.Any(x => x.Table.External!.IsView) ? "entities and views" : "entities")} declare:\n  ";
 
     private static async ValueTask<IReadOnlyList<string>> DifferencesAsync(
         ITableLookup catalog,
-        IReadOnlyList<PhysicalTable> externals,
+        IReadOnlyList<AskedExternal> externals,
         CancellationToken cancellationToken
     )
     {
         var differences = new List<string>();
 
-        foreach (var table in externals)
+        foreach (var external in externals)
         {
             differences.AddRange(
                 await catalog
-                    .DifferencesOfExternalAsync(table, cancellationToken)
+                    .DifferencesOfExternalAsync(external, cancellationToken)
                     .ConfigureAwait(false)
             );
         }

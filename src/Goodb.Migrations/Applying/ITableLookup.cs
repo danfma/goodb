@@ -46,10 +46,10 @@ internal interface ITableLookup
     /// What keeps the table of an external entity (049), or an external view (099), from being the one that is declared:
     /// the table, a column, the type of one, or the default that fills it. Columns that are not declared are not looked at.
     /// </summary>
-    /// <param name="table">The table as the entity or the view declares it.</param>
+    /// <param name="external">What is asked of it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
-        PhysicalTable table,
+        AskedExternal external,
         CancellationToken cancellationToken
     );
 }

@@ -83,12 +83,12 @@ internal static class MigrationScript
         );
     }
 
-    // A script knows nothing of the migrations after it.
+    // What the migrations after it declare is not asked for, though the database may be past those of the script.
     private static ExternalQuestions ExternalsOf(
         MigrationSequence sequence,
         IReadOnlyList<PreparedMigration> chosen
     ) =>
         chosen.Count == 0
             ? ExternalQuestions.None
-            : sequence.Externals.UpTo(chosen[^1]).Before(chosen);
+            : sequence.Externals.Before(chosen, last: chosen[^1]);
 }

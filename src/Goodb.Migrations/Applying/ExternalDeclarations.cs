@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
@@ -12,34 +13,45 @@ namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// The external entities (049) and views (099) that the migrations declare. It alone decides what a database is asked of
-/// them, and when: right before the migration that declares one, where a pending migration before that has SQL that may
-/// make it, and otherwise before anything runs.
+/// them, and when. Each declaration is asked for right before its migration, where a pending one before that has SQL that
+/// may make it, and otherwise before anything runs. The last one is asked for whole, and of one that another follows what the
+/// last would refuse too: what runs between the two is over that table, and the database may be past the first.
 /// </summary>
 internal sealed class ExternalDeclarations
 {
     private readonly IReadOnlyList<DeclaringFile> _files;
     private readonly NamingConvention _convention;
+    private readonly Func<TableRef, string> _nameInDatabase;
 
-    private ExternalDeclarations(IReadOnlyList<DeclaringFile> files, NamingConvention convention)
+    private ExternalDeclarations(
+        IReadOnlyList<DeclaringFile> files,
+        NamingConvention convention,
+        Func<TableRef, string> nameInDatabase
+    )
     {
         _files = files;
         _convention = convention;
+        _nameInDatabase = nameInDatabase;
     }
 
     /// <summary>Those of migrations that are made by hand, which declare nothing.</summary>
-    public static ExternalDeclarations None { get; } = new([], NamingConvention.SnakeCase);
-
-    /// <summary>The same up to a migration, for who runs none after it.</summary>
-    public ExternalDeclarations UpTo(PreparedMigration last) =>
-        new([.. _files.Where(x => x.Migration.File.Number <= last.File.Number)], _convention);
+    public static ExternalDeclarations None { get; } =
+        new([], NamingConvention.SnakeCase, x => x.Name);
 
     /// <param name="pending">
     /// The migrations that are about to run. What they make themselves, and declare external afterwards, is not asked for.
     /// </param>
-    public ExternalQuestions Before(IReadOnlyList<PreparedMigration> pending)
+    /// <param name="last">
+    /// The last one that runs, when the directory has others after it: they run later, and what they declare is not asked
+    /// for, though it tells what a database may be past. All of them when not given.
+    /// </param>
+    public ExternalQuestions Before(
+        IReadOnlyList<PreparedMigration> pending,
+        PreparedMigration? last = null
+    )
     {
-        var declared = _files.LastOrDefault(x => x.Steps.Count > 0) is { } last
-            ? PhysicalLowering.ExternalTablesOf(last.Steps[^1].After, _convention)
+        var declared = _files.LastOrDefault(x => x.Steps.Count > 0) is { } final
+            ? PhysicalLowering.ExternalTablesOf(final.Steps[^1].After, _convention)
             : [];
 
         if (declared.Count == 0)
@@ -62,63 +74,105 @@ internal sealed class ExternalDeclarations
             .Where(x => !shaped.Contains(x.Id) && !made.Contains(x.Declared.Entity!))
             .ToList();
 
-        var firstWithSql = running.FirstOrDefault(x => x.HasSqlOfAPerson)?.Migration.File.Number;
+        var run = new PendingRun(
+            names,
+            last?.File.Number ?? int.MaxValue,
+            running.FirstOrDefault(x => x.HasSqlOfAPerson)?.Migration.File.Number
+        );
+
+        var questions = asked.Select(x => QuestionsOf(x, run)).ToList();
 
         return new ExternalQuestions(
-            asked,
-            [.. asked.Select(x => QuestionOf(x, names, firstWithSql))]
+            [.. asked.Select(AskedExternal.Whole)],
+            [.. questions.Select(x => x.BeforeAll).OfType<AskedExternal>()],
+            [.. questions.SelectMany(x => x.AtTheirFiles)]
         );
     }
 
-    private ExternalQuestion QuestionOf(
+    private (AskedExternal? BeforeAll, IReadOnlyList<ExternalQuestion> AtTheirFiles) QuestionsOf(
         PhysicalTable external,
-        HashSet<MigrationName> pending,
-        int? firstWithSql
+        PendingRun run
     )
     {
-        var place = PlaceOfDeclaration(external);
-        var file = _files[place].Migration.File;
-        var isPending = pending.Contains(file.Name);
+        var every = PlacesOf(external.Id).ToList();
+        var places = Standing(every, run);
+        var first = places.Where(x => !run.PutsOff(FileAt(x))).ToList();
 
-        return new ExternalQuestion(
-            NamedBefore(external, 0, pending),
-            NamedBefore(external, place, pending),
-            isPending ? file.Name : null,
-            isPending && firstWithSql < file.Number
+        return (
+            first.Count == 0 ? null : AskedAt(0, first),
+            [
+                .. places
+                    .Where(x => run.Runs(FileAt(x)))
+                    .Select(x => new ExternalQuestion(
+                        FileAt(x).Name,
+                        AskedAt(x, [x]),
+                        run.PutsOff(FileAt(x))
+                    )),
+            ]
         );
-    }
 
-    // From the last file back to the first that leaves what is asked for as the last one does.
-    private int PlaceOfDeclaration(PhysicalTable external)
-    {
-        for (var i = _files.Count - 1; i > 0; i--)
+        // Those declarations, the newest first, asked for right before the file of a place runs.
+        AskedExternal AskedAt(int moment, IReadOnlyList<int> declarations)
         {
-            external = BeforeRenames(external, _files[i].Migration.SchemaRenames);
+            var newest = declarations[0];
+            var table = NamedAt(moment, _files[newest].After[external.Id], newest, run);
 
-            if (_files[i].Steps.Count > 0 && !_files[i].HadBefore(external))
+            if (newest == every[0])
             {
-                return i;
+                return AskedExternal.Whole(table);
             }
-        }
 
-        return 0;
+            var last = NamedAt(moment, external, _files.Count - 1, run);
+
+            return AskedExternal.HeldBy(
+                table,
+                declarations.Skip(1).Select(x => _files[x].After[external.Id]),
+                last,
+                hasLaterName: _nameInDatabase(table.Table) != _nameInDatabase(last.Table)
+            );
+        }
     }
 
-    // The schema of a module goes with its module, and what is in it: before a pending file that renames it, the database
-    // has the name of before.
-    private PhysicalTable NamedBefore(
-        PhysicalTable external,
-        int place,
-        HashSet<MigrationName> pending
-    ) =>
-        _files
-            .Skip(place)
-            .Where(x => pending.Contains(x.Migration.File.Name))
+    // Where it is declared, the newest first: each file that leaves otherwise what a database is asked of it.
+    private IEnumerable<int> PlacesOf(int external) =>
+        Enumerable
+            .Range(0, _files.Count)
+            .Reverse()
+            .Where(x => _files[x].Declares(external, _nameInDatabase));
+
+    // The newest that the database has already, and those that run after it.
+    private List<int> Standing(IReadOnlyList<int> places, PendingRun run)
+    {
+        var known = places.Where(x => !run.IsAfter(FileAt(x))).ToList();
+        var had = known.FindIndex(x => !run.Runs(FileAt(x)));
+
+        return had < 0 ? known : known[..(had + 1)];
+    }
+
+    private MigrationFileName FileAt(int place) => _files[place].Migration.File;
+
+    // The schema of a module goes with its module, and what is in it. So a table, as the file of a place leaves it, has at a
+    // moment the name without the renames that did not run by then, and with those of later files that did.
+    private PhysicalTable NamedAt(int moment, PhysicalTable table, int place, PendingRun run)
+    {
+        var before = Enumerable
+            .Range(0, place + 1)
+            .Where(x => !HasRun(x))
             .Reverse()
             .Aggregate(
-                external,
-                static (table, file) => BeforeRenames(table, file.Migration.SchemaRenames)
+                table,
+                (named, x) => BeforeRenames(named, _files[x].Migration.SchemaRenames)
             );
+
+        return Enumerable
+            .Range(place + 1, _files.Count - place - 1)
+            .Where(HasRun)
+            .SelectMany(x => _files[x].Migration.SchemaRenames)
+            .Aggregate(before, static (named, rename) => Renamed(named, rename.From, rename.To));
+
+        bool HasRun(int file) =>
+            !run.IsAfter(FileAt(file)) && (file < moment || !run.Runs(FileAt(file)));
+    }
 
     private static PhysicalTable BeforeRenames(
         PhysicalTable external,
@@ -126,17 +180,15 @@ internal sealed class ExternalDeclarations
     ) =>
         renames
             .Reverse()
-            .Aggregate(
-                external,
-                static (table, rename) =>
-                    table.Table.Schema == rename.To ? InSchema(table, rename.From) : table
-            );
+            .Aggregate(external, static (table, rename) => Renamed(table, rename.To, rename.From));
 
-    private static PhysicalTable InSchema(PhysicalTable table, string schema) =>
-        table with
-        {
-            Declared = table.Declared with { Table = table.Table with { Schema = schema } },
-        };
+    private static PhysicalTable Renamed(PhysicalTable table, string from, string to) =>
+        table.Table.Schema == from
+            ? table with
+            {
+                Declared = table.Declared with { Table = table.Table with { Schema = to } },
+            }
+            : table;
 
     // The views that these steps make, under the names that they have after them: one that is declared external
     // afterwards is not there before them. A view has no identity, so its name is followed.
@@ -173,9 +225,11 @@ internal sealed class ExternalDeclarations
 
     /// <param name="directory">The files, in their order.</param>
     /// <param name="migrations">The same files, prepared for the database.</param>
+    /// <param name="translation">What the database says of its tables.</param>
     public static ExternalDeclarations Of(
         ReadableDirectory directory,
-        IReadOnlyList<PreparedMigration> migrations
+        IReadOnlyList<PreparedMigration> migrations,
+        IDatabaseTranslation translation
     )
     {
         var steps = directory.Replayed.Steps.ToLookup<ReplayStep, MigrationFile>(
@@ -191,14 +245,28 @@ internal sealed class ExternalDeclarations
                         new DeclaringFile(migration, [.. steps[file.File]], directory.Convention)
                 ),
             ],
-            directory.Convention
+            directory.Convention,
+            translation.NameInDatabase
         );
+    }
+
+    // What is about to run: these migrations, up to a number, the first with SQL of a person being that of another.
+    private sealed record PendingRun(IReadOnlySet<MigrationName> Names, int Last, int? FirstWithSql)
+    {
+        public bool Runs(MigrationFileName file) => Names.Contains(file.Name);
+
+        /// <summary>Whether the file runs once all of these did, at another time.</summary>
+        public bool IsAfter(MigrationFileName file) => file.Number > Last;
+
+        /// <summary>Whether what the file declares may be made by what runs before it.</summary>
+        public bool PutsOff(MigrationFileName file) => Runs(file) && FirstWithSql < file.Number;
     }
 
     // A migration with the steps of its replay.
     private sealed class DeclaringFile
     {
-        private readonly Lazy<IReadOnlyDictionary<int, PhysicalTable>> _externalBefore;
+        private readonly Lazy<IReadOnlyDictionary<int, PhysicalTable>> _before;
+        private readonly Lazy<IReadOnlyDictionary<int, PhysicalTable>> _after;
 
         public DeclaringFile(
             PreparedMigration migration,
@@ -208,37 +276,37 @@ internal sealed class ExternalDeclarations
         {
             Migration = migration;
             Steps = steps;
-
-            _externalBefore = new Lazy<IReadOnlyDictionary<int, PhysicalTable>>(() =>
-                PhysicalLowering
-                    .ExternalTablesOf(steps[0].Before, convention)
-                    .ToDictionary(x => x.Id)
-            );
+            _before = ExternalIn(() => steps[0].Before, convention);
+            _after = ExternalIn(() => steps[^1].After, convention);
         }
 
         public PreparedMigration Migration { get; }
 
         public IReadOnlyList<ReplayStep> Steps { get; }
 
-        // It may make anything; nothing else makes what is external.
+        /// <summary>What is external once the file ran, by identity. The file has a step.</summary>
+        public IReadOnlyDictionary<int, PhysicalTable> After => _after.Value;
+
+        // It may make anything. An extension may too, and is not waited for.
         public bool HasSqlOfAPerson => Migration.Statements.Any(x => x.IsAsWritten);
 
-        /// <summary>Whether a database would have been asked the same of it before this file.</summary>
-        public bool HadBefore(PhysicalTable external) =>
-            _externalBefore.Value.TryGetValue(external.Id, out var had)
-            && had.Table == external.Table
-            && had.External!.IsView == external.External!.IsView
-            && AskedOf(had).SequenceEqual(AskedOf(external));
+        /// <summary>Whether a database is asked otherwise for it once this file ran.</summary>
+        public bool Declares(int external, Func<TableRef, string> nameInDatabase) =>
+            Steps.Count > 0
+            && After.TryGetValue(external, out var table)
+            && !(
+                _before.Value.TryGetValue(external, out var had)
+                && nameInDatabase(had.Table)
+                    == nameInDatabase(BeforeRenames(table, Migration.SchemaRenames).Table)
+                && AskedExternal.IsSame(had, table)
+            );
 
-        // Whether a member may be missing, and its name, are not looked for.
-        private static IEnumerable<(
-            string Name,
-            GoodbType Type,
-            DatabaseColumnType? ColumnType,
-            bool IsFilled
-        )> AskedOf(PhysicalTable table) =>
-            table
-                .Columns.Select(x => x.Definition)
-                .Select(x => (x.Name, x.DslType, x.ColumnType, x.IsGenerated || x.HasDefault));
+        private static Lazy<IReadOnlyDictionary<int, PhysicalTable>> ExternalIn(
+            Func<SchemaState> state,
+            NamingConvention convention
+        ) =>
+            new(() =>
+                PhysicalLowering.ExternalTablesOf(state(), convention).ToDictionary(x => x.Id)
+            );
     }
 }

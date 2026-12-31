@@ -115,8 +115,11 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - On SQLite every statement gives an `AlterSqliteTable` of each table, and most have no SQL. Ask `SqliteAlterationPlanner` before
   one is taken for a change.
 - When what is external is asked for is decided in `ExternalDeclarations` alone, for entities and views, and for `apply`, `script`, `baseline` and
-  `status`: right before the last migration that declares it, where a pending one before that has SQL of a person, and else before
-  all. An earlier declaration of it is not asked for, as a database may be past it. The name is that of then, as a pending
+  `status`: each declaration right before its migration, where a pending one before that has SQL of a person, and else before
+  all. The last one is asked for whole. One that another follows refuses only what the last would refuse too (`AskedExternal`): the files between
+  them are over that table, so it is looked at, and a database may be past it, so what either says is held. What counts as another
+  declaration is what the database would be asked, under the name that it has there (`NameInDatabase`). A script of some files knows
+  the later ones, and asks for none of theirs. The name is that of then, as a pending
   `rename module` takes the schema with it; `status` alone asks for all of it at once, under the last name. A script asks again where a file
   declares one, as the block of its first file may be aborted. What is asked is one query for each database (`PostgreSqlExternalQuestion`,
   `SqliteExternalQuestion`), which `apply` runs and a script holds.

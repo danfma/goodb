@@ -179,12 +179,12 @@ internal sealed class MigrationStatusReader(
 
         var unheldReads = new List<string>();
 
-        foreach (var view in externals.Where(x => x.External!.IsView))
+        foreach (var view in externals.Where(x => x.Table.External!.IsView))
         {
             unheldReads.AddRange(
                 await database
                     .ViewsOf(session)
-                    .UnheldReadsAsync(view.Table, cancellationToken)
+                    .UnheldReadsAsync(view.Table.Table, cancellationToken)
                     .ConfigureAwait(false)
             );
         }

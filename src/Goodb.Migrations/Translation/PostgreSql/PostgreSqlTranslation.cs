@@ -71,6 +71,8 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
             );
     }
 
+    public string NameInDatabase(TableRef table) => PostgreSqlRenderer.Instance.QualifyTable(table);
+
     public IDatabaseEvolution Begin(NamingConvention convention) =>
         new PostgreSqlEvolution(convention);
 

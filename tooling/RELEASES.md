@@ -63,6 +63,8 @@
   `external entity` right before the migration that declares it, where a pending migration before that has a `sql` block for the
   database. It said `ORM436` before the first migration, although that SQL was about to make it.
 - What is missing or differs then stops the run there. The migrations before it stay applied and recorded, and the message names the file.
+- One that is declared more than once is asked for at each declaration: whole at the last, and at an earlier one for what the last would refuse
+  too, as the files between them are over that table.
 - What no pending file could make is still asked for before anything runs. `status` says what it said, and `baseline` no longer asks for what
   a pending file may make.
 - **A script asks too**, at the same places. It asked nothing, so one over an external table that is missing or differs now fails with

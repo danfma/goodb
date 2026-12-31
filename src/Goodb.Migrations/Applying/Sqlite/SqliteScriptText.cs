@@ -130,7 +130,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void Transaction(
         StringBuilder script,
         PreparedMigration migration,
-        IReadOnlyList<PhysicalTable> externals,
+        IReadOnlyList<AskedExternal> externals,
         string record
     )
     {
@@ -163,7 +163,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void RefuseOtherExternals(
         StringBuilder script,
         PreparedMigration migration,
-        IReadOnlyList<PhysicalTable> externals
+        IReadOnlyList<AskedExternal> externals
     )
     {
         foreach (var external in externals)
@@ -172,7 +172,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                 script,
                 $"NOT EXISTS ({SqliteExternalQuestion.Of(external)})",
                 $"{DiagnosticDescriptors.ExternalTableDiffers.Id}: {migration.File.Label} was not applied: the database does "
-                    + $"not have what the external {external.External!.Noun} {external.Declared.Entity} declares; "
+                    + $"not have what the external {external.Table.External!.Noun} {external.Table.Declared.Entity} declares; "
                     + "'goodb migration status' says what differs"
             );
         }

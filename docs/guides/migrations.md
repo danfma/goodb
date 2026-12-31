@@ -255,9 +255,17 @@ pending migration **before the one that declares it** has a `sql` block for this
 asks right before the migration that declares it, and a difference stops the run there: the files before it are applied and
 recorded, as with any other error, nothing of that file runs, and the message names it. Correct the declaration, whose file may be
 edited while it is not applied. Or write the SQL that lacks in a new file, put the declaration after it with
-`goodb migration rebase --move <name>`, and apply again. One that is declared more than once is asked for as its last declaration says it, and
-at that one. A script asks the same: in its first migration for what `apply` asks before all, and in each migration for what that one declares. In
+`goodb migration rebase --move <name>`, and apply again. A script asks the same: in its first migration for what `apply` asks before all, and in each migration for what that one declares. In
 one `without transaction` that stops nothing in a tool that goes on after an error, so run it with `psql -v ON_ERROR_STOP=1`.
+
+One that is **declared more than once** is asked for at each declaration, by the same rule. The last one is asked for whole. The database may be
+past an earlier one, so that one refuses only what the last would refuse too: that nothing is there under either name, that it is of neither
+kind, or that a column of both is as neither says. So what the files between the two make never refers to a table that none of them describes.
+
+- SQL that drops what is external and makes it again goes in **one** file. In two, a run that stops between them leaves nothing to find, and the
+  next `apply` refuses before anything runs, since it is declared already. Then make it by hand, and apply again.
+- Only a `sql` block is waited for. A pending `create extension` that makes a table or a view is not: put the extension in the database before, or
+  a `sql` block that creates it in a file before the declaration.
 
 ## Views
 

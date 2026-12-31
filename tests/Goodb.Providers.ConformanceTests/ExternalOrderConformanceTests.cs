@@ -45,6 +45,15 @@ public sealed class ExternalOrderConformanceTests
 
     private const string Late = "create entity app.Late { id: Int @primary }";
 
+    private const string Modules = """
+        create module platform
+        create module app
+        create entity app.Note { id: Int @primary }
+        """;
+
+    private const string Ticket =
+        "create entity app.Ticket { id: Int @primary; operator: platform.Operator }";
+
     [Test]
     [MatrixDataSource]
     public async Task What_the_files_before_make_is_there_when_it_is_asked_for(
@@ -208,6 +217,255 @@ public sealed class ExternalOrderConformanceTests
         await Assert.That(await target.RecordedAsync()).IsEqualTo(5);
     }
 
+    // What the files between two declarations make refers to the table of the first, so that one is looked at too.
+    [Test]
+    [MatrixDataSource]
+    public async Task One_that_is_declared_twice_is_asked_for_at_the_first_too(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix("0001", "0003")] string sqlIn,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync(idType: "bigint", sqliteIdType: "text", "name");
+
+        string[] files =
+        [
+            Modules + (sqlIn == "0001" ? "\n" + Unrelated : string.Empty),
+            Operator("id: Int @primary"),
+            (sqlIn == "0003" ? Unrelated + "\n" : string.Empty) + Ticket,
+            Operator("id: Int @primary; name: String"),
+        ];
+
+        var said = await target.GiveAsync(byScript, from: 1, files);
+
+        await Assert.That(said).Contains("ORM436: ");
+        await Assert.That(await target.HasAsync("ticket")).IsFalse();
+        await Assert.That(await target.HasAsync("note")).IsEqualTo(sqlIn == "0001");
+
+        if (!byScript)
+        {
+            await Assert.That(said).Contains("column \"id\" of ");
+        }
+    }
+
+    // The database is past the first declaration, or not there yet: what either one says of a column is held.
+    [Test]
+    [MatrixDataSource]
+    public async Task What_a_database_past_the_first_declaration_has_is_held(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix("name", "id")] string changed,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        var isRenamed = changed == "name";
+
+        await target.GiveOperatorsAsync(
+            idType: isRenamed ? "integer" : "text",
+            sqliteIdType: isRenamed ? "integer" : "text",
+            "full_name"
+        );
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Modules + "\n" + Unrelated,
+            Operator("id: Int @primary; name: String"),
+            Unrelated,
+            Operator($"id: {(isRenamed ? "Int" : "String")} @primary; full_name: String")
+        );
+
+        await Assert.That(said).DoesNotContain("ORM436");
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(4);
+    }
+
+    [Test]
+    [MatrixDataSource]
+    public async Task A_column_that_is_as_no_declaration_says_is_refused_at_the_first(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync(idType: "text", sqliteIdType: "text", "name");
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Modules,
+            Operator("id: Int @primary"),
+            Ticket,
+            Unrelated,
+            Operator("id: Long @primary")
+        );
+
+        await Assert.That(said).Contains("ORM436: ");
+        await Assert.That(await target.HasAsync("note")).IsFalse();
+    }
+
+    // The table got another name before the last declaration says so, and the first is applied and cannot be edited.
+    [Test]
+    [Arguments("postgres", true)]
+    [Arguments("sqlite", true)]
+    [Arguments("postgres", false)]
+    [Arguments("sqlite", false)]
+    public async Task One_that_the_last_declaration_names_otherwise_may_have_either_name(
+        string provider,
+        bool isThere
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync("integer", "integer", "name");
+        string[] first = [Modules, Operator("id: Int @primary")];
+        await target.GiveAsync(byScript: false, from: 1, first);
+
+        await target.ExecuteAsync(
+            (provider, isThere) switch
+            {
+                ("postgres", true) => "ALTER TABLE platform.operator RENAME TO staff",
+                ("postgres", false) => "DROP TABLE platform.operator",
+                (_, true) => "ALTER TABLE \"platform.operator\" RENAME TO \"staff\"",
+                _ => "DROP TABLE \"platform.operator\"",
+            }
+        );
+
+        var report = await target.ApplyAsync([
+            .. first,
+            Unrelated,
+            "external @table(\"staff\") entity platform.Operator { id: Int @primary }",
+        ]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo(isThere ? null : "ORM436");
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(isThere ? 4 : 2);
+    }
+
+    // The declaration of a view in place of that of an entity: a database may have either.
+    [Test]
+    [MatrixDataSource]
+    public async Task One_that_the_last_declaration_says_is_a_view_may_be_one_already(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Tables,
+            MadeBySql,
+            Entity,
+            Unrelated,
+            View
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(5);
+    }
+
+    // Then the first is asked for by its name and its kind alone.
+    [Test]
+    [MatrixDataSource]
+    public async Task Two_declarations_may_have_no_column_in_common(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool isMade,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Tables,
+            isMade ? MadeBySql : Unrelated,
+            "external @table(\"pending_all\") view app.Pending { former: Int }",
+            Unrelated,
+            "external @table(\"pending_all\") view app.Pending { shop: Int }"
+        );
+
+        await Assert.That(said.Contains("ORM436", StringComparison.Ordinal)).IsEqualTo(!isMade);
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(isMade ? 5 : 2);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_baseline_asks_for_what_its_files_declare_though_a_later_one_does_again(
+        string provider
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveAsync(byScript: false, from: 1, Modules);
+        await target.ForgetEverythingAsync();
+
+        var baseline = await target.BaselineAsync(
+            through: 1,
+            Modules + "\n" + Operator("id: Int @primary"),
+            Unrelated,
+            Operator("id: Int @primary; name: String")
+        );
+
+        await Assert.That(baseline.Refusal?.Code).IsEqualTo("ORM436");
+        await Assert.That(baseline.Refusal!.Message).EndsWith("Nothing was recorded.");
+    }
+
+    // Only PostgreSQL has the schema of a module, which goes with it: on SQLite the name of the view stays.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_rename_of_the_module_does_not_declare_it_again(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix] bool byScript
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+
+        var said = await target.GiveAsync(
+            byScript,
+            from: 1,
+            Tables,
+            View,
+            Unrelated,
+            "rename module app to shop"
+        );
+
+        await Assert.That(said).Contains("ORM436: ");
+        await Assert.That(await target.HasAsync("booking")).IsFalse();
+    }
+
+    // The script knows what the files after it say of the same table, as 'apply' does.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_script_of_some_files_takes_a_database_that_is_past_them(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix("integer", "text")] string idType
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+        await target.GiveOperatorsAsync(idType, idType, "full_name");
+
+        string[] files =
+        [
+            Modules,
+            Operator("id: Int @primary; name: String"),
+            Operator("id: Int @primary; full_name: String"),
+        ];
+
+        var said = await target.RunAsync(target.ScriptOf(files, from: 1, to: 2));
+
+        if (idType == "integer")
+        {
+            await Assert.That(said).DoesNotContain("ORM436");
+            await Assert.That(await target.RecordedAsync()).IsEqualTo(2);
+        }
+        else
+        {
+            await Assert.That(said).Contains("ORM436: ");
+            await Assert.That(await target.HasAsync("note")).IsFalse();
+        }
+    }
+
     // A script holds what its own files declare, and what those before them did.
     [Test]
     [Arguments("postgres")]
@@ -303,6 +561,7 @@ public sealed class ExternalOrderConformanceTests
             .That(said)
             .Contains("ORM699: ")
             .And.Contains("'Daily' is materialized and reads");
+
         await Assert.That(await target.RecordedAsync()).IsEqualTo(files.Length - 1);
         await Assert.That(await target.HasAsync("late")).IsFalse();
         await Assert.That(await target.HasAsync("daily")).IsFalse();
@@ -442,6 +701,9 @@ public sealed class ExternalOrderConformanceTests
         await Assert.That(said.Contains("ORM436", StringComparison.Ordinal)).IsEqualTo(!isFilled);
     }
 
+    private static string Operator(string members) =>
+        $"external entity platform.Operator {{ {members} }}";
+
     /// <summary>An empty database of one of the two kinds.</summary>
     private sealed class Target(AppliedDatabase? postgres, SqliteAppliedDatabase? sqlite)
         : IAsyncDisposable
@@ -489,9 +751,20 @@ public sealed class ExternalOrderConformanceTests
                 .ReadAsync(postgres?.DataSource ?? sqlite!.DataSource, project: null)
                 .AsTask();
 
+        /// <summary>Gives it the table that the project declares external, as another project left it.</summary>
+        public Task GiveOperatorsAsync(string idType, string sqliteIdType, string named) =>
+            ExecuteAsync(
+                postgres is null
+                    ? $"CREATE TABLE \"platform.operator\" (id {sqliteIdType} PRIMARY KEY, {named} text)"
+                    : $"CREATE SCHEMA platform; CREATE TABLE platform.operator (id {idType} PRIMARY KEY, {named} text)"
+            );
+
         public Task<RecordingReport> BaselineAsync(params string[] files) =>
+            BaselineAsync(through: null, files);
+
+        public Task<RecordingReport> BaselineAsync(int? through, params string[] files) =>
             new MigrationRecorder(Prepared(files), postgres?.DataSource ?? sqlite!.DataSource, "1")
-                .BaselineAsync()
+                .BaselineAsync(through)
                 .AsTask();
 
         public Task ForgetEverythingAsync() =>

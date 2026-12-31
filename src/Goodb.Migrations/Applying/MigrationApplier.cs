@@ -328,7 +328,7 @@ internal sealed class MigrationApplier(
         IMigrationDatabase database,
         IDbSession session,
         IReadOnlyList<PreparedMigration> pending,
-        IReadOnlyList<PhysicalTable> externals,
+        IReadOnlyList<AskedExternal> externals,
         CancellationToken cancellationToken
     )
     {

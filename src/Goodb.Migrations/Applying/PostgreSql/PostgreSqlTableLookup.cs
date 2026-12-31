@@ -168,9 +168,9 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
     /// <inheritdoc/>
     public ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
-        PhysicalTable table,
+        AskedExternal external,
         CancellationToken cancellationToken
-    ) => FoundAsync(new SqlStatement(PostgreSqlExternalQuestion.Of(table)), cancellationToken);
+    ) => FoundAsync(new SqlStatement(PostgreSqlExternalQuestion.Of(external)), cancellationToken);
 
     private async ValueTask<bool?> IsForcedAsync(
         LookedTable table,

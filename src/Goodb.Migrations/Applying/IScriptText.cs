@@ -1,5 +1,3 @@
-using Goodb.Migrations.Translation;
-
 namespace Goodb.Migrations.Applying;
 
 /// <summary>A migration of a script, and the one before it in the directory, which has to be applied first.</summary>
@@ -9,7 +7,7 @@ namespace Goodb.Migrations.Applying;
 internal sealed record ScriptedMigration(
     PreparedMigration Migration,
     PreparedMigration? Previous,
-    IReadOnlyList<PhysicalTable> Externals
+    IReadOnlyList<AskedExternal> Externals
 );
 
 /// <summary>Writes migrations as a script that another tool can run.</summary>
