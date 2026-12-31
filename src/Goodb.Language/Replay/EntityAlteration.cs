@@ -277,6 +277,10 @@ internal sealed class EntityAlteration
         {
             _migration.FormerRulesOf(_entity).Followed(stripped, followed!);
         }
+        else if (followed is not null)
+        {
+            _migration.FormerRulesOf(_entity).Changed(stripped, followed);
+        }
 
         Replace(model, location);
 

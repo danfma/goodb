@@ -69,6 +69,41 @@ public sealed class MemberConversionConformanceTests
     private const string Orphan =
         "INSERT INTO [app.booking] (id, tenant_id, room_code, day) VALUES (12, 1, 'B2', 7);";
 
+    // The names are those that the rule had while the member was a relation.
+    [Test]
+    [Arguments(
+        "unique(owner.id, day)",
+        "remove unique(owner.id, day); add unique(owner, day)",
+        false
+    )]
+    [Arguments("unique(owner.id, day)", "remove unique(owner.id, day)", true)]
+    [Arguments("unique(owner.id, day)", "remove constraint \"booking_owner.id_day_key\"", false)]
+    [Arguments("index(owner.id, day)", "remove index(name: \"booking_owner_id_day_idx\")", false)]
+    [Arguments("index(owner.id, day)", "remove index(name: \"booking_owner_id_day_idx\")", true)]
+    public async Task A_rule_is_removed_by_the_name_that_it_had(
+        string rule,
+        string removal,
+        bool isScript
+    )
+    {
+        var steps = new[]
+        {
+            "create module app; create entity User { id: Int @primary }; "
+                + $"create entity Booking {{ id: Int @primary; day: Int; owner: User; rules {{ {rule} }} }}",
+            $"module app; alter entity Booking {{ alter owner: Int; {removal} }}",
+        };
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(steps[..1]);
+            await database.MigratesAsync(steps);
+
+            await Assert.That(await database.DifferenceAsync(steps)).IsEmpty();
+        }
+    }
+
     // The part that 'by (…)' names comes in a statement after the one that creates its entity.
     [Test]
     [Arguments("", "add code: String; add unique(tenant_id, code)", false)]

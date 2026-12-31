@@ -350,6 +350,31 @@ public sealed class MemberConversionReplayTests
             );
     }
 
+    // The other member has a 'unique' of its own, which it keeps or loses as it is written.
+    [Test]
+    [Arguments("")]
+    [Arguments(" @unique")]
+    public async Task A_rule_is_removed_by_the_name_that_it_had_after_another_member_became_a_relation(
+        string unique
+    )
+    {
+        const string members =
+            "id: Int @primary; tenant_id: Int; day: Int; owner: Room; room: String @unique";
+
+        var relation = $"alter owner: Int; alter room: Room by (tenant_id shared, code){unique}; ";
+
+        var before = Booking(members, "unique(owner.id, day); index(owner.id, day)", "");
+
+        var removals =
+            "remove unique(owner.id, day); remove index(name: \"booking_owner_id_day_idx\")";
+
+        await Assert
+            .That(Rules(before, Altering(relation + removals)))
+            .IsEqualTo(
+                Rules(Booking(members, "", ""), Altering(relation + "add note: String?; drop note"))
+            );
+    }
+
     [Test]
     public async Task Two_rules_of_one_former_name_are_told_apart_by_theirs()
     {
