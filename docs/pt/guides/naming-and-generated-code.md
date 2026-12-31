@@ -154,7 +154,7 @@ public static class UserContactsExtensions
 }
 ```
 
-Um membro pode ter o tipo do usuário que um [scalar com `@csharp`](custom-types-and-database-features.md#tipos-próprios-em-c) nomeia.
+Um membro pode ter um tipo seu, que um [scalar com `@csharp`](custom-types-and-database-features.md#tipos-próprios-em-c) nomeia.
 
 ## Resultados de mutations
 

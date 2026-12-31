@@ -86,5 +86,5 @@ Este guia foi dividido em páginas por assunto, na ordem de aprendizado:
 
 - [Fundamentos do schema](schema-basics.md) — Como os arquivos `.goql` são estruturados: módulos, entidades, membros, tipos de valor nativos, chaves primárias, tokens de concorrência e valores padrão preenchidos pelo schema.
 - [Tipos, constraints e índices](../../guides/types-and-constraints.md) (em inglês) — Annotations, check constraints, índices, tipos de data e hora, decimal, JSON e binários, além das declarações reutilizáveis `alias`, `scalar`, `trait` e `abstract entity`.
-- [Referências e coleções](references-and-collections.md) — Referências para um, regras de exclusão de chave estrangeira, chaves compostas e com membros compartilhados, coleções de entidades, coleções de valores e tabelas de coleção.
+- [Referências e coleções](references-and-collections.md) — Referências para uma única entidade, regras de exclusão de chave estrangeira, chaves compostas e com membros compartilhados, coleções de entidades, coleções de valores e tabelas de coleção.
 - [Tipos em C# e recursos do banco](custom-types-and-database-features.md) — Mapeamento de tipos do C# com `@csharp`, nomes do banco e de colunas, tipos de coluna do PostgreSQL, schemas exclusivos do PostgreSQL, entidades externas, funções do banco de dados e extensões do PostgreSQL.

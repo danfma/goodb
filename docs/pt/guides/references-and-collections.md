@@ -1,6 +1,6 @@
 # Referências e coleções
 
-Referências para um, regras de exclusão de chave estrangeira, chaves compostas e com membros compartilhados, coleções de entidades, coleções de valores e tabelas de coleção.
+Referências para uma única entidade, regras de exclusão de chave estrangeira, chaves compostas e com membros compartilhados, coleções de entidades, coleções de valores e tabelas de coleção.
 
 ## Referências
 
@@ -62,7 +62,7 @@ entity Contract {
 }
 ```
 
-- **Onde vai.** Apenas em uma referência para um que produza uma chave estrangeira (inclusive em uma `abstract entity`, em um `trait` e apontando para uma `external entity`). É recusada em membros de valor, coleções, membros de `external entity` e com qualquer palavra que não seja `delete`, `null` ou `restrict` (`ORM595`). Não aceita prefixo de banco e não pode ser repetida (`ORM107`).
+- **Onde vai.** Apenas em uma referência para uma única entidade que produza uma chave estrangeira (inclusive em uma `abstract entity`, em um `trait` e apontando para uma `external entity`). É recusada em membros de valor, coleções, membros de `external entity` e com qualquer palavra que não seja `delete`, `null` ou `restrict` (`ORM595`). Não aceita prefixo de banco e não pode ser repetida (`ORM107`).
 - **Requisitos de `null`.** `@when_deleted(null)` exige uma referência opcional (`Target?`), e nenhuma das colunas limpas na exclusão pode fazer parte da chave primária (`ORM596`).
 - **Colunas compartilhadas.** Para uma [referência que compartilha colunas do dono](#referências-que-compartilham-membros-do-dono) (`Lead? by (tenant_id shared, id)`):
   - `@when_deleted(delete)` emite `ON DELETE CASCADE` no PostgreSQL e no SQLite, sem restrição.
@@ -112,7 +112,7 @@ Uma referência guarda a chave do alvo, então uma referência simples a uma ent
 
 `EnsureCreated` dá chaves estrangeiras às tabelas que cria e deixa como está uma tabela que já existe.
 
-Uma migration cria a chave estrangeira junto com a referência, e mudar `@when_deleted` recria a chave estrangeira (ela não apaga dados por si só e não exige `--allow-destructive`). Quando linhas do banco referenciam nada, o que pode acontecer onde uma referência é adicionada por `restore` ou uma tabela é reconstruída, o `apply` falha com `ORM244`, cita a tabela e a coluna e não muda nada daquela migration. A mensagem traz a query que lista essas linhas; aqui, para `writer: Author` da entidade `Article` do módulo `app`:
+Uma migration cria a chave estrangeira junto com a referência, e mudar `@when_deleted` recria a chave estrangeira (ela não apaga dados por si só e não exige `--allow-destructive`). Quando linhas do banco apontam para nada, o que pode acontecer onde uma referência é adicionada por `restore` ou uma tabela é reconstruída, o `apply` falha com `ORM244`, cita a tabela e a coluna e não muda nada daquela migration. A mensagem traz a query que lista essas linhas; aqui, para `writer: Author` da entidade `Article` do módulo `app`:
 
 ```sql
 SELECT child.*
@@ -400,7 +400,7 @@ entity Note { id: Long @primary; invoice: Invoice; text: String }
 entity Mark { id: Long @primary; invoice: Invoice; text: String }
 ```
 
-Nada das opções está no banco, e nenhuma migration muda por causa delas. Elas dizem respeito à leitura, com a exceção de que [`index`](#list-com-um-index) também diz o que um `insert` grava. O `@unique` que uma `key` pede é uma constraint comum. Uma opção que a coleção não aceita, uma escrita duas vezes, um nome entre aspas e opções em um membro que não é coleção não fazem build (`ORM300`).
+Nenhuma das opções vai para o banco, e nenhuma migration muda por causa delas. Elas dizem respeito à leitura, com a exceção de que [`index`](#list-com-um-index) também diz o que um `insert` grava. O `@unique` que uma `key` pede é uma constraint comum. Uma opção que a coleção não aceita, uma escrita duas vezes, um nome entre aspas e opções em um membro que não é coleção não fazem build (`ORM300`).
 
 `@order_by(…)` e `@key(…)`, que versões anteriores escreviam no membro, são `ORM105` com a nova declaração, e o [`convert-annotations`](../../guides/types-and-constraints.md#from-the-earlier-syntax) os reescreve.
 
@@ -427,7 +427,7 @@ Um `Set<T>` no resultado é um `IReadOnlySet<T>` que compara os elementos pela c
 - A chave é a chave primária do elemento, inclusive composta, ou o membro que `key:` nomeia. Esse membro segue as regras da chave de um [`Map`](#map): obrigatório, um membro de valor, único para cada dono (`ORM178` a `ORM180`). Um elemento sem nenhuma das duas não pode estar em um `Set` (`ORM302`).
 - Um shape de um `Set` precisa selecionar todos os membros da chave (`ORM303`), ou a coleção precisa ser um `Bag`. Uma referência na chave é selecionada por um shape que tenha a chave do alvo dela, como `invoice: { id }`.
 - Os elementos são enumerados na ordem em que foram lidos, que não é especificada.
-- O índice que uma busca precisa é construído na primeira, então um resultado que só é enumerado custa o que um array custa, mais um objeto. Várias threads podem ler um set ao mesmo tempo.
+- O índice de que uma busca precisa é construído na primeira, então um resultado que só é enumerado custa o que um array custa, mais um objeto. Várias threads podem ler um set ao mesmo tempo.
 - Um banco que não foi criado a partir do schema pode não ter a unicidade. Duas linhas com a mesma chave são então ambas enumeradas e contadas em `Count`, enquanto as operações de conjunto veem uma chave.
 - O `System.Text.Json` grava um set como um array. Ele não consegue ler de volta um `IReadOnlySet<T>`.
 

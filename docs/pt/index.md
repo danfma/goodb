@@ -17,19 +17,19 @@ Para começar:
 
 Para usar o Goodb em uma aplicação:
 
-- Aprenda [fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês).
-- Aprenda [queries](../guides/queries.md), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) e [mutations](../guides/mutations.md) (em inglês).
-- Agrupe escritas com [sessões e transações](../guides/sessions-and-transactions.md) (em inglês).
-- Mantenha os tenants separados com [valores de sessão e policies](../guides/multi-tenancy.md) (em inglês).
+- Aprenda [fundamentos do schema](guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) (em inglês) e [referências e coleções](guides/references-and-collections.md).
+- Aprenda [queries](../guides/queries.md) (em inglês), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) (em inglês) e [mutations](guides/mutations.md).
+- Agrupe escritas com [sessões e transações](guides/sessions-and-transactions.md).
+- Mantenha os tenants separados com [valores de sessão e policies](guides/multi-tenancy.md).
 - Altere um banco de dados com [migrations](../guides/migrations.md) (em inglês).
-- [Teste contra um PostgreSQL real](../guides/testing.md) (em inglês), um banco por teste.
-- Avance com [tipos em C# e recursos do banco](../guides/custom-types-and-database-features.md) e [grupos, coleções, funções e SQL](../guides/advanced-units.md) (em inglês).
+- [Teste contra um PostgreSQL real](guides/testing.md), um banco por teste.
+- Avance com [tipos em C# e recursos do banco](guides/custom-types-and-database-features.md) e [grupos, coleções, funções e SQL](guides/advanced-units.md).
 - Mapeie um schema sobre um [banco de dados existente](../guides/existing-databases.md) (em inglês).
-- Veja os diagnósticos enquanto escreve, com o [language server no Zed](../guides/language-server-zed.md) (em inglês).
+- Veja os diagnósticos enquanto escreve, com o [language server no Zed](guides/language-server-zed.md).
 
 Referência:
 
-- Consulte [nomes e código gerado](../guides/naming-and-generated-code.md) (em inglês).
+- Consulte [nomes e código gerado](guides/naming-and-generated-code.md).
 - Consulte os [diagnósticos](../diagnostics/index.md) de compilação e migration (em inglês).
 - Entregue a um agente de código o [llms.txt](../../llms.txt) (em inglês): a linguagem e os erros a evitar em um único arquivo, com links para o restante.
 

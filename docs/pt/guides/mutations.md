@@ -54,7 +54,7 @@ mutation take_stock(id: Uuid, n: Int) {
 }
 ```
 
-O cálculo acontece no banco de dados, então nenhuma leitura vem antes e comandos concorrentes não perdem as alterações uns dos outros. Um valor calculado precisa converter implicitamente para o membro, como no C#, e não pode estar sujeito a faltar quando o membro é obrigatório. `+=` também concatena texto. Um valor armazenado ausente continua ausente. Um `insert` não tem linha armazenada, por isso aceita apenas cálculos sobre parâmetros e literais.
+O cálculo acontece no banco de dados, então nenhuma leitura vem antes e comandos concorrentes não perdem as alterações uns dos outros. Um valor calculado precisa converter implicitamente para o membro, como no C#, e não pode ser um valor que possa faltar quando o membro é obrigatório. `+=` também concatena texto. Um valor armazenado ausente continua ausente. Um `insert` não tem linha armazenada, por isso aceita apenas cálculos sobre parâmetros e literais.
 
 O `where` de um `update` ou `delete` aceita os mesmos predicados de uma query, inclusive referências:
 
@@ -430,7 +430,7 @@ mutation add_shifts(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
   - O Goodb casa linhas com itens pela chave primária (calculada uma vez em uma CTE materializada para defaults, ordenada pela coluna identity para `@generated` sem chamar `nextval`), ou pelo alvo do `matched by` em `else update` / `else keep`, sem exigir a chave no `returning`. No SQLite, `order by row` insere uma linha por vez dentro de uma transação ou savepoint, de modo que a ordem vale por construção e uma falha em qualquer item não deixa nada.
   - Com `else discard` (ou `else update … if …` sem `else keep`) e `order by row`, itens descartados não produzem linha e as linhas restantes mantêm a ordem relativa (a posição *i* do resultado deixa de ser o item *i*).
   - Se um trigger substituir a chave de modo que uma linha gravada não corresponda a nenhum item da entrada, o método lança `InvalidOperationException` e proíbe o commit de uma transação de sessão ativa.
-  - A instrução roda uma vez quando a chamada é aguardada com `await` — ignorar a lista retornada ainda grava as linhas, e enumerá-la duas vezes nunca grava de novo.
+  - A instrução roda uma vez quando se faz await da chamada — ignorar a lista retornada ainda grava as linhas, e enumerá-la duas vezes nunca grava de novo.
 - Uma lista vazia não grava nada e não envia nada. Uma lista ou um item nulo lança `ArgumentNullException`.
 - Uma posição que um insert calcula (`index:`) segue a ordem da lista, para cada dono, depois das posições que o dono já tem. Dois inserts ao mesmo tempo podem obter as mesmas posições, como podem dois inserts simples; um `@unique` sobre o dono e a posição recusa o segundo, inteiro.
 - Uma referência que compartilha membros da linha e recebe a chave de outro dono recusa a instrução inteira (`SharedPartMismatchException`).
@@ -464,8 +464,8 @@ Medido em uma máquina (arm64, 4 núcleos, o servidor em um container local), ca
 
 | Linhas | PostgreSQL, lista | PostgreSQL, loop | SQLite, lista | SQLite, loop |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.50 ms | 0.22 ms | 0.12 ms | 0.07 ms |
-| 100 | 0.99 ms | 12 ms | 0.42 ms | 1.6 ms |
+| 1 | 0,50 ms | 0,22 ms | 0,12 ms | 0,07 ms |
+| 100 | 0,99 ms | 12 ms | 0,42 ms | 1,6 ms |
 | 10 000 | 46 ms | 1 121 ms | 42 ms | 155 ms |
 
 Uma lista de uma linha custa mais que um insert simples, cerca de duas vezes em qualquer um dos bancos. Portanto:

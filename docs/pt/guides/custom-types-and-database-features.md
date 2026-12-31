@@ -497,4 +497,4 @@ var sessions = GoodbSqlite.CreateSessionFactory(
 );
 ```
 
-O nome é o declarado para o SQLite, sem aspas. A função recebe e retorna valores como o SQLite os armazena: números inteiros e `Bool` como inteiros (0 ou 1), `Float` e `Double` como reals, e `Decimal`, `Uuid`, datas, horas e JSON como textos. Um parâmetro de coleção chega como o texto de um array JSON, ou de um objeto JSON para um `Map`. Dê ao parâmetro C# um tipo nullable onde a declaração tem `?`.
+O nome é o declarado para o SQLite, sem aspas. A função recebe e retorna valores como o SQLite os armazena: números inteiros e `Bool` como inteiros (0 ou 1), `Float` e `Double` como números reais, e `Decimal`, `Uuid`, datas, horas e JSON como textos. Um parâmetro de coleção chega como o texto de um array JSON, ou de um objeto JSON para um `Map`. Dê ao parâmetro C# um tipo nullable onde a declaração tem `?`.
