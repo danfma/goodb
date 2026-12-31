@@ -162,22 +162,31 @@ public sealed class IndexNullsConformanceTests
         "CREATE UNIQUE INDEX by_code ON shop.sale (shop, code)",
         "it is not NULLS NOT DISTINCT, and the declared one is"
     )]
+    [Arguments(
+        "ALTER TABLE shop.sale ADD CONSTRAINT by_code UNIQUE NULLS NOT DISTINCT (shop, code) DEFERRABLE INITIALLY DEFERRED",
+        "it is deferrable, and the declared one is not"
+    )]
+    [Arguments(
+        "ALTER TABLE shop.sale ADD CONSTRAINT by_code UNIQUE NULLS NOT DISTINCT (shop, code) DEFERRABLE",
+        "it is deferrable, and the declared one is not"
+    )]
     public async Task PostgreSql_adopts_it_and_removes_what_it_adopted(string byHand, string? said)
     {
         await using var database = await AppliedDatabase.CreateAsync();
         await AppliesAsync(database, Bare);
         await database.ExecuteAsync(byHand);
 
-        var refusal = (await ApplyAsync(database, Bare, Adopted)).Refusal?.Message;
+        var refusal = (await ApplyAsync(database, Bare, Adopted)).Refusal;
 
         if (said is not null)
         {
-            await Assert.That(refusal).Contains(said);
+            await Assert.That(refusal?.Code).IsEqualTo("ORM575");
+            await Assert.That(refusal?.Message).Contains(said);
 
             return;
         }
 
-        await Assert.That(refusal).IsNull();
+        await Assert.That(refusal?.Message).IsNull();
 
         await AppliesAsync(
             database,

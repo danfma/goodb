@@ -19,4 +19,9 @@ internal sealed record FoundIndex(
 
     /// <summary>Whether the database uses it: a build that failed leaves one that it does not.</summary>
     public bool IsValid { get; init; } = true;
+
+    /// <summary>
+    /// Whether it is that of a <c>DEFERRABLE</c> constraint, which PostgreSQL does not check as each row is written.
+    /// </summary>
+    public bool IsDeferrable { get; init; }
 }

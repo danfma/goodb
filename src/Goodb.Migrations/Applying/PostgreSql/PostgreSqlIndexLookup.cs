@@ -24,7 +24,9 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         // The text of an expression, and the collation of one, or of a column that has another one by itself (101).
         + "CASE WHEN k.attnum = 0 THEN pg_catalog.pg_get_indexdef(i.indexrelid, k.ord::integer, false) ELSE '' END, "
         + "coalesce((SELECT pg_catalog.quote_ident(l.collname) FROM pg_catalog.pg_collation l "
-        + "WHERE l.oid = i.indcollation[k.ord - 1] AND l.oid <> coalesce(a.attcollation, 0::oid)), '') "
+        + "WHERE l.oid = i.indcollation[k.ord - 1] AND l.oid <> coalesce(a.attcollation, 0::oid)), ''), "
+        // False for the index of a DEFERRABLE constraint, whatever its INITIALLY says.
+        + "coalesce(i.indimmediate, true) "
         + "FROM pg_catalog.pg_class c "
         + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         + "LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid "
@@ -137,7 +139,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 x.GetValue<int>(9),
                 x.GetValue<string>(10),
                 x.GetValue<string>(11),
-                x.GetValue<string>(12)
+                x.GetValue<string>(12),
+                x.GetValue<bool>(13)
             ),
             cancellationToken
         );
@@ -164,6 +167,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         {
             IsNullsNotDistinct = first.IsNullsNotDistinct,
             IsValid = first.IsValid,
+            IsDeferrable = !first.IsImmediate,
         };
     }
 
@@ -202,6 +206,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         int Option,
         string Condition,
         string Expression,
-        string Collation
+        string Collation,
+        bool IsImmediate
     );
 }

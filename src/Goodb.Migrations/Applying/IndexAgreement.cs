@@ -101,6 +101,12 @@ internal static class IndexAgreement
             );
         }
 
+        // No declaration says that it is, and 'on conflict' does not take such an index.
+        if (found.IsDeferrable)
+        {
+            differences.Add("it is deferrable, and the declared one is not");
+        }
+
         if (!found.IsValid)
         {
             differences.Add(
