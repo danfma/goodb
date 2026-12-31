@@ -19,6 +19,9 @@ internal sealed record SchemaMatch(
     IReadOnlySet<string> Moved
 )
 {
+    /// <summary>Those of the entities that left, live or kept, whose name a view of the project has (099).</summary>
+    public IReadOnlyList<EntityShape> UnderViews { get; private init; } = [];
+
     /// <param name="replayed">What the migrations give.</param>
     /// <param name="project">The schema of the project.</param>
     /// <param name="stationary">The modules that stay where they are, though the project moves them.</param>
@@ -63,17 +66,21 @@ internal sealed record SchemaMatch(
                 ? declared.DatabaseSchema
                 : replayed.SchemaOf(module);
 
-        return new SchemaMatch(
-            pairs,
-            added,
-            [.. live.Entities.Where(x => project.Entity(x.Module, x.Name) is null)],
+        var gone = live.Entities.Where(x => project.Entity(x.Module, x.Name) is null).ToList();
+
+        var leftBehind = replayed
+            .KeptEntities.Where(x => project.Entity(x.Module, x.Entity.Name) is null)
+            .Select(x => replayed.ShapeOf(x, SchemaAfter(x.Module)))
+            .ToList();
+
+        return new SchemaMatch(pairs, added, gone, leftBehind, MovedModules(replayed, project))
+        {
+            UnderViews =
             [
-                .. replayed
-                    .KeptEntities.Where(x => project.Entity(x.Module, x.Entity.Name) is null)
-                    .Select(x => replayed.ShapeOf(x, SchemaAfter(x.Module))),
+                .. gone.Concat(leftBehind)
+                    .Where(x => project.Views.Any(y => y.Module == x.Module && y.Name == x.Name)),
             ],
-            MovedModules(replayed, project)
-        );
+        };
     }
 
     // A kept module that comes back under another database schema moves its tables too.
@@ -82,7 +89,7 @@ internal sealed record SchemaMatch(
             .Live.Modules.Where(x => replayed.Moved(x, project.Module(x.Name)) != x)
             .Concat(
                 project.Modules.Where(x =>
-                    x.Entities.Count > 0
+                    (x.Entities.Count > 0 || x.HasViews)
                     && replayed.IsKeptModule(x.Name)
                     && replayed.SchemaOf(x.Name) != x.DatabaseSchema
                 )

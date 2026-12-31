@@ -1,0 +1,350 @@
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>308: what <c>create</c> writes of an entity whose name a <c>view</c> of the project has now.</summary>
+public class CreateViewOverEntityTests
+{
+    private const string Sale = "module sales\n\nentity Sale { id: Int @primary; amount: Int }\n";
+
+    private const string View =
+        "view Revenue { from s in Sale select { s.id; total = s.amount } }\n";
+
+    private const string BothViews =
+        "view Customer { from s in Sale select { s.id } } view Invoice { from s in Sale select { s.id; s.amount } }";
+
+    private const string Members = "entity Revenue { id: Int @primary; total: Int }\n";
+
+    // The last two have the name of the view on one of the databases.
+    [Test]
+    [Arguments("")]
+    [Arguments("@table(\"revenue\") ")]
+    [Arguments("@table(\"sales.revenue\") ")]
+    public async Task An_external_entity_is_adopted_as_the_view_that_it_named(string table)
+    {
+        var first = Schemas.Created([], Sale + table + "external " + Members);
+
+        var second = Schemas.Created([first], Sale + View);
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module sales\n\nadopt view Revenue {\n  from s in Sale select { s.id; total = s.amount }\n}\n"
+            );
+
+        await Assert.That(Schemas.Created([first, second], Sale + View)).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_external_entity_with_another_name_in_the_database_is_forgotten_first()
+    {
+        var first = Schemas.Created([], Sale + "@table(\"old_revenue\") external " + Members);
+
+        var second = Schemas.Created([first], Sale + View);
+
+        await Assert.That(second).Contains("drop entity Revenue").And.Contains("create view");
+        await Assert.That(second).DoesNotContain("adopt");
+        await Assert.That(Schemas.Created([first, second], Sale + View)).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_referred_to_the_external_entity_lets_go_of_it_before()
+    {
+        const string note = "entity Note { id: Int @primary";
+        var first = Schemas.Created([], Sale + "external " + Members + note + "; of: Revenue }");
+        var after = Sale + View + note + " }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert.That(second).Contains("keep of").And.Contains("adopt view Revenue");
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    // Its rows are not given up without a word: the file stops until somebody says so, and what it then says is read.
+    [Test]
+    [Arguments("")]
+    [Arguments("@table(\"old_revenue\") ")]
+    public async Task A_table_of_the_project_is_not_dropped_for_it(string table)
+    {
+        var first = Schemas.Created([], Sale + table + Members);
+
+        var second = Schemas.Created([first], Sale + View);
+
+        await Assert
+            .That(second)
+            .Contains("todo")
+            .And.Contains("is a view now")
+            .And.Contains("write 'drop entity Revenue'")
+            .And.Contains("// create view Revenue {");
+
+        await Assert.That(Statements(second)).IsEquivalentTo(["module sales", "todo"]);
+        await AssertDecidedAsync([first], second, Sale + View);
+    }
+
+    [Test]
+    [Arguments(View)]
+    [Arguments("external view Revenue { id: Int; total: Int }")]
+    public async Task A_table_that_was_kept_before_is_not_dropped_for_it_either(string view)
+    {
+        var first = Schemas.Created([], Sale + Members);
+        var kept = Schemas.Created([first], Sale);
+
+        var third = Schemas.Created([first, kept], Sale + view);
+
+        await Assert.That(kept).Contains("keep entity Revenue");
+        await Assert.That(third).Contains("write 'drop entity Revenue'");
+        await AssertDecidedAsync([first, kept], third, Sale + view);
+    }
+
+    // What a table refers to stays while the table does, and leaves with the next 'create'.
+    [Test]
+    [Arguments("", "view Revenue { from s in Sale select { s.id } }")]
+    [Arguments("", "external view Revenue { id: Int }")]
+    [Arguments(
+        "external entity Rate { id: Int @primary; shop: Shop } entity Tax { id: Int @primary } ",
+        "view Tax { from s in Sale select { s.id } } view Rate { from t in Tax select { t.id } } "
+    )]
+    public async Task What_it_refers_to_stays_with_it(string before, string views)
+    {
+        const string shop = "entity Shop { id: Int @primary } ";
+        var held = before.Length > 0 ? before : "entity Revenue { id: Int @primary; shop: Shop } ";
+        var first = Schemas.Created([], Sale + shop + held);
+
+        var second = Schemas.Created([first], Sale + views);
+
+        await Assert.That(second).Contains("todo").And.DoesNotContain("keep entity");
+    }
+
+    [Test]
+    [Arguments("external ")]
+    [Arguments("@table(\"old_revenue\") external ")]
+    public async Task An_entity_that_referred_to_the_external_one_leaves_before(string declared)
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + declared
+                + Members
+                + "entity Note { id: Int @primary; of: Revenue } entity Reply { id: Int @primary; to: Note }"
+        );
+
+        var second = Schemas.Created([first], Sale + View);
+
+        await Assert.That(second).Contains("keep entity Note").And.Contains("keep entity Reply");
+        await Assert.That(Schemas.Created([first, second], Sale + View)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_table_that_refers_to_a_key_that_changes_is_not_dropped_either()
+    {
+        const string shop = "entity Shop { ";
+
+        var first = Schemas.Created(
+            [],
+            Sale
+                + shop
+                + "id: Int @primary; code: Int } entity Revenue { id: Int @primary; shop: Shop }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale + shop + "id: Int; code: Int @primary }\n" + View
+        );
+
+        await Assert.That(second).Contains("write 'drop entity Revenue'");
+    }
+
+    // The table goes on under the other name, so nobody is told to drop it.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_table_that_another_entity_takes_over_is_not_told_to_go(bool isKeptBefore)
+    {
+        List<string> before = [Schemas.Created([], Sale + Members)];
+
+        if (isKeptBefore)
+        {
+            before.Add(Schemas.Created(before, Sale));
+        }
+
+        var text = Schemas.Created(
+            before,
+            Sale
+                + "@table(\"revenue\") entity Entry { id: Int @primary; total: Int }\n"
+                + "@table(\"revenue_v\") "
+                + View
+        );
+
+        await Assert
+            .That(text)
+            .Contains("rename entity Revenue to Entry")
+            .And.Contains("Once what is left above is decided, write:")
+            .And.DoesNotContain("drop entity");
+    }
+
+    // The one that refers to the other gives way first, whatever the order of the schema.
+    [Test]
+    [Arguments("", "", "adopt view Invoice", "adopt view Customer")]
+    [Arguments(
+        "@table(\"old_i\") ",
+        "@table(\"old_c\") ",
+        "drop entity Invoice",
+        "drop entity Customer"
+    )]
+    [Arguments("", "@table(\"old_c\") ", "adopt view Invoice", "drop entity Customer")]
+    public async Task Two_external_entities_of_which_one_refers_to_the_other_are_one_file(
+        string invoice,
+        string customer,
+        string first,
+        string second
+    )
+    {
+        var before = Schemas.Created(
+            [],
+            Sale
+                + $"{customer}external entity Customer {{ id: Int @primary }} "
+                + $"{invoice}external entity Invoice {{ id: Int @primary; customer: Customer }}"
+        );
+
+        var text = Schemas.Created([before], Sale + BothViews);
+
+        await Assert
+            .That(text.IndexOf(first, StringComparison.Ordinal))
+            .IsGreaterThanOrEqualTo(0)
+            .And.IsLessThan(text.IndexOf(second, StringComparison.Ordinal));
+
+        await Assert.That(Schemas.Created([before, text], Sale + BothViews)).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_external_entity_waits_for_the_table_that_refers_to_it()
+    {
+        var before = Schemas.Created(
+            [],
+            Sale
+                + "external entity Customer { id: Int @primary } entity Invoice { id: Int @primary; customer: Customer }"
+        );
+
+        var text = Schemas.Created([before], Sale + BothViews);
+
+        await Assert.That(Statements(text)).IsEquivalentTo(["module sales", "todo", "todo"]);
+
+        await Assert
+            .That(text.IndexOf("drop entity Invoice", StringComparison.Ordinal))
+            .IsLessThan(text.IndexOf("// adopt view Customer", StringComparison.Ordinal));
+
+        var decided = Followed(text, "Invoice");
+        await Assert.That(Schemas.Created([before, decided], Sale + BothViews)).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_refers_to_the_table_and_leaves_does_so_before_its_todo()
+    {
+        var before = Schemas.Created(
+            [],
+            Sale + Members + "entity Note { id: Int @primary; of: Revenue }"
+        );
+
+        var text = Schemas.Created([before], Sale + View);
+
+        await Assert.That(text).Contains("keep entity Note");
+
+        await Assert
+            .That(Schemas.Created([before, Followed(text, "Revenue")], Sale + View))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task A_table_that_was_kept_before_holds_nothing_that_it_referred_to()
+    {
+        const string shop = "entity Shop { id: Int @primary } ";
+
+        var first = Schemas.Created(
+            [],
+            Sale + shop + "entity Revenue { id: Int @primary; shop: Shop }"
+        );
+
+        var kept = Schemas.Created([first], Sale + shop);
+
+        var third = Schemas.Created([first, kept], Sale + View);
+
+        await Assert.That(third).Contains("keep entity Shop").And.Contains("drop entity Revenue");
+    }
+
+    [Test]
+    public async Task A_view_that_it_reads_is_made_before_it()
+    {
+        var first = Schemas.Created([], Sale + Members);
+
+        var after =
+            Sale
+            + "view Large { from s in Sale where s.amount > 9 select { s.id } } view Revenue { from l in Large select { l.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("\ncreate view Large", StringComparison.Ordinal))
+            .IsGreaterThan(0)
+            .And.IsLessThan(second.IndexOf("todo", StringComparison.Ordinal));
+
+        await Assert.That(Schemas.Created([first, Followed(second, "Revenue")], after)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_view_that_reads_it_waits_too()
+    {
+        var first = Schemas.Created([], Sale + "entity Revenue { id: Int @primary }\n");
+        var after = Sale + View + "view Large { from r in Revenue select { r.total } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert.That(second).Contains("Once what is left above is decided, write:");
+        await Assert.That(Statements(second)).IsEquivalentTo(["module sales", "todo", "todo"]);
+    }
+
+    [Test]
+    public async Task A_kept_module_that_comes_back_with_views_alone_takes_another_schema()
+    {
+        const string other = "module reports";
+        const string total = "\nview Total { from s in sales.Sale select { s.amount } }";
+
+        var first = Schemas.Created([], Sale, other + total);
+        var kept = Schemas.Created([first], Sale);
+        var after = new[] { Sale, other + " @schema(\"numbers\")" + total };
+
+        var third = Schemas.Created([first, kept], after);
+
+        await Assert.That(kept).Contains("keep module reports");
+        await Assert.That(third).Contains("alter module reports @schema(\"numbers\")");
+        await Assert.That(Schemas.Created([first, kept, third], after)).IsEmpty();
+    }
+
+    private static IEnumerable<string> Statements(string text) =>
+        text.Split('\n').Where(x => x.Length > 0 && !x.StartsWith("//", StringComparison.Ordinal));
+
+    // The same where each 'todo' stands: the 'drop' of that table, and then the view.
+    private static string Followed(string text, string table) =>
+        string.Join(
+            '\n',
+            text.Split('\n')
+                .Where(x => x != "todo")
+                .Where(x => !x.StartsWith("// Once what", StringComparison.Ordinal))
+                .Where(x => !x.StartsWith("// Its foreign keys", StringComparison.Ordinal))
+                .Select(x =>
+                    x.Contains("had a table", StringComparison.Ordinal) ? $"drop entity {table}"
+                    : x.StartsWith("//", StringComparison.Ordinal) ? x[3..]
+                    : x
+                )
+        );
+
+    // What a person writes who does as the file says.
+    private static async Task AssertDecidedAsync(string[] before, string file, string schema)
+    {
+        var lines = file.Split('\n')
+            .Where(x => !x.Contains("had a table", StringComparison.Ordinal))
+            .Select(x => x == "todo" ? string.Empty : x.Replace("// ", string.Empty));
+
+        var decided = string.Join('\n', lines)
+            .Replace("module sales\n", "module sales\n\ndrop entity Revenue\n");
+
+        await Assert.That(Schemas.Created([.. before, decided], schema)).IsEmpty();
+    }
+}

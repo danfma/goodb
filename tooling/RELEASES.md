@@ -43,6 +43,16 @@
   rows, and data that the same file writes after the view is in them. A view that has an index which no migration made is not made again without a word: the migration stops.
 - The Tree-sitter and TextMate grammars read `rules` in a view, and `refresh`. The Zed extension pins them, as version 0.43.0.
 
+### Migrations — an entity that becomes a `view` of the same name (#308)
+
+`migration create` refused its own text: `There is an entity 'Revenue' in module 'sales' already.`
+
+- An `external entity` becomes the view with `adopt view`, which now takes one too: `apply` compares the view of the database with
+  the query. One with another `@table` is forgotten with `drop entity`, and the view is made.
+- An `entity` with a table, live or kept, gives a `todo` that says to move the rows and to write its `drop entity`. No table is
+  dropped by itself, and one that a renamed entity takes over is not told to go. What becomes an `external view` over a kept table gives the same.
+- A kept module that comes back with views alone and another `@schema` is moved there.
+
 ### Language — a name that is written twice in a nested query is `ORM028` (#323)
 
 `select { c.id; list = (from o in c.orders select { o.id; id = o.total }) }` built, and the C# that it gave did not compile

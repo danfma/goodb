@@ -55,13 +55,13 @@ internal static class ViewStatements
             return false;
         }
 
-        if (module.Entities.ContainsKey(name))
+        if (module.Entities.TryGetValue(name, out var entity))
         {
             migration.Refuse(
                 location,
-                External(module, name) is null
-                    ? $"There is an entity '{name}' in module '{module.Name}' already."
-                    : $"'{name}' is an external view of module '{module.Name}'; 'adopt view' takes it as it is."
+                entity.Model.IsExternal
+                    ? $"'{name}' is an external {entity.Model.Noun} of module '{module.Name}'; 'adopt view' takes it as it is."
+                    : $"There is an entity '{name}' in module '{module.Name}' already."
             );
 
             return false;
@@ -137,7 +137,8 @@ internal static class ViewStatements
         return !EntityStatements.RefuseReferred(migration, entity, view.Location);
     }
 
-    // The view stays as it is, and its query is of the project from here on.
+    // The view stays as it is, and its query is of the project from here on. One may be declared as an external entity,
+    // as all were before there were views.
     private static bool Adopt(
         ReplayedMigration migration,
         ReplayedModule module,
@@ -147,15 +148,20 @@ internal static class ViewStatements
     {
         var name = statement.View.Name;
 
-        if (External(module, name) is not { } external)
+        if (!module.Entities.TryGetValue(name, out var external) || !external.Model.IsExternal)
         {
             migration.Refuse(
                 statement.View.Location,
                 module.HasView(name)
                     ? $"View '{name}' is of the migrations already; 'adopt' is for an external one."
-                    : $"'adopt' is for an external view, and there is no external view '{name}'; 'create view' makes one."
+                    : $"'adopt' is for what is external, and there is no external view '{name}', nor an external entity; 'create view' makes one."
             );
 
+            return false;
+        }
+
+        if (EntityStatements.RefuseReferred(migration, external, statement.View.Location))
+        {
             return false;
         }
 

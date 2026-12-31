@@ -45,15 +45,26 @@ public class ExternalViewReplayTests
         await Assert.That(module.Entities.Single(x => x.Name == "Revenue").IsView).IsFalse();
     }
 
+    // 308: before there were views, one was mapped as an external entity.
     [Test]
-    public async Task An_adopted_one_is_a_view_of_the_migrations()
+    [Arguments(External)]
+    [Arguments(OldEntity)]
+    public async Task An_adopted_one_is_a_view_of_the_migrations(string before)
     {
         var module = Replayed
-            .State(Tables, External, Managed.Replace("create ", "adopt "))
+            .State(Tables, before, Managed.Replace("create ", "adopt "))
             .Modules.Single();
 
         await Assert.That(module.Views.Single().Name).IsEqualTo("Revenue");
         await Assert.That(module.Entities.Any(x => x.Name == "Revenue")).IsFalse();
+    }
+
+    [Test]
+    public async Task A_view_that_is_created_over_an_external_entity_is_told_to_adopt_it()
+    {
+        var told = Replayed.Said(Tables, OldEntity, Managed);
+
+        await Assert.That(told).Contains("external entity").And.Contains("'adopt view'");
     }
 
     [Test]
@@ -92,6 +103,7 @@ public class ExternalViewReplayTests
         "adopt view Sale { from s in Shop select { s.id } }",
         "there is no external view 'Sale'"
     )]
+    [Arguments("adopt view Nothing { from s in Shop select { s.id } }", "nor an external entity")]
     [Arguments("external view Sale { id: Int }", "write 'drop entity Sale' first")]
     [Arguments(
         "insert Revenue r { r.total = 1 }",
@@ -119,12 +131,14 @@ public class ExternalViewReplayTests
     }
 
     [Test]
-    public async Task An_entity_that_another_one_refers_to_is_no_view()
+    [Arguments("external view sales.Place { id: Int }")]
+    [Arguments("adopt view sales.Place { from s in Shop select { s.id } }")]
+    public async Task An_entity_that_another_one_refers_to_is_no_view(string view)
     {
         var told = Replayed.Said(
             Tables,
             "module sales\nexternal entity Place { id: Int @primary }\ncreate entity Visit { id: Int @primary; place: Place }",
-            "external view sales.Place { id: Int }"
+            view
         );
 
         await Assert.That(told).Contains("Visit.place still refers to Place");

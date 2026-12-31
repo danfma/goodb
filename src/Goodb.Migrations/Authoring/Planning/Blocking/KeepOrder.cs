@@ -14,25 +14,19 @@ internal static class KeepOrder
     /// </summary>
     public static IReadOnlyList<EntityShape> Of(SchemaMatch match, Blockage blockage)
     {
-        // What a blocked entity would take the table of is left too: a rename is not of a kept entity.
-        var waiting = match
-            .NewEntities.Concat(match.Pairs.Select(x => x.Target))
-            .Where(x => blockage.Holds(x.QualifiedName))
-            .ToList();
-
-        var keepable = match
-            .GoneEntities.Where(x => !waiting.Any(y => y.SharesATableNameWith(x)))
-            .ToList();
+        var keepable = match.GoneEntities.Where(x => !IsTakenOver(x, match, blockage)).ToList();
 
         // A blocked entity is left as it is, and what it refers to has to stay live.
         var holders = match
             .Pairs.Where(x => blockage.Holds(x.QualifiedName))
             .Select(x => x.Source)
             .Concat(match.GoneEntities.Except(keepable))
+            .Concat(StayingUnderViews(match, blockage))
             .ToList();
 
         while (
-            keepable.FirstOrDefault(x => holders.Any(y => y.RefersTo(x.QualifiedName))) is { } held
+            keepable.FirstOrDefault(x => holders.Any(y => y != x && y.RefersTo(x.QualifiedName)))
+                is { } held
         )
         {
             keepable.Remove(held);
@@ -42,8 +36,29 @@ internal static class KeepOrder
         return ReferrersFirst(keepable);
     }
 
-    private static List<EntityShape> ReferrersFirst(List<EntityShape> waiting)
+    // A person makes way for the view of a table, and the views that are written after it wait with it, as all do for what
+    // is blocked. Until then what has their name is there.
+    private static IReadOnlyList<EntityShape> StayingUnderViews(
+        SchemaMatch match,
+        Blockage blockage
+    ) =>
+        blockage.Entities.Count > 0 || match.UnderViews.Any(x => !x.Model.IsExternal)
+            ? [.. match.UnderViews.Intersect(match.GoneEntities)]
+            : [];
+
+    /// <summary>
+    /// Whether a blocked entity would take the table of one that left: it may be the same under another name, and a rename
+    /// is not of a kept entity.
+    /// </summary>
+    public static bool IsTakenOver(EntityShape left, SchemaMatch match, Blockage blockage) =>
+        match
+            .NewEntities.Concat(match.Pairs.Select(x => x.Target))
+            .Any(x => blockage.Holds(x.QualifiedName) && x.SharesATableNameWith(left));
+
+    /// <summary>The entities, each before those that it refers to.</summary>
+    public static IReadOnlyList<EntityShape> ReferrersFirst(IEnumerable<EntityShape> entities)
     {
+        var waiting = entities.ToList();
         var ordered = new List<EntityShape>();
 
         while (waiting.Count > 0)

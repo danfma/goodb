@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
@@ -13,7 +14,8 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <summary>A view as a file declares it (099).</summary>
 /// <param name="Module">Its module.</param>
 /// <param name="Model">The view, with its query.</param>
-internal sealed record ViewShape(string Module, EntityModel Model)
+/// <param name="Table">What it is in the database, where a table may have the same name.</param>
+internal sealed record ViewShape(string Module, EntityModel Model, TableRef Table)
 {
     public string Name => Model.Name;
 
@@ -63,7 +65,7 @@ internal sealed record ViewShape(string Module, EntityModel Model)
         };
 
     public static ViewShape OfExternal(EntityShape view) =>
-        new(view.Module, view.Model) { External = view };
+        new(view.Module, view.Model, view.Table) { External = view };
 
     private bool SaysTheQueryOf(ViewShape other) =>
         Model.NameOverride == other.Model.NameOverride
@@ -84,7 +86,15 @@ internal sealed record ViewShape(string Module, EntityModel Model)
     )
     {
         var views = modules
-            .SelectMany(x => x.Views, (module, view) => new ViewShape(module.ModuleName, view))
+            .SelectMany(
+                x => x.Views,
+                (module, view) =>
+                    new ViewShape(
+                        module.ModuleName,
+                        view,
+                        EntityTables.Of(view, EntityTables.SchemaOf(module, convention), convention)
+                    )
+            )
             .ToList();
 
         if (views.Count < 2)
