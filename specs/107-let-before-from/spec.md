@@ -32,6 +32,9 @@ SQLite takes the same form. The examples have the syntax of [105](../105-one-syn
 2. **A `view` may have a `let` before `from`**, and so may a query in parentheses in it. A value that calls no function of
    the database is written in its place there, also when it reads rows, so that PostgreSQL still merges the view into the
    query that reads it. One that calls a function is held, and that view is not merged (FR-040 to FR-044).
+3. **"Calls a function of the database" means one that is not `@pure`** ([111](../111-pure-functions/spec.md)), on all of this
+   page but FR-010, FR-030 and FR-031. What these hold before the main `from` is held so that it is computed once, whatever
+   the function is.
 
 ## What may stand there
 
