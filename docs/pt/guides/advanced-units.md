@@ -126,7 +126,7 @@ Um `insert` que omite o membro grava uma coleção vazia. Uma instrução atribu
 
 **Pesquisa.** `p.tags.Contains(x)` e `x in p.tags` são a mesma coisa, em um `Set`, um `List` e um `Bag`; `p.titles.ContainsKey(k)` consulta um `Map`; `count(p.tags)` conta itens ou entradas. Coleções não são comparadas com `==`, nem usadas para ordenar ou agrupar.
 
-No PostgreSQL, as pesquisas são `@>` e `?`, que um índice GIN atende ([índices](../../guides/types-and-constraints.md#indexes)):
+No PostgreSQL, as pesquisas são `@>` e `?`, que um índice GIN atende ([índices](types-and-constraints.md#índices)):
 
 ```goodbql
 entity Product {

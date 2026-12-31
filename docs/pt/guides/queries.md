@@ -289,7 +289,7 @@ mutation close_expired() {
 ```
 
 Ele vai onde um `DateTime` vai: no `where`, em um valor calculado como `s.closed_at ?? std::now()` e em uma atribuição. Uma
-atribuição de `std::now()` sozinho também aceita um `String`, como diz [valores que o schema preenche](../../guides/types-and-constraints.md#datetime) (em inglês). Ele
+atribuição de `std::now()` sozinho também aceita um `String`, como diz [valores que o schema preenche](types-and-constraints.md#datetime). Ele
 não é um `LocalDateTime` (`ORM048`), `Date` nem `Time`, não aceita aritmética, e um `@check` não o lê: o SQLite não aceita
 relógio em uma constraint. Como qualquer condição, uma delas precisa ler um membro da linha (`ORM071`).
 
@@ -452,7 +452,7 @@ query stays_of_day(begins: DateTime, ends: DateTime) {
 ## Aritmética
 
 `+ - * / %` e `-` unário funcionam com números, no `where`, nos membros de `select { … }`, no `order by` e no lado direito de uma
-atribuição. Uma constraint `check` também calcula, com [seus próprios limites](../../guides/types-and-constraints.md#check-constraints) (em inglês). O tipo do resultado é o que o C# daria:
+atribuição. Uma constraint `check` também calcula, com [seus próprios limites](types-and-constraints.md#check-constraints). O tipo do resultado é o que o C# daria:
 
 | Operandos | Resultado |
 | --- | --- |
@@ -591,7 +591,7 @@ A concatenação segue o SQL: se **qualquer um dos lados estiver ausente, o resu
 
 `c ? a : b` recebe uma condição `Bool` e dois valores de um mesmo tipo, ou números dos quais um se converte implicitamente no outro. Uma condição
 ausente toma `b`. `a ?? b` dá `a`, ou `b` quando `a` está ausente; `a` precisa poder estar ausente, a menos que seja um `String`. Ele também é
-escrito em um [check e uma policy](../../guides/types-and-constraints.md#check-constraints) (em inglês), e `a.x ??= b` o atribui
+escrito em um [check e uma policy](types-and-constraints.md#check-constraints), e `a.x ??= b` o atribui
 ([atribuindo só o que está faltando](mutations.md#atribuindo-só-o-que-está-faltando)).
 
 ## Ordenação

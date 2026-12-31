@@ -354,7 +354,7 @@ Com um único banco, o SQL de uma unit é uma constante do método dela, e uma s
 Com `PostgreSql` como único valor:
 
 - Duas entidades que são uma única tabela só no SQLite são duas tabelas, então `ORM013` não é reportado sobre elas: dois módulos com o mesmo nome em `@table("…")`, ou nomes que diferem apenas no schema. Dois módulos podem então dar o mesmo nome a um índice também.
-- Um [`check`](../../guides/types-and-constraints.md#check-constraints), uma policy e o `where:` de um índice podem calcular `+ - * / %` e um sinal sobre `Decimal`, e juntar textos com `+`, que o banco recebe como `||`. Aritmética sobre um `Float` e `%` de um `Double` continuam recusados (`ORM132`): C# e PostgreSQL não os calculam igual.
+- Um [`check`](types-and-constraints.md#check-constraints), uma policy e o `where:` de um índice podem calcular `+ - * / %` e um sinal sobre `Decimal`, e juntar textos com `+`, que o banco recebe como `||`. Aritmética sobre um `Float` e `%` de um `Double` continuam recusados (`ORM132`): C# e PostgreSQL não os calculam igual.
 - O `ORM066` de `ToLower()` e `ToUpper()` não é reportado.
 - O código gerado não tem SQL do SQLite. Uma sessão SQLite recusa cada unit e o `GetAsync` de um schema desses, e `GoodbSqlite.EnsureCreatedAsync` recusa o schema inteiro antes de qualquer instrução, cada um citando `GoodbDatabases`.
 - `goodb migration apply`, `status`, `baseline`, `mark` e `script` recusam o SQLite, quando o projeto assim diz ou quando as migrations declaram o que só o PostgreSQL comporta. O `create` não exige nada do SQLite.

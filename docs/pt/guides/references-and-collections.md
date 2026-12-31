@@ -104,7 +104,7 @@ mutation found_team(team: Uuid, captain: Uuid) {
 
 Uma referência guarda a chave do alvo, então uma referência simples a uma entidade sem chave é um erro de build (`ORM166`): marque um membro do alvo com `@primary`, ou declare um membro de valor no lugar. Uma referência a uma entidade abstrata também é um erro (`ORM096`).
 
-- **Sem índice no PostgreSQL.** O PostgreSQL não indexa a coluna que referencia por conta própria, e o Goodb não cria o índice. Sem ele, um filtro pela referência, a leitura de uma coleção e a exclusão de uma linha referenciada varrem a tabela. Declare-o onde isso importa: `writer: User @index`, ou [`index(writer, …)`](../../guides/types-and-constraints.md#indexes) no bloco `rules` da entidade.
+- **Sem índice no PostgreSQL.** O PostgreSQL não indexa a coluna que referencia por conta própria, e o Goodb não cria o índice. Sem ele, um filtro pela referência, a leitura de uma coleção e a exclusão de uma linha referenciada varrem a tabela. Declare-o onde isso importa: `writer: User @index`, ou [`index(writer, …)`](types-and-constraints.md#índices) no bloco `rules` da entidade.
 - **Referências nas duas direções.** Uma entidade pode referenciar a si mesma, e duas entidades, uma à outra. As constraints são verificadas a cada instrução, então, onde duas linhas precisam uma da outra, há duas saídas. Dê a uma das duas referências `@checked_at(commit)`: as duas podem ser obrigatórias, e uma transação insere primeiro a linha que a tem e depois a outra, ou as exclui na ordem inversa. Ou torne uma delas opcional (`Team?`): insira essa linha primeiro sem ela e depois a preencha. Excluí-las exige o mesmo passo no sentido contrário. Uma linha com uma referência obrigatória à própria entidade só pode ser inserida referenciando a si mesma ou uma linha que já existe, a menos que a referência tenha `@checked_at(commit)`.
 - **SQLite.** O provider liga `foreign_keys` em cada conexão que abre e recusa uma connection string com `Foreign Keys=False`. Outras ferramentas que gravam no mesmo arquivo precisam ligá-lo por conta própria.
 
@@ -343,7 +343,7 @@ entity Sheet {
 ```
 
 - `enrollment.id` é a coluna que a referência guarda para a parte `id`, e nenhuma outra. É escrita da mesma forma em `unique`, `primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) e `.goml`. Um passo só: `a.b.c` e uma parte que a referência não tem são recusados. Uma parte que é ela mesma uma referência composta tem as colunas próprias: uma que ela compartilha é nomeada pelo membro que a guarda (`unique(grade.tenant_id, grade.enrollment)`).
-- Um [índice](../../guides/types-and-constraints.md#indexes) também aceita uma parte, assim como um `unique` com `where:`, que é um índice: `index(enrollment.id, sheet_date desc)`.
+- Um [índice](types-and-constraints.md#índices) também aceita uma parte, assim como um `unique` com `where:`, que é um índice: `index(enrollment.id, sheet_date desc)`.
 - `ORM345` é um warning para uma chave que traz uma coluna compartilhada que ela não nomeia. Nomeie também o membro (`unique(tenant_id, enrollment, student_id, sheet_date)`), ou só a parte. Um projeto que trata todo warning como erro continua fazendo build com `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
 
 ## Coleções
@@ -402,7 +402,7 @@ entity Mark { id: Long @primary; invoice: Invoice; text: String }
 
 Nenhuma das opções vai para o banco, e nenhuma migration muda por causa delas. Elas dizem respeito à leitura, com a exceção de que [`index`](#list-com-um-index) também diz o que um `insert` grava. O `unique` que uma `key` pede é uma constraint comum. Uma opção que a coleção não aceita, uma escrita duas vezes, um nome entre aspas e opções em um membro que não é coleção não fazem build (`ORM300`).
 
-`@order_by(…)` e `@key(…)`, que versões anteriores escreviam no membro, são `ORM105` com a nova declaração, e o [`convert-annotations`](../../guides/types-and-constraints.md#from-the-earlier-syntax) os reescreve.
+`@order_by(…)` e `@key(…)`, que versões anteriores escreviam no membro, são `ORM105` com a nova declaração, e o [`convert-annotations`](types-and-constraints.md#da-sintaxe-anterior) os reescreve.
 
 ### Owner
 

@@ -159,7 +159,7 @@ schema: sem `@foreign_key`, o derivado.
 Uma coleção (`works: Set<Work>`) não tem coluna própria: ela é o outro lado da referência em `Work`.
 
 `EnsureCreated` cria os schemas e as tabelas que faltam e deixa como está uma tabela que existe, sem adicionar
-constraints a ela, a não ser os [índices](../../guides/types-and-constraints.md#indexes) (em inglês) que faltam. Uma role que não pode criar schemas pode usar `public`. Qualquer outro schema que o módulo nomeie precisa do
+constraints a ela, a não ser os [índices](types-and-constraints.md#índices) que faltam. Uma role que não pode criar schemas pode usar `public`. Qualquer outro schema que o módulo nomeie precisa do
 direito de criar schemas no banco, mesmo quando o schema já existe: o PostgreSQL o pede antes de olhar.
 
 ## Tabelas de outro projeto
