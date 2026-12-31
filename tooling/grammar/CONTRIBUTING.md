@@ -48,7 +48,8 @@ The Tree-sitter grammar is considered the source of truth for new features.
 3. Update the tests and `examples/`: the highlight tests of Tree-sitter, and the `.scopes` files of the TextMate
    grammars. A table that changes in `examples/schema.goql` changes in `examples/migrations/` and in
    `tests/Goodb.Language.Tests/Replay/Schemas/examples.goml` as well.
-4. Update the Zed extension if needed.
+4. Update the Zed extension if needed. Copy a changed TextMate grammar to `tooling/orca-goodbql/syntaxes/`, and raise
+   the `version` of `tooling/orca-goodbql/orca-plugin.json`.
 5. Update documentation.
 
 ## Future GitHub Linguist Contribution

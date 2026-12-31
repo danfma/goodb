@@ -72,6 +72,11 @@ of_checks() {
 [ "$(of_checks goodbql-tree-sitter)" = "$(of_checks goml-tree-sitter)" ] \
   || fail "the queries of the names of a '@check' differ between schemas and migrations"
 
+# The plugin of Orca holds copies of the TextMate grammars, as Orca refuses a path out of its folder.
+for textmate in goodbql goml; do
+  same "goodbql-textmate/$textmate.tmLanguage.json" "../orca-goodbql/syntaxes/$textmate.tmLanguage.json"
+done
+
 echo "✓ the extensions have the grammars and queries of this folder"
 
 # A TextMate grammar stands alone, so that of migrations repeats what a type, a text and a number are.

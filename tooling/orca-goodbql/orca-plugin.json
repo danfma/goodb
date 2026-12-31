@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 2,
+  "id": "goodb-syntax",
+  "name": "Goodb",
+  "version": "0.1.0",
+  "description": "Syntax highlighting for GoodbQL (.goql) and Goodb migrations (.goml).",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "data",
+  "contributes": {
+    "syntaxes": [
+      {
+        "id": "goodbql",
+        "title": "GoodbQL",
+        "scopeName": "source.goodbql",
+        "path": "syntaxes/goodbql.tmLanguage.json",
+        "configuration": "syntaxes/language-configuration.json",
+        "extensions": [
+          ".goql"
+        ]
+      },
+      {
+        "id": "goml",
+        "title": "Goodb migration",
+        "scopeName": "source.goml",
+        "path": "syntaxes/goml.tmLanguage.json",
+        "configuration": "syntaxes/language-configuration.json",
+        "extensions": [
+          ".goml"
+        ]
+      }
+    ]
+  }
+}

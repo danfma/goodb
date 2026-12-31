@@ -80,6 +80,12 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   calls it, also where it was before. The others stay.
 - A `record` named as the class of the groups of its module (`AppGroups`) is `ORM131`. It was only `CS0261`.
 
+### Editors — a plugin of Orca colors `.goql` and `.goml` (#256)
+
+- `tooling/orca-goodbql` is a plugin of Orca, installed from the folder, with the TextMate grammars of the repository. It
+  is data only, as version 0.1.0. It does not color blocks of code in Markdown or in the chat, and shows no errors,
+  completion or hover.
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

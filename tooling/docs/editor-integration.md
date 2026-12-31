@@ -4,7 +4,7 @@ This document explains how to get good syntax highlighting for GoodbQL (`.goql` 
 in various editors and environments.
 
 > **Current Status (2026)**: Zed is the editor we support first, as a development extension. The TextMate grammars are kept and
-> tested for editors that read them, without an extension for one. GitHub and other repository viewers have best-effort support.
+> tested for editors that read them; Orca has a plugin with them. GitHub and other repository viewers have best-effort support.
 
 ## Zed
 
@@ -17,6 +17,10 @@ It also starts the language server, which shows the diagnostics of the build whi
 
 Zed builds the grammars from the commits that `tooling/zed-goodbql/extension.toml` names. For SQL highlighting inside the
 `sql` blocks of a migration, install Zed's **SQL** extension as well.
+
+## Orca
+
+The plugin in `tooling/orca-goodbql` colors `.goql` and `.goml` files: [how to install it](../orca-goodbql/README.md).
 
 ## Colors: the scopes of the TextMate grammars
 
