@@ -119,6 +119,8 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
   `(shop, ifnull(code, ''), code IS NULL)`.
 - It is an index and not a constraint, as one with `where:`: no reference, `Map` or `GetAsync` relies on it, and `matched by`
   does not name it. Without an optional member in the key it is `ORM510`.
+- Without `matched by`, `else discard` is `ORM314` where such an index, or a `unique` over a call, reads the position of a
+  list that the insert leaves out, which is computed.
 - `create`, `adopt`, `status` and `baseline` know it. An adopted index of PostgreSQL may be that of a constraint
   `UNIQUE NULLS NOT DISTINCT`, which `remove index` removes. Completion offers `nulls:` and `same`.
 - The grammars read a name after `name:`. The Zed extension pins them, as version 0.42.0.

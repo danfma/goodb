@@ -683,6 +683,8 @@ not part of `declare`.
 The index is looked for by its name, and what the catalog of the database says of it is compared: its table, its columns in
 order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
 `NULLS NOT DISTINCT` (which [`nulls: same`](types-and-constraints.md#nulls-that-are-the-same) says), whether it is valid, and whether it has a condition.
+The index of a `DEFERRABLE` constraint is another one, whatever its `INITIALLY` says: `on conflict` does not take it, and
+it can hold two equal rows until the commit.
 
 When a partial index matches structurally, its `where` condition is compared too, by `status`, by `baseline` and, for an
 adopted index, by `apply`. On PostgreSQL, Goodb compares `pg_get_expr` of the existing index against that of the declared
