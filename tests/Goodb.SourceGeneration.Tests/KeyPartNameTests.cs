@@ -374,11 +374,37 @@ public sealed class KeyPartNameTests
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+
         await Assert
             .That(GeneratedOutput.Sources(result))
             .Contains(
                 "(\"student_school_tenant_id\" DESC, \"student_school_id\" DESC, \"student_id\")"
             );
+    }
+
+    // By other names than those of the index it is still the index: a row that met it is told from the rows that did not.
+    [Test]
+    public async Task The_rows_that_an_index_of_a_part_discards_are_found_by_its_columns()
+    {
+        string Placed(string target) =>
+            GeneratedOutput.Sources(
+                Run(
+                    "module m; entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
+                        + "entity Seating { id: Int @primary; tenant_id: Int; day: Int; is_cancelled: Bool; "
+                        + "room: Room by (tenant_id shared, id); "
+                        + "rules { unique(tenant_id, room.id, day, where: is_cancelled == false) } } "
+                        + "record NewSeating { id: Int; day: Int; is_cancelled: Bool; room: Room } "
+                        + "mutation place(tenant: Int, seatings: List<NewSeating>) { "
+                        + $"insert Seating s from item in seatings matched by {target} "
+                        + "{ s.id = item.id; s.tenant_id = tenant; s.day = item.day; s.room = item.room; s.is_cancelled = item.is_cancelled } "
+                        + "else discard returning s order by item }"
+                )
+            );
+
+        var byMember = Placed("s.tenant_id, s.room.id, s.day");
+
+        await Assert.That(byMember).Contains("ON CONFLICT (\"tenant_id\", \"room_id\", \"day\")");
+        await Assert.That(Placed("s.room.tenant_id, s.room.id, s.day")).IsEqualTo(byMember);
     }
 
     // The unique that ORM352 asks for, once it is written, is taken.

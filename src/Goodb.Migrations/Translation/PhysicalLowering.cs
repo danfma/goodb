@@ -416,6 +416,8 @@ internal static class PhysicalLowering
 
         var typed = model.WithoutIndexes(x =>
             !x.Members.All(HasColumns)
+            // Refused at the end of the file, unless a later statement took it away.
+            || x.Include.Any(m => m.IsPart)
             || (x.Method is { } method && !IndexAccessMethod.Exists(method))
             || (
                 x.Where is not null

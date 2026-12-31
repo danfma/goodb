@@ -704,8 +704,7 @@ public sealed class KeyPartMigrationConformanceTests
             "entity Enrollment { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
 
         const string members = "entity Sheet { code: Int @primary; seat: Int; tenant_id: Int; ";
-        var isOfPart = named != "tenant_id";
-        var referred = isOfPart ? Keyed : single;
+        var referred = named == "tenant_id" ? single : Keyed;
 
         var first = Authored(
             SchemaState.Empty,
@@ -715,25 +714,11 @@ public sealed class KeyPartMigrationConformanceTests
 
         var project =
             $"{referred}{members}enrollment: Enrollment; rules {{ unique({named}, seat) }} }}";
-        var second = Authored(Replayed(first), project);
 
-        // Another column of the reference is of a 'declare', whose SQL a person writes.
-        if (isOfPart)
-        {
-            var again = await TablesOnSqliteAsync(project);
-
-            second = second.Replace(
-                "  todo",
-                "postgres::sql { ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_seat_key; "
-                    + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_enrollment_id_fkey; "
-                    + "ALTER TABLE school.sheet ADD COLUMN enrollment_tenant_id integer NOT NULL; "
-                    + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_enrollment_tenant_id_seat_key UNIQUE (enrollment_tenant_id, seat); "
-                    + ForeignKey("enrollment", "id")
-                    + " }; sqlite::sql { DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; "
-                    + again
-                    + "; }"
-            );
-        }
+        var second = await WithTheReferenceMadeAgainAsync(
+            Authored(Replayed(first), project),
+            project
+        );
 
         await Assert.That(Authored(Replayed(first, second), project)).IsEmpty();
 
@@ -786,6 +771,44 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
         await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
     }
+
+    // An index that is gone at the end of its file is judged by nothing, and the file applies up to it (096).
+    [Test]
+    [Arguments("enrollment.id")]
+    [Arguments("enrollment.missing")]
+    public async Task An_index_that_includes_a_part_and_leaves_in_the_same_file_is_never_made(
+        string part
+    )
+    {
+        string[] texts =
+        [
+            Created,
+            "alter entity Sheet { add postgres::index(sheet_date, include: ("
+                + part
+                + "), name: \"by_day\") }; "
+                + "alter entity Sheet { remove index(name: \"by_day\") }",
+        ];
+
+        await using var database = await AppliesAsync(texts);
+        await Assert.That(await database.RowsAsync(Indexes)).IsEmpty();
+    }
+
+    // Another column of the reference is of a 'declare', whose SQL a person writes; without one there is nothing to write.
+    private static async Task<string> WithTheReferenceMadeAgainAsync(
+        string migration,
+        string project
+    ) =>
+        migration.Replace(
+            "  todo",
+            "postgres::sql { ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_seat_key; "
+                + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_tenant_id_enrollment_id_fkey; "
+                + "ALTER TABLE school.sheet ADD COLUMN enrollment_tenant_id integer NOT NULL; "
+                + "ALTER TABLE school.sheet ADD CONSTRAINT sheet_enrollment_tenant_id_seat_key UNIQUE (enrollment_tenant_id, seat); "
+                + ForeignKey("enrollment", "id")
+                + " }; sqlite::sql { DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; "
+                + await TablesOnSqliteAsync(project)
+                + "; }"
+        );
 
     private static string ForeignKey(string reference, string part) =>
         $"ALTER TABLE school.sheet ADD CONSTRAINT sheet_{reference}_tenant_id_{reference}_{part}_fkey "

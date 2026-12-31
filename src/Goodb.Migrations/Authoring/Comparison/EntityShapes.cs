@@ -417,26 +417,27 @@ internal static class EntityShapes
         Dictionary<string, string> byColumn
     )
     {
-        var composite = byColumn
-            .GroupBy(x => x.Value, x => x.Key)
-            .Where(x => x.Count() > 1)
-            .ToDictionary(x => x.Key, x => x.ToList());
-
-        var isWhole = composite.Values.All(own =>
-            !own.Any(columns.Contains)
-            || columns.SkipWhile(x => x != own[0]).Take(own.Count).SequenceEqual(own)
-        );
+        var isWhole = ColumnsOfComposites(byColumn)
+            .Values.All(own =>
+                !own.Any(columns.Contains)
+                || columns.SkipWhile(x => x != own[0]).Take(own.Count).SequenceEqual(own)
+            );
 
         return isWhole ? new([]) : new([.. columns.Select(x => Label(x, byColumn))]);
     }
 
     // A column of a reference of several is told by its own name, and any other by its member, whatever it is called.
-    private static string Label(string column, Dictionary<string, string> byColumn)
-    {
-        var member = byColumn[column];
+    private static string Label(string column, Dictionary<string, string> byColumn) =>
+        ColumnsOfComposites(byColumn).ContainsKey(byColumn[column]) ? column : byColumn[column];
 
-        return byColumn.Values.Count(x => x == member) > 1 ? column : member;
-    }
+    // The columns of each reference that has several of its own.
+    private static Dictionary<string, List<string>> ColumnsOfComposites(
+        Dictionary<string, string> byColumn
+    ) =>
+        byColumn
+            .GroupBy(x => x.Value, x => x.Key)
+            .Where(x => x.Count() > 1)
+            .ToDictionary(x => x.Key, x => x.ToList());
 
     // A 'unique' over the column of the key gives the key its name.
     private static bool MayBe(ConstraintKind kind, ConstraintRole role) =>

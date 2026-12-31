@@ -15,7 +15,8 @@ internal sealed record IndexMember(string Name, bool Descending, LocationInfo Lo
 
     /// <summary>
     /// The columns that the part had when a replay of migrations last saw them; none elsewhere. They give the index its
-    /// name once the part has left the key of its target.
+    /// name once the part has left the key of its target. They are of the equality of the record too: only declarations of
+    /// one replay are compared as records.
     /// </summary>
     public EquatableArray<string> HeldColumns { get; init; } = new([]);
 }

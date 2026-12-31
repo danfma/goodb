@@ -84,6 +84,17 @@ internal sealed class IndexPartColumns
         return held;
     }
 
+    private Dictionary<string, IReadOnlyList<string>> ColumnsOf(ReplayedEntity entity)
+    {
+        var targets = _references.TargetsOf(entity, entity.Model);
+
+        return EntityColumns.ColumnsByMember(
+            entity.Model,
+            x => targets.ColumnsOf(entity.Model, x, _convention),
+            _convention
+        );
+    }
+
     // Null when they hold these columns already, or name no part. What a kept table holds stays as it was.
     private static EquatableArray<IndexModel>? IndexesHolding(
         ReplayedEntity entity,
@@ -115,16 +126,5 @@ internal sealed class IndexPartColumns
 
         string Signed(string name) =>
             columns.TryGetValue(name, out var found) ? $"{name}:{string.Join("+", found)}" : name;
-    }
-
-    private Dictionary<string, IReadOnlyList<string>> ColumnsOf(ReplayedEntity entity)
-    {
-        var targets = _references.TargetsOf(entity, entity.Model);
-
-        return EntityColumns.ColumnsByMember(
-            entity.Model,
-            x => targets.ColumnsOf(entity.Model, x, _convention),
-            _convention
-        );
     }
 }

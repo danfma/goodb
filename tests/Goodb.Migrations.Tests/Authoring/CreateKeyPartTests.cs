@@ -511,6 +511,25 @@ public class CreateKeyPartTests
         await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
     }
 
+    // One value for every row would meet the index, by whatever names it says that it is over the reference alone.
+    [Test]
+    [Arguments("unique(enrollment, where: seat > 0);")]
+    [Arguments("unique(enrollment.id, where: seat > 0);")]
+    [Arguments("unique(enrollment.id, enrollment.tenant_id, where: seat > 0);")]
+    public async Task A_reference_that_a_partial_unique_index_is_over_is_not_filled_with_one_value(
+        string rule
+    )
+    {
+        var first = Schemas.Created(
+            [],
+            [Schema("", "id: Int @primary; seat: Int; tenant_id: Int;")]
+        );
+
+        var second = Schemas.Created([first], [Schema(rule, "id: Int @primary; " + Shared[0])]);
+
+        await Assert.That(second).DoesNotContain("= todo");
+    }
+
     // Who reads the schema after a migration sees what the replay itself holds.
     [Test]
     public async Task The_state_has_the_columns_that_an_index_holds_of_its_parts()
