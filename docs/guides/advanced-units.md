@@ -317,9 +317,9 @@ serves a `where` that calls it.
 An argument is one value, however often the body reads it. One that may be another value each time it is computed, as what
 a function of the database gives, is computed once for each row, before the clause that calls. Where there is no place for that,
 it is `ORM703`: in a mutation, in a query in parentheses, after a `group`, in the `on` of a `join`, in the keys of a `group` or a
-`pick`, in a clause with `when`, and on a side of `? :`, `??`, `&&` or `||` that is not always computed. Pass such a value as a
-parameter of the unit. An argument that the body does not read is checked, and is not in the SQL; nor is a
-`let` that only such arguments name.
+`pick`, in a clause with `when`, and on a side of `? :`, `??`, `&&` or `||` that is not always computed. Name it with a
+`let` of the query before, or pass it as a parameter of the unit. An argument that the body does not read is held to the same
+rules, and is not in the SQL; nor is a `let` that only such arguments name.
 
 ## SQL Of Your Own
 

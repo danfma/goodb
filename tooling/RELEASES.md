@@ -227,6 +227,11 @@ function net(total: Decimal, discount: Decimal?) {
   an index and a `@default` call none.
 - The grammars read the body, and the language server completes, shows and finds the parameters and the `let`s in it. The
   Zed extension pins them, as version 0.44.0.
+- **Correction, also of queries that call no such function**: on PostgreSQL, a `let` that calls a function of the database,
+  names nothing of the row and is read more than once, as `let id = new_id()`, was computed once for all the rows. It is
+  computed once for each row, as on SQLite and as the same `let` gives when it is read once. That holds after a `join`, a
+  page and a `group` with a page. The SQL of these queries changes; a `let` that calls no function of the database keeps its
+  own.
 
 ### Indexes — the call of a function (101, #203)
 

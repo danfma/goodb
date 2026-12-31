@@ -52,11 +52,18 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
     clause with `when`, and in a part that may be skipped (`? :`, `??`, `&&`, `||`), where computing it before would run
     what the query says not to run.
   A `let` of the body is held to the same rule.
+
+  Computed once is once for each row, on both databases: what names nothing of the row is tied to what tells the rows apart,
+  which is the key of the source and of each row that is joined, all the members where there is no key, or the keys of the
+  `group` before the page. One column is not enough on PostgreSQL, whose plan may keep what a costly function gave for a value
+  that it saw before. This holds for every `let` of a query that calls a function of the database, whether a function with a
+  body is called or not. What calls none is the same for every row, and is not tied.
 - **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. Nor
   is a `let` that only such arguments name. What it calls counts as called, as what an unused `let` calls does (FR-015).
-  It is checked as one that is read, so a call inside it whose own argument cannot be computed once there is `ORM703`, as
-  in `o.count > 1 && first_of(o.count, pair(new_id())) > 1`. One that a body gives to another function is checked once, with
-  the body, and not at each call.
+  It is checked as one that is read more than once, whatever the statement reads: a `let` that it names stands for a value
+  that is held already, wherever that `let` can be, and a call inside it whose own argument has no place to be computed once is
+  `ORM703`, as in `o.count > 1 && first_of(o.count, pair(new_id())) > 1`. One that a body gives to another function is
+  checked once, with the body, and not at each call.
 - **FR-014**: What a call becomes has at most 512 levels and 4096 parts, and functions call one another at most 32 deep
   (`ORM704`): functions that call others twice double at each step.
 - **FR-015**: A unit that calls one does not run on a database where a function that the body calls has no name, as if it

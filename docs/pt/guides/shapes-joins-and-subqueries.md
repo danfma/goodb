@@ -433,7 +433,7 @@ assim como todas as formas desta seção em um `check`.
 
 ## Let
 
-`let name = value` dá nome a um valor que toda cláusula posterior, e o resultado, podem ler. Um valor lido mais de uma vez é calculado uma vez.
+`let name = value` dá nome a um valor que toda cláusula posterior, e o resultado, podem ler. Um valor lido mais de uma vez é calculado uma vez para cada linha; assim, um que chama uma função do banco, como `let id = new_id()`, é outro em cada linha e o mesmo onde quer que a linha o leia.
 Um `let` de uma coleção ou de uma query entre parênteses dá nome à query, que é lida onde é usada.
 
 <!-- example:define customer_orders goql

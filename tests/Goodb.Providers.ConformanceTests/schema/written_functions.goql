@@ -242,7 +242,7 @@ query read_twice() {
   from s in Sale
   let made = costly_id()
   order by s.id
-  select { s.id; made; again = echoed(made); same = made }
+  select { s.id; made = made; again = echoed(made); same = made }
 }
 
 query read_twice_of_pairs() {
@@ -250,7 +250,7 @@ query read_twice_of_pairs() {
   join o in Sale on o.id >= s.id
   let made = costly_id()
   order by s.id, o.id
-  select { s.id; other = o.id; made; again = made }
+  select { s.id; other = o.id; made = made; again = made }
 }
 
 query read_twice_of_a_page_of_pairs() {
@@ -259,7 +259,7 @@ query read_twice_of_a_page_of_pairs() {
   order by s.id, o.id
   take 5
   let made = costly_id()
-  select { s.id; other = o.id; made; again = made }
+  select { s.id; other = o.id; made = made; again = made }
 }
 
 query read_twice_of_groups() {
@@ -269,7 +269,7 @@ query read_twice_of_groups() {
   order by g.name, g.count
   take 5
   let made = costly_id()
-  select { g.name; g.count; made; again = echoed(made) }
+  select { g.name; g.count; made = made; again = echoed(made) }
 }
 
 query read_twice_inside() {
@@ -282,7 +282,7 @@ query read_twice_inside() {
       where o.id >= s.id
       let made = costly_id()
       order by o.id
-      select { o.id; made; again = made }
+      select { o.id; made = made; again = made }
     )
   }
 }
@@ -293,5 +293,5 @@ query read_once_and_named() {
   let made = costly_id()
   where s.count > 4 && kept(s.id > 0, is_same(made))
   order by s.id
-  select { s.id; made }
+  select { s.id; made = made }
 }
