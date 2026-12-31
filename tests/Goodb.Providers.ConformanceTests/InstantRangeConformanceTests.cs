@@ -325,7 +325,7 @@ public sealed class InstantRangeConformanceTests
         Func<Task>[] calls =
         [
             async () => await session.PaidOnOfSome(far),
-            async () => await session.ClosingsInAZone("America/Nowhere", far),
+            async () => await session.ClosingsInAZone(far, "America/Nowhere"),
         ];
 
         foreach (var call in calls)

@@ -164,13 +164,13 @@ public sealed class InstantRangeTests
     [Arguments("zone_of(tz)")]
     [Arguments("zone_of(s.name)")]
     [Arguments("max(from h in Shop select h.tz)")]
-    [Arguments("(s.shop.tz ?? tz)")]
+    [Arguments("s.shop.tz ?? tz")]
     public async Task A_zone_that_is_neither_asked_for_once_nor_a_column_has_no_bounds(string zone)
     {
         var text = Text(
             $$"""
             function zone_of(name: String): String = "public.zone_of"
-            query read(tz: String, day: Date) { from s in Sale where s.name == tz && (s.sold_at in zone {{zone}}).date == day select s }
+            query read(tz: String, day: Date) { from s in Sale let z = {{zone}} where s.name == tz && (s.sold_at in zone z).date == day select s }
             """
         );
 
@@ -185,7 +185,7 @@ public sealed class InstantRangeTests
     {
         var text = Text(
             $$"""
-            query read(tz: String? = null, day: Date) {
+            query read(day: Date, tz: String? = null) {
               from h in Shop
               let z = tz ?? "UTC"
               {{page}}
