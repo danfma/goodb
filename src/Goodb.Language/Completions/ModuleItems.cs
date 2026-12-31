@@ -11,7 +11,8 @@ internal static class ModuleItems
         string module,
         IReadOnlyCollection<CompletionKind> taken,
         CompletionSubject subject,
-        ExpectedType? typeExpected = null
+        ExpectedType? typeExpected = null,
+        bool isWritten = false
     )
     {
         var declarations = subject.Files.Where(x => x.ModuleName == module).ToList();
@@ -23,13 +24,15 @@ internal static class ModuleItems
                 taken.Contains(x.Kind)
                 && (
                     x.Kind != CompletionKind.Entity
-                    || AcceptsEntity(module, x.Name, typeExpected, subject)
+                    || AcceptsEntity(module, x.Name, typeExpected, isWritten, subject)
                 )
             )
             .Concat(
                 declarations
                     .SelectMany(x => x.Aliases)
-                    .Where(x => IsTaken(x, module, declarations, taken, typeExpected, subject))
+                    .Where(x =>
+                        IsTaken(x, module, declarations, taken, typeExpected, isWritten, subject)
+                    )
                     .Select(x => (x.Name, Kind: CompletionKind.Alias, x.Location))
             );
 
@@ -59,6 +62,7 @@ internal static class ModuleItems
         IReadOnlyList<FileDeclarations> declarations,
         IReadOnlyCollection<CompletionKind> taken,
         ExpectedType? typeExpected,
+        bool isWritten,
         CompletionSubject subject
     )
     {
@@ -86,29 +90,39 @@ internal static class ModuleItems
             taken.Contains(kind)
             && (
                 kind != CompletionKind.Entity
-                || AcceptsEntity(module, type.Name, typeExpected, subject)
+                || AcceptsEntity(module, type.Name, typeExpected, isWritten, subject)
             )
         );
     }
 
+    // A mutation writes to no view (099).
     private static bool AcceptsEntity(
         string module,
         string name,
         ExpectedType? typeExpected,
+        bool isWritten,
         CompletionSubject subject
-    ) =>
-        typeExpected is null
-        || (
-            subject.Entities.Meant(QualifiedTypeName.Join(module, name), subject.Module)
-                is { } entity
-            && TypeItems.MayType(
-                typeExpected.Place,
-                entity,
-                typeExpected.Member,
-                typeExpected.NamesItsKey,
-                subject
-            )
-        );
+    )
+    {
+        var entity = subject.Entities.Meant(QualifiedTypeName.Join(module, name), subject.Module);
+
+        if (isWritten && entity is { Model.IsView: true })
+        {
+            return false;
+        }
+
+        return typeExpected is null
+            || (
+                entity is not null
+                && TypeItems.MayType(
+                    typeExpected.Place,
+                    entity,
+                    typeExpected.Member,
+                    typeExpected.NamesItsKey,
+                    subject
+                )
+            );
+    }
 
     private static CompletionKind KindOf(DeclaredName declared) =>
         declared switch

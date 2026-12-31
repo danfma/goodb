@@ -35,4 +35,30 @@ public sealed class CompletionViewTests
             .DoesNotContain("Large")
             .And.Contains("Sale");
     }
+
+    [Test]
+    [Arguments("mutation m() { delete sales.| }")]
+    [Arguments("mutation m() { insert sales.| }")]
+    [Arguments("mutation m() { update sales.| }")]
+    public async Task It_is_not_offered_after_its_module_as_what_is_written(string unit)
+    {
+        await Assert.That(Asked.Labels(Sales + unit)).DoesNotContain("Large").And.Contains("Sale");
+    }
+
+    [Test]
+    [Arguments("mutation m() { delete | }")]
+    [Arguments("mutation m() { delete sales.| }")]
+    public async Task An_alias_of_it_is_not_offered_as_what_is_written(string unit)
+    {
+        const string Aliases = """
+            alias Big = Large
+            alias Sold = Sale
+
+            """;
+
+        await Assert
+            .That(Asked.Labels(Sales + Aliases + unit))
+            .DoesNotContain("Big")
+            .And.Contains("Sold");
+    }
 }

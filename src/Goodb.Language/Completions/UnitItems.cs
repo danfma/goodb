@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -323,7 +324,7 @@ internal static class UnitItems
             .Select(x => TypeItems.Of(x, subject));
 
         var aliases = subject
-            .Names.Aliases.Where(x => x.IsEntity)
+            .Names.Aliases.Where(x => x.IsEntity && !(expected.IsWritten && IsOfAView(x, subject)))
             .Select(x => new Completion(x.Name, CompletionKind.Alias)
             {
                 Detail = "alias = " + x.Type!.Name,
@@ -355,6 +356,9 @@ internal static class UnitItems
             .Concat(rowCollections)
             .Concat(LetCollections(expected.Scope, types));
     }
+
+    private static bool IsOfAView(ModuleAlias alias, CompletionSubject subject) =>
+        subject.Entities.Meant(alias.Type!.Name, subject.Module) is { Model.IsView: true };
 
     // The queries that a 'let' named, which a source is made of (098).
     private static IEnumerable<Completion> QueriesNamed(CursorScope scope) =>

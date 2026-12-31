@@ -74,12 +74,14 @@ internal static class GoodbCompletions
             taken.UnionWith(TypeItems.AcceptedKinds(typeExpected, subject));
         }
 
+        var isWritten = expected.OfType<ExpectedSource>().Any(x => x.IsWritten);
+
         return taken.Count == 0
             ? null
             : new CompletionList(
                 [
                     .. ModuleItems
-                        .Of(before.Module, taken, subject, typeExpected)
+                        .Of(before.Module, taken, subject, typeExpected, isWritten)
                         .OrderBy(x => x.Label, System.StringComparer.Ordinal),
                 ],
                 new TextSpan(before.Word, offset - before.Word)
