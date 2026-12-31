@@ -46,7 +46,12 @@ internal sealed class PreparedDirectory : IMigrationSource
         Directory.IsUndecided ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange) : null;
 
     /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
-    public MigrationSequence Sequence => MigrationSequence.Of(Database, InFileOrder.Migrations);
+    public MigrationSequence Sequence =>
+        MigrationSequence.Of(
+            Database,
+            InFileOrder.Migrations,
+            ExternalDeclarations.Of(Directory, InFileOrder.Migrations)
+        );
 
     /// <summary>
     /// Replays these migrations of the directory in this order, which is that of a database when it got them in
@@ -63,68 +68,6 @@ internal sealed class PreparedDirectory : IMigrationSource
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
         DatabaseOrder.Of(this, records);
-
-    public IReadOnlyList<PhysicalTable> ExternalTablesBefore(
-        IReadOnlyList<PreparedMigration> pending
-    )
-    {
-        var names = pending.Select(x => x.File.Name).ToHashSet();
-
-        var files = Directory
-            .Files.Where(x => names.Contains(x.FileName.Name))
-            .Select(x => x.File)
-            .ToHashSet(ReferenceEqualityComparer.Instance);
-
-        // The database does not have yet what these make of a table.
-        var shaped = Directory
-            .Replayed.Steps.Where(x => files.Contains(x.File))
-            .SelectMany(x =>
-                PhysicalLowering.ShapedBetween(x.Before, x.After, Directory.Convention)
-            )
-            .ToHashSet();
-
-        var made = ViewsLeftBy(Directory.Replayed.Steps.Where(x => files.Contains(x.File)));
-
-        return
-        [
-            .. PhysicalLowering
-                .ExternalTablesOf(Directory.Replayed.Final, Directory.Convention)
-                .Where(x => !shaped.Contains(x.Id) && !made.Contains(x.Declared.Entity!)),
-        ];
-    }
-
-    // The views that these steps make, under the names that they have after them: one that is declared external
-    // afterwards is not there before them. A view has no identity, so its name is followed.
-    private static HashSet<string> ViewsLeftBy(IEnumerable<ReplayStep> steps)
-    {
-        var made = new HashSet<string>();
-
-        foreach (var step in steps)
-        {
-            switch (step.Statement)
-            {
-                case RenameModule rename:
-                    made =
-                    [
-                        .. made.Select(x =>
-                            x.StartsWith($"{rename.From.Name}.", StringComparison.Ordinal)
-                                ? rename.To.Name + x[rename.From.Name.Length..]
-                                : x
-                        ),
-                    ];
-
-                    break;
-                case DeclareView { IsNew: true } view:
-                    made.Add($"{view.View.Module}.{view.View.Name}");
-                    break;
-                case DropView drop:
-                    made.Remove($"{drop.View.Module}.{drop.View.Name}");
-                    break;
-            }
-        }
-
-        return made;
-    }
 
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied)
     {

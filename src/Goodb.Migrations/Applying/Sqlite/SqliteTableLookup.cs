@@ -115,72 +115,10 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     public async ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
         PhysicalTable table,
         CancellationToken cancellationToken
-    )
-    {
-        var name = SqliteRenderer.TableName(table.Table);
-        var quoted = Renderer.Quote(name);
-
-        var kinds = await _catalog.RelationsAsync(name, cancellationToken).ConfigureAwait(false);
-
-        if (kinds.Count == 0)
-        {
-            return [ExternalDifference.Missing(table, quoted)];
-        }
-
-        var kind = kinds[0] == "view" ? FoundRelation.View : FoundRelation.Table;
-
-        if (ExternalDifference.OfKind(table, quoted, kind) is { } other)
-        {
-            return [other];
-        }
-
-        var there = (
-            await _catalog.DeclaredColumnsAsync(name, cancellationToken).ConfigureAwait(false)
-        ).ToDictionary(x => x.Name, SqliteNameComparer.Instance);
-
-        return
-        [
-            .. table
-                .Columns.Select(x => DifferenceOf(x.Definition, there, quoted, kind))
-                .OfType<string>()
-                .Select(x => ExternalDifference.OfColumn(table, x)),
-        ];
-    }
-
-    private static string? DifferenceOf(
-        ColumnDef column,
-        Dictionary<string, SqliteDeclaredColumn> there,
-        string table,
-        FoundRelation kind
-    )
-    {
-        var name = $"column \"{column.Name}\" of {table}";
-
-        if (!there.TryGetValue(column.Name, out var found))
-        {
-            return name;
-        }
-
-        // A column that a view computes has no declared type, so that only its name is known.
-        if (kind == FoundRelation.View && found.Type.Length == 0)
-        {
-            return null;
-        }
-
-        var declared = Renderer.TypeName(column.DslType);
-
-        if (SqliteAffinities.Of(found.Type) != SqliteAffinities.Of(declared))
-        {
-            return $"{name} is {found.Type}, and the declared type is {declared}";
-        }
-
-        var isLeftToTheDatabase =
-            column.IsGenerated || Renderer.ColumnDefaultOf(column) is not null;
-
-        return !isLeftToTheDatabase || found.IsFilled
-            ? null
-            : $"{name} has no default, and the declaration says it has one";
-    }
+    ) =>
+        await _catalog
+            .TextsAsync(SqliteExternalQuestion.Of(table), cancellationToken)
+            .ConfigureAwait(false);
 
     // Those that a kept column still has, which nothing removes by itself.
     private static IEnumerable<string> ForeignKeysLeft(

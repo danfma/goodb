@@ -114,6 +114,12 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   `ClosedPlan` plan again with those readers waiting.
 - On SQLite every statement gives an `AlterSqliteTable` of each table, and most have no SQL. Ask `SqliteAlterationPlanner` before
   one is taken for a change.
+- When what is external is asked for is decided in `ExternalDeclarations` alone, for entities and views, and for `apply`, `script`, `baseline` and
+  `status`: right before the last migration that declares it, where a pending one before that has SQL of a person, and else before
+  all. An earlier declaration of it is not asked for, as a database may be past it. The name is that of then, as a pending
+  `rename module` takes the schema with it; `status` alone asks for all of it at once, under the last name. A script asks again where a file
+  declares one, as the block of its first file may be aborted. What is asked is one query for each database (`PostgreSqlExternalQuestion`,
+  `SqliteExternalQuestion`), which `apply` runs and a script holds.
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A file is read alone, and what the query of a view means may depend on the functions of the module: `distinct (…)` is a call

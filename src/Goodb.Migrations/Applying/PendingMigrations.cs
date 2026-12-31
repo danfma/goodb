@@ -26,13 +26,6 @@ internal interface IMigrationSource
     PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records);
 
     /// <summary>
-    /// The tables of the external entities (049), which the database has to have before these migrations run. One that
-    /// the migrations themselves make, and declare external afterwards, is not among them.
-    /// </summary>
-    /// <param name="pending">The migrations that are about to run.</param>
-    IReadOnlyList<PhysicalTable> ExternalTablesBefore(IReadOnlyList<PreparedMigration> pending);
-
-    /// <summary>
     /// The tables of the project once these migrations have run, kept ones and those of external entities aside.
     /// </summary>
     /// <param name="applied">The migrations of the database, in the order it got them.</param>

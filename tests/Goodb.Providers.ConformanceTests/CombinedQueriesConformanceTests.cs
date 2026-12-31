@@ -519,6 +519,48 @@ public sealed class CombinedQueriesConformanceTests
         return await session.IsolatedNames();
     }
 
+    // Each query takes the rows that are passed over and those of the page. With one place for each row the page is the
+    // same; with ties it has the same days, and of the rows of one day it may have others.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_page_of_the_first_rows_of_each_query_is_that_of_all(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        // Few days for many rows, in both, each written in an order that is not that of its key.
+        for (var i = 0; i < 40; i++)
+        {
+            var id = 100 + (i * 7 % 40);
+            await AddPaymentAsync(session, id, holder: 1, day: 1 + (i % 3), 1m, units: 1);
+            var day = i % 4 == 3 ? (DateOnly?)null : new DateOnly(2026, 1, 1 + (i % 4));
+            await session.AddCombinedRefund(id, 1, day, 1m, 1, null, "R");
+        }
+
+        foreach (var size in new[] { 1, 7, 20 })
+        {
+            for (var passed = 0; passed <= 90; passed += 5)
+            {
+                var all = await session.CombinedPage(passed, size);
+                var first = await session.CombinedPageOfFirst(passed + size, passed, size);
+                var tied = await session.CombinedTiedPage(passed, size);
+                var tiedFirst = await session.CombinedTiedPageOfFirst(passed + size, passed, size);
+                var page = $"skip {passed} take {size}";
+
+                await Assert
+                    .That(string.Join(", ", first.Select(x => $"{x.Kind} {x.Id} {x.Day}")))
+                    .IsEqualTo(string.Join(", ", all.Select(x => $"{x.Kind} {x.Id} {x.Day}")))
+                    .Because(page);
+
+                await Assert
+                    .That(string.Join(", ", tiedFirst.Select(x => $"{x.Day}")))
+                    .IsEqualTo(string.Join(", ", tied.Select(x => $"{x.Day}")))
+                    .Because(page);
+            }
+        }
+    }
+
     // Ada has two payments and two refunds, one of no amount and no day; Bo has one payment.
     private static async Task<ProviderHarness> SeededAsync(string provider)
     {

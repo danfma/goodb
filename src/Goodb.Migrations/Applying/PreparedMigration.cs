@@ -90,6 +90,9 @@ internal sealed class PreparedMigration
     /// </summary>
     public bool TouchesRows { get; private init; }
 
+    /// <summary>The schemas of the database that it gives another name, with all that is in them, in order.</summary>
+    public IReadOnlyList<RenameSchema> SchemaRenames { get; private init; } = [];
+
     /// <summary>What it deletes, with its data.</summary>
     public IReadOnlyList<string> Drops { get; }
 
@@ -184,6 +187,7 @@ internal sealed class PreparedMigration
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
+            SchemaRenames = [.. changes.Select(x => x.Change).OfType<RenameSchema>()],
             Notes = [.. notes ?? [], .. OperatorClassNotesOf(adopted)],
             UncomparedNotes = [.. UncomparedNotesOf(adopted), .. ViewNotesOf(adoptedViews)],
             Adopted = adopted,

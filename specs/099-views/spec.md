@@ -105,7 +105,9 @@ external view ShopRevenue { shop: Uuid; total: Decimal }
   `@column("…")` and `@postgres::column_type("…")`, as those of an `external entity` do.
 - **FR-012**: `apply`, `status` and `baseline` look for it as they do for an `external entity`: that it is there and is
   a view (materialized ones included), and each declared column with its type. A difference is `ORM436`. On SQLite a
-  column that is computed has no declared type (R15), so there only its name is compared.
+  column that is computed has no declared type (R15), so there only its name is compared. `apply` and a script ask right before
+  the last migration that declares it, where a pending one before that has a `sql` block for the database, which may
+  make it, and before anything runs otherwise (#331). `baseline` asks what `apply` asks first, and `status` all of it.
 - **FR-013**: `status` warns when it reads a table that has row level security, directly or through other views, and the
   view that reads the table directly has no `security_invoker`, or any view on the way is materialized. What the views
   over the first one have does not matter: one with the option over one without it gave the rows of every tenant (R3),

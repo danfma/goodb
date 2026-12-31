@@ -57,6 +57,18 @@
   now: a database that has the old one gets the warning of another query from `status` and `baseline`, and on SQLite from `apply` too,
   until the view is made again.
 
+### Migrations — what is external is asked for once the files before it ran (#331)
+
+- A project may make a view with its own SQL and read it as `external view`, in one run on a new database: `apply` asks for an `external view` or an
+  `external entity` right before the migration that declares it, where a pending migration before that has a `sql` block for the
+  database. It said `ORM436` before the first migration, although that SQL was about to make it.
+- What is missing or differs then stops the run there. The migrations before it stay applied and recorded, and the message names the file.
+- What no pending file could make is still asked for before anything runs. `status` says what it said, and `baseline` no longer asks for what
+  a pending file may make.
+- **A script asks too**, at the same places. It asked nothing, so one over an external table that is missing or differs now fails with
+  `ORM436`, where it went on. In a file `without transaction` it does so only in a tool that stops at the first error, as the script says.
+- What is external in a module that a pending file renames is asked for under the name that it has before that file.
+
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 
 - `@materialized` before a `view` has PostgreSQL keep its rows. After its query, `rules` takes `primary`, `unique` and `index`, which

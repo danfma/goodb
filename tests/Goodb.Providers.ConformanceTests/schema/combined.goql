@@ -149,6 +149,72 @@ query combined_first_of_each() {
   select e { id; amount; kind }
 }
 
+# The same page twice: of all the rows, and of the first ones of each query. No two rows have one place in the order.
+query combined_page(passed: Int, size: Int) {
+  from e in (
+    from p in Payment
+    select { p.id; p.day; kind = "payment" }
+  ) also (
+    from r in Refund
+    select { r.id; r.day; kind = "refund" }
+  )
+  order by e.day descending, e.id, e.kind
+  skip passed
+  take size
+  select e { id; day; kind }
+}
+
+query combined_page_of_first(reach: Int, passed: Int, size: Int) {
+  from e in (
+    from p in Payment
+    order by p.day descending, p.id
+    take reach
+    select { p.id; p.day; kind = "payment" }
+  ) also (
+    from r in Refund
+    order by r.day descending, r.id
+    take reach
+    select { r.id; r.day; kind = "refund" }
+  )
+  order by e.day descending, e.id, e.kind
+  skip passed
+  take size
+  select e { id; day; kind }
+}
+
+# And in an order that leaves ties.
+query combined_tied_page(passed: Int, size: Int) {
+  from e in (
+    from p in Payment
+    select { p.id; p.day; kind = "payment" }
+  ) also (
+    from r in Refund
+    select { r.id; r.day; kind = "refund" }
+  )
+  order by e.day descending
+  skip passed
+  take size
+  select e { id; day; kind }
+}
+
+query combined_tied_page_of_first(reach: Int, passed: Int, size: Int) {
+  from e in (
+    from p in Payment
+    order by p.day descending
+    take reach
+    select { p.id; p.day; kind = "payment" }
+  ) also (
+    from r in Refund
+    order by r.day descending
+    take reach
+    select { r.id; r.day; kind = "refund" }
+  )
+  order by e.day descending
+  skip passed
+  take size
+  select e { id; day; kind }
+}
+
 query combined_distinct_page() {
   from e in (
     from p in Payment

@@ -38,9 +38,9 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
         Line(script, refusalOfOlder);
         Line(script, history.Creation + ";");
 
-        foreach (var (migration, previous) in migrations)
+        foreach (var scripted in migrations)
         {
-            Block(script, history, refusalOfOlder, migration, previous, toolVersion);
+            Block(script, history, refusalOfOlder, scripted, toolVersion);
         }
 
         Line(script, string.Empty);
@@ -53,11 +53,12 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
         StringBuilder script,
         PostgreSqlHistoryTable history,
         string refusalOfOlder,
-        PreparedMigration migration,
-        PreparedMigration? previous,
+        ScriptedMigration scripted,
         string toolVersion
     )
     {
+        var (migration, previous, externals) = scripted;
+
         var record =
             history.Insertion(
                 PostgreSqlText.Literal(migration.File.Name.Value),
@@ -124,6 +125,11 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
         if (migration.RunsInTransaction)
         {
             Line(script, record);
+        }
+
+        if (externals.Count > 0)
+        {
+            Line(script, PostgreSqlExternalQuestion.Refusal(migration, externals) + ";");
         }
 
         if (migration.FirstQuestion is { } first)

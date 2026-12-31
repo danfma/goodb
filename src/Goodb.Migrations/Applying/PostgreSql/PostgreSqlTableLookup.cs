@@ -32,27 +32,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
 
-    // A foreign table may be what an external entity maps, though not what a baseline records, and a view is what an
-    // external view does.
-    private const string Readable =
-        "SELECT c.relkind::text FROM pg_catalog.pg_class c "
-        + OfTable
-        + "AND c.relkind IN ('r', 'p', 'f', 'v', 'm')";
-
-    // The type of a domain is the one under it, of the column as of what is declared.
-    private const string TypeOfColumn =
-        "SELECT pg_catalog.format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), NULL), "
-        + "coalesce((SELECT pg_catalog.format_type(coalesce(nullif(d.typbasetype, 0), d.oid), NULL) "
-        + "FROM pg_catalog.pg_type d WHERE d.oid = pg_catalog.to_regtype($4)), $4), "
-        + "(a.atthasdef OR a.attidentity <> '' OR t.typdefault IS NOT NULL), "
-        + "pg_catalog.format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), "
-        + "CASE WHEN t.typbasetype <> 0 THEN t.typtypmod ELSE a.atttypmod END) "
-        + "FROM pg_catalog.pg_attribute a "
-        + "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid "
-        + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
-        + OfTable
-        + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
-
     // One row for each of the named columns that is there, and one empty name when none is: no row says that the table
     // is not. The declared name is what comes back, and PostgreSQL cuts it to compare it, as in 'Column'.
     private const string ColumnsOfTable =
@@ -188,92 +167,10 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
+    public ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
         PhysicalTable table,
         CancellationToken cancellationToken
-    )
-    {
-        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
-
-        var found = await FoundAsync(Readable, [looked.Schema, looked.Name], cancellationToken)
-            .ConfigureAwait(false);
-
-        if (found.Count == 0)
-        {
-            return [ExternalDifference.Missing(table, looked.ToString())];
-        }
-
-        var kind = found[0] is "v" or "m" ? FoundRelation.View : FoundRelation.Table;
-
-        if (ExternalDifference.OfKind(table, looked.ToString(), kind) is { } other)
-        {
-            return [other];
-        }
-
-        var differences = new List<string>();
-
-        foreach (var column in table.Columns.Select(x => x.Definition))
-        {
-            var difference = await DifferenceOfAsync(looked, column, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (difference is not null)
-            {
-                differences.Add(ExternalDifference.OfColumn(table, difference));
-            }
-        }
-
-        return differences;
-    }
-
-    private async ValueTask<string?> DifferenceOfAsync(
-        LookedTable table,
-        ColumnDef column,
-        CancellationToken cancellationToken
-    )
-    {
-        // That of '@postgres::column_type' (044), or that of the values of the member.
-        var type = PostgreSqlRenderer.Instance.ColumnTypeName(column);
-
-        var statement = Naming(TypeOfColumn, [table.Schema, table.Name, column.Name, type]);
-
-        var rows = session.QueryAsync(
-            new AdmittedStatement(statement),
-            static reader => new ColumnType(
-                reader.GetValue<string>(0),
-                reader.GetValue<string>(1),
-                reader.GetValue<bool>(2),
-                reader.GetValue<string>(3)
-            ),
-            cancellationToken
-        );
-
-        var name = $"column \"{column.Name}\" of {table}";
-
-        await foreach (var found in rows.ConfigureAwait(false))
-        {
-            if (!found.Holds(column.ColumnType))
-            {
-                return $"{name} is {found.Actual}, and the declared type is {found.Declared}";
-            }
-
-            if (!found.HoldsSizeOf(column.ColumnType))
-            {
-                return $"{name} is {found.Sized}, which does not hold every value of {column.ColumnType}, "
-                    + "the declared type";
-            }
-
-            var isLeftToTheDatabase =
-                column.IsGenerated
-                || PostgreSqlRenderer.Instance.ColumnDefaultOf(column) is not null;
-
-            return !isLeftToTheDatabase || found.IsFilled
-                ? null
-                : $"{name} has no default, and the declaration says it has one";
-        }
-
-        return name;
-    }
+    ) => FoundAsync(new SqlStatement(PostgreSqlExternalQuestion.Of(table)), cancellationToken);
 
     private async ValueTask<bool?> IsForcedAsync(
         LookedTable table,
@@ -440,48 +337,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 }
             }
         );
-
-    // A text may be held by a column of a limited length too.
-    private sealed record ColumnType(string Actual, string Declared, bool IsFilled, string Sized)
-    {
-        // Whether the column holds what the declared size promises (079). One of no size holds it, as a larger one does.
-        public bool HoldsSizeOf(DatabaseColumnType? declared)
-        {
-            var actual = DatabaseColumnType.From(
-                Sized
-                    .Replace("character varying", "varchar", StringComparison.Ordinal)
-                    .Replace("character(", "char(", StringComparison.Ordinal)
-            );
-
-            if (actual is not { } column || declared is not { } type)
-            {
-                return true;
-            }
-
-            if (column.Characters is { } held && type.Characters is { } asked && held < asked)
-            {
-                return false;
-            }
-
-            return type.Digits is not { } wanted
-                || column.Digits is not { } has
-                || (
-                    has.Scale >= wanted.Scale
-                    && has.Precision - has.Scale >= wanted.Precision - wanted.Scale
-                );
-        }
-
-        // A member that names no column type takes 'character varying' for 'text'; one that names it, that type alone.
-        // A 'String(n)' is held by a 'text' too, which is larger than it (079).
-        public bool Holds(DatabaseColumnType? declared) =>
-            declared switch
-            {
-                null => Actual.Replace("character varying", "text", StringComparison.Ordinal)
-                    == Declared,
-                { IsOfSize: true, Characters: not null } => Actual is "text" or "character varying",
-                _ => Actual == Declared,
-            };
-    }
 
     private sealed record LookedTable(string Schema, string Name)
     {

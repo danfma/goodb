@@ -8,11 +8,13 @@ internal sealed class MigrationSequence
 {
     private MigrationSequence(
         IMigrationDatabase database,
-        IReadOnlyList<PreparedMigration> migrations
+        IReadOnlyList<PreparedMigration> migrations,
+        ExternalDeclarations externals
     )
     {
         Database = database;
         Migrations = migrations;
+        Externals = externals;
     }
 
     /// <summary>The kind of database that the statements of the migrations are for.</summary>
@@ -20,12 +22,17 @@ internal sealed class MigrationSequence
 
     public IReadOnlyList<PreparedMigration> Migrations { get; }
 
+    /// <summary>What the migrations declare external, and when a database is asked for it.</summary>
+    public ExternalDeclarations Externals { get; }
+
     /// <param name="database">The one that the statements were written for, which who calls answers for.</param>
     /// <param name="migrations">The migrations, in order.</param>
+    /// <param name="externals">What they declare external; nothing when not given.</param>
     /// <exception cref="ArgumentException">The numbers do not go up, or a name appears twice.</exception>
     public static MigrationSequence Of(
         IMigrationDatabase database,
-        IReadOnlyList<PreparedMigration> migrations
+        IReadOnlyList<PreparedMigration> migrations,
+        ExternalDeclarations? externals = null
     )
     {
         var goUp = migrations
@@ -39,6 +46,6 @@ internal sealed class MigrationSequence
             throw new ArgumentException("The migrations are not in order, or two have one name.");
         }
 
-        return new MigrationSequence(database, migrations);
+        return new MigrationSequence(database, migrations, externals ?? ExternalDeclarations.None);
     }
 }

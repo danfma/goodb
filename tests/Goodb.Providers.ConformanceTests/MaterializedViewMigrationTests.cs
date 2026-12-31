@@ -589,17 +589,18 @@ public sealed class MaterializedViewMigrationTests
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(files.Count);
     }
 
-    // The view goes to another schema with its module. By 'apply', an external view of a module that a pending file renames
-    // is looked for under its new name and not found (ORM436), so nothing runs.
+    // The view goes to another schema with its module.
     [Test]
-    public async Task One_that_is_left_is_found_under_the_new_name_of_its_module()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task One_that_is_left_is_found_under_the_new_name_of_its_module(bool byScript)
     {
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var files = await TakeAsync(database, byScript: true, [Secured, Seen, Another, OverSeen]);
+        var files = await TakeAsync(database, byScript, [Secured, Seen, Another, OverSeen]);
 
         var last = $"{Policy}\n{ExternalDaily}\nrename module sales to trade";
-        var said = await RefusedAsync(database, byScript: true, from: 4, [.. files, last]);
+        var said = await RefusedAsync(database, byScript, from: 4, [.. files, last]);
 
         await Assert.That(said).Contains("'Daily' is materialized and reads \"trade\".\"sale\"");
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(3);

@@ -243,12 +243,21 @@ external entity platform.Operator {
   An [index](types-and-constraints.md#indexes) that the external declaration did not have is written after it too, in an
   `alter entity` that makes it. If the table has it already, write [`adopt`](#adopting-an-index) in place of that `add`.
 
-`apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
+`apply`, `status` and `baseline` look at the database for every external entity: the table, each
 declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`
 and `baseline` refuse and name it, and `status` reports it. Nullability and constraints are not compared. A domain is compared
 as the type under it. A member with `@postgres::column_type` takes that type alone; another `String` takes `text` and
 `character varying` on PostgreSQL. SQLite is compared by the affinity of the declared type. A table that a
 pending migration of this project makes, and a later one declares external, is not looked for.
+
+`apply` asks before the first migration runs, so that nothing is applied when something is missing. There is one exception: where a
+pending migration **before the one that declares it** has a `sql` block for this database, that SQL may make the table. Then `apply`
+asks right before the migration that declares it, and a difference stops the run there: the files before it are applied and
+recorded, as with any other error, nothing of that file runs, and the message names it. Correct the declaration, whose file may be
+edited while it is not applied. Or write the SQL that lacks in a new file, put the declaration after it with
+`goodb migration rebase --move <name>`, and apply again. One that is declared more than once is asked for as its last declaration says it, and
+at that one. A script asks the same: in its first migration for what `apply` asks before all, and in each migration for what that one declares. In
+one `without transaction` that stops nothing in a tool that goes on after an error, so run it with `psql -v ON_ERROR_STOP=1`.
 
 ## Views
 
@@ -389,8 +398,52 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
 
 `apply`, `status` and `baseline` look for every external view: that it is there, that it is a view, and that it has each declared
 column with its type. A difference is `ORM436`. SQLite gives a computed column no type, so only its name is looked for.
-They are looked for before the first migration runs, so on a new database the view has to be there already. One over tables that these
-migrations make cannot be: declare it `view`.
+They are looked for [when an external entity is](#external-entities): before the first migration runs, or right before the one that declares the view where a
+pending one before it has a `sql` block.
+
+So a view that only SQL can write, as one over a function that gives many rows, takes three files. The first makes the table:
+
+<!-- example:goml
+create module booking;
+-->
+```goml
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool }
+```
+
+The second makes the function and the view, for each database that the project has:
+
+<!-- example:goml
+create module booking;
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool };
+-->
+```goml
+postgres::sql {
+  CREATE FUNCTION booking.pending_all_fn() RETURNS TABLE (id int, room text)
+    LANGUAGE sql STABLE
+    AS $$ SELECT id, room FROM booking.booking WHERE is_pending $$;
+  CREATE VIEW booking.pending_all WITH (security_invoker = true) AS SELECT * FROM booking.pending_all_fn();
+}
+sqlite::sql {
+  CREATE VIEW "pending_all" AS SELECT id, room FROM "booking.booking" WHERE is_pending;
+}
+```
+
+And the third declares it, which `create` writes once the schema has the `external view`:
+
+<!-- example:goml
+create module booking;
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool };
+-->
+```goml
+external @table("pending_all") view booking.Pending { id: Int; room: String }
+```
+
+- `migration create --empty --name pending_view` writes the second file, to be filled by hand. The declaration goes in a file after it: SQL
+  in the same file is not waited for.
+- A view that a query of GoodbQL can say is better a [`view`](queries.md#views): it is made again when a table that it reads changes.
+- PostgreSQL does not see what a function reads, so neither `ORM699` nor the warning of `status` sees row level security under one.
+  Write such a function `SECURITY INVOKER`, which is the default, so that the policies hold for who asks, and put no `@materialized` view over it.
+- `status` looks at the database as it is, so before the second file ran it says `ORM436`.
 
 On PostgreSQL `status` also **warns** when an external view reads a table with row level security, directly or through other views, and
 the view that reads the table has no `security_invoker`, or one on the way is materialized: it then shows rows that the policy hides from who asks. The

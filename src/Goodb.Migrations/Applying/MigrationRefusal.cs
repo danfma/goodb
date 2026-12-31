@@ -87,6 +87,19 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
         );
 
+    /// <summary>
+    /// A migration that declares external what the database has otherwise, though those before it ran, and so did not begin.
+    /// </summary>
+    public static MigrationRefusal WithoutItsExternals(
+        PreparedMigration migration,
+        string lacking,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.ExternalTableDiffers,
+            $"{migration.File.Label} was not applied: {lacking}\nNothing of it ran. {Before(applied)}"
+        );
+
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
         PreparedMigration migration,

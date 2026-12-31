@@ -6,12 +6,6 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <summary>Something of a database that has a statement of its own: an index, a trigger or a view.</summary>
 internal sealed record SqliteObject(string Type, string Name, string Sql);
 
-/// <summary>A column as a SQLite database declares it.</summary>
-/// <param name="Name">Its name.</param>
-/// <param name="Type">Its declared type, which may be empty.</param>
-/// <param name="IsFilled">Whether it has a default, or is the <c>rowid</c> of its table.</param>
-internal sealed record SqliteDeclaredColumn(string Name, string Type, bool IsFilled);
-
 /// <summary>What holds a name of the schema of a database.</summary>
 /// <param name="Type">An index, a table, a view or a trigger.</param>
 /// <param name="Table">The table that it is of.</param>
@@ -76,37 +70,6 @@ internal sealed class SqliteCatalog(IDbSession session)
             "SELECT name FROM pragma_index_list(@p1, 'main') WHERE \"unique\" = 1 AND partial = 0 ORDER BY seq",
             cancellationToken,
             table
-        );
-
-    /// <summary>The columns of a table or view, with what each one is declared as.</summary>
-    public ValueTask<List<SqliteDeclaredColumn>> DeclaredColumnsAsync(
-        string table,
-        CancellationToken cancellationToken
-    ) =>
-        RowsAsync(
-            // A column is filled by a default, by the row id, or by the expression that generates it (hidden 2 and 3).
-            "SELECT name, type, (dflt_value IS NOT NULL OR hidden IN (2, 3) "
-                + "OR (pk = 1 AND upper(type) = 'INTEGER' "
-                + "AND (SELECT count(*) FROM pragma_table_xinfo(@p1, 'main') WHERE pk > 0) = 1)) "
-                + "FROM pragma_table_xinfo(@p1, 'main')",
-            static x => new SqliteDeclaredColumn(
-                x.GetValue<string>(0),
-                x.GetValue<string>(1),
-                x.GetValue<long>(2) != 0
-            ),
-            cancellationToken,
-            table
-        );
-
-    /// <summary>Whether what has the name is a <c>table</c> or a <c>view</c>; none when nothing has.</summary>
-    public ValueTask<List<string>> RelationsAsync(
-        string name,
-        CancellationToken cancellationToken
-    ) =>
-        TextsAsync(
-            "SELECT type FROM main.sqlite_schema WHERE type IN ('table', 'view') AND name = @p1 COLLATE NOCASE",
-            cancellationToken,
-            name
         );
 
     /// <summary>The indexes and triggers of a table that have a statement; those of its constraints have none.</summary>

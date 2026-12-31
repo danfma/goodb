@@ -64,8 +64,17 @@ internal static class MigrationScript
             return new ScriptReport(null, refusal);
         }
 
+        var externals = ExternalsOf(sequence, [.. chosen.Select(x => migrations[x])]);
+
         var scripted = chosen
-            .Select(x => new ScriptedMigration(migrations[x], x == 0 ? null : migrations[x - 1]))
+            .Select(
+                (x, i) =>
+                    new ScriptedMigration(
+                        migrations[x],
+                        x == 0 ? null : migrations[x - 1],
+                        i == 0 ? externals.BeforeAll : externals.DeclaredBy(migrations[x].File.Name)
+                    )
+            )
             .ToList();
 
         return new ScriptReport(
@@ -73,4 +82,13 @@ internal static class MigrationScript
             null
         );
     }
+
+    // A script knows nothing of the migrations after it.
+    private static ExternalQuestions ExternalsOf(
+        MigrationSequence sequence,
+        IReadOnlyList<PreparedMigration> chosen
+    ) =>
+        chosen.Count == 0
+            ? ExternalQuestions.None
+            : sequence.Externals.UpTo(chosen[^1]).Before(chosen);
 }

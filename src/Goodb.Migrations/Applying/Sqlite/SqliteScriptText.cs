@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir.Dialects;
 
@@ -47,9 +48,9 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         Settings(script);
         Line(script, history.Creation + ";");
 
-        foreach (var (migration, previous) in migrations)
+        foreach (var scripted in migrations)
         {
-            Block(script, history, migration, previous, toolVersion);
+            Block(script, history, scripted, toolVersion);
         }
 
         Line(script, string.Empty);
@@ -61,11 +62,12 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void Block(
         StringBuilder script,
         SqliteHistoryTable history,
-        PreparedMigration migration,
-        PreparedMigration? previous,
+        ScriptedMigration scripted,
         string toolVersion
     )
     {
+        var (migration, previous, externals) = scripted;
+
         var record =
             history.Insertion(
                 Literal(migration.File.Name.Value),
@@ -106,7 +108,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
         if (migration.RunsInTransaction)
         {
-            Transaction(script, migration, record);
+            Transaction(script, migration, externals, record);
 
             return;
         }
@@ -120,6 +122,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             $"{own} is applied already"
         );
 
+        RefuseOtherExternals(script, migration, externals);
         Statements(script, migration);
         Line(script, record);
     }
@@ -127,12 +130,14 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void Transaction(
         StringBuilder script,
         PreparedMigration migration,
+        IReadOnlyList<PhysicalTable> externals,
         string record
     )
     {
         const string Orphans = "goodb_orphans";
 
         Line(script, record);
+        RefuseOtherExternals(script, migration, externals);
         Line(script, $"CREATE TEMP TABLE {Orphans} AS {SqliteForeignKeyCheck.Orphans};");
         Statements(script, migration);
 
@@ -152,6 +157,25 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
         Line(script, $"DROP TABLE temp.{Orphans};");
         Line(script, "COMMIT;");
+    }
+
+    // A guard says one text, so it names what differs, and 'apply' or 'status' says in what.
+    private static void RefuseOtherExternals(
+        StringBuilder script,
+        PreparedMigration migration,
+        IReadOnlyList<PhysicalTable> externals
+    )
+    {
+        foreach (var external in externals)
+        {
+            Guard(
+                script,
+                $"NOT EXISTS ({SqliteExternalQuestion.Of(external)})",
+                $"{DiagnosticDescriptors.ExternalTableDiffers.Id}: {migration.File.Label} was not applied: the database does "
+                    + $"not have what the external {external.External!.Noun} {external.Declared.Entity} declares; "
+                    + "'goodb migration status' says what differs"
+            );
+        }
     }
 
     private static void Statements(StringBuilder script, PreparedMigration migration)

@@ -22,11 +22,6 @@ internal sealed class HandMadeMigrations : IMigrationSource
 
     public static HandMadeMigrations Of(MigrationSequence sequence) => new(sequence);
 
-    // Made by hand, they declare no entity.
-    public IReadOnlyList<PhysicalTable> ExternalTablesBefore(
-        IReadOnlyList<PreparedMigration> pending
-    ) => [];
-
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied) => [];
 
     public IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied) => [];

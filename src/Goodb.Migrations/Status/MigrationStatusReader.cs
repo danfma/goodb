@@ -171,7 +171,7 @@ internal sealed class MigrationStatusReader(
 
         var plan = prepared.PendingAfter(reading.Records);
 
-        var externals = prepared.ExternalTablesBefore(plan.Migrations);
+        var externals = sequence.Externals.Before(plan.Migrations).All;
 
         var external = await ExternalTableCheck
             .RefusalAsync(database.TablesOf(session), externals, cancellationToken)

@@ -553,9 +553,37 @@ by` and `take` included.
 With `order by` and `take` after `also`, PostgreSQL may have to read and sort every row that the filters of the queries
 leave, where a page of one query can stop at its last row from an index. For a page over a large table, measure it with
 `EXPLAIN (ANALYZE)`. Where it sorts them all, give each query the same `order by` and a `take` of its own, and keep those
-after `also`: each query can then stop early, and only their rows are put in order. Each takes as many rows as the page,
-together with those that `skip` passes over. This gives the same page only where no clause after `also` removes, repeats
-or groups rows, as `where`, `join`, `distinct` or `group` do. Where the lists need not be one, write two queries.
+after `also`: each query can then stop early, and only their rows are put in order. For 20 of 20,500 rows that took 0.2 ms in place
+of 9 ms. Each takes as many rows as the page, together with those that `skip` passes over, so give it `skip + take` as a parameter
+of its own:
+
+<!-- example:uses payments -->
+```goql
+query statement_from(account: Uuid, passed: Int, size: Int, reach: Int) {
+  from e in (
+    from p in Payment
+    where p.account.id == account
+    order by p.day descending, p.id
+    take reach
+    select { p.id; p.day; p.amount; kind = "payment" }
+  ) also (
+    from r in Refund
+    where r.account.id == account
+    order by r.day descending, r.id
+    take reach
+    select { r.id; r.day; r.amount; kind = "refund" }
+  )
+  order by e.day descending, e.id, e.kind
+  skip passed
+  take size
+  select e
+}
+```
+
+Here `reach` is `passed + size`. It is the same page only where **no two rows have one place in the order**: here the key tells two
+payments of one day apart, and `kind` a payment from a refund. With `order by e.day` alone PostgreSQL may give other rows of
+the same day than the longer form does. Nor is it the same where a clause after `also` removes, repeats or groups rows, as `where`, `join`,
+`distinct` or `group` do. Where the lists need not be one, write two queries.
 
 - **Equal rows stay.** `select distinct e` removes them.
 - **Members are matched by name**, never by position. Every query selects the same ones. What one of them lacks is

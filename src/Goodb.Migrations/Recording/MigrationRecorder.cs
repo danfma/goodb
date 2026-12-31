@@ -103,7 +103,7 @@ internal sealed class MigrationRecorder(
         var external = await ExternalTableCheck
             .RefusalAsync(
                 _database.TablesOf(held.Session),
-                prepared.ExternalTablesBefore(LackedBeyond(recorded)),
+                prepared.Sequence.Externals.Before(LackedBeyond(recorded)).BeforeAll,
                 cancellationToken
             )
             .ConfigureAwait(false);

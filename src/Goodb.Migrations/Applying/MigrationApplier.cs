@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 
@@ -170,9 +171,17 @@ internal sealed class MigrationApplier(
             onWarning?.Invoke(warning);
         }
 
+        var externals = sequence.Externals.Before(pending);
+
         var lacking =
             UnnamedCallOf(pending)
-            ?? await LackingAsync(source, held.Session, pending, cancellationToken)
+            ?? await LackingAsync(
+                    database,
+                    held.Session,
+                    pending,
+                    externals.BeforeAll,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
 
         if (lacking is not null)
@@ -193,6 +202,22 @@ internal sealed class MigrationApplier(
             if (barred is not null)
             {
                 return new ApplyReport(applied, barred) { Rows = rows };
+            }
+
+            var otherExternal = await ExternalTableCheck
+                .RefusalBeforeAsync(
+                    held,
+                    database.TablesOf(held.Session),
+                    migration,
+                    externals.PutOffTo(migration.File.Name),
+                    applied,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (otherExternal is not null)
+            {
+                return new ApplyReport(applied, otherExternal) { Rows = rows };
             }
 
             var adopted = await AdoptedIndexCheck
@@ -300,22 +325,17 @@ internal sealed class MigrationApplier(
 
     // What the database lacks for the pending migrations, asked before the first of them runs (043, 049).
     private static async ValueTask<MigrationRefusal?> LackingAsync(
-        IMigrationSource source,
+        IMigrationDatabase database,
         IDbSession session,
         IReadOnlyList<PreparedMigration> pending,
+        IReadOnlyList<PhysicalTable> externals,
         CancellationToken cancellationToken
     )
     {
-        var database = source.Sequence.Database;
-
         try
         {
             var external = await ExternalTableCheck
-                .RefusalAsync(
-                    database.TablesOf(session),
-                    source.ExternalTablesBefore(pending),
-                    cancellationToken
-                )
+                .RefusalAsync(database.TablesOf(session), externals, cancellationToken)
                 .ConfigureAwait(false);
 
             if (external is not null)
