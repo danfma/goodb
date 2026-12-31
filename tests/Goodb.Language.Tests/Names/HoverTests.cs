@@ -416,9 +416,11 @@ public sealed class HoverTests
         await Assert
             .That(HoverOn(units, "x.id ").Type)
             .IsEqualTo("{ id: Uuid; created: DateTime? }");
+
         await Assert
             .That(HoverOn(units, "e.created", 0, "created").Declaration)
             .IsEqualTo("created: DateTime?");
+
         await Assert.That(HoverOn(units, "orders also").Kind).IsEqualTo(NameKind.Let);
     }
 

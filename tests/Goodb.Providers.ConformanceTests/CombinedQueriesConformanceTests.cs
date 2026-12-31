@@ -182,6 +182,7 @@ public sealed class CombinedQueriesConformanceTests
 
         var all = await session.CombinedFilters(day: default, kind: default);
         var late = await session.CombinedFilters(day: new DateOnly(2026, 1, 2), kind: default);
+
         var lateRefunds = await session.CombinedFilters(
             day: new DateOnly(2026, 1, 2),
             kind: "refund"
@@ -230,6 +231,7 @@ public sealed class CombinedQueriesConformanceTests
             .IsTrue();
 
         await Assert.That(after.Select(x => x.Id).SequenceEqual([3, 1, 2])).IsTrue();
+
         await Assert
             .That(single.Select(x => (x.Id, x.Total)).SequenceEqual([(1, 109.5m)]))
             .IsTrue();
