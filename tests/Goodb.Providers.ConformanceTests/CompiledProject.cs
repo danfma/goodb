@@ -43,7 +43,7 @@ internal sealed class CompiledProject
     {
         var bindings = _assembly
             .GetTypes()
-            .Where(x => x.Name.EndsWith("Binding", StringComparison.Ordinal) && x.IsClass)
+            .Where(x => x.IsClass && x.GetInterface("IEntityBinding") is not null)
             .Select(x => (Type: x, Instance: Activator.CreateInstance(x, nonPublic: true)!))
             .ToList();
 

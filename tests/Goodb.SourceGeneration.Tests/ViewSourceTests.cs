@@ -1,4 +1,5 @@
 using System.Linq;
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -30,10 +31,37 @@ public sealed class ViewSourceTests
         await Assert.That(source).Contains("public partial class Titles\n");
         await Assert.That(source).Contains("public required decimal Price { get; init; }");
         await Assert.That(source).Contains("public double? Rating { get; init; }");
-        await Assert
-            .That(source)
-            .Contains("public required AuthorKey Writer { get; init; }");
+        await Assert.That(source).Contains("public required AuthorKey Writer { get; init; }");
         await Assert.That(source).DoesNotContain("TitlesKey");
+    }
+
+    [Test]
+    public async Task A_reference_to_another_module_has_the_key_type_of_that_module()
+    {
+        var generated = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/stock.goql",
+                    "module stock\n\nentity Item { id: Int @primary }"
+                ),
+                new TestAdditionalText(
+                    "schema/places.goql",
+                    "module places\n\nentity Place { id: Int @primary; kept: stock.Item }\nview Stay { from p in Place select { p.id; p.kept } }"
+                ),
+                new TestAdditionalText(
+                    "schema/apart.goql",
+                    "module apart\n\nview Seen { from p in places.Place select { p.id; p.kept } }"
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        var source = string.Join("\n", generated.GeneratedTrees.Select(x => x.ToString()));
+        var classes = source.Split("required global::Schema.Stock.ItemKey Kept").Length - 1;
+
+        await Assert.That(generated.Diagnostics).IsEmpty();
+        // Those of the entity and of both views.
+        await Assert.That(classes).IsEqualTo(3);
     }
 
     [Test]

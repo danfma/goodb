@@ -104,6 +104,8 @@ internal sealed class ProjectEntities
 
     private readonly List<PolicedEntity> _policed = [];
 
+    private readonly List<SchemaModel> _files;
+
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
     /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
@@ -223,6 +225,7 @@ internal sealed class ProjectEntities
             }
         }
 
+        _files = files;
         Views = ViewsOf(files, names);
 
         // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).
@@ -239,6 +242,18 @@ internal sealed class ProjectEntities
 
     /// <summary>All declared entities of the project for resolving reference key types (086).</summary>
     public ReferenceTargets Targets { get; }
+
+    /// <summary>
+    /// <see cref="Targets"/>, each with the file that declares it, which gives the namespace of its key type to who is in
+    /// another one: a view may refer to an entity that its own file does not reach (099).
+    /// </summary>
+    public ReferenceTargets PlacedTargets() =>
+        ReferenceTargets.Of([
+            .. _files.SelectMany(
+                x => x.Entities,
+                (file, entity) => entity with { DeclaredIn = entity.DeclaredIn ?? file.FilePath }
+            ),
+        ]);
 
     /// <summary>The functions of the database that the modules declare (042).</summary>
     public ProjectFunctions Functions { get; }

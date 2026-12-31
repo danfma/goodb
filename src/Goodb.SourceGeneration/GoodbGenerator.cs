@@ -599,9 +599,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
+                if (projectEntities.Views.Views.Count == 0)
+                {
+                    return;
+                }
+
+                var targets = projectEntities.PlacedTargets();
+
                 foreach (var view in projectEntities.Views.Views)
                 {
-                    AddView(productionContext, view, projectEntities, shared, clashing);
+                    AddView(productionContext, view, projectEntities, targets, shared, clashing);
                 }
             }
         );
@@ -777,6 +784,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         SourceProductionContext productionContext,
         ResolvedView view,
         ProjectEntities project,
+        ReferenceTargets targets,
         EquatableArray<string> shared,
         EquatableArray<ClashingName> clashing
     )
@@ -787,7 +795,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         productionContext.AddSource(
             SourceFile.Entity(@namespace, name, view.FilePath).HintName(shared),
-            EntityEmitter.Emit(@namespace, view.Model, project.Targets, settings, view.Module)
+            EntityEmitter.Emit(@namespace, view.Model, targets, settings, view.Module)
         );
 
         if (
