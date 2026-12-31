@@ -20,22 +20,13 @@ internal static class SoughtItems
     {
         var receiver = new ScopeTypes(scope, subject.Catalog, subject.Module).Of(searched.Receiver);
 
-        // 'ContainsKey' seeks a key of these types as it is given, by a parameter or a literal; 'map[…]' reads any.
+        // 'has_key' seeks a key of these types as it is given, by a parameter or a literal; 'map[…]' reads any.
         if (
             searched is { IsForKey: true, IsOfItem: false }
             && KeyOfColumn(receiver) is { IsText: false, IsInteger: false }
         )
         {
             values = values.Where(x => x.Kind == CompletionKind.Parameter);
-        }
-
-        if (receiver is ReceiverType.OfValue { Type: "String" })
-        {
-            return values.Where(x =>
-                x.ValueType is not { } given
-                || !TypeMap.TryMap(given, out _)
-                || GoodbType.From(given).IsText
-            );
         }
 
         var (key, element) = receiver switch

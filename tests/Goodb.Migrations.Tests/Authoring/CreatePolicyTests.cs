@@ -95,7 +95,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove postgres::policy(tenant_id == session::tenant_id)");
+            .Contains("// remove postgres::policy(tenant_id == session.tenant_id)");
 
         await Assert.That(Running(text).Any(x => x.Contains("remove"))).IsFalse();
     }
@@ -114,7 +114,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove postgres::policy(tenant_id == session::tenant_id)");
+            .Contains("// remove postgres::policy(tenant_id == session.tenant_id)");
     }
 
     [Test]
@@ -127,7 +127,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove policy(tenant_id == session::tenant_id)");
+            .Contains("// remove policy(tenant_id == session.tenant_id)");
     }
 
     [Test]

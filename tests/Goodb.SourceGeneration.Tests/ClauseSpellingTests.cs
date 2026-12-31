@@ -200,13 +200,13 @@ public sealed class ClauseSpellingTests
     public async Task A_parameter_that_is_a_keyword_or_a_local_of_the_method_still_compiles()
     {
         var generated = UnitRun.Generated(
-            "query q(class: String, session: Int, statement: Int, query: Int, writer: Int) { from a in Article where a.title == class && a.words == session && a.words == statement && a.words == query && a.words == writer select a }"
+            "query q(class: String, command: Int, statement: Int, query: Int, writer: Int) { from a in Article where a.title == class && a.words == command && a.words == statement && a.words == query && a.words == writer select a }"
         );
 
         await Assert
             .That(generated)
             .Contains(
-                "Q(string @class, int session, int statement, int query, int writer, global::"
+                "Q(string @class, int command, int statement, int query, int writer, global::"
             );
 
         await Assert.That(generated).Contains("__writer.Write(5, writer);");

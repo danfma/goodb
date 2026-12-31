@@ -401,11 +401,7 @@ internal sealed record IndexKeyPart(string Sql, string? Column, bool Descending)
 /// told from one of the module.
 /// </param>
 /// <param name="Columns">The columns that it reads.</param>
-internal sealed record IndexExpression(
-    SqlExpr Sql,
-    string Written,
-    EquatableArray<string> Columns
-)
+internal sealed record IndexExpression(SqlExpr Sql, string Written, EquatableArray<string> Columns)
 {
     /// <summary>The same call over the columns under the names that <paramref name="name"/> gives them.</summary>
     public IndexExpression WithColumns(System.Func<string, string> name)

@@ -2825,10 +2825,10 @@ public sealed class GroupByTests
                 groups = (
                   from o in Order
                   group o by o.status into g
-                  where c.tags.Contains(c.region.code)
+                  where c.region.code in c.tags
                   select {
                     g.status
-                    has_code = c.tags.Contains(c.region.code)
+                    has_code = c.region.code in c.tags
                     n = count(g)
                   }
                 )

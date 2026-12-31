@@ -82,10 +82,7 @@ public sealed class TypedKeyFeatureTests
         "query q(t: Title, owner: User) { from f in Folder where f.documents[t]?.owner == owner select f }",
         "ORM342"
     )]
-    [Arguments(
-        "query q() { from f in Folder where f.owner == session.viewer select f }",
-        "ORM634"
-    )]
+    [Arguments("query q() { from f in Folder where f.owner == session.viewer select f }", "ORM634")]
     public async Task Anything_else_still_asks_for_a_member(string unit, string expectedId)
     {
         await Assert.That(Diagnostics(unit).SequenceEqual([expectedId])).IsTrue();

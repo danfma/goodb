@@ -2,5 +2,5 @@ module app;
 session tenant_id: Uuid;
 entity Customer {
   id: Long @primary;
-  tenant_id: Uuid @default(session::other);
+  tenant_id: Uuid @default(session.other);
 }

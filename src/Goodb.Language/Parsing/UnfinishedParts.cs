@@ -39,8 +39,8 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
 /// <c>(</c>.
 /// </param>
 /// <param name="UnfinishedPrefixFrom">
-/// Where the word <c>session</c> or an aggregate function name that ends it starts, when its <c>::</c> or <c>(</c> may
-/// be what is to follow.
+/// Where the word <c>session</c> or <c>std</c>, or the name of a function, that ends it starts, when its <c>.</c> or its
+/// <c>(</c> may be what is to follow.
 /// </param>
 internal sealed record CutShortEnd(
     int From,
@@ -73,12 +73,9 @@ internal sealed record CutShortEnd(
 
         var unfinishedPrefix = last switch
         {
-            NameExpression { Segments: [var single] }
-                when single.Text == SessionExpression.Library
-                    || AggregateFunctions.IsName(single.Text) => last.Location,
-            ParameterExpression parameter
-                when parameter.Name == SessionExpression.Library
-                    || AggregateFunctions.IsName(parameter.Name) => last.Location,
+            NameExpression { Segments: [var single] } when StartsAnother(single.Text) =>
+                last.Location,
+            ParameterExpression parameter when StartsAnother(parameter.Name) => last.Location,
             _ => null,
         };
 
@@ -89,6 +86,12 @@ internal sealed record CutShortEnd(
             unfinishedPrefix?.TextSpan.Start
         );
     }
+
+    // 'session' and 'std' may be before a '.', and the name of a function before its '('.
+    private static bool StartsAnother(string word) =>
+        word is SessionExpression.Library or LanguageFunctions.Library
+        || AggregateFunctions.IsName(word)
+        || LanguageFunctions.Find(word) is not null;
 
     /// <summary>What was written last where only its <c>when</c> may be to follow: it is no operand of anything.</summary>
     public static CutShortEnd WhenMayFollow(int from) => new(from, int.MaxValue, null);

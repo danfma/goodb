@@ -4,7 +4,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary><c>std::now()</c> is an argument of <c>@default</c> alone.</summary>
+/// <summary><c>now()</c> is an argument of <c>@default</c> alone.</summary>
 public sealed class NowArgumentTests
 {
     private const string Id = "id: Int @primary;";
@@ -20,6 +20,6 @@ public sealed class NowArgumentTests
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM109 ");
-        await Assert.That(diagnostics.Single()).Contains("std::now() belongs to '@default' alone");
+        await Assert.That(diagnostics.Single()).Contains("now() belongs to '@default' alone");
     }
 }

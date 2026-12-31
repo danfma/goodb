@@ -5037,6 +5037,7 @@ internal sealed partial class UnitParser
                     return null;
                 }
 
+                value = path.NamedByItself();
                 name = path.Segments[path.Segments.Count - 1].Text;
                 location = path.Segments[path.Segments.Count - 1].Location;
             }

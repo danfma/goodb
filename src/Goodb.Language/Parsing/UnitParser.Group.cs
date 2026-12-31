@@ -405,7 +405,7 @@ internal sealed partial class UnitParser
 
         var last = path.Segments[path.Segments.Count - 1];
 
-        return (last.Text, value, last.Location, startLocation);
+        return (last.Text, path.NamedByItself(), last.Location, startLocation);
     }
 
     private bool RefuseQueryClauseOfCommand() => RefuseRowLockOfCommand() || RefuseGroupOfCommand();

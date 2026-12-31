@@ -105,7 +105,6 @@ public sealed class CollectionTableModuleTests
     }
 
     [Test]
-    [Arguments("c.marks.Contains(mark)")]
     [Arguments("mark in c.marks")]
     public async Task An_item_is_not_sought_by_another_struct_of_its_name(string condition)
     {

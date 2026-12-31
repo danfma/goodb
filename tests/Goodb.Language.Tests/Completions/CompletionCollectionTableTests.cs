@@ -101,34 +101,22 @@ public sealed class CompletionCollectionTableTests
     }
 
     [Test]
-    [Arguments("c.addresses.|", "Contains", "Any,All,Count,ContainsKey,Sum")]
-    [Arguments("c.tags.|", "Contains", "Any,All,Count,ContainsKey,Sum,Max")]
-    [Arguments("c.places.|", "ContainsKey", "Any,All,Count,Contains,Sum")]
-    public async Task A_table_is_asked_with_its_own_methods(
-        string written,
-        string offered,
-        string refused
-    )
+    [Arguments("c.addresses.|")]
+    [Arguments("c.tags.|")]
+    [Arguments("c.places.|")]
+    public async Task A_table_has_no_methods(string written)
     {
         var labels = Asked.Labels(
             Shop + $"query q() {{ from c in Customer where {written} select c {{ id }} }}"
         );
 
-        foreach (var method in offered.Split(','))
-        {
-            await Assert.That(labels).Contains(method);
-        }
-
-        foreach (var method in refused.Split(','))
-        {
-            await Assert.That(labels).DoesNotContain(method);
-        }
+        await Assert.That(labels).IsEmpty();
     }
 
     // What is looked for in a collection, and the key that names an item of a map, are of a type that it holds.
     [Test]
-    [Arguments("c.tags.Contains(|)")]
-    [Arguments("c.places.ContainsKey(|)")]
+    [Arguments("| in c.tags")]
+    [Arguments("has_key(c.places, |)")]
     [Arguments("c.orders[|]?.id == 1")]
     public async Task Only_what_a_collection_can_hold_is_offered(string written)
     {

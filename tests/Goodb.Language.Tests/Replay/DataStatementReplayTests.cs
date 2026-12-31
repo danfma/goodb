@@ -144,7 +144,7 @@ public sealed class DataStatementReplayTests
     [Arguments("insert Customer c { c.id = 1 }", "mail")]
     [Arguments("insert Customer c { c.id = \"a\"; c.mail = \"b\" }", "a")]
     [Arguments("insert Customer c { c.id = 1; c.mail = \"b\"; c.version = 1 }", "version")]
-    [Arguments("delete Customer c where c.phone == std::nothing()", "nothing")]
+    [Arguments("delete Customer c where c.phone == std.nothing()", "nothing")]
     [Arguments(
         "delete Customer c where fold(c.mail) == \"a\" && reverse(c.mail) == \"a\"",
         "reverse"
@@ -315,7 +315,7 @@ public sealed class DataStatementReplayTests
         );
 
         await Assert.That(said).StartsWith($"ORM239 0002(2,{column}): ");
-        await Assert.That(said).Contains("'session::user'");
+        await Assert.That(said).Contains("'session.user'");
         await Assert.That(said).Contains("a migration has no session");
     }
 }

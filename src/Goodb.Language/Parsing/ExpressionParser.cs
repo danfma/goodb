@@ -68,6 +68,9 @@ internal sealed class ExpressionParser(
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
+    // What the function of the language takes where the cursor stands, for the one who asks there.
+    private string? _argumentType;
+
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
 
@@ -509,7 +512,7 @@ internal sealed class ExpressionParser(
         Current.Kind is TokenKind.Cursor or TokenKind.LeftParen
         || (
             Current.Kind == TokenKind.Identifier
-            && Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+            && (Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen || AsksSessionValue())
         );
 
     // Whether the cursor is in the list that holds the token at `from`. A list that is not closed stops at what ends the
@@ -1173,21 +1176,9 @@ internal sealed class ExpressionParser(
         said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
-        if (Current.Kind == TokenKind.Cursor && MethodCatalog.TakesNoValue(method.Text))
+        if (Current.Kind == TokenKind.Cursor)
         {
             cursor?.Takes(new ExpectedWords([]));
-
-            Fail(Current, "expected ')'");
-
-            return null;
-        }
-
-        if (Current.Kind == TokenKind.Cursor && MethodCatalog.LooksFor(method.Text))
-        {
-            _searched = new SearchedCollection(
-                receiver,
-                IsForKey: method.Text == MethodCatalog.ContainsKey
-            );
         }
 
         var open = Position - 1;
@@ -1867,7 +1858,11 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind == TokenKind.Cursor)
         {
-            cursor?.Takes(new ExpectedFunction(library.Text));
+            cursor?.Takes(
+                library.Text == LanguageFunctions.Library
+                    ? new ExpectedWords([])
+                    : new ExpectedFunction(library.Text)
+            );
         }
 
         if (Current.Kind != TokenKind.Identifier)
@@ -1978,9 +1973,9 @@ internal sealed class ExpressionParser(
     }
 
     // What stands between '(' and ')', past the latter; null after reporting why it cannot be read.
-    private List<Expression>? ParseArguments()
+    private List<Expression>? ParseArguments(LanguageFunction? function = null)
     {
-        var arguments = InsideDelimiters(ReadArguments);
+        var arguments = InsideDelimiters(() => ReadArguments(function));
 
         if (arguments is null)
         {
@@ -1992,12 +1987,17 @@ internal sealed class ExpressionParser(
         return arguments;
     }
 
-    private List<Expression>? ReadArguments()
+    private List<Expression>? ReadArguments(LanguageFunction? function)
     {
         var arguments = new List<Expression>();
 
         while (Current.Kind != TokenKind.RightParen)
         {
+            if (Current.Kind == TokenKind.Cursor && function is not null)
+            {
+                AskArgument(function, arguments);
+            }
+
             var argument = StartsLambda() ? Nested(ParseLambda) : Nested(ParseOtherChoice);
 
             if (argument is null)
@@ -2020,6 +2020,23 @@ internal sealed class ExpressionParser(
         }
 
         return arguments;
+    }
+
+    // The key of a map is of the type of its keys, and every other argument of the type that the function says.
+    private void AskArgument(LanguageFunction function, List<Expression> before)
+    {
+        if (before.Count >= function.Parameters.Count)
+        {
+            cursor?.Takes(new ExpectedWords([]));
+        }
+        else if (function == LanguageFunctions.HasKey && before.Count == 1)
+        {
+            _searched = new SearchedCollection(before[0], IsForKey: true);
+        }
+        else
+        {
+            _argumentType = function.Parameters[before.Count].Type;
+        }
     }
 
     private List<LiteralExpression>? ReadListItems()
@@ -2153,9 +2170,7 @@ internal sealed class ExpressionParser(
         NamesCall()
         && (
             Current.Text != LanguageFunctions.Library
-            || LanguageFunctions.Find(
-                tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Text
-            )
+            || LanguageFunctions.Find(tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Text)
                 is null
         );
 
@@ -2192,9 +2207,10 @@ internal sealed class ExpressionParser(
     // A unit reads the values of the session, and of the conditions that of a policy does (041).
     private bool ReadsSession => inCheck ? conditionReadsSession : HasSession;
 
-    private bool AsksSessionValue() =>
-        IsWord(SessionExpression.Library)
-        && Next.Kind is TokenKind.Dot or TokenKind.DoubleColon
+    private bool AsksSessionValue() => IsWord(SessionExpression.Library) && AsksAfterPoint();
+
+    private bool AsksAfterPoint() =>
+        Next.Kind == TokenKind.Dot
         && Position + 2 < tokens.Count
         && tokens[Position + 2].Kind == TokenKind.Cursor;
 
@@ -2225,7 +2241,7 @@ internal sealed class ExpressionParser(
 
         said?.Word(TokenLocation.Of(filePath, name), name.Text, NameKind.Function);
 
-        if (ParseArguments() is not { } arguments)
+        if (ParseArguments(LanguageFunctions.Find(name.Text)) is not { } arguments)
         {
             return null;
         }
@@ -2308,6 +2324,14 @@ internal sealed class ExpressionParser(
             {
                 return RefuseFunction();
             }
+        }
+
+        if (!inCheck && first.Text == LanguageFunctions.Library && AsksAfterPoint())
+        {
+            Position += 2; // 'std' and '.'
+            cursor?.Takes(new ExpectedFunction(LanguageFunctions.Library));
+
+            return Fail(Current, "expected the name of a function of the language after 'std.'");
         }
 
         if (NamesFunctionOfLibrary(first))
@@ -2455,6 +2479,7 @@ internal sealed class ExpressionParser(
                 IsCollectionOnly = followsIn,
                 SoughtBefore = followsIn ? _soughtBefore : null,
                 SoughtIn = _searched ?? CollectionAfterIn(),
+                ArgumentType = _argumentType,
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,

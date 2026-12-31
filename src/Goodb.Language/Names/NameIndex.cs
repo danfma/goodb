@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
 
@@ -397,6 +398,13 @@ internal sealed class NameIndex(
             {
                 Add(moduleLocation, module, NameKind.Module, place.Module);
                 Add(location, written, place.Kind, place.Name);
+            }
+            else if (
+                (moduleLocation is null || module == LanguageFunctions.Library)
+                && LanguageFunctions.Find(written) is not null
+            )
+            {
+                Add(location, written, NameKind.Function);
             }
         }
 

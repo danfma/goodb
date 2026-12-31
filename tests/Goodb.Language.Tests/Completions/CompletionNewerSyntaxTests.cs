@@ -356,15 +356,15 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     [Arguments("hull(b.title)")]
     [Arguments("shop::hull(b.title)")]
-    public async Task The_result_of_a_function_is_offered_the_methods_of_its_type(string call)
+    public async Task The_result_of_a_function_is_taken_where_its_type_is(string call)
     {
         var labels = Asked.Labels(
             Shop
                 + "function hull(a: String?): String = \"hull\"\n"
-                + $"query q() {{ from b in Book where {call}.| select b }}"
+                + $"query q() {{ from b in Book let made = {call}; where trim(|) select b }}"
         );
 
-        await Assert.That(labels).Contains("Contains");
+        await Assert.That(labels).Contains("made");
     }
 
     [Test]
@@ -413,7 +413,7 @@ public sealed class CompletionNewerSyntaxTests
             "module audit\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\""
         );
 
-        await Assert.That(ofTheModule).Contains("new_id").And.DoesNotContain("std::now");
+        await Assert.That(ofTheModule).Contains("new_id").And.DoesNotContain("now");
         await Assert.That(ofAnother).Contains("audit.new_id").And.DoesNotContain("new_id");
     }
 
@@ -445,7 +445,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("rank: Int @default(audit.|);")]
     [Arguments("made: DateTime @default(audit.|);")]
     [Arguments("rank: Int @default(audit.|;")]
-    [Arguments("tenant: Uuid @default(std::|);")]
+    [Arguments("tenant: Uuid @default(std.|);")]
     public async Task After_a_module_a_default_is_offered_nothing_when_nothing_fits(string member)
     {
         var offered = Asked.Labels(
@@ -458,8 +458,8 @@ public sealed class CompletionNewerSyntaxTests
 
     [Test]
     [Arguments("entity Product { @default(audit.|) }", "new_id")]
-    [Arguments("entity Product { @default(std::|) }", "now")]
-    [Arguments("entity Product { id: Int @primary; made: DateTime @default(std::|) }", "now")]
+    [Arguments("entity Product { @default(std.|) }", "now")]
+    [Arguments("entity Product { id: Int @primary; made: DateTime @default(std.|) }", "now")]
     [Arguments("entity Product { id: Int @primary; key: Uuid @default(audit.|; }", "new_id")]
     public async Task After_a_module_a_default_is_offered_what_it_has_also_in_half_written_text(
         string entity,
@@ -513,7 +513,7 @@ public sealed class CompletionNewerSyntaxTests
         );
 
         var ofSessionPrefix = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
+            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session.|) }"
         );
 
         await Assert.That(ofUuid).IsEquivalentTo(["new_id", "session.tenant_id"]);
@@ -524,7 +524,7 @@ public sealed class CompletionNewerSyntaxTests
             .IsEquivalentTo(["maybe_int", "next_int", "session.small_number"]);
 
         await Assert.That(ofScalar).IsEquivalentTo(["make_code", "session.label"]);
-        await Assert.That(ofDateTime).IsEquivalentTo(["clock", "std::now"]);
+        await Assert.That(ofDateTime).IsEquivalentTo(["clock", "now"]);
         await Assert.That(ofSessionPrefix).IsEquivalentTo(["tenant_id"]);
     }
 
@@ -549,18 +549,12 @@ public sealed class CompletionNewerSyntaxTests
 
         await Assert
             .That(offered)
-            .IsEquivalentTo([
-                "new_id",
-                "next_int",
-                "session.label",
-                "session.tenant_id",
-                "std::now",
-            ]);
+            .IsEquivalentTo(["new_id", "next_int", "session.label", "session.tenant_id", "now"]);
     }
 
     [Test]
-    [Arguments("entity Product { id: Int @primary; item: Unknown @default(session::|) }")]
-    [Arguments("entity Product { @default(session::|) }")]
+    [Arguments("entity Product { id: Int @primary; item: Unknown @default(session.|) }")]
+    [Arguments("entity Product { @default(session.|) }")]
     public async Task A_session_default_of_a_member_without_a_known_type_keeps_every_session_value(
         string entity
     )
@@ -631,17 +625,17 @@ public sealed class CompletionNewerSyntaxTests
         var labels = Asked.Labels(Tagged + Looking + "c.name in |");
 
         await Assert.That(labels).Contains("tags").And.Contains("c");
-        await Assert.That(labels).DoesNotContain("tag").And.DoesNotContain("std::now");
+        await Assert.That(labels).DoesNotContain("tag").And.DoesNotContain("now");
     }
 
     [Test]
     public async Task A_function_of_another_type_is_not_offered_to_be_looked_for()
     {
-        var texts = Asked.Labels(Tagged + Looking + "c.tags.Contains(|");
-        var instants = Asked.Labels(Tagged + Looking + "c.seen.Contains(|");
+        var texts = Asked.Labels(Tagged + Looking + "| in c.tags");
+        var instants = Asked.Labels(Tagged + Looking + "| in c.seen");
 
-        await Assert.That(texts).Contains("tag").And.DoesNotContain("std::now");
-        await Assert.That(instants).Contains("std::now");
+        await Assert.That(texts).Contains("tag").And.DoesNotContain("now");
+        await Assert.That(instants).Contains("now");
     }
 
     // One that may be missing is a value of what may be missing alone (052).
@@ -746,7 +740,7 @@ public sealed class CompletionNewerSyntaxTests
     {
         var labels = Asked.Labels(Times + "update A a " + written);
 
-        await Assert.That(labels.Contains("std::now")).IsEqualTo(isOffered);
+        await Assert.That(labels.Contains("now")).IsEqualTo(isOffered);
     }
 
     [Test]

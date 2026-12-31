@@ -39,6 +39,11 @@ internal static class Hovering
             return BuiltInHover(name, textOf, AggregateTelling.Of);
         }
 
+        if (name is { Kind: NameKind.Function, Declaration: null })
+        {
+            return BuiltInHover(name, textOf, LanguageFunctionTelling.Of);
+        }
+
         if (name.Kind == NameKind.Rule)
         {
             return RuleHover(name, textOf);

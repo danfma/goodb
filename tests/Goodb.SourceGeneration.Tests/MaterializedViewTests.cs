@@ -140,7 +140,7 @@ public sealed class MaterializedViewTests
             .That(said[0])
             .StartsWith("ORM688 '")
             .And.Contains(
-                "'Read' is materialized and reads 'std::now()', which would stand still until the next 'refresh'; compare with it in the query that reads the view"
+                "'Read' is materialized and reads 'now()', which would stand still until the next 'refresh'; compare with it in the query that reads the view"
             );
     }
 

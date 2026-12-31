@@ -97,7 +97,7 @@ public sealed class MissingValueTests
     [Arguments("query q(p: String?) { from a in Author where a.nick == p select a }")]
     [Arguments("query q(p: String?) { from a in Author where a.name != p select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words < p + 1 select a }")]
-    [Arguments("query q(p: String?) { from a in Author where a.name.Contains(p) select a }")]
+    [Arguments("query q(p: String?) { from a in Author where contains(a.name, p) select a }")]
     [Arguments("query q(p: String?) { from a in Author where starts_with(p, \"a\") select a }")]
     [Arguments("query q(p: String?) { from a in Author where p like \"a%\" select a }")]
     [Arguments("query q(p: String?) { from a in Author where p in [\"a\"] select a }")]
@@ -286,7 +286,7 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article let x = p + 1; where a.words > x && a.words < x select a }"
     )]
     [Arguments(
-        "query q(p: String?) { from a in Article let x = trim(p); where a.title == x || a.title.Contains(x) select a }"
+        "query q(p: String?) { from a in Article let x = trim(p); where a.title == x || contains(a.title, x) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article let x = p + 1; let y = x + 1; where a.words > y || a.words < y || x == 1 select a }"

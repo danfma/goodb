@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
 
-/// <summary>The members of an entity and the methods of a value or a collection, as items.</summary>
+/// <summary>The members of an entity and the parts of a value, as items.</summary>
 internal static class MemberItems
 {
     public static IEnumerable<Completion> Of(ReceiverType? receiver, CompletionSubject subject) =>
@@ -17,11 +17,7 @@ internal static class MemberItems
             ReceiverType.OfGroup group => OfNamedMembers(group.Keys),
             ReceiverType.OfGroupShape shape => OfNamedMembers(shape.Fields),
             ReceiverType.OfKey key => OfKey(key, subject),
-            ReceiverType.OfRows rows => (rows.Methods ?? []).Select(Method),
-            ReceiverType.OfReadValues values => MethodCatalog
-                .OfReadValues(values.IsMap)
-                .Select(Method),
-            ReceiverType.OfValue value => OfValue(value.Type),
+            ReceiverType.OfValue value => MethodCatalog.PropertiesOf(value.Type).Select(Property),
             ReceiverType.OfRecord record => OfRecord(record.Record, subject),
             _ => [],
         };
@@ -193,22 +189,6 @@ internal static class MemberItems
             };
         });
 
-    private static IEnumerable<Completion> OfValue(string type)
-    {
-        if (ValueCollectionType.Of(type) is { } collection)
-        {
-            return MethodCatalog.OfValues(collection.IsMap).Select(Method);
-        }
-
-        return type == "String"
-            ? MethodCatalog.OfText.Select(Method)
-            : MethodCatalog.PropertiesOf(type).Select(Method);
-    }
-
-    private static Completion Method(MethodShape method) =>
-        new(method.Name, method.IsProperty ? CompletionKind.Property : CompletionKind.Method)
-        {
-            Detail = method.Signature,
-            Snippet = method.IsProperty ? null : method.Name + "($0)",
-        };
+    private static Completion Property(MethodShape property) =>
+        new(property.Name, CompletionKind.Property) { Detail = property.Signature };
 }

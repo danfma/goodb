@@ -293,7 +293,10 @@ internal sealed record CallExpression(
     public OldForm? OldForm { get; init; }
 
     /// <summary>The word that a message names it by.</summary>
-    public string Written => IsMembership ? "in" : Method;
+    public string Written =>
+        IsMembership ? "in"
+        : Method == MethodCatalog.ContainsKey ? LanguageFunctions.HasKey.Name
+        : Method;
 
     protected override string Detail => Method;
 
@@ -650,6 +653,16 @@ internal sealed record NameExpression(EquatableArray<NameSegment> Segments, Loca
 {
     /// <summary>What it is written as now, where it ends in a <c>.Length</c> that no member is (105).</summary>
     public OldForm? OldForm { get; init; }
+
+    /// <summary>
+    /// The same as an item of a list that its last name names: what a removed <c>.Length</c> is now has no name, so it is
+    /// told with that one (105).
+    /// </summary>
+    public NameExpression NamedByItself() =>
+        this with
+        {
+            OldForm = OldForm?.Named(LanguageFunctions.Length.Name),
+        };
 
     /// <summary>The name as it is written.</summary>
     public string Path =>

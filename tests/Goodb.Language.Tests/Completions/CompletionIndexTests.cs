@@ -37,20 +37,23 @@ public sealed class CompletionIndexTests
     [Arguments("index(|n);")]
     [Arguments("unique(|);")]
     [Arguments("unique(|n, name: \"a\");")]
-    [Arguments("primary(|);")]
-    public async Task An_entity_is_offered_its_members_before_any_name(string rule)
+    public async Task An_entity_is_offered_its_members_and_what_is_called_over_them(string rule)
     {
         var labels = Asked.Labels(InRules(rule));
 
-        await Assert.That(labels).IsEquivalentTo(["id", "n"]);
+        await Assert.That(labels).IsEquivalentTo(["id", "n", "length", "lower", "trim", "upper"]);
     }
+
+    [Test]
+    public async Task A_primary_key_is_offered_members_alone() =>
+        await Assert.That(Asked.Labels(InRules("primary(|);"))).IsEquivalentTo(["id", "n"]);
 
     [Test]
     public async Task A_key_is_not_offered_the_member_that_the_include_has()
     {
         var labels = Asked.Labels(InRules("postgres::index(|n, include: (id));"));
 
-        await Assert.That(labels).IsEquivalentTo(["n"]);
+        await Assert.That(labels).IsEquivalentTo(["n", "length", "lower", "trim", "upper"]);
     }
 
     [Test]
@@ -247,8 +250,8 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
-    [Arguments("index(|);", "id,tenant,name,tags,account,ticket")]
-    [Arguments("unique(|);", "id,tenant,name,account,ticket")]
+    [Arguments("index(|);", "id,tenant,name,tags,account,ticket,length,lower,trim,upper")]
+    [Arguments("unique(|);", "id,tenant,name,account,ticket,length,lower,trim,upper")]
     [Arguments("primary(|);", "id,tenant,name,account,ticket")]
     public async Task Index_and_key_annotations_never_offer_relationship_or_read_collections(
         string rule,

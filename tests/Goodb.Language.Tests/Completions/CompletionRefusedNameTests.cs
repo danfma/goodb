@@ -79,7 +79,7 @@ public sealed class CompletionRefusedNameTests
     )]
     [Arguments(
         "query q() { from s in Sale order by s.id, | descending select s }",
-        "std::now",
+        "now",
         "ORM065"
     )]
     [Arguments(
@@ -142,32 +142,20 @@ public sealed class CompletionRefusedNameTests
     )]
     // What is looked for is of the type of what is looked in.
     [Arguments(
-        "query q(n: Int) { from s in Sale where s.code.Contains(|) select s }",
+        "query q(n: Int) { from s in Sale where contains(s.code, |) select s }",
         "n",
         "ORM065"
     )]
     [Arguments(
-        "query q() { from s in Sale where s.code.StartsWith(|) select s }",
+        "query q() { from s in Sale where starts_with(s.code, |) select s }",
         "new_id",
         "ORM065"
     )]
-    [Arguments(
-        "query q() { from s in Sale where s.code.EndsWith(|) select s }",
-        "std::now",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q() { from s in Sale where s.code.Trim(|) == \"a\" select s }",
-        "s",
-        "ORM065"
-    )]
+    [Arguments("query q() { from s in Sale where ends_with(s.code, |) select s }", "now", "ORM065")]
+    [Arguments("query q() { from s in Sale where trim(|) == \"a\" select s }", "new_id", "ORM065")]
     [Arguments("query q(n: Int) { from s in Sale where | in s.tags select s }", "n", "ORM065")]
     [Arguments("query q() { from s in Sale where | not in s.tags select s }", "new_id", "ORM065")]
-    [Arguments(
-        "query q() { from s in Sale where s.hours.ContainsKey(|) select s }",
-        "std::now",
-        "ORM065"
-    )]
+    [Arguments("query q() { from s in Sale where has_key(s.hours, |) select s }", "now", "ORM065")]
     [Arguments(
         "query q(k: String?) { from s in Sale select { s.id; w = s.words[|] } }",
         "k",
@@ -175,7 +163,7 @@ public sealed class CompletionRefusedNameTests
     )]
     // Only what may be missing is tested for it.
     [Arguments("query q(n: Int) { from s in Sale where | is null select s }", "n", "ORM065")]
-    [Arguments("query q() { from s in Sale where | is not null select s }", "std::now", "ORM065")]
+    [Arguments("query q() { from s in Sale where | is not null select s }", "now", "ORM065")]
     public async Task What_the_build_refuses_is_not_offered(string unit, string name, string code)
     {
         var item = Written(name);
@@ -221,14 +209,11 @@ public sealed class CompletionRefusedNameTests
     [Arguments("query q() { from s in Sale let t = s.amount select | }", "s")]
     [Arguments("query q() { from s in Sale select { n = (from x in Sale select |) } }", "x.id")]
     [Arguments(
-        "query q(part: String) { from s in Sale where s.code.Contains(|) select s }",
+        "query q(part: String) { from s in Sale where contains(s.code, |) select s }",
         "part"
     )]
     [Arguments("query q(tag: String) { from s in Sale where | in s.tags select s }", "tag")]
-    [Arguments(
-        "query q(at: DateTime) { from s in Sale where s.hours.ContainsKey(|) select s }",
-        "at"
-    )]
+    [Arguments("query q(at: DateTime) { from s in Sale where has_key(s.hours, |) select s }", "at")]
     [Arguments("query q(k: String) { from s in Sale select { s.id; w = s.words[|] } }", "k")]
     [Arguments(
         "query q(k: String? = null) { from s in Sale where s.words[|] == \"a\" when k select s }",
@@ -477,7 +462,7 @@ public sealed class CompletionRefusedNameTests
         name switch
         {
             "new_id" => "new_id()",
-            "std::now" => "now()",
+            "now" => "now()",
             "into" => "into App.Built",
             "into X" => "into App.Built",
             _ => name,

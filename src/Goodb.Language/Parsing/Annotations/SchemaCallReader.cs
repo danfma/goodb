@@ -25,7 +25,7 @@ internal static class SchemaCallReader
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            if (tokens.IsAtCursor && (usesColons || module?.Text == LanguageFunctions.Library))
+            if (tokens.IsAtCursor && usesColons)
             {
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
@@ -69,9 +69,13 @@ internal static class SchemaCallReader
 
         tokens.Said?.Function(module, called);
 
+        var takesNone =
+            module?.Text == LanguageFunctions.Library
+            && LanguageFunctions.Find(called.Text) is not { MayBeIndexKey: true };
+
         if (ReadArguments(tokens, written, isOfAnIndex) is not { } arguments)
         {
-            return isOfAnIndex && tokens.IsAtCursor ? AskedArgument(tokens, name) : null;
+            return isOfAnIndex && tokens.IsAtCursor ? AskedArgument(tokens, name, takesNone) : null;
         }
 
         var call = new FunctionExpression(
@@ -86,7 +90,7 @@ internal static class SchemaCallReader
 
         if (!isOfAnIndex && module?.Text == LanguageFunctions.Library && !usesColons)
         {
-            return OfLanguage(tokens, name, call);
+            return OfLanguage(tokens, name, call, tokens.LocationBetween(first, tokens.Previous));
         }
 
         // A default is a value, as a literal is, and what an index calls stands where a member does.
@@ -99,7 +103,8 @@ internal static class SchemaCallReader
     private static AnnotationArgument? OfLanguage(
         TokenStream tokens,
         string? name,
-        FunctionExpression call
+        FunctionExpression call,
+        LocationInfo location
     )
     {
         if (call.Name == LanguageFunctions.Now.Name && call.Arguments.Count == 0)
@@ -109,7 +114,7 @@ internal static class SchemaCallReader
 
         tokens.Report(
             DiagnosticDescriptors.InvalidOperand,
-            call.Location,
+            location,
             LanguageFunctions.Find(call.Name) is null
                 ? LanguageFunctions.Unknown(call.Name)
                 : $"'{call.Written}' gives no default; of the functions of the language only '{MemberDefault.Clock}' does"
@@ -119,11 +124,16 @@ internal static class SchemaCallReader
     }
 
     // The place of an argument that is being written, whose entity is known only to who reads the annotation.
-    private static AnnotationArgument AskedArgument(TokenStream tokens, string? name) =>
+    private static AnnotationArgument AskedArgument(
+        TokenStream tokens,
+        string? name,
+        bool takesNone
+    ) =>
         new(name, string.Empty, TokenKind.Cursor)
         {
             IsOfCall = true,
-            ExpectsClosing = tokens.Previous.Kind is not (TokenKind.LeftParen or TokenKind.Comma),
+            ExpectsClosing =
+                takesNone || tokens.Previous.Kind is not (TokenKind.LeftParen or TokenKind.Comma),
         };
 
     private static bool SkipCallArguments(TokenStream tokens)

@@ -117,6 +117,7 @@ internal static class AnnotationArgumentExpectations
                     IsDefaultNullable = target?.IsNullable == true,
                     DefaultReferenceType = target?.ReferenceType,
                     IsOfIndex = isOfIndex,
+                    IsOfDefault = !isOfIndex,
                 }
                 : new ExpectedWords([]);
         }

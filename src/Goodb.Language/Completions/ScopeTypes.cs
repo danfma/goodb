@@ -108,7 +108,6 @@ internal sealed partial class ScopeTypes(
         return reference.CollectionTable is not null
                 ? new ReceiverType.OfRows(target)
                 {
-                    Methods = MethodCatalog.OfTable(reference.Kind),
                     Key = reference.KeyType,
                     Element = reference.CollectionTable.Record is null
                         ? TypeOfMember(target, CollectionTables.Value)
@@ -136,7 +135,6 @@ internal sealed partial class ScopeTypes(
             PropertyExpression property => Of(property.Receiver) is ReceiverType.OfValue value
                 ? PropertyOf(value, property.Name)
                 : null,
-            CallExpression call => OfCall(call),
             AggregateCallExpression call => OfAggregate(call),
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
@@ -319,13 +317,6 @@ internal sealed partial class ScopeTypes(
             ? new ReceiverType.OfValue(result.Name)
             : null;
     }
-
-    private ReceiverType.OfValue? OfCall(CallExpression call) =>
-        MethodCatalog.OfText.FirstOrDefault(x => x.Name == call.Method) is { } text
-        && Of(call.Receiver) is ReceiverType.OfValue { Type: "String" }
-        && text.Result == "String"
-            ? new ReceiverType.OfValue("String")
-            : null;
 
     private ReceiverType.OfValue? OfFunction(FunctionExpression call) =>
         entities.Functions.ResultTypeOf(call, module) is { } result

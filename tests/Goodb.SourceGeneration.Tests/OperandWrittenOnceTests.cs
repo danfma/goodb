@@ -18,7 +18,7 @@ public sealed class OperandWrittenOnceTests
     [Test]
     public async Task A_suffix_nested_in_the_argument_of_a_suffix_is_written_once()
     {
-        var expression = Nested("a.writer.name", x => $"a.title.EndsWith({x} ? a.title : \"z\")");
+        var expression = Nested("a.writer.name", x => $"ends_with(a.title, {x} ? a.title : \"z\")");
 
         await Assert.That(await GeneratedLength(expression)).IsLessThan(Bound);
     }
@@ -26,7 +26,7 @@ public sealed class OperandWrittenOnceTests
     [Test]
     public async Task A_suffix_nested_in_the_text_of_a_suffix_is_written_once()
     {
-        var expression = Nested("a.writer.name", x => $"({x} ? a.title : \"z\").EndsWith(\"z\")");
+        var expression = Nested("a.writer.name", x => $"ends_with({x} ? a.title : \"z\", \"z\")");
 
         await Assert.That(await GeneratedLength(expression)).IsLessThan(Bound);
     }
@@ -58,7 +58,7 @@ public sealed class OperandWrittenOnceTests
 
     private static string Nested(string innermost, Func<string, string> level)
     {
-        var expression = $"a.title.EndsWith({innermost})";
+        var expression = $"ends_with(a.title, {innermost})";
 
         for (var i = 1; i < Levels; i++)
         {

@@ -137,7 +137,7 @@ public sealed class ProjectDatabasesTests
             former: null,
             "module app\nentity A extending Owned { id: Int @primary }\nentity B extending Owned { id: Int @primary }",
             "module app\nentity C extending Owned { id: Int @primary }",
-            $"module app\nsession t: Uuid\n{kind} Owned {{\n  t: Uuid\n  rules {{\n    policy(t == session::t)\n  }}\n}}"
+            $"module app\nsession t: Uuid\n{kind} Owned {{\n  t: Uuid\n  rules {{\n    policy(t == session.t)\n  }}\n}}"
         );
 
         var problem = problems.Single();

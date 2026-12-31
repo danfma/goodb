@@ -399,6 +399,7 @@ public sealed partial class CompletionAcceptanceTests
                     && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
                     && !IsEmptyAggregate(x, item, word.Start)
                     && !IsEmptyCallOfAnIndex(x, item, word.Start)
+                    && !IsEmptyCallOfTheLanguage(x, item, word.Start)
                 )
                 .Select(x => new Refusal(
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}",
@@ -552,6 +553,18 @@ public sealed partial class CompletionAcceptanceTests
             StringComparison.Ordinal
         )
         && diagnostic.Message.Contains("it names no member", StringComparison.Ordinal);
+
+    // As an empty aggregate: a function of the language says what it takes (105).
+    private static bool IsEmptyCallOfTheLanguage(
+        DiagnosticInfo diagnostic,
+        Completion item,
+        int start
+    ) =>
+        diagnostic.Descriptor.Id == "ORM065"
+        && item.Kind == CompletionKind.Function
+        && diagnostic.Location?.TextSpan.Start == start
+        && diagnostic.Message.StartsWith($"'{item.Label}' takes ", StringComparison.Ordinal)
+        && diagnostic.Message.Contains(", as in '", StringComparison.Ordinal);
 
     // Where a clause is put, what is wrong is that it comes out of order.
     private static bool IsAboutTheName(string code, string message, bool isClause) =>

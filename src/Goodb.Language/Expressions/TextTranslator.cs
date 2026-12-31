@@ -4,7 +4,7 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
 
-/// <summary>The methods, the property and the patterns of text (025 FR-009 to FR-012).</summary>
+/// <summary>The functions and the patterns of text (025 FR-009 to FR-012, 105).</summary>
 internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
     public Operand? Property(Operand receiver, string name, LocationInfo location, OldForm? oldForm)
@@ -105,88 +105,28 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         };
     }
 
+    /// <summary>
+    /// A method of a value, which has none: <c>Contains</c> of a text is read as the function that took its place (105).
+    /// </summary>
     public Operand? Call(CallExpression call)
     {
-        if (call.Method == "Length")
-        {
-            return LengthCall(call);
-        }
-
-        var function = MethodCatalog.TextFunctions.TryGetValue(call.Method, out var named)
-            ? named
-            : (TextFunction?)null;
-
-        if (function is not { } known)
+        if (call.Method != MethodCatalog.Contains)
         {
             scope.Invalid(
                 call.Location,
-                $"'{call.Method}' is not a method; a String has 'Contains', 'StartsWith', 'EndsWith', 'ToLower', 'ToUpper' and 'Trim'"
+                $"'{call.Method}' is not a method, and a value has none; the functions of the language are "
+                    + LanguageFunctions.Names
             );
 
             return null;
         }
 
-        var looks =
-            known is TextFunction.Contains or TextFunction.StartsWith or TextFunction.EndsWith;
-
-        var arguments = looks ? 1 : 0;
-
-        if (call.Arguments.Count != arguments)
+        if (call.OldForm is not { } old)
         {
             scope.Invalid(
                 call.Location,
-                $"'{call.Method}' takes {(looks ? "one argument" : "no argument")}"
+                "'Contains' took one argument; write 'contains(text, sought)', or 'x in collection'"
             );
-
-            return null;
-        }
-
-        if (
-            looks
-            && scope.ReportsSelfComparison(
-                call.Receiver,
-                call.Arguments[0],
-                "." + call.Method,
-                call.Location
-            )
-        )
-        {
-            return null;
-        }
-
-        var receiver = expressions.Translate(call.Receiver, expected: null);
-
-        if (receiver is null || looks && scope.RefusesMissing(receiver, call.Location))
-        {
-            return null;
-        }
-
-        if (receiver.Type != GoodbType.String)
-        {
-            scope.Invalid(
-                call.Location,
-                $"'{call.Method}' is a method of a String, not of a {receiver.TypeName}"
-            );
-
-            return null;
-        }
-
-        if (call.OldForm is { } old)
-        {
-            scope.Report(old.Problem());
-        }
-
-        return looks
-            ? Search(call.Arguments[0], call.Method, known, receiver)
-            : Transformed(call, known, receiver);
-    }
-
-    // Written as a call only for a Bytes (054): a String has 'Length' as a property, as in C#.
-    private Operand? LengthCall(CallExpression call)
-    {
-        if (call.Arguments.Count > 0)
-        {
-            scope.Invalid(call.Location, "'Length' takes no argument");
 
             return null;
         }
@@ -198,17 +138,19 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return null;
         }
 
-        if (!receiver.Type.IsBinary)
+        if (receiver.Type != GoodbType.String)
         {
             scope.Invalid(
                 call.Location,
-                $"'Length()' is of a Bytes, not of a {receiver.TypeName}; a String has 'Length'"
+                $"'contains' takes a String, not a {receiver.TypeName}, and 'in' a collection"
             );
 
             return null;
         }
 
-        return Length(receiver, call.Location);
+        scope.Report(old.Problem());
+
+        return Search(call.Arguments[0], call.Method, TextFunction.Contains, receiver);
     }
 
     private Operand? Search(
@@ -244,19 +186,6 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         };
     }
 
-    private Operand Transformed(CallExpression call, TextFunction function, Operand receiver)
-    {
-        if (function is TextFunction.ToLower or TextFunction.ToUpper)
-        {
-            scope.Report(DiagnosticDescriptors.AsciiOnlyCase, call.Location, call.Method);
-        }
-
-        return new Operand(new TextFunctionExpr(function, receiver.Sql), GoodbType.String)
-        {
-            Absence = receiver.Absence,
-        };
-    }
-
     public Operand? Like(LikeExpression like)
     {
         var operand = expressions.Sought(like.Operand, expected: null);
@@ -276,7 +205,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 like.Pattern.Location,
-                "'like' takes a literal pattern; for a value use 'Contains' or 'StartsWith'"
+                "'like' takes a literal pattern; for a value use 'contains(…)' or 'starts_with(…)'"
             );
 
             return null;

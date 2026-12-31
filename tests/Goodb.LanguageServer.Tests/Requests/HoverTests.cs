@@ -305,6 +305,37 @@ public sealed class HoverTests
     }
 
     [Test]
+    [Arguments("lower(", "lower(text: String): String")]
+    [Arguments("has_key(", "has_key(map: Map, key): Bool")]
+    [Arguments("now()", "now(): DateTime")]
+    public async Task A_function_of_the_language_shows_what_it_takes_and_gives(
+        string marker,
+        string signature
+    )
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "units.goql",
+            """
+            module shop
+
+            entity Stay { id: Int @primary; name: String; at: DateTime @default(now()); words: Map<String, String> }
+
+            query stays(name: String) {
+              from s in Stay
+              where lower(s.name) == name && has_key(s.words, "a")
+              select s
+            }
+            """
+        );
+
+        var (_, hover, _) = await Shown(session, marker);
+
+        await Assert.That(hover).Contains(signature);
+    }
+
+    [Test]
     public async Task Aggregate_functions_show_their_signature_kind_and_description_on_hover()
     {
         await using var session = await Open("markdown");

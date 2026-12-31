@@ -5,7 +5,7 @@ entity Course {
   tenant_id: Uuid;
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
   }
 }
 entity Student {
@@ -14,6 +14,6 @@ entity Student {
   course: Course;
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
   }
 }

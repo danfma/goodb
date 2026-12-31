@@ -8,18 +8,23 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class TextDiagnosticsTests
 {
     [Test]
-    [Arguments("a.title like words", "ORM065 'words':", "'Contains' or 'StartsWith'")]
+    [Arguments("a.title like words", "ORM065 'words':", "'contains(…)' or 'starts_with(…)'")]
     [Arguments("a.title like a.title", "ORM065 'a.title':", "literal pattern")]
     [Arguments("a.title like \"a\\\\b\"", "ORM065 ", "followed by")]
     [Arguments("a.title like \"a\\n\"", "ORM065 ", "control character")]
     [Arguments("a.words like \"a%\"", "ORM065 'like':", "not a Int")]
-    [Arguments("a.title.Contains(1)", "ORM065 '1':", "not a value of type String")]
+    [Arguments("contains(a.title, 1)", "ORM065 '1':", "not a value of type String")]
     [Arguments("a.title.Contains()", "ORM065 'Contains':", "one argument")]
-    [Arguments("a.title.Trim(\"x\") == words", "ORM065 'Trim':", "no argument")]
+    [Arguments("contains(a.title)", "ORM065 ", "two arguments")]
+    [Arguments("trim(a.title, \"x\") == words", "ORM065 ", "one argument")]
     [Arguments("a.title.Replace(\"x\") == words", "ORM065 'Replace':", "not a method")]
-    [Arguments("a.words.Contains(\"x\")", "ORM065 'Contains':", "method of a String")]
-    [Arguments("a.words.Length == 1", "ORM065 'Length':", "property of a String")]
-    [Arguments("a.title.Trim().Size == 1", "ORM065 'Size':", "not a property")]
+    [Arguments("a.words.Contains(\"x\")", "ORM065 'Contains':", "takes a String, not a Int")]
+    [Arguments(
+        "a.words.Length == 1",
+        "ORM065 'Length':",
+        "was of a String or a Bytes, not of a Int"
+    )]
+    [Arguments("trim(a.title).Size == 1", "ORM065 'Size':", "not a property")]
     [Arguments("a.title + 1 == words", "ORM065 '+':", "two numbers")]
     [Arguments("a.title - a.title == words", "ORM065 '-':", "two numbers")]
     [Arguments("a.words ?? 1", "ORM065 '??':", "can be null")]
@@ -34,8 +39,8 @@ public sealed class TextDiagnosticsTests
     }
 
     [Test]
-    [Arguments("!a.title.Contains(words) && a.title.StartsWith(\"a\")")]
-    [Arguments("a.editor.nick.Length > 0 && a.writer.name.Trim().Length == 1")]
+    [Arguments("!contains(a.title, words) && starts_with(a.title, \"a\")")]
+    [Arguments("length(a.editor.nick) > 0 && length(trim(a.writer.name)) == 1")]
     [Arguments("(a.editor.nick ?? a.title) like \"a%\"")]
     [Arguments("(a.done ? a.words : 0) > (a.rating ?? 1)")]
     [Arguments("a.done ? a.words > 1 : a.editor.nick is null")]
@@ -46,18 +51,18 @@ public sealed class TextDiagnosticsTests
     }
 
     [Test]
-    [Arguments("ToLower")]
-    [Arguments("ToUpper")]
-    public async Task Changing_case_warns_about_sqlite(string method)
+    [Arguments("lower")]
+    [Arguments("upper")]
+    public async Task Changing_case_warns_about_sqlite(string function)
     {
-        var diagnostics = Diagnose($"a.title.{method}() == words");
+        var diagnostics = Diagnose($"{function}(a.title) == words");
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith($"ORM066 '{method}':");
+        await Assert.That(diagnostics[0]).StartsWith($"ORM066 '{function}(a.title)':");
         await Assert.That(diagnostics[0]).Contains("ASCII");
 
         var generated = UnitRun.Generated(
-            $"query q(words: String) {{ from a in Article where a.title.{method}() == words select a }}"
+            $"query q(words: String) {{ from a in Article where {function}(a.title) == words select a }}"
         );
 
         await Assert.That(generated).Contains("Q(string words");

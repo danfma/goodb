@@ -25,10 +25,12 @@ internal sealed record TextFunctionSql(
 /// <param name="Name">Its name, which a module may give a function of its own.</param>
 /// <param name="Parameters">What it takes, in order.</param>
 /// <param name="Result">The type of what it gives.</param>
+/// <param name="Summary">What it does, as an editor says it.</param>
 internal sealed record LanguageFunction(
     string Name,
     IReadOnlyList<LanguageParameter> Parameters,
-    GoodbType Result
+    GoodbType Result,
+    string Summary
 )
 {
     /// <summary>The function of a text that it is, or null.</summary>
@@ -69,15 +71,31 @@ internal static class LanguageFunctions
         "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
 
     /// <summary>The clock of the database.</summary>
-    public static LanguageFunction Now { get; } = new("now", [], GoodbType.DateTime);
+    public static LanguageFunction Now { get; } =
+        new(
+            "now",
+            [],
+            GoodbType.DateTime,
+            "The clock of the database: the instant at which the statement, or its transaction, started."
+        );
 
     /// <summary>Whether a <c>Map</c> has a key.</summary>
     public static LanguageFunction HasKey { get; } =
-        new("has_key", [new("map", "Map"), new("key", null)], GoodbType.Bool);
+        new(
+            "has_key",
+            [new("map", "Map"), new("key", null)],
+            GoodbType.Bool,
+            "Whether a Map has the key. What a collection holds is asked with 'in'."
+        );
 
     /// <summary>The characters of a <c>String</c>, or the bytes of a <c>Bytes</c>.</summary>
     public static LanguageFunction Length { get; } =
-        new("length", [new("value", "String | Bytes")], GoodbType.Int)
+        new(
+            "length",
+            [new("value", "String | Bytes")],
+            GoodbType.Int,
+            "The characters of a String, or the bytes of a Bytes. Missing where the value is."
+        )
         {
             Text = TextFunction.Length,
             MayBeIndexKey = true,
@@ -85,13 +103,37 @@ internal static class LanguageFunctions
 
     public static IReadOnlyList<LanguageFunction> All { get; } =
     [
-        OfText("upper", TextFunction.ToUpper),
-        OfText("lower", TextFunction.ToLower),
-        OfText("trim", TextFunction.Trim),
+        OfText(
+            "upper",
+            TextFunction.ToUpper,
+            "The text in upper case. SQLite changes the letters of ASCII alone."
+        ),
+        OfText(
+            "lower",
+            TextFunction.ToLower,
+            "The text in lower case. SQLite changes the letters of ASCII alone."
+        ),
+        OfText(
+            "trim",
+            TextFunction.Trim,
+            "The text without the white space at its start and at its end."
+        ),
         Length,
-        Search("contains", TextFunction.Contains),
-        Search("starts_with", TextFunction.StartsWith),
-        Search("ends_with", TextFunction.EndsWith),
+        Search(
+            "contains",
+            TextFunction.Contains,
+            "Whether the text has the other one in it, with the same case. For a collection, write 'x in collection'."
+        ),
+        Search(
+            "starts_with",
+            TextFunction.StartsWith,
+            "Whether the text starts with the other one, with the same case."
+        ),
+        Search(
+            "ends_with",
+            TextFunction.EndsWith,
+            "Whether the text ends with the other one, with the same case."
+        ),
         HasKey,
         Now,
     ];
@@ -166,21 +208,23 @@ internal static class LanguageFunctions
 
     /// <summary>What an author is told about a function that the language does not have.</summary>
     public static string Unknown(string name) =>
-        $"'{Library}.{name}' does not exist; the functions of the language are "
-        + string.Join(", ", All.Select(x => $"'{x.Name}'"));
+        $"'{Library}.{name}' does not exist; the functions of the language are {Names}";
+
+    /// <summary>All of them, as a message lists them.</summary>
+    public static string Names => string.Join(", ", All.Select(x => $"'{x.Name}'"));
 
     private static TextFunctionSql Same(System.Func<string, string> sql) =>
         new((text, _) => sql(text), (text, _) => sql(text));
 
-    private static LanguageFunction OfText(string name, TextFunction function) =>
-        new(name, [new("text", "String")], GoodbType.String)
+    private static LanguageFunction OfText(string name, TextFunction function, string summary) =>
+        new(name, [new("text", "String")], GoodbType.String, summary)
         {
             Text = function,
             MayBeIndexKey = true,
         };
 
-    private static LanguageFunction Search(string name, TextFunction function) =>
-        new(name, [new("text", "String"), new("sought", "String")], GoodbType.Bool)
+    private static LanguageFunction Search(string name, TextFunction function, string summary) =>
+        new(name, [new("text", "String"), new("sought", "String")], GoodbType.Bool, summary)
         {
             Text = function,
         };

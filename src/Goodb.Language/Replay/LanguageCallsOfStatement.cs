@@ -43,7 +43,10 @@ internal static class LanguageCallsOfStatement
                     {
                         AddMember add => add with { Member = Of(add.Member, calls) },
                         AlterMember alter => alter with { Member = Of(alter.Member, calls) },
-                        RestoreMember restore => restore with { Member = Of(restore.Member, calls) },
+                        RestoreMember restore => restore with
+                        {
+                            Member = Of(restore.Member, calls),
+                        },
                         AddIndex index => index with { Index = calls.Of(index.Index) },
                         _ => x,
                     }

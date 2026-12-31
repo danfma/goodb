@@ -37,7 +37,7 @@ internal readonly record struct LikePattern
 
         if (text.Any(char.IsControl))
         {
-            problem = "a pattern of 'like' holds no control character; use 'Contains'";
+            problem = "a pattern of 'like' holds no control character; use 'contains(…)'";
             return false;
         }
 

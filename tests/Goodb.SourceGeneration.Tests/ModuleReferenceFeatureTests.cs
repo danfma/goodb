@@ -371,7 +371,7 @@ public sealed class ModuleReferenceFeatureTests
     // Told of the trait in its file and of the entity in its own, both times with the name as it is written.
     [Test]
     [Arguments("nothing()", "'nothing' is not declared as a function of module 'platform'")]
-    [Arguments("now()", "'now' does not exist; the clock is std::now()")]
+    [Arguments("platform.now()", "'now' does not exist; the clock is 'std.now()'")]
     public async Task What_an_inherited_default_cannot_call_is_told_as_it_is_written(
         string call,
         string expected

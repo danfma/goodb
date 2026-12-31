@@ -18,4 +18,4 @@ entity Article {
 
 entity Tag { id: Uuid @primary; label: String; article: Article; }
 
-query q(words: String) { from a in Article where a.title.ToUpper() == words select a }
+query q(words: String) { from a in Article where upper(a.title) == words select a }

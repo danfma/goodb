@@ -1311,7 +1311,7 @@ public sealed class LineEndRulesTests
     [Test]
     public async Task All_three_parsers_agree_on_module_name_followed_by_semicolon_on_next_line()
     {
-        const string text = "module\nsession;\nentity E { id: Int @primary }";
+        const string text = "module\nquery;\nentity E { id: Int @primary }";
 
         var unitParsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
             "schema/app.goql",
@@ -1332,9 +1332,9 @@ public sealed class LineEndRulesTests
             Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
         );
 
-        await Assert.That(schemaParsed.ModuleName).IsEqualTo("session");
-        await Assert.That(unitParsed.ModuleName).IsEqualTo("session");
-        await Assert.That(fileDecls.ModuleName).IsEqualTo("session");
+        await Assert.That(schemaParsed.ModuleName).IsEqualTo("query");
+        await Assert.That(unitParsed.ModuleName).IsEqualTo("query");
+        await Assert.That(fileDecls.ModuleName).IsEqualTo("query");
         await Assert.That(unitParsed.Diagnostics).IsEmpty();
     }
 
@@ -1412,7 +1412,7 @@ public sealed class LineEndRulesTests
     [Test]
     public async Task Multiline_module_extension_and_scalar_names_matching_keywords_parse_cleanly()
     {
-        const string moduleSource = "module\nsession\nentity E { id: Int @primary }";
+        const string moduleSource = "module\nquery\nentity E { id: Int @primary }";
 
         var unitParsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
             "schema/app.goql",
@@ -1433,9 +1433,9 @@ public sealed class LineEndRulesTests
             Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
         );
 
-        await Assert.That(unitParsed.ModuleName).IsEqualTo("session");
-        await Assert.That(fileDecls.ModuleName).IsEqualTo("session");
-        await Assert.That(schemaParsed.ModuleName).IsEqualTo("session");
+        await Assert.That(unitParsed.ModuleName).IsEqualTo("query");
+        await Assert.That(fileDecls.ModuleName).IsEqualTo("query");
+        await Assert.That(schemaParsed.ModuleName).IsEqualTo("query");
         await Assert.That(schemaParsed.Diagnostics).IsEmpty();
         await Assert.That(unitParsed.Diagnostics).IsEmpty();
 

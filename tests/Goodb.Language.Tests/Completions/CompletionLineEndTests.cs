@@ -179,7 +179,7 @@ public sealed class CompletionLineEndTests
 
         var closed = Asked.Labels(Updating("o.total = p in [1]\n    o.note = |"), Store);
 
-        await Assert.That(closed).Contains("o").And.Contains("p").And.Contains("std::now");
+        await Assert.That(closed).Contains("o").And.Contains("p").And.Contains("now");
         await Assert.That(open).IsEquivalentTo(closed);
     }
 

@@ -27,7 +27,7 @@ public sealed class InZoneUnfinishedTests
     [Arguments("in")]
     [Arguments("in zone tz")]
     [Arguments("in zone \"UTC\"")]
-    [Arguments("in zone session::")]
+    [Arguments("in zone session.")]
     [Arguments("in zone s.")]
     public async Task A_file_cut_short_says_only_that(string typed)
     {

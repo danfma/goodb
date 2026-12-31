@@ -340,7 +340,7 @@ public sealed class SubqueryDiagnosticsTests
         await Assert.That(written.Count).IsEqualTo(1);
     }
 
-    // std::now() is an expression like any other, also where the planners rewrite what reads it.
+    // now() is an expression like any other, also where the planners rewrite what reads it.
     [Test]
     [Arguments("from a in Article let n = now(); where a.created < n select { x = n; y = n }")]
     [Arguments("from a in Article select { n = max(from t in a.tags select now()) }")]

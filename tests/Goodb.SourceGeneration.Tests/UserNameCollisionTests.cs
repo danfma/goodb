@@ -135,7 +135,6 @@ public sealed class UserNameCollisionTests
             "statement",
             "command",
             "cancellationToken",
-            "session",
             "sql",
             "conds",
             "p",

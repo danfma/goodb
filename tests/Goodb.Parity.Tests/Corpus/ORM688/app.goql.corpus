@@ -35,7 +35,7 @@ entity Held {
   at: DateTime
 
   rules {
-    postgres::policy(owner == session::member)
+    postgres::policy(owner == session.member)
   }
 }
 
@@ -54,7 +54,7 @@ view Kept {
 view Timed {
   from s in Sale
   where s.id > 0
-  select { s.id; now = std::now() }
+  select { s.id; now = now() }
 
   rules {
     postgres::policy(id == 1)

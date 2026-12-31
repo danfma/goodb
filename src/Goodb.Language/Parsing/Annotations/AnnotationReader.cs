@@ -771,6 +771,7 @@ internal static class AnnotationReader
 
         var read =
             StartsList(tokens, name) ? ReadList(tokens, name)
+            : AsksSessionValue(tokens, takesMembers) ? AskSessionValue(tokens, forms.Annotation)
             : StartsSessionValue(tokens, takesMembers) ? ReadSessionValue(tokens, name)
             : takesFunction && StartsFunctionCall(tokens)
                 ? SchemaCallReader.Read(tokens, name, isOfAnIndex: false)
@@ -990,7 +991,8 @@ internal static class AnnotationReader
         {
             if (tokens.Current.Kind != TokenKind.Identifier)
             {
-                if (tokens.IsAtCursor)
+                // What follows 'session.' is asked of the annotation, which knows whether it takes it.
+                if (tokens.IsAtCursor && !IsAfterSessionPrefix(tokens))
                 {
                     tokens.Asked?.Takes(new ExpectedWords([]));
                 }
@@ -1014,6 +1016,28 @@ internal static class AnnotationReader
     }
 
     // 'session.name' (041, 105), which has no parentheses.
+    // 'session.' with the name of the value still to be written.
+    private static bool AsksSessionValue(TokenStream tokens, bool takesMembers) =>
+        !takesMembers
+        && tokens.IsKeyword(SessionExpression.Library)
+        && tokens.Peek.Kind == TokenKind.Dot
+        && tokens.PeekAt(2).Kind == TokenKind.Cursor;
+
+    private static AnnotationArgument? AskSessionValue(TokenStream tokens, string annotation)
+    {
+        tokens.Advance();
+        tokens.Advance();
+
+        if (!TakesSession(annotation))
+        {
+            tokens.Asked?.Takes(new ExpectedWords([]));
+        }
+
+        tokens.Error("expected the name of a session value");
+
+        return null;
+    }
+
     private static AnnotationArgument ReadSessionValue(TokenStream tokens, string? name)
     {
         var session = tokens.Advance();
@@ -1039,7 +1063,17 @@ internal static class AnnotationReader
 
     public static bool StartsCall(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
-        && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
+        && (
+            tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+            || StartsQualifiedCallOfTheLanguage(tokens)
+        );
+
+    // 'std.name('.
+    private static bool StartsQualifiedCallOfTheLanguage(TokenStream tokens) =>
+        tokens.IsKeyword(LanguageFunctions.Library)
+        && tokens.Peek.Kind == TokenKind.Dot
+        && tokens.PeekAt(2).Kind == TokenKind.Identifier
+        && tokens.PeekAt(3).Kind == TokenKind.LeftParen;
 
     /// <summary>Whether <c>std::</c>, which was removed (105), starts here.</summary>
     public static bool StartsLibraryCall(TokenStream tokens) =>
@@ -1083,8 +1117,9 @@ internal static class AnnotationReader
         && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
 
     /// <summary>
-    /// Reads <c>std::name()</c>, which was removed (105), an argument of <paramref name="annotation"/>; null outside of one, where only a call
-    /// of the library is read.
+    /// Reads <c>now()</c>, and <c>std::name()</c>, which was removed (105), an argument of <paramref name="annotation"/>;
+    /// null outside of one, where only a call of the library is read. That only a default takes the clock is said of the
+    /// arguments as a whole.
     /// </summary>
     public static AnnotationArgument? ReadCall(
         TokenStream tokens,
@@ -1093,6 +1128,25 @@ internal static class AnnotationReader
         bool isRule = false
     )
     {
+        if (
+            tokens.Peek.Kind == TokenKind.LeftParen
+            && tokens.PeekAt(2).Kind == TokenKind.RightParen
+            && tokens.IsKeyword(LanguageFunctions.Now.Name)
+        )
+        {
+            tokens.Said?.Word(tokens.Current, NameKind.Function);
+            tokens.Advance();
+            tokens.Advance();
+            tokens.Advance();
+
+            return new AnnotationArgument(name, MemberDefault.Clock, TokenKind.DoubleColon);
+        }
+
+        if (StartsQualifiedCallOfTheLanguage(tokens))
+        {
+            return SchemaCallReader.Read(tokens, name, isOfAnIndex: false);
+        }
+
         if (tokens.Peek.Kind == TokenKind.LeftParen)
         {
             return RefuseDatabaseCall(

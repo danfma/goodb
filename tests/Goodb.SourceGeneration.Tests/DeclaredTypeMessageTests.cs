@@ -36,8 +36,8 @@ public sealed class DeclaredTypeMessageTests
         "AccountCode"
     )]
     [Arguments("query q(branch: Branch) { # e.account == branch # }", "Branch")]
-    [Arguments("query q() { # e.account == session::current # }", "AccountCode")]
-    [Arguments("query q() { # e.account == session::branch # }", "Branch")]
+    [Arguments("query q() { # e.account == session.current # }", "AccountCode")]
+    [Arguments("query q() { # e.account == session.branch # }", "Branch")]
     [Arguments("query q() { # e.account == e.code # }", "AccountCode")]
     [Arguments("query q() { # e.account == e.branch # }", "Branch")]
     [Arguments("query q() { # e.account == e.town # }", "Town")]

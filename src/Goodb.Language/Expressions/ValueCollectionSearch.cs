@@ -24,17 +24,17 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
         {
             MethodCatalog.Contains when collection.IsMap => Refuse(
                 call.Location,
-                "a Map is searched by its keys, with 'ContainsKey'"
+                "a Map is searched by its keys, with 'has_key(…)'"
             ),
             MethodCatalog.ContainsKey when !collection.IsMap => Refuse(
                 call.Location,
-                $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
+                $"'has_key' asks a Map, not a {collection.Kind}"
             ),
             MethodCatalog.Contains => Contains(call, receiver, collection),
             MethodCatalog.ContainsKey => ContainsKey(call, receiver, collection),
             _ => Unsupported(
                 call.Location,
-                $"'{call.Method}' of a collection of values does not exist; it has 'Contains' and 'ContainsKey' (and 'count(…)' for its size)"
+                $"'{call.Method}' of a collection of values does not exist; it is asked with 'in', 'has_key(…)' and 'count(…)'"
             ),
         };
     }

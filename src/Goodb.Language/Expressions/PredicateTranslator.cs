@@ -242,8 +242,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             scope.Invalid(
                 call.Location,
                 isMap
-                    ? "a Map is searched by its keys, with 'ContainsKey'"
-                    : $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
+                    ? "a Map is searched by its keys, with 'has_key(…)'"
+                    : $"'has_key' asks a Map, not a {collection.Kind}"
             );
 
             return null;

@@ -7,6 +7,6 @@ entity E {
   j: JsonText?;
 
   rules {
-    index(b, where: s.Length > 1);
+    index(b, where: s.size > 1);
   }
 }

@@ -136,10 +136,10 @@ public sealed class CompletionPlaceTests
             "total"
         );
         yield return (
-            "query q() { from o in Order where o.note.~ select o }",
-            "Length",
-            "Length,Contains",
-            "total"
+            "query q() { from o in Order where length(~) > 1 select o }",
+            "trim",
+            "trim,lower,upper,o",
+            "contains,length"
         );
         yield return (
             "query q() { from o in Order where ~ select o }",
@@ -267,7 +267,7 @@ public sealed class CompletionPlaceTests
         var labels = Asked.Labels("module shop\nquery q() { from o in Order select | }", Store);
 
         await Assert.That(labels).Contains("o");
-        await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("std::now");
+        await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("now");
     }
 
     [Test]

@@ -140,7 +140,7 @@ internal static class LlmsTextPlaces
             ["`order by b.price desc`"] = [OfBooks],
             ["`orderby b.price`, `limit 5`, `offset 5`"] = [OfBooks, PageOfBooks, PageOfBooks],
             [
-                """`where b.pages > 1 and b.pages < 9`, `where b.pages < 1 or b.pages > 9`, `where not b.title.Contains("x")`"""
+                """`where b.pages > 1 and b.pages < 9`, `where b.pages < 1 or b.pages > 9`, `where not contains(b.title, "x")`"""
             ] = [OfBooks],
             ["`where b.translator == null`"] = [OfBooks],
             ["`where b.title == text` — `text: String? = null`"] = [OfBooks],
@@ -185,7 +185,7 @@ internal static class LlmsTextPlaces
                 new(PageOfBooks.Wrong, OfBooks.Right),
                 OfBooks,
             ],
-            ["`where b.title.ToLower() == p` — where SQLite is one of the databases"] = [OfBooks],
+            ["`where lower(b.title) == p` — where SQLite is one of the databases"] = [OfBooks],
             ["`mutation m(id: Uuid, body: String? = null)`"] = [Header],
             ["`query q(size: Int = 20, id: Uuid)`"] =
             [
@@ -239,7 +239,7 @@ internal static class LlmsTextPlaces
             [
                 Alike(new(LlmsTextLanguage.Project, "$")),
             ],
-            ["`policy(tenant_id == session::tenant_id)` — in a project of `Sqlite` alone"] =
+            ["`policy(tenant_id == session.tenant_id)` — in a project of `Sqlite` alone"] =
             [
                 Alike(
                     new(

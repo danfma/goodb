@@ -249,7 +249,13 @@ internal static class SchemaItems
                 : []
             )
             .Where(x => !IsWritten(x.Label, expected))
-            .Concat(expected.TakesCall ? FunctionItems.FunctionsOfAValue(subject) : [])
+            .Concat(
+                expected.TakesCall
+                    ? FunctionItems
+                        .FunctionsOfAValue(subject)
+                        .Concat(FunctionItems.OfTheLanguage(subject, x => x.MayBeIndexKey))
+                    : []
+            )
             .Concat(argumentNames);
     }
 
@@ -275,7 +281,7 @@ internal static class SchemaItems
             .Concat(FunctionItems.FunctionsForDefault(expected, subject));
 
         return expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
-            ? values.Prepend(FunctionItems.LibraryCall())
+            ? values.Concat(FunctionItems.OfTheLanguage(subject, x => x == LanguageFunctions.Now))
             : values;
     }
 }

@@ -32,16 +32,16 @@ public sealed class ValueCollectionSearchDiagnosticsTests
     [Arguments("order by p.tags", "sorts by it")]
     [Arguments("order by p.titles", "sorts by it")]
     [Arguments("group p by p.tags into g", "ORM616")]
-    [Arguments("where p.tags.Contains(p.nick)", "can be null")]
-    [Arguments("where p.tags.Contains(1)", "not a value of type String")]
+    [Arguments("where p.nick in p.tags", "can be null")]
+    [Arguments("where 1 in p.tags", "not a value of type String")]
     [Arguments("where p.tags.Contains()", "takes one argument")]
     [Arguments("where p.tags.Contains(\"a\", \"b\")", "takes one argument")]
-    [Arguments("where p.titles.Contains(\"a\")", "ContainsKey")]
-    [Arguments("where \"a\" in p.titles", "ContainsKey")]
-    [Arguments("where has_key(p.tags, \"a\")", "a method of a Map")]
+    [Arguments("where has_key(p.titles)", "takes two arguments")]
+    [Arguments("where \"a\" in p.titles", "with 'has_key(…)'")]
+    [Arguments("where has_key(p.tags, \"a\")", "asks a Map, not a Set")]
     [Arguments("where any(p.images)", "ORM613")]
     [Arguments("where count(from x in p.tags where x == \"a\") > 0", "ORM613")]
-    [Arguments("where starts_with(p.tags, \"a\")", "does not exist")]
+    [Arguments("where starts_with(p.tags, \"a\")", "takes a String, not a Set<String>")]
     [Arguments("where p.tags like \"a\"", "not a Set<String>")]
     [Arguments("where p.name in set", "'in' takes a list")]
     public async Task A_question_that_cannot_be_is_refused(string clause, string said)
@@ -68,7 +68,7 @@ public sealed class ValueCollectionSearchDiagnosticsTests
         await Assert.That(string.Join('\n', diagnostics)).Contains(said);
     }
 
-    // 'in' asks whether a list has an item; the text of a member is searched with the method that says so.
+    // 'in' asks whether a list has an item; the text of a member is searched with the function that says so.
     [Test]
     [Arguments("\"a\" in p.name", "not a String")]
     [Arguments("\"a\" not in p.name", "not a String")]
@@ -91,9 +91,8 @@ public sealed class ValueCollectionSearchDiagnosticsTests
 
     // The operators a GIN index serves; the conformance tests show that it does.
     [Test]
-    [Arguments("p.tags.Contains(\"a\")", "\"tags\" @> ARRAY[CAST(")]
     [Arguments("\"a\" in p.tags", "\"tags\" @> ARRAY[CAST(")]
-    [Arguments("p.titles.ContainsKey(\"a\")", "\"titles\" ? CAST(")]
+    [Arguments("has_key(p.titles, \"a\")", "\"titles\" ? CAST(")]
     public async Task PostgreSql_searches_with_the_operator_of_a_gin_index(
         string condition,
         string written

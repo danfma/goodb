@@ -23,12 +23,12 @@ internal static class FunctionItems
         ExpectedFunction expected,
         CompletionSubject subject
     ) =>
-        expected.IsOfIndex
+        expected.Module == LanguageFunctions.Library ? AfterTheLibrary(expected)
+        : expected.IsOfIndex
             ? subject
                 .Entities.Functions.OfModule(expected.Module)
                 .Where(TakesMember)
                 .Select(x => Called(x, x.Name, subject))
-        : expected.Module == LanguageFunctions.Library ? OfTheLibrary(expected)
         : subject
             .Entities.Functions.OfModule(expected.Module)
             .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
@@ -75,6 +75,7 @@ internal static class FunctionItems
     /// </summary>
     public static IEnumerable<Completion> FunctionsThatVaryByRow(CompletionSubject subject) =>
         FunctionsOfAValue(subject)
+            .Concat(OfTheLanguage(subject, x => x.Parameters.Count > 0))
             .Concat(
                 subject
                     .Entities.Functions.Written.InOrder.Where(x => x.Function.Parameters.Count > 0)
@@ -109,25 +110,65 @@ internal static class FunctionItems
             );
     }
 
-    private static IEnumerable<Completion> OfTheLibrary(ExpectedFunction expected) =>
-        expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
-            ?
-            [
-                new Completion(LanguageFunctions.Now.Name, CompletionKind.Function)
-                {
-                    Written = MemberDefault.Clock,
-                    ValueType = GoodbType.DateTime,
-                },
-            ]
-            : [];
+    // What may follow 'std.': the clock in a default, what may be a key in an index, and each of them in a unit.
+    private static IEnumerable<Completion> AfterTheLibrary(ExpectedFunction expected) =>
+        LanguageFunctions
+            .All.Where(x =>
+                expected.IsOfIndex
+                    ? x.MayBeIndexKey
+                    : !expected.IsOfDefault
+                        || (
+                            x == LanguageFunctions.Now
+                            && (
+                                expected.DefaultValueType is not { } type
+                                || FilledMemberRules.TakesTheClock(type)
+                            )
+                        )
+            )
+            .Select(x => Called(x, x.Name));
 
-    // The function of the library of the language, which a value may call wherever it stands in a unit.
-    public static Completion LibraryCall() =>
-        new(LanguageFunctions.Now.Name, CompletionKind.Function)
+    /// <summary>
+    /// The functions of the language (105), each after <c>std.</c> where the module declares one of its name.
+    /// </summary>
+    /// <param name="subject">What the completion is about.</param>
+    /// <param name="which">Those of them that may stand there.</param>
+    public static IEnumerable<Completion> OfTheLanguage(
+        CompletionSubject subject,
+        System.Func<LanguageFunction, bool> which
+    )
+    {
+        var functions = subject.Entities.Functions;
+
+        var hidden = new HashSet<string>(
+            functions
+                .OfModule(subject.Module)
+                .Select(x => x.Name)
+                .Concat(
+                    functions
+                        .Written.InOrder.Where(x => x.Module == subject.Module)
+                        .Select(x => x.Function.Name)
+                ),
+            System.StringComparer.Ordinal
+        );
+
+        return LanguageFunctions
+            .All.Where(which)
+            .Select(x => Called(x, hidden.Contains(x.Name) ? x.Qualified : x.Name));
+    }
+
+    private static Completion Called(LanguageFunction function, string written)
+    {
+        var takesNothing = function.Parameters.Count == 0;
+
+        return new Completion(written, CompletionKind.Function)
         {
-            Written = MemberDefault.Clock,
-            ValueType = GoodbType.DateTime,
+            Detail = function.Signature,
+            Documentation = function.Summary,
+            Written = takesNothing ? written + "()" : null,
+            Snippet = takesNothing ? null : written + "($0)",
+            ValueType = function.Result.Name,
         };
+    }
 
     // One without parameters gives every row the same value.
     private static bool TakesMember(DatabaseFunction function) => function.Parameters.Count > 0;

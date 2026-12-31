@@ -22,7 +22,9 @@ internal static class SessionMember
             .Constraints.SelectMany(x => x.Targets.Select(y => (Name: y, x.Location)))
             .Concat(
                 entity.Indexes.SelectMany(x =>
-                    x.Members.Concat(x.Include).Where(y => y.IsPart).Select(y => (y.Name, y.Location))
+                    x.Members.Concat(x.Include)
+                        .Where(y => y.IsPart)
+                        .Select(y => (y.Name, y.Location))
                 )
             )
             .Where(x => PartName.PartOf(x.Name) is not null)

@@ -435,7 +435,7 @@ public sealed class AggregateFunctionTests
     {
         var diagnostics = Filled.Diagnostics(
             Schema,
-            "query q() { from c in Customer where (from o in c.orders select o).Any(tenant => o.code == session::tenant) select c }"
+            "query q() { from c in Customer where (from o in c.orders select o).Any(tenant => o.code == session.tenant) select c }"
         );
 
         await Assert

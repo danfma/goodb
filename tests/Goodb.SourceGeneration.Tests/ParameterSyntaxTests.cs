@@ -227,7 +227,7 @@ public sealed class ParameterSyntaxTests
     [Arguments("ascending")]
     [Arguments("descending")]
     [Arguments("optional")]
-    [Arguments("std")]
+    [Arguments("trim")]
     public async Task A_word_of_the_language_is_usable_as_a_parameter(string word)
     {
         var units = $$"""

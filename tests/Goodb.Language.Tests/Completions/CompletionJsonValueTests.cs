@@ -91,9 +91,9 @@ public sealed class CompletionJsonValueTests
     {
         var list = Asked.At(
             Header
-                + "query q() { from e in Event let city = e.payload[\"city\"] as String; where city.| select e }"
+                + "query q() { from e in Event let city = e.payload[\"city\"] as String; where trim(|) select e }"
         );
 
-        await Assert.That(list.Items.Select(x => x.Label)).Contains("ToLower");
+        await Assert.That(list.Items.Select(x => x.Label)).Contains("city");
     }
 }

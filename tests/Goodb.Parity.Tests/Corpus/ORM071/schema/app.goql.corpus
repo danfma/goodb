@@ -13,4 +13,4 @@ entity Moment {
   title: String;
 }
 
-query q() { from m in Moment where std::now() > "2024-01-01T00:00:00Z" select m }
+query q() { from m in Moment where now() > "2024-01-01T00:00:00Z" select m }

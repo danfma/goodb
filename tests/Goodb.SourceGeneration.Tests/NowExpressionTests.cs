@@ -8,7 +8,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary><c>std::now()</c> is an instant wherever a unit compares or computes a value.</summary>
+/// <summary><c>now()</c> is an instant wherever a unit compares or computes a value.</summary>
 public sealed class NowExpressionTests
 {
     private const string Schema = """
@@ -53,13 +53,13 @@ public sealed class NowExpressionTests
     [Arguments("m.hour < now()", "ORM065", "DateTime")]
     [Arguments("m.title == now()", "ORM065", "DateTime")]
     [Arguments("m.wall < now()", "ORM048", "now()")]
-    [Arguments("m.at < std::today()", "ORM065", "the functions of the language are")]
+    [Arguments("m.at < std.today()", "ORM065", "the functions of the language are")]
     [Arguments("m.at < app::now()", "ORM105", "'app.now'")]
     [Arguments("m.at < app.now()", "ORM372", "that of the language is 'std.now(…)'")]
     [Arguments("m.at < now() + 1", "ORM065", "two numbers")]
     [Arguments("now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
     [Arguments("m.at in [now()]", "ORM001", "holds literals")]
-    [Arguments("m.at < std::now(1)", "ORM001", "expected ')'")]
+    [Arguments("m.at < std.now(1)", "ORM065", "no argument")]
     public async Task What_is_no_instant_is_refused(string predicate, string id, string message)
     {
         var diagnostics = Diagnostics(
@@ -74,7 +74,7 @@ public sealed class NowExpressionTests
     [Test]
     [Arguments("m.at = app.now()", "ORM372", "'app.now', which is not declared")]
     [Arguments("m.seen = app.today()", "ORM372", "'app.today', which is not declared")]
-    [Arguments("m.at = std::today()", "ORM065", "'std.today' does not exist")]
+    [Arguments("m.at = std.today()", "ORM065", "'std.today' does not exist")]
     public async Task An_assignment_takes_no_function_of_another_library(
         string assignment,
         string id,
@@ -115,13 +115,13 @@ public sealed class NowExpressionTests
 
         var generated = GeneratedSources(source);
 
-        await Assert.That(generated).Contains("= now()");
-        await Assert.That(generated).DoesNotContain("(now())");
+        await Assert.That(generated).Contains("\" = now()");
+        await Assert.That(generated).DoesNotContain("\" = (");
     }
 
     [Test]
-    [Arguments("m.at += now()", "ORM065", "std::now() is not a value to add")]
-    [Arguments("m.at -= (std::today())", "ORM065", "'std.today' does not exist")]
+    [Arguments("m.at += now()", "ORM065", "'now()' is not a value to add")]
+    [Arguments("m.at -= (std.today())", "ORM065", "'std.today' does not exist")]
     public async Task No_call_is_added_to_a_member(string assignment, string id, string message)
     {
         var diagnostics = Diagnostics(
@@ -134,9 +134,9 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("m.at = ", "std::today()", "ORM065")]
+    [Arguments("m.at = ", "std.today()", "ORM065")]
     [Arguments("m.at = ", "app.now()", "ORM372")]
-    [Arguments("m.title = ", "std::today()", "ORM065")]
+    [Arguments("m.title = ", "std.today()", "ORM065")]
     [Arguments("m.wall = ", "now()", "ORM049")]
     [Arguments("m.day = ", "now()", "ORM058")]
     public async Task A_refused_call_is_pointed_at(string target, string call, string id)
@@ -154,8 +154,9 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("at: DateTime @default(std::today());", "std::today()")]
+    [Arguments("at: DateTime @default(std.today());", "std.today()")]
     [Arguments("at: DateTime @min(std::today());", "std::today()")]
+    [Arguments("at: DateTime @min(std.today());", "std.today()")]
     public async Task An_annotation_names_the_unknown_function_and_points_at_it(
         string member,
         string call
@@ -171,7 +172,7 @@ public sealed class NowExpressionTests
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .IsEqualTo($"'{call}' does not exist; the only function is std::now()");
+            .StartsWith("'std.today' does not exist; the functions of the language are 'upper'");
 
         await Assert.That(source[start..end]).IsEqualTo(call);
     }
@@ -188,7 +189,7 @@ public sealed class NowExpressionTests
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .EndsWith("'app.now' does not exist; the clock is std::now()");
+            .EndsWith("'app.now' does not exist; the clock is 'std.now()'");
     }
 
     // With a module in front it is a function of the database (042), which a check does not call.
@@ -214,7 +215,7 @@ public sealed class NowExpressionTests
     public async Task A_call_alone_is_refused_beside_the_members_an_insert_leaves_out()
     {
         var diagnostics = Diagnostics(
-            Schema + "\n\nmutation q() { insert Moment m { m.id = 1; m.at = std::today() } }"
+            Schema + "\n\nmutation q() { insert Moment m { m.id = 1; m.at = std.today() } }"
         );
 
         await Assert

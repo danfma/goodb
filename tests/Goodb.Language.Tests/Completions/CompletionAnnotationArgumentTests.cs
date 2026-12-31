@@ -126,19 +126,19 @@ public sealed class CompletionAnnotationArgumentTests
     [Test]
     [Arguments("tenant: Uuid @default(|);", "next_id,session.tenant_id")]
     [Arguments("tenant: Uuid @default(session.tenant_id, |);", "")]
-    [Arguments("tenant: Uuid @default(session.tenant_id, session::|);", "")]
+    [Arguments("tenant: Uuid @default(session.tenant_id, session.|);", "")]
     [Arguments("tenant: Uuid @default(session.tenant_id, shop.|);", "")]
     [Arguments("tenant: Uuid @default(next_id(1 |));", "")]
     [Arguments("tenant: Uuid @default(count(|));", "")]
-    [Arguments("created: DateTime @default(std::now(|));", "")]
-    [Arguments("created: DateTime @default(std::now |);", "")]
-    [Arguments("created: DateTime @default(std.|);", "")]
+    [Arguments("created: DateTime @default(std.now(|));", "")]
+    [Arguments("created: DateTime @default(std.now |);", "")]
+    [Arguments("created: DateTime @default(std.|);", "now")]
     [Arguments("tenant: Uuid @default(shop::next_id |);", "")]
     [Arguments("tenant: Uuid @default(shop::|);", "")]
     [Arguments("tenant: Uuid @default(shop.shop.|);", "")]
-    [Arguments("tenant: Uuid @default(foo: session::|);", "")]
+    [Arguments("tenant: Uuid @default(foo: session.|);", "")]
     [Arguments("tenant: Uuid @default(foo: shop.|);", "")]
-    [Arguments("created: DateTime @default(foo: std::|);", "")]
+    [Arguments("created: DateTime @default(foo: std.|);", "")]
     [Arguments("tenant: Uuid @postgres::default(|);", "")]
     public async Task Default_offers_values_only_at_valid_argument_positions(
         string member,
@@ -152,7 +152,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("price: Money @default(|);")]
-    [Arguments("price: Money @default(session::|);")]
+    [Arguments("price: Money @default(session.|);")]
     [Arguments("price: Money @default(shop.|);")]
     public async Task Default_on_a_declared_record_member_offers_nothing(string member)
     {
@@ -173,7 +173,7 @@ public sealed class CompletionAnnotationArgumentTests
         );
 
         var crossModuleAbstract = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; x: shared.Base @default(session::|) }",
+            Preamble + "entity Order { id: Int @primary; x: shared.Base @default(session.|) }",
             "module shared\nabstract entity Base { id: Int @primary }"
         );
 
@@ -210,7 +210,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("account: Account @default(|);", "")]
-    [Arguments("account: Account @default(session::|);", "")]
+    [Arguments("account: Account @default(session.|);", "")]
     [Arguments("account: Account @default(shop.|);", "")]
     [Arguments("account: Account @unique(|);", "name")]
     [Arguments("account: Account @column(|);", "")]
@@ -223,7 +223,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("tags: Set<String> @default(|);", "")]
     [Arguments("account: Account @when_deleted(shop.|);", "")]
     [Arguments("account: Account @when_deleted(foo::|);", "")]
-    [Arguments("title: str @policy(session::|);", "")]
+    [Arguments("title: str @policy(session.|);", "")]
     [Arguments("tags: Set<String> @index(|);", "name")]
     public async Task Reference_collection_and_value_collection_members_offer_only_valid_arguments(
         string member,
@@ -239,7 +239,10 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("@table(|)\nabstract entity Base { code: String; }", "")]
-    [Arguments("abstract entity Base { code: String; rules { unique(|); } }", "code")]
+    [Arguments(
+        "abstract entity Base { code: String; rules { unique(|); } }",
+        "code,length,lower,trim,upper"
+    )]
     [Arguments("alias Label = String @max_length(|);", "")]
     [Arguments("alias Label = String @max_length(10, |);", "")]
     [Arguments("alias Label = String @unique(|);", "")]
@@ -247,22 +250,22 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("postgres::extension pg_trgm @schema(|);", "")]
     [Arguments("postgres::extension pg_trgm @table(|);", "")]
     [Arguments("@policy(|)\nrecord Item { code: String; }", "")]
-    [Arguments("@policy(session::|)\nrecord Item { code: String; }", "")]
+    [Arguments("@policy(session.|)\nrecord Item { code: String; }", "")]
     [Arguments("@policy(|)\nquery q() { from a in Account select a }", "")]
-    [Arguments("@policy(session::|)\nquery q() { from a in Account select a }", "")]
-    [Arguments("@policy(session::|)\ncommand c() { }", "")]
-    [Arguments("@policy(session::|)\nsession other: Uuid;", "")]
+    [Arguments("@policy(session.|)\nquery q() { from a in Account select a }", "")]
+    [Arguments("@policy(session.|)\ncommand c() { }", "")]
+    [Arguments("@policy(session.|)\nsession other: Uuid;", "")]
     [Arguments("@policy(|)\nfunction f(): Int = \"f\";", "")]
     [Arguments("@policy(|)\npostgres::extension pg_trgm;", "")]
-    [Arguments("@policy(session::|)\nscalar Code", "")]
-    [Arguments("@policy(session::|)\nscalar", "")]
-    [Arguments("entity Order { @policy(session::|)\n code: }", "")]
-    [Arguments("entity Order { @policy(session::|); }", "")]
-    [Arguments("entity Order { @policy(session::|) }", "")]
+    [Arguments("@policy(session.|)\nscalar Code", "")]
+    [Arguments("@policy(session.|)\nscalar", "")]
+    [Arguments("entity Order { @policy(session.|)\n code: }", "")]
+    [Arguments("entity Order { @policy(session.|); }", "")]
+    [Arguments("entity Order { @policy(session.|) }", "")]
     [Arguments("entity Order { @policy(|) }", "")]
     [Arguments("entity Order { @policy(|) rules { } }", "")]
-    [Arguments("entity Order { titles: Set<String>(from: ) @policy(session::|) }", "")]
-    [Arguments("@policy(session::|)\nentity", "")]
+    [Arguments("entity Order { @policy(session.|)\n titles: Set<String>(from: ); }", "")]
+    [Arguments("@policy(session.|)\nentity", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
         string expected
@@ -287,7 +290,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("primary(|);", "id,code,amount,tenant,account")]
-    [Arguments("unique(|);", "id,code,amount,tenant,account")]
+    [Arguments("unique(|);", "id,code,amount,tenant,account,length,lower,trim,upper")]
     [Arguments("postgres::index(code, include: (|));", "id,amount,tenant,account")]
     [Arguments("postgres::policy(true, force: |);", "true")]
     [Arguments("table(|);", "")]
@@ -307,7 +310,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("tenant: Uuid @default(|);", "")]
-    [Arguments("tenant: Uuid @default(session::|);", "")]
+    [Arguments("tenant: Uuid @default(session.|);", "")]
     [Arguments("tenant: Uuid @default(shop.|);", "")]
     [Arguments("code: String @primary(|);", "")]
     [Arguments("code: String @unique(|);", "")]
@@ -394,7 +397,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@min_length(1, |)", "name")]
     [Arguments("@regex(\"^a$\", |)", "name")]
     [Arguments("@max_length(10, name: |)", "")]
-    [Arguments("@max_length(10, std::|)", "")]
+    [Arguments("@max_length(10, std.|)", "")]
     [Arguments("@max_length(10 |)", "")]
     [Arguments("@column(\"col\", |)", "")]
     [Arguments("@postgres::column_type(\"text\", |)", "force")]
@@ -412,7 +415,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(where: |)", "")]
     [Arguments("@unique(\"x\", |)", "")]
     [Arguments("@unique(foo.|)", "")]
-    [Arguments("@unique(std::now(|))", "")]
+    [Arguments("@unique(std.now(|))", "")]
     [Arguments("@concurrency(id, |)", "")]
     [Arguments("@concurrency(1, |)", "")]
     public async Task Positional_and_named_value_positions_on_members_offer_only_expected_arguments(
@@ -433,8 +436,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(code |)", "")]
     [Arguments("@unique(code.|)", "")]
     [Arguments("@unique(shop.|)", "")]
-    [Arguments("@unique(std::|)", "")]
-    [Arguments("@unique(std::now(|))", "")]
+    [Arguments("@unique(std.|)", "length,lower,trim,upper")]
+    [Arguments("@unique(std.now(|))", "")]
     [Arguments("@unique(where: |)", "")]
     [Arguments("@unique(where: amount is |)", "")]
     [Arguments("@unique(code, where: amount > 0, where: |)", "")]
@@ -468,7 +471,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@check(amount > 0, language: \"goql\", language: |)", "")]
     [Arguments("@check(amount > 0 |)", "")]
     [Arguments("@check((amount > 0 |))", "")]
-    [Arguments("@check(amount > std::now(|))", "")]
+    [Arguments("@check(amount > std.now(|))", "")]
     [Arguments("@check(\"amount > 0\" |)", "")]
     [Arguments("@check(code.|)", "")]
     [Arguments("@check(shop.|)", "")]
@@ -486,14 +489,14 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@policy(amount in |)", "")]
     [Arguments("@policy(amount in [|])", "")]
     [Arguments("@policy(amount in [(|)])", "")]
-    [Arguments("@policy(amount in [session::|])", "")]
+    [Arguments("@policy(amount in [session.|])", "")]
     [Arguments("@policy(amount in [amount |])", "")]
     [Arguments("@table(schema: |)", "")]
     [Arguments("@table(schema: (|))", "")]
     [Arguments("@table(shop.|)", "")]
     [Arguments("@table(\"orders\" |)", "")]
     [Arguments("@sqlite::policy(|)", "")]
-    [Arguments("@sqlite::policy(session::|)", "")]
+    [Arguments("@sqlite::policy(session.|)", "")]
     [Arguments("@sqlite::index(code, where: |)", "")]
     [Arguments("@postgres::primary(|)", "")]
     [Arguments("@foo::primary(|)", "")]
@@ -681,7 +684,7 @@ public sealed class CompletionAnnotationArgumentTests
         [
             ("@primary(|)", "id,code,amount,tenant,account"),
             ("@concurrency(|)", ""),
-            ("@unique(|)", "id,code,amount,tenant,account"),
+            ("@unique(|)", "id,code,amount,tenant,account,length,lower,trim,upper"),
             ("@check(|)", "id,code,amount,tenant,account"),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
@@ -704,8 +707,8 @@ public sealed class CompletionAnnotationArgumentTests
             ("@setting(|)", ""),
             ("@postgres::column_type(|)", ""),
             ("@csharp(|)", ""),
-            ("@index(|)", "id,code,amount,tenant,account"),
-            ("@postgres::index(|)", "id,code,amount,tenant,account"),
+            ("@index(|)", "id,code,amount,tenant,account,length,lower,trim,upper"),
+            ("@postgres::index(|)", "id,code,amount,tenant,account,length,lower,trim,upper"),
             ("@when_deleted(|)", ""),
             ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),
@@ -715,7 +718,7 @@ public sealed class CompletionAnnotationArgumentTests
         [
             ("@primary(|)", "code,amount,tenant,account"),
             ("@concurrency(|)", ""),
-            ("@unique(|)", "code,amount,tenant,account"),
+            ("@unique(|)", "code,amount,tenant,account,length,lower,trim,upper"),
             ("@check(|)", "code,amount,tenant,account"),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
@@ -738,8 +741,8 @@ public sealed class CompletionAnnotationArgumentTests
             ("@setting(|)", ""),
             ("@postgres::column_type(|)", ""),
             ("@csharp(|)", ""),
-            ("@index(|)", "code,amount,tenant,account"),
-            ("@postgres::index(|)", "code,amount,tenant,account"),
+            ("@index(|)", "code,amount,tenant,account,length,lower,trim,upper"),
+            ("@postgres::index(|)", "code,amount,tenant,account,length,lower,trim,upper"),
             ("@when_deleted(|)", ""),
             ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),

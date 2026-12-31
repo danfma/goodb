@@ -149,7 +149,7 @@ public sealed class EachFormTests
         "write 'sum(from x in c.orders select x.total * 2)'"
     )]
     [Arguments(
-        "max(c.orders.each.code.Trim())",
+        "max(trim(c.orders.each.code))",
         "ORM642",
         "write 'max(from x in c.orders select trim(x.code))'"
     )]

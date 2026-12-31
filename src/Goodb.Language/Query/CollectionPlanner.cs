@@ -277,7 +277,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 Refuse(
                     collection,
-                    $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'any(…)', 'all(…)', 'count(…)', 'Contains' or 'ContainsKey'"
+                    $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'any(…)', 'all(…)', 'count(…)', 'in' or 'has_key(…)'"
                 );
 
                 return null;
@@ -326,8 +326,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return Refuse(
                 call,
                 isMap
-                    ? "a Map is searched by its keys, with 'ContainsKey'"
-                    : $"'ContainsKey' is a method of a Map, not of a {reference.Kind}"
+                    ? "a Map is searched by its keys, with 'has_key(…)'"
+                    : $"'has_key' asks a Map, not a {reference.Kind}"
             );
         }
 

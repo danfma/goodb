@@ -257,11 +257,10 @@ public sealed class CompletionRuleTests
 
     // What the collection cannot hold is refused; a number that widens to what it holds is not.
     [Test]
-    [Arguments("b.hours.Contains(|)", "hour, b", "moment, small, text, std::now, stamp, who")]
-    [Arguments("b.totals.Contains(|)", "small, b", "moment, hour, text, std::now, stamp, who")]
-    [Arguments("b.scores.ContainsKey(|)", "text, who, b", "moment, hour, small, std::now, stamp")]
-    [Arguments("b.scores.Contains(|)", "small, b", "moment, hour, text, std::now, stamp, who")]
-    [Arguments("b.id == |", "small, moment, hour, text, std::now, stamp, who, b", "")]
+    [Arguments("| in b.hours", "hour, b", "moment, small, text, now, stamp, who")]
+    [Arguments("| in b.totals", "small, b", "moment, hour, text, now, stamp, who")]
+    [Arguments("has_key(b.scores, |)", "text, who, b", "moment, hour, small, now, stamp")]
+    [Arguments("b.id == |", "small, moment, hour, text, now, stamp, who, b", "")]
     public async Task A_value_that_a_collection_cannot_hold_is_not_looked_for(
         string condition,
         string offered,
@@ -275,7 +274,7 @@ public sealed class CompletionRuleTests
                     + "query q(moment: DateTime, hour: Time, small: Int, text: String) "
                     + $"{{ from b in Box where {condition} select b }}"
             )
-            .Select(x => x.Replace("session::", string.Empty))
+            .Select(x => x.Replace("session.", string.Empty))
             .ToList();
 
         await Assert.That(Among(offered)).IsEquivalentTo(Listed(offered));

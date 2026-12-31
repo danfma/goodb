@@ -6,6 +6,6 @@ entity Customer {
   email: String @unique;
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
   }
 }

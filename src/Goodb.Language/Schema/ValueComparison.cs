@@ -70,12 +70,12 @@ internal static class ValueComparison
     {
         if (type.IsCollection)
         {
-            return "a collection is searched with 'Contains', 'ContainsKey' and 'count(…)'";
+            return "a collection is searched with 'in', 'has_key(…)' and 'count(…)'";
         }
 
         if (type.IsBinary)
         {
-            return "Bytes supports '==', '!=', 'in' and 'Length'";
+            return "Bytes supports '==', '!=', 'in' and 'length(…)'";
         }
 
         return type.Name == "Json"

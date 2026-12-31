@@ -171,10 +171,10 @@ public sealed class CompletionGroupByTests
             Schema
                 + "query q() { from o in Order group o by o.shop into g "
                 + "let last_status = max(from x in g select x.status); "
-                + "where last_status.| select { g.shop } }"
+                + "where trim(|) select { g.shop } }"
         );
 
-        await Assert.That(labels).Contains("StartsWith").And.Contains("Length");
+        await Assert.That(labels).Contains("last_status");
     }
 
     [Test]

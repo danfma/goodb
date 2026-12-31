@@ -116,10 +116,10 @@ public sealed class CompletionEachTests
         var offered = Asked.Labels(
             Schema
                 + Holders
-                + $"query q() {{ from h in Holder let v = {value} where v.| select h }}"
+                + $"query q() {{ from h in Holder let v = {value} where trim(|) select h }}"
         );
 
-        await Assert.That(offered).Contains("StartsWith");
+        await Assert.That(offered).Contains("v");
     }
 
     private static string Offered(string body) =>

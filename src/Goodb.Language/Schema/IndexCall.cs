@@ -119,7 +119,9 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
 
         if (function is not { MayBeIndexKey: true, Text: { } text })
         {
-            var names = LanguageFunctions.All.Where(x => x.MayBeIndexKey).Select(x => $"'{x.Name}'");
+            var names = LanguageFunctions
+                .All.Where(x => x.MayBeIndexKey)
+                .Select(x => $"'{x.Name}'");
 
             return Refused(
                 $"an index is not over '{call.Written}'; of the functions of the language it takes {string.Join(", ", names)}"
@@ -128,7 +130,9 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
 
         if (call.Arguments.Count != 1)
         {
-            return Refused($"'{call.Written}' takes 1 argument(s), and {call.Arguments.Count} given");
+            return Refused(
+                $"'{call.Written}' takes 1 argument(s), and {call.Arguments.Count} given"
+            );
         }
 
         // That it names no member is said of every call.

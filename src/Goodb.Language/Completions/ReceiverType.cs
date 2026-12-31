@@ -18,9 +18,6 @@ internal abstract record ReceiverType
     /// <summary>The rows of a collection, or of a query in parentheses.</summary>
     internal sealed record OfRows(CatalogEntity? Entity) : ReceiverType
     {
-        /// <summary>The methods available on a table-backed collection (048); entity collections have no methods.</summary>
-        public IReadOnlyList<MethodShape>? Methods { get; init; }
-
         /// <summary>The value type of the keys of a map.</summary>
         public string? Key { get; init; }
 

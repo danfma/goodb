@@ -132,8 +132,8 @@ public sealed class ReferencesTests
             .IsEqualTo(
                 """
                 app.goql: session [tenant]: Int
-                app.goql: number: Int @default(session::[tenant])
-                units.goql: where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session::[tenant]
+                app.goql: number: Int @default(session.[tenant])
+                units.goql: where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session.[tenant]
                 """
             );
     }

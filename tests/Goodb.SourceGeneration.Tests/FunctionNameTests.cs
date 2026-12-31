@@ -82,7 +82,7 @@ public sealed class FunctionNameTests
     {
         var result = Run(new TestAdditionalText("schema/one.goql", $"module std; {Function}"));
 
-        await Assert.That(Reported(result)).IsEquivalentTo(["ORM371"]);
+        await Assert.That(Reported(result)).IsEquivalentTo(["ORM064", "ORM371"]);
     }
 
     private static IEnumerable<string> Reported(GeneratorDriverRunResult result) =>

@@ -285,7 +285,6 @@ public sealed class UpsertTests
     [Test]
     [Arguments("excluded")]
     [Arguments("old")]
-    [Arguments("session")]
     [Arguments("statement")]
     [Arguments("writer")]
     [Arguments("reader")]
@@ -327,7 +326,6 @@ public sealed class UpsertTests
     [Arguments("excluded")]
     [Arguments("old")]
     [Arguments("statement")]
-    [Arguments("session")]
     public async Task A_name_of_the_generator_is_a_binding_before_an_upsert(string name)
     {
         var source = $$"""

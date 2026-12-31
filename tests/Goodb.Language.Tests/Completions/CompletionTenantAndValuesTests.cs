@@ -112,11 +112,11 @@ public sealed class CompletionTenantAndValuesTests
 
         await Assert.That(inUnit).Contains("session.tenant_id");
         await Assert.That(inPolicy).Contains("session.tenant_id").And.Contains("tenant");
-        await Assert.That(inDefault).Contains("session.tenant_id").And.DoesNotContain("std::now");
+        await Assert.That(inDefault).Contains("session.tenant_id").And.DoesNotContain("now");
 
         await Assert
             .That(inDateTimeDefault)
-            .Contains("std::now")
+            .Contains("now")
             .And.DoesNotContain("session.tenant_id");
     }
 
@@ -128,8 +128,7 @@ public sealed class CompletionTenantAndValuesTests
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == |) }"
         );
         var prefixed = Asked.Labels(
-            Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|) }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session.|) }"
         );
 
         await Assert.That(whole).DoesNotContain("session.tenant_id");
@@ -142,17 +141,17 @@ public sealed class CompletionTenantAndValuesTests
         var inUnit = Asked.Labels(
             Tenant
                 + "entity Product { id: Int @primary; tenant: Uuid }\n"
-                + "query q() { from p in Product where p.tenant == session::| select p }"
+                + "query q() { from p in Product where p.tenant == session.| select p }"
         );
         var inPolicy = Asked.Labels(
             Tenant
                 + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session.ten|) } }"
         );
         var inDefault = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session.|) }"
         );
         var ofAnotherFile = Asked.Labels(
-            "module shop\nentity Product { id: Int @primary; tenant: Uuid @default(session::|) }",
+            "module shop\nentity Product { id: Int @primary; tenant: Uuid @default(session.|) }",
             "module shop\nsession tenant_id: Uuid"
         );
 
@@ -264,29 +263,32 @@ public sealed class CompletionTenantAndValuesTests
 
         var ofSet = InQuery(Holders, "select { x = p.locales.| }");
         var ofMap = InQuery(Holders, "select { x = p.texts.| }");
-        var ofElement = InQuery(Holders, "select { x = any(from v in p.locales where v.|) }");
+        var ofElement = InQuery(Holders, "select { x = any(from v in p.locales where trim(|)) }");
         var inShape = InQuery(Holders, "select p { | }");
 
         await Assert
             .That(ofSet)
-            .Contains("Contains")
+            .DoesNotContain("Contains")
             .And.DoesNotContain("Any")
             .And.DoesNotContain("text");
-        await Assert.That(ofMap).Contains("ContainsKey").And.DoesNotContain("Contains");
-        await Assert.That(ofElement).Contains("StartsWith");
+        await Assert.That(ofMap).DoesNotContain("ContainsKey").And.DoesNotContain("Contains");
+        await Assert.That(ofElement).Contains("v");
         await Assert.That(inShape).Contains("locales").And.Contains("texts");
         await Assert.That(inShape).DoesNotContain("locales: { id }");
     }
 
     [Test]
-    public async Task A_bytes_is_offered_its_length()
+    public async Task A_bytes_has_a_length_and_no_method()
     {
-        var labels = Asked.Labels(
-            "module shop\nentity File { id: Int @primary; content: Bytes }\n"
-                + "query q() { from f in File select { size = f.content.| } }"
-        );
+        const string File = "module shop\nentity File { id: Int @primary; content: Bytes }\n";
 
-        await Assert.That(labels).IsEquivalentTo(["Length"]);
+        var labels = Asked.Labels(
+            File + "query q() { from f in File select { size = f.content.| } }"
+        );
+        var taken = Asked.Labels(File + "query q() { from f in File select { size = length(|) } }");
+
+        await Assert.That(labels).IsEmpty();
+        await Assert.That(taken).Contains("f");
     }
 
     [Test]
@@ -323,19 +325,18 @@ public sealed class CompletionTenantAndValuesTests
     public async Task Nothing_is_offered_after_the_word_session_where_it_is_not_read()
     {
         var inColumn = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|) }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session.|) }"
         );
 
         var inCheck = Asked.Labels(
-            Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|) }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session.|) }"
         );
 
         // Of a policy, only the condition reads it: 'name:' is a text.
         var inPolicyName = Asked.Labels(
             Tenant
                 + ""
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session.tenant_id, name: session::|) } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session.tenant_id, name: session.|) } }"
         );
 
         await Assert.That(inPolicyName).IsEmpty();

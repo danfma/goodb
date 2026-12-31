@@ -322,8 +322,11 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>Whether only the name of a parameter may be written, as after <c>skip</c> and <c>when</c>.</summary>
     public bool IsParameterOnly { get; init; }
 
-    /// <summary>What the value is looked for in, where it is the argument of <c>Contains</c> or <c>ContainsKey</c>.</summary>
+    /// <summary>What the value is looked for in, where it is before <c>in</c> or an argument that is sought.</summary>
     public SearchedCollection? SoughtIn { get; init; }
+
+    /// <summary>The type that the function of the language takes there (105), where it is an argument of one.</summary>
+    public string? ArgumentType { get; init; }
 
     /// <summary>The member of the row of a command that the value is assigned to, whole or as an item of it.</summary>
     public AssignedMember? AssignedTo { get; init; }
@@ -411,7 +414,7 @@ internal sealed record AssignedMember(string Alias, string Member)
 /// <summary>A collection that a value or a key is looked for in.</summary>
 /// <param name="Receiver">The collection.</param>
 /// <param name="IsForKey">Whether a key of it is looked for.</param>
-/// <param name="IsOfItem">Whether it is the key of <c>map[…]</c>, and not what a method looks for.</param>
+/// <param name="IsOfItem">Whether it is the key of <c>map[…]</c>, and not what a function looks for.</param>
 internal sealed record SearchedCollection(
     Expression Receiver,
     bool IsForKey,
@@ -455,6 +458,9 @@ internal sealed record ExpectedFunction(string Module) : Expectation
 
     /// <summary>Whether an index calls it over its members (101).</summary>
     public bool IsOfIndex { get; init; }
+
+    /// <summary>Whether a <c>@default</c> calls it.</summary>
+    public bool IsOfDefault { get; init; }
 }
 
 /// <summary>A member of the shape of a selection.</summary>

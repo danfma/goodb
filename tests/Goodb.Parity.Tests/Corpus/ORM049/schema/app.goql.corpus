@@ -13,4 +13,4 @@ entity Moment {
   title: String;
 }
 
-mutation q() { update Moment m where m.id == 1 set { m.wall = std::now() } }
+mutation q() { update Moment m where m.id == 1 set { m.wall = now() } }

@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
@@ -175,7 +176,13 @@ internal static class UnitItems
                     .Functions(subject.Module, subject)
                     .Concat(FunctionItems.QualifiedFunctions(subject))
                     .Concat(Aggregates(expected))
-                    .Concat(expected.IsTestedForNull ? [] : GivenValues(expected, subject)),
+                    .Concat(
+                        FunctionItems.OfTheLanguage(
+                            subject,
+                            x => !expected.IsTestedForNull || x == LanguageFunctions.Length
+                        )
+                    )
+                    .Concat(expected.IsTestedForNull ? [] : SessionValues(expected, subject)),
                 expectedType
             )
             : [];
@@ -186,23 +193,25 @@ internal static class UnitItems
 
         var values = names.Concat(parameters).Concat(bindings).Concat(functions).Concat(words);
 
-        return expected.SoughtIn is { } searched
-            ? SoughtItems.In(searched, scope, values, subject)
+        return expected.SoughtIn is { } searched ? SoughtItems.In(searched, scope, values, subject)
+            : expected.ArgumentType is { } taken ? values.Where(x => IsTakenAs(taken, x.ValueType))
             : values;
     }
 
-    // What the library and the session give, which is never missing.
-    private static IEnumerable<Completion> GivenValues(
+    // A value whose type is not known, as a row whose member may be meant, is left to the build.
+    private static bool IsTakenAs(string taken, string? given) =>
+        given is null
+        || !TypeMap.TryMap(given, out _)
+        || taken.Split([" | "], System.StringSplitOptions.None).Contains(given);
+
+    // What the session gives, which is never missing.
+    private static IEnumerable<Completion> SessionValues(
         ExpectedValue expected,
         CompletionSubject subject
-    )
-    {
-        var session = expected.HasSession
+    ) =>
+        expected.HasSession
             ? SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
             : [];
-
-        return session.Prepend(FunctionItems.LibraryCall());
-    }
 
     // A group is no value, and each of its keys is one.
     private static IEnumerable<Completion> NamesOf(
@@ -212,8 +221,23 @@ internal static class UnitItems
         expected.Scope.Names.SelectMany(x =>
             x.Origin == NameOrigin.Group && !expected.StartsPath
                 ? KeysOf(x, expected, subject)
-                : [NameOf(x)]
+                : [TypedNameOf(x, expected, subject)]
         );
+
+    // The type is sought only where the argument of a function asks for one (105).
+    private static Completion TypedNameOf(
+        ScopedName name,
+        ExpectedValue expected,
+        CompletionSubject subject
+    ) =>
+        expected.ArgumentType is not null
+        && new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).OfName(name)
+            is ReceiverType.OfValue { Type: var type }
+            ? NameOf(name) with
+            {
+                ValueType = type,
+            }
+            : NameOf(name);
 
     private static IEnumerable<Completion> KeysOf(
         ScopedName group,

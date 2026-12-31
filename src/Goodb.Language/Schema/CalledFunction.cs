@@ -34,7 +34,9 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
             // The module of a call without '::' may be one that the composition gave it, which nobody wrote.
             var written = call.UsesColons ? call.Written : call.Name;
 
-            return Refused($"'{written}' does not exist; the clock is '{LanguageFunctions.Now.Qualified}()'");
+            return Refused(
+                $"'{written}' does not exist; the clock is '{LanguageFunctions.Now.Qualified}()'"
+            );
         }
 
         // 'postgres' and 'sqlite' name a database, which no module is.

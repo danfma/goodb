@@ -217,23 +217,17 @@ public sealed class OneSyntaxConverterTests
         await Assert.That(File.ReadAllText(file)).IsEqualTo("module shop\n\n" + QueryOf(after));
     }
 
-    // The compiler does not read 'length(…)' yet: it is the name before it that has to give the same C#.
     [Test]
-    [Arguments("select { b.id; b.title.Length }", "select { b.id; length = b.title.Length }")]
-    [Arguments(
-        "group b by b.title.Length into g select { g.Length; n = count(g) }",
-        "group b by length = b.title.Length into g select { g.length; n = count(g) }"
-    )]
-    public async Task The_name_that_a_field_gets_is_the_same_in_CSharp(string before, string after)
+    [Arguments("select { b.id; length = length(b.title) }")]
+    [Arguments("group b by length = length(b.title) into g select { g.length; n = count(g) }")]
+    public async Task The_name_that_a_field_gets_is_the_same_in_CSharp(string converted)
     {
         const string book =
             "module shop\nentity Book { id: Int @primary; title: String }\nquery q() { from b in Book ";
 
-        var first = Generated(book + before + " }");
-        var second = Generated(book + after + " }");
+        var generated = Generated(book + converted + " }");
 
-        await Assert.That(first).Contains("int Length");
-        await Assert.That(second).Contains("int Length");
+        await Assert.That(generated).Contains("int Length");
     }
 
     [Test]

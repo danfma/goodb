@@ -5,7 +5,7 @@ entity Customer {
   tenant_id: Uuid;
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, name: "one");
-    postgres::policy(tenant_id != session::tenant_id, name: "two");
+    postgres::policy(tenant_id == session.tenant_id, name: "one");
+    postgres::policy(tenant_id != session.tenant_id, name: "two");
   }
 }

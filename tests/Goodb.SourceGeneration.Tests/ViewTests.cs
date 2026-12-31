@@ -97,7 +97,7 @@ public sealed class ViewTests
     )]
     [Arguments(
         "from a in Article where a.id == session.tenant select { a.title }",
-        "reads 'session::tenant'"
+        "reads 'session.tenant'"
     )]
     [Arguments("from r in Read select { r.title }", "View 'Read' reads itself")]
     [Arguments(

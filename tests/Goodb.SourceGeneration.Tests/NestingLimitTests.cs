@@ -50,7 +50,6 @@ public sealed class NestingLimitTests
             (" || ", "x.id == 1"),
             (" + ", "x.id"),
             (" * ", "x.id"),
-            (".Trim()", ""),
             ("[x.s]", ""),
         ];
 
@@ -158,8 +157,6 @@ public sealed class NestingLimitTests
     [Arguments("query q() { from x in A select { v = # } }", " + ", "x.s")]
     [Arguments("query q() { from x in A order by # select x }", " + ", "x.id")]
     [Arguments("mutation m() { update A x where x.id == 1 set { x.id = # } }", " + ", "x.id")]
-    [Arguments("query q() { from x in A where x.s# != x.s select x }", ".Trim()", "")]
-    [Arguments("query q() { from x in A select { v = x.s# } }", ".Trim()", "")]
     [Arguments("entity B { id: Int @primary @check(# > 0) }", " | ", "id")]
     [Arguments("entity B { id: Int @primary @check(# > 0) }", " + ", "id")]
     [Arguments("entity B { id: Int @primary @check(#) }", " && ", "id > 0")]
@@ -244,15 +241,14 @@ public sealed class NestingLimitTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
     }
 
-    // The name of a method is no member of the path.
     [Test]
-    public async Task A_method_after_a_path_of_thirty_two_members_builds()
+    public async Task A_function_of_a_path_of_thirty_two_members_builds()
     {
         var result = Run(
             Schema
-                + "query q(n: String) { from x in A where x."
+                + "query q(n: String) { from x in A where trim(x."
                 + Repeated("next.", 31)
-                + "s.Trim() == n select x }"
+                + "s) == n select x }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -260,7 +256,7 @@ public sealed class NestingLimitTests
 
     [Test]
     [Arguments("s")]
-    [Arguments("s.Trim()")]
+    [Arguments("s.date")]
     public async Task A_path_of_thirty_three_members_is_too_long(string end)
     {
         var result = Run(

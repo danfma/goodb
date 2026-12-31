@@ -113,9 +113,7 @@ public sealed class LocalDateTimeTests
 
     [Test]
     [Arguments("mutation m(id: Int) { insert Place p { p.id = id; p.opens = now() } }")]
-    [Arguments(
-        "mutation m(id: Int) { update Event e where e.id == id set { e.local = now() } }"
-    )]
+    [Arguments("mutation m(id: Int) { update Event e where e.id == id set { e.local = now() } }")]
     [Arguments("mutation m(id: Int) { insert Slot s { s.id = id; s.day.starts = now() } }")]
     public async Task Now_assigned_to_a_LocalDateTime_reports_ORM049(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM049");

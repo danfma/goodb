@@ -61,11 +61,11 @@ public sealed class CollectionTableMissingValueTests
     }
 
     [Test]
-    [Arguments("where p.tags.Contains(maybe)")]
+    [Arguments("where maybe in p.tags")]
     [Arguments("where maybe in p.steps")]
     [Arguments("where has_key(p.titles, maybe)")]
     [Arguments("where p.tags.Contains(null)")]
-    [Arguments("where p.addresses.Contains(maybe_address)")]
+    [Arguments("where maybe_address in p.addresses")]
     [Arguments("where any(from x in p.tags where x == maybe)")]
     [Arguments("where any(from a in p.addresses where a.zip == null)")]
     public async Task No_item_that_may_be_missing_is_sought(string filter)

@@ -8,7 +8,7 @@ entity Product {
   tags: Set<String>(table: "product_tags");
 
   rules {
-    postgres::policy(tenant == session::tenant);
+    postgres::policy(tenant == session.tenant);
     postgres::policy(true, to: "janitor", for: "select");
   }
 }

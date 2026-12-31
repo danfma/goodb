@@ -78,10 +78,7 @@ public sealed class RuleNamingTests
         "email: String; n: Int; rules { postgres::policy(t == session.t); unique(email, where: n > 0) }",
         "'unique' of"
     )]
-    [Arguments(
-        "email: String @unique; rules { postgres::policy(t == session.t) }",
-        "'@unique' of"
-    )]
+    [Arguments("email: String @unique; rules { postgres::policy(t == session.t) }", "'@unique' of")]
     public async Task A_unique_value_across_tenants_is_named_as_it_is_written(
         string members,
         string expected

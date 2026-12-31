@@ -30,10 +30,10 @@ public sealed class CompletionEntityRulesTests
     [Arguments("@primary(|)")]
     [Arguments("@check(|)")]
     [Arguments("@postgres::policy(|)")]
-    [Arguments("@postgres::policy(session::|)")]
+    [Arguments("@postgres::policy(session.|)")]
     [Arguments("@postgres::policy(true, |)")]
     [Arguments("@sqlite::policy(|)")]
-    [Arguments("@sqlite::policy(session::|)")]
+    [Arguments("@sqlite::policy(session.|)")]
     public async Task Removed_entity_rule_annotations_before_entity_offer_nothing(string annotation)
     {
         var schema = $$"""

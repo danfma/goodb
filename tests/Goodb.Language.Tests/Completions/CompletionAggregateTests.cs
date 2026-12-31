@@ -133,7 +133,7 @@ public sealed class CompletionAggregateTests
 
         await Assert
             .That(ofTags)
-            .Contains("Contains")
+            .DoesNotContain("Contains")
             .And.DoesNotContain("Count")
             .And.DoesNotContain("Any");
     }
@@ -244,16 +244,16 @@ public sealed class CompletionAggregateTests
     {
         var throughLet = Asked.Labels(
             Schema
-                + "query q() { from c in Customer let m = max(from o in c.orders select o.code); where m.| select c }"
+                + "query q() { from c in Customer let m = max(from o in c.orders select o.code); where trim(|) select c }"
         );
 
-        var direct = Asked.Labels(
+        var ofNumber = Asked.Labels(
             Schema
-                + "query q() { from c in Customer where max(from o in c.orders select o.code).| select c }"
+                + "query q() { from c in Customer let m = sum(from o in c.orders select o.total); where trim(|) select c }"
         );
 
-        await Assert.That(throughLet).Contains("StartsWith").And.Contains("Length");
-        await Assert.That(direct).Contains("StartsWith").And.Contains("Length");
+        await Assert.That(throughLet).Contains("m");
+        await Assert.That(ofNumber).DoesNotContain("m");
     }
 
     [Test]
@@ -339,13 +339,14 @@ public sealed class CompletionAggregateTests
 
             query q() {
                 from i in Invoice
-                where max(from b in billing.Invoice select b.number).|
+                let m = max(from b in billing.Invoice select b.number)
+                where trim(|)
                 select i
             }
             """;
 
         var labels = Asked.Labels(Local, Billing);
 
-        await Assert.That(labels).Contains("StartsWith").And.Contains("Length");
+        await Assert.That(labels).Contains("m");
     }
 }

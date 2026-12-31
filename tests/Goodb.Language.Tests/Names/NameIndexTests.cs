@@ -51,11 +51,11 @@ public sealed class NameIndexTests
                 "titles:Query wanted:Parameter String:ValueType "
                     + "b:RowAlias Book:Entity "
                     + "next:Let b:RowAlias owner:Member name:Member "
-                    + "b:RowAlias title:Member wanted:Parameter b:RowAlias owner:Member name:Member Length:BuiltinMember "
+                    + "b:RowAlias title:Member wanted:Parameter length:Function b:RowAlias owner:Member name:Member "
                     + "next:Let b:RowAlias title:Member "
-                    + "size:ResultMember b:RowAlias title:Member Trim:Method Length:BuiltinMember "
+                    + "size:ResultMember length:Function trim:Function b:RowAlias title:Member "
                     + "mine:ResultMember any:AggregateFunction o:RowAlias b:RowAlias owner:Member books:Member o:RowAlias title:Member wanted:Parameter "
-                    + "tagged:ResultMember b:RowAlias owner:Member tags:Member Contains:Method wanted:Parameter "
+                    + "tagged:ResultMember wanted:Parameter b:RowAlias owner:Member tags:Member "
                     + "other:ResultMember any:AggregateFunction x:RowAlias Book:Entity x:RowAlias title:Member wanted:Parameter"
             );
     }

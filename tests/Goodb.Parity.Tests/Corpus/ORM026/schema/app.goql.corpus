@@ -13,4 +13,4 @@ entity Moment {
   title: String;
 }
 
-mutation q() { insert Moment m { m.id = 1 m.at = std::today() } }
+mutation q() { insert Moment m { m.id = 1 m.at = std.today() } }

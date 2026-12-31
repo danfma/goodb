@@ -8,8 +8,8 @@ entity Student {
   tenant_id: Uuid;
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
     postgres::policy(true, to: "parity_relay", for: "truncate");
-    postgres::policy(tenant_id == session::tenant_id, for: "select");
+    postgres::policy(tenant_id == session.tenant_id, for: "select");
   }
 }
