@@ -170,6 +170,83 @@ public sealed class MemberConversionConformanceTests
         }
     }
 
+    // A second 'alter' says the size of the value before the entity comes, over the same column.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_later_alter_gives_a_smaller_size_before_the_entity_comes(bool isScript)
+    {
+        var steps = new[]
+        {
+            "create module app; create entity Booking { id: Int @primary; "
+                + "room: String(20)? @postgres::column_type(\"text\") }",
+            "module app; alter entity Booking { alter room: Hall? }; "
+                + "alter entity Booking { alter room: String(5)? @postgres::column_type(\"text\") }; "
+                + "create entity Hall { code: String(5) @primary @postgres::column_type(\"text\") }",
+        };
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(steps[..1]);
+            await database.ExecuteAsync("INSERT INTO [app.booking] (id, room) VALUES (10, 'A1');");
+            await database.MigratesAsync(steps);
+
+            await Assert.That(await database.DifferenceAsync(steps)).IsEmpty();
+
+            await Assert
+                .That(await database.RowsAsync("SELECT id, room FROM [app.booking]"))
+                .IsEquivalentTo(["10|A1"]);
+        }
+    }
+
+    // The 'run' takes 'c' out of the key of a desk and drops the column of the booking; the index is removed by the name
+    // that it had while the owner was a relation.
+    [Test]
+    public async Task An_index_is_removed_by_its_former_name_once_its_part_left_the_key()
+    {
+        const string before =
+            "create module app; create entity Room { id: Int @primary }; "
+            + "create entity Desk { a: Int; b: Int; rules { primary(a, b) } }; "
+            + "create entity Booking { id: Int @primary; owner: Room; desk: Desk; rules { index(owner.id, desk.a) } }";
+
+        const string change = """
+            module app; alter entity Booking { alter owner: Int }; alter entity Desk { rename a to c }
+            declare { alter entity Desk { remove primary(c, b); add primary(b) } } run {
+              postgres::sql {
+                ALTER TABLE app.booking DROP CONSTRAINT booking_desk_c_desk_b_fkey;
+                ALTER TABLE app.booking DROP COLUMN desk_c;
+                ALTER TABLE app.desk DROP CONSTRAINT desk_pkey, ADD CONSTRAINT desk_pkey PRIMARY KEY (b);
+                ALTER TABLE app.booking RENAME COLUMN desk_b TO desk_id;
+                ALTER TABLE app.booking ADD CONSTRAINT booking_desk_id_fkey FOREIGN KEY (desk_id) REFERENCES app.desk (b);
+              }
+              sqlite::sql {
+                CREATE TABLE kept AS SELECT id, owner, desk_b FROM "app.booking";
+                DROP TABLE "app.booking";
+                CREATE TABLE desks (c INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY (b));
+                DROP TABLE "app.desk";
+                ALTER TABLE desks RENAME TO "app.desk";
+                CREATE TABLE "app.booking" (id INTEGER NOT NULL, owner INTEGER NOT NULL, desk_id INTEGER NOT NULL,
+                  PRIMARY KEY (id), FOREIGN KEY (desk_id) REFERENCES "app.desk" (b));
+                INSERT INTO "app.booking" SELECT * FROM kept;
+                DROP TABLE kept;
+              }
+            }
+            alter entity Booking { remove index(name: "booking_owner_id_desk_c_idx") }
+            """;
+
+        foreach (var database in await DatabasesAsync(isScript: false))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(before);
+            await database.MigratesAsync(before, change);
+
+            await Assert.That(await database.DifferenceAsync(before, change)).IsEmpty();
+        }
+    }
+
     [Test]
     [Arguments(Room, Ruled, false)]
     [Arguments(Room, Ruled, true)]

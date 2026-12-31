@@ -245,7 +245,7 @@ internal sealed class EntityAlteration
         if (
             Conversions.Refuse(conversion, model, name, location)
             || RefuseOtherKey(conversion, model, name, location)
-            || Retyping.Refuse(name, ColumnOf(name), ColumnOf(model, name), location)
+            || RefuseColumn(model, name, location)
             || RefuseSessionReads(model, location)
         )
         {
@@ -293,6 +293,12 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    // Of a member that waits for the key of what comes later, the size is not asked, as where that key is judged.
+    private bool RefuseColumn(EntityModel model, string name, LocationInfo location) =>
+        _migration.LaterKeys.ContainsKey((_entity, name))
+            ? Retyping.RefuseType(name, ColumnOf(name), ColumnOf(model, name), location)
+            : Retyping.Refuse(name, ColumnOf(name), ColumnOf(model, name), location);
 
     private bool Restore(RestoreMember change)
     {

@@ -200,6 +200,34 @@ public sealed class MemberConversionReplayTests
         await Assert.That(said).IsEqualTo("");
     }
 
+    // Until the entity comes, the member is judged by the value that it was, and by its column alone.
+    [Test]
+    [Arguments("Hall", "room: String(5)? @postgres::column_type(\"text\")", "")]
+    [Arguments("Hall", "room: Other?", "")]
+    [Arguments("Hall", "room: String(5)?", "ORM255")]
+    public async Task A_later_alter_does_not_hold_the_value_to_its_size(
+        string first,
+        string second,
+        string code
+    )
+    {
+        const string key = "{ code: String(5) @primary @postgres::column_type(\"text\") }";
+
+        var value = code.Length == 0 ? " @postgres::column_type(\"text\")" : "";
+        var before =
+            Booking("id: Int @primary; room: String(20)?" + value, "", "")
+            + "; create entity Other "
+            + key;
+
+        var change =
+            Altering($"alter room: {first}?")
+            + $"; alter entity Booking {{ alter {second} }}; create entity Hall {key}";
+
+        var said = Replayed.Said(before, change);
+
+        await Assert.That(said.Length == 0 ? "" : said[..6]).IsEqualTo(code);
+    }
+
     // The former name of an index is of the columns that its parts have by then, as that of the index is.
     [Test]
     public async Task An_index_is_removed_by_its_former_name_once_a_renamed_part_left_the_key()

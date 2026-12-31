@@ -60,7 +60,12 @@ internal sealed class IndexPartColumns
             }
 
             var columns = ColumnsOf(entity);
-            entity.FormerRules.HoldPartColumns(columns);
+
+            // What a kept table holds stays as it was, under its former names too.
+            if (!entity.IsKept)
+            {
+                entity.FormerRules.HoldPartColumns(columns);
+            }
 
             if (IndexesHolding(entity, columns) is { } indexes)
             {
