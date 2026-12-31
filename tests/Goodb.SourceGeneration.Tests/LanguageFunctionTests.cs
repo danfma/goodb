@@ -70,6 +70,39 @@ public sealed class LanguageFunctionTests
         await Assert.That(ofLanguage).Contains("WHERE lower(");
     }
 
+    // The SQL of a view is in the history of a database, where a converted text is compared with it.
+    [Test]
+    public async Task The_length_of_a_member_leaves_the_name_of_the_row_in_the_sql()
+    {
+        const string own = "function length(value: String): Int = \"own_length\"\n\n";
+
+        await Assert.That(Statements("length(a.title) > 1")).Contains("length(\"a\".\"title\") > ");
+        await Assert
+            .That(Statements("std.length(a.title) > 1", own))
+            .Contains("length(\"a\".\"title\") > ");
+        await Assert
+            .That(Statements("length(a.title) > 1", own))
+            .Contains("own_length\"(\"title\") > ");
+        await Assert.That(Statements("upper(a.title) == words")).Contains("upper(\"title\") = ");
+    }
+
+    [Test]
+    public async Task The_parentheses_that_in_asks_for_are_not_in_the_sql()
+    {
+        const string schema = """
+            module app
+            entity Product { id: Long @primary; nick: String?; tags: Set<String> }
+            """;
+
+        var written = Filled.Generated(
+            schema,
+            "query q(word: String) { from p in Product where (p.nick ?? word) in p.tags select p }"
+        );
+
+        await Assert.That(written).Contains("ARRAY[CAST(COALESCE(\"nick\"");
+        await Assert.That(written).Contains("goodb_contains(\"tags\", COALESCE(\"nick\"");
+    }
+
     [Test]
     [Arguments("std.today() > a.created", "'std.today' does not exist")]
     [Arguments("has_key(a.title, words)", "asks a Map, not a String")]

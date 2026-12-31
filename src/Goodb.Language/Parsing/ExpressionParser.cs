@@ -388,7 +388,10 @@ internal sealed class ExpressionParser(
         var contains = new CallExpression(
             collection,
             "Contains",
-            new EquatableArray<Expression>([sought]),
+            // The parentheses that 'in' asks for are of the text, and none of the SQL.
+            new EquatableArray<Expression>([
+                IsLooserThanIn(sought.Unwrapped) ? sought.Unwrapped : sought,
+            ]),
             location
         )
         {

@@ -249,7 +249,24 @@ internal sealed class QueryPlanner(PlanningContext context)
             || root.Model.References.Any(r => r.Kind == ReferenceKind.Ref && r.Name == x.Name)
         );
 
-    private bool IsRelational => query.IsRelational || ProjectsShape || CallsWrittenFunction;
+    private bool IsRelational =>
+        query.IsRelational || ProjectsShape || CallsWrittenFunction || AsksLengthOfAMember;
+
+    // A length was written after a path (105), and a view whose text is converted has to give the SQL that made it.
+    private bool AsksLengthOfAMember =>
+        query
+            .Body.Written.SelectMany(x => x.DescendantsAndSelf())
+            .OfType<FunctionExpression>()
+            .Any(x =>
+                !x.IsOfTheDatabase
+                && x.Name == LanguageFunctions.Length.Name
+                && x.Arguments.Count > 0
+                && x.Arguments[0] is NameExpression { Segments.Count: > 1 }
+                && !(
+                    x.IsNamedAlone
+                    && context.Entities.Functions.Find(context.Module, x.Name) is not null
+                )
+            );
 
     // What it is given may be computed before the clause (103), beside the row, which then needs its name.
     private bool CallsWrittenFunction =>
