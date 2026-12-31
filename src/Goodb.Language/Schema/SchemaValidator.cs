@@ -543,9 +543,7 @@ internal static class SchemaValidator
 
             foreach (var target in c.Targets.Distinct(System.StringComparer.Ordinal))
             {
-                var member =
-                    members.FirstOrDefault(x => x.Name == target)
-                    ?? PartMember(entity, referred, members, target);
+                var member = members.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)
                 {
@@ -576,48 +574,6 @@ internal static class SchemaValidator
         }
 
         return diagnostics;
-    }
-
-    // What stands for 'reference.part' among the members that a key may name: the reference, typed as that part, under
-    // the whole name. Null when the reference has no such part.
-    private static PropertyModel? PartMember(
-        EntityModel entity,
-        ReferenceTargets referred,
-        IReadOnlyList<PropertyModel> members,
-        string name
-    )
-    {
-        var reference = EntityColumns
-            .ToOne(entity)
-            .FirstOrDefault(x => x.Name == PartName.MemberOf(name));
-
-        if (PartName.PartOf(name) is null || reference is null)
-        {
-            return null;
-        }
-
-        var columns = PartName
-            .Named(name, referred.ColumnsOf(entity, reference, NamingConvention.Verbatim))
-            .ToList();
-
-        if (
-            columns.Count == 0
-            || members.FirstOrDefault(x => x.Name == reference.Name) is not { } whole
-        )
-        {
-            return null;
-        }
-
-        return columns.Count == 1
-            ? whole with
-            {
-                Name = name,
-                DslType = columns[0].DslType,
-            }
-            : whole with
-            {
-                Name = name,
-            };
     }
 
     // A constraint speaks of one value, and a collection of values is none, whether it is named in the members of a

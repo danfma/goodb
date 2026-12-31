@@ -118,13 +118,14 @@ internal sealed class ConstraintChanges
         return new ConstraintChanges(pair, convention, removed, added);
     }
 
-    // A 'unique' that names a part goes on naming it, and the reference may have it no more under the same columns.
+    // What names a part goes on naming it, and the reference may have it no more under the same columns.
     private static bool StaysAs(
         ComparedConstraint before,
         ComparedConstraint after,
         EntityShape target
     ) =>
         before.IsSameAs(after)
+        && target.HasParts(before.Declaration?.NamedParts ?? [])
         && (
             before is not { Role: ConstraintRole.Unique, Declaration.Targets: { Count: > 0 } names }
             || after.Declaration is not { Targets: { Count: > 0 } others }
@@ -237,15 +238,19 @@ internal sealed class ConstraintChanges
             x.Role == ConstraintRole.Unique && x.Members.Equals(constraint.Members)
         ) > 1;
 
-    /// <summary>What <c>remove</c> names a key or a <c>unique</c> by, as it is declared.</summary>
-    public static string RemovalOf(ConstraintModel constraint)
+    /// <summary>What <c>remove</c> names a constraint by, as it is declared.</summary>
+    /// <param name="constraint">The constraint.</param>
+    /// <param name="name">The name that the database has for it.</param>
+    public static string RemovalOf(ConstraintModel constraint, string name)
     {
         var members = string.Join(", ", constraint.Targets);
 
         return constraint switch
         {
             { Kind: ConstraintKind.Primary } => $"primary({members})",
-            { SqlName: { } name } => $"unique({members}, name: {GoodbqlText.Quoted(name)})",
+            { Kind: ConstraintKind.Check } =>
+                $"{DeclarationText.RuleNameOf(constraint)}(name: {GoodbqlText.Quoted(name)})",
+            { SqlName: not null } => $"unique({members}, name: {GoodbqlText.Quoted(name)})",
             _ => $"unique({members})",
         };
     }

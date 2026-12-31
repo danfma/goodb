@@ -236,6 +236,78 @@ public sealed class KeyPartConformanceTests
         await Assert.That(placed.Select(x => x.Id).SequenceEqual([201, 200])).IsTrue();
     }
 
+    // The check takes a class with a room and another thing without one, and nothing else (#290).
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_check_reads_the_part_of_a_reference(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddRoom(5, 1);
+
+        await session.AddPlace(1, 1, "Class", new RoomKey(1, 5));
+        await session.AddPlace(2, 1, "Break", null);
+
+        await Assert
+            .That(async () => await session.AddPlace(3, 1, "Class", null))
+            .Throws<DbException>()
+            .WithMessageContaining("place_class_has_room");
+
+        await Assert
+            .That(async () => await session.AddPlace(4, 1, "Lunch", new RoomKey(1, 5)))
+            .Throws<DbException>()
+            .WithMessageContaining("place_class_has_room");
+    }
+
+    // The tenant is there without a room, and the part that shares it is not: two breaks meet, and two classes do not.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_condition_of_an_index_reads_a_shared_part_as_missing_without_the_reference(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddRoom(5, 1);
+
+        await session.AddPlace(1, 1, "Class", new RoomKey(1, 5));
+        await session.AddPlace(2, 1, "Class", new RoomKey(1, 5));
+        await session.AddPlace(3, 1, "Break", null);
+
+        await Assert
+            .That(async () => await session.AddPlace(4, 1, "Break", null))
+            .Throws<DbException>();
+
+        var saved = await session.SaveRoomless(6, 1, "Break", "again");
+
+        await Assert.That(saved.Id).IsEqualTo(3);
+        await Assert.That(saved.Note).IsEqualTo("again");
+    }
+
+    [Test]
+    [Arguments(
+        "postgres",
+        "SELECT pg_get_indexdef('key_parts.place_room'::regclass)",
+        "(room_id, tenant_id) WHERE (room_id IS NOT NULL)"
+    )]
+    [Arguments(
+        "sqlite",
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name LIKE '%place_room'",
+        "(\"room_id\", \"tenant_id\") WHERE \"room_id\" IS NOT NULL"
+    )]
+    public async Task The_index_has_the_column_of_the_part_in_its_condition(
+        string provider,
+        string asked,
+        string definition
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await Assert.That(await ScalarAsync(provider, harness, asked)).Contains(definition);
+    }
+
     private static async Task<string?> ScalarAsync(
         string provider,
         ProviderHarness harness,

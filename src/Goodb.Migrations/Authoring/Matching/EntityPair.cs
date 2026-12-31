@@ -28,17 +28,23 @@ internal sealed record EntityPair(
     public bool IsRestored => Kept is not null;
 
     /// <summary>
-    /// The keys that a kept entity comes back with and that name a part (040) which the key of a reference has no more:
+    /// The constraints that a kept entity comes back with and that name a part (040) which the key of a reference has no more:
     /// <see cref="Source"/> has none of them.
     /// </summary>
-    public IEnumerable<ConstraintModel> ConstraintsOfPartsThatLeft =>
+    public IEnumerable<(
+        ConstraintModel Constraint,
+        PropertyModel? Owner
+    )> ConstraintsOfPartsThatLeft =>
         Kept is null
             ? []
-            : Kept.Entity.Constraints.Where(x =>
-                x.Targets.Any(name => PartName.PartOf(name) is not null)
-                && x.Targets.All(name => Source.Model.Has(PartName.MemberOf(name)))
-                && !Source.Model.Constraints.Contains(x)
-            );
+            : Kept
+                .Entity.Constrained()
+                .Where(x =>
+                    x.Constraint.NamedParts.Any()
+                    && x.Constraint.NamedParts.Concat(x.Constraint.Targets)
+                        .All(name => Source.Model.Has(PartName.MemberOf(name)))
+                    && !Source.Model.Constrained().Any(y => y.Constraint == x.Constraint)
+                );
 
     /// <summary>The indexes that it comes back with and that name such a part (096).</summary>
     public IEnumerable<IndexModel> IndexesOfPartsThatLeft =>

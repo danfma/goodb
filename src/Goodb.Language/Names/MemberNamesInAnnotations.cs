@@ -78,7 +78,14 @@ internal static class MemberNamesInAnnotations
             {
                 said.MemberOf(entity, name.Segments[0].Location, name.Segments[0].Text);
 
-                foreach (var segment in name.Segments.Skip(1))
+                // Of a reference it is the member of its target (096), which is known once every file is read.
+                if (name.Segments.Count > 1)
+                {
+                    var part = name.Segments[1];
+                    said.PartInConditionOf(entity, name.Segments[0].Text, part.Location, part.Text);
+                }
+
+                foreach (var segment in name.Segments.Skip(2))
                 {
                     said.Word(segment.Location, segment.Text, NameKind.BuiltinMember);
                 }

@@ -272,8 +272,9 @@ entity Ticket {
   its first place. A member that adds no column is refused (`ORM508`): write `index(tenant_id, child)`, not
   `index(child, tenant_id)`, and not `index(room, room.id)`.
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
-  It reads the members of the entity alone: a path through a reference, a subquery, a parameter, `std::now()` and
-  `session::` are refused (`ORM509`), as the databases refuse them.
+  It reads the members of the entity, and a part of the key of a reference that the entity holds, as a
+  [check](#check-constraints) does: `index(room.id, day, where: room.id is not null)`. Any other path through a reference, a
+  subquery, a parameter, `std::now()` and `session::` are refused (`ORM509`), as the databases refuse them.
 - What GoodbQL cannot say is written in SQL, as in a [check](#checks-written-in-sql): `index(at, where: "deleted_at IS
   NULL", language: "sql", name: "ix_live")` in `rules`, and the same on `unique(…, where:)`. It names columns, takes a
   `name:` (`ORM502`), and the database reads it, not the build. A renamed column leaves the text as it was: remove the

@@ -141,6 +141,9 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether it stands inside a condition (<c>@check</c>, <c>@policy</c>, or <c>where:</c>).</summary>
     public bool IsInCondition { get; init; }
 
+    /// <summary>Whether the condition is of a check or of an index, which reads a part of a reference (096).</summary>
+    public bool ReadsParts { get; init; }
+
     /// <summary>Whether it is what <c>@default</c> takes, which may be a call.</summary>
     public bool IsDefaultValue { get; init; }
 

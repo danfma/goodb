@@ -138,8 +138,8 @@ internal static class CheckDefinition
         return true;
     }
 
-    // Inside a check a name is a member of the entity, or a to-one reference standing for its column, and a literal is
-    // part of the definition.
+    // Inside a check a name is a member of the entity, a to-one reference standing for its column, or a part of one
+    // standing for the column of that part (096), and a literal is part of the definition.
     private sealed class Scope(
         string entity,
         IReadOnlyList<PropertyModel> members,
@@ -239,6 +239,11 @@ internal static class CheckDefinition
 
             if (name.Segments.Count > 1)
             {
+                if (PartOf(name) is { } part)
+                {
+                    return Read(part, name.Location);
+                }
+
                 Path(name);
 
                 return null;
@@ -254,12 +259,18 @@ internal static class CheckDefinition
                 return null;
             }
 
+            return Read(member, segment.Location);
+        }
+
+        private Operand? Read(PropertyModel member, LocationInfo location)
+        {
             if (EntityColumns.IsSeveralColumns(member))
             {
                 Report(
                     DiagnosticDescriptors.SeveralColumnsForOneValue,
-                    segment.Location,
-                    $"'{segment.Text}' of '{entity}' is held by several columns, and {Expression} takes one value"
+                    location,
+                    $"'{member.Name}' of '{entity}' is held by several columns, and {Expression} takes one value"
+                        + PartInstead(member)
                 );
 
                 return null;
@@ -268,9 +279,51 @@ internal static class CheckDefinition
             var column = EntityColumns.ValueColumn(member, convention);
             var type = GoodbType.From(member.DslType);
 
-            var read = new ColumnExpr(null, column, member.Stored);
+            return new Operand(
+                WhereThere(member, new ColumnExpr(null, column, member.Stored)),
+                type,
+                member
+            )
+            {
+                Absence = Absence.If(member.IsNullable),
+            };
+        }
 
-            return new Operand(read, type, member) { Absence = Absence.If(member.IsNullable) };
+        private static SqlExpr WhereThere(PropertyModel member, ColumnExpr column) =>
+            member.HeldPart is { Guards: { Count: > 0 } guards }
+                ? new GuardedExpr(
+                    new EquatableArray<SqlExpr>([
+                        .. guards.Select(x => new ColumnExpr(null, x, column.Stored)),
+                    ]),
+                    column
+                )
+                : column;
+
+        // The part of a reference that a path of two names is; a policy reads none.
+        private PropertyModel? PartOf(NameExpression path) =>
+            IsPolicy || path.Segments.Count != 2
+                ? null
+                : members.FirstOrDefault(x =>
+                    x.HeldPart is not null
+                    && x.Name == PartName.Of(path.Segments[0].Text, path.Segments[1].Text)
+                );
+
+        // One of the reference itself says whether the reference is there.
+        private string PartInstead(PropertyModel reference)
+        {
+            var own = IsPolicy
+                ? null
+                : members.FirstOrDefault(x =>
+                    x.HeldPart is { IsShared: false }
+                    && PartName.MemberOf(x.Name) == reference.Name
+                    && !EntityColumns.IsSeveralColumns(x)
+                );
+
+            var row = Alias is null ? "" : $"{Alias}.";
+
+            return own is null
+                ? ""
+                : $"; name one of its parts, as in '{row}{own.Name} is not null'";
         }
 
         // What is refused of a path is said for what its first name is (#246).

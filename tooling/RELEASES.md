@@ -45,6 +45,24 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   version 0.39.0. Hover shows the default, and completion offers `= null` after the `?`, and `null`, `true` and `false`
   after the `=`.
 
+### Language — a check and the condition of an index read a part of a reference (#290)
+
+```goql
+rules {
+  check((kind == "Class") == (room.id is not null), name: "class_has_room")
+  index(room.id, tenant_id, where: room.id is not null, name: "seat_room")
+}
+```
+
+- `reference.part` in a `check` and in the `where:` of an `index` and of a `unique` is the column that the entity holds for
+  that part of the key, with the type of the part. It was `ORM132` and `ORM509`, which any other member of the target still
+  is.
+- A part that an optional reference shares with the entity has no value while the reference is null, as in a query.
+- `room is not null` over a reference of several columns stays `ORM342`, and the message names a part to write.
+- Migrations: the rule follows a rename of the reference and of the part. Where the part leaves the key while the entity is
+  kept, `create` writes the `remove` of the rule.
+- Completion offers those parts there, and finding references and renaming see them.
+
 ### Break — a `policy` in a project of SQLite alone is an error of the build (#215)
 
 - With `<GoodbDatabases>Sqlite</GoodbDatabases>`, a `policy` that every database has to hold is `ORM696`, at the policy. It

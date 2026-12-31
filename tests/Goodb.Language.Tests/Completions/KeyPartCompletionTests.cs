@@ -57,8 +57,8 @@ public sealed class KeyPartCompletionTests
     }
 
     [Test]
-    [Arguments("index(sheet_date, where: |);")]
     [Arguments("postgres::index(sheet_date, include: |);")]
+    [Arguments("postgres::policy(|);")]
     public async Task What_an_index_takes_beside_its_members_is_offered_no_part(string rule)
     {
         await Assert.That(Asked.Labels(SheetWithRule(rule))).DoesNotContain("enrollment.id");
@@ -77,11 +77,40 @@ public sealed class KeyPartCompletionTests
     }
 
     [Test]
-    public async Task A_partial_unique_where_condition_is_not_offered_a_reference_part()
+    [Arguments("check(|);")]
+    [Arguments("index(sheet_date, where: |);")]
+    [Arguments("unique(tenant_id, where: |);")]
+    public async Task A_condition_of_a_check_and_of_an_index_is_offered_the_part_of_a_reference(
+        string rule
+    )
     {
-        var labels = Asked.Labels(SheetWithRule("unique(tenant_id, where: |);"));
+        var labels = Asked.Labels(SheetWithRule(rule));
 
-        await Assert.That(labels).DoesNotContain("enrollment.id");
+        await Assert.That(labels).Contains("enrollment.id");
+        await Assert.That(labels).DoesNotContain("enrollment.tenant_id");
+    }
+
+    [Test]
+    public async Task A_condition_is_not_offered_a_part_of_two_steps()
+    {
+        const string graded = """
+            module school
+
+            entity Course { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
+            entity Grade { tenant_id: Int; course: Course by (tenant_id shared, id); rules { primary(tenant_id, course.id) } }
+
+            entity Remark {
+              id: Int @primary
+              tenant_id: Int
+              grade: Grade by (tenant_id shared, course.id)
+
+              rules {
+                check(|)
+              }
+            }
+            """;
+
+        await Assert.That(Asked.Labels(graded)).DoesNotContain("grade.course.id");
     }
 
     [Test]

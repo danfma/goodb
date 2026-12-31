@@ -73,7 +73,8 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
 
         return staying.Count > 0
             && staying.All(x =>
-                After.HasOneMeaningFor(x.WrittenNames, after.Declaration.WrittenNames)
+                After.HasParts(x.NamedParts)
+                && After.HasOneMeaningFor(x.WrittenNames, after.Declaration.WrittenNames)
             );
     }
 

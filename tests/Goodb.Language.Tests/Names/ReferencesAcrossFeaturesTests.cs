@@ -419,6 +419,8 @@ public sealed class ReferencesAcrossFeaturesTests
                 primary(tenant_id, enrollment.id)
                 unique(tenant_id, enrollment.id, day)
                 index(enrollment.id, day desc)
+                check(enrollment.id > 0, name: "numbered")
+                index(day, where: enrollment.id > 5)
               }
             }
 
@@ -458,6 +460,8 @@ public sealed class ReferencesAcrossFeaturesTests
                 school.goql: primary(tenant_id, enrollment.[id])
                 school.goql: unique(tenant_id, enrollment.[id], day)
                 school.goql: index(enrollment.[id], day desc)
+                school.goql: check(enrollment.[id] > 0, name: "numbered")
+                school.goql: index(day, where: enrollment.[id] > 5)
                 school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.[id], s.day { s.tenant_id = tenant_id; s.enrollment = enrollment; s.day = day; s.note = note }
                 """
             );
@@ -482,6 +486,8 @@ public sealed class ReferencesAcrossFeaturesTests
                 school.goql: primary(tenant_id, [enrollment].id)
                 school.goql: unique(tenant_id, [enrollment].id, day)
                 school.goql: index([enrollment].id, day desc)
+                school.goql: check([enrollment].id > 0, name: "numbered")
+                school.goql: index(day, where: [enrollment].id > 5)
                 school.goql: insert Sheet s matched by s.tenant_id, s.[enrollment].id, s.day { s.tenant_id = tenant_id; s.enrollment = enrollment; s.day = day; s.note = note }
                 school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id; s.[enrollment] = enrollment; s.day = day; s.note = note }
                 """

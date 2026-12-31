@@ -36,6 +36,7 @@ internal sealed class CheckSqlWriter
             GroupExpr x => "( " + Text(x.Inner) + " )",
             ComparedWholeExpr x => ComparedWhole(x),
             CoalesceExpr x => Fallback(x),
+            GuardedExpr x => Guarded(x),
             NotExpr x => "NOT " + Text(x.Operand),
             ArithmeticExpr x => Stated(_dialect.StatedType(x), Arithmetic(x.Left))
                 + " "
@@ -100,6 +101,14 @@ internal sealed class CheckSqlWriter
 
         return _dialect.Coalesced("COALESCE( " + value + " , " + fallback + " )", coalesce.Type);
     }
+
+    // A shared part of an optional reference (096), which has no value without the reference.
+    private string Guarded(GuardedExpr guarded) =>
+        "CASE WHEN "
+        + string.Join(" AND ", guarded.Guards.Select(x => Text(x) + " IS NOT NULL"))
+        + " THEN "
+        + Text(guarded.Value)
+        + " END";
 
     private string ComparedWhole(ComparedWholeExpr whole) =>
         _dialect.ComparedWhole(Text(whole.Operand), whole);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -38,6 +39,24 @@ internal static class PartName
         string name,
         IReadOnlyList<ReferenceColumn> columns
     ) => PartOf(name) is { } part ? columns.Where(x => x.Part == part) : columns;
+
+    /// <summary>The names of the parts of a reference that has those columns.</summary>
+    public static IEnumerable<string> AllOf(
+        string reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) => columns.Select(x => x.Part).OfType<string>().Select(x => Of(reference, x)).Distinct();
+
+    /// <summary>
+    /// The names that a condition of a check or of an index reads a part by (096); none for one that is not in GoodbQL.
+    /// </summary>
+    public static IEnumerable<string> ReadBy(Expression? condition) =>
+        condition
+            ?.DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Where(x => x.Segments.Count > 1)
+            .Select(x => Of(x.Segments[0].Text, x.Segments[1].Text))
+            .Distinct()
+        ?? [];
 
     /// <summary>
     /// The <c>reference.part</c> names of <paramref name="columns"/> that each identify a single column.

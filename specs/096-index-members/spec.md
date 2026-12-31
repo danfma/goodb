@@ -43,6 +43,10 @@ entity Booking {
 ## Decided here
 
 - `include:` takes members and no part, and says so (`ORM510`). The issue names the key of an index alone.
-- `where:` still reads the members of the entity alone (`ORM509`).
+- `where:` reads the members of the entity, and since #290 a part of the key of a reference that the entity holds, as a
+  `check` does: `room.id is not null` is the column of that part, with its type. Any other member of the target is still
+  refused (`ORM509`, and `ORM132` in a `check`), and so is a second step. A part that an optional reference shares has no
+  value without the reference, as in a query: it is read as `CASE WHEN room_id IS NOT NULL THEN tenant_id END`. A whole
+  reference of several columns stays `ORM342`, which names a part to write. A `policy` reads no part.
 - `ORM345` is not said of an index that names a whole reference that shares. It would be a new warning on schemas that
   build today, and an extra column in an index is no rule about the rows of the table that anybody refers to.

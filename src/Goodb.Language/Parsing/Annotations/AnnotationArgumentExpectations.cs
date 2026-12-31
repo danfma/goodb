@@ -214,6 +214,7 @@ internal static class AnnotationArgumentExpectations
             TakesCall =
                 !isInCondition && target is { IsEntity: true } && TakesCallAsMember(annotation),
             IsInCondition = isInCondition,
+            ReadsParts = isInCondition && definition?.Name != AnnotationCatalog.Policy,
         };
     }
 

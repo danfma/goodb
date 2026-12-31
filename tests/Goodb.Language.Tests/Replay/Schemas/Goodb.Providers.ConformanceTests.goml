@@ -1596,6 +1596,8 @@ create entity Wide { id: Int @primary; tenant_id: Int; student_id: Int; sheet_da
 create entity Grade { tenant_id: Int; student_id: Int; score: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { primary(tenant_id, enrollment.id) } }
 create entity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id) }
 create entity Seating { id: Int @primary; tenant_id: Int; student_id: Int; day: Int; is_cancelled: Bool; note: String; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { index(enrollment.id, day desc); unique(tenant_id, enrollment.id, day, where: is_cancelled == false) } }
+create entity Room { id: Int; tenant_id: Int; rules { primary(tenant_id, id) } }
+create entity Place { id: Int @primary; tenant_id: Int; kind: String; note: String?; room: Room? by (tenant_id shared, id); rules { check((kind == "Class") == (room.id is not null), name: "place_class_has_room"); index(room.id, tenant_id, where: room.id is not null, name: "place_room"); unique(tenant_id, kind, where: room.tenant_id is null, name: "place_roomless") } }
 
 create module larder
 create session crock_id: Int

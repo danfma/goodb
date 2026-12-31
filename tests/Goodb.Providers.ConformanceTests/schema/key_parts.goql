@@ -148,3 +148,20 @@ stream query seatings() {
   order by s.id
   select s { id; note }
 }
+
+// Rules that read one part of a reference (#290): its own, and the one that it shares.
+entity Room { id: Int; tenant_id: Int; rules { primary(tenant_id, id) } }
+entity Place { id: Int @primary; tenant_id: Int; kind: String; note: String?; room: Room? by (tenant_id shared, id); rules { check((kind == "Class") == (room.id is not null), name: "place_class_has_room"); index(room.id, tenant_id, where: room.id is not null, name: "place_room"); unique(tenant_id, kind, where: room.tenant_id is null, name: "place_roomless") } }
+
+mutation add_room(id: Int, tenant: Int) {
+  insert Room r { r.id = id; r.tenant_id = tenant } returning r
+}
+
+mutation add_place(id: Int, tenant: Int, kind: String, room: Room?) {
+  insert Place p { p.id = id; p.tenant_id = tenant; p.kind = kind; p.room = room } returning p
+}
+
+mutation save_roomless(id: Int, tenant: Int, kind: String, note: String) {
+  insert Place p matched by p.tenant_id, p.kind where p.room.tenant_id is null { p.id = id; p.tenant_id = tenant; p.kind = kind; p.note = note }
+  else update { p.note = note } returning p
+}

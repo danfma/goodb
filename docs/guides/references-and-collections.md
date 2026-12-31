@@ -236,7 +236,10 @@ entity Reservation {
 - **A part that is a reference** gives the columns of that reference, all the way down (`booking_seat_row`). A key that
   leads back to itself is `ORM340`; a part that leads to no key, or a key of more than 32 columns, is `ORM165`.
 - **Optional.** `?` makes every column optional, and a `check` keeps them all null or all set.
-- **`@column`** names one column, so it cannot be written on such a reference (`ORM341`). `@check` cannot name it (`ORM342`).
+- **`@column`** names one column, so it cannot be written on such a reference (`ORM341`). A
+  `check` and the `where:` of an index cannot name it whole (`ORM342`): they read one part of it, as in
+  `check((kind == "Class") == (room.id is not null))`. A part that an optional reference shares has no value there while
+  the reference is null, as in a query.
 - **C#.** Every entity with a primary key gets a `readonly record struct <Entity>Key(…) : IEntityKey<Entity>` (for
   single-part keys too, e.g. `UserKey(Guid Id)`), and every alternate unconditional `unique` that does not hold the whole
   primary key gets `<Entity>By<Parts>(…)` (e.g. `RoomByTenantIdAndCode(Guid TenantId, string Code)`). When a `by (…)` key

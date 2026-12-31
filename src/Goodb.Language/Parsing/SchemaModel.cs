@@ -145,6 +145,13 @@ internal sealed record ConstraintModel(
 
     /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>
     public bool IsNamedAsRule { get; init; }
+
+    /// <summary>The parts of references that it names, in its members and in a condition of GoodbQL (040, 096).</summary>
+    public IEnumerable<string> NamedParts =>
+        Targets
+            .Where(x => PartName.PartOf(x) is not null)
+            .Concat(PartName.ReadBy(Check))
+            .Distinct();
 }
 
 /// <summary>
@@ -361,6 +368,9 @@ internal sealed record PropertyModel(
     /// </summary>
     public bool StandsForReference { get; init; }
 
+    /// <summary>What it is of a reference, when a constraint names one part of the reference alone (096); else null.</summary>
+    public HeldReferencePart? HeldPart { get; init; }
+
     /// <summary>Whether something fills it that an assignment would write in place of.</summary>
     public bool IsFilledByOthers => Fill is MemberFill.Database or MemberFill.Version;
 
@@ -375,6 +385,14 @@ internal sealed record PropertyModel(
     public PropertyModel OfItsBase() =>
         CSharp is { } type ? this with { ClrType = type.DatabaseTypeName, CSharp = null } : this;
 }
+
+/// <summary>How an entity holds one part of the key that a reference of it refers to (040, 096).</summary>
+/// <param name="IsShared">Whether a member of the entity has the column.</param>
+/// <param name="Guards">
+/// The columns that say whether an optional reference is there, where the column of the part does not: that of a shared
+/// one may have a value without the reference.
+/// </param>
+internal sealed record HeldReferencePart(bool IsShared, EquatableArray<string> Guards);
 
 /// <summary>The value of a <c>@default</c>, or of the <c>=</c> of a migration (031), as written.</summary>
 /// <param name="Text">The content of a text, or the number or word.</param>

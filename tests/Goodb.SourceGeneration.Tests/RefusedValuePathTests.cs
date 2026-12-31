@@ -10,7 +10,8 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 /// <summary>
-/// A rule of the schema reads no path: what is refused is said for what the first name is (#246).
+/// A rule of the schema reads no path but a part of a reference (#290): what is refused is said for what the first name
+/// is (#246).
 /// </summary>
 public sealed class RefusedValuePathTests
 {
@@ -40,7 +41,7 @@ public sealed class RefusedValuePathTests
     [Arguments("text.total > 2", "does not read inside a JsonText")]
     [Arguments("n.value > 2", "'value' is no member of the type Int")]
     [Arguments(
-        "owner.id > 2",
+        "owner.name != \"\"",
         "relationship navigation is not allowed in a check expression; 'owner' alone"
     )]
     [Arguments("visits.count > 2", "relationship navigation is not allowed in a check expression")]

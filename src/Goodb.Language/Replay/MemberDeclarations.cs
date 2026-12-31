@@ -317,18 +317,16 @@ internal static class MemberDeclarations
                         }
                 ),
             ]),
-            Constraints = new EquatableArray<ConstraintModel>([
-                .. entity.Constraints.Select(x =>
+            // A check that is written on a member may read a part too (096).
+            Properties = new EquatableArray<PropertyModel>([
+                .. entity.Properties.Select(x =>
                     x with
                     {
-                        Targets = new EquatableArray<string>([
-                            .. x.Targets.Select(t =>
-                                PartName.WithPartRenamed(t, reference, from, to)
-                            ),
-                        ]),
+                        Constraints = RenamingPart(x.Constraints, reference, from, to),
                     }
                 ),
             ]),
+            Constraints = RenamingPart(entity.Constraints, reference, from, to),
             Indexes = new EquatableArray<IndexModel>([
                 .. entity.Indexes.Select(x =>
                     x with
@@ -336,6 +334,7 @@ internal static class MemberDeclarations
                         Members = new EquatableArray<IndexMember>([
                             .. x.Members.Select(m => m.WithPartRenamed(reference, from, to)),
                         ]),
+                        Where = x.Where is null ? null : RenamingPart(x.Where, reference, from, to),
                     }
                 ),
             ]),
@@ -385,6 +384,47 @@ internal static class MemberDeclarations
                 ]),
             }
             : expression.WithChildren(x => Renaming(x, from, to));
+
+    private static EquatableArray<ConstraintModel> RenamingPart(
+        EquatableArray<ConstraintModel> constraints,
+        string reference,
+        string from,
+        string to
+    ) =>
+        new([
+            .. constraints.Select(x =>
+                x with
+                {
+                    Targets = new EquatableArray<string>([
+                        .. x.Targets.Select(t => PartName.WithPartRenamed(t, reference, from, to)),
+                    ]),
+                    Check = x.Check is null ? null : RenamingPart(x.Check, reference, from, to),
+                }
+            ),
+        ]);
+
+    // Of 'reference.part' the second name alone (096).
+    private static Expression RenamingPart(
+        Expression expression,
+        string reference,
+        string from,
+        string to
+    ) =>
+        expression is NameExpression { Segments.Count: > 1 } name
+        && name.Segments[0].Text == reference
+        && name.Segments[1].Text == from
+            ? name with
+            {
+                Segments = new EquatableArray<NameSegment>([
+                    name.Segments[0],
+                    name.Segments[1] with
+                    {
+                        Text = to,
+                    },
+                    .. name.Segments.Skip(2),
+                ]),
+            }
+            : expression.WithChildren(x => RenamingPart(x, reference, from, to));
 
     private static PropertyModel Stripped(
         PropertyModel property,

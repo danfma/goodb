@@ -244,7 +244,8 @@ internal static class SchemaItems
             .Concat(
                 expected.IsOfKey || expected.IsOfIndex
                     ? PartItems.OfSharedReferences(entity, subject)
-                    : []
+                : expected.ReadsParts ? PartItems.OfReferences(entity, subject)
+                : []
             )
             .Concat(expected.TakesCall ? FunctionItems.FunctionsForIndex(subject) : [])
             .Concat(argumentNames);

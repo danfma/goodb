@@ -622,8 +622,18 @@ internal sealed class MigrationPlanner
     {
         // A 'unique' without a name goes after its twins, when it is the one that is left.
         return pair
-            .ConstraintsOfPartsThatLeft.OrderBy(x => x.SqlName is null)
-            .Select(ConstraintChanges.RemovalOf)
+            .ConstraintsOfPartsThatLeft.OrderBy(x => x.Constraint.SqlName is null)
+            .Select(x =>
+                ConstraintChanges.RemovalOf(
+                    x.Constraint,
+                    pair.Source.Model.NameOf(
+                        x.Constraint,
+                        x.Owner,
+                        pair.Source.Targets,
+                        _convention
+                    )
+                )
+            )
             .Concat(
                 pair.IndexesOfPartsThatLeft.Select(x =>
                         IndexDefinitions.NameOf(

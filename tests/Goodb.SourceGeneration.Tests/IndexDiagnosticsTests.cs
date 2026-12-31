@@ -26,7 +26,7 @@ public sealed class IndexDiagnosticsTests
     [Arguments("postgres::index(b, using: \"gin\", include: (s));", "ORM510", "no 'include:'")]
     [Arguments("sqlite::index(b);", "ORM510", "")]
     [Arguments("index(b, where: std::now() == std::now());", "ORM509", "function")]
-    [Arguments("index(b, where: other.id == 1);", "ORM509", "")]
+    [Arguments("index(b, where: other.id.id == 1);", "ORM509", "")]
     [Arguments("index(b, where: session::user == s);", "ORM357", "session::user")]
     [Arguments("index(b, name: \"n\"); index(s, name: \"n\");", "ORM032", "n")]
     [Arguments("index(b, name: \"n\"); index(b, name: \"N\");", "ORM032", "N")]

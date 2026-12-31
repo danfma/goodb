@@ -80,6 +80,8 @@ front end reaches the generator, the tool and the language server is in [the arc
 - A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or
   compares such names takes `PartName.MemberOf` first. `EntityColumns.KeyNames` gives the names as they are written, and
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
+  A `check` and the `where:` of an index read a part too: `EntityColumns.ConstraintMembers` has one member for each, with
+  what guards a shared one, and `NamedParts` of a constraint or of an index gives those that it names, in its condition too.
   `IndexModel.NamedMembers` are members too, and `WrittenNames` the names as they are written
   ([096](../specs/096-index-members/spec.md)).
 - A member of an index may be a call (`IndexMember.Call`), whose `Name` is the text of the call and of no member. What asks

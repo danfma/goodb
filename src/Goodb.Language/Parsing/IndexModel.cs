@@ -133,8 +133,12 @@ internal sealed record IndexModel(
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 
-    /// <summary>Whether a member of the key is a part of a reference (096).</summary>
-    public bool NamesAPart => Members.Any(x => x.IsPart);
+    /// <summary>The parts of references that it names, in the key and in a condition of GoodbQL (096).</summary>
+    public IEnumerable<string> NamedParts =>
+        Members.Where(x => x.IsPart).Select(x => x.Name).Concat(PartName.ReadBy(Where)).Distinct();
+
+    /// <summary>Whether it names a part of a reference (096).</summary>
+    public bool NamesAPart => NamedParts.Any();
 
     /// <summary>Whether a member of the key is a call (101).</summary>
     public bool HasCall => Members.Any(x => x.Call is not null);

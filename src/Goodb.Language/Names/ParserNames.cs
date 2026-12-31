@@ -193,6 +193,17 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
         string written
     ) => index.ReferencePart(location, written, module, entity, reference);
 
+    /// <summary>
+    /// What follows the name of a member in a condition of the schema: a part of a reference (096), or else what a value
+    /// has of its own.
+    /// </summary>
+    public void PartInConditionOf(
+        string entity,
+        string member,
+        LocationInfo location,
+        string written
+    ) => index.ReferencePart(location, written, module, entity, member, NameKind.BuiltinMember);
+
     /// <summary>Captures the names in scope before entering a nested block (070).</summary>
     public ScopeSnapshot Snapshot() =>
         new(

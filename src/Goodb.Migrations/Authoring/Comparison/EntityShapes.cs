@@ -201,7 +201,10 @@ internal static class EntityShapes
                 PartLayout = PartLayout(index.Columns, byColumn),
                 HeldParts = HeldParts(
                     entity,
-                    [.. index.Columns.Select(x => x.Column).OfType<string>()],
+                    [
+                        .. index.Columns.Select(x => x.Column).OfType<string>(),
+                        .. ColumnsReadBy(index.Condition),
+                    ],
                     targets,
                     convention
                 ),
@@ -417,7 +420,10 @@ internal static class EntityShapes
             role,
             definition.Columns.Count > 0 || constraint is null
                 ? Members(definition.Columns, byColumn)
-                : NamedBy(constraint, byColumn.Values),
+                : NamedBy(
+                    constraint,
+                    byColumn.Values.Concat(EntityColumns.ToOne(entity).Select(x => x.Name))
+                ),
             ConditionOf(definition, byColumn),
             derived == definition.Name ? Derived(constraint!.Kind) : definition.Name,
             definition.Name,
@@ -425,8 +431,37 @@ internal static class EntityShapes
         )
         {
             PartLayout = PartLayout(definition.Columns, byColumn),
-            HeldParts = HeldParts(entity, definition.Columns, targets, convention),
+            HeldParts = HeldParts(
+                entity,
+                [.. definition.Columns, .. ColumnsReadBy(definition.Condition)],
+                targets,
+                convention
+            ),
         };
+    }
+
+    // The columns that a condition in GoodbQL reads; one of any other kind names no part.
+    private static List<string> ColumnsReadBy(CheckCondition? condition)
+    {
+        var columns = new List<string>();
+
+        if (condition is ExpressionCondition { Expression: var expression })
+        {
+            SqlInspect.Any(
+                expression,
+                x =>
+                {
+                    if (x is ColumnExpr column)
+                    {
+                        columns.Add(column.Column);
+                    }
+
+                    return false;
+                }
+            );
+        }
+
+        return columns;
     }
 
     private static EquatableArray<string> HeldParts(
@@ -492,6 +527,7 @@ internal static class EntityShapes
         new([
             // Sorted, since the order of the columns says nothing.
             .. members
+                .Distinct()
                 .Where(x => MemberDeclarations.Names(constraint, x))
                 .Order(System.StringComparer.Ordinal),
         ]);
@@ -527,7 +563,8 @@ internal static class EntityShapes
             ? Relabelled(database.CheckCondition(definition), byColumn)
             : string.Empty;
 
-    // The condition with the member of each quoted column in its place. What stands in a text literal is left.
+    // The condition with the member of each quoted column in its place, or with the column where the member has several
+    // (096). What stands in a text literal is left.
     private static string Relabelled(string sql, Dictionary<string, string> byColumn)
     {
         var relabelled = new StringBuilder(sql.Length);
@@ -550,7 +587,7 @@ internal static class EntityShapes
             var content = sql.Substring(at + 1, end - at - 1);
 
             var member =
-                quote == '"' && byColumn.TryGetValue(content, out var name) ? name : content;
+                quote == '"' && byColumn.ContainsKey(content) ? Label(content, byColumn) : content;
 
             relabelled.Append(quote).Append(member).Append(quote);
             at = end + 1;

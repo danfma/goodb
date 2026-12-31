@@ -189,13 +189,10 @@ public sealed class CompletionIndexTests
 
     [Test]
     [Arguments("postgres::policy(|);", "id,tenant,name,account,session::tenant")]
-    [Arguments("check(|);", "id,tenant,name,account")]
-    [Arguments("index(name, where: |);", "id,tenant,name,account")]
-    [Arguments("unique(name, where: |);", "id,tenant,name,account")]
-    public async Task A_condition_offers_only_single_value_members_and_single_column_references(
-        string rule,
-        string expected
-    )
+    [Arguments("check(|);", "id,tenant,name,account,ticket.code,ticket.number")]
+    [Arguments("index(name, where: |);", "id,tenant,name,account,ticket.code,ticket.number")]
+    [Arguments("unique(name, where: |);", "id,tenant,name,account,ticket.code,ticket.number")]
+    public async Task A_condition_offers_only_what_is_a_single_value(string rule, string expected)
     {
         var schema = $$"""
             module shop;

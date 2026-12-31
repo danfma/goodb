@@ -62,7 +62,8 @@ internal sealed class NameIndex(
         string Written,
         string Module,
         string Entity,
-        string Reference
+        string Reference,
+        NameKind? Otherwise
     )> _referenceParts = [];
 
     private readonly List<(
@@ -288,14 +289,18 @@ internal sealed class NameIndex(
         string entity
     ) => _secondMembers.Add((location, written, module, entity));
 
-    /// <summary>A part of a reference's target key, as <c>reference.part</c> (040).</summary>
+    /// <summary>
+    /// A part of a reference's target key, as <c>reference.part</c> (040), or what <paramref name="otherwise"/> says when it
+    /// is none.
+    /// </summary>
     public void ReferencePart(
         LocationInfo location,
         string written,
         string module,
         string entity,
-        string reference
-    ) => _referenceParts.Add((location, written, module, entity, reference));
+        string reference,
+        NameKind? otherwise = null
+    ) => _referenceParts.Add((location, written, module, entity, reference, otherwise));
 
     /// <summary>A call of a function of the database, which may be of a file that is not read yet.</summary>
     /// <param name="location">Where the function is named.</param>
@@ -344,7 +349,7 @@ internal sealed class NameIndex(
             }
         }
 
-        foreach (var (location, written, module, entity, reference) in _referenceParts)
+        foreach (var (location, written, module, entity, reference, otherwise) in _referenceParts)
         {
             if (
                 entityOf(module, entity) is { } owner
@@ -357,6 +362,12 @@ internal sealed class NameIndex(
             )
             {
                 Member(location, written, target);
+            }
+
+            // The first that names a place stays.
+            if (otherwise is { } kind)
+            {
+                Add(location, written, kind);
             }
         }
 

@@ -102,6 +102,9 @@ internal sealed record EntityShape(
         && ColumnsOf(others) is { } same
         && columns.SequenceEqual(same);
 
+    /// <summary>Whether each of those parts is one that a reference has here (096).</summary>
+    public bool HasParts(IEnumerable<string> names) => names.All(ColumnsByName.ContainsKey);
+
     // Null when one of them is of nothing here.
     private List<string>? ColumnsOf(IEnumerable<string> names)
     {
@@ -290,13 +293,12 @@ internal sealed record ComparedConstraint(
     public EquatableArray<string> PartLayout { get; init; } = new([]);
 
     /// <summary>
-    /// The part that each of its columns holds of the key that a reference refers to, and nothing for a column of a
-    /// value or of another member.
+    /// The part that each of its columns, or of those that its condition reads, holds of the key that a reference refers
+    /// to, and nothing for a column of a value or of another member.
     /// </summary>
     public EquatableArray<string> HeldParts { get; init; } = new([]);
 
-    private bool NamesAPart =>
-        Declaration?.Targets.Any(x => PartName.PartOf(x) is not null) == true;
+    private bool NamesAPart => Declaration?.NamedParts.Any() == true;
 
     public bool SaysTheSameAs(ComparedConstraint other) =>
         Role == other.Role
@@ -327,8 +329,8 @@ internal sealed record ComparedIndex(
     public EquatableArray<string> PartLayout { get; init; } = new([]);
 
     /// <summary>
-    /// The part that each column of its key holds of the key that a reference refers to, and nothing for a column of a
-    /// value or of another member.
+    /// The part that each column of its key, and then of its condition, holds of the key that a reference refers to, and
+    /// nothing for a column of a value or of another member.
     /// </summary>
     public EquatableArray<string> HeldParts { get; init; } = new([]);
 

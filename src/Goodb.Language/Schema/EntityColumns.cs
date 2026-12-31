@@ -127,7 +127,8 @@ internal static class EntityColumns
     /// <summary>
     /// What a constraint of the entity may name in <c>@primary(…)</c>, <c>@unique(…)</c> and <c>@check(…)</c>: its value
     /// members and its to-one references, each of these standing for its column and typed as the key it refers to
-    /// (027). One of several columns (040) is typed as the entity it refers to, which no expression takes.
+    /// (027). One of several columns (040) is typed as the entity it refers to, which no expression takes. Each part of a
+    /// reference is there under its <see cref="PartName"/>, typed as that part.
     /// </summary>
     internal static List<PropertyModel> ConstraintMembers(
         EntityModel entity,
@@ -144,27 +145,70 @@ internal static class EntityColumns
         var references = ToOne(entity)
             .Select(x => (Reference: x, Columns: columnsOf(x)))
             .Where(x => x.Columns.Count > 0)
-            .Select(pair =>
-            {
-                var (x, columns) = pair;
-                var type = columns.Count > 1 ? x.TargetEntity : columns[0].DslType;
+            .ToList();
 
-                return new PropertyModel(
-                    x.Name,
-                    type,
-                    TypeMap.TryMap(type, out var clr) ? clr : type,
-                    IsNullable: !x.IsRequired,
-                    IsPrimary: false,
-                    IsConcurrency: false,
-                    NameOverride: columns[0].Column
-                )
+        return
+        [
+            .. entity.Properties,
+            .. references.Select(x => StandingFor(x.Reference, x.Reference.Name, x.Columns)),
+            .. references.SelectMany(x => PartsOf(x.Reference, x.Columns)),
+        ];
+    }
+
+    private static IEnumerable<PropertyModel> PartsOf(
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        PartName
+            .AllOf(reference.Name, columns)
+            .Select(name =>
+            {
+                var named = PartName.Named(name, columns).ToList();
+
+                return StandingFor(reference, name, named) with
                 {
-                    ColumnType = columns[0].ColumnType,
-                    StandsForReference = true,
+                    HeldPart = new HeldReferencePart(
+                        named[0].IsShared,
+                        reference.IsRequired ? new([]) : GuardsOf(named[0], columns)
+                    ),
                 };
             });
 
-        return [.. entity.Properties, .. references];
+    // As a query reads it: a column of the reference itself is null without it, and that of a member of the owner may
+    // not be, unless it is the one that says so.
+    private static EquatableArray<string> GuardsOf(
+        ReferenceColumn column,
+        IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var guards = columns.GuardColumns().Select(x => x.Column).ToList();
+
+        return !column.IsShared || (guards.Count == 1 && guards[0] == column.Column)
+            ? new([])
+            : new([.. guards]);
+    }
+
+    private static PropertyModel StandingFor(
+        ReferenceModel reference,
+        string name,
+        IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var type = columns.Count > 1 ? reference.TargetEntity : columns[0].DslType;
+
+        return new PropertyModel(
+            name,
+            type,
+            TypeMap.TryMap(type, out var clr) ? clr : type,
+            IsNullable: !reference.IsRequired,
+            IsPrimary: false,
+            IsConcurrency: false,
+            NameOverride: columns[0].Column
+        )
+        {
+            ColumnType = columns[0].ColumnType,
+            StandsForReference = true,
+        };
     }
 
     /// <summary>
@@ -213,11 +257,8 @@ internal static class EntityColumns
         string reference,
         IReadOnlyList<ReferenceColumn> columns
     ) =>
-        columns
-            .Select(x => x.Part)
-            .OfType<string>()
-            .Select(x => PartName.Of(reference, x))
-            .Distinct()
+        PartName
+            .AllOf(reference, columns)
             .Prepend(reference)
             .Select(name =>
                 (
