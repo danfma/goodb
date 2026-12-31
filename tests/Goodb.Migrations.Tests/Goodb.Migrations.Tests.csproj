@@ -20,5 +20,8 @@
       Include="../Goodb.Providers.ConformanceTests/RepositorySchemas.cs"
       Link="Authoring/RepositorySchemas.cs"
     />
+    <!-- What the providers store, to hold what a migration writes against it. -->
+    <Compile Include="../../src/StoredValues/*.cs" LinkBase="StoredValues" />
+    <Compile Include="../../src/Shared/Sqlite/*.cs" LinkBase="StoredValues" />
   </ItemGroup>
 </Project>

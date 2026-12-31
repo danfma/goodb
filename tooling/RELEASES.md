@@ -264,7 +264,7 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - `view Name { from … select { … } }` declares a view, whose members are those of its `select`. Queries, `stream query` and other
   views read it as an entity. It is not written to, and nothing refers to it (`ORM689`); what a view may not hold is `ORM688`.
 - PostgreSQL makes it `WITH (security_invoker = true)`, so the policies of the tables under it hold for who reads, and needs
-  version 15. `EnsureCreated` makes the views after the tables.
+  version 15: `EnsureCreated`, `apply` and a script refuse an older server (`ORM690`). `EnsureCreated` makes the views after the tables.
 - **Migrations**: `create view`, `alter view` and `drop view`, which `create` writes. `apply` and `script` drop the views that are in
   the way of a table that changes, and make them again; on PostgreSQL with their owner, privileges and comments.
 - `status` tells a view that is missing, or is not what the migrations made (`ORM691`), and warns of one with another query.

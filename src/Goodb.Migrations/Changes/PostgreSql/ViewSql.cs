@@ -27,7 +27,7 @@ internal static class ViewSql
 
     public static IEnumerable<ChangeSql> Of(MakeView change, StatementSource source)
     {
-        yield return new ChangeSql(
+        yield return new MakeViewSql(
             Renderer.CreateView(change.View, change.Columns, change.Query, change.Binds),
             source
         );

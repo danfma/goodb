@@ -280,6 +280,8 @@ drop view shop.LargeOrder
   lost without a word.
 - At the end of each file every view has to read what there is. When a member that a view reads leaves, alter the view in the same
   file.
+- A view needs PostgreSQL 15. `apply` asks the server before the first pending migration and refuses with `ORM690`, with nothing applied. A
+  script asks at the start of each migration that makes a view, so those before it stay.
 - A view that no migration made is yours. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
   make it again after.
 

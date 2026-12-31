@@ -43,6 +43,21 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
         CancellationToken cancellationToken
     )
     {
+        if (pending.SelectMany(x => x.Statements).OfType<MakeViewSql>().Any())
+        {
+            var olderServer = await ViewServerCheck
+                .ProblemOfAsync(session, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (olderServer is not null)
+            {
+                return MigrationRefusal.Of(
+                    DiagnosticDescriptors.ServerWithoutViews,
+                    olderServer + "\nNothing was applied."
+                );
+            }
+        }
+
         var needs = pending
             .SelectMany(x => x.Statements)
             .OfType<ExtensionChangeSql>()

@@ -22,6 +22,7 @@
     <Compile Include="..\Shared\PostgreSql\TextList.cs" Link="Shared\TextList.cs" />
     <Compile Include="..\Shared\Policies\RoleAdmission.cs" Link="Shared\RoleAdmission.cs" />
     <Compile Include="..\Shared\PostgreSql\PolicyRoleCheck.cs" Link="Shared\PolicyRoleCheck.cs" />
+    <Compile Include="..\Shared\PostgreSql\ViewServerCheck.cs" Link="Shared\ViewServerCheck.cs" />
     <Compile
       Include="..\Shared\PostgreSql\InsertRowFailureMarker.cs"
       Link="Shared\InsertRowFailureMarker.cs"

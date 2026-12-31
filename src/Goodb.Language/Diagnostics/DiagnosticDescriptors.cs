@@ -3567,6 +3567,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM690 — a server that is older than a view needs, asked before anything is made (099).</summary>
+    public static readonly DiagnosticDescriptor ServerWithoutViews = new(
+        id: "ORM690",
+        title: "Server that is older than a view needs",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM691 — a view of the applied migrations is not in the database, or is not what they made (099).</summary>
     public static readonly DiagnosticDescriptor ViewDiffers = new(
         id: "ORM691",

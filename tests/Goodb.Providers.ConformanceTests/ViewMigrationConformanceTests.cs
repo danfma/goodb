@@ -1,4 +1,6 @@
 using Goodb.Migrations.Applying;
+using Goodb.Provider.PostgreSql;
+using Testcontainers.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -36,6 +38,13 @@ public sealed class ViewMigrationConformanceTests
 
     private const string Views =
         "SELECT schemaname || '.' || viewname FROM pg_views WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1";
+
+    private const string Table = "create module sales\ncreate entity Sale { id: Int @primary }";
+
+    private const string View = "create view AnySale { from s in Sale select { s.id } }";
+
+    private const string NeedsPostgreSql15 =
+        "A view needs PostgreSQL 15, for 'security_invoker'; this server is 14.";
 
     [Test]
     [Arguments(true)]
@@ -248,6 +257,75 @@ public sealed class ViewMigrationConformanceTests
 
         await Assert.That(report.Refusal?.Message).Contains("other objects depend on it");
         await Assert.That(await database.RowsAsync(Big)).IsEquivalentTo(["2|20"]);
+    }
+
+    [Test]
+    public async Task A_server_without_security_invoker_is_refused_before_anything_is_applied()
+    {
+        await using var server = await OlderServerAsync();
+        await using var dataSource = GoodbPostgres.CreateDataSource(server.GetConnectionString());
+
+        var report = await new MigrationApplier(dataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(Table, "module sales\n" + View),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM690");
+        await Assert.That(report.Refusal?.Message).Contains(NeedsPostgreSql15);
+        await Assert.That(report.Refusal?.Message).EndsWith("Nothing was applied.");
+        await Assert.That(await TablesOfAsync(server)).IsEqualTo("0");
+    }
+
+    [Test]
+    public async Task A_server_without_security_invoker_applies_what_has_no_view()
+    {
+        await using var server = await OlderServerAsync();
+        await using var dataSource = GoodbPostgres.CreateDataSource(server.GetConnectionString());
+
+        var report = await new MigrationApplier(dataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(Table),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(await TablesOfAsync(server)).IsEqualTo("1");
+    }
+
+    [Test]
+    public async Task A_script_says_that_the_server_is_too_old_and_makes_nothing_of_that_migration()
+    {
+        await using var server = await OlderServerAsync();
+
+        var script = MigrationScript
+            .Write(
+                LanguageMigrations.Directory(Table + "\n" + View).Sequence,
+                "1",
+                from: 1,
+                allowDestructive: false
+            )
+            .Script!;
+
+        var run = await server.ExecScriptAsync("\\set ON_ERROR_STOP on\n" + script);
+
+        await Assert.That(run.Stderr).Contains("ORM690: " + NeedsPostgreSql15);
+        await Assert.That(await TablesOfAsync(server)).IsEqualTo("0");
+    }
+
+    private static async Task<PostgreSqlContainer> OlderServerAsync()
+    {
+        var server = new PostgreSqlBuilder("postgres:14-alpine").Build();
+        await server.StartAsync();
+
+        return server;
+    }
+
+    private static async Task<string> TablesOfAsync(PostgreSqlContainer server)
+    {
+        var run = await server.ExecScriptAsync(
+            "\\pset tuples_only on\n\\pset format unaligned\nSELECT count(*) FROM pg_tables WHERE schemaname = 'sales';"
+        );
+
+        return run.Stdout.Trim().Split('\n')[^1];
     }
 
     private static async Task<AppliedDatabase> GivenAsync(bool byScript, params string[] texts)

@@ -33,6 +33,7 @@ public sealed class ParityTests
         "ORM598",
         "ORM645",
         "ORM665",
+        "ORM690",
         "ORM691",
     ];
 

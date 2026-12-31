@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Goodb.Testing.PostgreSql;
 using Npgsql;
+using Testcontainers.PostgreSql;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
@@ -866,6 +867,32 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
         );
 
         await Assert.That(ok.Output).Contains("State: UpToDate");
+    }
+
+    [Test]
+    public async Task ORM690_server_without_views()
+    {
+        var doc = RuntimeDiagnosticExampleFile.Load("ORM690");
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
+        WriteInitialLock(solution);
+
+        // The page has the whole version of the server, so the image does too.
+        await using var older = new PostgreSqlBuilder("postgres:14.25-alpine").Build();
+        await older.StartAsync();
+
+        var failed = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "apply",
+            "--connection",
+            older.GetConnectionString()
+        );
+
+        await AssertDiagnosticOutputAsync(failed, doc);
+
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        await LockAndRequireApplyAsync(solution, database);
     }
 
     [Test]

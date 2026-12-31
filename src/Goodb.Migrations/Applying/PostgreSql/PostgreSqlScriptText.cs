@@ -104,6 +104,12 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
         Line(script, refusalOfOlder);
         Line(script, LockGuard());
 
+        // A script cannot ask before it begins, as apply does, so each migration that makes a view asks for itself.
+        if (migration.Statements.OfType<MakeViewSql>().Any())
+        {
+            Line(script, ViewServerCheck.Guard + ";");
+        }
+
         // A transaction is stopped by its record, which goes first. Without one the record goes last, too late.
         if (!migration.RunsInTransaction)
         {
