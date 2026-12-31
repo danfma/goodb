@@ -28,7 +28,14 @@ internal static class RowMemberItems
             RowMemberUse.Selection => MemberItems.Properties(entity, subject),
             RowMemberUse.Projection => MemberItems
                 .Properties(entity, subject)
-                .Concat(MemberItems.References(entity, subject)),
+                .Concat(MemberItems.SelectedReferences(entity, subject)),
+            RowMemberUse.NestedProjection => MemberItems
+                .Properties(entity, subject)
+                .Concat(MemberItems.ToOneReferences(entity, subject)),
+            RowMemberUse.ViewProjection => MemberItems
+                .SingleValueProperties(entity, subject)
+                .Concat(MemberItems.ToOneReferences(entity, subject)),
+            RowMemberUse.ValueProjection => MemberItems.Properties(entity, subject),
             RowMemberUse.LoneSelection => MemberItems
                 .Properties(entity, subject)
                 .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),
@@ -55,7 +62,12 @@ internal static class RowMemberItems
 
         // What looks like a list of members of the row may go on to be a result of named values.
         return
-            expected.Use is RowMemberUse.Selection or RowMemberUse.Projection
+            expected.Use
+                is RowMemberUse.Selection
+                    or RowMemberUse.Projection
+                    or RowMemberUse.NestedProjection
+                    or RowMemberUse.ViewProjection
+                    or RowMemberUse.ValueProjection
             && !expected.IsQualified
             ? written.Concat(OtherNames(expected))
             : written;

@@ -26,6 +26,9 @@ internal sealed partial class UnitParser
     // How many of the parentheses being read are, from the outermost in, those of the source of the query.
     private int _sourceParentheses;
 
+    // Whether the block about to be read is that of a query that is a source.
+    private bool _isSourceQuery;
+
     private bool IsBeforeFrom => _sourceParentheses == 1 && _parentheses == 0;
 
     // The queries that a 'let' names before the main 'from', and nothing else.
@@ -228,8 +231,10 @@ internal sealed partial class UnitParser
         }
 
         _nextSelectsNull = true;
+        _isSourceQuery = true;
         var (query, position) = ParseSubquery(_pos + 1, _nesting, SubqueryRole.Parenthesized);
         _nextSelectsNull = false;
+        _isSourceQuery = false;
         _pos = position;
 
         if (isOfTheQuery)

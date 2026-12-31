@@ -41,6 +41,21 @@ internal static class MemberItems
         CompletionSubject subject
     ) => Of(entity.Model.References, subject);
 
+    /// <summary>
+    /// The references that a query selects by name: the to-one ones, and the values that are read from the rows of
+    /// another entity.
+    /// </summary>
+    public static IEnumerable<Completion> SelectedReferences(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) =>
+        Of(
+            entity.Model.References.Where(x =>
+                x.Kind == ReferenceKind.Ref || x.Storage is { IsReadByRows: true }
+            ),
+            subject
+        );
+
     /// <summary>The to-one references of an entity, which alone back columns on its table.</summary>
     public static IEnumerable<Completion> ToOneReferences(
         CatalogEntity entity,

@@ -416,8 +416,20 @@ internal enum RowMemberUse
 {
     Selection,
 
-    /// <summary>The members of a <c>select</c>, where a reference may stand for its key, as none may in a <c>returning</c>.</summary>
+    /// <summary>
+    /// The members of the <c>select</c> of a query, where a to-one reference may stand for its key, as none may in a
+    /// <c>returning</c>, and so may the values that are read from the rows of another entity.
+    /// </summary>
     Projection,
+
+    /// <summary>Those of a query in a member or over a group, which reads no values from other rows.</summary>
+    NestedProjection,
+
+    /// <summary>Those of the query of a view, each of which is one column.</summary>
+    ViewProjection,
+
+    /// <summary>Those of a query that is a source, or that is only counted or tested: values alone.</summary>
+    ValueProjection,
 
     /// <summary>The one member that a <c>returning</c> gives where there may be no row, which is not an optional one.</summary>
     LoneSelection,

@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -103,4 +105,65 @@ public sealed class CompletionViewTests
             .Contains("note")
             .And.DoesNotContain("sale");
     }
+
+    private const string Baskets = """
+        module shop
+        entity Sale { id: Int @primary }
+        entity Basket {
+          id: Int @primary
+          sale: Sale
+          note: String
+          labels: Set<String>
+          tags: Set<String>(table: "basket_tags")
+          codes: Set<String>(from: Code, value: text)
+          stops: List<Stop>(table: "basket_stops")
+          lines: Bag<Line>
+          extras: Set<Extra>(owner: basket)
+        }
+        record Stop { name: String }
+        entity Code { id: Int @primary; basket: Basket; text: String }
+        entity Line { id: Int @primary; basket: Basket }
+        entity Extra { id: Int @primary; basket: Basket }
+
+        """;
+
+    // A list offers what may be written in it, and nothing else.
+    [Test]
+    [Arguments("query q() { from b in Basket select { b.id; b.| } }")]
+    [Arguments("view Other { from b in Basket select { b.id; b.| } }")]
+    [Arguments(
+        "query q() { from s in Sale select { id = s.id; n = count(from b in Basket select { b.| }) } }"
+    )]
+    [Arguments(
+        "query q() { from s in Sale select { id = s.id; n = any(from b in Basket select { b.| }) } }"
+    )]
+    [Arguments(
+        "view Other { from s in Sale select { id = s.id; n = count(from b in Basket select { b.| }) } }"
+    )]
+    [Arguments(
+        "query q() { from b in Basket group b by b.note into g select { note = g.note; n = count(from x in g select { x.| }) } }"
+    )]
+    [Arguments("query q() { from x in (from b in Basket select { b.id; b.| }) select x }")]
+    [Arguments(
+        "query q() { from b in Basket select { b.id; more = (from c in Basket select { c.| }) } }"
+    )]
+    public async Task What_is_offered_in_a_select_is_what_it_accepts(string unit)
+    {
+        string[] members = ["sale", "note", "labels", "tags", "codes", "stops", "lines", "extras"];
+
+        var offered = Asked.Labels(Baskets + unit);
+        var wrong = members
+            .Where(x => offered.Contains(x) != IsAccepted(Baskets + unit.Replace("|", x)))
+            .Select(x =>
+                offered.Contains(x) ? $"{x} is offered and refused" : $"{x} is not offered"
+            )
+            .ToList();
+
+        await Assert.That(string.Join(", ", wrong)).IsEqualTo(string.Empty);
+    }
+
+    private static bool IsAccepted(string text) =>
+        ProjectCheck
+            .Run([new ProjectFile("/sample/a.goql", text)], RepositoryProjects.Settings)
+            .Diagnostics.All(x => !x.IsError);
 }

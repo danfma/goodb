@@ -4,8 +4,10 @@
 
 ### Editors — completion offers a reference where a member is selected
 
-- In `select { a.title; a.| }`, of a query or of a `view`, the references of the row are offered with its values. They were
-  left out, though `a.writer` may be selected.
+- In `select { a.title; a.| }`, of a query or of a `view`, the to-one references of the row are offered with its values.
+  They were left out, though `a.writer` may be selected.
+- A list offers only what its `select` takes: a `view` no collection of values, and a query that is counted, tested or a
+  source only values.
 
 ### Break — a parameter says what it is when it is left out, and `optional` is gone (100, #252)
 

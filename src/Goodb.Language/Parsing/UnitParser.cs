@@ -1364,6 +1364,10 @@ internal sealed partial class UnitParser
         // A query may also start without a 'from' (056), and one in parentheses may not.
         var starts = isNested ? "'from'" : "'from', 'let' or 'select'";
 
+        // Of this block alone, and of none that stands in it.
+        var isSourceQuery = _isSourceQuery;
+        _isSourceQuery = false;
+
         if (
             !ExpectKeyword("from", starts)
             || ParseSource(isNested, isAggregate)
@@ -1374,7 +1378,10 @@ internal sealed partial class UnitParser
         }
 
         var mark = _names.Mark;
-        var body = new BlockBody();
+        var body = new BlockBody
+        {
+            Projects = ProjectionUseOf(isNested, isAggregate, isGroupSource, isSourceQuery),
+        };
         var isNamedSource = isLetSource || isGroupSource;
 
         _names.Introduce(
@@ -1431,6 +1438,27 @@ internal sealed partial class UnitParser
             IsGroupSource = isGroupSource,
             SourceQueries = new EquatableArray<SubqueryExpression>([.. queries]),
         };
+    }
+
+    // What the members of a 'select { … }' of the block are written for, which says what may stand in it.
+    private RowMemberUse ProjectionUseOf(
+        bool isNested,
+        bool isAggregate,
+        bool isGroupSource,
+        bool isSourceQuery
+    )
+    {
+        if (isSourceQuery || (isAggregate && !isGroupSource))
+        {
+            return RowMemberUse.ValueProjection;
+        }
+
+        if (isNested)
+        {
+            return RowMemberUse.NestedProjection;
+        }
+
+        return _viewName is null ? RowMemberUse.Projection : RowMemberUse.ViewProjection;
     }
 
     // Reads the query that starts at 'position', for the expression it is part of.
@@ -1531,7 +1559,7 @@ internal sealed partial class UnitParser
             case ClauseKind.Select:
                 CheckClauseOrder("select", IsLate("select", body));
 
-                body.Select = ParseSelectClause(alias, isNested, body.Lock is not null, body.Group);
+                body.Select = ParseSelectClause(alias, isNested, body);
 
                 return body.Select is not null;
         }
@@ -1906,13 +1934,10 @@ internal sealed partial class UnitParser
     }
 
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
-    private SelectModel? ParseSelectClause(
-        string alias,
-        bool isNested,
-        bool isLocked,
-        GroupClause? group
-    )
+    private SelectModel? ParseSelectClause(string alias, bool isNested, BlockBody body)
     {
+        var isLocked = body.Lock is not null;
+        var group = body.Group;
         _pos++;
 
         // What is distinct is no row of a table, which a lock needs (ORM491).
@@ -1931,7 +1956,7 @@ internal sealed partial class UnitParser
             _pos++;
         }
 
-        if (ParseSelect(alias, isNested, group) is not { } select)
+        if (ParseSelect(alias, isNested, group, body.Projects) is not { } select)
         {
             return null;
         }
@@ -4645,7 +4670,12 @@ internal sealed partial class UnitParser
 
     // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'  |  value, in parentheses
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
-    private SelectModel? ParseSelect(string alias, bool isNested, GroupClause? group)
+    private SelectModel? ParseSelect(
+        string alias,
+        bool isNested,
+        GroupClause? group,
+        RowMemberUse projects
+    )
     {
         var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
@@ -4714,7 +4744,7 @@ internal sealed partial class UnitParser
         {
             return group is not null || IsComposition(alias)
                 ? ParseComposition()
-                : ParseProjection(alias);
+                : ParseProjection(alias, projects);
         }
 
         if (isNested)
@@ -4933,7 +4963,7 @@ internal sealed partial class UnitParser
         );
     }
 
-    private SelectModel? ParseProjection(string alias)
+    private SelectModel? ParseProjection(string alias, RowMemberUse use)
     {
         _pos++; // '{'
         var projection = new List<SelectedMember>();
@@ -4942,7 +4972,7 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (ExpectsRowMember(alias, RowMemberUse.Projection, written))
+            if (ExpectsRowMember(alias, use, written))
             {
                 continue;
             }
@@ -6049,6 +6079,8 @@ internal sealed partial class UnitParser
     /// <summary>The clauses of a block as they are read.</summary>
     private sealed class BlockBody
     {
+        public RowMemberUse Projects { get; init; }
+
         public List<QueryClause> Clauses { get; } = [];
 
         public SelectModel? Select { get; set; }
