@@ -52,7 +52,8 @@ Two cases stay as they were before there were conversions, because a file that a
 a `declare` follows no rule and refuses nothing, and no rule follows a relation to an entity that comes later in the
 file. Such a relation is judged once the parts of its `by (…)` are there, not once its entity is. A relation that
 becomes a value is followed, but a file may still remove a rule by the name that it had, which `FormerRules` remembers
-for that migration.
+for that migration. The former names end with their migration, so that where one file makes a relation a value and a
+relation again, a later file names the rule by `owner`, and no longer by `owner.id`.
 
 ## A new change
 

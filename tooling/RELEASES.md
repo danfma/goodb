@@ -15,6 +15,10 @@
   (`ORM236`).
 - Inside a `declare` nothing follows the member and nothing of this is refused: a file that was applied gives the schema that it gave. So
   does one that takes a rule away by the name that it had, as `remove unique(owner.id, day)` after `alter owner: Int`.
+- **Break**: where one file makes it a value and a relation again (`alter owner: Int; alter owner: Room`), the rule names `owner` from then
+  on, and `remove unique(owner.id, day)` in a later file is `ORM236`. Write `remove unique(owner, day)`.
+  **If a database already ran such a file**, change it so, run `goodb migration lock`, and then `goodb migration mark --converted` on each
+  database: nothing runs.
 - **Break**: a value that becomes a relation which shares every part of its key, to an entity that comes later in the file, is `ORM236`. The
   migration dropped the column of the value, with its data, once it was given `--allow-destructive` (`ORM245` without it). Write `drop`
   for the member, or a `declare`.
