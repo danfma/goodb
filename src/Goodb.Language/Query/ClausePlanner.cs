@@ -390,8 +390,7 @@ internal sealed class ClausePlanner(
         return scope.Collections?.ItemRow(item);
     }
 
-    // A value read once is written where it is read, unless it is of a row around; one read
-    // twice is computed once.
+    // A value read once is written where it is read; one read twice is computed once.
     private Operand Held(LetClause clause, Operand value, int count)
     {
         if (IsWritten(clause, value, count))
@@ -400,7 +399,7 @@ internal sealed class ClausePlanner(
         }
 
         // Aggregates cannot appear in a FROM LATERAL join; inline post-group lets in the grouped SELECT block.
-        if (stages.Current.IsGrouped || count < 2 && !Computed.IsOfTheRowsAround(value))
+        if (count < 2 || stages.Current.IsGrouped)
         {
             return value with { Sql = new GroupExpr(value.Sql) };
         }

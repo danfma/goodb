@@ -8,8 +8,9 @@ using TUnit.Core;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// Feature 103: a <c>let</c> of an inner query that calls a function of the database is another value for each row of
-/// every loop around it. There are four owners, of two names, five items and three spots.
+/// Feature 103: a <c>let</c> of an inner query that is read twice and calls a function of the database is another value
+/// for each row of every loop around it, and one that is read once is written where it is read. There are four owners,
+/// of two names, five items and three spots.
 /// </summary>
 public sealed class NestedLetConformanceTests
 {
@@ -26,10 +27,7 @@ public sealed class NestedLetConformanceTests
         await Assert.That(apart.All(x => x.N == x.Again)).IsTrue();
         await AssertDistinctAsync(apart.Select(x => x.N), 20);
 
-        await AssertDistinctAsync(
-            (await session.ApartReadOnce()).SelectMany(x => x.Rows).Select(x => x.N),
-            20
-        );
+        await Assert.That((await session.ApartReadOnce()).Sum(x => x.Rows.Count)).IsEqualTo(20);
 
         var ofInner = (await session.OfTheInnerRow()).SelectMany(x => x.Rows).ToList();
         await Assert.That(ofInner.All(x => x.N == x.Again)).IsTrue();
@@ -55,7 +53,7 @@ public sealed class NestedLetConformanceTests
         using var all = Assert.Multiple();
 
         // The numbers 1 to 5 are of the first owner that is read, whichever it is.
-        var kept = await session.ApartReadOnceInWhere();
+        var kept = await session.ApartInWhere();
 
         await Assert
             .That(kept.Select(x => x.Rows.Count).Order().SequenceEqual([0, 5, 5, 5]))
@@ -76,20 +74,16 @@ public sealed class NestedLetConformanceTests
             5
         );
 
-        await AssertDistinctAsync(
-            (await session.OfTheOwnerReadOnce()).SelectMany(x => x.Rows).Select(x => x.N),
-            5
-        );
+        await Assert.That((await session.OfTheOwnerReadOnce()).Sum(x => x.Rows.Count)).IsEqualTo(5);
 
         await AssertDistinctAsync(
             (await session.OfTheOwnerOfPairs()).SelectMany(x => x.Rows).Select(x => x.N),
             15
         );
 
-        await AssertDistinctAsync(
-            (await session.OfTheOwnerOfPairsReadOnce()).SelectMany(x => x.Rows).Select(x => x.N),
-            15
-        );
+        await Assert
+            .That((await session.OfTheOwnerOfPairsReadOnce()).Sum(x => x.Rows.Count))
+            .IsEqualTo(15);
 
         await AssertDistinctAsync(
             (await session.Compared()).SelectMany(x => x.Rows).Select(x => x.N),
@@ -203,7 +197,7 @@ public sealed class NestedLetConformanceTests
         using var all = Assert.Multiple();
 
         await AssertDistinctAsync((await session.Summed()).Select(x => x.N), 4);
-        await AssertDistinctAsync((await session.SummedReadOnce()).Select(x => x.N), 4);
+        await Assert.That((await session.SummedReadOnce()).Count).IsEqualTo(4);
         await database.RestartAsync();
 
         await Assert
@@ -230,8 +224,6 @@ public sealed class NestedLetConformanceTests
         using var all = Assert.Multiple();
 
         await Assert.That((await session.KeptByAny()).Count).IsEqualTo(3);
-        await database.RestartAsync();
-        await Assert.That((await session.KeptByAnyReadOnce()).Count).IsEqualTo(3);
         await database.RestartAsync();
         await Assert.That((await session.KeptByAll()).Count).IsEqualTo(1);
         await database.RestartAsync();
@@ -327,10 +319,9 @@ public sealed class NestedLetConformanceTests
         await Assert.That(inner.All(x => x.N == x.Again)).IsTrue();
         await AssertDistinctAsync(inner.Select(x => x.N), 20);
 
-        await AssertDistinctAsync(
-            (await session.InnerQueryReadOnce()).SelectMany(x => x.Rows).Select(x => x.N),
-            20
-        );
+        await Assert
+            .That((await session.InnerQueryReadOnce()).Sum(x => x.Rows.Count))
+            .IsEqualTo(20);
 
         var named = (await session.Named()).SelectMany(x => x.Rows).ToList();
         await Assert.That(named.All(x => x.N == x.Again)).IsTrue();
@@ -352,6 +343,35 @@ public sealed class NestedLetConformanceTests
         var held = await session.OfAValueTwice();
         await Assert.That(held.All(x => x.N == x.Again)).IsTrue();
         await AssertDistinctAsync(held.Select(x => x.N), 4);
+    }
+
+    // SQLite gives null for the root of a negative number, where PostgreSQL fails; the rows are the same on both.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_let_that_is_read_once_is_computed_only_where_it_is_read(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        await session.AddReading(1, 1, -1.0);
+        await session.AddReading(2, 1, 4.0);
+        using var all = Assert.Multiple();
+
+        var roots = (await session.RootsWhereThereAreSome()).SelectMany(x => x.Rows);
+
+        await Assert
+            .That(
+                string.Join(", ", roots.Select(x => FormattableString.Invariant($"{x.Id}: {x.R}")))
+            )
+            .IsEqualTo("1: 0, 2: 2");
+
+        await Assert
+            .That((await session.CountedRoots()).Select(x => x.N).SequenceEqual([2, 0, 0, 0]))
+            .IsTrue();
+
+        await Assert
+            .That((await session.Namesakes()).Select(x => x.Id).SequenceEqual([1, 2, 3, 4]))
+            .IsTrue();
     }
 
     private static async Task AssertDistinctAsync(IEnumerable<long> numbers, int count)

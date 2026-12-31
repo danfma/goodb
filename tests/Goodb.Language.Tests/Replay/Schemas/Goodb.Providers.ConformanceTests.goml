@@ -618,6 +618,7 @@ create @table("dot.ted") entity Dotted { id: Int @primary; label: String }
 create module nested_lets
 create entity Owner { id: Int @primary; name: String }
 create entity Item { id: Int @primary; owner: Owner }
+create entity Reading { id: Int @primary; owner: Owner; v: Double }
 create entity Spot {
   line: Int
   place: Int

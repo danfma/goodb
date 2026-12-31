@@ -16,6 +16,7 @@ tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | rate | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | r | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | next | variable.special | variable
 
 # The alias of a row written alone, as in 'where p is null': by its syntax it is a value.

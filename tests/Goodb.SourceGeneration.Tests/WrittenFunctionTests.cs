@@ -57,6 +57,7 @@ public sealed class WrittenFunctionTests
 
         """;
 
+    private const string Root = "function root(value: Int): Double = \"sqrt\"\n";
     private const string Kept = "function kept(value: Bool, other: Bool) { value }\n";
 
     [Test]
@@ -407,11 +408,7 @@ public sealed class WrittenFunctionTests
         "WHERE (\"x\".\"id\" IS NULL OR TRUE) AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
     )]
     [Arguments(
-        "select { o.id; c = (from x in Customer let m = new_id() select { x.id; m }) }",
-        "WHERE (\"x\".\"id\" IS NULL OR TRUE) AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
-    )]
-    [Arguments(
-        "select { o.id; c = (from x in Customer where x.id == o.id let m = new_id() select { x.id; m }) }",
+        "select { o.id; c = (from x in Customer where x.id == o.id let m = new_id() select { x.id; m; again = m }) }",
         "AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
     )]
     [Arguments(
@@ -461,6 +458,53 @@ public sealed class WrittenFunctionTests
                 Sql($"select {{ o.id; c = (from x in Customer group x by x.name into g {inner}) }}")
             )
             .DoesNotContain("num_nulls");
+    }
+
+    [Test]
+    [Arguments(
+        "select { o.id; c = (from x in Customer let r = root(x.id) select { v = x.id > 0 ? r : 0.0 }) }"
+    )]
+    [Arguments("select { o.id; c = (from x in Customer let m = new_id() select { x.id; m }) }")]
+    public async Task An_inner_let_that_is_read_once_is_written_where_it_is_read(string clauses)
+    {
+        var sql = Sql(
+            GeneratedOutput.Run(Schema + Root + $"query q() {{ from o in Order {clauses} }}")
+        );
+
+        await Assert.That(sql).DoesNotContain("LATERAL (SELECT \"sqrt\"");
+        await Assert.That(sql).DoesNotContain("num_nulls");
+        await Assert.That(sql).DoesNotContain("OFFSET 0");
+    }
+
+    [Test]
+    public async Task A_count_calls_nothing_of_a_let_that_only_its_select_reads()
+    {
+        var sql = Sql(
+            GeneratedOutput.Run(
+                Schema
+                    + Root
+                    + "query q() { from o in Order select { o.id; n = count(from x in Customer let r = root(x.id) select r) } }"
+            )
+        );
+
+        await Assert.That(sql).Contains("count(*)");
+        await Assert.That(sql).DoesNotContain("sqrt");
+    }
+
+    // An index over 'lower(name)' and a semi-join need the call in the condition itself.
+    [Test]
+    public async Task A_let_that_is_read_once_leaves_its_call_in_the_condition()
+    {
+        var sql = Sql(
+            "where any(from c in Customer let e = lower(c.name) where e == lower(o.name) select c) select { o.id }"
+        );
+
+        await Assert
+            .That(sql)
+            .Contains(
+                "(\"lower\"(CAST(\"c\".\"name\" AS text))) = \"lower\"(CAST(\"o\".\"name\" AS text))"
+            );
+        await Assert.That(sql).DoesNotContain("LATERAL");
     }
 
     [Test]
