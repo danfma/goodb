@@ -443,6 +443,84 @@ public class CreateKeyPartTests
             .ThrowsNothing();
     }
 
+    // Two names of one index: the one that names the part goes, and by the name that both have.
+    [Test]
+    [Arguments("index(enrollment.tenant_id, seat); index(tenant_id, seat)")]
+    [Arguments("index(tenant_id, seat); index(enrollment.tenant_id, seat)")]
+    public async Task An_index_that_shares_its_name_with_one_over_a_part_that_left_is_added_again(
+        string indexes
+    )
+    {
+        const string members =
+            "code: Int @primary; tenant_id: Int; seat: Int; enrollment: Enrollment";
+
+        string[] migrations =
+        [
+            $"create module school; create entity Enrollment {Keyed}; "
+                + $"create entity Sheet {{ {members} by (tenant_id shared, id); rules {{ {indexes} }} }}",
+            "module school; keep entity Sheet",
+            "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); add primary(id, number) } } "
+                + "run { sql { SELECT 1 } }",
+        ];
+
+        string[] project =
+        [
+            $"module school; entity Enrollment {Keyed.Replace("primary(tenant_id, id)", "primary(id, number)")} "
+                + $"entity Sheet {{ {members}; rules {{ index(tenant_id, seat) }} }}",
+        ];
+
+        var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
+
+        await Assert.That(restored).Contains("remove index(name: \"sheet_tenant_id_seat_idx\")");
+        await Assert.That(restored).Contains("add index(tenant_id, seat)");
+        await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
+    }
+
+    // The column of another member is not what the index says of the parts.
+    [Test]
+    [Arguments("index(enrollment.id, seat);")]
+    [Arguments("unique(enrollment.id, seat);")]
+    public async Task What_names_a_part_stays_when_another_member_of_it_takes_another_column(
+        string rule
+    )
+    {
+        string Members(string column) =>
+            $"id: Int @primary; seat: Int{column}; enrollment: Enrollment;";
+
+        var first = Schemas.Created([], [Schema(rule, Members(""))]);
+
+        string[] project = [Schema(rule, Members(" @column(\"place\")"))];
+
+        var second = Schemas.Created([first], project);
+
+        await Assert.That(second).Contains("alter seat: Int @column(\"place\")");
+        await Assert.That(second).DoesNotContain(rule[..^1]);
+        await Assert.That(second).DoesNotContain("remove");
+        await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("index(enrollment.tenant_id, seat); index(tenant_id, seat);")]
+    [Arguments("index(tenant_id, seat); index(enrollment.tenant_id, seat);")]
+    public async Task An_index_that_is_named_in_two_ways_stays_under_the_name_that_is_left(
+        string both
+    )
+    {
+        const string one = "index(tenant_id, seat);";
+
+        var before = Schema(both, "id: Int @primary; " + Shared[0]);
+        var without = Schema(one, "id: Int @primary; seat: Int; tenant_id: Int;");
+        var own = Schema(one, "id: Int @primary; tenant_id: Int; " + Own[0]);
+
+        await Assert.That(Problem(before, without)).IsNull();
+        await Assert.That(Problem(before, own)).IsNull();
+
+        // Nothing has to be made again for a name that goes with the reference.
+        var first = Schemas.Created([], [before]);
+
+        await Assert.That(Schemas.Created([first], [without])).DoesNotContain("index(");
+    }
+
     private const string Keyed =
         "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
 

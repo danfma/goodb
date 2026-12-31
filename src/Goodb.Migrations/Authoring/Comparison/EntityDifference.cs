@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Comparison;
 
@@ -60,9 +61,21 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
         && GoneIndexes.Count == 0;
 
     // The members change under the declaration that the migrations have, which then has to say the same as the other.
-    private bool StaysAs(ComparedIndex before, ComparedIndex after) =>
-        before.IsSameAs(after)
-        && After.HasOneMeaningFor(before.Declaration.WrittenNames, after.Declaration.WrittenNames);
+    // One that names a member that goes, goes with it, and leaves the index to the others.
+    private bool StaysAs(ComparedIndex before, ComparedIndex after)
+    {
+        if (!before.IsSameAs(after))
+        {
+            return false;
+        }
+
+        var staying = before.Declarations.Where(x => x.NamedMembers.All(After.Model.Has)).ToList();
+
+        return staying.Count > 0
+            && staying.All(x =>
+                After.HasOneMeaningFor(x.WrittenNames, after.Declaration.WrittenNames)
+            );
+    }
 
     private static bool HaveTheSame(
         IReadOnlyList<ComparedConstraint> before,

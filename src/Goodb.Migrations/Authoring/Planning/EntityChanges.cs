@@ -630,10 +630,8 @@ internal sealed class EntityChanges
 
         foreach (var index in _pair.Difference.GoneIndexes)
         {
-            var members = index.Declaration.NamedMembers.ToList();
-
             // One over a member that goes is gone with it.
-            if (members.Any(gone.Contains))
+            if (index.Declarations.All(x => x.NamedMembers.Any(gone.Contains)))
             {
                 continue;
             }
@@ -641,7 +639,8 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Removal,
                 new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}"),
-                members.Any(_declared.Has) || declaredNames.Contains(index.DatabaseName)
+                index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
+                    || declaredNames.Contains(index.DatabaseName)
             );
         }
 

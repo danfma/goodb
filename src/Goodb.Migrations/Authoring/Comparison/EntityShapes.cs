@@ -83,15 +83,36 @@ internal static class EntityShapes
                     .Schema.CollectionTables.Of(entity)
                     .Select(x => EntityTables.Of(x, moduleSchema, convention)),
             ],
-            Indexes = IndexDefinitions.WithoutRepeats(
-                [.. Indexes(entity, table.Table.Name, byColumn, targets, convention)],
-                x => x.Name != DerivedName,
-                (x, y) =>
-                    x.SaysTheSameAs(y)
-                    && SqliteNameComparer.Instance.Equals(x.DatabaseName, y.DatabaseName)
-            ),
+            Indexes = WithRepeats([
+                .. Indexes(entity, table.Table.Name, byColumn, targets, convention),
+            ]),
             Database = target,
         };
+    }
+
+    // What is one index is compared once, and still knows each declaration that a replay has of it.
+    private static IReadOnlyList<ComparedIndex> WithRepeats(IReadOnlyList<ComparedIndex> declared)
+    {
+        var kept = IndexDefinitions.WithoutRepeats(declared, x => x.Name != DerivedName, IsOne);
+
+        return
+        [
+            .. kept.Select(x =>
+                x with
+                {
+                    Repeats =
+                    [
+                        .. declared
+                            .Where(y => !kept.Contains(y) && IsOne(y, x))
+                            .Select(y => y.Declaration),
+                    ],
+                }
+            ),
+        ];
+
+        static bool IsOne(ComparedIndex first, ComparedIndex second) =>
+            first.SaysTheSameAs(second)
+            && SqliteNameComparer.Instance.Equals(first.DatabaseName, second.DatabaseName);
     }
 
     private static Dictionary<string, ReferenceOwnColumn> OwnColumnsOf(
@@ -167,7 +188,11 @@ internal static class EntityShapes
 
         return columns.Count == 0 && !hasMixedDirections
             ? columns
-            : new([.. key.Select(x => x.Descending ? $"{x.Column} desc" : x.Column)]);
+            : new([
+                .. key.Select(x =>
+                    Label(x.Column, byColumn) + (x.Descending ? " desc" : string.Empty)
+                ),
+            ]);
     }
 
     // SQL is compared as it is written: nothing of it is read.
@@ -398,9 +423,15 @@ internal static class EntityShapes
             || columns.SkipWhile(x => x != own[0]).Take(own.Count).SequenceEqual(own)
         );
 
-        return isWhole
-            ? new([])
-            : new([.. columns.Select(x => composite.ContainsKey(byColumn[x]) ? x : byColumn[x])]);
+        return isWhole ? new([]) : new([.. columns.Select(x => Label(x, byColumn))]);
+    }
+
+    // A column of a reference of several is told by its own name, and any other by its member, whatever it is called.
+    private static string Label(string column, Dictionary<string, string> byColumn)
+    {
+        var member = byColumn[column];
+
+        return byColumn.Values.Count(x => x == member) > 1 ? column : member;
     }
 
     // A 'unique' over the column of the key gives the key its name.

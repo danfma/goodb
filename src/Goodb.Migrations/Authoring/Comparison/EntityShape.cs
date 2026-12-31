@@ -333,6 +333,12 @@ internal sealed record ComparedIndex(
     /// </summary>
     public EquatableArray<string> HeldParts { get; init; } = new([]);
 
+    /// <summary>The other declarations of the entity that are this index, each with names of its own.</summary>
+    public IReadOnlyList<IndexModel> Repeats { get; init; } = [];
+
+    /// <summary>Every declaration that is this index, which a removal by its name takes together.</summary>
+    public IEnumerable<IndexModel> Declarations => Repeats.Prepend(Declaration);
+
     public bool SaysTheSameAs(ComparedIndex other) =>
         Says == other.Says
         && PartLayout.Equals(other.PartLayout)
