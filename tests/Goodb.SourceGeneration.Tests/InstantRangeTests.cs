@@ -243,6 +243,7 @@ public sealed class InstantRangeTests
     [Arguments(
         "from h in Branch join o in Shop on o.id == COUNT where h.shop.id == c.id select o.id"
     )]
+    [Arguments("from o in Shop join h in Branch on h.id == COUNT where o.id == c.id select h.id")]
     [Arguments("from h in c.branches where COUNT > 0 select h.id")]
     [Arguments("from h in c.branches select { h.id; n = COUNT }")]
     public async Task A_column_of_a_row_of_a_collection_is_a_zone_of_a_column(string rows)
