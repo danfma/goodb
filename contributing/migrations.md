@@ -95,7 +95,7 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - Tables and views have one space of names, so a view over the name of an entity with a table is a `todo`, and `keep` does not make
   room for it. `ViewSuccession` has the order (#308): an entity gives its name up after what refers to it, a view comes after
   those that it reads, and `adopt view` is resolved where it stands. An external view that lets go of a reference comes
-  before what it referred to is taken away. What a table under a view refers to stays (`KeepOrder`).
+  before what it referred to is taken away; where it cannot yet, the entity leaves after all of them. What a table under a view refers to stays (`KeepOrder`).
   Which views wait is said by `WaitingViews`, and all do while something is blocked. `FunctionLines` and
   `StayingCallerOf` ask it: what reads a name that a table still has, and every caller of a function that a waiting view
   holds. What reads an `external view` over a table reads the table until then; only where the replay refuses that does

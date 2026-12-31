@@ -90,7 +90,7 @@ internal sealed class ViewLines(
         ];
     }
 
-    private static string Written(MemberText member) =>
+    public static string Written(MemberText member) =>
         string.Join(" ", member.Annotations.Prepend(member.Signature));
 
     public static bool HasNameOf(ViewShape view, EntityShape entity) =>

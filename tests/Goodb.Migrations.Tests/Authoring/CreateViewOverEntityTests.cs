@@ -1,3 +1,6 @@
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration.Emit;
+
 namespace Goodb.Migrations.Tests.Authoring;
 
 /// <summary>308: what <c>create</c> writes of an entity whose name a <c>view</c> of the project has now.</summary>
@@ -920,6 +923,104 @@ public class CreateViewOverEntityTests
         await Assert.That(letsGo).IsBetween(0, keeps);
         await Assert.That(keeps).IsLessThan(drops);
         await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    // What is declared later still has its reference to it until then.
+    [Test]
+    [Arguments(
+        "view Middle { from s in Sale select { s.id } }\nview Board { from m in Middle select { m.id } }"
+    )]
+    [Arguments("view Board { from r in Revenue select { r.id } }")]
+    public async Task An_entity_leaves_after_a_view_that_refers_to_it_is_declared(string views)
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Revenue { id: Int @primary }\nexternal entity Note { id: Int @primary; of: Revenue }\n"
+                + "external view Board { id: Int; note: Note }"
+        );
+        var after = Sale + "external view Revenue { id: Int }\n" + views;
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("drop entity Note", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("view Board", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task What_refers_to_nothing_that_leaves_is_not_declared_without_references()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Stock { id: Int @primary }\n"
+                + "@table(\"old_c\") external entity Customer { id: Int @primary }\n"
+                + "entity Note { id: Int @primary; of: Customer; last: Reply? }\n"
+                + "entity Reply { id: Int @primary; to: Note }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + "@table(\"stock\") entity Item { id: Int @primary }\n"
+                + "view Customer { from s in Sale select { s.id } }"
+        );
+
+        await Assert.That(second).DoesNotContain("entity Customer { id");
+    }
+
+    [Test]
+    public async Task An_external_entity_lets_go_with_the_whole_of_its_key()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "@table(\"old_c\") external entity Customer { a: Int; b: Int; note: Note?; rules { primary(a, b) } }\n"
+                + "entity Note { id: Int @primary; of: Customer }"
+        );
+        var after = Sale + "view Customer { from s in Sale select { s.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await AssertKeepsColumnsAsync(first, second);
+        await Assert
+            .That(second)
+            .Contains("// Without its references, so that what they go to can leave.");
+    }
+
+    // A part of the key that is a reference cannot stay without it, so that the entity is not declared again.
+    [Test]
+    public async Task A_key_that_holds_a_reference_is_not_cut()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "@table(\"old_c\") external entity Customer { a: Int; note: Note; rules { primary(a, note) } }\n"
+                + "entity Note { id: Int @primary; of: Customer? }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale + "view Customer { from s in Sale select { s.id } }"
+        );
+
+        await Assert.That(second).DoesNotContain("entity Customer {");
+        await AssertKeepsColumnsAsync(first, second);
+    }
+
+    // The columns that the replay has of 'Note.of' once it is kept are those that the table has.
+    private static async Task AssertKeepsColumnsAsync(string first, string second)
+    {
+        var before = SchemaShape
+            .Of(Schemas.Replayed(first).Modules, NamingConvention.SnakeCase)
+            .Entity("sales", "Note")!
+            .ColumnsByName["of"];
+        var kept = Schemas.Replayed(first, second).Entities.Single(x => x.Entity.Name == "Note");
+
+        await Assert
+            .That(kept.References.SelectMany(x => x.Parts).Select(x => x.Column))
+            .IsEquivalentTo(before);
     }
 
     // The external view as it is written, with the members after 'id' that the argument of a test adds.

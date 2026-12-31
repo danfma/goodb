@@ -4,6 +4,7 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -14,6 +15,8 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// </summary>
 internal sealed class ViewSuccession
 {
+    private const string ForTheViews = "so that what they go to makes way for a view too";
+
     private readonly ViewLines _views;
     private readonly IReadOnlyList<EntityShape> _tables;
     private readonly IReadOnlyList<EntityShape> _held;
@@ -22,6 +25,7 @@ internal sealed class ViewSuccession
     private readonly IReadOnlyList<EntityShape> _takenOver;
     private readonly HashSet<EntityShape> _letGo = [];
     private readonly HashSet<EntityShape> _left = [];
+    private readonly List<SuccessionStep> _last = [];
     private readonly bool _isBlocked;
     private readonly List<ViewStatement> _waiting;
     private readonly List<SuccessionStep> _steps = [];
@@ -117,6 +121,8 @@ internal sealed class ViewSuccession
         {
             Declare(statement);
         }
+
+        _steps.AddRange(_last);
     }
 
     // An external view that is there and refers to what makes way no longer. One that waits, or reads what is still to be
@@ -135,7 +141,12 @@ internal sealed class ViewSuccession
     {
         if (!_views.TakesTheNameOf(entity))
         {
-            Leave(entity);
+            // A view that is still to be declared may refer to it until it is: it leaves after all of them then.
+            var isReferred = _waiting.Any(x =>
+                _views.Known(x.View)?.External?.RefersTo(entity.QualifiedName) == true
+            );
+
+            Leave(entity, isReferred ? _last : _steps);
         }
         else if (IsForgotten(entity))
         {
@@ -150,12 +161,16 @@ internal sealed class ViewSuccession
                 {
                     if (!_views.TakesTheNameOf(referrer))
                     {
-                        LetGo(entity);
-                        Leave(referrer);
+                        if (entity.RefersTo(referrer.QualifiedName))
+                        {
+                            LetGo(entity, "so that what they go to can leave");
+                        }
+
+                        Leave(referrer, _steps);
                     }
                     else if (referrer.Model.IsExternal)
                     {
-                        LetGo(referrer);
+                        LetGo(referrer, ForTheViews);
                     }
                 }
 
@@ -166,7 +181,7 @@ internal sealed class ViewSuccession
             entity.Model.IsExternal && MakingWay.Any(x => x != entity && IsHeldBy([entity], x))
         )
         {
-            LetGo(entity);
+            LetGo(entity, ForTheViews);
         }
     }
 
@@ -216,47 +231,54 @@ internal sealed class ViewSuccession
     private bool IsDeclared(ViewShape view) =>
         _views.Declared.Any(x => x.View == view) && _waiting.All(x => x.View != view);
 
-    private void Leave(EntityShape entity)
+    private void Leave(EntityShape entity, List<SuccessionStep> steps)
     {
         if (_left.Add(entity))
         {
-            _steps.Add(new SuccessionStep(entity.Module, SuccessionKind.Leaving, [], entity));
+            steps.Add(new SuccessionStep(entity.Module, SuccessionKind.Leaving, [], entity));
         }
     }
 
     private void Forget(EntityShape entity) =>
         Write(entity.Module, [$"drop entity {entity.Name}"], Waits(entity.QualifiedName));
 
-    // The statement runs nothing. One value is enough of an entity that the next steps take away.
-    private void LetGo(EntityShape entity)
+    // The statement runs nothing. The whole key stays, as what refers to the entity has the columns of its parts.
+    private void LetGo(EntityShape entity, string why)
     {
-        // One that goes on under another name is not declared again.
-        if (_takenOver.Contains(entity) || !_letGo.Add(entity))
-        {
-            return;
-        }
+        var key = entity.Key.Select(entity.Member).ToList();
 
-        var values = entity.Members.Where(x => !x.IsReference).ToList();
-
+        // One that goes on under another name is not declared again, and a key that holds a reference cannot stay.
         if (
-            (values.Find(x => entity.Key.Contains(x.Name)) ?? values.FirstOrDefault())
-            is not { } value
+            _takenOver.Contains(entity)
+            || key.Count == 0
+            || key.Any(x => x is null || x.IsReference)
+            || !_letGo.Add(entity)
         )
         {
             return;
         }
 
-        var table = DeclarationText.Table(entity.Model);
-        var head = table is null ? "external" : $"external {table}";
+        var model = entity.Model;
+        // Null where the member that is the key says so itself.
+        var rule = model.Constraints.FirstOrDefault(x => x.Kind == ConstraintKind.Primary);
+        var members = key.Select(x => ViewLines.Written(DeclarationText.Member(model, x!.Name)));
+        var table = DeclarationText.Table(model);
+        var head = $"{(table is null ? "external" : $"external {table}")} entity {entity.Name} {{";
 
-        Write(
-            entity.Module,
-            [
-                "// Without its references, so that what they go to makes way for a view too.",
-                $"{head} entity {entity.Name} {{ {value.Name}: {value.Type} @primary }}",
-            ],
-            _isBlocked
-        );
+        IReadOnlyList<string> declaration =
+            rule is null || DeclarationText.IsWrittenOnMember(model, rule)
+                ? [$"{head} {string.Join(" ", members)} }}"]
+                :
+                [
+                    head,
+                    .. members.Select(x => "  " + x),
+                    "  rules {",
+                    "    " + DeclarationText.OfEntity(rule, entity.Key),
+                    "  }",
+                    "}",
+                ];
+
+        Write(entity.Module, [$"// Without its references, {why}.", .. declaration], _isBlocked);
     }
 
     private void Declare(ViewStatement statement) =>
