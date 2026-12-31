@@ -13,6 +13,17 @@ namespace Goodb.Migrations.Applying;
 /// <param name="Lost">What the key of the database says and this one cannot, as the database writes it.</param>
 internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnlyList<string> Lost)
 {
+    /// <summary>What to run for it, and what that would lose.</summary>
+    public string Remedy(TableRef table, FoundForeignKey found, IConstraintDialect dialect)
+    {
+        var remedy = dialect.FormatForeignKeyRemedy(table, Definition, found);
+
+        return Lost.Count == 0
+            ? remedy
+            : $"{remedy} That would lose {string.Join(" ", Lost)}, which the foreign key of the database has: add to it "
+                + "what you want to keep.";
+    }
+
     public static ForeignKeyReplacement Of(
         ForeignKeyDef declared,
         FoundForeignKey found,
@@ -36,21 +47,10 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
         return new ForeignKeyReplacement(definition, [.. LostOf(found, rule.Lost, time)]);
     }
 
-    /// <summary>What to run for it, and what that would lose.</summary>
-    public string Remedy(TableRef table, FoundForeignKey found, IConstraintDialect dialect)
-    {
-        var remedy = dialect.FormatForeignKeyRemedy(table, Definition, found);
-
-        return Lost.Count == 0
-            ? remedy
-            : $"{remedy} That would lose {string.Join(" ", Lost)}, which the foreign key of the database has: add to it "
-                + "what you want to keep.";
-    }
-
     // In the order in which a database writes them.
     private static IEnumerable<string> LostOf(
         FoundForeignKey found,
-        string? deleteRule,
+        string? lostDeleteRule,
         ForeignKeyCheckTime time
     )
     {
@@ -64,9 +64,9 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
             yield return ForeignKeyClauseText.OnUpdate(found.UpdateAction);
         }
 
-        if (deleteRule is not null)
+        if (lostDeleteRule is not null)
         {
-            yield return deleteRule;
+            yield return lostDeleteRule;
         }
 
         if (found.IsDeferrable && time == ForeignKeyCheckTime.Statement)

@@ -230,6 +230,7 @@ internal static class ForeignKeyAgreement
         if (hasOtherRule)
         {
             actual.Add(ForeignKeyClauseText.OnDelete(matched.Action, matched.SetNullColumns));
+
             declared.Add(
                 ForeignKeyClauseText.OnDelete(
                     ActionOf(definition.DeleteRule),

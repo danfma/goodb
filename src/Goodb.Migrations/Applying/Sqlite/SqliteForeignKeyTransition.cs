@@ -36,7 +36,7 @@ internal sealed class SqliteForeignKeyTransition
     public bool UnderstandsOptions(SqliteRule rule) =>
         _declaredWithOptions.Remove(rule.Says)
         || _becomingWithOptions.Remove(rule.Says)
-        || Replaces(rule);
+        || TakeReplacementOf(rule);
 
     /// <summary>Records that an expected foreign key was matched verbatim by <paramref name="rule"/>.</summary>
     public void ConsumeDeclared(SqliteRule rule)
@@ -54,7 +54,24 @@ internal sealed class SqliteForeignKeyTransition
     public bool AcceptsOnRebuild(SqliteRule rule) =>
         rule.Kind == SqliteRuleKind.ForeignKey
         && _expectedIdentities.Remove(rule.ForeignKeyIdentity)
-        && (_becomingAll.Remove(rule.Says) || Replaces(rule));
+        && (_becomingAll.Remove(rule.Says) || TakeReplacementOf(rule));
+
+    // Each one is for one key of the database.
+    private bool TakeReplacementOf(SqliteRule rule)
+    {
+        var index = _replacements.FindIndex(x =>
+            x.Next.ForeignKeyIdentity == rule.ForeignKeyIdentity && x.LosesNothingOf(rule)
+        );
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _replacements.RemoveAt(index);
+
+        return true;
+    }
 
     public static SqliteForeignKeyTransition Of(
         SqliteTableDefinition declared,
@@ -70,22 +87,6 @@ internal sealed class SqliteForeignKeyTransition
             [.. ForeignKeysOf(becomingRules).Select(x => x.Says)],
             ReplacementsOf(declared, becomingRules)
         );
-    }
-
-    private bool Replaces(SqliteRule rule)
-    {
-        var index = _replacements.FindIndex(x =>
-            x.Next.ForeignKeyIdentity == rule.ForeignKeyIdentity && x.LosesNothingOf(rule)
-        );
-
-        if (index < 0)
-        {
-            return false;
-        }
-
-        _replacements.RemoveAt(index);
-
-        return true;
     }
 
     private static IEnumerable<SqliteRule> ForeignKeysOf(IEnumerable<SqliteRule> rules) =>

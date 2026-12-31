@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -214,11 +212,7 @@ public sealed class CheckedAtTests
             entity Contract { id: Int @primary; {{member}} }
             """;
 
-    private static GeneratorDriverRunResult Run(
-        string schema,
-        string? database = null,
-        string? second = null
-    )
+    private static GeneratorDriverRunResult Run(string schema)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName: "CheckedAtTestApp",
@@ -230,23 +224,9 @@ public sealed class CheckedAtTests
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
-        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        if (database is not null)
-        {
-            options["build_property.GoodbDatabase"] = database;
-        }
-
         var driver = CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
-            additionalTexts:
-            [
-                new TestAdditionalText("/app/schema.goql", schema),
-                .. second is null
-                    ? Array.Empty<TestAdditionalText>()
-                    : [new TestAdditionalText("/app/second.goql", second)],
-            ],
-            optionsProvider: new TestOptionsProvider(options)
+            additionalTexts: [new TestAdditionalText("/app/schema.goql", schema)]
         );
 
         return driver.RunGenerators(compilation).GetRunResult();
@@ -259,24 +239,4 @@ public sealed class CheckedAtTests
         result
             .GeneratedTrees.Select(x => x.ToString())
             .Single(x => x.Contains($"class {className}"));
-
-    private sealed class TestOptionsProvider(IReadOnlyDictionary<string, string> global)
-        : AnalyzerConfigOptionsProvider
-    {
-        private readonly AnalyzerConfigOptions _global = new Map(global);
-
-        public override AnalyzerConfigOptions GlobalOptions => _global;
-
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Map.Empty;
-
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Map.Empty;
-
-        private sealed class Map(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
-        {
-            public static readonly Map Empty = new(new Dictionary<string, string>());
-
-            public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) =>
-                values.TryGetValue(key, out value);
-        }
-    }
 }

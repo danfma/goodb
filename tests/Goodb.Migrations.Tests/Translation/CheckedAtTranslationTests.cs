@@ -73,6 +73,25 @@ public sealed class CheckedAtTranslationTests
             );
     }
 
+    // The guide says so: which changes alter a table that is there is not looked at.
+    [Test]
+    public async Task PostgreSql_checks_the_rows_before_a_new_entity_too()
+    {
+        const string between = """
+            module app
+            insert Player p { p.id = 10; p.team.id = 1 }
+            create entity Log { id: Int @primary }
+            insert Team t { t.id = 1 }
+            """;
+
+        await Assert
+            .That(StepsOf(StatementsOf(AtCommit, between)))
+            .IsEquivalentTo(
+                ["INSERT", AllAtOnce, "CREATE", AllAtCommit, "INSERT"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
+    }
+
     // What a block says of the time holds until the end of the transaction, and is not known.
     [Test]
     public async Task PostgreSql_has_the_rows_after_a_block_wait_again()
