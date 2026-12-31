@@ -75,12 +75,54 @@ rules { unique(shop, code, nulls: same) }
   `CREATE UNIQUE INDEX … (shop, ifnull(code, ''), code IS NULL)`: each column that may be null, and each call, takes two
   places. That of a `Decimal` is `ifnull(price, '0') COLLATE goodb_decimal`, since the function loses the collation of the
   column, and `1.0` and `1.00` are one value.
-- **FR-033**: It is an index and no constraint, as FR-004 says of a call.
+- **FR-033**: It is an index and no constraint, as FR-004 says of a call. `matched by` names it all the same (section 3).
 - **FR-034**: Migrations add, adopt and remove it. A member that turns optional or required makes the index of SQLite again.
 - **FR-035**: `status` and `adopt` compare it both ways: PostgreSQL by its catalog, SQLite by the key. `adopt` takes the index
   of a constraint `UNIQUE NULLS NOT DISTINCT`, and the removal of such an index drops the constraint, if there is one.
 - **FR-036**: PostgreSQL before 15 answers with a syntax error, and the migration leaves nothing. Goodb does not ask for the
   version first: the build does not know it, and no other statement does.
+
+## 3. `matched by` over nulls that are the same (#339)
+
+```goql
+update Menu m matched by m.room_id == room_id, m.week == week { m.meals = meals }
+else insert same { m.id = id }
+```
+
+- **FR-040**: `matched by` takes the members of a `unique(…, nulls: same)` without a call, also with `where:`. A missing value
+  then meets the row whose member is missing, as the `unique` says. `==` in a `where`, and `matched by` over any other key, do
+  not change.
+- **FR-041**: Every form takes it: `insert … matched by … else keep | update | discard`, `if`, `returning`, a list, `atomic`, and
+  `update … matched by … else insert`, where the value of an optional member may be missing. That of a required one may not
+  (`ORM590`).
+- **FR-042**: PostgreSQL finds the index by its columns. SQLite wants its key as the index has it, and no `=` finds a null:
+
+  ```sql
+  -- PostgreSQL
+  ON CONFLICT ("room_id", "week") DO UPDATE …
+  -- SQLite
+  ON CONFLICT (ifnull("room_id", ''), "room_id" IS NULL, "week") DO UPDATE …
+  ```
+
+- **FR-043**: `else keep` reads the row that is there by a condition that uses the index for a null and for a value:
+
+  ```sql
+  -- PostgreSQL, a BitmapOr of two searches of the index, or one of them once the value is known
+  ("room_id" = $1 OR ("room_id" IS NULL AND $1 IS NULL)) AND "week" = $2
+  -- SQLite, one search
+  (ifnull("room_id", '') = ifnull(@p1, '') AND ("room_id" IS NULL) = (@p1 IS NULL)) AND "week" = @p2
+  ```
+
+  `IS NOT DISTINCT FROM` is a filter on PostgreSQL. For a list, that condition stands in a `LEFT JOIN LATERAL (… OFFSET 0)`: in
+  the `ON` of a join PostgreSQL 16 to 18 read the whole table for it (200,000 rows, 1,000 items).
+- **FR-044**: `order by row` joins what was written to the items by `ARRAY[a] = ARRAY[b]` for such a member: two nulls are equal
+  there, and PostgreSQL has a hash for it, which it does not for `IS NOT DISTINCT FROM`.
+- **FR-045**: Two items of a list without the member are one key twice: `DuplicateKeyInListException` on both databases.
+- **FR-046**: What named a key before names the same one: a primary key or constraint over the members first, then a partial index
+  without `nulls: same`. Only then, or where `where` picks it, is it one with `nulls: same`.
+- **FR-047**: Refused, with codes that are there: a list with `else keep` or `order by row` over one with `where:`, as over any
+  partial index, and a list with `else update` or `else keep` that leaves a member of the key out (`ORM582`: write `= null`); on
+  SQLite, a key with the only `Int` or `Long` key of the row beside others (`ORM093`).
 
 ## Decided here
 
