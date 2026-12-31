@@ -11,12 +11,16 @@ namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
 /// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against a database
-/// of its own (<see cref="PostgresDatabase"/>); SQLite runs against a fresh shared in-memory store (no Docker). Either way the
-/// schema is applied and an <see cref="ISessionFactory"/> with the generated units is returned. Each
+/// of its own, a copy of one where the schema was created once (<see cref="PostgresTemplate"/>); SQLite runs against a fresh shared in-memory store (no Docker), where it is created. Either way the
+/// schema is there and an <see cref="ISessionFactory"/> with the generated units is returned. Each
 /// instance is an isolated store; dispose tears it down.
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable
 {
+    private static readonly PostgresTemplate Template = new(async connectionString =>
+        await GoodbPostgres.EnsureCreatedAsync(connectionString)
+    );
+
     // The database or the server this harness made for PostgreSQL; null for SQLite.
     private readonly IAsyncDisposable? _postgres;
 
@@ -86,20 +90,22 @@ internal sealed class ProviderHarness : IAsyncDisposable
         return ExecuteAsync($"ALTER DATABASE \"{database}\" SET enable_seqscan = off");
     }
 
+    /// <summary>
+    /// A store with the schema of this project. On PostgreSQL it is a copy: a test of the creation itself starts from
+    /// <see cref="CreateEmptyAsync"/> and creates it.
+    /// </summary>
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
+        if (provider == "postgres")
+        {
+            return await SetUpPostgresAsync(await Template.CopyAsync(), _ => Task.CompletedTask);
+        }
+
         var harness = await CreateEmptyAsync(provider);
 
         try
         {
-            if (provider == "postgres")
-            {
-                await GoodbPostgres.EnsureCreatedAsync(harness.ConnectionString);
-            }
-            else
-            {
-                await GoodbSqlite.EnsureCreatedAsync(harness.ConnectionString);
-            }
+            await GoodbSqlite.EnsureCreatedAsync(harness.ConnectionString);
 
             return harness;
         }
@@ -167,12 +173,9 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     /// <summary>A PostgreSQL store whose schema <paramref name="createSchema"/> creates.</summary>
-    internal static async Task<ProviderHarness> CreatePostgresAsync(Func<string, Task> createSchema)
-    {
-        var database = await PostgresDatabase.CreateAsync();
-
-        return await SetUpPostgresAsync(database, database.ConnectionString, createSchema);
-    }
+    internal static async Task<ProviderHarness> CreatePostgresAsync(
+        Func<string, Task> createSchema
+    ) => await SetUpPostgresAsync(await PostgresDatabase.CreateAsync(), createSchema);
 
     /// <summary>A PostgreSQL store on a server of its own image, for what the shared one cannot show.</summary>
     internal static Task<ProviderHarness> StartPostgresAsync(
@@ -217,6 +220,11 @@ internal sealed class ProviderHarness : IAsyncDisposable
 
         await command.ExecuteNonQueryAsync();
     }
+
+    private static Task<ProviderHarness> SetUpPostgresAsync(
+        PostgresDatabase database,
+        Func<string, Task> createSchema
+    ) => SetUpPostgresAsync(database, database.ConnectionString, createSchema);
 
     // Owns the server or the database from here on.
     private static async Task<ProviderHarness> SetUpPostgresAsync(
