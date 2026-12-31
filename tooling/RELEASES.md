@@ -98,7 +98,8 @@ yours. A query that is a source says `ORM687`, as before.
 - `ORM028`, two members of one name in a `select`, says "list it once, or write another name before '='". `ORM115`, a name that no record
   can have, says only what helps there: another name before `=`, or another name for the query or the mutation where its record has that name.
 - `ORM115` is said once for the shape of an item of a `Map`, also where a `let` names its query and two members read it.
-- A name of a function for a database that does not exist, as `mysql::"coalesce", sqlite::"coalesce"`, is `ORM380` alone, without `ORM370`.
+- A name of a function for a database that does not exist, as `mysql::"coalesce", sqlite::"coalesce"`, is `ORM380` alone. It was
+  `ORM370` too, for a second name of no database, or for one over the 63 bytes of PostgreSQL.
 
 ### Migrations — a view may call a function (#311)
 

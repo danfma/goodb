@@ -427,6 +427,31 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
+    // The query that has the shape is planned for each member that reads a 'let', and what refuses the shape is said once.
+    private (ResultType Type, ResultValue Read)? ItemOnce(
+        string recordType,
+        ShapeNode node,
+        IShapeColumns columns,
+        List<SqlJoin> joins
+    )
+    {
+        var location = node.Value!.Location;
+
+        if (_refusedShapes.Contains(location))
+        {
+            return null;
+        }
+
+        var planned = PlanItem(recordType, node, columns, joins);
+
+        if (planned is null)
+        {
+            _refusedShapes.Add(location);
+        }
+
+        return planned;
+    }
+
     // 'name = map[key] { … }': the shape of the entity of the item, null where there is none.
     private (ResultType Type, ResultValue Read)? PlanItem(
         string recordType,
@@ -436,13 +461,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     )
     {
         var value = node.Value!;
-
-        // The query that has it may be planned for each member that reads a 'let', and what refuses the shape is said once.
-        if (_refusedShapes.Contains(value.Location))
-        {
-            return null;
-        }
-
         scope.Joins = joins;
 
         if (!scope.IsWholeItem(value))
@@ -470,15 +488,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             context.Names
         ).Validate(node.Children, row.Entity, type, node.Into, isElement: true);
 
-        if (!isValid)
-        {
-            context.IsUnreadable = true;
-            _refusedShapes.Add(value.Location);
-
-            return null;
-        }
-
-        if (PresenceOf(row, value.Location, columns) is not { } isAbsent)
+        if (!isValid || PresenceOf(row, value.Location, columns) is not { } isAbsent)
         {
             context.IsUnreadable = true;
 
@@ -739,7 +749,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         foreach (var member in members)
         {
             var planned = member.Shape is { } shape
-                ? PlanItem(built.RecordName, shape, columns, joins)
+                ? ItemOnce(built.RecordName, shape, columns, joins)
                 : Member(built.RecordName, member.Name, member.Value, columns, joins);
 
             if (planned is not var (type, read))
@@ -788,7 +798,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
 
             var planned =
-                node is { Value: { }, IsRef: true } ? PlanItem(recordType, node, columns, joins)
+                node is { Value: { }, IsRef: true } ? ItemOnce(recordType, node, columns, joins)
                 : node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
                 : node.IsRef || IsReadValues(node, owner)
                     ? PlanReference(recordType, node, owner, columns, joins)

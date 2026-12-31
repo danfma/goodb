@@ -128,19 +128,15 @@ internal sealed class ShapeValidator(
 
     private static DeclaredMember Declared(ShapeNode node, CatalogEntity entity)
     {
-        var selected = SelectedMembers.Selected(node.Name, node.Location) with
+        var declared =
+            node.IsRef && node.Value is null
+                ? SelectedMembers.Shaped(node.Name, node.Location)
+                : SelectedMembers.Selected(node.Name, node.Location);
+
+        return declared with
         {
             IsOfAnEntity = node.Value is null && !entity.IsOfQueries,
         };
-
-        // A reference or a collection with a shape of its own takes no '='.
-        return node.IsRef && node.Value is null
-            ? selected with
-            {
-                Advice = "rename the query",
-                AdviceWhenRepeated = "select it once",
-            }
-            : selected;
     }
 
     private static bool IsReadValues(ShapeNode node, EntityModel entity) =>

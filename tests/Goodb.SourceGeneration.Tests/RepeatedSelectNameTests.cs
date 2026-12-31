@@ -202,6 +202,50 @@ public sealed class RepeatedSelectNameTests
         await Assert.That(message).EndsWith(advice);
     }
 
+    // The record of each has the name of the member, which only another name of the unit helps where no '=' can stand.
+    [Test]
+    [Arguments(
+        "query q() { from n in Named select n { id; q_result: { id } } }",
+        "; rename the query"
+    )]
+    [Arguments(
+        "query q() { from n in Named select n { id; m_result } into My.Type } query m() { from n in Named select n { id; m_result } }",
+        "; write another name before '='"
+    )]
+    [Arguments(
+        "mutation m() { delete Named n where n.id == 1 returning { n.id; n.m_result } }",
+        "; rename the mutation"
+    )]
+    public async Task Name_of_the_record_says_what_can_be_written_there(string unit, string advice)
+    {
+        const string named =
+            "entity Named { id: Int @primary; m_result: Int; q_result: Customer }";
+
+        var diagnostic = Diagnostics($"{Schema}\n{named}\n{unit}").Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM115");
+        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).EndsWith(advice);
+    }
+
+    // What a 'let' names is planned for each member that reads it, and what refuses a shape in it is said once.
+    [Test]
+    [Arguments("item = c.name { id }")]
+    [Arguments("item = c.by_id[1] { missing }")]
+    [Arguments("item = c.by_id[\"a\"] { id }")]
+    public async Task What_refuses_the_shape_of_an_item_is_said_once(string member)
+    {
+        var schema = Schema.Replace(
+            "orders: Bag<Order>",
+            "orders: Bag<Order>; by_id: Map<Int, Order>(key: id)",
+            StringComparison.Ordinal
+        );
+
+        var goql =
+            $"{schema}\nquery q() {{ let list = (from c in Customer select {{ c.id; {member} }}); select {{ a = list; b = list }} }}";
+
+        await Assert.That(Diagnostics(goql)).Count().IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("{ equals = o.id }", "ORM115")]
     [Arguments("{ q_result_list = o.id }", "ORM115")]

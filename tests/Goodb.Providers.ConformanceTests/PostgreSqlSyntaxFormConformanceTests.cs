@@ -125,10 +125,9 @@ public sealed class PostgreSqlSyntaxFormConformanceTests
         await connection.OpenAsync();
         var called = new List<string>();
 
-        string[] registered =
-        [
-            .. PostgreSqlSyntaxForms.Names.Except(PostgreSqlSyntaxForms.NamesOfSqlite),
-        ];
+        var registered = PostgreSqlSyntaxForms
+            .Names.Except(PostgreSqlSyntaxForms.NamesOfSqlite)
+            .ToArray();
 
         foreach (var name in registered)
         {

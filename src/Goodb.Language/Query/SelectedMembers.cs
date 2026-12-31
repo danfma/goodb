@@ -15,6 +15,13 @@ internal static class SelectedMembers
             AdviceWhenRepeated = "list it once, or write another name before '='",
         };
 
+    /// <summary>A reference or a collection with a shape of its own, which takes no <c>=</c>.</summary>
+    public static DeclaredMember Shaped(string name, LocationInfo? location) =>
+        new(name, Naming.ToPascalCase(name), location, "rename the query")
+        {
+            AdviceWhenRepeated = "select it once",
+        };
+
     /// <summary>A member that a query lists of <paramref name="row"/>.</summary>
     public static DeclaredMember Listed(SelectedMember member, CatalogEntity row) =>
         Selected(member.Name, member.Location) with
