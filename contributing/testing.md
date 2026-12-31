@@ -51,6 +51,12 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
   does not leave one out.
 - A container serves a whole assembly and each test has a database of its own, but roles belong to the server. Give a
   role a name that no other test has.
+- `ProviderHarness.CreateAsync("postgres")` gives a copy of a database where the schema of the project was created once
+  (`PostgresTemplate`), as creating it for each test took most of the time of the suite. A test of the creation itself
+  (its locks, its log, a role, a failure) starts from `CreateEmptyAsync` or `PostgresDatabase.CreateAsync` and calls
+  `EnsureCreatedAsync`.
+- A copy has the owners, grants, policies and extensions of the template, and not what `ALTER DATABASE … SET` or
+  `GRANT … ON DATABASE` said: a test that needs one says it on its own database.
 - When a change of the language makes the schemas of the tests change, look at each edit: one that removes a constraint
   to make a test pass removes what the test was for.
 - A new test project goes in `Goodb.slnx` and in a job of `.github/workflows/ci.yml`.
