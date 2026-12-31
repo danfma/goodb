@@ -622,7 +622,6 @@ public sealed class CheckedAtMigrationConformanceTests
             .IsEquivalentTo(["1 10"]);
     }
 
-    // The block leaves the checks at each statement until the end of the transaction, whatever came before it.
     // The migrations do not know of the time of an adopted key: a block says it, or the schema does.
     [Test]
     public async Task PostgreSql_alters_no_table_after_rows_of_an_adopted_key_that_waits_unless_a_block_checks_them()
@@ -667,6 +666,7 @@ public sealed class CheckedAtMigrationConformanceTests
             .IsEquivalentTo(["10 1"]);
     }
 
+    // The block leaves the checks at each statement until the end of the transaction, whatever came before it.
     [Test]
     public async Task PostgreSql_writes_rows_that_need_each_other_after_a_block_that_had_them_checked()
     {
