@@ -7,6 +7,8 @@
   in `src/Goodb.Language`.
 - It may say more than the build while a file is half written, and never less. `LanguageServerAgreementTests` and
   `HalfWrittenTests` hold it.
+- A look ahead that only a completion needs is its own, and runs only where there is a cursor. The end of a unit that lacks a
+  bracket is a guess, and one that the build shares refuses a unit that has a word such as `query` for a name.
 - It runs no MSBuild. It reads the project files by itself (`ProjectBuild`), and so knows only the properties that it
   was taught.
 - Names are recorded for every file at each diagnosis, and descriptions only for the files that are open, for the memory
