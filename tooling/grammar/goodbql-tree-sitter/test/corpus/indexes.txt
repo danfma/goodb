@@ -291,3 +291,56 @@ entity Product {
           (argument
             (identifier)
             (boolean_literal)))))))
+
+==================
+No overlap of a period (108)
+==================
+
+entity Stay {
+  rules {
+    postgres::no_overlap(starts, ends, per: room)
+    postgres::no_overlap(starts, ends, per: (room, code), where: note is null, name: "one")
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (rules_block
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier))))
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier)
+            (identifier))
+          (argument
+            (expression
+              (null_test
+                (expression
+                  (identifier)))))
+          (argument
+            (identifier)
+            (string_literal)))))))

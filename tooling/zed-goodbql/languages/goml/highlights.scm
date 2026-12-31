@@ -198,6 +198,8 @@
 (argument ["asc" "desc"] @keyword)
 (argument ["where" "include"] @property)
 (argument "include" (identifier) @property)
+; 108: `per: room`, `per: (room, code)`.
+(argument name: (identifier) (identifier) @property)
 ; 084, 086: `@when_deleted(restrict)` — read as a name so `restrict` stays free everywhere else.
 ((annotation name: (identifier) @attribute (argument_list (argument (expression (identifier) @keyword))))
   (#eq? @attribute "when_deleted")

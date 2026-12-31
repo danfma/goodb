@@ -171,3 +171,57 @@ alter entity Product {
           (argument
             (identifier)
             (boolean_literal)))))))
+
+==================
+No overlap of a period (108)
+==================
+
+alter entity Stay {
+  remove postgres::no_overlap(name: "one")
+  add postgres::no_overlap(starts, ends, per: (room, code))
+  adopt postgres::no_overlap(starts, ends, name: "one")
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (remove_change
+      (rule_statement
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (identifier)
+            (string_literal)))))
+    (add_change
+      (rule_statement
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier)
+            (identifier)))))
+    (adopt_change
+      (rule_statement
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (string_literal)))))))

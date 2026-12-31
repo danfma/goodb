@@ -114,12 +114,15 @@ module.exports = grammar({
 
     // Positional or named (`name: "…"`, `force: true`); the expression of `@check` is a (binary) expression. The `to:`
     // of a policy takes several roles in parentheses (065). `@index` (063) orders a member, takes its condition after
-    // `where:`, and its other columns in `include: a` or `include: (a, b)`. `@when_deleted` (084) takes `delete` or `null`.
+    // `where:`, and its other columns in `include: a` or `include: (a, b)`, as the `per:` of a rule against overlap (108).
+    // `@when_deleted` (084) takes `delete` or `null`.
     argument: $ => choice(
       seq(field('name', $.identifier), ':', choice(
         $.string_literal,
         $.string_list,
         $.boolean_literal,
+        $.identifier,
+        seq('(', $.identifier, repeat(seq(',', $.identifier)), ')'),
       )),
       seq('where', ':', $.expression),
       seq('include', ':', choice(
