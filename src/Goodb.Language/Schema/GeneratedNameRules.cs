@@ -108,16 +108,17 @@ internal static class GeneratedNameRules
                 );
             }
 
-            foreach (var entity in schema.Entities.Where(x => !x.IsTemplate))
+            foreach (var entity in schema.Entities.Where(x => !x.IsTemplate).Concat(schema.Views))
             {
                 var location = entity.NameLocation ?? EntityDeclarations.FileOf(schema);
+                var kind = entity.IsView ? "view" : "entity";
 
                 yield return new GeneratedThing(
                     ClashKind.Entity,
                     @namespace,
                     entity.Name,
                     entity.Name,
-                    $"the class of entity '{entity.Name}'",
+                    $"the class of {kind} '{entity.Name}'",
                     location,
                     schema.FilePath
                 );
@@ -127,7 +128,7 @@ internal static class GeneratedNameRules
                     @namespace,
                     entity.Name + "Binding",
                     entity.Name,
-                    $"the binding of entity '{entity.Name}'",
+                    $"the binding of {kind} '{entity.Name}'",
                     location,
                     schema.FilePath
                 );

@@ -118,6 +118,8 @@ internal sealed class ViewResolution(
         PlannedQuery plan
     )
     {
+        var tables = StatementTables.Of(block);
+
         var model = view.Model with
         {
             LacksMembers = false,
@@ -129,9 +131,7 @@ internal sealed class ViewResolution(
             ]),
             View = view.Model.View! with
             {
-                Reads = new EquatableArray<string>([
-                    .. project.EntitiesOf(StatementTables.Of(block)),
-                ]),
+                Reads = new EquatableArray<string>([.. project.EntitiesOf(tables)]),
             },
         };
 
@@ -156,6 +156,7 @@ internal sealed class ViewResolution(
 
         return new ResolvedView(
             model,
+            view.Schema.ModuleName,
             view.Schema.FilePath,
             EntityTables.Of(model, seen.DefaultSchema, naming),
             [.. members.SelectMany(x => ColumnsOf(x, seen, catalog))],
@@ -167,7 +168,11 @@ internal sealed class ViewResolution(
                 ]),
             },
             plan.Binds
-        );
+        )
+        {
+            Tables = tables,
+            ReadsViews = [.. _views.Where(x => tables.Contains(x.Name))],
+        };
     }
 
     private IEnumerable<string> ColumnsOf(

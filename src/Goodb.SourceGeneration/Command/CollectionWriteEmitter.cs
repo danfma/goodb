@@ -146,6 +146,7 @@ internal sealed class CollectionWriteEmitter(
             var initializer = SessionRequirements.Initializer(
                 SessionRequirements.PolicedBy(statement.Statement, policed),
                 SessionRequirements.CommandsOf(statement.Statement, policed),
+                SessionRequirements.PolicedViewsOf(statement.Statement, policed),
                 locksRows: false,
                 readsValues
             );

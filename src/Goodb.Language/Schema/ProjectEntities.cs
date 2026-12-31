@@ -48,7 +48,7 @@ internal sealed class ProjectEntity(
 
     /// <summary>The same entity with the members that were found for it.</summary>
     public ProjectEntity With(EntityModel found) =>
-        new(found, module, defaultSchema, @namespace, hasHomonym, isWithheld, recordOf);
+        new(found, module, defaultSchema, @namespace, hasHomonym, recordOf, isWithheld);
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
     public CatalogEntity SeenFrom(string unitNamespace)
@@ -185,7 +185,7 @@ internal sealed class ProjectEntities
 
                     _policed.Add(
                         new PolicedEntity(
-                            PostgreSqlRenderer.Instance.QualifyTable(table),
+                            table,
                             $"global::{@namespace}.{entity.Name}Binding",
                             entity.Policies.Any(x => x.Command is not null)
                         )
@@ -196,9 +196,7 @@ internal sealed class ProjectEntities
                         CollectionTables
                             .Of(entity)
                             .Select(x => new PolicedEntity(
-                                PostgreSqlRenderer.Instance.QualifyTable(
-                                    EntityTables.Of(x, defaultSchema, settings.Naming)
-                                ),
+                                EntityTables.Of(x, defaultSchema, settings.Naming),
                                 $"global::{@namespace}.{CollectionTables.BindingOf(x)}",
                                 // Its owner has no policy of one command (ORM552).
                                 TellsCommands: false
@@ -226,6 +224,12 @@ internal sealed class ProjectEntities
         }
 
         Views = ViewsOf(files, names);
+
+        // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).
+        if (Views.Views.Count > 0)
+        {
+            _policed = [.. _policed.Select(x => x.ReadBy(Views.Views))];
+        }
     }
 
     public ProjectSettings Settings { get; }
@@ -272,6 +276,16 @@ internal sealed class ProjectEntities
                 .Distinct()
                 .OrderBy(x => x, System.StringComparer.Ordinal),
         ];
+
+    /// <summary>
+    /// Whether an entity of the project has its table in the schema of the database, which is then made with the table.
+    /// </summary>
+    public bool HasTableIn(string schema) =>
+        _tables
+            .Values.SelectMany(x => x.Values)
+            .Where(x => !x.Model.IsExternal && !x.Model.IsView)
+            .SelectMany(x => x.TablesUnder(Settings.Naming))
+            .Any(x => x.Schema == schema);
 
     /// <summary>The traits and abstract entities of every module, which <c>extending</c> takes.</summary>
     public IEnumerable<ProjectEntity> Templates => _templates.Values;

@@ -92,6 +92,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     ) =>
         $"CREATE VIEW {QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))}){ViewOptions} AS {RenderWritten(query, binds)}";
 
+    public abstract string ViewExists(TableRef view);
+
     public abstract string ParameterCast(string dslType);
 
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>

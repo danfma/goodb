@@ -1,0 +1,14 @@
+# Feature 099: a module of views alone, whose schema comes with none of its tables.
+module revenue_apart
+
+view PaidSale {
+  from s in revenue.Sale
+  where s.status == "paid"
+  select { s.id; s.amount }
+}
+
+query revenue_apart_paid() {
+  from p in PaidSale
+  order by p.amount
+  select p
+}

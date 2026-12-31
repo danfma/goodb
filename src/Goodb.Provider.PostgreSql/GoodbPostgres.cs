@@ -305,7 +305,8 @@ public static class GoodbPostgres
     /// <returns>A task that completes when the schema has been applied.</returns>
     /// <exception cref="System.InvalidOperationException">
     /// An extension cannot be activated (<c>ORM252</c> to <c>ORM254</c>), or a role that a policy names is not in the
-    /// database (<c>ORM523</c>); nothing was changed.
+    /// database (<c>ORM523</c>), or the server is older than the views of the schema need (<c>ORM690</c>); nothing was
+    /// changed.
     /// </exception>
     public static async ValueTask EnsureCreatedAsync(
         string connectionString,
@@ -339,6 +340,7 @@ public static class GoodbPostgres
                 static async (session, token) =>
                 {
                     // Before anything is changed.
+                    await DeclaredViews.RequireAsync(session, token).ConfigureAwait(false);
                     await DeclaredRoles.RequireAsync(session, token).ConfigureAwait(false);
                     await DeclaredExtensions.ActivateAsync(session, token).ConfigureAwait(false);
                 },

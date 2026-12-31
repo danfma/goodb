@@ -13,10 +13,22 @@ namespace Goodb.Provider.PostgreSql;
 /// <param name="allowsRoleThatBypasses">Whether a role that no policy holds is let through.</param>
 internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
 {
+    // The option is kept as it was written: true, on, yes or 1.
+    private const string ViewQuestion = """
+        SELECT c.relkind = 'v' AND COALESCE((
+                 SELECT o.option_value::boolean FROM pg_options_to_table(c.reloptions) AS o
+                  WHERE o.option_name = 'security_invoker'), false)
+          FROM pg_class c
+         WHERE c.oid = to_regclass($1)
+        """;
+
     // By the table as a unit finds it, which is one instance for each build of a schema.
     private readonly ConcurrentDictionary<PolicedTable, bool> _held = new(
         ReferenceEqualityComparer.Instance
     );
+
+    // By the name that the statements have of them.
+    private readonly ConcurrentDictionary<string, bool> _heldViews = new(StringComparer.Ordinal);
 
     public async ValueTask EnsureHeldAsync(
         NpgsqlConnection connection,
@@ -34,6 +46,61 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
 
             await AskAsync(connection, transaction, table, cancellationToken).ConfigureAwait(false);
             _held[table] = true;
+        }
+    }
+
+    /// <summary>
+    /// Refuses a view over a table with a policy that reads with the rights of its owner (099), which no policy holds:
+    /// <c>CREATE OR REPLACE VIEW</c> without the option takes it away and says nothing.
+    /// </summary>
+    public async ValueTask EnsureViewsHeldAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<string> views,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var view in views)
+        {
+            if (_heldViews.ContainsKey(view))
+            {
+                continue;
+            }
+
+            await AskViewAsync(connection, transaction, view, cancellationToken)
+                .ConfigureAwait(false);
+
+            _heldViews[view] = true;
+        }
+    }
+
+    private static async ValueTask AskViewAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        string view,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var command = new NpgsqlCommand(ViewQuestion, connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = view });
+
+        await using var reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException(
+                $"The view {view}, which reads a table with a policy, is not in the database."
+            );
+        }
+
+        if (!reader.GetBoolean(0))
+        {
+            throw new InvalidOperationException(
+                $"The view {view} reads a table with a policy and has no 'security_invoker', so it gives the rows that "
+                    + $"its owner may read. Run 'ALTER VIEW {view} SET (security_invoker = true)'."
+            );
         }
     }
 

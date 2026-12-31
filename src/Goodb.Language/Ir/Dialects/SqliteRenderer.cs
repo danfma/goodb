@@ -342,6 +342,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     protected override string WrittenLiteral(SqlBind bind) => SqliteWrittenLiteral.Of(bind);
 
+    // SQLite finds a view by its name in any case.
+    public override string ViewExists(TableRef view) =>
+        $"SELECT 1 FROM main.sqlite_schema WHERE type = 'view' AND name = '{TableName(view).Replace("'", "''")}' COLLATE NOCASE";
+
     public override string ParameterCast(string dslType) => string.Empty;
 
     protected override string RenderMapItem(MapItemExpr item, string map, string key) =>

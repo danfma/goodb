@@ -34,6 +34,7 @@ internal static class SqlStatementWriter
         var initializer = SessionRequirements.Initializer(
             SessionRequirements.PolicedBy(statement, policed),
             SessionRequirements.CommandsOf(statement, policed),
+            SessionRequirements.PolicedViewsOf(statement, policed),
             locksRows,
             readsValues,
             DuplicateKeyInitializer(statement)
@@ -349,6 +350,7 @@ internal static class SqlStatementWriter
         var initializer = SessionRequirements.Initializer(
             SessionRequirements.PolicedBy(statement, policed),
             SessionRequirements.CommandsOf(statement, policed),
+            SessionRequirements.PolicedViewsOf(statement, policed),
             locksRows,
             readsValues,
             mapsDuplicateKey ? DuplicateKeyInitializer(statement) : null

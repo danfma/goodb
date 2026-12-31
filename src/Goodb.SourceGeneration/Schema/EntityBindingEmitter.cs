@@ -107,6 +107,7 @@ internal static class EntityBindingEmitter
                 createTable.Policies.Any(x => x.Command is not null)
                     ? [SessionRequirements.TableCommands(binding, [PolicyCommand.Select])]
                     : [],
+                views: [],
                 locksRows: false,
                 readsValues: false
             )

@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema.Policies;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -30,8 +31,35 @@ internal static class SessionRequirements
         return
         [
             .. policed
-                .Where(x => text.IndexOf(x.Table, StringComparison.Ordinal) >= 0)
+                .Where(x => Names(text, x.Table) || ReadsThroughView(text, x))
                 .Select(x => x.Binding)
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>
+    /// The views of a statement that read a table with a policy, as PostgreSQL names them, with those that they are read
+    /// through (099).
+    /// </summary>
+    public static IReadOnlyList<string> PolicedViewsOf(
+        SqlStatement statement,
+        IReadOnlyList<PolicedEntity> policed
+    )
+    {
+        var views = policed.SelectMany(x => x.Views).ToList();
+
+        if (views.Count == 0)
+        {
+            return [];
+        }
+
+        var text = TextOf(statement);
+
+        return
+        [
+            .. views
+                .Where(x => Names(text, x.Name))
+                .SelectMany(x => x.Path)
                 .Distinct(StringComparer.Ordinal),
         ];
     }
@@ -56,8 +84,8 @@ internal static class SessionRequirements
 
         return
         [
-            .. told.Where(x => text.IndexOf(x.Table, StringComparison.Ordinal) >= 0)
-                .Select(x => TableCommands(x.Binding, StatementCommands.On(statement, x.Table)))
+            .. told.Where(x => Names(text, x.Table) || ReadsThroughView(text, x))
+                .Select(x => TableCommands(x.Binding, CommandsOn(statement, x, text)))
                 .Distinct(StringComparer.Ordinal),
         ];
     }
@@ -84,12 +112,13 @@ internal static class SessionRequirements
         statements.SelectMany(x => x).Any(x => x.Input is SessionInput);
 
     /// <summary>
-    /// The initializer of what a session holds a statement to: its policed tables, its row lock (059), that its unit
+    /// The initializer of what a session holds a statement to: its policed tables and views, its row lock (059), that its unit
     /// reads session values (067), and its list-upsert duplicate-key factory (#26). Empty without any.
     /// </summary>
     public static string Initializer(
         IReadOnlyList<string> bindings,
         IReadOnlyList<string> commands,
+        IReadOnlyList<string> views,
         bool locksRows,
         bool readsValues,
         string? duplicateKey = null
@@ -105,6 +134,11 @@ internal static class SessionRequirements
         if (commands.Count > 0)
         {
             members.Add($"PolicedCommands = [{string.Join(", ", commands)}]");
+        }
+
+        if (views.Count > 0)
+        {
+            members.Add($"PolicedViews = [{string.Join(", ", views.Select(Quoted))}]");
         }
 
         if (locksRows)
@@ -157,6 +191,28 @@ internal static class SessionRequirements
             writer.Line($"var {ValuesLocal(record)} = {session}.SessionValues<{record}>();");
         }
     }
+
+    private static bool Names(string text, string table) =>
+        text.IndexOf(table, StringComparison.Ordinal) >= 0;
+
+    private static bool ReadsThroughView(string text, PolicedEntity entity) =>
+        entity.Views.Any(x => Names(text, x.Name));
+
+    // A view reads, whatever else the statement does to the table (099).
+    private static IReadOnlyList<PolicyCommand> CommandsOn(
+        SqlStatement statement,
+        PolicedEntity entity,
+        string text
+    )
+    {
+        var commands = StatementCommands.On(statement, entity.Table);
+
+        return ReadsThroughView(text, entity) && !commands.Contains(PolicyCommand.Select)
+            ? [PolicyCommand.Select, .. commands]
+            : commands;
+    }
+
+    private static string Quoted(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 
     private static string TextOf(SqlStatement statement) =>
         string.Join(

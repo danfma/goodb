@@ -628,6 +628,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
     protected override string ViewOptions => " WITH (security_invoker = true)";
 
+    public override string ViewExists(TableRef view) =>
+        $"SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass('{QualifyTable(view).Replace("'", "''")}') AND relkind = 'v'";
+
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
     public override string ParameterCast(string dslType) =>
         dslType switch

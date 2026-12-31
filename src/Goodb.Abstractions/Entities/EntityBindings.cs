@@ -11,6 +11,7 @@ public static class EntityBindings
 {
     private static readonly Dictionary<System.Type, object> Bindings = [];
     private static readonly List<IEntityBinding> CollectionTables = [];
+    private static readonly List<IViewBinding> RegisteredViews = [];
 
     /// <summary>Registers the binding for <typeparamref name="TEntity"/> (called from generated code).</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
@@ -24,6 +25,10 @@ public static class EntityBindings
     /// </summary>
     /// <param name="table">What creates the table.</param>
     public static void RegisterTable(IEntityBinding table) => CollectionTables.Add(table);
+
+    /// <summary>Registers what creates a view of the schema (called from generated code).</summary>
+    /// <param name="view">What creates the view.</param>
+    public static void RegisterView(IViewBinding view) => RegisteredViews.Add(view);
 
     /// <summary>Resolves the binding for <typeparamref name="TEntity"/>.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
@@ -51,4 +56,8 @@ public static class EntityBindings
 
         return all;
     }
+
+    /// <summary>All registered views, in no order: each says which others it reads.</summary>
+    /// <returns>Every registered view.</returns>
+    public static IReadOnlyCollection<IViewBinding> Views() => [.. RegisteredViews];
 }

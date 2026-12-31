@@ -13,6 +13,7 @@ using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
+using Goodb.SourceGeneration.Views;
 using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration;
@@ -588,12 +589,19 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // What is wrong with the views, which the entities of the project say as they give them their members (099).
         context.RegisterSourceOutput(
-            entities,
-            static (productionContext, projectEntities) =>
+            entities.Combine(sharedNames).Combine(clashingNames),
+            static (productionContext, pair) =>
             {
+                var ((projectEntities, shared), clashing) = pair;
+
                 foreach (var diagnostic in projectEntities.Views.Problems)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+
+                foreach (var view in projectEntities.Views.Views)
+                {
+                    AddView(productionContext, view, projectEntities, shared, clashing);
                 }
             }
         );
@@ -761,6 +769,49 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         )
                 );
             }
+        );
+    }
+
+    // The class of a view, which is that of an entity without a key, and what creates it (099).
+    private static void AddView(
+        SourceProductionContext productionContext,
+        ResolvedView view,
+        ProjectEntities project,
+        EquatableArray<string> shared,
+        EquatableArray<ClashingName> clashing
+    )
+    {
+        var settings = project.Settings;
+        var @namespace = settings.NamespaceOf(view.FilePath, view.Module);
+        var name = view.Model.Name;
+
+        productionContext.AddSource(
+            SourceFile.Entity(@namespace, name, view.FilePath).HintName(shared),
+            EntityEmitter.Emit(@namespace, view.Model, project.Targets, settings, view.Module)
+        );
+
+        if (
+            clashing.Contains(
+                new ClashingName(ClashKind.Binding, name, view.FilePath, IsSameType: true)
+            )
+        )
+        {
+            return;
+        }
+
+        AddWithSql(
+            productionContext,
+            SourceFile.Binding(@namespace, name, view.FilePath),
+            @namespace,
+            shared,
+            settings,
+            texts =>
+                ViewBindingEmitter.Emit(
+                    view,
+                    settings,
+                    createsSchema: !project.HasTableIn(view.Name.Schema!),
+                    texts
+                )
         );
     }
 

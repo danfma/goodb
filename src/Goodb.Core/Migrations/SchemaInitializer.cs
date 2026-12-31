@@ -9,7 +9,8 @@ namespace Goodb.Core.Migrations;
 /// <summary>
 /// Applies the generated initial schema (spec FR-020/FR-045): for every registered
 /// <see cref="IEntityBinding"/>, creates its module's database schema (once per distinct schema) and
-/// its table from the prebuilt, schema-qualified <c>CREATE TABLE IF NOT EXISTS</c> DDL. Idempotent
+/// its table from the prebuilt, schema-qualified <c>CREATE TABLE IF NOT EXISTS</c> DDL, and then the views that are
+/// missing (099). Idempotent
 /// (<c>IF NOT EXISTS</c>). Incremental diffing, rollback, and destructive-op guarding are later slices.
 /// </summary>
 public static class SchemaInitializer
@@ -41,15 +42,17 @@ public static class SchemaInitializer
     )
     {
         var bindings = EntityBindings.All();
+        var views = InOrder(EntityBindings.Views());
 
-        RefuseBindingsWithoutSql(bindings, db.Dialect);
+        RefuseBindingsWithoutSql(bindings, views, db.Dialect);
 
         // Outside the try: a session that is in a transaction of the caller refuses this, and it stays the caller's.
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await CreateAsync(db, bindings, prepare, cancellationToken).ConfigureAwait(false);
+            await CreateAsync(db, bindings, views, prepare, cancellationToken)
+                .ConfigureAwait(false);
             await db.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -64,6 +67,7 @@ public static class SchemaInitializer
     // for its SQL. Asked here, it does so before any statement runs.
     private static void RefuseBindingsWithoutSql(
         IReadOnlyCollection<IEntityBinding> bindings,
+        IReadOnlyList<IViewBinding> views,
         DialectId dialect
     )
     {
@@ -71,12 +75,18 @@ public static class SchemaInitializer
         {
             _ = binding.CreateSchemaSql(dialect);
         }
+
+        foreach (var view in views)
+        {
+            _ = view.CreateViewSql(dialect);
+        }
     }
 
     // Inside the transaction of the caller of this method.
     private static async ValueTask CreateAsync(
         IDbSession db,
         IReadOnlyCollection<IEntityBinding> bindings,
+        IReadOnlyList<IViewBinding> views,
         Func<IDbSession, CancellationToken, ValueTask> prepare,
         CancellationToken cancellationToken
     )
@@ -137,6 +147,57 @@ public static class SchemaInitializer
             await ExecuteAsync(db, binding.AddIndexesSql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
         }
+
+        await CreateMissingViewsAsync(db, views, cancellationToken).ConfigureAwait(false);
+    }
+
+    // One that is there is left as it is, as a table is.
+    private static async ValueTask CreateMissingViewsAsync(
+        IDbSession db,
+        IReadOnlyList<IViewBinding> views,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var view in views)
+        {
+            var isThere = await HasRowAsync(db, view.ViewExistsSql(db.Dialect), cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!isThere)
+            {
+                await ExecuteAsync(db, view.CreateViewSql(db.Dialect), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+    }
+
+    // Each view after those that it reads. None reads itself, which the build refuses.
+    private static List<IViewBinding> InOrder(IReadOnlyCollection<IViewBinding> views)
+    {
+        var ordered = new List<IViewBinding>(views.Count);
+        var added = new HashSet<IViewBinding>(ReferenceEqualityComparer.Instance);
+
+        foreach (var view in views)
+        {
+            Add(view);
+        }
+
+        return ordered;
+
+        void Add(IViewBinding view)
+        {
+            if (!added.Add(view))
+            {
+                return;
+            }
+
+            foreach (var read in view.ReadsViews)
+            {
+                Add(read);
+            }
+
+            ordered.Add(view);
+        }
     }
 
     private static async ValueTask ExecuteAsync(
@@ -173,7 +234,14 @@ public static class SchemaInitializer
                 continue;
             }
 
-            if (!await TableExistsAsync(db, binding, cancellationToken).ConfigureAwait(false))
+            var isThere = await HasRowAsync(
+                    db,
+                    binding.TableExistsSql(db.Dialect),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (!isThere)
             {
                 missing.Add(binding);
             }
@@ -182,14 +250,14 @@ public static class SchemaInitializer
         return missing;
     }
 
-    private static async ValueTask<bool> TableExistsAsync(
+    private static async ValueTask<bool> HasRowAsync(
         IDbSession db,
-        IEntityBinding binding,
+        string question,
         CancellationToken cancellationToken
     )
     {
         var rows = db.QueryAsync(
-            new AdmittedStatement(new SqlStatement(binding.TableExistsSql(db.Dialect))),
+            new AdmittedStatement(new SqlStatement(question)),
             static reader => reader.GetValue<int>(0),
             cancellationToken
         );

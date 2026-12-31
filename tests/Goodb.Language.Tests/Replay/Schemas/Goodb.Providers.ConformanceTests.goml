@@ -2781,3 +2781,7 @@ create entity Refund {
   reason: String?
   code: String
 }
+
+create module revenue
+create entity Shop { id: Int @primary; name: String }
+create entity Sale { id: Int @primary; shop: Shop; status: String; amount: Decimal; sold: DateTime; code: Uuid; gift: Bool; note: String? }

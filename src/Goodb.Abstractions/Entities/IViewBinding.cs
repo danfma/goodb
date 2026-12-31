@@ -1,0 +1,24 @@
+using System.Collections.Generic;
+using Goodb.Abstractions.Providers;
+
+namespace Goodb.Abstractions.Entities;
+
+/// <summary>What creates a view of the schema (099).</summary>
+public interface IViewBinding
+{
+    /// <summary>
+    /// The DDL that creates the view, for a database that does not have it.
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The DDL.</returns>
+    /// <exception cref="System.NotSupportedException">The schema does not run on that database.</exception>
+    string CreateViewSql(DialectId dialect);
+
+    /// <summary>The query that returns a row when the database has the view.</summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The query.</returns>
+    string ViewExistsSql(DialectId dialect);
+
+    /// <summary>The views that this one reads, which are created before it.</summary>
+    IReadOnlyList<IViewBinding> ReadsViews { get; }
+}

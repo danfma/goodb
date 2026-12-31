@@ -747,3 +747,26 @@ query isolated_picked_pupils() {
   pick 1 per p.credits
   select p { id }
 }
+
+# Views over what a policy holds, one through the other (099).
+view PupilCard {
+  from p in Pupil
+  select { p.id; p.name }
+}
+
+view PupilName {
+  from c in PupilCard
+  select { c.name }
+}
+
+stream query isolated_cards() {
+  from c in PupilCard
+  order by c.id
+  select c
+}
+
+stream query isolated_names() {
+  from c in PupilName
+  order by c.name
+  select c
+}

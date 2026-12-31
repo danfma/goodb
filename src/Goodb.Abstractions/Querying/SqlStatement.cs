@@ -44,6 +44,13 @@ public sealed class SqlStatement
     public IReadOnlyList<TableCommands> PolicedCommands { get; init; } = [];
 
     /// <summary>
+    /// The views that the statement reads tables with a policy through, as the database names them: those that it names
+    /// and those that they read (099). PostgreSQL holds the policies there only for a view with
+    /// <c>security_invoker</c>, so a session refuses the statement when one is without it.
+    /// </summary>
+    public IReadOnlyList<string> PolicedViews { get; init; } = [];
+
+    /// <summary>
     /// Whether the statement locks the rows that it reads until the transaction ends (059). A session refuses it
     /// outside a transaction, where the lock would end with the statement.
     /// </summary>
@@ -90,6 +97,7 @@ public sealed class SqlStatement
             MayTakeLong = MayTakeLong,
             PolicedTables = PolicedTables,
             PolicedCommands = PolicedCommands,
+            PolicedViews = PolicedViews,
             LocksRows = LocksRows,
             UnitReadsSessionValues = UnitReadsSessionValues,
             DuplicateKeyInList = DuplicateKeyInList,

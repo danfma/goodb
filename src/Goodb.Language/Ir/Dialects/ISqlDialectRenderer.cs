@@ -94,6 +94,9 @@ internal interface ISqlDialectRenderer
         IReadOnlyList<SqlBind> binds
     );
 
+    /// <summary>The query that returns a row when the database has the view (099).</summary>
+    string ViewExists(TableRef view);
+
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its
     /// bind number between markers, to be numbered at run time.

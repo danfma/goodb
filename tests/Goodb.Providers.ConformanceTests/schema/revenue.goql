@@ -1,0 +1,103 @@
+# Feature 099: views over a group, over a join, over 'pick' and over another view.
+module revenue
+
+entity Shop {
+  id: Int @primary
+  name: String
+}
+
+entity Sale {
+  id: Int @primary
+  shop: Shop
+  status: String
+  amount: Decimal
+  sold: DateTime
+  code: Uuid
+  gift: Bool
+  note: String?
+}
+
+view ShopRevenue {
+  from s in Sale
+  where s.status == "paid"
+  group s by s.shop into g
+  select { g.shop; total = sum(from s in g select s.amount) }
+}
+
+# Declared before what it reads would be made.
+view AgedRevenue {
+  from r in BigRevenue
+  where r.total < 1000
+  select { r.shop; r.total }
+}
+
+view BigRevenue {
+  from r in ShopRevenue
+  where r.total >= 9.5
+  select { r.shop; r.total }
+}
+
+view SaleLine {
+  from s in Sale
+  join h in Shop on s.shop.id == h.id
+  select { s.id; shop_name = h.name; s.amount; s.sold; s.code; s.gift; s.note }
+}
+
+view LatestSale {
+  from s in Sale
+  order by s.sold descending
+  pick 1 per s.shop
+  select { s.id; s.shop }
+}
+
+mutation revenue_add_shop(id: Int, name: String) {
+  insert Shop s { s.id = id; s.name = name }
+}
+
+mutation revenue_add_sale(id: Int, shop: Int, status: String, amount: Decimal, sold: DateTime, code: Uuid, gift: Bool, note: String?) {
+  insert Sale s {
+    s.id = id
+    s.shop.id = shop
+    s.status = status
+    s.amount = amount
+    s.sold = sold
+    s.code = code
+    s.gift = gift
+    s.note = note
+  }
+}
+
+query revenue_top(least: Decimal, count: Int) {
+  from r in ShopRevenue
+  where r.total > least
+  order by r.total descending
+  take count
+  select r
+}
+
+# The reference of a view is followed as that of an entity.
+query revenue_named() {
+  from r in AgedRevenue
+  order by r.shop.name
+  select { shop = r.shop.name; r.total }
+}
+
+query revenue_lines(from_time: DateTime, code: Uuid) {
+  from l in SaleLine
+  where l.sold >= from_time && l.code != code && !l.gift && l.note is null
+  order by l.sold, l.amount
+  select l
+}
+
+query revenue_latest() {
+  from l in LatestSale
+  join h in Shop on l.shop.id == h.id
+  order by h.id
+  select { l.id; h.name }
+}
+
+query revenue_shops_with_sales() {
+  from h in Shop
+  order by h.id
+  select { h.name; views = count(from r in ShopRevenue where r.shop.id == h.id) }
+}

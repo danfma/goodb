@@ -719,6 +719,15 @@ internal sealed class PostgreSqlSession(
                 )
                 .ConfigureAwait(false);
 
+            await policies
+                .EnsureViewsHeldAsync(
+                    connection,
+                    Transaction,
+                    statement.Prepared.PolicedViews,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
             left.AddRange(tables);
         }
 
