@@ -338,7 +338,8 @@ internal sealed record ComparedIndex(
     {
         var isPartNamed = Declaration.NamesAPart || other.Declaration.NamesAPart;
 
-        // Where neither names a part, the members say it all: the columns follow the references.
+        // Where neither names a part, the members say it all: the columns follow the references. The member that holds a
+        // shared column still decides the order of the members, so a key that moves it writes the index anew.
         return Says == other.Says
             && (!isPartNamed || PartLayout.Equals(other.PartLayout))
             && HeldPartsRule.IsMetBy(HeldParts, other.HeldParts, isPartNamed);

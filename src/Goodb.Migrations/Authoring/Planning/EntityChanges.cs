@@ -672,14 +672,16 @@ internal sealed class EntityChanges
         }
     }
 
-    // A derived name is made of the columns of the key. Once a key that they follow has changed, in whichever block, the
-    // index is known by another one.
+    // A derived name is made of the columns of the key. Once a key that they follow has changed, or lost a part that the
+    // index names, in whichever block, the index may be known by another one.
     private bool IsNamedByColumnsThatChange(IndexModel index) =>
         index.SqlName is null
         && index.Members.Any(x =>
             Source.ColumnsByName.TryGetValue(x.Name, out var before)
-            && Target.ColumnsByName.TryGetValue(x.Name, out var after)
-            && !before.SequenceEqual(after)
+            && !(
+                Target.ColumnsByName.TryGetValue(x.Name, out var after)
+                && before.SequenceEqual(after)
+            )
         );
 
     // A derived name follows the table, which is renamed before the block.

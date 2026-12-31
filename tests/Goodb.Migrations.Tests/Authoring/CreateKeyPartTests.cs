@@ -671,6 +671,9 @@ public class CreateKeyPartTests
         await Assert
             .That(rounds.Create(Schemas.Project(School("tenant_id, building, number"))))
             .IsNull();
+
+        await Assert.That(rounds.Migrations[^1]).Contains("remove index(name: \"booking_room_");
+        await Assert.That(rounds.Migrations[^1]).Contains("add index(room, day)");
     }
 
     // The name of an index is that of its columns: it is removed before the key that names them changes (096).
@@ -742,6 +745,146 @@ public class CreateKeyPartTests
                 .IsNull();
 
             await Assert.That(rounds.Create(Schemas.Project(School("zone, code", after)))).IsNull();
+        }
+    }
+
+    // A part that leaves the key of its target takes the name of its index with it, at a state between two statements.
+    [Test]
+    [Arguments("")]
+    [Arguments("rules { index(room.number, day) }")]
+    public async Task An_index_is_removed_before_its_part_leaves_the_key(string after)
+    {
+        const string booking = "entity Booking { id: Int @primary; day: Int; room: Room; ";
+
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            string School(string room, string rules)
+            {
+                var referring = booking + rules + " } ";
+
+                return "module school; " + (isRoomFirst ? room + referring : referring + room);
+            }
+
+            var rounds = new CreateRounds();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(
+                            School(
+                                "entity Room { number: Int; code: Int @primary } ",
+                                "rules { index(room.code, day) }"
+                            )
+                        )
+                    )
+                )
+                .IsNull();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(
+                            School("entity Room { number: Int @primary; code: Int } ", after)
+                        )
+                    )
+                )
+                .IsNull();
+        }
+    }
+
+    // The same two references away: the part that leaves is a reference whose own target has another key.
+    [Test]
+    public async Task An_index_is_removed_before_a_part_that_is_a_reference_leaves_the_key()
+    {
+        string[] entities =
+        [
+            "entity Site { SITE } ",
+            "entity Room { ROOM } ",
+            "entity Booking { id: Int @primary; day: Int; room: Room; RULES } ",
+        ];
+
+        foreach (var isSiteFirst in new[] { true, false })
+        {
+            var written = string.Concat(isSiteFirst ? entities : entities.Reverse());
+
+            string School(string site, string room, string rules) =>
+                "module school; "
+                + written.Replace("SITE", site).Replace("ROOM", room).Replace("RULES", rules);
+
+            var rounds = new CreateRounds();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(
+                            School(
+                                "code: Int @primary; zone: Int",
+                                "site: Site; number: Int; rules { primary(site, number) }",
+                                "rules { index(room.site, day) }"
+                            )
+                        )
+                    )
+                )
+                .IsNull();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(
+                            School(
+                                "code: Int; zone: Int; rules { primary(code, zone) }",
+                                "site: Site; number: Int @primary",
+                                ""
+                            )
+                        )
+                    )
+                )
+                .IsNull();
+        }
+    }
+
+    // 'create' guesses no rename: the old reference is kept, and its index goes with it.
+    [Test]
+    [Arguments("code: Int @primary; tenant_id: Int;")]
+    [Arguments("code: Int; tenant_id: Int; rules { primary(tenant_id, code) }")]
+    public async Task An_index_that_changes_as_its_reference_is_renamed_replays(string rekeyed)
+    {
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            string School(string room, string member, string rule)
+            {
+                var target = "entity Room { " + room + " } ";
+
+                var referring =
+                    "entity Booking { id: Int @primary; day: Int; "
+                    + $"{member}: Room?; rules {{ {rule} }} }} ";
+
+                return "module school; " + (isRoomFirst ? target + referring : referring + target);
+            }
+
+            var rounds = new CreateRounds();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(
+                            School(
+                                "code: Int @primary; tenant_id: Int;",
+                                "room",
+                                "index(room.code, day)"
+                            )
+                        )
+                    )
+                )
+                .IsNull();
+
+            await Assert
+                .That(
+                    rounds.Create(
+                        Schemas.Project(School(rekeyed, "chamber", "index(chamber.code, day desc)"))
+                    )
+                )
+                .IsNull();
         }
     }
 

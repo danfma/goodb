@@ -23,8 +23,9 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
 - `remove index(name: …)` finds an index by its name, which is derived from its columns. One over a part that left the key
   of its target has no column to derive it from, so the replay holds its last columns (`IndexMember.HeldColumns`),
   after each change and not only where a file ends: one file may make the index and take the part away.
-- In a `declare`, a change of a key gives other names to what is named after the columns of a reference to it. `create`
-  writes the removal of such an index before every block that may change the key (`BlockChanges.Ahead`).
+- In a `declare`, a change of a key may give other names to what is named after the columns of a reference to it, also
+  between two statements, where a part leaves. `create` writes the removal of such an index before every block that
+  changes a key (`BlockChanges.Ahead`).
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on
   the names. Before `create` takes one for the other it asks what the old names are of in the project
   (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).
