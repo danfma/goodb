@@ -301,7 +301,7 @@ internal static class GoodbCompletions
             return EachItems.After(path, receiver, kind, types, subject);
         }
 
-        // Only what refers to rows leads to a collection of them.
+        // Only what leads to a collection of rows is on the way to a source.
         return !expected.IsOfSource
                 ? UnitItems.WithoutOtherTime(
                     MemberItems
@@ -309,7 +309,7 @@ internal static class GoodbCompletions
                         .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x)),
                     types.ValueTypeOf(expected.ComparedWith)
                 )
-            : receiver is ReceiverType.OfRow row ? MemberItems.ReferencesToRows(row.Entity, subject)
+            : receiver is ReceiverType.OfRow row ? MemberItems.StepsToRows(row.Entity, subject)
             : [];
     }
 }

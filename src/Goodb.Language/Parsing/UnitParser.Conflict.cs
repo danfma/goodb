@@ -263,7 +263,7 @@ internal sealed partial class UnitParser
         {
             ExpectAtCursor("except");
 
-            if (ConsumeKeyword("except") && !ParseExceptMembers(alias, except))
+            if (ConsumeKeyword("except") && !ParseExceptMembers(alias, matchedKey, except))
             {
                 return false;
             }
@@ -466,7 +466,7 @@ internal sealed partial class UnitParser
             {
                 CursorHere?.Expects(new ExpectedWords(["except", "if"]));
 
-                if (ConsumeKeyword("except") && !ParseExceptMembers(alias, except))
+                if (ConsumeKeyword("except") && !ParseExceptMembers(alias, key, except))
                 {
                     return null;
                 }
@@ -616,13 +616,17 @@ internal sealed partial class UnitParser
             )
         );
 
-    private bool ParseExceptMembers(string alias, List<ExceptedMember> except)
+    private bool ParseExceptMembers(
+        string alias,
+        IReadOnlyList<string> key,
+        List<ExceptedMember> except
+    )
     {
         var written = WrittenSoFar();
 
         do
         {
-            if (ExpectsRowMember(alias, RowMemberUse.ConflictUpdate, written))
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictUpdate, written, key: key))
             {
                 continue;
             }

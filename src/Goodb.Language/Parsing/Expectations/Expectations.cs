@@ -552,6 +552,9 @@ internal sealed record ExpectedRowMember(
     /// written yet.
     /// </summary>
     public IReadOnlyList<string>? Overwritten { get; init; }
+
+    /// <summary>The members of <c>matched by</c>, for what is updated after it.</summary>
+    public IReadOnlyList<string> Key { get; init; } = [];
 }
 
 /// <summary>The block of an <c>insert</c>, where its <c>{</c> is not written yet.</summary>

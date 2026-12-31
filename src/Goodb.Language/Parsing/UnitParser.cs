@@ -4658,7 +4658,8 @@ internal sealed partial class UnitParser
         string alias,
         RowMemberUse use,
         ICollection<string>? written,
-        IReadOnlyList<string>? overwritten = null
+        IReadOnlyList<string>? overwritten = null,
+        IReadOnlyList<string>? key = null
     )
     {
         if (_cursor is not { IsClosed: false })
@@ -4677,6 +4678,7 @@ internal sealed partial class UnitParser
             new ExpectedRowMember(_cursor.CurrentScope, alias, use, isQualified, written!)
             {
                 Overwritten = overwritten,
+                Key = key ?? [],
             }
         );
 
@@ -5596,7 +5598,7 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (ExpectsRowMember(alias, use, written))
+            if (ExpectsRowMember(alias, use, written, key: notAssigned))
             {
                 isWhole = false;
 

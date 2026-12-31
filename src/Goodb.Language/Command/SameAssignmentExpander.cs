@@ -39,41 +39,25 @@ internal static class SameAssignmentExpander
             return command;
         }
 
+        var columns = new WrittenColumns(root, entities, convention);
+
         return conflict.IsFromUpdate
-            ? ExpandIntoInsert(
-                command,
-                conflict,
-                root,
-                entities,
-                convention,
-                diagnostics,
-                out isValid
-            )
-            : ExpandIntoUpdate(
-                command,
-                conflict,
-                root,
-                entities,
-                convention,
-                diagnostics,
-                out isValid
-            );
+            ? ExpandIntoInsert(command, conflict, columns, diagnostics, out isValid)
+            : ExpandIntoUpdate(command, conflict, columns, diagnostics, out isValid);
     }
 
     private static CommandModel ExpandIntoUpdate(
         CommandModel command,
         ConflictClause conflict,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention,
+        WrittenColumns columns,
         List<DiagnosticInfo> diagnostics,
         out bool isValid
     )
     {
         isValid = true;
 
-        var primaryKey = PrimaryKeyColumns(root, entities, convention);
-        var target = ColumnsOf(conflict.Key, root, entities, convention);
+        var primaryKey = columns.OfPrimaryKey();
+        var target = columns.Of(conflict.Key);
 
         var blockAssignedTargets = new HashSet<string>(
             conflict.Assignments.Select(x => x.WrittenTarget),
@@ -108,16 +92,13 @@ internal static class SameAssignmentExpander
                 continue;
             }
 
-            if (target is not null && Writes(assignment.Column, target, root, entities, convention))
+            if (target is not null && columns.Writes(assignment.Column, target))
             {
                 skippedReasons[assignment.Column] = "it is in 'matched by'";
                 continue;
             }
 
-            if (
-                primaryKey.Count > 0
-                && Writes(assignment.Column, primaryKey, root, entities, convention)
-            )
+            if (primaryKey.Count > 0 && columns.Writes(assignment.Column, primaryKey))
             {
                 skippedReasons[assignment.Column] = "it is part of the primary key";
                 continue;
@@ -157,9 +138,7 @@ internal static class SameAssignmentExpander
                     skippedReasons,
                     target,
                     primaryKey,
-                    root,
-                    entities,
-                    convention
+                    columns
                 );
 
                 ReportExcept(diagnostics, command, item, reason);
@@ -199,9 +178,7 @@ internal static class SameAssignmentExpander
     private static CommandModel ExpandIntoInsert(
         CommandModel command,
         ConflictClause conflict,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention,
+        WrittenColumns columns,
         List<DiagnosticInfo> diagnostics,
         out bool isValid
     )
@@ -227,8 +204,8 @@ internal static class SameAssignmentExpander
             StringComparer.Ordinal
         );
 
-        var target = ColumnsOf(conflict.Key, root, entities, convention);
-        var primaryKey = PrimaryKeyColumns(root, entities, convention);
+        var target = columns.Of(conflict.Key);
+        var primaryKey = columns.OfPrimaryKey();
 
         var updateCandidates = new List<Assignment>();
         var updateNames = new HashSet<string>(StringComparer.Ordinal);
@@ -242,16 +219,13 @@ internal static class SameAssignmentExpander
                 continue;
             }
 
-            if (target is not null && Writes(assignment.Column, target, root, entities, convention))
+            if (target is not null && columns.Writes(assignment.Column, target))
             {
                 skippedReasons[assignment.Column] = "it is in 'matched by'";
                 continue;
             }
 
-            if (
-                primaryKey.Count > 0
-                && Writes(assignment.Column, primaryKey, root, entities, convention)
-            )
+            if (primaryKey.Count > 0 && columns.Writes(assignment.Column, primaryKey))
             {
                 skippedReasons[assignment.Column] = "it is part of the primary key";
                 continue;
@@ -348,9 +322,7 @@ internal static class SameAssignmentExpander
         Dictionary<string, string> skippedReasons,
         HashSet<string>? target,
         HashSet<string> primaryKey,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
+        WrittenColumns columns
     )
     {
         if (skippedReasons.TryGetValue(member, out var reason))
@@ -358,12 +330,12 @@ internal static class SameAssignmentExpander
             return reason;
         }
 
-        if (target is not null && Writes(member, target, root, entities, convention))
+        if (target is not null && columns.Writes(member, target))
         {
             return "it is in 'matched by'";
         }
 
-        if (primaryKey.Count > 0 && Writes(member, primaryKey, root, entities, convention))
+        if (primaryKey.Count > 0 && columns.Writes(member, primaryKey))
         {
             return "it is part of the primary key";
         }
@@ -384,45 +356,4 @@ internal static class SameAssignmentExpander
                 new EquatableArray<string>([command.Name, command.Alias, item.Name, reason])
             )
         );
-
-    private static HashSet<string> PrimaryKeyColumns(
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
-    ) =>
-        new(entities.KeyOf(root, convention).Columns.Select(x => x.Column), StringComparer.Ordinal);
-
-    private static HashSet<string>? ColumnsOf(
-        IEnumerable<string> members,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
-    )
-    {
-        var columnsByMember = EntityColumns.ColumnsByMember(
-            root.Model,
-            x => entities.ColumnsOf(root, x, convention),
-            convention
-        );
-
-        return UniqueKeys.Columns(
-            members,
-            x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
-        );
-    }
-
-    private static bool Writes(
-        string member,
-        HashSet<string> columns,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
-    ) =>
-        EntityColumns.ToOne(root.Model).FirstOrDefault(x => x.Name == member) is { } reference
-            ? entities
-                .ColumnsOf(root, reference, convention)
-                .Own()
-                .Any(x => columns.Contains(x.Column))
-            : ColumnsOf([member], root, entities, convention) is { } written
-                && written.Overlaps(columns);
 }

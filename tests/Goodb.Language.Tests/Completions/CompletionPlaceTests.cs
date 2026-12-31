@@ -278,8 +278,36 @@ public sealed class CompletionPlaceTests
             Store
         );
 
-        await Assert.That(labels).Contains("lines").And.Contains("buyer");
+        await Assert.That(labels).Contains("lines").And.DoesNotContain("buyer");
         await Assert.That(labels).DoesNotContain("total").And.DoesNotContain("note");
+    }
+
+    // A reference is a step of the path, and is offered where some path from it ends in a collection.
+    [Test]
+    [Arguments("(from x in c.| select x.id)", "chapter")]
+    [Arguments("count(from x in c.| select x)", "chapter")]
+    [Arguments("(from x in c.chapter.| select x.id)", "book,notes")]
+    [Arguments("(from x in c.chapter.book.| select x.id)", "chapters")]
+    public async Task Only_a_reference_on_the_way_to_a_collection_starts_a_source(
+        string query,
+        string expected
+    )
+    {
+        const string books = """
+            module books
+            entity Author { id: Int @primary; name: String; mentor: Author?; country: Country }
+            entity Country { id: Int @primary; president: Author? }
+            entity Book { id: Int @primary; author: Author; chapters: Set<Chapter> }
+            entity Chapter { id: Int @primary; book: Book; notes: Bag<Note> }
+            entity Note { id: Int @primary; chapter: Chapter; author: Author; reviewer: Author? }
+
+            """;
+
+        var labels = Asked.Labels(
+            $"{books}query q() {{ from c in Note select {{ c.id; found = {query} }} }}"
+        );
+
+        await Assert.That(string.Join(",", labels.Order())).IsEqualTo(expected);
     }
 
     [Test]

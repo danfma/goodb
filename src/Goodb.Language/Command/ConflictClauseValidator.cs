@@ -24,6 +24,7 @@ internal sealed class ConflictClauseValidator(
 )
 {
     private readonly EntityModel _entity = root.Model;
+    private readonly WrittenColumns _columns = new(root, entities, convention);
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
         conflict is { IsForAnyKey: true, IsIgnore: false }
@@ -157,11 +158,11 @@ internal sealed class ConflictClauseValidator(
 
         var leftOut = ConflictTarget
             .Of(command.Name, conflict, root, entities, convention)
-            .SameNulls.FirstOrDefault(x => !written.Any(y => Writes(y, [x.Column!])));
+            .SameNulls.FirstOrDefault(x => !written.Any(y => _columns.Writes(y, [x.Column!])));
 
         if (leftOut is not null)
         {
-            var member = conflict.Key.First(x => ColumnsOf([x])!.Contains(leftOut.Column!));
+            var member = conflict.Key.First(x => _columns.Of([x])!.Contains(leftOut.Column!));
 
             yield return Report(
                 DiagnosticDescriptors.ConflictTargetUnreliableInList,
@@ -309,17 +310,17 @@ internal sealed class ConflictClauseValidator(
         }
 
         var assigned = conflict.Assignments.Select(x => x.Column).ToList();
-        var primaryKey = PrimaryKeyColumns();
+        var primaryKey = _columns.OfPrimaryKey();
 
         // A target that names no member has no columns, and is refused as no key.
-        var target = ColumnsOf(conflict.Key);
+        var target = _columns.Of(conflict.Key);
 
         foreach (var group in conflict.Assignments.GroupBy(x => x.Column))
         {
             var member = group.Key;
             var first = group.First();
 
-            if (target is not null && Writes(member, target))
+            if (target is not null && _columns.Writes(member, target))
             {
                 yield return ReportAt(
                     DiagnosticDescriptors.ConflictKeyAssigned,
@@ -330,7 +331,7 @@ internal sealed class ConflictClauseValidator(
             }
             else if (
                 primaryKey.Count > 0
-                && Writes(member, primaryKey)
+                && _columns.Writes(member, primaryKey)
                 && first.Overwrite is null
                 && !IsFilledByOthers(member)
             )
@@ -373,12 +374,6 @@ internal sealed class ConflictClauseValidator(
             }
         }
     }
-
-    private HashSet<string> PrimaryKeyColumns() =>
-        new(
-            entities.KeyOf(root, convention).Columns.Select(x => x.Column),
-            System.StringComparer.Ordinal
-        );
 
     // A partial index or an optional member in the target may not conflict, so a join by the target cannot match it (080).
     private IEnumerable<DiagnosticInfo> UnreliableTargetInList()
@@ -426,29 +421,6 @@ internal sealed class ConflictClauseValidator(
         _entity.Properties.FirstOrDefault(x => x.Name == member) is { IsNullable: true }
         || EntityColumns.ToOne(_entity).FirstOrDefault(x => x.Name == member)
             is { IsRequired: false };
-
-    private HashSet<string>? ColumnsOf(IEnumerable<string> members)
-    {
-        var columnsByMember = EntityColumns.ColumnsByMember(
-            _entity,
-            x => entities.ColumnsOf(root, x, convention),
-            convention
-        );
-
-        return UniqueKeys.Columns(
-            members,
-            x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
-        );
-    }
-
-    // A reference writes the columns of its own: one that it shares is written by the member that holds it.
-    private bool Writes(string member, HashSet<string> columns) =>
-        EntityColumns.ToOne(_entity).FirstOrDefault(x => x.Name == member) is { } reference
-            ? entities
-                .ColumnsOf(root, reference, convention)
-                .Own()
-                .Any(x => columns.Contains(x.Column))
-            : ColumnsOf([member]) is { } written && written.Overlaps(columns);
 
     private DiagnosticInfo Unsupported(string reason) =>
         Report(DiagnosticDescriptors.UnsupportedUpsert, $"Mutation '{command.Name}': {reason}");

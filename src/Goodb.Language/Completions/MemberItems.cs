@@ -82,6 +82,56 @@ internal static class MemberItems
         CompletionSubject subject
     ) => Of(entity.Model.References.Where(x => x.LeadsToRows), subject);
 
+    /// <summary>
+    /// The references that the path of a source goes on with: a collection, which ends it, and a to-one reference from
+    /// which some path ends in one.
+    /// </summary>
+    public static IEnumerable<Completion> StepsToRows(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) => Of(entity.Model.References.Where(x => LeadsToCollection(entity, x, subject)), subject);
+
+    private static bool LeadsToCollection(
+        CatalogEntity owner,
+        ReferenceModel reference,
+        CompletionSubject subject
+    )
+    {
+        var seen = new HashSet<(string Module, string Name)>();
+        var asked = new Queue<(CatalogEntity Owner, ReferenceModel Reference)>();
+        asked.Enqueue((owner, reference));
+
+        while (asked.Count > 0)
+        {
+            var (from, step) = asked.Dequeue();
+
+            if (step.Kind != ReferenceKind.Ref)
+            {
+                if (step.LeadsToRows)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (
+                subject.Catalog.Target(from, step) is not { } target
+                || !seen.Add((target.Module, target.Model.Name))
+            )
+            {
+                continue;
+            }
+
+            foreach (var next in target.Model.References)
+            {
+                asked.Enqueue((target, next));
+            }
+        }
+
+        return false;
+    }
+
     private static IEnumerable<Completion> OfProperties(
         IEnumerable<PropertyModel> properties,
         CompletionSubject subject

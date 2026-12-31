@@ -52,9 +52,7 @@ internal static class RowMemberItems
                 .Properties(entity, subject)
                 .Where(x => entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers),
             RowMemberUse.MisplacedOverwrite => [],
-            // The key of a row that is there is not written (083).
-            RowMemberUse.ConflictUpdate => Assignable(entity, expected.Use, subject)
-                .Where(x => !EntityColumns.KeyNames(entity.Model).Contains(x.Label)),
+            RowMemberUse.ConflictUpdate => UpdatedOnConflict(entity, expected, subject),
             _ => Assignable(entity, expected.Use, subject),
         };
 
@@ -249,6 +247,22 @@ internal static class RowMemberItems
                             : CompletionRank.Possible,
                 }
             );
+    }
+
+    // Neither the key of a row that is there nor the one that it was found by is written (083), whatever member gives a
+    // column of it.
+    private static IEnumerable<Completion> UpdatedOnConflict(
+        CatalogEntity entity,
+        ExpectedRowMember expected,
+        CompletionSubject subject
+    )
+    {
+        var columns = new WrittenColumns(entity, subject.Catalog, subject.Catalog.Naming);
+        var ofKeys = columns.OfPrimaryKey();
+        ofKeys.UnionWith(columns.Of(expected.Key) ?? []);
+
+        return Assignable(entity, expected.Use, subject)
+            .Where(x => !columns.Writes(x.Label, ofKeys));
     }
 
     // A key of the conflict is one of the entity, or the members of a unique index (063, 101): a member goes with

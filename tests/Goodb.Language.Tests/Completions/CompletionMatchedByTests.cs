@@ -120,6 +120,57 @@ public sealed class CompletionMatchedByTests
         }
     }
 
+    // 'venue' gives the columns of 'buffet' and 'venue_id', so a key that has it is written by 'buffet' too (ORM091).
+    [Test]
+    [Arguments("insert Shift s matched by s.venue, s.name { … } else update { s.| }", "note")]
+    [Arguments("insert Shift s matched by s.venue, s.name { … } else update { | }", "s.note")]
+    [Arguments(
+        "insert Shift s matched by s.venue, s.name { … } else update same except s.|",
+        "note"
+    )]
+    [Arguments(
+        "insert Shift s matched by s.id { … } else update { s.| }",
+        "buffet,name,note,venue"
+    )]
+    [Arguments(
+        "insert Shift s matched by s.id { … } else update same except s.|",
+        "buffet,name,note,venue"
+    )]
+    [Arguments(
+        "update Shift s matched by s.venue == venue, s.name == name { s.| } else insert { s.id = id }",
+        "note"
+    )]
+    [Arguments(
+        "update Shift s matched by s.venue == venue, s.name == name { s.note = note } else insert same except s.|",
+        "note"
+    )]
+    public async Task What_the_key_has_is_not_offered_as_what_is_updated(
+        string body,
+        string expected
+    )
+    {
+        const string shifts = """
+            module app
+            entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id) } }
+            entity Shift {
+              id: Int @primary
+              buffet: Uuid
+              venue: Venue by (buffet shared, id)
+              name: String
+              note: String
+              rules { unique(venue, name) }
+            }
+            mutation put(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
+            """;
+
+        const string whole =
+            "{ s.id = id; s.buffet = buffet; s.venue = venue; s.name = name; s.note = note }";
+
+        var offered = Labels($"{shifts}\n{body.Replace("{ … }", whole)} }}");
+
+        await Assert.That(string.Join(",", offered.Order())).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task Insert_from_list_offers_matched_after_row_source()
     {

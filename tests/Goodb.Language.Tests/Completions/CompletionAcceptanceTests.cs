@@ -125,6 +125,49 @@ public sealed partial class CompletionAcceptanceTests
         await Assert.That(string.Join("\n", failures.Select(x => x.Text))).IsEqualTo(string.Empty);
     }
 
+    // Places where something was offered and refused, each told by its unit and the text around it, with '|' where the cursor is. No draw
+    // is needed to ask them, and every item is judged.
+    [Test]
+    // #350: only a reference on the way to a collection is the start of a source.
+    [Arguments(
+        "tests/Goodb.Benchmarks.PostgreSql/schema/bench.goql",
+        "posts_with_latest_comments",
+        "latest = (from c in p.|comments order by"
+    )]
+    [Arguments(
+        "tests/Goodb.Benchmarks.PostgreSql/schema/bench.goql",
+        "posts_with_latest_comments",
+        "average(from c in p.|comments select"
+    )]
+    // #350: 'venue', of the key, gives the column of 'buffet' too.
+    [Arguments(
+        "tests/Goodb.Providers.ConformanceTests/schema/completed_keys.goql",
+        "put_shift_of_venue",
+        "else update { s.|note"
+    )]
+    public async Task What_is_offered_at_a_place_that_was_wrong_is_accepted(
+        string path,
+        string unit,
+        string around
+    )
+    {
+        var project = CheckedRepository.Projects.Single(x =>
+            x.Files.Any(file => RepositoryProjects.NameOf(file.Path) == path)
+        );
+
+        var place = PlacesIn(project)
+            .Single(x =>
+                RepositoryProjects.NameOf(x.File.Path) == path
+                && x.Offset == OffsetIn(x.File.Text, unit, around)
+            );
+
+        var replacements = ReplacementsAt([place], int.MaxValue);
+        var refused = replacements.AsParallel().AsOrdered().SelectMany(RefusalsOf);
+
+        await Assert.That(replacements).IsNotEmpty();
+        await Assert.That(string.Join("\n", refused.Select(x => x.Text))).IsEqualTo(string.Empty);
+    }
+
     // What lets an item be judged without the whole project. A pull request asks it of the project with the most files; a
     // share, of every one where there is a file to leave out, and of each of its files as it is too.
     [Test]
@@ -245,6 +288,14 @@ public sealed partial class CompletionAcceptanceTests
             );
     }
 
+    private static int OffsetIn(string text, string unit, string around)
+    {
+        var before = around.IndexOf('|', StringComparison.Ordinal);
+        var start = text.IndexOf(unit, StringComparison.Ordinal);
+
+        return text.IndexOf(around.Remove(before, 1), start, StringComparison.Ordinal) + before;
+    }
+
     // What is written on the line of a place, which a change above it does not move.
     private static string LineAt(string text, int offset)
     {
@@ -335,19 +386,7 @@ public sealed partial class CompletionAcceptanceTests
             return [];
         }
 
-        var list = GoodbCompletions.At(
-            new CompletionQuestion(
-                file.Path,
-                file.Text,
-                RepositoryProjects.Settings,
-                project.Checked,
-                path => project.Texts.TryGetValue(path, out var content) ? content : null
-            )
-            {
-                Comments = comments,
-            },
-            offset
-        );
+        var list = CompletionsIn(project, file, offset, comments);
 
         var isClause = list.Word.Length == 0;
         var rest = file.Text[(list.Word.Start + list.Word.Length)..].TrimStart();
@@ -373,6 +412,26 @@ public sealed partial class CompletionAcceptanceTests
             .. items.Take(itemsOfPlace).Select(item => new Replacement(place, list.Word, item)),
         ];
     }
+
+    private static CompletionList CompletionsIn(
+        JudgedProject project,
+        ProjectFile file,
+        int offset,
+        DeclarationComments comments
+    ) =>
+        GoodbCompletions.At(
+            new CompletionQuestion(
+                file.Path,
+                file.Text,
+                RepositoryProjects.Settings,
+                project.Checked,
+                path => project.Texts.TryGetValue(path, out var content) ? content : null
+            )
+            {
+                Comments = comments,
+            },
+            offset
+        );
 
     private static List<Refusal> RefusalsOf(Replacement replacement)
     {
@@ -400,6 +459,7 @@ public sealed partial class CompletionAcceptanceTests
                     && !IsEmptyAggregate(x, item, word.Start)
                     && !IsEmptyCallOfAnIndex(x, item, word.Start)
                     && !IsEmptyCallOfTheLanguage(x, item, word.Start)
+                    && !IsStepOfASource(x, replacement)
                 )
                 .Select(x => new Refusal(
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}",
@@ -565,6 +625,28 @@ public sealed partial class CompletionAcceptanceTests
         && diagnostic.Location?.TextSpan.Start == start
         && diagnostic.Message.StartsWith($"'{item.Label}' takes ", StringComparison.Ordinal)
         && diagnostic.Message.Contains(", as in '", StringComparison.Ordinal);
+
+    // A reference is no source, and is right where the path goes on from it: something is offered after its '.'.
+    private static bool IsStepOfASource(DiagnosticInfo diagnostic, Replacement replacement)
+    {
+        var (place, word, item) = replacement;
+
+        if (
+            diagnostic.Descriptor.Id != "ORM143"
+            || item.Kind != CompletionKind.Reference
+            || diagnostic.Message != $"'{item.Label}' is one row, not a collection"
+        )
+        {
+            return false;
+        }
+
+        var end = word.Start + item.Text.Length;
+        var changed = Changed(replacement);
+        var goingOn = changed with { Text = changed.Text.Insert(end, ".") };
+
+        return CompletionsIn(place.Project, goingOn, end + 1, new DeclarationComments()).Items.Count
+            > 0;
+    }
 
     // Where a clause is put, what is wrong is that it comes out of order.
     private static bool IsAboutTheName(string code, string message, bool isClause) =>
