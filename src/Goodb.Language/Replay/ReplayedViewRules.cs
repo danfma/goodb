@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -48,6 +49,13 @@ internal static class ReplayedViewRules
             );
         }
     }
+
+    /// <summary>The views of a state, each after those that it reads.</summary>
+    public static IReadOnlyList<ResolvedView> ViewsOf(
+        SchemaState state,
+        NamingConvention convention
+    ) =>
+        state.Modules.All(x => x.Views.Count == 0) ? [] : EntitiesOf(state, convention).Views.Views;
 
     /// <summary>The entities of a state, its views among them, each with its members.</summary>
     public static ProjectEntities EntitiesOf(SchemaState state, NamingConvention convention) =>

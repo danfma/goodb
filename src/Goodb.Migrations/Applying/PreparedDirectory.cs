@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Applying;
 
@@ -101,6 +102,16 @@ internal sealed class PreparedDirectory : IMigrationSource
                 .TablesOf(state, [], Directory.Convention, earlier: [])
                 .Where(x => live.Contains(x.EntityId)),
         ];
+    }
+
+    public IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied)
+    {
+        var files = Directory.Files.ToDictionary(x => x.FileName.Name);
+
+        return ReplayedViewRules.ViewsOf(
+            Directory.Replay([.. applied.Select(x => files[x])]).Final,
+            Directory.Convention
+        );
     }
 
     public IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(

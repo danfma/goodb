@@ -34,6 +34,8 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
 
     public ITableLookup TablesOf(IDbSession session) => new SqliteTableLookup(session);
 
+    public IViewLookup ViewsOf(IDbSession session) => new SqliteViewLookup(session);
+
     public IIndexLookup IndexesOf(IDbSession session) => new SqliteIndexLookup(session);
 
     public IConstraintLookup ConstraintsOf(IDbSession session) =>

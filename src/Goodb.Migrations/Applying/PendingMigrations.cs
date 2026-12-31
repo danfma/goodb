@@ -1,5 +1,6 @@
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Applying;
 
@@ -36,6 +37,10 @@ internal interface IMigrationSource
     /// </summary>
     /// <param name="applied">The migrations of the database, in the order it got them.</param>
     IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied);
+
+    /// <summary>The views once these migrations have run (099), each after those that it reads.</summary>
+    /// <param name="applied">The migrations of the database, in the order it got them.</param>
+    IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied);
 
     /// <summary>The columns that are kept then, each with its entity as <c>module.Entity</c>.</summary>
     /// <param name="applied">The migrations of the database, in the order it got them.</param>

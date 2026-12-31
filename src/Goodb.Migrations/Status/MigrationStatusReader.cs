@@ -233,6 +233,14 @@ internal sealed class MigrationStatusReader(
                 )
                 : null;
 
+        var otherViews =
+            review.Views.Differing.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.ViewDiffers,
+                    string.Join('\n', review.Views.Differing)
+                )
+                : null;
+
         IEnumerable<MigrationRefusal?> divergences =
         [
             plan.Refusal,
@@ -242,6 +250,7 @@ internal sealed class MigrationStatusReader(
             unindexed,
             foreignKeyRule,
             lackingConstraints,
+            otherViews,
         ];
 
         return looked with
@@ -256,6 +265,7 @@ internal sealed class MigrationStatusReader(
                 .. review.Indexes.Warnings,
                 .. review.ForeignKeys.Warnings,
                 .. review.Constraints.Warnings,
+                .. review.Views.Warnings,
             ],
         };
     }

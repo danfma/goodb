@@ -6,6 +6,7 @@ using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Recording;
 
@@ -544,6 +545,7 @@ internal sealed class MigrationRecorder(
     {
         var state = _directory.Replay(recorded).Final;
         var catalog = _database.TablesOf(session);
+        var views = _database.ViewsOf(session);
         var live = state.Identities.Select(x => x.Id).ToHashSet();
 
         var kept = state
@@ -568,6 +570,18 @@ internal sealed class MigrationRecorder(
 
             missing.AddRange(findings.Missing);
             notes.AddRange(findings.Notes);
+        }
+
+        foreach (var view in ReplayedViewRules.ViewsOf(state, _directory.Convention))
+        {
+            var found = await views
+                .LookForAsync(view, comparesQueries: false, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!found.IsThere)
+            {
+                missing.Add($"view {found.Name}");
+            }
         }
 
         return new TableFindings(missing, notes);

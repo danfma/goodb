@@ -2,6 +2,7 @@ using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -27,6 +28,8 @@ internal sealed class HandMadeMigrations : IMigrationSource
     ) => [];
 
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied) => [];
+
+    public IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied) => [];
 
     public IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(
         IReadOnlyList<MigrationName> applied

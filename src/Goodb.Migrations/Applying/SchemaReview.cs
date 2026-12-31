@@ -5,19 +5,21 @@ namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// What a database that has the migrations lacks of what <c>baseline</c>, <c>apply</c> and <c>status</c> look at: the
-/// policies (041), the indexes (063), the foreign key delete rules (084), and the table constraints (<c>ORM645</c>).
+/// policies (041), the indexes (063), the foreign key delete rules (084), the table constraints (<c>ORM645</c>), and the views (099).
 /// </summary>
 /// <param name="Tables">The tables and columns that are not there (<c>ORM665</c>), of which nothing else is said.</param>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
 /// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
 /// <param name="Constraints">Constraints that are missing (<c>ORM645</c>), and <c>NOT VALID</c> warnings.</param>
+/// <param name="Views">Views that are missing or are not what the migrations made (<c>ORM691</c>), and those of another query.</param>
 internal sealed record SchemaReview(
     TableReview Tables,
     PolicyReview Policies,
     IndexReview Indexes,
     ForeignKeyReview ForeignKeys,
-    ConstraintReview Constraints
+    ConstraintReview Constraints,
+    ViewReview Views
 )
 {
     /// <summary>The review of a database that is not looked at.</summary>
@@ -27,7 +29,8 @@ internal sealed record SchemaReview(
             new PolicyReview([], []),
             new IndexReview([], []),
             ForeignKeyReview.Empty,
-            ConstraintReview.Empty
+            ConstraintReview.Empty,
+            ViewReview.Empty
         );
 
     public IReadOnlyList<string> Notes =>
@@ -37,6 +40,7 @@ internal sealed record SchemaReview(
             .. Indexes.Notes,
             .. ForeignKeys.Notes,
             .. Constraints.Notes,
+            .. Views.Notes,
         ];
 
     /// <param name="session">A session of the database.</param>
@@ -44,7 +48,7 @@ internal sealed record SchemaReview(
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="script">The command that writes their SQL.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <param name="compareIndexConditions">Whether to compare predicates of matching partial indexes.</param>
+    /// <param name="compareIndexConditions">Whether to compare predicates of matching partial indexes, and the queries of views.</param>
     public static async ValueTask<SchemaReview> OfAsync(
         IDbSession session,
         IMigrationSource source,
@@ -81,12 +85,23 @@ internal sealed record SchemaReview(
             .ReviewAsync(tables.Reachable, cancellationToken)
             .ConfigureAwait(false);
 
+        var views = await ViewReview
+            .OfAsync(
+                database.ViewsOf(session),
+                source,
+                applied,
+                comparesQueries: compareIndexConditions,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
         return new SchemaReview(
             tables,
             policies,
             indexes,
             catalogReview.ForeignKeys,
-            catalogReview.Constraints
+            catalogReview.Constraints,
+            views
         );
     }
 

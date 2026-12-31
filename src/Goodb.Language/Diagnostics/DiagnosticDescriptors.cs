@@ -3567,6 +3567,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM691 — a view of the applied migrations is not in the database, or is not what they made (099).</summary>
+    public static readonly DiagnosticDescriptor ViewDiffers = new(
+        id: "ORM691",
+        title: "View that the database lacks or has otherwise",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM692 — an argument of the call of an index that is neither a member nor a literal (101).</summary>
     public static readonly DiagnosticDescriptor IndexCallArgument = new(
         id: "ORM692",

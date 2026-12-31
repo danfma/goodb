@@ -75,7 +75,7 @@ internal sealed class ViewsInDatabase(
             return [];
         }
 
-        var views = ReplayedViewRules.EntitiesOf(state, convention).Views.Views;
+        var views = ReplayedViewRules.ViewsOf(state, convention);
         var wanted = views.ToDictionary(x => NameOf(x.Module, x.Model.Name));
 
         var changes = Drop(x =>
