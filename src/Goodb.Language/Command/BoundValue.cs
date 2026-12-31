@@ -27,6 +27,9 @@ internal sealed record BoundValue(
     /// <summary>The scalar that it is declared with, with a C# type or without, or null (092).</summary>
     public string? Scalar { get; init; }
 
+    /// <summary>The type as the user declared it, where a message tells a value from a key (#240).</summary>
+    public string DeclaredType => TypeName == DslType ? Scalar ?? TypeName : TypeName;
+
     /// <summary>
     /// The value of a binding that runs <paramref name="command"/> on <paramref name="root"/>, or null when it
     /// returns a whole entity or a projection, which is not a value.

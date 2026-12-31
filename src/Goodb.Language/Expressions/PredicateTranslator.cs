@@ -1256,15 +1256,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                             : $", or declare '{other}' as '{entityName} by ({string.Join(", ", key.KeyType.UniqueMembers)})'"
                         : string.Empty;
 
-                return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; write '{suggestion}'{paramHint}";
+                return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.DeclaredType}'; write '{suggestion}'{paramHint}";
             }
 
             var parameterSuffix = hasParameters ? ", or pass a key parameter" : string.Empty;
 
-            return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare a part such as '{keyMember}' instead{parameterSuffix}";
+            return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.DeclaredType}'; compare a part such as '{keyMember}' instead{parameterSuffix}";
         }
 
-        return $"'{keyWritten}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare it with a key of the same type";
+        return $"'{keyWritten}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.DeclaredType}'; compare it with a key of the same type";
     }
 
     private static string? WrittenOperand(Expression expression) =>

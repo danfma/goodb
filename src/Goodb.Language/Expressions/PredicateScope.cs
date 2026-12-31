@@ -33,6 +33,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The type as a message names it: as the member that it reads does, or the type itself.</summary>
     public string TypeName => Member?.TypeName ?? Type.Name;
 
+    /// <summary>The type as the user declared it, where a message tells a value from a key (#240).</summary>
+    public string DeclaredType => TypeName == Type.Name ? ScalarName ?? TypeName : TypeName;
+
     /// <summary>The GoodbQL type name with a trailing <c>?</c> when nullable, for hovers and diagnostics.</summary>
     public string TypeDescription => Type.Name + (CanBeNull ? "?" : string.Empty);
 

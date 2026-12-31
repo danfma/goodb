@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — a key compared with a scalar of yours names the scalar (#240)
+
+- `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was
+  declared: "not a plain 'AccountCode'" for `scalar AccountCode extending String`, and no longer 'String', the type under it.
+- The other errors that say the type of a parameter as it is declared (`ORM058`), and the hover of a parameter, name the
+  scalar too.
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

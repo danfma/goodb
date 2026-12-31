@@ -271,7 +271,7 @@ internal sealed class WithBindingValidator(
                 DiagnosticDescriptors.IncompatibleKeyTypes,
                 assignment.Value.Location,
                 new EquatableArray<string>([
-                    $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not plain '{value.TypeName}' binding '{assignment.Value.Text}'; "
+                    $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not plain '{value.DeclaredType}' binding '{assignment.Value.Text}'; "
                         + $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} {assignment.AdvisedOperator} {assignment.Value.Text}'",
                 ])
             )

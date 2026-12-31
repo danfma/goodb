@@ -426,7 +426,7 @@ internal sealed record QueryParameter(
     /// <summary>The type as the declaration says it, for a message or a hover.</summary>
     public string TypeAsWritten =>
         (IsOptional ? "optional " : string.Empty)
-        + (IsList ? $"List<{DslType}>" : DslType)
+        + (IsList ? $"List<{Scalar ?? DslType}>" : Scalar ?? DslType)
         + (MayBeMissing ? "?" : string.Empty)
         + (
             KeyParts.Count > 0
