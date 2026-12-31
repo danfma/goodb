@@ -928,6 +928,8 @@ alter entity Booking {
 }
 ```
 
+- **Write the `add check` before the `add postgres::no_overlap`**, as `create` does. In the other order, a row that ends before it
+  starts fails with `22000` of PostgreSQL, which names neither the table nor the check.
 - `remove postgres::no_overlap(name: "…")` takes it away. The check is added and removed by itself, and at the end of a file a
   rule has its check, as in a schema.
 - **Rows that overlap already** make `apply` fail (`ORM244`), with the query that lists the pairs, and nothing is left behind.

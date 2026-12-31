@@ -2662,7 +2662,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor IndexOnExternalEntity = new(
         id: "ORM551",
         title: "Index on an external entity",
-        messageFormat: "'{0}' is external and takes no index, its own or inherited: this project does not make its table. A partial 'unique' is taken, for a table that has that index",
+        messageFormat: "'{0}' is external and takes no index and no 'postgres::no_overlap', its own or inherited: this project does not make its table. A partial 'unique' is taken, for a table that has that index",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

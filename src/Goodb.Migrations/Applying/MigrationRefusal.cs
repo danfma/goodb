@@ -233,8 +233,8 @@ internal sealed record MigrationRefusal(string Code, string Message)
         if (statement is CreateIndexSql && statements.IsNameTaken(failure))
         {
             parts.Add(
-                "Note: if the database has this index already, say it with 'adopt' in place of 'add', in an "
-                    + "'alter entity': it checks that the index is that one, and runs nothing."
+                "Note: if the database has this already, say it with 'adopt' in place of 'add', in an "
+                    + "'alter entity': it checks that it is that one, and runs nothing."
             );
         }
 

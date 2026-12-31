@@ -277,6 +277,13 @@ public sealed class NoOverlapMigrationConformanceTests
             await Assert.That(refusal?.Code).IsEqualTo("ORM575");
             await Assert.That(refusal?.Message).Contains(said);
             await Assert.That(refusal?.Message).DoesNotContain("the index");
+            await Assert
+                .That(refusal?.Message)
+                .Contains(
+                    said.StartsWith("its condition", StringComparison.Ordinal)
+                        ? "make the constraint of the database again"
+                        : "Write the constraint as the database has it"
+                );
 
             return;
         }
@@ -286,6 +293,35 @@ public sealed class NoOverlapMigrationConformanceTests
         await Assert
             .That((await IndexDrift.StatusAsync(database, Bare, byHand, Adopted)).Standing)
             .IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    public async Task One_that_is_there_already_is_told_to_be_adopted()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, Bare);
+
+        await database.ExecuteAsync(
+            "ALTER TABLE hotel.stay ADD CONSTRAINT one EXCLUDE USING gist (room_id WITH =, code WITH =, "
+                + "tstzrange(starts, ends) WITH &&) WHERE (note IS NULL)"
+        );
+
+        var refusal = (await ApplyAsync(database, Bare, Added)).Refusal;
+
+        await Assert.That(refusal?.Message).Contains("if the database has this already");
+        await Assert.That(refusal?.Message).Contains("'adopt' in place of 'add'");
+    }
+
+    [Test]
+    public async Task Script_says_that_nothing_compared_an_adopted_one()
+    {
+        var notes = Directory(Bare, Adopted).Sequence.Migrations[1].ScriptNotes;
+
+        await Assert
+            .That(string.Join('\n', notes))
+            .Contains("the adopted constraint \"one\" is not compared with that of the database");
+
+        await Assert.That(string.Join('\n', notes)).DoesNotContain("adopted index");
     }
 
     [Test]

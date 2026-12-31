@@ -292,6 +292,19 @@ public sealed class NoOverlapTests
     }
 
     [Test]
+    public async Task An_external_entity_takes_none()
+    {
+        var reported = Reported(
+            $"module app\n{Extension}external entity T {{ id: Int @primary; starts: DateTime; ends: DateTime\n"
+                + "rules { check(starts < ends); postgres::no_overlap(starts, ends) } }"
+        );
+
+        await Assert
+            .That(string.Join("\n", reported))
+            .Contains("ORM551 'T' is external and takes no index and no 'postgres::no_overlap'");
+    }
+
+    [Test]
     public async Task No_conflict_names_it()
     {
         var conflict = Reported(

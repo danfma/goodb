@@ -93,11 +93,8 @@ public sealed class CreateNoOverlapTests
             ? "postgres::no_overlap(starts, ends, per: room, where: note is null);"
             : Rules[2];
 
-        var after = member is "starts" or "ends" ? Schema("", check: "") : Schema("");
-        after = string.Join(
-            "\n",
-            after.Split('\n').Where(x => !x.StartsWith(member + ":", StringComparison.Ordinal))
-        );
+        var isOfPeriod = member is "starts" or "ends";
+        var after = Without(member, isOfPeriod ? Schema("", check: "") : Schema(""));
 
         var text = Of([Of([], Schema(rule))], after);
         var removed = text.IndexOf("remove postgres::no_overlap", StringComparison.Ordinal);
@@ -132,6 +129,7 @@ public sealed class CreateNoOverlapTests
     {
         const string renames =
             "alter entity Stay { rename room to place; rename starts to begins }";
+
         var first = Of([], Schema(Rules[2]));
 
         var after = Schema(
@@ -214,6 +212,12 @@ public sealed class CreateNoOverlapTests
 
         await Assert.That(string.Join("\n", diagnostics.Select(x => x.Message))).Contains(said);
     }
+
+    private static string Without(string member, string schema) =>
+        string.Join(
+            "\n",
+            schema.Split('\n').Where(x => !x.StartsWith(member + ":", StringComparison.Ordinal))
+        );
 
     private static string Of(string[] migrations, string schema) =>
         CreatedFor(TargetDatabase.PostgreSql, migrations, schema);
