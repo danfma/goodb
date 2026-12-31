@@ -25,6 +25,14 @@
   corrected. One build now tells what is wrong with each statement by itself, in the order of the text. Whether the value
   of a binding fits where the main statement writes it is still told once the statements are right by themselves.
 
+### Migrations — `ORM645` says how to rename a check that has another name (#231)
+
+- On PostgreSQL, when a check is missing and the database has one over the same column that no declaration names, the
+  message also gives `ALTER TABLE … RENAME CONSTRAINT <existing> TO <declared>`, which reads no row. Goodb does not
+  compare the conditions, and the message says so. A check of a scalar that several tables use needs it, as `name:`
+  cannot hold the name that each of them has.
+- SQLite renames no constraint, and its message is as it was.
+
 ### Language — what a message advises about a rule can be written as it says (#198)
 
 - A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in

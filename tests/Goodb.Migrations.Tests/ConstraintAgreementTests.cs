@@ -34,6 +34,16 @@ public sealed class ConstraintAgreementTests
         }
         """;
 
+    private const string AgesSchema = """
+        create module app
+        create entity Person {
+          id: Int @primary
+          age: Int @min(0) @max(150)
+          size: Int @min(0, name: "size_floor")
+          rules { check(age < size, name: "age_under_size") }
+        }
+        """;
+
     [Test]
     public async Task Primary_key_and_unique_match_by_ordered_columns_under_any_name()
     {
@@ -145,6 +155,72 @@ public sealed class ConstraintAgreementTests
             .And.Contains(
                 "ALTER TABLE \"app\".\"booking\" ADD CONSTRAINT \"booking_kind_oneof\" CHECK"
             );
+    }
+
+    [Test]
+    public async Task A_check_of_another_name_over_the_same_column_is_told_with_its_rename()
+    {
+        var missing = MissingOf(
+            AgesSchema,
+            "person",
+            Over("person_age_min", "age"),
+            Over("person_age_check", "age"),
+            Over("size_floor", "size"),
+            Over("age_under_size", "age", "size")
+        );
+
+        await Assert
+            .That(missing.Single())
+            .IsEqualTo(
+                "\"app\".\"person\" has no check constraint named \"person_age_max\". The database has \"person_age_check\" "
+                    + "over \"age\", which no declaration names. Goodb does not compare the conditions, so compare them. "
+                    + "Where they say the same, rename it, which reads no row. "
+                    + "Run: ALTER TABLE \"app\".\"person\" RENAME CONSTRAINT \"person_age_check\" TO \"person_age_max\"; "
+                    + "A check that the schema declares on the member, and not on a scalar, can take the name of the "
+                    + "database with 'name:' instead. Where they do not say the same, add the check. "
+                    + "Run: ALTER TABLE \"app\".\"person\" ADD CONSTRAINT \"person_age_max\" CHECK (\"age\" <= 150);"
+            );
+    }
+
+    [Test]
+    public async Task Each_check_that_may_be_the_missing_one_is_told_with_its_rename()
+    {
+        var missing = MissingOf(
+            AgesSchema,
+            "person",
+            Over("person_age_check", "age"),
+            Over("person_age_check1", "age"),
+            Over("size_floor", "size"),
+            Over("age_under_size", "age", "size")
+        );
+
+        await Assert.That(missing).Count().IsEqualTo(2);
+
+        foreach (var (message, name) in missing.Zip(["person_age_min", "person_age_max"]))
+        {
+            await Assert
+                .That(message)
+                .Contains($"RENAME CONSTRAINT \"person_age_check\" TO \"{name}\";")
+                .And.Contains($"RENAME CONSTRAINT \"person_age_check1\" TO \"{name}\";");
+        }
+    }
+
+    // One over other columns, or over more of them, is another check; so is one that a declaration names.
+    [Test]
+    public async Task A_check_over_other_columns_is_not_told_as_the_missing_one()
+    {
+        var missing = MissingOf(
+            AgesSchema,
+            "person",
+            Over("person_age_min", "age"),
+            Over("size_floor", "size"),
+            Over("person_size_check", "size"),
+            Over("person_check", "size", "age"),
+            Over("person_check1")
+        );
+
+        await Assert.That(missing).Count().IsEqualTo(2);
+        await Assert.That(string.Join('\n', missing)).DoesNotContain("RENAME CONSTRAINT");
     }
 
     [Test]
@@ -277,6 +353,30 @@ public sealed class ConstraintAgreementTests
             .ToList();
 
         await Assert.That(checkNames).IsEquivalentTo(["column_check", "table_check"]);
+    }
+
+    private static FoundCheck Over(string name, params string[] columns) =>
+        new(name) { Columns = columns };
+
+    private static IReadOnlyList<string> MissingOf(
+        string schema,
+        string table,
+        params FoundCheck[] checks
+    )
+    {
+        var actual = new FoundTableConstraints(
+            PrimaryKey: new FoundKeyConstraint($"{table}_pkey", ["id"]),
+            Uniques: [],
+            Checks: checks,
+            ForeignKeys: []
+        );
+
+        return ConstraintAgreement
+            .Compare(
+                [new InspectedTable(TableOf(schema, table), actual)],
+                new PostgreSqlConstraintDialect("public")
+            )
+            .Constraints.Missing;
     }
 
     private static PhysicalTable TableOf(string migrationText, string tableName)

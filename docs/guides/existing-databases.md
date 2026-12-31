@@ -301,7 +301,7 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   statement or SQLite table-rebuild instructions that add it. Primary keys and `@unique` are compared by their columns
   in order, and foreign keys by their local columns, target table, and target columns, so one that matches under another
   name is not reported missing; checks are compared by name alone (their text is never compared, and a missing check
-  notes how to pin an existing one with `name:`). `status` reports each missing constraint as `Diverged` (`ORM645`) and
+  notes how to pin an existing one with `name:`, or [how to rename it](#a-check-that-has-another-name)). `status` reports each missing constraint as `Diverged` (`ORM645`) and
   `apply` warns of it until the database has it; on PostgreSQL, a constraint that exists as `NOT VALID` is a warning
   with `ALTER TABLE … VALIDATE CONSTRAINT`. No later migration creates missing baseline constraints. A later migration
   that renames or removes a `check`, a `unique` or a key looks for it by name (a `unique` or a key also by its columns),
@@ -343,6 +343,59 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 
 After it, `status` and `apply` go on from the next migration.
+
+### A Check That Has Another Name
+
+PostgreSQL names a check without a name `orders_status_check`, where Goodb looks for `orders_status_oneof`. `name:` in the
+schema keeps the name of the database, but a check of a scalar is in every table that uses it, and each has another name:
+
+<!-- example:goql
+module app
+-->
+```goql
+scalar Status extending String @one_of("Open", "Closed")
+
+@table("orders")
+entity Order {
+  id: Uuid @primary
+  status: Status
+}
+
+@table("invoices")
+entity Invoice {
+  id: Uuid @primary
+  status: Status
+}
+```
+
+Where the database has a check over the same column that no declaration names, `ORM645` gives the statement that renames
+it, `ALTER TABLE … RENAME CONSTRAINT <existing> TO <declared>`, which reads no row. **Goodb does not compare the
+conditions: compare them before you run it.** If they do not say the same, add the check with the other statement.
+
+To rename them with a migration, ask for the old name first, since a database that the migrations made never had it:
+
+```goml
+postgres::sql {
+  DO $$ BEGIN
+    IF EXISTS (
+      SELECT FROM pg_constraint
+      WHERE conrelid = 'app.orders'::regclass AND conname = 'orders_status_check'
+    ) THEN
+      ALTER TABLE app.orders RENAME CONSTRAINT orders_status_check TO orders_status_oneof;
+    END IF;
+
+    IF EXISTS (
+      SELECT FROM pg_constraint
+      WHERE conrelid = 'app.invoices'::regclass AND conname = 'invoices_status_check'
+    ) THEN
+      ALTER TABLE app.invoices RENAME CONSTRAINT invoices_status_check TO invoices_status_oneof;
+    END IF;
+  END $$;
+}
+```
+
+SQLite renames no constraint, and `ORM645` gives no such statement there: write the table again with the declared name, as
+the message says.
 
 A database that an earlier version of Goodb migrated has a history of another shape (`ORM246`): drop that table, write the
 first migration and record it with `baseline`.

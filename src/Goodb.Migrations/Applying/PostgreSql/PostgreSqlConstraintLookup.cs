@@ -206,7 +206,12 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
 
                     break;
                 case "c":
-                    _checks.Add(new FoundCheck(row.Name, row.IsValid));
+                    _checks.Add(
+                        new FoundCheck(row.Name, row.IsValid)
+                        {
+                            Columns = SplitColumns(row.Columns),
+                        }
+                    );
 
                     break;
                 case "f":

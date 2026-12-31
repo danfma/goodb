@@ -841,7 +841,8 @@ foreign key delete rules and referenced keys (`ORM598`), and constraints (`ORM64
 `@unique` constraints are matched by their columns in order, and foreign keys by their local columns, target table, and
 target columns, so a constraint that matches under another name is not reported missing. Checks (`@check`, `@one_of`,
 `@length`, `@min`, …, and database-specific `@postgres::check` / `@sqlite::check`) are matched by name alone — their
-expression text is never compared, and a missing check notes how to pin an existing one with `name:`. Each missing
+expression text is never compared, and a missing check notes how to pin an existing one with `name:`, or on PostgreSQL
+[how to rename it](existing-databases.md#a-check-that-has-another-name). Each missing
 constraint is reported as `Diverged` (`ORM645`) with the PostgreSQL `ALTER TABLE … ADD CONSTRAINT` statement or SQLite
 table-rebuild instructions that restore it; `apply` and `baseline` print the same findings as warnings/notes without
 refusing. A table or a column of the applied migrations that is not in the database is told in one line for each table, with the

@@ -15,7 +15,11 @@ internal sealed record FoundKeyConstraint(
 /// <summary>A named check constraint read from a database catalog.</summary>
 /// <param name="Name">Its name in the database.</param>
 /// <param name="IsValid">Whether the database has validated existing rows against it.</param>
-internal sealed record FoundCheck(string Name, bool IsValid = true);
+internal sealed record FoundCheck(string Name, bool IsValid = true)
+{
+    /// <summary>The columns that its condition reads, in no order; none where the database does not tell them.</summary>
+    public IReadOnlyList<string> Columns { get; init; } = [];
+}
 
 /// <summary>All constraints read from a database catalog for one table.</summary>
 internal sealed record FoundTableConstraints(

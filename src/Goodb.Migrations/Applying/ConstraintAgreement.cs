@@ -215,12 +215,63 @@ internal static class ConstraintAgreement
             return;
         }
 
+        var renames = RenamesOfOtherChecks(table, constraint, actual, dialect);
+
+        var absent = $"{tableLabel} has no check constraint named \"{constraint.Name}\"";
+        var added = dialect.FormatConstraintRemedy(table.Table, constraint);
+
         missing.Add(
-            $"{tableLabel} has no check constraint named \"{constraint.Name}\" "
-                + "(it may exist under another name; pin an existing check with 'name: \"<existing>\"' in the schema). "
-                + dialect.FormatConstraintRemedy(table.Table, constraint)
+            renames.Count == 0
+                ? $"{absent} (it may exist under another name; pin an existing check with "
+                    + $"'name: \"<existing>\"' in the schema). {added}"
+                : $"{absent}. {string.Join(" ", renames)} "
+                    + "A check that the schema declares on the member, and not on a scalar, can take the name of the "
+                    + $"database with 'name:' instead. Where they do not say the same, add the check. {added}"
         );
     }
+
+    // The applied migrations hold the check of a scalar as one of each member, so nothing here says which it is.
+    private static List<string> RenamesOfOtherChecks(
+        PhysicalTable table,
+        ConstraintDef constraint,
+        FoundTableConstraints actual,
+        IConstraintDialect dialect
+    )
+    {
+        if (constraint.Columns.Count == 0)
+        {
+            return [];
+        }
+
+        var declared = dialect
+            .ExpectedConstraints(table)
+            .Select(x => dialect.NormalizeName(x.Name))
+            .ToHashSet(dialect.NameComparer);
+
+        var columns = constraint
+            .Columns.Select(dialect.NormalizeName)
+            .ToHashSet(dialect.NameComparer);
+
+        return
+        [
+            .. actual
+                .Checks.Where(x => !declared.Contains(x.Name) && columns.SetEquals(x.Columns))
+                .Select(x => RenameAdvice(table.Table, constraint, x.Name, dialect))
+                .OfType<string>(),
+        ];
+    }
+
+    private static string? RenameAdvice(
+        TableRef table,
+        ConstraintDef constraint,
+        string found,
+        IConstraintDialect dialect
+    ) =>
+        dialect.FormatRenameRemedy(table, found, constraint.Name) is { } rename
+            ? $"The database has \"{found}\" over {FormatColumns(constraint.Columns)}, which no declaration names. "
+                + "Goodb does not compare the conditions, so compare them. "
+                + $"Where they say the same, rename it, which reads no row. {rename}"
+            : null;
 
     private static bool ColumnsInOrderMatch(
         IReadOnlyList<string> expected,
