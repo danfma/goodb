@@ -218,8 +218,7 @@ public sealed class RepeatedSelectNameTests
     )]
     public async Task Name_of_the_record_says_what_can_be_written_there(string unit, string advice)
     {
-        const string named =
-            "entity Named { id: Int @primary; m_result: Int; q_result: Customer }";
+        const string named = "entity Named { id: Int @primary; m_result: Int; q_result: Customer }";
 
         var diagnostic = Diagnostics($"{Schema}\n{named}\n{unit}").Single();
 

@@ -428,7 +428,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     }
 
     // The query that has the shape is planned for each member that reads a 'let', and what refuses the shape is said once.
-    private (ResultType Type, ResultValue Read)? ItemOnce(
+    private (ResultType Type, ResultValue Read)? PlanItemOnce(
         string recordType,
         ShapeNode node,
         IShapeColumns columns,
@@ -749,7 +749,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         foreach (var member in members)
         {
             var planned = member.Shape is { } shape
-                ? ItemOnce(built.RecordName, shape, columns, joins)
+                ? PlanItemOnce(built.RecordName, shape, columns, joins)
                 : Member(built.RecordName, member.Name, member.Value, columns, joins);
 
             if (planned is not var (type, read))
@@ -798,7 +798,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
 
             var planned =
-                node is { Value: { }, IsRef: true } ? ItemOnce(recordType, node, columns, joins)
+                node is { Value: { }, IsRef: true } ? PlanItemOnce(recordType, node, columns, joins)
                 : node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
                 : node.IsRef || IsReadValues(node, owner)
                     ? PlanReference(recordType, node, owner, columns, joins)
