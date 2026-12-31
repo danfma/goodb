@@ -331,6 +331,64 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
+    // The reference is the same one under another name of itself, of its target or of a part of the key.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_rename_between_the_two_sides_leaves_the_reference_as_it_is(
+        [Matrix(Beside, InTheKey)] string school,
+        [Matrix("", "sql { SELECT 1 }")] string sql,
+        [Matrix(
+            "alter entity Enrollment { rename student to pupil }",
+            "alter entity Enrollment { rename tenant to area }",
+            "alter entity Student { rename tenant to area }",
+            "alter entity Student { rename id to number }",
+            "alter entity Student { rename id to number; rename tenant to id }",
+            "alter entity Region { rename id to number }",
+            "alter entity Tenant { rename id to number }",
+            "rename entity Student to Pupil",
+            "rename entity Enrollment to Registration",
+            "rename module school to college"
+        )]
+            string rename
+    )
+    {
+        var owner = rename.EndsWith("Registration", StringComparison.Ordinal)
+            ? "Registration"
+            : "Enrollment";
+
+        var shared = rename.Contains("Enrollment { rename tenant", StringComparison.Ordinal)
+            ? "area"
+            : "tenant";
+
+        var schema = rename.EndsWith("college", StringComparison.Ordinal) ? "college" : "school";
+        var table = owner.ToLowerInvariant();
+
+        var change = $$"""
+            module school
+            alter entity Student { alter tenant: Region }
+            {{sql}}
+            {{rename}}
+            {{sql}}
+            alter entity {{schema}}.{{owner}} { alter {{shared}}: {{schema}}.Region }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            $"SELECT * FROM {schema}.{table}",
+            "10|1|7",
+            school,
+            Rows,
+            change
+        );
+
+        await AppliesOnSqliteAsync(
+            $"SELECT * FROM \"{schema}.{table}\"",
+            "10|1|7",
+            school,
+            Rows,
+            change
+        );
+    }
+
     [Test]
     public async Task PostgreSql_makes_a_reference_by_a_part_that_is_added_later()
     {
