@@ -40,6 +40,7 @@ internal static class KeepInsertEmitter
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
+        MutationMethods.RequireTimeZones(w, [step]);
         SharedPartCheckWriter.Write(w, step.Checks);
 
         WritePlain(

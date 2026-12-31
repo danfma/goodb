@@ -401,6 +401,16 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool RefusesMissing(Operand operand, LocationInfo location) => false;
 
+    /// <summary>The text of the unit that an operand is, or null where it is not such a constant.</summary>
+    public virtual string? ConstantText(Operand operand) => null;
+
+    /// <summary>
+    /// Has generated code judge the name of a time zone (093) before anything is sent, where the zone may be a value
+    /// that the caller or the session gives. True where that is known here, so that the SQL needs no guard; false for
+    /// any other, and for a binding, which may hold what the database computes.
+    /// </summary>
+    public virtual bool TryJudgeZoneBeforeSend(Operand zone) => false;
+
     /// <summary>Whether the parameter is declared <c>name: Type?</c>.</summary>
     public virtual bool MayBeMissing(ParameterExpression parameter) => false;
 

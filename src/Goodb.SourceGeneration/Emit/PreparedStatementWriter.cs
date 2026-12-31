@@ -450,7 +450,7 @@ internal static class PreparedStatementWriter
         writer.Line("};");
     }
 
-    private static string Condition(IReadOnlyList<string> guards) =>
+    internal static string Condition(IReadOnlyList<string> guards) =>
         string.Join(" && ", guards.Select(x => MethodScope.Identifier(x) + " != null"));
 
     private static string Unsupported(SourceWriter writer, string session) =>

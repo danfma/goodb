@@ -7,6 +7,8 @@ front end reaches the generator, the tool and the language server is in [the arc
 
 - `Goodb.SourceGeneration` compiles the files of `src/Goodb.Language` into itself. They have to build for
   `netstandard2.0` and `net10.0`, use no Roslyn, and stay in the `Goodb.SourceGeneration` namespaces.
+- `src/Goodb.Abstractions/Mapping/TimeZoneShape.cs` is compiled into Language and the generator too, so its pattern has
+  to hold on `netstandard2.0`.
 - `ProjectCheck.Run` (the library, for the language server) and `GoodbGenerator` (the build) each put the rules
   together. A new pass over files is called from both, and `MigrationCheck.Run` with `MigrationChecks` are the pair for
   migrations. `ParityTests` compares the two.

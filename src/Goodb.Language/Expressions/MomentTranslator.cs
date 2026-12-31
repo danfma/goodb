@@ -62,7 +62,13 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
             return null;
         }
 
-        return new Operand(new InZoneExpr(instant.Sql, zone.Sql), GoodbType.From("LocalDateTime"))
+        // A constant is already held to the names of IANA.
+        var isJudged = scope.ConstantText(zone) is not null || scope.TryJudgeZoneBeforeSend(zone);
+
+        return new Operand(
+            new InZoneExpr(instant.Sql, zone.Sql, isJudged),
+            GoodbType.From("LocalDateTime")
+        )
         {
             Absence = instant.Absence | zone.Absence,
         };
@@ -70,16 +76,6 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
 
     private Operand? Zone(Expression written)
     {
-        if (
-            written is LiteralExpression { Kind: LiteralKind.Text } literal
-            && !TimeZoneNames.Contains(literal.Text)
-        )
-        {
-            scope.Report(DiagnosticDescriptors.UnknownTimeZone, literal.Location, literal.Text);
-
-            return null;
-        }
-
         if (expressions.Translate(written, GoodbType.String) is not { } zone)
         {
             return null;
@@ -91,6 +87,14 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
                 written.Location,
                 $"the name of a time zone is a String, not a {zone.TypeName}"
             );
+
+            return null;
+        }
+
+        // A text of the unit, written here or by the 'let' that is named here.
+        if (scope.ConstantText(zone) is { } text && !TimeZoneNames.Contains(text))
+        {
+            scope.Report(DiagnosticDescriptors.UnknownTimeZone, written.Location, text);
 
             return null;
         }

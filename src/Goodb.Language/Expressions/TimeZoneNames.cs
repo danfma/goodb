@@ -117,6 +117,9 @@ internal static class TimeZoneNames
         StringComparer.Ordinal
     );
 
+    /// <summary>Every name of the list.</summary>
+    public static IReadOnlyCollection<string> All => Names;
+
     /// <summary>Whether it is the name of a time zone, written as IANA writes it.</summary>
     public static bool Contains(string name) => Names.Contains(name);
 }

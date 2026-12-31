@@ -1686,11 +1686,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         var last = segments[segments.Count - 1];
-
-        var isMember =
-            last.Text == MethodCatalog.Length
-                ? IsLength(segments)
-                : MethodCatalog.MomentMember(last.Text) is not null && IsOfAValue(segments);
+        var isMember = IsValueMember(segments);
 
         if (isMember)
         {
@@ -1749,9 +1745,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         if (Group(first) is { } group)
         {
-            return segments.Count == 3
-                && group.Keys.TryGetValue(segments[1].Text, out var key)
-                && key.Value.Key is null;
+            // 'g.edition.day.year' reads a part of a composite key, and a member of that.
+            return group.Keys.TryGetValue(segments[1].Text, out var key)
+                && (
+                    key.Value.Key is null
+                        ? segments.Count == 3
+                        : segments.Count > 3
+                            && _groupKeyPaths.IsPart(key, before)
+                            && !_groupKeyPaths.IsPart(key, segments)
+                );
         }
 
         if (GroupShape(first) is { } shape)
@@ -1780,16 +1782,39 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         expression
             .DescendantsAndSelf()
             .OfType<NameExpression>()
+            .Select(x => WithoutValueMembers(x.Segments))
             .Any(x =>
-                x.Segments.Count > 2
-                && unit.Root.Model.References.Any(r => r.Name == x.Segments[1].Text)
+                x.Count > 2
+                && unit.Root.Model.References.Any(r => r.Name == x[1].Text)
                 // The columns of a composite reference are read from the row itself, and so is the foreign key that a
                 // part of it is compared by (045); written anywhere else, such a part is refused.
                 && !(
-                    Row(x.Segments[0].Text) is { IsRoot: true } row
-                    && ColumnsAlong(row, x.Segments) is { Hops.Count: 0 }
+                    Row(x[0].Text) is { IsRoot: true } row
+                    && ColumnsAlong(row, x) is { Hops.Count: 0 }
                 )
             );
+
+    // The path that is read of the database: 'b.slot.at.year' reads 'b.slot.at' (093).
+    private EquatableArray<NameSegment> WithoutValueMembers(EquatableArray<NameSegment> segments)
+    {
+        var path = segments;
+
+        while (path.Count > 2 && IsValueMember(path))
+        {
+            path = new EquatableArray<NameSegment>([.. path.Take(path.Count - 1)]);
+        }
+
+        return path;
+    }
+
+    private bool IsValueMember(EquatableArray<NameSegment> segments)
+    {
+        var last = segments[segments.Count - 1].Text;
+
+        return last == MethodCatalog.Length
+            ? IsLength(segments)
+            : MethodCatalog.MomentMember(last) is not null && IsOfAValue(segments);
+    }
 
     public override Operand? DatabaseCall(
         FunctionExpression call,
@@ -1978,6 +2003,29 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         Invalid(parameter.Location, message);
         return null;
+    }
+
+    public override string? ConstantText(Operand operand) =>
+        operand.Sql is ParamExpr parameter
+        && _binds[parameter.Index - 1].Input is TextConstant constant
+            ? constant.Text
+            : null;
+
+    // A binding may turn into the value that the caller gave to its statement (CallerValues).
+    public override bool TryJudgeZoneBeforeSend(Operand zone)
+    {
+        if (
+            zone.Sql is not ParamExpr parameter
+            || _binds[parameter.Index - 1]
+                is not { Input: ParameterInput or SessionInput or BindingInput } bind
+        )
+        {
+            return false;
+        }
+
+        _binds[parameter.Index - 1] = bind with { NamesTimeZone = true };
+
+        return bind.Input is not BindingInput;
     }
 
     private Operand Bound(QueryParameter declared)

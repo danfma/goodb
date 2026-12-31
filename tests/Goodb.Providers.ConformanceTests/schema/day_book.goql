@@ -103,6 +103,45 @@ query sold_before(at: LocalDateTime, tz: String?) { from s in Sale where (s.sold
 
 mutation book_day(id: Int, tz: String) { update Sale s where s.id == id set { s.day = (s.sold_at in zone tz).date } }
 
+# The zone is judged before the first statement, so nothing is written where it is refused.
+mutation add_and_book(id: Int, tz: String) {
+  insert Refund r { r.id = id; r.sale.id = id }
+  update Sale s where s.id == id set { s.day = (s.sold_at in zone tz).date }
+}
+
+query refunds() { from r in Refund order by r.id select { r.id } }
+
+mutation set_zone(id: Int, zone: String) { update Sale s where s.id == id set { s.zone = zone } }
+
+query sales_of_zone_year(tz: String, year: optional Int) {
+  from s in Sale
+  where (s.sold_at in zone tz).year == year when year
+  order by s.id
+  select { s.id }
+}
+
+query sales_of_session_year(year: optional Int) {
+  from s in Sale
+  where (s.sold_at in zone session::tz).year == year when year
+  order by s.id
+  select { s.id }
+}
+
+# A binding that holds what the caller gave.
+mutation add_sale_in_zone(id: Int, tz: String, sold_at: DateTime, at: LocalDateTime, day: Date) {
+  with z = (insert Sale x {
+    x.id = id; x.sold_at = sold_at; x.zone = tz; x.at = at; x.day = day; x.amount = 0
+  } returning x.zone)
+  update Sale s where s.id == id set { s.due = (s.sold_at in zone z).date }
+}
+
+query times_or_of(tz: String) {
+  from s in Sale
+  let z = s.zone ?? tz
+  order by s.id
+  select { s.id; at = s.sold_at in zone z }
+}
+
 # A member of the date that is a member itself.
 query years_of_refunds() {
   from r in Refund

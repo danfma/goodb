@@ -123,7 +123,7 @@
       "comment": "'instant in zone name' (093): 'zone' is a word only before a value, and the name of a list elsewhere.",
       "patterns": [
         {
-          "match": "\\b(in)\\s+(zone)[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|ascending|descending)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(]|\\s*::)",
+          "match": "\\b(in)\\s+(zone)[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|pick|for|ascending|descending)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(]|\\s*::)",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -137,7 +137,7 @@
           }
         },
         {
-          "match": "\\b(in)\\s+(zone)\\b(?=\\s*\"|[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|ascending|descending)\\b)[A-Za-z_])",
+          "match": "\\b(in)\\s+(zone)\\b(?=\\s*\"|[ \\t]+(?!(?:where|let|join|left|order|in|when|skip|take|select|set|from|insert|update|delete|returning|with|and|or|is|not|like|as|group|into|on|else|by|if|pick|for|ascending|descending)\\b)[A-Za-z_])",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

@@ -65,6 +65,8 @@ internal static class StatementSequenceEmitter
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
 
         var items = ParameterGuards.Emit(w, mutation);
+        // Of the statements as they run, where a binding that the caller gave is the value of the caller.
+        MutationMethods.RequireTimeZones(w, [.. steps.Select(x => x.Step)]);
         ParameterGuards.EmitDecimalGuardsOfSession(w, mutation);
 
         foreach (var statement in mutation.Statements)

@@ -184,8 +184,13 @@
 ### Language — the day of a `DateTime` in a time zone (#150)
 
 - `s.sold_at in zone tz` is the `LocalDateTime` that the clocks of a place show at an instant. The zone is a literal, a
-  parameter, a member or a value of the session, and a name of IANA. An unknown literal is `ORM677`; an unknown name in a
-  value fails the statement.
+  parameter, a member or a value of the session, and a name of IANA. An unknown literal is `ORM677`.
+- A value that is no name of IANA is refused on both databases: PostgreSQL would read `-03:00` with the sign the other
+  way round. So are the files under `posix/` and `right/`. Where the zone is a parameter or a value of the session, an
+  offset, a text of POSIX or an abbreviation throws `TimeZoneNotFoundException` before anything is sent. Such a text in
+  a column, in an expression or in a `with` binding, or a name that the database does not know, is refused no later than
+  by the statement that uses it. A constant that is no
+  name is `ORM677`.
 - `LocalDateTime` has the members `date`, `time`, `year`, `month`, `day` and `hour`, and `Date` has `year`, `month` and
   `day`. A `DateTime` has none: `s.sold_at.date` is `ORM678`, which shows `in zone`.
 - `zone` is a word only after `in` and before a value. A list parameter of that name is read as before.

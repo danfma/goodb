@@ -33,6 +33,15 @@ internal static class MutationMethods
             UnitWriter.SessionName
         );
 
+    internal static void RequireTimeZones(SourceWriter w, IReadOnlyList<PlannedCommand> steps) =>
+        TimeZoneGuards.Write(
+            w,
+            [
+                .. steps.Select(x => x.Binds),
+                .. steps.Where(x => x.Kept is not null).Select(x => x.Kept!.Binds),
+            ]
+        );
+
     // Null when no row came back.
     internal static string FirstRow(string query, string cancellationToken) =>
         $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";

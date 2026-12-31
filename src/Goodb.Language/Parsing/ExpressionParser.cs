@@ -783,6 +783,8 @@ internal sealed class ExpressionParser(
                 or "else"
                 or "by"
                 or "if"
+                or "pick"
+                or "for"
                 or "ascending"
                 or "descending";
 

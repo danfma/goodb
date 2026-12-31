@@ -236,3 +236,17 @@ mutation close_visits(at: LocalDateTime, later: LocalDateTime) {
   where v.id > 0
   set { v.ends = v.ends ?? (v.at < at ? at : later) }
 }
+
+# A member of a time of a key column, which the row holds itself (093).
+mutation drop_slots_of_year(year: Int) { delete Slot s where s.day.starts.year == year }
+
+mutation move_slots_of_year(year: Int, to: LocalDateTime) {
+  update Slot s where s.day.starts.year == year set { s.day.starts = to }
+}
+
+mutation put_slot(id: Int, day: LocalDateTime, month: Int) {
+  insert Slot s matched by s.id { s.id = id; s.day.starts = day }
+  else update same if s.day.starts.month == month
+}
+
+query slot_years() { from s in Slot order by s.id select { s.id; year = s.day.starts.year } }

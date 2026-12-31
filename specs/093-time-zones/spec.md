@@ -27,8 +27,13 @@ query sales_by_day(tz: String) {
   `month` and `day`. `date` is a `Date`, `time` is a `Time`, and the others are an `Int`. A missing value has missing
   members.
 - **FR-003**: A `DateTime` has none of them. `s.sold_at.date` is `ORM678`, which shows `in zone`. No zone is assumed.
-- **FR-004**: A zone is a name of IANA. A literal that is not one is `ORM677`, judged against a list that goes with the
-  generator. Another unknown name fails when the statement runs, on both databases.
+- **FR-004**: A zone is a name of IANA, on both databases, and no file under `posix/` or `right/`. A constant that is not
+  one, written after `in zone` or in the `let` that is named there, is `ORM677`, judged against a list that goes with the
+  generator. Where the zone is a parameter or a value of the session, also through a `let`, a text
+  that has not the shape of a name, as an offset, a text of POSIX or an abbreviation, throws `TimeZoneNotFoundException`
+  before anything is sent, unless the filter that holds it is off. Anywhere else, as in a column, an expression or a
+  `with` binding, such a text is refused no later than by the statement that uses it. So is a name of the right shape
+  that the database does not know.
 - **FR-005**: `zone` is a word of the language only after `in` and before a value. `x in zone` is still a list parameter
   of that name.
 - **FR-006**: A condition over the local day does not use the index of the column. The guide shows how to filter by the
@@ -43,13 +48,22 @@ query sales_by_day(tz: String) {
 - A `check`, a policy and an index take neither the members nor `in zone`.
 - The names that are also abbreviations (`EST`, `CET`, …) are not in the list. PostgreSQL reads them as abbreviations, of
   one offset for the whole year, and `TimeZoneInfo` as zones with daylight saving time.
+- PostgreSQL reads a text that names no zone it knows as a zone of POSIX, which always has an offset, and reads its sign
+  the other way round. So the shape of a name is: an area and names without digits, `Etc/GMT` with an offset, or one of
+  the names without `/`. It is one regular expression, read by .NET and by PostgreSQL, and a test holds it to the list.
+  It refuses `posix/` and `right/`, which a server with the rules of its system has, and whose `right/` counts leap
+  seconds.
+- A column is guarded in the SQL, with `CASE`: a text of another shape becomes one that PostgreSQL refuses, a zone of
+  POSIX that opens `<` and does not close it. SQL raises no error in an expression, and a guard that reads
+  `pg_timezone_names` would read it for each row.
+- A value is not judged against the list: a server may have newer rules than the generator.
 - On PostgreSQL the rules of the zones are those of the server; on SQLite, those of the machine that runs the
   application.
 
 ## Where the databases differ
 
-- PostgreSQL also takes another case, an abbreviation or an offset that arrives in a value, and reads the sign of the
-  offset the other way round. SQLite refuses all three.
+- Another case of a name, as `america/sao_paulo`, that arrives in a value is taken by one database or machine and refused
+  by another.
 - Before standard time, an offset had seconds: PostgreSQL counts them and `TimeZoneInfo` leaves them out.
 - `DateTime.MinValue` and `MaxValue` are `-infinity` and `infinity` on PostgreSQL, which have a `date` and no `time`,
   `year`, `month`, `day` or `hour`.

@@ -138,6 +138,7 @@ internal static class CommandEmitter
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         UnitWriter.WriteNonNegative(w, mutation.NonNegative);
         MutationMethods.Require(w, [step], policed);
+        MutationMethods.RequireTimeZones(w, [step]);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
 
@@ -212,6 +213,7 @@ internal static class CommandEmitter
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         UnitWriter.WriteNonNegative(w, mutation.NonNegative);
         MutationMethods.Require(w, [step], policed);
+        MutationMethods.RequireTimeZones(w, [step]);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
 

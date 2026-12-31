@@ -424,3 +424,11 @@ query sales_of_days(tz: String, zone: List<Int>) {
   select { day = local.date; at = s.sold_at in zone s.shop.tz }
 #                                              ^ keyword
 }
+
+query sales_in_list(zone: List<Int>) {
+  from s in Sale
+  order by s.id in zone pick 1 per s.id
+#                  ^ variable.special
+#                       ^ keyword
+  select s
+}

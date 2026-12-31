@@ -1600,7 +1600,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             MomentPartExpr m => RenderMomentPart(RenderExpr(m.Moment, numbered), m.Part),
             InZoneExpr z => RenderInZone(
                 RenderExpr(z.Instant, numbered),
-                RenderExpr(z.Zone, numbered)
+                RenderExpr(z.Zone, numbered),
+                z.IsZoneJudged
             ),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
@@ -1718,7 +1719,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string RenderMomentPart(string moment, MomentPart part);
 
     /// <summary>Writes the time on the wall of a zone at an instant, both already written (093).</summary>
-    protected abstract string RenderInZone(string instant, string zone);
+    /// <param name="instant">The instant.</param>
+    /// <param name="zone">The name of the zone.</param>
+    /// <param name="isZoneJudged">Whether the name was judged before the statement is sent.</param>
+    protected abstract string RenderInZone(string instant, string zone, bool isZoneJudged);
 
     /// <summary>Writes the case-sensitive match of a text against a pattern of the unit.</summary>
     protected abstract string RenderLike(string text, LikePattern pattern);

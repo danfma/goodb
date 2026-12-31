@@ -802,7 +802,13 @@ internal enum MomentPart
 internal sealed record MomentPartExpr(SqlExpr Moment, MomentPart Part) : SqlExpr;
 
 /// <summary>What the clocks of a time zone show at an instant (093).</summary>
-internal sealed record InZoneExpr(SqlExpr Instant, SqlExpr Zone) : SqlExpr;
+/// <param name="Instant">The instant.</param>
+/// <param name="Zone">The name of the zone.</param>
+/// <param name="IsZoneJudged">
+/// Whether the name is judged before the statement is sent, at build time or by generated code. One that is not, as a
+/// column, is guarded in the SQL where the database would read another text than a name.
+/// </param>
+internal sealed record InZoneExpr(SqlExpr Instant, SqlExpr Zone, bool IsZoneJudged) : SqlExpr;
 
 /// <summary>Whether a text matches a pattern written in the unit, which is therefore part of the SQL.</summary>
 internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;

@@ -323,11 +323,19 @@ query sales_by_month() {
 | `DateTime` | None: `s.sold_at.date` is `ORM678`. No zone is assumed, neither UTC nor that of the server. |
 
 - The zone is a literal, a parameter, a member (`s.shop.tz`) or a value of the session (`session::tz`). It is a name of IANA,
-  such as `America/Sao_Paulo` or `UTC`, and neither an abbreviation (`BRT`) nor an offset (`-03:00`).
-- A literal that names no zone is a build error (`ORM677`). Any other unknown name fails the statement when it runs, on both
-  databases. SQLite refuses all but the exact names of IANA. PostgreSQL also takes, in a value, another case
-  (`america/sao_paulo`), an abbreviation and an offset. **It reads the sign of an offset the other way round**: `-03:00` is
-  three hours *ahead* of UTC, so the day is wrong without an error. Check a name that a user gives before you send it.
+  such as `America/Sao_Paulo` or `UTC`, and neither an abbreviation (`BRT`), an offset (`-03:00`) nor a file under
+  `posix/` or `right/`.
+- A constant that names no zone, written after `in zone` or in the `let` that is named there, is a build error (`ORM677`).
+  A value that names none is refused when it is used, on both databases, so that an offset is never read with its sign the
+  other way round, as PostgreSQL would read `-03:00`.
+- `TimeZoneNotFoundException` comes before anything is sent where the zone is a parameter or a value of the session,
+  also through a `let`. It judges the shape of the name: an offset (`-03:00`), a text of POSIX (`XYZ+3`) or an
+  abbreviation (`BRT`). `Etc/GMT+3` and `UTC` are names of IANA. The zone of a filter that is off (`when`) is not judged.
+- Any other zone is refused too, no later than by the statement that uses it: a column, an expression (`s.shop.tz ?? tz`)
+  or what a `with` returns. So is a name that looks right and that the database does not know (`America/Nowhere`),
+  wherever it comes from. The statements before it may have run: write `atomic` where none of them may stay.
+- Write a name as IANA does. Another case of it (`america/sao_paulo`) is taken by one database or machine and refused by
+  another.
 - A member of the result is read in parentheses, `(s.sold_at in zone tz).date`, or through a `let`.
 - Where the instant or the zone is missing, so is the result, and a member of a missing value is missing.
 - A `check`, a policy and an index take neither `in zone` nor these members.

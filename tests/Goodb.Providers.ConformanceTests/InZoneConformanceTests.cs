@@ -16,6 +16,28 @@ public sealed class InZoneConformanceTests
 {
     private const string SaoPaulo = "America/Sao_Paulo";
 
+    // Offsets, texts of POSIX, abbreviations, and files of a machine that are no name of IANA.
+    private static readonly string[] NoNames =
+    [
+        "-03:00",
+        "XYZ+3",
+        "EST",
+        "BRT",
+        "CET",
+        "cet",
+        "America/Nowhere+3",
+        "Etc/GMT+13",
+        "../zoneinfo/UTC",
+        "Factory",
+        "localtime",
+        "posixrules",
+        "posix/UTC",
+        "right/UTC",
+        "right/America/Sao_Paulo",
+        "RIGHT/UTC",
+        "",
+    ];
+
     [Test]
     public async Task Sales_are_added_by_the_day_of_a_place() =>
         await AssertSameOnBoth(
@@ -95,16 +117,12 @@ public sealed class InZoneConformanceTests
             "2018-01-14"
         );
 
+    // Of the shape of a name, so that the database is the one that does not know it.
     [Test]
     [Arguments("postgres", "America/Sao_Paolo")]
     [Arguments("sqlite", "America/Sao_Paolo")]
-    [Arguments("postgres", "E. South America Standard Time")]
-    [Arguments("sqlite", "E. South America Standard Time")]
-    [Arguments("sqlite", "CET")]
-    [Arguments("sqlite", "BRT")]
-    [Arguments("sqlite", "-03:00")]
-    [Arguments("sqlite", "../zoneinfo/UTC")]
-    [Arguments("sqlite", "")]
+    [Arguments("postgres", "America/Nowhere")]
+    [Arguments("sqlite", "America/Nowhere")]
     public async Task An_unknown_name_fails_the_statement(string provider, string zone)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
@@ -114,6 +132,216 @@ public sealed class InZoneConformanceTests
             .That(async () => await session.SalesByDay(zone))
             .Throws<DbException>()
             .WithMessageContaining("not recognized");
+    }
+
+    // One database for all the texts: a database for each would run the server out of locks.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parameter_that_is_no_name_is_refused_before_it_is_sent(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+        var taken = new List<string>();
+
+        foreach (var zone in NoNames.Append("E. South America Standard Time"))
+        {
+            // What generated code throws, and no error of a database.
+            try
+            {
+                await session.SalesByDay(zone);
+                taken.Add($"'{zone}' was taken");
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                // Refused, as it should be.
+            }
+            catch (DbException error)
+            {
+                taken.Add($"'{zone}' was sent: {error.Message}");
+            }
+        }
+
+        await Assert.That(string.Join('\n', taken)).IsEqualTo(string.Empty);
+    }
+
+    // Apart from the others, since a line end would break the name of a test.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_name_with_a_line_end_after_it_is_refused(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+
+        await Assert
+            .That(async () => await session.SalesByDay("UTC\n"))
+            .Throws<TimeZoneNotFoundException>();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_of_the_session_that_is_no_name_is_refused(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(
+            new DayBookSessionValues { Tz = "-03:00" }
+        );
+
+        await Assert
+            .That(async () => await session.TimesOfTheSession())
+            .Throws<TimeZoneNotFoundException>()
+            .WithMessageContaining("-03:00");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task No_statement_of_a_mutation_is_sent_with_a_zone_that_is_refused(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+
+        await Assert
+            .That(async () => await session.AddAndBook(1, "-03:00"))
+            .Throws<TimeZoneNotFoundException>();
+
+        await Assert.That(await session.Refunds()).IsEmpty();
+
+        // The same mutation writes with a name, so that what is above says something.
+        await session.AddAndBook(1, SaoPaulo);
+        await Assert.That((await session.Refunds()).Count).IsEqualTo(1);
+    }
+
+    // The binding holds what the caller gave, so the zone is the parameter itself.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parameter_that_a_binding_holds_is_refused_before_it_is_sent(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+
+        await Assert
+            .That(async () => await AddInZone(session, "-03:00"))
+            .Throws<TimeZoneNotFoundException>();
+
+        await Assert.That(await session.GetAsync(new SaleKey(9))).IsNull();
+
+        await AddInZone(session, "Etc/GMT+3");
+
+        await Assert
+            .That(Text((await session.GetAsync(new SaleKey(9)))!.Due!.Value))
+            .IsEqualTo("2026-01-14");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parameter_in_an_expression_fails_the_statement(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+
+        // The first row has no zone of its own, so the parameter is read.
+        await Assert
+            .That(async () => await session.TimesOrOf("-03:00"))
+            .Throws<DbException>()
+            .WithMessageContaining("not recognized");
+    }
+
+    // The zone is in the SQL only where its filter is on, and is judged only there.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_zone_of_a_filter_that_is_off_is_not_judged(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(
+            new DayBookSessionValues { Tz = "-03:00" }
+        );
+        await AddAsync(session, 5, new DateTime(2026, 1, 15, 12, 0, 0), "UTC", 50);
+
+        var ofParameter = await session.SalesOfZoneYear("-03:00", null);
+        var ofSession = await session.SalesOfSessionYear(null);
+
+        await Assert.That(ofParameter.Count).IsEqualTo(1);
+        await Assert.That(ofSession.Count).IsEqualTo(1);
+
+        await Assert
+            .That(async () => await session.SalesOfZoneYear("-03:00", 2026))
+            .Throws<TimeZoneNotFoundException>();
+
+        await Assert
+            .That(async () => await session.SalesOfSessionYear(2026))
+            .Throws<TimeZoneNotFoundException>();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_column_that_is_no_name_fails_the_statement(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await OpenAsync(harness);
+        await AddAsync(session, 5, new DateTime(2026, 1, 15, 12, 0, 0), "UTC", 50);
+        var taken = new List<string>();
+
+        // An unknown name of the shape of one is for the database to refuse, and '<-03>3' is POSIX.
+        foreach (var zone in NoNames.Append("America/Nowhere").Append("<-03>3"))
+        {
+            await session.SetZone(5, zone);
+
+            try
+            {
+                await session.WallTimes("UTC");
+                taken.Add($"'{zone}' was taken");
+            }
+            catch (DbException error) when (error.Message.Contains("not recognized"))
+            {
+                // On PostgreSQL the '<' is that of the guard: the text did not have the shape of a name, and the
+                // server was not asked whether it knows it.
+                if (
+                    provider == "postgres"
+                    && zone is not ("America/Nowhere" or "<-03>3")
+                    && !error.Message.Contains("\"<")
+                )
+                {
+                    taken.Add($"'{zone}' passed the guard: {error.Message}");
+                }
+            }
+        }
+
+        await Assert.That(string.Join('\n', taken)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    [Arguments("UTC", "12:00")]
+    [Arguments("Etc/GMT+3", "09:00")]
+    [Arguments("America/Sao_Paulo", "09:00")]
+    [Arguments("America/Port-au-Prince", "07:00")]
+    [Arguments("America/Argentina/Buenos_Aires", "09:00")]
+    public async Task A_name_of_IANA_is_read_of_a_parameter_and_of_a_column(
+        string zone,
+        string time
+    )
+    {
+        var expected = $"2026-01-15T{time}:00.0000000";
+
+        await AssertSameOnBoth(
+            async session =>
+            {
+                await AddAsync(session, 5, new DateTime(2026, 1, 15, 12, 0, 0), zone, 50);
+                var read = (await session.WallTimes(zone)).Single(x => x.Id == 5);
+
+                return [Text(read.Given), Text(read.Own)];
+            },
+            expected,
+            expected
+        );
     }
 
     private static async Task AssertSameOnBoth(
@@ -145,6 +373,15 @@ public sealed class InZoneConformanceTests
 
         return session;
     }
+
+    private static async Task AddInZone(ISession session, string zone) =>
+        await session.AddSaleInZone(
+            9,
+            zone,
+            new DateTime(2026, 1, 15, 2, 0, 0, DateTimeKind.Utc),
+            new DateTime(2000, 1, 1),
+            new DateOnly(2000, 1, 1)
+        );
 
     private static async Task AddAsync(
         ISession session,

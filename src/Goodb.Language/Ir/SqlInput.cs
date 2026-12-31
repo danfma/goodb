@@ -257,7 +257,14 @@ internal sealed record SqlBind(
     GoodbType Type,
     IReadOnlyList<string> Guards,
     bool IsList = false
-);
+)
+{
+    /// <summary>
+    /// Whether it is the name of a time zone (093). Generated code judges it before anything is sent where it is a
+    /// parameter or a value of the session once the bindings are replaced.
+    /// </summary>
+    public bool NamesTimeZone { get; init; }
+}
 
 /// <summary>One property of a composite key that a parameter or a binding holds (040).</summary>
 /// <param name="Property">The property of the key type.</param>

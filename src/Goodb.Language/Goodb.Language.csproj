@@ -21,6 +21,7 @@
       Include="..\Shared\SharedParts\SharedPartMarker.cs"
       Link="Shared\SharedPartMarker.cs"
     />
+    <Compile Include="../Goodb.Abstractions/Mapping/TimeZoneShape.cs" LinkBase="TimeZones" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.Abstractions.Mapping;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
@@ -823,8 +824,23 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private static string Extracted(string field, string moment) =>
         "CAST(extract(" + field + " FROM " + moment + ") AS integer)";
 
-    protected override string RenderInZone(string instant, string zone) =>
-        "(" + instant + " AT TIME ZONE " + zone + ")";
+    protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
+        "(" + instant + " AT TIME ZONE " + (isZoneJudged ? zone : NameOrRefused(zone)) + ")";
+
+    // PostgreSQL reads '-03:00' with the sign the other way round, and says nothing (093). SQL has no way to raise an
+    // error in an expression, so a text of another shape than a name becomes one that PostgreSQL refuses: a zone of
+    // POSIX that opens '<' and never closes it. A missing name stays missing. "C" is for a column of a collation that
+    // takes no regular expression.
+    private static string NameOrRefused(string zone) =>
+        "CASE WHEN "
+        + zone
+        + " COLLATE \"C\" ~ '"
+        + TimeZoneShape.Pattern
+        + "' THEN "
+        + zone
+        + " ELSE '<' || replace("
+        + zone
+        + ", '>', '') END";
 
     // LIKE is case-sensitive and takes '\' as its escape.
     protected override string RenderLike(string text, LikePattern pattern) =>

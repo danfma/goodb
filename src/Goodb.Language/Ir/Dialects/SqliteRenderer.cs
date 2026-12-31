@@ -650,8 +650,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private static string NumberAt(string moment, int start, int length) =>
         AsWhole($"substr({moment}, {start}, {length})");
 
-    // SQLite knows no zones, so the provider has the function.
-    protected override string RenderInZone(string instant, string zone) =>
+    // SQLite knows no zones, so the provider has the function, which takes a name of IANA alone.
+    protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
         "goodb_in_zone(" + instant + ", " + zone + ")";
 
     // GLOB is the case-sensitive match SQLite has.

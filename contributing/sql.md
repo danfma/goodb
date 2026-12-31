@@ -57,6 +57,13 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 
 ## One database is not the other
 
+- PostgreSQL reads a zone that it does not know as one of POSIX (`-03:00`, `XYZ+3`), with the sign the other way round,
+  so a zone of a column is guarded in the SQL (`NameOrRefused`). The text that the guard gives for a wrong one must be
+  refused by PostgreSQL: a message, as `no zone: -03:00`, would itself be read as a zone. A parameter or a value of the
+  session is not guarded there: generated code judges it (`SqlBind.NamesTimeZone`, `TimeZoneName.Require`). A `with`
+  binding keeps its guard, and is judged too where `CallerValues` turns it into what the caller gave. Both read
+  `TimeZoneShape.Pattern` ([093](../specs/093-time-zones/spec.md)).
+
 - SQLite has no function of its own for part of the language. The provider registers `goodb_*` on each connection
   (`ConnectionFunctions.Register`), and SQL that uses a new one works only after it is registered there.
 - A row lock belongs to the block that chooses the page, and `skip` is refused with it, since PostgreSQL locks the rows

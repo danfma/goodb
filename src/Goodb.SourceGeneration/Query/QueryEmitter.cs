@@ -154,6 +154,7 @@ internal static class QueryEmitter
         );
 
         UnitWriter.WriteNonNegative(writer, plan.NonNegative);
+        TimeZoneGuards.Write(writer, [plan.Binds]);
 
         PreparedStatementWriter.Write(
             writer,

@@ -34,6 +34,10 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         return name.Path + "." + string.Join(".", suffix);
     }
 
+    /// <summary>Whether <paramref name="segments"/> names a part, or a sub-key, of a composite key.</summary>
+    public bool IsPart(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments) =>
+        groupKey.Value.Key is { } composite && MatchedParts(composite, segments).Count > 0;
+
     /// <summary>Whether <paramref name="segments"/> names a whole or partial typed key rather than a scalar part.</summary>
     public bool IsKeyPath(GroupKeySymbol groupKey, EquatableArray<NameSegment> segments)
     {
