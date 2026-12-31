@@ -73,6 +73,13 @@ internal sealed class SqliteViewLookup(IDbSession session) : IViewLookup
     }
 
     /// <inheritdoc/>
+    /// <remarks>SQLite has no policies, and keeps no rows of a view.</remarks>
+    public ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
+        ResolvedView view,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
+
+    /// <inheritdoc/>
     /// <remarks>SQLite has no policies, which a view could leave behind.</remarks>
     public ValueTask<IReadOnlyList<string>> UnheldReadsAsync(
         TableRef view,

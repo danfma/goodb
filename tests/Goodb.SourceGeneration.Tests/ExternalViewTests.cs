@@ -177,7 +177,7 @@ public sealed class ExternalViewTests
     {
         var said = UnitRun.Diagnostics("@unique external view Bad { total: Decimal }");
 
-        await Assert.That(said.Single()).Contains("'@unique' does not go on a view");
+        await Assert.That(said.Single()).Contains("'@unique' does not go on an external view");
     }
 
     [Test]

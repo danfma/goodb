@@ -63,6 +63,9 @@ internal interface IDatabaseTranslation
     /// <summary>The statement that makes a view (099), by which two of them are told apart.</summary>
     string Written(ResolvedView view);
 
+    /// <summary>The indexes that the database has of a view (099), which are none where it keeps no rows.</summary>
+    IReadOnlyList<IndexDef> IndexesKept(ResolvedView view);
+
     /// <summary>Whether the view has to be dropped before such a change, and made again after it (099).</summary>
     bool StandsInTheWay(ResolvedView view, DatabaseChange change);
 }

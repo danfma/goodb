@@ -102,7 +102,7 @@ public sealed class ViewTests
     [Arguments("from r in Read select { r.title }", "View 'Read' reads itself")]
     [Arguments(
         "from a in Article select { a.title } rules { primary(title) }",
-        "'rules', which a view does not take"
+        "'rules', which only a materialized view takes"
     )]
     [Arguments("from a in Article select { a.title } into Mine", "'into'")]
     [Arguments("from a in Article for update select { a.title }", "locks rows")]
@@ -236,7 +236,11 @@ public sealed class ViewTests
         );
 
         await Assert.That(named).IsEmpty();
-        await Assert.That(refused.Single()).Contains("'@unique' does not go on a view");
+        await Assert
+            .That(refused.Single())
+            .Contains(
+                "'@unique' does not go on a view, which takes '@table(\"…\")' and '@materialized'"
+            );
     }
 
     // 095: with one database the SQL is a constant beside a refusal of the others, and with two each has a file.

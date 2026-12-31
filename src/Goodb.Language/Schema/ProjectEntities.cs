@@ -288,6 +288,20 @@ internal sealed class ProjectEntities
                 .OrderBy(x => x, System.StringComparer.Ordinal),
         ];
 
+    /// <summary>Those of the tables that the project declares <c>external</c>, in the order of their names.</summary>
+    public IReadOnlyList<ExternalRead> ExternalAmong(IReadOnlyCollection<TableRef> tables) =>
+        [
+            .. _tables
+                .Values.SelectMany(x => x.Values)
+                .Where(x => x.Model.IsExternal)
+                .SelectMany(
+                    x => x.TablesUnder(Settings.Naming).Where(tables.Contains),
+                    (entity, table) =>
+                        new ExternalRead(table, $"external {entity.Model.Noun} {entity.Model.Name}")
+                )
+                .OrderBy(x => x.Declaration, System.StringComparer.Ordinal),
+        ];
+
     /// <summary>
     /// Whether an entity of the project has its table in the schema of the database, which is then made with the table.
     /// </summary>
@@ -427,6 +441,11 @@ internal sealed class ProjectEntities
         Views = found with
         {
             Views = [.. found.Views.Where(x => !_tables[x.Model.Name][x.Module].IsWithheld)],
+            Problems =
+            [
+                .. found.Problems,
+                .. RelationNameRules.OfViews(found.Views, _files, Settings),
+            ],
         };
 
         // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).

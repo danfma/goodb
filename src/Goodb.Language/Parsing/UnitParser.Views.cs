@@ -11,8 +11,11 @@ internal sealed partial class UnitParser
     // The view whose query is being read; null in every other unit.
     private string? _viewName;
 
+    // Whether it keeps its rows, and so takes 'rules', which the SchemaParser reads.
+    private bool _isMaterialized;
+
     // As ParseUnit, for what is no unit: one that has an error is skipped whole.
-    private void ParseDeclaredView(List<QueryModel> views)
+    private void ParseDeclaredView(List<QueryModel> views, bool isMaterialized)
     {
         var start = _pos;
         var reported = _diagnostics.Count;
@@ -21,7 +24,7 @@ internal sealed partial class UnitParser
         _names.Clear();
         _said?.EndUnit();
 
-        var view = ParseView();
+        var view = ParseView(isMaterialized);
         _viewName = null;
         RefuseAliasesOfModules();
 
@@ -44,8 +47,8 @@ internal sealed partial class UnitParser
         ReportPrefixedNames(start);
     }
 
-    // view := 'view' Name '{' from … select '}'
-    private QueryModel? ParseView()
+    // view := 'view' Name '{' from … select ['rules' '{' … '}'] '}'
+    private QueryModel? ParseView(bool isMaterialized)
     {
         _pos++; // 'view'
 
@@ -60,13 +63,14 @@ internal sealed partial class UnitParser
         var nameLocation = LocationOf(Current);
         _pos++;
 
-        return ParseViewOf(name, nameLocation);
+        return ParseViewOf(name, nameLocation, isMaterialized);
     }
 
     // What follows the name.
-    private QueryModel? ParseViewOf(string name, LocationInfo nameLocation)
+    private QueryModel? ParseViewOf(string name, LocationInfo nameLocation, bool isMaterialized)
     {
         _viewName = name;
+        _isMaterialized = isMaterialized;
         DeclareScope();
 
         if (Current.Kind == TokenKind.LeftParen)
@@ -100,6 +104,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        SkipRules();
         var end = Current.Start;
         Expect(TokenKind.RightBrace, "'}' to close the view");
 
@@ -134,15 +139,13 @@ internal sealed partial class UnitParser
         };
     }
 
-    // Those of an entity, which are written where the query of a view ends.
+    // A materialized view has them after its query, and the SchemaParser reads them.
+    private bool EndsAtRulesOfView(bool isNested) =>
+        _isMaterialized && _viewName is not null && !isNested && StartsRules();
+
     private bool RefuseRulesOfView(bool isNested)
     {
-        if (
-            _viewName is not { } view
-            || isNested
-            || !IsKeyword("rules")
-            || Peek().Kind != TokenKind.LeftBrace
-        )
+        if (_viewName is not { } view || isNested || !StartsRules())
         {
             return false;
         }
@@ -151,10 +154,21 @@ internal sealed partial class UnitParser
             Located(
                 DiagnosticDescriptors.InvalidView,
                 Current,
-                $"View '{view}' has 'rules', which a view does not take; remove them"
+                $"View '{view}' has 'rules', which only a materialized view takes; write '@materialized' before it, or remove them"
             )
         );
 
         return true;
+    }
+
+    private bool StartsRules() => IsKeyword("rules") && Peek().Kind == TokenKind.LeftBrace;
+
+    private void SkipRules()
+    {
+        while (_isMaterialized && StartsRules())
+        {
+            _pos++;
+            SkipBalancedBraces();
+        }
     }
 }

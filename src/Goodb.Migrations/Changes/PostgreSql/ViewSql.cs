@@ -1,5 +1,7 @@
+using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
 
@@ -19,33 +21,47 @@ internal static class ViewSql
 
         if (change.Note is { } note)
         {
-            yield return new ChangeSql(Noting(view, note), source);
+            yield return new ChangeSql(Noting(view, change.Made, note), source);
         }
 
-        yield return new ChangeSql($"DROP VIEW {view}", source);
+        yield return new ChangeSql($"DROP {KindOf(change.Made)} {view}", source);
     }
 
     public static IEnumerable<ChangeSql> Of(MakeView change, StatementSource source)
     {
-        yield return new MakeViewSql(
-            Renderer.CreateView(change.View, change.Columns, change.Query, change.Binds),
-            source
-        );
+        var view = change.Wanted;
+
+        if (view.IsMaterialized && view.ExternalReads.Count > 0)
+        {
+            yield return new RefuseRowSecuritySql(
+                Renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads),
+                source
+            );
+        }
+
+        yield return new MakeViewSql(PostgreSqlTranslation.Instance.Written(view), source);
 
         if (change.Note is { } note)
         {
             yield return new ChangeSql(
-                GivingBack(Renderer.QualifyTable(change.View), note),
+                GivingBack(Renderer.QualifyTable(change.View), KindOf(view), note),
                 source
             );
         }
     }
 
+    private static string KindOf(ResolvedView view) =>
+        view.IsMaterialized ? "MATERIALIZED VIEW" : "VIEW";
+
+    // Those of its rules, which are made again with it.
+    private static string NamesOfIndexes(ResolvedView view) =>
+        $"ARRAY[{string.Join(", ", view.Indexes.Select(x => PostgreSqlText.Literal(x.Name)))}]::name[]";
+
     private static string Setting(ViewNote note) =>
         PostgreSqlText.Literal($"goodb.view_{note.Value}");
 
     // A view without privileges of its own has null for them, which is what a new one has.
-    private static string Noting(string view, ViewNote note) =>
+    private static string Noting(string view, ResolvedView made, ViewNote note) =>
         PostgreSqlText.Block(
             $"""
             DECLARE
@@ -64,6 +80,9 @@ internal static class ViewSql
                     UNION ALL SELECT format('the option %I', o.option_name) FROM pg_class c, pg_options_to_table(c.reloptions) o WHERE c.oid = {PostgreSqlText.Literal(
                 view
             )}::regclass AND o.option_name <> 'security_invoker'
+                    UNION ALL SELECT format('the index %I', c.relname) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = {PostgreSqlText.Literal(
+                view
+            )}::regclass AND c.relname <> ALL ({NamesOfIndexes(made)})
                 ) AS found(x);
                 IF lost IS NOT NULL THEN
                     RAISE EXCEPTION 'The view % has to be made again, and would lose %; remove it in a ''sql'' block before, and add it again after', {PostgreSqlText.Literal(
@@ -103,7 +122,7 @@ internal static class ViewSql
         );
 
     // What 'ALTER DEFAULT PRIVILEGES' gave the new view goes first: it was not on the one that was there.
-    private static string GivingBack(string view, ViewNote note) =>
+    private static string GivingBack(string view, string kind, ViewNote note) =>
         PostgreSqlText.Block(
             $"""
             DECLARE
@@ -113,7 +132,7 @@ internal static class ViewSql
                 part record;
             BEGIN
                 IF noted->>'owner' <> (SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = made) THEN
-                    EXECUTE format('ALTER VIEW %s OWNER TO %I', made, noted->>'owner');
+                    EXECUTE format('ALTER {kind} %s OWNER TO %I', made, noted->>'owner');
                 END IF;
                 FOR given IN
                     SELECT DISTINCT a.grantee AS id, c.relowner AS owner
@@ -135,7 +154,7 @@ internal static class ViewSql
                     END LOOP;
                 END IF;
                 IF noted->>'comment' IS NOT NULL THEN
-                    EXECUTE format('COMMENT ON VIEW %s IS %L', made, noted->>'comment');
+                    EXECUTE format('COMMENT ON {kind} %s IS %L', made, noted->>'comment');
                 END IF;
                 FOR part IN
                     SELECT x.* FROM json_to_recordset(noted->'columns') AS x(name text, comment text, privileges json)

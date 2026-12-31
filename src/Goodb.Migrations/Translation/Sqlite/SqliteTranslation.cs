@@ -68,7 +68,16 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     public IDatabaseEvolution Begin(NamingConvention convention) => new SqliteEvolution();
 
     public string Written(ResolvedView view) =>
-        SqliteRenderer.Instance.CreateView(view.Name, view.Columns, view.Statement, view.Binds);
+        SqliteRenderer.Instance.CreateView(
+            view.Name,
+            view.Columns,
+            view.Statement,
+            view.Binds,
+            view.IsMaterialized
+        );
+
+    public IReadOnlyList<IndexDef> IndexesKept(ResolvedView view) =>
+        view.IndexesIn(SqliteRenderer.Instance);
 
     // Every one of them, whatever it reads. Whether a table is rebuilt is known once the database is read, and SQLite
     // reads all of its views when one is altered: the shell that runs a script fails there on a view that calls a

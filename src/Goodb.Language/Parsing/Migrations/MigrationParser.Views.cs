@@ -29,7 +29,13 @@ internal sealed partial class MigrationParser
         );
 
         _units ??= UnitParser.OverMigration(_tokens.FilePath, _text, _tokens.Tokens);
-        var read = _units.ReadView(_tokens.Position, name.Name, name.Location);
+
+        var read = _units.ReadView(
+            _tokens.Position,
+            name.Name,
+            name.Location,
+            declared.IsMaterialized
+        );
 
         if (read.Query is not { } query)
         {
@@ -39,10 +45,15 @@ internal sealed partial class MigrationParser
             return null;
         }
 
+        var indexes = ViewRulesBlock.ReadPast(_tokens, name.Name, declared.IsMaterialized);
         _tokens.MoveTo(read.End);
         ExpectEnd();
 
-        return new DeclareView(name, declared.Table, declared.Schema, query, isNew, location);
+        return new DeclareView(name, declared.Table, declared.Schema, query, isNew, location)
+        {
+            IsMaterialized = declared.IsMaterialized,
+            Indexes = indexes,
+        };
     }
 
     private DeclareView? ReadAdoptedView(
@@ -72,7 +83,7 @@ internal sealed partial class MigrationParser
         var declared = DeclarationAnnotations.Read(
             _tokens,
             annotations,
-            new AnnotationTarget(DeclarationKind.View, name.Name)
+            new AnnotationTarget(DeclarationKind.View, name.Name) { IsExternal = true }
         );
 
         var bodyAt = _tokens.Position;

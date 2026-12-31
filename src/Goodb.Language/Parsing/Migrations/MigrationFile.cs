@@ -150,6 +150,12 @@ internal sealed record DeclareView(
 {
     /// <summary>Whether it is <c>adopt view</c>: an external view is of the project from here on, as it is.</summary>
     public bool IsAdopted { get; init; }
+
+    /// <summary>Whether <c>@materialized</c> says that it keeps its rows.</summary>
+    public bool IsMaterialized { get; init; }
+
+    /// <summary>What the <c>rules</c> of a materialized one declare.</summary>
+    public EquatableArray<IndexModel> Indexes { get; init; } = new([]);
 }
 
 /// <summary><c>drop view name;</c>, which only forgets an external one.</summary>

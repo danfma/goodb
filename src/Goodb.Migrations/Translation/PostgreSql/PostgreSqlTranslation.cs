@@ -75,7 +75,16 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
         new PostgreSqlEvolution(convention);
 
     public string Written(ResolvedView view) =>
-        PostgreSqlRenderer.Instance.CreateView(view.Name, view.Columns, view.Statement, view.Binds);
+        PostgreSqlRenderer.Instance.CreateView(
+            view.Name,
+            view.Columns,
+            view.Statement,
+            view.Binds,
+            view.IsMaterialized
+        );
+
+    public IReadOnlyList<IndexDef> IndexesKept(ResolvedView view) =>
+        view.IndexesIn(PostgreSqlRenderer.Instance);
 
     // PostgreSQL lets a view be when a column, a constraint or an index comes, and when a default changes. A key that goes
     // may be the one that a view groups by.

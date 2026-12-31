@@ -3617,6 +3617,19 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>
+    /// ORM699 — a materialized view reads a table with row level security through what the project does not make, which the
+    /// database alone knows (099).
+    /// </summary>
+    public static readonly DiagnosticDescriptor RowSecurityUnderMaterializedView = new(
+        id: "ORM699",
+        title: "Materialized view over a table with row level security",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

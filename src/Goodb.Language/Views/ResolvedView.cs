@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Views;
@@ -29,6 +30,26 @@ internal sealed record ResolvedView(
 
     /// <summary>Those of <see cref="Tables"/> that are views, each of which is created before this one.</summary>
     public required IReadOnlyList<ResolvedView> ReadsViews { get; init; }
+
+    /// <summary>What it reads itself that something else makes, whose policies the project does not know.</summary>
+    public IReadOnlyList<ExternalRead> OwnExternalReads { get; init; } = [];
+
+    /// <summary>Whether it is made <c>@materialized</c>, and so keeps the rows of its last refresh.</summary>
+    public bool IsMaterialized => Model.View!.IsMaterialized;
+
+    /// <summary>Those of its <c>rules</c>: see <see cref="IndexesIn"/>.</summary>
+    public IReadOnlyList<IndexDef> Indexes { get; init; } = [];
+
+    /// <summary>The indexes that it has in a database, which are none where it keeps no rows.</summary>
+    public IReadOnlyList<IndexDef> IndexesIn(ISqlDialectRenderer renderer) =>
+        renderer.KeepsRowsOfViews ? Indexes : [];
+
+    /// <summary>Whether its rows change with the time, directly or through a view that it reads.</summary>
+    public bool ReadsClock { get; init; }
+
+    /// <summary><see cref="OwnExternalReads"/>, and those of the views that it reads.</summary>
+    public IReadOnlyList<ExternalRead> ExternalReads =>
+        [.. OwnExternalReads.Concat(ReadsViews.SelectMany(x => x.ExternalReads)).Distinct()];
 
     /// <summary>Whether it reads the table, directly or through other views.</summary>
     public bool Reaches(TableRef table) =>

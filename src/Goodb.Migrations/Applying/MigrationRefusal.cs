@@ -87,6 +87,19 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
         );
 
+    /// <summary>
+    /// A migration that adopts a materialized view over a table with row level security (099), and so did not begin.
+    /// </summary>
+    public static MigrationRefusal OverRowSecurity(
+        PreparedMigration migration,
+        IReadOnlyList<string> views,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.RowSecurityUnderMaterializedView,
+            $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
+        );
+
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
         PreparedMigration migration,

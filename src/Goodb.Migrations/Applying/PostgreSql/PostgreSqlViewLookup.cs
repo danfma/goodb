@@ -68,11 +68,14 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         var found = new ViewFindings(name, IsThere: true);
 
-        if (facts.Kind != "v")
+        if (facts.Kind != RelationKindOf(view))
         {
             return found with
             {
-                Differences = [$"{name} is {KindOf(facts.Kind)}, and the migrations made a view."],
+                Differences =
+                [
+                    $"{name} is {KindOf(facts.Kind)}, and the migrations made {KindOf(RelationKindOf(view))}.",
+                ],
             };
         }
 
@@ -82,12 +85,12 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         if (lacking.Count > 0)
         {
             differences.Add(
-                $"The view {name} lacks the columns {string.Join(", ", lacking)}. Drop it, and run the 'CREATE VIEW' that "
+                $"The view {name} lacks the columns {string.Join(", ", lacking)}. Drop it, and run the '{ViewReview.CreationOf(view)}' that "
                     + "'goodb migration script' writes."
             );
         }
 
-        if (!facts.IsOfTheReader)
+        if (!view.IsMaterialized && !facts.IsOfTheReader)
         {
             differences.Add(
                 $"The view {name} has no 'security_invoker', so it shows what its owner may read, whatever the policies "
@@ -120,7 +123,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         var otherwise = $"{name} is not the view of the file: ";
 
-        if (facts.Kind != "v")
+        if (facts.Kind != RelationKindOf(view))
         {
             return $"{otherwise}it is {KindOf(facts.Kind)}";
         }
@@ -130,19 +133,86 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             return $"{otherwise}it lacks the columns {string.Join(", ", facts.Lacking)}";
         }
 
-        if (!facts.IsOfTheReader)
+        if (!view.IsMaterialized && !facts.IsOfTheReader)
         {
             return $"{otherwise}it has no 'security_invoker'; run 'ALTER VIEW {name} SET (security_invoker = true)'";
         }
 
-        return await CompareAsync(view, name, cancellationToken).ConfigureAwait(false) switch
+        var difference = await CompareAsync(view, name, cancellationToken)
+            .ConfigureAwait(false) switch
         {
-            ViewQueries.NotCompared(var reason) =>
-                $"{otherwise}its query could not be compared: {reason}",
+            ViewQueries.NotCompared(var reason) => $"its query could not be compared: {reason}",
             ViewQueries.Compared { AreSame: false } queries =>
-                $"{otherwise}its query is another one.\n  In the database:{queries.Actual}\n  In the file:{queries.Declared}",
-            _ => null,
+                $"its query is another one.\n  In the database:{queries.Actual}\n  In the file:{queries.Declared}",
+            _ => await IndexDifferenceAsync(view, cancellationToken).ConfigureAwait(false),
         };
+
+        return difference is null ? null : otherwise + difference;
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
+        ResolvedView view,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!view.IsMaterialized)
+        {
+            return [];
+        }
+
+        var statement = new SqlStatement(
+            RowSecurityUnderView.Question(view.ExternalReads, [.. view.Tables])
+        );
+
+        var rows = session.QueryAsync(
+            new AdmittedStatement(statement),
+            static x =>
+                (
+                    Table: new TableRef(x.GetValue<string>(0), x.GetValue<string>(1)),
+                    Through: x.GetValue<string>(2)
+                ),
+            cancellationToken
+        );
+
+        var said = new List<string>();
+
+        await foreach (var (table, through) in rows.ConfigureAwait(false))
+        {
+            said.Add(
+                RowSecurityUnderView.Message(view.Model.Name, Renderer.QualifyTable(table), through)
+            );
+        }
+
+        return said;
+    }
+
+    // The first of its indexes that the database has otherwise.
+    private async ValueTask<string?> IndexDifferenceAsync(
+        ResolvedView view,
+        CancellationToken cancellationToken
+    )
+    {
+        var indexes = new PostgreSqlIndexLookup(session);
+
+        foreach (var index in view.IndexesIn(Renderer))
+        {
+            var found = await indexes
+                .LookForAsync(view.Name, index, cancellationToken, compareCondition: true)
+                .ConfigureAwait(false);
+
+            if (found.Differences.Count > 0)
+            {
+                return $"of its index {found.Index}, {string.Join("; ", found.Differences)}";
+            }
+
+            if (found.Condition is { } condition)
+            {
+                return found.SaidOf(condition);
+            }
+        }
+
+        return null;
     }
 
     /// <inheritdoc/>
@@ -245,7 +315,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
                 $"The query of the view {name} was not compared with that of the migrations: {reason}",
             ViewQueries.Compared { AreSame: false } =>
                 $"The view {name} has another query than the one that the migrations made. Drop it, and run the "
-                    + "'CREATE VIEW' that 'goodb migration script' writes.",
+                    + $"'{ViewReview.CreationOf(view)}' that 'goodb migration script' writes.",
             _ => null,
         };
 
@@ -291,7 +361,13 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             .ConfigureAwait(false);
 
         await ExecuteAsync(
-                Renderer.CreateView(probe, view.Columns, view.Statement, view.Binds),
+                Renderer.CreateView(
+                    probe,
+                    view.Columns,
+                    view.Statement,
+                    view.Binds,
+                    isMaterialized: false
+                ),
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -322,9 +398,12 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
         session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken);
 
+    private static string RelationKindOf(ResolvedView view) => view.IsMaterialized ? "m" : "v";
+
     private static string KindOf(string kind) =>
         kind switch
         {
+            "v" => "a view",
             "r" or "p" => "a table",
             "m" => "a materialized view",
             "f" => "a foreign table",

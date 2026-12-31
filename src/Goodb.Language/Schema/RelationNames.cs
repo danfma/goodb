@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -35,6 +36,32 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         EntityModel entity,
         CreateTableStatement table
     ) => [.. Named(owner, entity, table).SelectMany(Take)];
+
+    /// <summary>
+    /// Takes the names of a view and of its indexes, which PostgreSQL has in the schema with those of the tables (099).
+    /// </summary>
+    /// <returns>What another thing has of them, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> AddView(int owner, ResolvedView view)
+    {
+        var entity = view.Model.Name;
+
+        Relation Of(string name, string definition, string said) =>
+            new(owner, name, definition, said, RelationScope.Schema, view.Model, view.Name)
+            {
+                Database = DatabaseName.PostgreSql,
+                IsIndex = true,
+            };
+
+        return
+        [
+            .. view
+                .Indexes.Select(
+                    (x, i) => Of(x.Name, $"view index {view.Name} {i}", $"an index of '{entity}'")
+                )
+                .Prepend(Of(view.Name.Name, $"view {view.Name}", $"the view '{entity}'"))
+                .SelectMany(Take),
+        ];
+    }
 
     /// <summary>Takes the name of a <c>unique</c> that stays over the columns of a kept member.</summary>
     /// <returns>What another thing has of it, as <see cref="Add"/> says it.</returns>

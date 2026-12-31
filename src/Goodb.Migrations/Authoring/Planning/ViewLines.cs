@@ -79,10 +79,19 @@ internal sealed class ViewLines(
 
     private static IReadOnlyList<string> LinesOf(ViewShape view, string verb)
     {
-        var table = DeclarationText.Table(view.Model);
-        var head = table is null ? verb : $"{verb} {table}";
+        string?[] words =
+        [
+            verb,
+            view.IsMaterialized ? "@materialized" : null,
+            DeclarationText.Table(view.Model),
+        ];
 
-        return [$"{head} view {view.Name} {{", .. Body(view.Text), "}"];
+        return
+        [
+            $"{string.Join(" ", words.OfType<string>())} view {view.Name} {{",
+            .. Body(view.Text),
+            "}",
+        ];
     }
 
     // A text between two '"' may go over several lines too.

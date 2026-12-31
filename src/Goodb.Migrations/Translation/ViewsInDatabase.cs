@@ -146,9 +146,14 @@ internal sealed class ViewsInDatabase(
         foreach (var view in views)
         {
             var name = NameOf(view.Module, view.Model.Name);
+            var at = _made.FindIndex(x => x.Name == name);
 
-            if (_made.Any(x => x.Name == name))
+            // Its rows stay where they are when its rules alone say something else.
+            if (at >= 0)
             {
+                changes.AddRange(IndexChanges(_made[at].View, view));
+                _made[at] = _made[at] with { View = view };
+
                 continue;
             }
 
@@ -157,12 +162,32 @@ internal sealed class ViewsInDatabase(
 
             changes.AddRange(evolution.SchemaOf(view.Name));
 
-            changes.Add(new MakeView(view.Name, view.Columns, view.Statement, view.Binds, note));
+            changes.Add(new MakeView(view, note));
+
+            changes.AddRange(database.IndexesKept(view).Select(x => new CreateIndex(view.Name, x)));
 
             _made.Add(new MadeView(name, view));
         }
 
         return changes;
+    }
+
+    private IEnumerable<DatabaseChange> IndexChanges(ResolvedView made, ResolvedView wanted)
+    {
+        var there = database.IndexesKept(made);
+        var asked = database.IndexesKept(wanted);
+
+        string? Written(IndexDef index) => database.Written(wanted.Name, index);
+
+        // One that goes may have the name of one that comes.
+        return there
+            .Where(x => asked.All(y => Written(y) != Written(x)))
+            .Select(DatabaseChange (x) => new DropIndex(wanted.Name, x))
+            .Concat(
+                asked
+                    .Where(x => there.All(y => Written(y) != Written(x)))
+                    .Select(x => new CreateIndex(wanted.Name, x))
+            );
     }
 
     // What reads the adopted one was made while it was external, and is read again: from here on it goes before it.
@@ -214,7 +239,7 @@ internal sealed class ViewsInDatabase(
 
             _made.Remove(view);
 
-            changes.Add(new DropView(view.View.Name, note, [.. _made.Select(x => x.View.Name)]));
+            changes.Add(new DropView(view.View, note, [.. _made.Select(x => x.View.Name)]));
         }
 
         return changes;

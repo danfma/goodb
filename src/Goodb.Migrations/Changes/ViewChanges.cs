@@ -23,14 +23,16 @@ internal readonly record struct ViewNote
     }
 }
 
-/// <summary>Drops a view (099), which holds no data: nothing has to be allowed for it.</summary>
-/// <param name="view">What the database calls it.</param>
+/// <summary>Drops a view (099), which holds no data of its own: nothing has to be allowed for it.</summary>
+/// <param name="made">The view, as it was made.</param>
 /// <param name="note">Where what a person gave it is noted, or null when it does not come back.</param>
 /// <param name="others">The views of the migrations that stay, none of which reads it.</param>
-internal sealed class DropView(TableRef view, ViewNote? note, IReadOnlyList<TableRef> others)
+internal sealed class DropView(ResolvedView made, ViewNote? note, IReadOnlyList<TableRef> others)
     : DatabaseChange
 {
-    public TableRef View { get; } = view;
+    public ResolvedView Made { get; } = made;
+
+    public TableRef View => Made.Name;
 
     public ViewNote? Note { get; } = note;
 
@@ -52,28 +54,18 @@ internal sealed class StatedView(ResolvedView view) : DatabaseChange
 }
 
 /// <summary>Makes a view, which is not there.</summary>
-/// <param name="view">What the database calls it.</param>
-/// <param name="columns">Its columns.</param>
-/// <param name="query">What it is read from.</param>
-/// <param name="binds">The values that the query is written with.</param>
+/// <param name="wanted">The view.</param>
 /// <param name="note">What was noted when it was dropped, or null for a new one.</param>
-internal sealed class MakeView(
-    TableRef view,
-    IReadOnlyList<string> columns,
-    SqlStatement query,
-    IReadOnlyList<SqlBind> binds,
-    ViewNote? note
-) : DatabaseChange
+internal sealed class MakeView(ResolvedView wanted, ViewNote? note) : DatabaseChange
 {
-    public TableRef View { get; } = view;
+    public ResolvedView Wanted { get; } = wanted;
 
-    public IReadOnlyList<string> Columns { get; } = columns;
-
-    public SqlStatement Query { get; } = query;
-
-    public IReadOnlyList<SqlBind> Binds { get; } = binds;
+    public TableRef View => Wanted.Name;
 
     public ViewNote? Note { get; } = note;
+
+    // One that keeps its rows reads them now, and has to read all of them.
+    public override bool TouchesRows => Wanted.IsMaterialized;
 
     public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
 }

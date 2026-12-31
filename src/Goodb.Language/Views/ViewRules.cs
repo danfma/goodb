@@ -100,6 +100,6 @@ internal static class ViewRules
             .Concat(items.Select(x => IsNoColumn(view.Name, x.Name, x.Location)));
     }
 
-    private static DiagnosticInfo Problem(LocationInfo? location, string message) =>
+    public static DiagnosticInfo Problem(LocationInfo? location, string message) =>
         new(DiagnosticDescriptors.InvalidView, location, new EquatableArray<string>([message]));
 }

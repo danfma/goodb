@@ -84,6 +84,12 @@ internal interface ISqlDialectRenderer
     string RenderWritten(SqlStatement statement, IReadOnlyList<SqlBind> binds);
 
     /// <summary>
+    /// Whether the database keeps the rows of a <c>@materialized</c> view, and the indexes of its rules (099). Elsewhere
+    /// it is a view as any other.
+    /// </summary>
+    bool KeepsRowsOfViews { get; }
+
+    /// <summary>
     /// The statement that creates a view (099), whose <paramref name="columns"/> are those of the select list of
     /// <paramref name="query"/>, in its order.
     /// </summary>
@@ -91,11 +97,18 @@ internal interface ISqlDialectRenderer
         TableRef view,
         IReadOnlyList<string> columns,
         SqlStatement query,
-        IReadOnlyList<SqlBind> binds
+        IReadOnlyList<SqlBind> binds,
+        bool isMaterialized
     );
 
     /// <summary>The query that returns a row when the database has the view (099).</summary>
-    string ViewExists(TableRef view);
+    string ViewExists(TableRef view, bool isMaterialized);
+
+    /// <summary>
+    /// The statement that fails where a table under what a materialized view reads has row level security (099,
+    /// <c>ORM699</c>); empty for a database that has none, and for a view that reads nothing external.
+    /// </summary>
+    string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads);
 
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its

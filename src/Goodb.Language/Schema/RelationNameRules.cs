@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -28,5 +29,36 @@ internal static class RelationNameRules
             .Where(x => !x.Table.IsExternal);
 
         return tables.SelectMany((x, owner) => names.Add(owner, x.Entity, x.Table));
+    }
+
+    /// <summary>
+    /// The same for the indexes of the materialized views (099), which no table has: PostgreSQL alone makes them.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> OfViews(
+        IReadOnlyList<ResolvedView> views,
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    )
+    {
+        if (settings.Database.IsSqliteAlone() || views.All(x => x.Indexes.Count == 0))
+        {
+            return [];
+        }
+
+        var names = new RelationNames(settings.Database, runsOnPostgreSql: true);
+
+        var tables = schemas
+            .Where(x => x.IsValid)
+            .SelectMany(x => DatabaseLowering.TablesOf(x, settings.Naming))
+            .Where(x => !x.Table.IsExternal)
+            .ToList();
+
+        // What the tables have twice is said of them.
+        for (var i = 0; i < tables.Count; i++)
+        {
+            names.Add(i, tables[i].Entity, tables[i].Table);
+        }
+
+        return views.SelectMany((x, i) => names.AddView(tables.Count + i, x)).ToList();
     }
 }

@@ -371,7 +371,10 @@ internal sealed partial class UnitParser
             }
             else if (IsKeyword(ViewWord))
             {
-                ParseDeclaredView(views);
+                ParseDeclaredView(
+                    views,
+                    annotations.Any(x => x.Name == AnnotationCatalog.Materialized)
+                );
             }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
@@ -1410,6 +1413,7 @@ internal sealed partial class UnitParser
         while (
             Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile)
             && !(isNested && Current.Kind == TokenKind.RightParen)
+            && !EndsAtRulesOfView(isNested)
         )
         {
             if (IsAtCursor)
@@ -1706,6 +1710,11 @@ internal sealed partial class UnitParser
     // The clauses that may follow those that are read.
     private string[] ClausesAfter(BlockBody body, bool isNested, bool isGroupSource = false)
     {
+        if (body.Select is not null && _viewName is not null && !isNested)
+        {
+            return _isMaterialized ? ["rules"] : [];
+        }
+
         if (body.Select is { } select)
         {
             return select.Into is null && TakesInto(select, isNested) ? ["into"] : [];

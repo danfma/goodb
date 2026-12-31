@@ -19,7 +19,9 @@ internal sealed record ViewShape(string Module, EntityModel Model)
     /// <summary>What it declares of one that something else makes; null for one of the migrations.</summary>
     public EntityShape? External { get; init; }
 
-    /// <summary>The text of its query, as it is written.</summary>
+    public bool IsMaterialized => Model.View?.IsMaterialized == true;
+
+    /// <summary>The text of its query, and of the <c>rules</c> after it, as it is written.</summary>
     public string Text => Model.View?.Query?.ViewText ?? string.Empty;
 
     /// <summary>
@@ -41,6 +43,7 @@ internal sealed record ViewShape(string Module, EntityModel Model)
     private bool SaysTheQueryOf(ViewShape other) =>
         Model.NameOverride == other.Model.NameOverride
         && Model.SchemaOverride == other.Model.SchemaOverride
+        && IsMaterialized == other.IsMaterialized
         && WordsOf(Text).SequenceEqual(WordsOf(other.Text));
 
     /// <summary>

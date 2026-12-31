@@ -113,7 +113,8 @@ internal sealed class ViewResolution(
             judged.Queries.Concat(judged.OfWithheldTypes).ToList()
                 is [{ Plan: { Shape: { } shape, Statement: SelectBlock block } plan }]
             && ViewMembers.Of(query, shape, block, _problems) is { } members
-            && Resolved(view, members, block, plan) is { } resolved
+            && Resolved(view, members, block, plan, MaterializedViewRules.ReadsClock(written))
+                is { } resolved
             ? (resolved, judged.OfWithheldTypes.Count > 0)
             : null;
     }
@@ -122,7 +123,8 @@ internal sealed class ViewResolution(
         DeclaredView view,
         IReadOnlyList<ViewMember> members,
         SelectBlock block,
-        PlannedQuery plan
+        PlannedQuery plan,
+        bool readsClock
     )
     {
         var tables = StatementTables.Of(block);
@@ -143,7 +145,10 @@ internal sealed class ViewResolution(
         };
 
         var naming = project.Settings.Naming;
-        var refused = ProblemsOfNames(model, naming).ToList();
+
+        var refused = ProblemsOfNames(model, naming)
+            .Concat(MaterializedViewRules.ProblemsOfRules(model, project))
+            .ToList();
 
         if (refused.Count > 0)
         {
@@ -161,11 +166,14 @@ internal sealed class ViewResolution(
             model.Name
         );
 
-        return new ResolvedView(
+        var name = EntityTables.Of(model, seen.DefaultSchema, naming);
+        IReadOnlyList<ResolvedView> readsViews = [.. _views.Where(x => tables.Contains(x.Name))];
+
+        var resolved = new ResolvedView(
             model,
             view.Schema.ModuleName,
             view.Schema.FilePath,
-            EntityTables.Of(model, seen.DefaultSchema, naming),
+            name,
             [.. members.SelectMany(x => ColumnsOf(x, seen, catalog))],
             // A column that only says whether a reference is there is none of the view.
             block with
@@ -178,8 +186,22 @@ internal sealed class ViewResolution(
         )
         {
             Tables = tables,
-            ReadsViews = [.. _views.Where(x => tables.Contains(x.Name))],
+            ReadsViews = readsViews,
+            OwnExternalReads = project.ExternalAmong(tables),
+            Indexes = IndexDefinitions.Of(
+                model,
+                name.Name,
+                project.Targets,
+                naming,
+                new DeclaredFunctions(view.Schema.ModuleName, project.Functions.Find)
+            ),
+            ReadsClock = readsClock || readsViews.Any(x => x.ReadsClock),
         };
+
+        // Its members are known all the same, so that the units that read it are read.
+        _problems.AddRange(MaterializedViewRules.Problems(resolved, project));
+
+        return resolved;
     }
 
     // The view as the names of the units find its members. One that is selected by its name alone, as 'r.total', is

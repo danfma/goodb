@@ -630,8 +630,15 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string WrittenLiteral(SqlBind bind) => PostgreSqlWrittenLiteral.Of(bind);
 
-    public override string ViewExists(TableRef view) =>
-        $"SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass('{QualifyTable(view).Replace("'", "''")}') AND relkind = 'v'";
+    public override bool KeepsRowsOfViews => true;
+
+    public override string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads) =>
+        reads.Count == 0
+            ? string.Empty
+            : "DO " + DollarQuote(RowSecurityUnderView.Refusal(view, reads));
+
+    public override string ViewExists(TableRef view, bool isMaterialized) =>
+        $"SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass('{QualifyTable(view).Replace("'", "''")}') AND relkind = '{(isMaterialized ? 'm' : 'v')}'";
 
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
     public override string ParameterCast(string dslType) =>

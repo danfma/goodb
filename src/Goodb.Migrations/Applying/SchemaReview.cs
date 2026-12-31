@@ -69,11 +69,22 @@ internal sealed record SchemaReview(
             .OfAsync(catalog, source, tables.Reachable, applied, script, cancellationToken)
             .ConfigureAwait(false);
 
+        var views = await ViewReview
+            .OfAsync(
+                database.ViewsOf(session),
+                source,
+                applied,
+                comparesQueries: compareIndexConditions,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
         var indexes = await IndexReview
             .OfAsync(
                 database.IndexesOf(session),
                 source,
                 tables.Reachable,
+                views.There,
                 applied,
                 compareIndexConditions,
                 cancellationToken
@@ -83,16 +94,6 @@ internal sealed record SchemaReview(
         var catalogReview = await database
             .ConstraintsOf(session)
             .ReviewAsync(tables.Reachable, cancellationToken)
-            .ConfigureAwait(false);
-
-        var views = await ViewReview
-            .OfAsync(
-                database.ViewsOf(session),
-                source,
-                applied,
-                comparesQueries: compareIndexConditions,
-                cancellationToken
-            )
             .ConfigureAwait(false);
 
         return new SchemaReview(

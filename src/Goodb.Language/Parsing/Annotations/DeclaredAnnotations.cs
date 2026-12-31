@@ -28,6 +28,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>The type that <c>@postgres::column_type</c> gives the column (044), and where it stands.</summary>
     public DeclaredColumnType? ColumnType { get; init; }
 
+    /// <summary>Whether <c>@materialized</c> says that the view keeps its rows (099).</summary>
+    public bool IsMaterialized { get; init; }
+
     /// <summary>What <c>@csharp</c> says of a scalar (045), or null.</summary>
     public DeclaredCSharpType? CSharp { get; init; }
 

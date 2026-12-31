@@ -251,6 +251,14 @@ internal sealed class MigrationStatusReader(
                 )
                 : null;
 
+        var overRowSecurity =
+            review.Views.OverRowSecurity.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.RowSecurityUnderMaterializedView,
+                    string.Join('\n', review.Views.OverRowSecurity)
+                )
+                : null;
+
         IEnumerable<MigrationRefusal?> divergences =
         [
             plan.Refusal,
@@ -261,6 +269,7 @@ internal sealed class MigrationStatusReader(
             foreignKeyRule,
             lackingConstraints,
             otherViews,
+            overRowSecurity,
         ];
 
         return looked with

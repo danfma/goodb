@@ -57,7 +57,12 @@ internal sealed partial class UnitParser
     /// <summary>
     /// Reads the query of the view <paramref name="name"/>, from the '{' at <paramref name="position"/> to its '}'.
     /// </summary>
-    public ParsedView ReadView(int position, string name, LocationInfo nameLocation)
+    public ParsedView ReadView(
+        int position,
+        string name,
+        LocationInfo nameLocation,
+        bool isMaterialized
+    )
     {
         _pos = position;
         _end = null;
@@ -65,7 +70,7 @@ internal sealed partial class UnitParser
         _names.Clear();
         BeginUnit();
 
-        var view = ParseViewOf(name, nameLocation);
+        var view = ParseViewOf(name, nameLocation, isMaterialized);
         _viewName = null;
         DropSyntaxErrorsAfter(0);
         ReportPrefixedNames(position);

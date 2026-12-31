@@ -4,6 +4,8 @@ using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
@@ -127,6 +129,25 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
     }
 
     public MigrationRefusal? RefusalOf(ChangeSql statement, DbException failure) =>
+        statement is RefuseRowSecuritySql
+            ? RowSecurityRefusalOf(failure)
+            : ExtensionRefusalOf(statement, failure);
+
+    // Another failure of that statement, as one of the connection, is told as any.
+    private static MigrationRefusal? RowSecurityRefusalOf(DbException failure)
+    {
+        const string start = RowSecurityUnderView.Code + ": ";
+        var at = failure.Message.IndexOf(start, StringComparison.Ordinal);
+
+        return at < 0
+            ? null
+            : MigrationRefusal.Of(
+                DiagnosticDescriptors.RowSecurityUnderMaterializedView,
+                failure.Message[(at + start.Length)..]
+            );
+    }
+
+    private static MigrationRefusal? ExtensionRefusalOf(ChangeSql statement, DbException failure) =>
         statement is ExtensionChangeSql { Need: var need }
         && ExtensionProblem.OfFailure(
             need,

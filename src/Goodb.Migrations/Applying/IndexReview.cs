@@ -1,5 +1,6 @@
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Applying;
 
@@ -14,6 +15,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
     /// <param name="catalog">The indexes of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
     /// <param name="tables">The tables to look at, of what the database has of them.</param>
+    /// <param name="views">The views to look at, of which a materialized one has indexes (099).</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="compareConditions">Whether to compare predicates of matching partial indexes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -21,6 +23,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
         IIndexLookup catalog,
         IMigrationSource source,
         IReadOnlyList<PhysicalTable> tables,
+        IReadOnlyList<ResolvedView> views,
         IReadOnlyList<MigrationName> applied,
         bool compareConditions,
         CancellationToken cancellationToken
@@ -30,29 +33,35 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
         var differing = new List<string>();
         var warnings = new List<string>();
 
-        foreach (var table in tables)
+        var declared = tables
+            .SelectMany(x => translation.IndexesKept(x), (table, index) => (table.Table, index))
+            .Concat(
+                views.SelectMany(
+                    x => translation.IndexesKept(x),
+                    (view, index) => (view.Name, index)
+                )
+            );
+
+        foreach (var (table, index) in declared)
         {
-            foreach (var index in translation.IndexesKept(table))
+            var found = await catalog
+                .LookForAsync(table, index, cancellationToken, compareConditions)
+                .ConfigureAwait(false);
+
+            if (found.Differences.Count > 0)
             {
-                var found = await catalog
-                    .LookForAsync(table.Table, index, cancellationToken, compareConditions)
-                    .ConfigureAwait(false);
-
-                if (found.Differences.Count > 0)
+                differing.Add(Said(found, translation.Written(table, index)!));
+            }
+            else
+            {
+                if (found.UnreadKey is { } reason)
                 {
-                    differing.Add(Said(found, translation.Written(table.Table, index)!));
+                    warnings.Add(found.SaidOfKey(reason));
                 }
-                else
-                {
-                    if (found.UnreadKey is { } reason)
-                    {
-                        warnings.Add(found.SaidOfKey(reason));
-                    }
 
-                    if (found.Condition is { } condition)
-                    {
-                        warnings.Add(found.SaidOf(condition));
-                    }
+                if (found.Condition is { } condition)
+                {
+                    warnings.Add(found.SaidOf(condition));
                 }
             }
         }

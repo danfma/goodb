@@ -227,6 +227,7 @@ internal static class ViewStatements
         )
         {
             Module = module.Name,
-            View = new ViewModel(statement.Query),
+            View = new ViewModel(statement.Query) { IsMaterialized = statement.IsMaterialized },
+            Indexes = statement.Indexes,
         };
 }

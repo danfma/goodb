@@ -89,6 +89,10 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { IsGenerated = true };
             }
+            else if (definition.Name == AnnotationCatalog.Materialized)
+            {
+                declared = declared with { IsMaterialized = true };
+            }
             else if (definition.Name == AnnotationCatalog.Default)
             {
                 declared = declared with

@@ -5,6 +5,14 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <summary>Why an annotation has no meaning where it stands.</summary>
 internal static class AnnotationPlacement
 {
+    // What another makes is kept or not by who makes it.
+    private static string? OfView(AnnotationDefinition definition, AnnotationTarget target) =>
+        definition.Name == AnnotationCatalog.Table ? null
+        : target.IsExternal
+            ? $"'@{definition.Name}' does not go on an external view, which takes '@table(\"…\")'"
+        : definition.Name == AnnotationCatalog.Materialized ? null
+        : $"'@{definition.Name}' does not go on a view, which takes '@table(\"…\")' and '@materialized'";
+
     /// <summary><see langword="null"/> when <paramref name="annotation"/> may be one of <paramref name="target"/>.</summary>
     public static string? Refusal(
         AnnotationDefinition definition,
@@ -20,9 +28,12 @@ internal static class AnnotationPlacement
 
         if (target.Kind == DeclarationKind.View)
         {
-            return definition.Name == AnnotationCatalog.Table
-                ? null
-                : $"'@{definition.Name}' does not go on a view, which takes '@table(\"…\")'";
+            return OfView(definition, target);
+        }
+
+        if (definition.Name == AnnotationCatalog.Materialized)
+        {
+            return $"'@{definition.Name}' goes before a 'view', whose rows it keeps";
         }
 
         if (definition.Name == AnnotationCatalog.ForeignKey)

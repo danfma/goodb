@@ -92,11 +92,23 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         TableRef view,
         IReadOnlyList<string> columns,
         SqlStatement query,
-        IReadOnlyList<SqlBind> binds
-    ) =>
-        $"CREATE VIEW {QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))}){ViewOptions} AS {RenderWritten(query, binds)}";
+        IReadOnlyList<SqlBind> binds,
+        bool isMaterialized
+    )
+    {
+        var named = $"{QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))})";
+        var written = RenderWritten(query, binds);
 
-    public abstract string ViewExists(TableRef view);
+        return isMaterialized && KeepsRowsOfViews
+            ? $"CREATE MATERIALIZED VIEW {named} AS {written} WITH DATA"
+            : $"CREATE VIEW {named}{ViewOptions} AS {written}";
+    }
+
+    public abstract bool KeepsRowsOfViews { get; }
+
+    public abstract string ViewExists(TableRef view, bool isMaterialized);
+
+    public abstract string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads);
 
     public abstract string ParameterCast(string dslType);
 

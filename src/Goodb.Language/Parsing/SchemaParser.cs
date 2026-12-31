@@ -545,7 +545,7 @@ internal sealed class SchemaParser
             new AnnotationTarget(DeclarationKind.View, nameToken.Text)
         );
 
-        SkipUnitDeclaration();
+        var indexes = ViewRulesBlock.ReadPast(_tokens, nameToken.Text, declared.IsMaterialized);
         _tokens.Covered(nameToken, _declarationStart);
 
         _views.Add(
@@ -561,7 +561,8 @@ internal sealed class SchemaParser
             )
             {
                 Module = _moduleName,
-                View = new ViewModel(Query: null),
+                View = new ViewModel(Query: null) { IsMaterialized = declared.IsMaterialized },
+                Indexes = indexes,
             }
         );
     }
@@ -779,7 +780,9 @@ internal sealed class SchemaParser
         var declared = DeclarationAnnotations.Read(
             _tokens,
             [.. annotations, .. afterName],
-            isView ? new AnnotationTarget(DeclarationKind.View, name) : entityTarget
+            isView
+                ? new AnnotationTarget(DeclarationKind.View, name) { IsExternal = true }
+                : entityTarget
         );
 
         // A trait is as new as annotations, so it never had a 'db(…)'.

@@ -212,7 +212,7 @@ internal static class SchemaReader
                 queries.TryGetValue(x.NameLocation!, out var query)
                     ? x with
                     {
-                        View = new ViewModel(query),
+                        View = x.View! with { Query = query },
                     }
                     : x
             ),

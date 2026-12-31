@@ -10,7 +10,13 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
 {
     public static ViewReview Empty { get; } = new([], []);
 
-    public IEnumerable<string> Notes => [.. Differing, .. Warnings];
+    /// <summary>The materialized ones that keep what row level security holds back (<c>ORM699</c>).</summary>
+    public IReadOnlyList<string> OverRowSecurity { get; init; } = [];
+
+    /// <summary>Those that are there as they were made, whose indexes can be looked for.</summary>
+    public IReadOnlyList<ResolvedView> There { get; init; } = [];
+
+    public IEnumerable<string> Notes => [.. Differing, .. OverRowSecurity, .. Warnings];
 
     /// <param name="catalog">The views of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
@@ -27,6 +33,8 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
     {
         var differing = new List<string>();
         var warnings = new List<string>();
+        var overRowSecurity = new List<string>();
+        var there = new List<ResolvedView>();
 
         foreach (var view in source.ViewsAfter(applied))
         {
@@ -38,7 +46,7 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
             {
                 differing.Add(
                     $"The view {found.Name} is not there, which {MakerOf(source, applied, view)} made. "
-                        + "Run its 'CREATE VIEW', which 'goodb migration script' writes."
+                        + $"Run its '{CreationOf(view)}', which 'goodb migration script' writes."
                 );
             }
 
@@ -48,10 +56,29 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
             {
                 warnings.Add(warning);
             }
+
+            if (!found.IsThere || found.Differences.Count > 0)
+            {
+                continue;
+            }
+
+            there.Add(view);
+
+            overRowSecurity.AddRange(
+                await catalog.RowSecurityUnderAsync(view, cancellationToken).ConfigureAwait(false)
+            );
         }
 
-        return new ViewReview(differing, warnings);
+        return new ViewReview(differing, warnings)
+        {
+            OverRowSecurity = overRowSecurity,
+            There = there,
+        };
     }
+
+    /// <summary>The first words of the statement that makes the view on PostgreSQL.</summary>
+    public static string CreationOf(ResolvedView view) =>
+        view.IsMaterialized ? "CREATE MATERIALIZED VIEW" : "CREATE VIEW";
 
     // The first of them after which there is a view of that name.
     private static string MakerOf(

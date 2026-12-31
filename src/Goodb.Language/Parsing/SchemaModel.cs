@@ -291,6 +291,9 @@ internal sealed record ViewModel(QueryModel? Query)
 {
     /// <summary>The entities that it reads, directly and through other views, as <c>module.Entity</c>, in order.</summary>
     public EquatableArray<string> Reads { get; init; } = new([]);
+
+    /// <summary>Whether it keeps its rows, as <c>@materialized</c> says.</summary>
+    public bool IsMaterialized { get; init; }
 }
 
 /// <summary>A declared value property.</summary>

@@ -63,7 +63,13 @@ internal static class ViewBindingEmitter
 
         writer.Unit = "ViewExists";
         writer.Line().Line($"public string ViewExistsSql({DialectId} dialect) =>");
-        DialectSwitch.WriteSwitchArg(writer, "    ", "dialect", x => x.ViewExists(view.Name), ";");
+        DialectSwitch.WriteSwitchArg(
+            writer,
+            "    ",
+            "dialect",
+            x => x.ViewExists(view.Name, view.IsMaterialized),
+            ";"
+        );
 
         return writer.Close().ToString();
     }
@@ -74,12 +80,29 @@ internal static class ViewBindingEmitter
         bool createsSchema
     )
     {
-        var create = renderer.CreateView(view.Name, view.Columns, view.Statement, view.Binds);
-
         var schema = createsSchema
             ? renderer.Render(new CreateSchemaStatement(view.Name.Schema!))
             : string.Empty;
 
-        return schema.Length == 0 ? create : $"{schema}; {create}";
+        string[] statements =
+        [
+            schema,
+            view.IsMaterialized
+                ? renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads)
+                : string.Empty,
+            renderer.CreateView(
+                view.Name,
+                view.Columns,
+                view.Statement,
+                view.Binds,
+                view.IsMaterialized
+            ),
+            .. view.IndexesIn(renderer)
+                .Select(x =>
+                    renderer.Render(new CreateIndexStatement(view.Name, x, IfNotExists: false))
+                ),
+        ];
+
+        return string.Join("; ", statements.Where(x => x.Length > 0));
     }
 }

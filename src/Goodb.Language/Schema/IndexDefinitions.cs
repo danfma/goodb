@@ -313,7 +313,12 @@ internal static class IndexDefinitions
 
     /// <summary>The name that a declaration over these columns has when none is written.</summary>
     public static string DerivedName(string table, IndexModel index, IEnumerable<string> columns) =>
-        ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
+        index.IsPrimary
+            ? ConstraintNames.OfEntity(ConstraintKind.Primary, table, [.. columns])
+            : ConstraintNames.Of(
+                $"{table}_{string.Join("_", columns)}",
+                index.IsUnique ? "key" : "idx"
+            );
 
     // What a member gives the derived name: its columns, and for a call the function and the columns that it reads. Empty
     // when one of them has no column.

@@ -130,6 +130,9 @@ internal sealed record IndexModel(
     /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>
     public bool IsNamedAsRule { get; init; }
 
+    /// <summary>Whether it is the <c>primary</c> of a materialized view (099), which is an index there and no key.</summary>
+    public bool IsPrimary { get; init; }
+
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 

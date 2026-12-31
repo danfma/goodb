@@ -162,7 +162,15 @@ public sealed class ViewConformanceTests
             var sql in RepositorySchemas
                 .Statements(tables, renderer)
                 .Append($"INSERT INTO {table} ({Columns}) VALUES ({row})")
-                .Append(renderer.CreateView(view.Name, view.Columns, view.Statement, view.Binds))
+                .Append(
+                    renderer.CreateView(
+                        view.Name,
+                        view.Columns,
+                        view.Statement,
+                        view.Binds,
+                        isMaterialized: false
+                    )
+                )
         )
         {
             await using var command = connection.CreateCommand();

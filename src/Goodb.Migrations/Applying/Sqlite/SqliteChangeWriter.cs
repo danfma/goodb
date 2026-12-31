@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
+using Goodb.Migrations.Translation.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
@@ -90,14 +91,11 @@ internal sealed class SqliteChangeWriter : IChangeWriter
     // SQLite makes a view over what is not there, and only the first read fails. So it is read where it is made.
     private static IEnumerable<ChangeSql> Make(MakeView change, StatementSource source)
     {
-        var columns = string.Join(", ", change.Columns.Select(Renderer.Quote));
+        var columns = string.Join(", ", change.Wanted.Columns.Select(Renderer.Quote));
 
         return
         [
-            new ChangeSql(
-                Renderer.CreateView(change.View, change.Columns, change.Query, change.Binds),
-                source
-            ),
+            new ChangeSql(SqliteTranslation.Instance.Written(change.Wanted), source),
             new SqliteReadOfView(
                 $"SELECT {columns} FROM {Renderer.QualifyTable(change.View)} LIMIT 0",
                 source
