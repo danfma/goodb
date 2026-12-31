@@ -705,6 +705,36 @@ and after a `group`. It takes no `when`, and is refused with a row lock (`ORM491
 It is one statement, with `row_number()`, on both databases. The database reads every candidate, so filter before `pick` what you
 can; an index on the keys followed by the order spares it a sort.
 
+## Views
+
+A `view` is a query that the database keeps, and that other queries read as they read an entity. Its members are those of its
+`select`, with their types:
+
+<!-- example:uses order -->
+```goql
+view LargeOrder {
+  from o in Order
+  where o.total >= 1000
+  select { o.id; o.customer; o.total }
+}
+
+query large_orders(least: Decimal) {
+  from o in LargeOrder where o.total >= least select o
+}
+```
+
+- It is a declaration of the schema, beside `entity`: `PascalCase`, and with `@table("…")` before it for another name in the
+  database.
+- Its query takes no parameters and no value of the session, and no `into`. Each thing that it selects has a name, and is a value or
+  a reference: no nested object, no collection. An `order by` needs a `take` or a `pick` after it. What breaks a rule is `ORM688`.
+- A view may read other views, of other modules too, and never itself.
+- It has no key and no table. It is not written to, and no member of an entity refers to it (`ORM689`).
+- On PostgreSQL every view is made `WITH (security_invoker = true)`, so the policies of the tables under it hold for who reads. Such
+  a unit needs the values of the session that it would need over the tables, and the role needs `SELECT` on the view and on what the
+  view reads. It takes PostgreSQL 15.
+- `EnsureCreated` makes the views after the tables. [Migrations](migrations.md#views) make them, and make them again when a table
+  that they read changes.
+
 ## Lists And Explicit Streams (`stream query`)
 
 A `query` with `from` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning

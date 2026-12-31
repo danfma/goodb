@@ -21,6 +21,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
 | `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables do not exist yet. |
 | Names across files and modules (`module.Name`) | **Implemented** | A name is looked for in its module, then in the whole project. See the [schema guide](guides/schema-basics.md#names-across-files-and-modules). |
+| `view`: a query that the database keeps and that is read as an entity | **Implemented** | On PostgreSQL 15 or later, `WITH (security_invoker = true)`, and on SQLite; `EnsureCreated` and migrations make them. Materialized views and views that the project does not own do not exist yet. See [views](guides/queries.md#views). |
 | `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/custom-types-and-database-features.md#external-entities). |
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |
 | `Json` and `JsonText` | **Implemented** | |
