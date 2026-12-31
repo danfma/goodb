@@ -295,20 +295,61 @@ public sealed class InstantRangeConformanceTests
         [
             async () => await session.PaidOn(Nowhere, far),
             async () => await session.DaysOfTenant(1, Nowhere, far),
-            async () => await session.PaidBetween(Nowhere, null, far),
-            async () => await session.PaidSinceIf(Nowhere, DateOnly.MaxValue.AddDays(-9)),
             async () => await session.MoveDay(Nowhere, far, far),
             async () => await session.MoveFirst(Nowhere, far, far),
             async () => await session.DropDay(1, Nowhere, far),
         ];
 
-        foreach (var call in calls)
-        {
-            await Assert.That(call).Throws<DbException>().WithMessageContaining("not recognized");
-        }
+        await AssertRefused(calls);
 
         // A filter that is off asks nothing of the zone.
         await Assert.That((await session.PaidSinceIf(Nowhere, null)).Count).IsEqualTo(147);
+    }
+
+    // A side that a 'when' leaves open reaches the end of the calendar, so there is no row there in this one.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_unknown_zone_is_refused_under_a_when_and_beside_other_rows(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPayment(1, 1, Utc(new DateTime(2025, 11, 2, 0, 0, 0)), "UTC", null);
+        await session.AddReceipt(1, 1, null);
+        var far = new DateOnly(1950, 1, 1);
+        await session.AddClosing(1, 1, far);
+        const string Nowhere = "America/Nowhere";
+
+        await AssertRefused(
+            async () => await session.PaidBetween(Nowhere, null, far),
+            async () => await session.PaidSinceIf(Nowhere, new DateOnly(2100, 1, 1)),
+            async () => await session.ReceiptsOn(Nowhere, far),
+            async () => await session.ClosingsWithPayments(Nowhere, far),
+            async () => await session.PaymentsOfClosings(Nowhere),
+            async () => await session.DropReceipts(Nowhere, far)
+        );
+
+        await Assert.That((await session.AllReceipts()).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_unknown_zone_is_refused_where_the_table_is_empty(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var far = new DateOnly(1950, 1, 1);
+        const string Nowhere = "America/Nowhere";
+
+        await AssertRefused(
+            async () => await session.PaidOn(Nowhere, far),
+            async () => await session.MoveDay(Nowhere, far, far),
+            async () => await session.DropDay(1, Nowhere, far)
+        );
+
+        // The condition of this 'delete' is inside an 'EXISTS' over its row, and there is no row.
+        await session.DropReceipts(Nowhere, far);
     }
 
     [Test]
@@ -322,16 +363,10 @@ public sealed class InstantRangeConformanceTests
         await session.AddClosing(1, 1, null);
         var far = new DateOnly(1950, 1, 1);
 
-        Func<Task>[] calls =
-        [
+        await AssertRefused(
             async () => await session.PaidOnOfSome(far),
-            async () => await session.ClosingsInAZone(far, "America/Nowhere"),
-        ];
-
-        foreach (var call in calls)
-        {
-            await Assert.That(call).Throws<DbException>().WithMessageContaining("not recognized");
-        }
+            async () => await session.ClosingsInAZone(far, "America/Nowhere")
+        );
     }
 
     [Test]
@@ -381,6 +416,14 @@ public sealed class InstantRangeConformanceTests
     }
 
     private static async Task Run(Func<Task> call) => await call();
+
+    private static async Task AssertRefused(params Func<Task>[] calls)
+    {
+        foreach (var call in calls)
+        {
+            await Assert.That(call).Throws<DbException>().WithMessageContaining("not recognized");
+        }
+    }
 
     // The zone may come before the tenant, and is the one that 'AT TIME ZONE' takes.
     private static string WithValues(string sql)

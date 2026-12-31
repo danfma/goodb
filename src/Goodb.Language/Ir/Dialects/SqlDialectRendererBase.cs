@@ -33,6 +33,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     // Set on the copy of the renderer that composes a statement, holding conditional sub-blocks rendered inside expressions.
     private List<IReadOnlyList<SqlFragment>>? _spliced;
 
+    // Set on the copy of the renderer that writes what is inside a block or a statement: the aliases of the tables
+    // around it, whose columns it may read (093).
+    private HashSet<string> _around = [];
+
     public abstract string EnumMember { get; }
 
     public abstract bool RendersCreateSchema { get; }
@@ -713,8 +717,27 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool isResult = false
     )
     {
-        var block = Lower(InstantRanges.Added(written));
+        var block = Lower(InstantRanges.Added(written, _around));
 
+        Within(InstantRanges.Tables(block.From, block.Joins))
+            .ComposeLowered(composer, block, numbered, isResult);
+    }
+
+    private SqlDialectRendererBase Within(IEnumerable<string> tables)
+    {
+        var inner = (SqlDialectRendererBase)MemberwiseClone();
+        inner._around = [.. _around, .. tables];
+
+        return inner;
+    }
+
+    private void ComposeLowered(
+        SqlComposer composer,
+        SelectBlock block,
+        bool numbered,
+        bool isResult
+    )
+    {
         if (block.From is BlockSource { IsMaterialized: true } materialized)
         {
             composer.Append("WITH " + Quote(StepName(block)) + " AS MATERIALIZED (");
@@ -1054,7 +1077,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Writes the <c>WHERE</c> of the rows of a collection, splicing conditional pieces when composing.</summary>
     protected string RenderWhere(SelectBlock rows, bool numbered)
     {
-        var where = InstantRanges.Added(rows).Where;
+        var where = InstantRanges.Added(rows, _around).Where;
+        var inner = Within(InstantRanges.Tables(rows.From, rows.Joins));
 
         if (where.Count == 0)
         {
@@ -1064,12 +1088,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         if (_spliced is null)
         {
             var sb = new StringBuilder();
-            AppendWhere(sb, where, numbered);
+            inner.AppendWhere(sb, where, numbered);
             return sb.ToString();
         }
 
         var composer = new SqlComposer();
-        ComposeWhere(composer, where, numbered);
+        inner.ComposeWhere(composer, where, numbered);
 
         return composer.HasConditionals ? Splice(composer.Fragments()) : composer.FixedText();
     }
@@ -1483,7 +1507,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         IReadOnlyList<SqlExpr> where,
         TableRef table,
         string? alias
-    ) => AppendWhere(sb, InstantRanges.Added(where, table, alias), numbered: true);
+    ) =>
+        Within(alias is null ? [] : [alias])
+            .AppendWhere(sb, InstantRanges.Added(where, table, alias, _around), numbered: true);
 
     private void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
     {
@@ -2048,10 +2074,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderExists(ExistsExpr exists, bool numbered)
     {
         var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
-        AppendJoins(sb, exists.Joins, numbered);
+        var inner = Within(InstantRanges.Tables(from: null, exists.Joins));
+        inner.AppendJoins(sb, exists.Joins, numbered);
 
-        var bounded = InstantRanges.Added(exists);
-        var conditions = bounded.Select(x => RenderConjunct(x, bounded.Count, numbered));
+        var bounded = InstantRanges.Added(exists, _around);
+        var conditions = bounded.Select(x => inner.RenderConjunct(x, bounded.Count, numbered));
 
         return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }

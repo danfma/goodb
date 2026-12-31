@@ -15,6 +15,7 @@ internal sealed class InstantRanges
     private readonly bool _isBare;
     private readonly HashSet<string> _tables;
     private readonly HashSet<string> _own;
+    private readonly HashSet<string> _rows;
     private readonly Dictionary<string, SqlExpr> _computed;
     private readonly IReadOnlyList<SqlExpr> _where;
 
@@ -22,15 +23,20 @@ internal sealed class InstantRanges
         IReadOnlyList<SqlExpr> where,
         RowSource? from,
         IEnumerable<string> sources,
-        IReadOnlyList<SqlJoinClause> joins
+        IReadOnlyList<SqlJoinClause> joins,
+        IEnumerable<string> around
     )
     {
         var joined = joins.OfType<SqlJoin>().ToList();
-        var tables = joined.Select(x => x.Target).Concat(new[] { from }.OfType<TableSource>());
-        var related = where.OfType<ExistsExpr>().SelectMany(x => x.Joins).OfType<SqlJoin>();
+        var related = where
+            .OfType<ExistsExpr>()
+            .SelectMany(x => x.Joins)
+            .OfType<SqlJoin>()
+            .ToList();
 
         _isBare = from is TableSource { Alias: null };
-        _tables = [.. tables.Select(x => x.Alias).OfType<string>()];
+        _tables = [.. Tables(from, joins)];
+        _rows = [.. around, .. _tables, .. Tables(from: null, related)];
 
         // A row that is joined, here or in the 'EXISTS' of a write, is of the row that it is joined to.
         _own =
@@ -105,19 +111,33 @@ internal sealed class InstantRanges
 
         var bounds = Bounds(instant, comparison, day).ToList();
 
-        return bounds.Count == 0 ? null : bounds.Concat(ZoneIsKnown(zoned));
+        return bounds.Count > 0 && ZoneIsKnown(zoned) is { } known ? bounds.Concat(known) : null;
     }
 
     // The database refuses a zone that it does not know when it reads the time of a row, and with the bounds it may
-    // read none. One that is the same for every row is asked for once, so that the statement is still refused.
-    private IEnumerable<SqlExpr> ZoneIsKnown(InZoneExpr zoned)
+    // read none. One that is the same for every row is asked for once, so that the statement is still refused. The
+    // column of a row is refused with its row. Any other has no bounds, which is what null says.
+    private IEnumerable<SqlExpr>? ZoneIsKnown(InZoneExpr zoned)
     {
         var zone = InPlace(zoned.Zone);
 
-        return SqlInspect.Any(zone, x => x is ColumnExpr || IsOfTheRowOrCostly(x))
-            ? []
-            : [new IsNullExpr(zoned with { Instant = new NowExpr(), Zone = zone }, Negated: true)];
+        if (SqlInspect.Any(zone, x => x is ColumnExpr || IsCostly(x)))
+        {
+            return IsColumnOfARow(zone) ? [] : null;
+        }
+
+        return [new IsNullExpr(zoned with { Instant = new NowExpr(), Zone = zone }, Negated: true)];
     }
+
+    // A value that the query around computes is read as a column too, of an alias that is of no table.
+    private bool IsColumnOfARow(SqlExpr zone) =>
+        zone switch
+        {
+            GroupExpr group => IsColumnOfARow(group.Inner),
+            GuardedExpr guarded => IsColumnOfARow(guarded.Value),
+            ColumnExpr column => column.Alias is null ? _isBare : _rows.Contains(column.Alias),
+            _ => false,
+        };
 
     private bool IsStored(ColumnExpr column) =>
         column.Alias is null ? _isBare : _tables.Contains(column.Alias);
@@ -126,9 +146,12 @@ internal sealed class InstantRanges
         expression switch
         {
             ColumnExpr column => column.Alias is null || _own.Contains(column.Alias),
-            DatabaseCallExpr or AggregateExpr or RowValueExpr => true,
-            _ => SqlInspect.IsSubqueryNode(expression),
+            _ => IsCostly(expression),
         };
+
+    private static bool IsCostly(SqlExpr expression) =>
+        expression is DatabaseCallExpr or AggregateExpr or RowValueExpr
+        || SqlInspect.IsSubqueryNode(expression);
 
     // The expression with what each column that is computed for a row stands for.
     private SqlExpr InPlace(SqlExpr expression) =>
@@ -145,8 +168,19 @@ internal sealed class InstantRanges
             _ => expression,
         };
 
+    /// <summary>The aliases of the tables that a source and its joins read.</summary>
+    public static IEnumerable<string> Tables(RowSource? from, IReadOnlyList<SqlJoinClause> joins) =>
+        joins
+            .OfType<SqlJoin>()
+            .Select(x => x.Target)
+            .Concat(new[] { from }.OfType<TableSource>())
+            .Select(x => x.Alias)
+            .OfType<string>();
+
     /// <summary>The block with the bounds of the instants that its <c>WHERE</c> compares the day of.</summary>
-    public static SelectBlock Added(SelectBlock block) =>
+    /// <param name="block">The block.</param>
+    /// <param name="around">The aliases of the tables of what the block is inside of.</param>
+    public static SelectBlock Added(SelectBlock block, IEnumerable<string> around) =>
         block.Where.Count == 0
             ? block
             : block with
@@ -157,7 +191,8 @@ internal sealed class InstantRanges
                         block.Where,
                         block.From,
                         BlockSealer.Defines(block),
-                        block.Joins
+                        block.Joins,
+                        around
                     ).Bounded,
                 ],
             };
@@ -166,12 +201,13 @@ internal sealed class InstantRanges
     public static IReadOnlyList<SqlExpr> Added(
         IReadOnlyList<SqlExpr> where,
         TableRef table,
-        string? alias
-    ) => [.. new InstantRanges(where, new TableSource(table, alias), [], []).Bounded];
+        string? alias,
+        IEnumerable<string> around
+    ) => [.. new InstantRanges(where, new TableSource(table, alias), [], [], around).Bounded];
 
     /// <summary>The conditions over sources that are joined to the row of the statement around, with their bounds.</summary>
-    public static IReadOnlyList<SqlExpr> Added(ExistsExpr exists) =>
-        [.. new InstantRanges(exists.Conditions, from: null, [], exists.Joins).Bounded];
+    public static IReadOnlyList<SqlExpr> Added(ExistsExpr exists, IEnumerable<string> around) =>
+        [.. new InstantRanges(exists.Conditions, from: null, [], exists.Joins, around).Bounded];
 
     // A zone is up to sixteen hours from UTC, on either side. The upper bound is taken in, since the last day of the
     // calendar may have no end after it: PostgreSQL holds that day, and the last instant, as infinity.

@@ -180,7 +180,7 @@ public sealed class InstantRangeTests
 
     [Test]
     [Arguments("")]
-    [Arguments("take 5")]
+    [Arguments("order by h.id take 5")]
     public async Task A_value_of_the_query_around_is_no_column_to_take_a_zone_from(string page)
     {
         var text = Text(
