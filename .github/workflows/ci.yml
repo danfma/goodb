@@ -206,9 +206,36 @@ jobs:
           overwrite: true
           if-no-files-found: ignore
 
-  format-and-tooling:
-    # dotnet format, the suites of Core, of parity and of the language server, packages, Zed extension, grammars,
-    # release scripts and documentation site.
+  lint:
+    # dotnet format, alone because it takes as long as all of `tooling`.
+    needs: [ quick-checks ]
+    if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSIONS }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Restore dependencies
+        run: dotnet restore Goodb.slnx
+
+      - name: Lint check (dotnet format)
+        # dotnet format compiles in Debug and runs the source generator to resolve generated
+        # types. A Release-only build leaves the Debug compilation without them (CS0246), so
+        # build Debug first, then verify formatting without re-restoring.
+        run: |
+          dotnet build Goodb.slnx --no-restore
+          dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
+
+  tooling:
+    # The suites of Core, of parity and of the language server, packages, Zed extension, grammars, release scripts and
+    # documentation site.
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
     runs-on: ubuntu-latest
@@ -243,16 +270,7 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore Goodb.slnx
 
-      - name: Lint check (dotnet format)
-        # dotnet format compiles in Debug and runs the source generator to resolve generated
-        # types. A Release-only build leaves the Debug compilation without them (CS0246), so
-        # build Debug first, then verify formatting without re-restoring.
-        run: |
-          dotnet build Goodb.slnx --no-restore
-          dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
-
-      # The parts below do not depend on the format check or on each other: each one still runs when
-      # an earlier part failed.
+      # The parts below do not depend on each other: each one still runs when an earlier part failed.
       - name: Run the test suites of Core, parity and the language server
         if: ${{ !cancelled() }}
         run: |
@@ -656,7 +674,8 @@ jobs:
       - already-green
       - quick-checks
       - build
-      - format-and-tooling
+      - lint
+      - tooling
       - tests-migrations
       - tests-language
       - conformance
@@ -673,7 +692,8 @@ jobs:
           ALREADY_GREEN_URL: ${{ needs.already-green.outputs.verified_run_url }}
           QUICK_RESULT: ${{ needs.quick-checks.result }}
           BUILD_RESULT: ${{ needs.build.result }}
-          FORMAT_TOOLING_RESULT: ${{ needs.format-and-tooling.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TOOLING_RESULT: ${{ needs.tooling.result }}
           MIGRATIONS_RESULT: ${{ needs.tests-migrations.result }}
           LANGUAGE_RESULT: ${{ needs.tests-language.result }}
           CONFORMANCE_RESULT: ${{ needs.conformance.result }}
@@ -695,7 +715,8 @@ jobs:
           for pair in \
             "quick-checks:$QUICK_RESULT" \
             "build:$BUILD_RESULT" \
-            "format-and-tooling:$FORMAT_TOOLING_RESULT" \
+            "lint:$LINT_RESULT" \
+            "tooling:$TOOLING_RESULT" \
             "tests-migrations:$MIGRATIONS_RESULT" \
             "tests-language:$LANGUAGE_RESULT" \
             "conformance:$CONFORMANCE_RESULT"

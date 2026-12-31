@@ -43,6 +43,25 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
   the driver has a say in it. Nothing fails when it is forgotten.
 - `-p:NpgsqlVersion=` builds the provider itself against another version, which no application has.
 
+## The jobs of CI
+
+A run of `.github/workflows/ci.yml` takes as long as `quick-checks`, the slowest of the jobs after it, and `ci`.
+
+| Job | What it does |
+| --- | --- |
+| `already-green` | On `main` only: skips the rest when the same commit already passed |
+| `quick-checks` | The version of Npgsql, the scripts of CI, the notes for agents and CSharpier. The jobs below wait for it |
+| `build` | Builds the solution, lists every test, publishes the two AOT smoke tests and the language server and runs them, compiles the first for .NET 10, and runs a part of `Goodb.Migrations.FunctionalTests` |
+| `lint` | `dotnet format`, on a Debug build of its own |
+| `tooling` | The suites of Core, of parity and of the language server, the packages, the Zed extension, the grammars, the scripts of a release and the documentation site |
+| `tests-migrations` | `Goodb.Migrations.Tests` and the other part of `Goodb.Migrations.FunctionalTests` |
+| `tests-language` | `Goodb.Language.Tests` and `Goodb.SourceGeneration.Tests` |
+| `conformance` | Four shards of the conformance tests. The first also has the other suites of PostgreSQL, `Goodb.FunctionalTests` and the smoke of the benchmarks |
+| `ci` | Fails unless every job above succeeded and every test ran once. The rule of `main` asks for this one |
+
+A new job goes in three places of `ci`: its `needs`, the `env` of its first step, and the list which that step reads. A
+job that runs tests uploads its TRX files as `test-trx-<name>`, or `ci` says that they did not run.
+
 ## Rules
 
 - A change of SQL is proven where it runs. The text of a statement in a generator test says nothing of what a database
@@ -64,7 +83,7 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
 - CI divides the conformance tests in four, and those of `tests/Goodb.Migrations.FunctionalTests` in two, by the start
   of the name of the class. A group that is added or changed has to leave every class in exactly one.
 - The groups are chosen so that the jobs take about the same time, so letters are not in order. The durations are in
-  the TRX files, which only a run that failed keeps. At most eight long jobs run for a change.
+  the TRX files, which only a run that failed keeps. At most nine long jobs run for a change.
 - Test projects are not AOT (Testcontainers, Npgsql). What has to be AOT has a use in one of the two smoke tests, which
   CI publishes.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
