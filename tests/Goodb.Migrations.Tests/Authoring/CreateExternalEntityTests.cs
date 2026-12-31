@@ -179,37 +179,48 @@ public sealed class CreateExternalEntityTests
             );
     }
 
-    // The key gains a part of an entity that the module of what leaves did not reach before, so it is found in no other way.
+    // The key gains a part of an entity that the module of what leaves did not reach before, and may not reach after.
     [Test]
-    [Arguments("external ", "", "keep entity Ticket")]
-    [Arguments("", "", "keep entity Ticket")]
-    [Arguments("external ", "entity Ticket { id: Int @primary }", "alter entity Ticket {")]
-    [Arguments("", "entity Ticket { id: Int @primary }", "alter entity Ticket {")]
+    [MatrixDataSource]
     public async Task What_leaves_stands_before_a_key_that_gains_a_reference_to_an_entity_of_another_module(
-        string word,
-        string stays,
-        string departure
+        [Matrix("external ", "")] string word,
+        [Matrix("m", "seats")] string seatModule,
+        [Matrix(true, false)] bool isTicketGone
     )
     {
         var halls = "module halls; " + word + "entity Hall { id: Int @primary }";
+        var prefix = seatModule == "m" ? "" : seatModule + ".";
+
+        string[] Files(string seat, string tickets) =>
+            prefix.Length == 0
+                ? [halls, "module m; " + seat + " " + tickets]
+                : [halls, "module seats; " + seat, "module m; " + tickets];
 
         var first = Created(
             [],
-            halls,
-            "module m; external entity Seat { code: Uuid @primary } "
-                + "entity Ticket { id: Int @primary; seat: Seat }"
+            Files(
+                "external entity Seat { code: Uuid @primary }",
+                $"entity Ticket {{ id: Int @primary; seat: {prefix}Seat }}"
+            )
         );
 
         var second = Created(
             [first],
-            halls,
-            "module m; external entity Seat { code: Uuid; hall: halls.Hall; rules { primary(hall, code) } } "
-                + stays
+            Files(
+                "external entity Seat { code: Uuid; hall: halls.Hall; rules { primary(hall, code) } }",
+                isTicketGone ? "" : "entity Ticket { id: Int @primary }"
+            )
         );
 
         await Assert
             .That(Statements(second))
-            .IsEquivalentTo([departure, "external entity Seat {"], CollectionOrdering.Matching);
+            .IsEquivalentTo(
+                [
+                    isTicketGone ? "keep entity Ticket" : "alter entity Ticket {",
+                    "external entity Seat {",
+                ],
+                CollectionOrdering.Matching
+            );
     }
 
     // The policy stays, and so does the reference that it reads: nothing leaves, and nothing has to go before it.
