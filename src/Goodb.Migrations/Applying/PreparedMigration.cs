@@ -131,7 +131,7 @@ internal sealed class PreparedMigration
             ? changes.Where(x => x.Change is RefuseRowSecurity).ToList()
             : [];
 
-        changes = [.. changes.Except(asked)];
+        changes = [.. changes.Where(x => !asked.Contains(x))];
 
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
 

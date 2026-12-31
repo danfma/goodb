@@ -113,8 +113,7 @@ internal interface ISqlDialectRenderer
 
     /// <summary>
     /// The one statement that fails where a table under any of these materialized views, as they are in the database, has row
-    /// level security (099, <c>ORM699</c>). One that is not there is
-    /// passed over. Empty for a database that has none.
+    /// level security (099, <c>ORM699</c>). One that is not there is passed over. Empty for a database that has none.
     /// </summary>
     /// <param name="views">The views, one at least.</param>
     /// <param name="staysWhenRefused">Whether what turned it on is not taken back, which the message then says.</param>

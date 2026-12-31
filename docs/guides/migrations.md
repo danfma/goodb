@@ -333,7 +333,8 @@ alter @materialized view shop.StatusTotal {
   schema had at any moment of the file: where row level security came under one, by the file or by hand since, the whole file is
   refused. Drop the view, or remove `@materialized`, in that file. `status` tells of one that got it outside the migrations.
 - A file `without transaction` is asked after its last statement. What ran stays, and the file is not recorded: drop the view in a
-  migration before it, or turn row level security off again, and apply once more.
+  migration before it, or turn row level security off again, and apply once more. The file runs from its first statement then, so
+  each has to bear running twice.
 - A view that an earlier file left to something else (`external view`) belongs to whoever has it now, and is not asked about.
 
 ### External Views

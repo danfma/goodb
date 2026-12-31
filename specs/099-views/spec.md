@@ -175,7 +175,7 @@ view DailySales {
   each that is there is followed from its oid down to the tables. Row level security under one refuses the migration
   whole. An `adopt` reads no rows and is asked about at that end alone. One `without transaction` is asked after its last
   statement; its statements stay, and it is not recorded. `EnsureCreated` asks before it makes the view and of one that is
-  there, and `status` says it of those that are there. A view that an earlier migration left to something else is not asked
+  there, and `status` says it of those that are there as they were made. A view that an earlier migration left to something else is not asked
   about. What a function reads is not known, and row level security of a parent or a partition that no view names is none
   of the view: PostgreSQL applies the policies of the table that is named.
 - **FR-020**: It is made with its rows. PostgreSQL refuses to read one that was made without them (R6). `std::now()` in
