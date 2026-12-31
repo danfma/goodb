@@ -156,6 +156,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
         )
         {
             CheckTime = checkTimes.Of(target, columns),
+            UpdateAction = UpdateActionFromText(rows[0].OnUpdate),
         };
     }
 
@@ -166,6 +167,9 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
                 .Rules.Where(x => x.Kind == SqliteRuleKind.Check && x.Name is not null)
                 .Select(x => new FoundCheck(x.Name!)),
         ];
+
+    private static string? UpdateActionFromText(string text) =>
+        string.Equals(text, "NO ACTION", StringComparison.OrdinalIgnoreCase) ? null : text;
 
     private static DatabaseDeleteAction DeleteActionFromText(string text)
     {

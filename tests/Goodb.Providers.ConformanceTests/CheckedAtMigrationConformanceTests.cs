@@ -59,6 +59,9 @@ public sealed class CheckedAtMigrationConformanceTests
     private const string IsDeferred =
         "SELECT conname || ' ' || condeferred FROM pg_constraint WHERE contype = 'f' ORDER BY conname";
 
+    private const string DefinitionOfKey =
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'f'";
+
     private static readonly string[] PostgreSqlTables =
     [
         "CREATE SCHEMA app",
@@ -152,9 +155,7 @@ public sealed class CheckedAtMigrationConformanceTests
         var message = await DivergenceAsync(PostgreSql, database.DataSource, Declared);
 
         const string remedy =
-            "ALTER TABLE \"app\".\"player\" DROP CONSTRAINT \"of_team\", ADD CONSTRAINT "
-            + "\"player_team_id_fkey\" FOREIGN KEY (\"team_id\") REFERENCES \"app\".\"team\" (\"id\") "
-            + "DEFERRABLE INITIALLY DEFERRED;";
+            "ALTER TABLE \"app\".\"player\" ALTER CONSTRAINT \"of_team\" DEFERRABLE INITIALLY DEFERRED;";
 
         await Assert.That(message).Contains("has INITIALLY IMMEDIATE").And.Contains(remedy);
 
@@ -168,7 +169,7 @@ public sealed class CheckedAtMigrationConformanceTests
 
         // One that may be put off, and is not, is checked by each statement.
         await database.ExecuteAsync(
-            "ALTER TABLE app.player ALTER CONSTRAINT player_team_id_fkey DEFERRABLE INITIALLY IMMEDIATE"
+            "ALTER TABLE app.player ALTER CONSTRAINT of_team DEFERRABLE INITIALLY IMMEDIATE"
         );
 
         await AssertAgreesAsync(PostgreSql, database.DataSource, AtOnce);
@@ -227,7 +228,10 @@ public sealed class CheckedAtMigrationConformanceTests
             await Assert
                 .That(message)
                 .Contains("has INITIALLY IMMEDIATE")
-                .And.Contains("(\"id\") DEFERRABLE INITIALLY DEFERRED, run PRAGMA");
+                .And.Contains(
+                    "rebuild \"app.player\" with the clause of its foreign key over \"team_id\""
+                )
+                .And.Contains("only DEFERRABLE INITIALLY DEFERRED added");
 
             await database.ExecuteAsync("DROP TABLE goodb_migration_history");
             await BaselineAsync(LanguageMigrations.SqliteDirectory([AtOnce]), database.DataSource);
@@ -280,7 +284,33 @@ public sealed class CheckedAtMigrationConformanceTests
     }
 
     [Test]
-    public async Task The_remedy_of_status_keeps_what_only_the_database_says()
+    public async Task The_remedy_of_the_time_alone_alters_the_key_and_keeps_what_only_the_database_says()
+    {
+        const string all = "MATCH FULL ON UPDATE CASCADE ON DELETE SET DEFAULT";
+
+        const string remedy =
+            "ALTER TABLE \"app\".\"player\" ALTER CONSTRAINT \"player_team_id_fkey\" DEFERRABLE INITIALLY DEFERRED;";
+
+        await using var database = await AdoptedByPostgreSqlAsync(all, Declared);
+        var message = await DivergenceAsync(PostgreSql, database.DataSource, Declared);
+
+        await Assert.That(message).Contains(remedy).And.DoesNotContain("DROP CONSTRAINT");
+
+        await database.ExecuteAsync(remedy);
+
+        await Assert
+            .That(await database.RowsAsync(DefinitionOfKey))
+            .IsEquivalentTo([
+                $"FOREIGN KEY (team_id) REFERENCES app.team(id) {all} DEFERRABLE INITIALLY DEFERRED",
+            ]);
+
+        var status = await StatusAsync(PostgreSql, database.DataSource, Declared);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    public async Task The_remedy_of_a_key_that_is_made_again_keeps_the_time_and_says_what_it_would_lose()
     {
         const string deleteRule = """
             create module app
@@ -288,13 +318,207 @@ public sealed class CheckedAtMigrationConformanceTests
             create entity Player { id: Int @primary; team: Team @when_deleted(delete) }
             """;
 
-        await Assert
-            .That(await RemedyOfAsync("ON DELETE CASCADE", Declared))
-            .Contains("ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;");
+        await using var putOff = await AdoptedByPostgreSqlAsync(
+            "DEFERRABLE INITIALLY DEFERRED",
+            deleteRule
+        );
 
         await Assert
-            .That(await RemedyOfAsync("DEFERRABLE INITIALLY DEFERRED", deleteRule))
-            .Contains("ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;");
+            .That(await DivergenceAsync(PostgreSql, putOff.DataSource, deleteRule))
+            .EndsWith("ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;");
+
+        await using var more = await AdoptedByPostgreSqlAsync(
+            "MATCH FULL ON UPDATE CASCADE DEFERRABLE INITIALLY IMMEDIATE",
+            deleteRule
+        );
+
+        await Assert
+            .That(await DivergenceAsync(PostgreSql, more.DataSource, deleteRule))
+            .Contains("ON DELETE CASCADE;")
+            .And.Contains("would lose MATCH FULL ON UPDATE CASCADE DEFERRABLE INITIALLY IMMEDIATE");
+    }
+
+    // The key of the schema is over another one of the target, so that it is made again (086).
+    [Test]
+    [Arguments("ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED", null)]
+    [Arguments("ON DELETE SET NULL (room_id)", null)]
+    [Arguments(
+        "ON UPDATE CASCADE ON DELETE SET DEFAULT",
+        "ON UPDATE CASCADE ON DELETE SET DEFAULT"
+    )]
+    public async Task The_remedy_of_another_referenced_key_keeps_what_the_schema_does_not_declare(
+        string clause,
+        string? lost
+    )
+    {
+        const string declared = """
+            create module app
+            create entity Room { id: Int @primary; tenant_id: Int; other: Int; rules { unique(tenant_id, id); unique(tenant_id, other) } }
+            create entity Booking { id: Int @primary; tenant_id: Int; room: Room? by (tenant_id shared, id) }
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            $"""
+            CREATE SCHEMA app;
+            CREATE TABLE app.room (id integer PRIMARY KEY, tenant_id integer NOT NULL, other integer NOT NULL,
+                UNIQUE (tenant_id, id), UNIQUE (tenant_id, other));
+            CREATE TABLE app.booking (id integer PRIMARY KEY, tenant_id integer NOT NULL, room_id integer,
+                CONSTRAINT of_room FOREIGN KEY (tenant_id, room_id) REFERENCES app.room (tenant_id, other) {clause});
+            """
+        );
+
+        await BaselineAsync(PostgreSqlDirectory(declared), database.DataSource);
+        var message = await DivergenceAsync(PostgreSql, database.DataSource, declared);
+        var remedy = message[message.IndexOf("ALTER TABLE", StringComparison.Ordinal)..];
+        var end = remedy.IndexOf(';') + 1;
+
+        await database.ExecuteAsync(remedy[..end]);
+
+        const string made = "FOREIGN KEY (tenant_id, room_id) REFERENCES app.room(tenant_id, id)";
+
+        await Assert
+            .That(await database.RowsAsync(DefinitionOfKey))
+            .IsEquivalentTo([lost is null ? $"{made} {clause}" : made]);
+
+        if (lost is null)
+        {
+            await Assert.That(remedy[end..]).IsEmpty();
+        }
+        else
+        {
+            await Assert.That(remedy[end..]).Contains($"would lose {lost}");
+        }
+    }
+
+    // PostgreSQL takes no column in SET NULL that the key does not have, and a column that the key of the database left as
+    // it was may take no null.
+    [Test]
+    [Arguments(
+        false,
+        "(tenant_id, room_id)",
+        "ON DELETE SET NULL (room_id)",
+        " ON DELETE SET NULL",
+        null
+    )]
+    [Arguments(
+        false,
+        "(tenant_id, room_id)",
+        "ON DELETE SET NULL (tenant_id)",
+        "",
+        "ON DELETE SET NULL (tenant_id)"
+    )]
+    [Arguments(
+        false,
+        "(tenant_id, room_id)",
+        "ON DELETE SET NULL",
+        " ON DELETE SET NULL",
+        "ON DELETE SET NULL (tenant_id, room_id)"
+    )]
+    [Arguments(true, "(room_id)", "ON DELETE SET NULL", " ON DELETE SET NULL (room_id)", null)]
+    public async Task The_remedy_of_PostgreSql_sets_to_null_only_columns_that_both_keys_have(
+        bool isDeclaredOverBoth,
+        string columns,
+        string clause,
+        string kept,
+        string? lost
+    )
+    {
+        var declared = Booking(isDeclaredOverBoth);
+        var referenced = columns.Replace("room_id", "id");
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            $"""
+            CREATE SCHEMA app;
+            CREATE TABLE app.room (id integer PRIMARY KEY, tenant_id integer NOT NULL, UNIQUE (tenant_id, id));
+            CREATE TABLE app.booking (id integer PRIMARY KEY, tenant_id integer NOT NULL, room_id integer,
+                FOREIGN KEY {columns} REFERENCES app.room {referenced} {clause});
+            """
+        );
+
+        await BaselineAsync(PostgreSqlDirectory(declared), database.DataSource);
+        var message = await DivergenceAsync(PostgreSql, database.DataSource, declared);
+        var remedy = message[message.IndexOf("ALTER TABLE", StringComparison.Ordinal)..];
+        var end = remedy.IndexOf(';') + 1;
+
+        await database.ExecuteAsync(remedy[..end]);
+
+        var made = isDeclaredOverBoth
+            ? "FOREIGN KEY (tenant_id, room_id) REFERENCES app.room(tenant_id, id)"
+            : "FOREIGN KEY (room_id) REFERENCES app.room(id)";
+
+        await Assert
+            .That(await database.RowsAsync(DefinitionOfKey))
+            .IsEquivalentTo([$"{made}{kept}"]);
+
+        await Assert
+            .That(remedy[end..])
+            .IsEqualTo(
+                lost is null
+                    ? ""
+                    : $" That would lose {lost}, which the foreign key of the database has: add to it what you want to keep."
+            );
+    }
+
+    // SQLite sets every column of the key to null, so the rule goes only with a key that has no other column.
+    [Test]
+    [Arguments(false, "(tenant_id, room_id)", " ON DELETE SET NULL")]
+    [Arguments(true, "(room_id)", "")]
+    public async Task The_remedy_of_Sqlite_sets_to_null_no_column_that_the_database_did_not(
+        bool isDeclaredOverBoth,
+        string columns,
+        string kept
+    )
+    {
+        var declared = Booking(isDeclaredOverBoth);
+        var referenced = columns.Replace("room_id", "id");
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await database.ExecuteAsync(
+            $"""
+            CREATE TABLE "app.room" (id INTEGER NOT NULL PRIMARY KEY, tenant_id INTEGER NOT NULL, UNIQUE (tenant_id, id));
+            CREATE TABLE "app.booking" (id INTEGER NOT NULL PRIMARY KEY, tenant_id INTEGER NOT NULL, room_id INTEGER,
+                FOREIGN KEY {columns} REFERENCES "app.room" {referenced} ON DELETE SET NULL);
+            """
+        );
+
+        await BaselineAsync(LanguageMigrations.SqliteDirectory([declared]), database.DataSource);
+        var message = await DivergenceAsync(Sqlite, database.DataSource, declared);
+
+        await Assert
+            .That(message)
+            .Contains($"\"id\"){kept}, run PRAGMA")
+            .And.Contains($"would lose ON DELETE SET NULL {columns}");
+    }
+
+    [Test]
+    public async Task The_remedy_of_Sqlite_adds_the_time_and_says_what_a_new_clause_would_lose()
+    {
+        const string deleteRule = """
+            create module app
+            create entity Team { id: Int @primary; name: String }
+            create entity Player { id: Int @primary; team: Team @when_deleted(delete) }
+            """;
+
+        const string adopted = "ON UPDATE CASCADE";
+
+        await using var time = await AdoptedBySqliteAsync($"{adopted} ON DELETE SET DEFAULT");
+        await BaselineAsync(LanguageMigrations.SqliteDirectory([Declared]), time.DataSource);
+
+        await Assert
+            .That(await DivergenceAsync(Sqlite, time.DataSource, Declared))
+            .Contains("kept as it is written there")
+            .And.Contains("only DEFERRABLE INITIALLY DEFERRED added");
+
+        await using var rule = await AdoptedBySqliteAsync(adopted);
+        await BaselineAsync(LanguageMigrations.SqliteDirectory([deleteRule]), rule.DataSource);
+
+        await Assert
+            .That(await DivergenceAsync(Sqlite, rule.DataSource, deleteRule))
+            .Contains("(\"id\") ON DELETE CASCADE, run PRAGMA")
+            .And.Contains($"would lose {adopted}");
     }
 
     [Test]
@@ -530,18 +754,7 @@ public sealed class CheckedAtMigrationConformanceTests
     // and 'status' finds nothing to say.
     private static async Task<string?> AdoptedAsync(string clause, string migration)
     {
-        await using var database = SqliteAppliedDatabase.Create();
-
-        foreach (var statement in SqliteTables)
-        {
-            await database.ExecuteAsync(statement);
-        }
-
-        await database.ExecuteAsync(
-            "CREATE TABLE \"app.player\" (id INTEGER NOT NULL PRIMARY KEY, "
-                + $"team_id INTEGER NOT NULL REFERENCES \"app.team\" (id) {clause})"
-        );
-
+        await using var database = await AdoptedBySqliteAsync(clause);
         await BaselineAsync(LanguageMigrations.SqliteDirectory([AtOnce]), database.DataSource);
         var report = await database.ApplyAsync(AtOnce, migration);
 
@@ -573,10 +786,24 @@ public sealed class CheckedAtMigrationConformanceTests
         return GoodbPostgres.CreateDataSource(connection.ConnectionString);
     }
 
-    // What 'status' tells to run for a key of the database with that clause.
-    private static async Task<string> RemedyOfAsync(string clause, string declared)
+    private static string Booking(bool isOverBoth)
     {
-        await using var database = await AppliedDatabase.CreateAsync();
+        var parts = isOverBoth ? " by (tenant_id shared, id)" : string.Empty;
+
+        return $$"""
+            create module app
+            create entity Room { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
+            create entity Booking { id: Int @primary; tenant_id: Int; room: Room?{{parts}} }
+            """;
+    }
+
+    // A database that was taken over by the migrations with that clause on its key.
+    private static async Task<AppliedDatabase> AdoptedByPostgreSqlAsync(
+        string clause,
+        string declared
+    )
+    {
+        var database = await AppliedDatabase.CreateAsync();
 
         foreach (var statement in PostgreSqlTables)
         {
@@ -590,7 +817,24 @@ public sealed class CheckedAtMigrationConformanceTests
 
         await BaselineAsync(PostgreSqlDirectory(declared), database.DataSource);
 
-        return await DivergenceAsync(PostgreSql, database.DataSource, declared);
+        return database;
+    }
+
+    private static async Task<SqliteAppliedDatabase> AdoptedBySqliteAsync(string clause)
+    {
+        var database = SqliteAppliedDatabase.Create();
+
+        foreach (var statement in SqliteTables)
+        {
+            await database.ExecuteAsync(statement);
+        }
+
+        await database.ExecuteAsync(
+            "CREATE TABLE \"app.player\" (id INTEGER NOT NULL PRIMARY KEY, "
+                + $"team_id INTEGER NOT NULL REFERENCES \"app.team\" (id) {clause})"
+        );
+
+        return database;
     }
 
     private static async Task<bool> IsPutOffBySqliteAsync(SqliteAppliedDatabase database)

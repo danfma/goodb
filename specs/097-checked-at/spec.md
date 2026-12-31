@@ -38,6 +38,10 @@ FOREIGN KEY (captain_id) REFERENCES player (id) DEFERRABLE INITIALLY DEFERRED
   statement is `ORM598`: rows that need each other would fail. The other way round is a remark, as for a delete rule of a
   database that was taken over (084). `DEFERRABLE INITIALLY IMMEDIATE` is checked by each statement, since Goodb never
   sends `SET CONSTRAINTS` for a unit.
+  Where the time alone differs, what `ORM598` tells to run alters the key (`ALTER CONSTRAINT`; on SQLite, the clause with
+  the time added), so that nothing else of it is lost. A key that is made again keeps the delete rule and the time that
+  the schema does not declare, and the message says what cannot be kept: `ON UPDATE`, `MATCH FULL`, `SET DEFAULT`, a
+  `DEFERRABLE` that is not deferred, and `SET NULL` of a column that the declared key does not have.
 - **FR-008**: On SQLite, a rebuild that would lose an adopted time of the check is `ORM249`, as for an adopted delete rule.
 - **FR-009**: PostgreSQL refuses to alter a table while a check of its rows waits (`55006`). In a schema with such a key, a
   change after a data statement or a `sql` block is preceded by `SET CONSTRAINTS ALL IMMEDIATE`, and the rows that come

@@ -2,6 +2,7 @@ using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
@@ -12,6 +13,8 @@ internal sealed class PostgreSqlConstraintDialect(string currentSchema) : IConst
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
     public IEqualityComparer<string> NameComparer => StringComparer.Ordinal;
+
+    public bool SetsSomeColumnsToNull => true;
 
     public string NormalizeName(string name) => ConstraintNames.AsStored(name);
 
@@ -57,6 +60,11 @@ internal sealed class PostgreSqlConstraintDialect(string currentSchema) : IConst
             ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {Renderer.Quote(name)}, ADD {added};"
             : $"Run: ALTER TABLE {qualified} ADD {added};";
     }
+
+    // Every constraint of PostgreSQL has a name.
+    public string FormatCheckAtCommitRemedy(TableRef table, FoundForeignKey existing) =>
+        $"Run: ALTER TABLE {Renderer.QualifyTable(table)} ALTER CONSTRAINT {Renderer.Quote(existing.Name!)}"
+        + $"{SqlDialectRendererBase.CheckTimeClause(ForeignKeyCheckTime.Commit)};";
 
     public string FormatValidateRemedy(TableRef table, string constraintName) =>
         $"Run: ALTER TABLE {Renderer.QualifyTable(table)} VALIDATE CONSTRAINT {Renderer.Quote(constraintName)};";

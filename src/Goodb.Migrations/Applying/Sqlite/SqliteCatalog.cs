@@ -30,7 +30,8 @@ internal sealed record SqliteForeignKeyRow(
     string Target,
     string From,
     string To,
-    string OnDelete
+    string OnDelete,
+    string OnUpdate
 );
 
 /// <summary>What a SQLite database says it holds, asked through a session.</summary>
@@ -181,14 +182,15 @@ internal sealed class SqliteCatalog(IDbSession session)
         RowsAsync(
             "SELECT f.id, f.\"table\", f.\"from\", "
                 + "coalesce(f.\"to\", (SELECT name FROM pragma_table_info(f.\"table\", 'main') "
-                + "WHERE pk = f.seq + 1), 'rowid'), f.on_delete "
+                + "WHERE pk = f.seq + 1), 'rowid'), f.on_delete, f.on_update "
                 + "FROM pragma_foreign_key_list(@p1, 'main') f ORDER BY f.id, f.seq",
             static x => new SqliteForeignKeyRow(
                 x.GetValue<long>(0),
                 x.GetValue<string>(1),
                 x.GetValue<string>(2),
                 x.GetValue<string>(3),
-                x.GetValue<string>(4)
+                x.GetValue<string>(4),
+                x.GetValue<string>(5)
             ),
             cancellationToken,
             table

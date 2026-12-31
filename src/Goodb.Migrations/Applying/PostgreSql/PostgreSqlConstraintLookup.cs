@@ -24,7 +24,9 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         + "JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum), ''), "
         + "coalesce(k.confdeltype::text, ''), "
         + "CASE WHEN k.contype = 'f' THEN pg_catalog.pg_get_constraintdef(k.oid) ELSE '' END, "
-        + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL, coalesce(k.condeferred, false) "
+        + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL, coalesce(k.condeferred, false), "
+        + "coalesce(k.condeferrable, false), coalesce(k.confupdtype::text, ''), "
+        + "coalesce(k.confmatchtype::text = 'f', false) "
         + "FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(schema_name, table_name, ord) "
         + "LEFT JOIN pg_catalog.pg_namespace n "
         + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, current_schema()) "
@@ -99,7 +101,10 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                 reader.GetValue<string>(9),
                 reader.GetValue<string>(10),
                 reader.GetValue<bool>(11),
-                reader.GetValue<bool>(12)
+                reader.GetValue<bool>(12),
+                reader.GetValue<bool>(13),
+                reader.GetValue<string>(14),
+                reader.GetValue<bool>(15)
             ),
             cancellationToken
         );
@@ -141,6 +146,16 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
             _ => DatabaseDeleteAction.NoAction,
         };
 
+    private static string? UpdateActionFromCode(string code) =>
+        code switch
+        {
+            "c" => "CASCADE",
+            "n" => "SET NULL",
+            "d" => "SET DEFAULT",
+            "r" => "RESTRICT",
+            _ => null,
+        };
+
     private static string[] SplitColumns(string raw) => raw.Length == 0 ? [] : raw.Split('\x1f');
 
     private static List<ForeignKeyColumn> PairColumns(string local, string referenced)
@@ -169,7 +184,10 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         string Definition,
         string CurrentSchema,
         bool IsTableFound,
-        bool IsDeferred
+        bool IsDeferred,
+        bool IsDeferrable,
+        string UpdateRuleCode,
+        bool IsMatchFull
     );
 
     private sealed class TableAccumulator
@@ -215,6 +233,9 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                             CheckTime = row.IsDeferred
                                 ? ForeignKeyCheckTime.Commit
                                 : ForeignKeyCheckTime.Statement,
+                            IsDeferrable = row.IsDeferrable,
+                            UpdateAction = UpdateActionFromCode(row.UpdateRuleCode),
+                            IsMatchFull = row.IsMatchFull,
                         }
                     );
 

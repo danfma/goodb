@@ -25,6 +25,15 @@ internal sealed record FoundForeignKey(
 {
     /// <summary>When the database checks it (097).</summary>
     public ForeignKeyCheckTime CheckTime { get; init; }
+
+    /// <summary>Whether a transaction may change when it is checked, whatever <see cref="CheckTime"/> is.</summary>
+    public bool IsDeferrable { get; init; }
+
+    /// <summary>The <c>ON UPDATE</c> action, or null for that of the default. GoodbQL has no word for it.</summary>
+    public string? UpdateAction { get; init; }
+
+    /// <summary>Whether it is <c>MATCH FULL</c>, which GoodbQL has no word for either.</summary>
+    public bool IsMatchFull { get; init; }
 }
 
 /// <summary>What a database has of the foreign key delete rules of one table (084).</summary>

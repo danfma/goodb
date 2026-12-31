@@ -2,6 +2,7 @@ using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -15,6 +16,8 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
     public static SqliteConstraintDialect Instance { get; } = new();
 
     public IEqualityComparer<string> NameComparer => SqliteNameComparer.Instance;
+
+    public bool SetsSomeColumnsToNull => false;
 
     public string NormalizeName(string name) => name;
 
@@ -43,6 +46,19 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
                 Renderer.QualifyTable(table),
                 Renderer.ForeignKeyDefinition(definition)
             );
+
+    // Whatever else the clause says, as an ON UPDATE, is not of the schema and stays.
+    public string FormatCheckAtCommitRemedy(TableRef table, FoundForeignKey existing)
+    {
+        var columns = string.Join(", ", existing.Columns.Select(x => Renderer.Quote(x.Column)));
+        var time = SqlDialectRendererBase.CheckTimeClause(ForeignKeyCheckTime.Commit).Trim();
+
+        return RebuildRemedy(
+            Renderer.QualifyTable(table),
+            $"the clause of its foreign key over {columns} kept as it is written there and only {time} added "
+                + "(in place of another DEFERRABLE, if it has one)"
+        );
+    }
 
     public string? FormatValidateRemedy(TableRef table, string constraintName) => null;
 
