@@ -611,6 +611,49 @@ public sealed class OneSyntaxConverterTests
     }
 
     [Test]
+    public async Task Reads_the_quotes_inside_a_text_of_GoodbQL_as_a_part_of_it()
+    {
+        using var folder = new Folder();
+
+        var file = folder.Write(
+            "Cases.cs",
+            "[Arguments(\"where b.title.Trim() == \\\"it's\\\" // the 'title'\")]\n"
+        );
+
+        await Assert.That(folder.Convert().ExitCode).IsEqualTo(0);
+
+        await Assert
+            .That(File.ReadAllText(file))
+            .IsEqualTo("[Arguments(\"where trim(b.title) == \\\"it's\\\" // the 'title'\")]\n");
+    }
+
+    [Test]
+    public async Task Reads_a_schema_that_has_earlier_forms_too()
+    {
+        using var folder = new Folder();
+        folder.Write("shop.csproj", "<Project />");
+
+        // The file that asks comes first, and the one that declares is not converted yet.
+        var file = folder.Write(
+            "a.goql",
+            "module shop\nquery q(x: String) { from i in Item where i.tags.Contains(x) && i.name.Contains(x) select i }\n"
+        );
+
+        folder.Write(
+            "z.goql",
+            "module shop;\nentity Item { @primary id: Int; name: String { constraint unique; } tags: Set<String>; }\n"
+        );
+
+        await Assert.That(folder.Convert().ExitCode).IsEqualTo(0);
+
+        await Assert
+            .That(File.ReadAllText(file))
+            .IsEqualTo(
+                "module shop\nquery q(x: String) { from i in Item where x in i.tags && contains(i.name, x) select i }\n"
+            );
+    }
+
+    [Test]
     // An expression alone may be of C#, a message is no code, and another text may have the function.
     [Arguments("\"value.Trim() == other\"", "may be no GoodbQL")]
     [Arguments("\"'session::x' has no value\"", "may be no GoodbQL")]

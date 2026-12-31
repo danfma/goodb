@@ -17118,7 +17118,7 @@ internal static class PieceReading
             return PieceKind.Goodbql;
         }
 
-        return IsProse(text, code) ? PieceKind.Other
+        return IsProse(code) ? PieceKind.Other
             : HasFormsOfGoodbqlAlone(text) || HasWordsOfAClause(code) ? PieceKind.Goodbql
             : PieceKind.Doubtful;
     }
@@ -17198,17 +17198,19 @@ internal static class PieceReading
         );
 
     // Two words in a row that the language does not have, or the quotes around a word that a message has.
-    private static bool IsProse(string text, GoqlCode code) =>
-        text.Contains('\'')
-        || text.Contains('`')
-        || Enumerable
+    private static bool IsProse(GoqlCode code) =>
+        Enumerable
             .Range(0, code.Count)
             .Any(i =>
-                code.Word(i)
-                && code.Word(i + 1)
-                && !code.StartsLine(i + 1)
-                && !Words.Contains(code[i].Value)
-                && !Words.Contains(code[i + 1].Value)
+                code.Is(i, "'")
+                || code.Is(i, "`")
+                || (
+                    code.Word(i)
+                    && code.Word(i + 1)
+                    && !code.StartsLine(i + 1)
+                    && !Words.Contains(code[i].Value)
+                    && !Words.Contains(code[i + 1].Value)
+                )
             );
 }
 
@@ -17855,7 +17857,9 @@ internal sealed class DeclaredSchema
 /// <summary>The files that say what the names of a schema or of a migration are.</summary>
 internal static class SchemaFiles
 {
-    private static readonly Dictionary<string, DeclaredSchema> Read = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, DeclaredSchema> SchemasByRoot = new(
+        StringComparer.Ordinal
+    );
 
     /// <summary>What the project of the file declares, read once: no conversion changes what a file declares.</summary>
     public static DeclaredSchema OfProject(string path)
@@ -17864,10 +17868,10 @@ internal static class SchemaFiles
         var project = ProjectDirectoryOf(directory);
         var root = project ?? directory;
 
-        if (!Read.TryGetValue(root, out var schema))
+        if (!SchemasByRoot.TryGetValue(root, out var schema))
         {
             var files = SchemasIn(root, isProject: project is not null);
-            Read[root] = schema = DeclaredSchema.OfTexts(files.Select(TextOf).OfType<string>());
+            SchemasByRoot[root] = schema = DeclaredSchema.OfTexts(files.Select(File.ReadAllText));
         }
 
         return schema;
@@ -17882,8 +17886,7 @@ internal static class SchemaFiles
             .EnumerateFiles(Path.GetDirectoryName(full)!, "*.goml")
             .Order(StringComparer.Ordinal)
             .TakeWhile(x => x != full)
-            .Select(TextOf)
-            .OfType<string>();
+            .Select(File.ReadAllText);
 
         return DeclaredSchema.OfTexts([.. earlier, text]);
     }
@@ -17920,18 +17923,6 @@ internal static class SchemaFiles
         }
 
         return null;
-    }
-
-    private static string? TextOf(string path)
-    {
-        try
-        {
-            return File.ReadAllText(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 }
 
@@ -19295,6 +19286,7 @@ internal sealed class OneSyntaxRewriter
         var end = _code[form.End - 2].End;
         var close = _code[form.End - 1].Start;
         var isWhole = StandsInParentheses(form);
+
         var isArgumentWhole = Enumerable
             .Range(form.Name + 2, form.End - form.Name - 3)
             .Any(IsLoose);

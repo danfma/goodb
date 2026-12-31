@@ -980,16 +980,26 @@ public sealed class LineEndsConverterTests
 
             await Assert.That(schemas).IsNotEmpty();
 
-            var others = schemas
-                .Select(x => Path.Combine(copy.FullName, x))
-                .Where(x => !FormsOf105.IsMatch(File.ReadAllText(x)))
-                .ToDictionary(x => x, File.ReadAllText);
+            var before = schemas.ToDictionary(
+                x => Path.Combine(copy.FullName, x),
+                x => File.ReadAllLines(Path.Combine(copy.FullName, x))
+            );
 
             Convert(copy.FullName);
 
-            foreach (var (path, text) in others)
+            // Only a line with one of those forms may be another, and none comes or goes.
+            foreach (var (path, lines) in before)
             {
-                await Assert.That(File.ReadAllText(path)).IsEqualTo(text);
+                var after = File.ReadAllLines(path);
+
+                await Assert.That(after.Length).IsEqualTo(lines.Length);
+
+                var changed = lines
+                    .Zip(after)
+                    .Where(x => x.First != x.Second && !FormsOf105.IsMatch(x.First))
+                    .Select(x => $"{path}: {x.First}");
+
+                await Assert.That(changed).IsEmpty();
             }
 
             // Nothing is left for a second run, of these forms nor of the earlier ones.
