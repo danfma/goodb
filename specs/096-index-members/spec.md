@@ -35,10 +35,14 @@ entity Booking {
 - **FR-007**: A migration writes the name as it is declared. The index follows a rename of the reference and of the part. It
   goes with the reference, and with a part that leaves the key of the reference. `create` tells one part from another, from the
   whole reference and from the same parts in another order, and removes and adds the index for each.
+- **FR-008**: `index(room.tenant_id, day)` and `index(tenant_id, day)` are one index where the reference shares the part, and
+  `create` says nothing of a change from one to the other. Where the same migration takes the part away, because the
+  reference goes or stops to share it, the index is written again under the name that stays. The same holds of a `unique`
+  of the entity.
 
 ## Decided here
 
-- `include:` takes members and no part. The issue names the key of an index alone.
+- `include:` takes members and no part, and says so (`ORM510`). The issue names the key of an index alone.
 - `where:` still reads the members of the entity alone (`ORM509`).
 - `ORM345` is not said of an index that names a whole reference that shares. It would be a new warning on schemas that
   build today, and an extra column in an index is no rule about the rows of the table that anybody refers to.

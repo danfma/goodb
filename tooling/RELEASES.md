@@ -38,10 +38,13 @@
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that
   a reference holds for one part of its target and no other, as `unique` and `primary` do. It was refused with `ORM508`.
   `matched by b.tenant_id, b.room.id` finds such a partial unique index, migrations add, adopt, follow and remove it, and
-  completion offers the part. A part that the reference does not have is `ORM031`. `include:` takes whole members alone.
+  completion offers the part. A part that the reference does not have is `ORM031`. `include:` takes whole members alone, and
+  a part there is `ORM510`.
 - `insert … from row in rows matched by … else discard returning … order by row` over a partial unique index whose columns
   `matched by` gives by other names than the index could return rows out of the order of the list, where a row that met the
   index had the key of a later one.
+- `create` lost a `unique` over a shared part, or wrote a file that does not replay (`ORM031`), where the reference stopped to
+  share the part and the project had the `unique` over the member that holds it. It is removed and added.
 
 ### Language — what a message advises about a rule can be written as it says (#198)
 

@@ -258,7 +258,7 @@ entity Ticket {
   and a `JsonText` may not (`ORM508`), and neither may a member named twice.
 - `reference.part` is the column that the reference holds for one part of its target and no other, as in
   [a key](references-and-collections.md#a-key-names-every-column-it-has): `index(room.id, day)`, and
-  `unique(tenant_id, room.id, day, where: cancelled_at is null)`. `include:` takes whole members alone.
+  `unique(tenant_id, room.id, day, where: cancelled_at is null)`. `include:` takes whole members alone (`ORM510`).
 - A column that several members bring, as [references that share](references-and-collections.md#references-that-share-members-of-the-owner) a tenant do,
   is in the index once, at its first place. A member that adds no column is refused (`ORM508`): write `@index(tenant_id, child)`, not `@index(child, tenant_id)`, and not `index(room, room.id)`.
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.

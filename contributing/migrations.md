@@ -21,7 +21,11 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   The other states are read under the names that the members have in this one (`NearbyState`, `MemberOrigins`), so that
   a rename between the two sides does not hide the reference.
 - `remove index(name: …)` finds an index by its name, which is derived from its columns. One over a part that left the key
-  of its target has no column to derive it from, so the replay holds its last columns (`IndexMember.HeldColumns`).
+  of its target has no column to derive it from, so the replay holds its last columns (`IndexMember.HeldColumns`),
+  after each change and not only where a file ends: one file may make the index and take the part away.
+- Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on
+  the names. Before `create` takes one for the other it asks what the old names are of in the project
+  (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).
 - Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
 
 ## A new change

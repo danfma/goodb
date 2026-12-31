@@ -521,6 +521,48 @@ public class CreateKeyPartTests
         await Assert.That(Schemas.Created([first], [without])).DoesNotContain("index(");
     }
 
+    // Every way to name the column that a shared part has, with the reference sharing, not sharing and gone.
+    [Test]
+    [Arguments("index(", ");")]
+    [Arguments("index(", " desc);")]
+    [Arguments("unique(", ", where: seat > 0);")]
+    [Arguments("unique(", ");")]
+    public async Task What_names_a_shared_part_or_its_member_is_written_so_that_it_replays(
+        string start,
+        string end
+    )
+    {
+        string Rule(string name) => $"{start}{name}, seat{end}";
+
+        string[] ofMember = ["", Rule("tenant_id")];
+        string[] ofPart = [.. ofMember, Rule("enrollment.tenant_id"), Rule("enrollment.id")];
+
+        string[] ofBoth =
+            start == "unique(" && end == ");"
+                ? ofPart
+                :
+                [
+                    .. ofPart,
+                    Rule("tenant_id") + Rule("enrollment.tenant_id"),
+                    Rule("enrollment.tenant_id") + Rule("tenant_id"),
+                ];
+
+        string[] schemas =
+        [
+            .. ofMember.Select(x => Schema(x, "id: Int @primary; seat: Int; tenant_id: Int;")),
+            .. ofPart.Select(x => Schema(x, "id: Int @primary; tenant_id: Int; " + Own[0])),
+            .. ofBoth.Select(x => Schema(x, "id: Int @primary; " + Shared[0])),
+        ];
+
+        var problems = schemas
+            .SelectMany(before => schemas.Select(after => (before, after)))
+            .Select(x => $"{x.before}\n=> {x.after}\n{Problem(x.before, x.after)}")
+            .Where(x => !x.EndsWith('\n'))
+            .ToList();
+
+        await Assert.That(problems).IsEmpty();
+    }
+
     private const string Keyed =
         "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
 
