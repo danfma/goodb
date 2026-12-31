@@ -14,6 +14,9 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class ScalarAliasAcrossModulesTests
 {
+    // In a file without an error, as a unit over an entity of a file with one is left out for that alone (#240).
+    private const string Whole = "module app;\nentity Whole {\n  id: Int @primary;\n}";
+
     [Test]
     [Arguments("platform.Text")]
     [Arguments("Text")]
@@ -218,102 +221,102 @@ public sealed class ScalarAliasAcrossModulesTests
     [Test]
     [Arguments(
         "module platform;\nalias Broken = Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: platform.Broken) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: platform.Broken) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM320"
     )]
     [Arguments(
         "module app;\nalias Broken = Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: List<Broken>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: List<Broken>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM320"
     )]
     [Arguments(
         "module app;\nalias Broken = Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Set<Broken>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Set<Broken>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM320"
     )]
     [Arguments(
         "module app;\nalias Broken = Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped() {\n  from x in Broken\n  select x\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped() {\n  from x in Broken\n  select x\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM320"
     )]
     [Arguments(
         "module one;\nalias A = two.B;",
-        "module two;\nalias B = one.A;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: B) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module two;\nalias B = one.A;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: B) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM321"
     )]
     [Arguments(
         "module app;\nalias Bad = String?;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM322"
     )]
     [Arguments(
         "module app;\ntrait Named {\n  name: String;\n}\nalias Bad = Named;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM324"
     )]
     [Arguments(
         "module app;\nalias Bad = ;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM001"
     )]
     [Arguments(
         "module app;\nalias Inner = List<String>;\nalias Bad = Set<Inner>;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM001"
     )]
     [Arguments(
         "module app;\nalias ShortText = String(5);\nalias Bad = Set<ShortText>;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM569"
     )]
     [Arguments(
         "module app;\nscalar Bad extending Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module other;\nalias Text = String;",
-        "module app;\nscalar Bad extending app.Text;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nscalar Bad extending app.Text;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module app;\nalias Items = List<String>;\nscalar Bad extending Items;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module platform;\nalias Broken = Missing;",
-        "module app;\nscalar Bad extending platform.Broken;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nscalar Bad extending platform.Broken;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM320"
     )]
     [Arguments(
         "module other;\nscalar Bad extending String @csharp(\"Domain.class\");",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: other.Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: other.Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM395"
     )]
     [Arguments(
         "module app;\nscalar Bad extending String(10) @csharp(\"Domain.class\");",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bad) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM395"
     )]
     [Arguments(
         "module app;\nscalar Bad extending Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Set<Bad>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Set<Bad>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module app;\nscalar Bad extending Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Map<Bad, Int>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Map<Bad, Int>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module app;\nscalar Bad extending Missing;",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Map<Int, Bad>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Map<Int, Bad>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM033"
     )]
     [Arguments(
         "module app;\nscalar Bad extending String @csharp(\"Domain.class\");",
-        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bag<Bad>) {\n  from e in E\n  select e\n}\nquery kept() {\n  from e in E\n  select e\n}",
+        "module app;\nentity E {\n  id: Int @primary;\n}\nquery dropped(x: Bag<Bad>) {\n  from w in Whole\n  select w\n}\nquery kept() {\n  from w in Whole\n  select w\n}",
         "ORM395"
     )]
     public async Task Every_reason_that_abandons_a_unit_always_reports_an_error_in_the_project(
@@ -322,7 +325,12 @@ public sealed class ScalarAliasAcrossModulesTests
         string expectedId
     )
     {
-        var result = Run(("schema/a.goql", firstFile), ("schema/b.goql", secondFile));
+        var result = Run(
+            ("schema/a.goql", firstFile),
+            ("schema/b.goql", secondFile),
+            ("schema/whole.goql", Whole)
+        );
+
         var generated = string.Join('\n', result.GeneratedTrees.Select(x => x.ToString()));
         var errors = result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).ToList();
 
@@ -368,8 +376,8 @@ public sealed class ScalarAliasAcrossModulesTests
             }
 
             query kept() {
-              from e in E
-              select e
+              from w in Whole
+              select w
             }
             """;
 
@@ -383,26 +391,28 @@ public sealed class ScalarAliasAcrossModulesTests
             }
 
             query dropped(x: Bad) {
-              from e in E
-              select e
+              from w in Whole
+              select w
             }
 
             query kept() {
-              from e in E
-              select e
+              from w in Whole
+              select w
             }
             """;
 
         var aliasResult = Run(
             ("schema/one.goql", one),
             ("schema/two.goql", two),
-            ("schema/app.goql", ambiguousAlias)
+            ("schema/app.goql", ambiguousAlias),
+            ("schema/whole.goql", Whole)
         );
 
         var scalarResult = Run(
             ("schema/one.goql", one),
             ("schema/two.goql", two),
-            ("schema/app.goql", ambiguousScalar)
+            ("schema/app.goql", ambiguousScalar),
+            ("schema/whole.goql", Whole)
         );
 
         await Assert

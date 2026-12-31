@@ -17,18 +17,23 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="namespace">The namespace of its type.</param>
 /// <param name="hasHomonym">Whether another module declares an entity of the same name.</param>
 /// <param name="recordOf">The C# record of a <c>record</c>, for the items of the collections.</param>
+/// <param name="isWithheld">Whether its file has an error, so that none of its types is generated.</param>
 internal sealed class ProjectEntity(
     EntityModel model,
     string module,
     string defaultSchema,
     string @namespace,
     bool hasHomonym,
-    System.Func<RecordModel, string?> recordOf
+    System.Func<RecordModel, string?> recordOf,
+    bool isWithheld
 )
 {
     public EntityModel Model => model;
 
     public string Module => module;
+
+    /// <summary>Whether its file has an error, so that none of its types is generated.</summary>
+    public bool IsWithheld => isWithheld;
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
     public CatalogEntity SeenFrom(string unitNamespace)
@@ -55,6 +60,9 @@ internal sealed record ProjectRecord(string TypeName, RecordModel Model)
 {
     /// <summary>The C# record, from the global namespace.</summary>
     public string ClrName => $"global::{TypeName}";
+
+    /// <summary>Whether its file has an error, so that it is not generated.</summary>
+    public bool IsWithheld { get; init; }
 }
 
 /// <summary>
@@ -106,6 +114,9 @@ internal sealed class ProjectEntities
                             $"{settings.NamespaceOf(x.FilePath, x.ModuleName)}.{item.Name}",
                             item
                         )
+                        {
+                            IsWithheld = !x.IsValid,
+                        }
                     )
                 )
             )
@@ -125,7 +136,8 @@ internal sealed class ProjectEntities
                     defaultSchema,
                     @namespace,
                     homonyms.Contains(entity.Name),
-                    item => Record(item.Module, item.Name)?.TypeName
+                    item => Record(item.Module, item.Name)?.TypeName,
+                    isWithheld: !schema.IsValid
                 );
 
             foreach (var value in schema.Sessions)
@@ -141,7 +153,8 @@ internal sealed class ProjectEntities
             {
                 Add(Declared(entity));
 
-                if (entity.Policies.Count > 0 && !entity.IsTemplate)
+                // One of a file with an error has no binding to ask, and that error leaves no build to protect.
+                if (entity.Policies.Count > 0 && !entity.IsTemplate && schema.IsValid)
                 {
                     var table = EntityTables.Of(entity, defaultSchema, settings.Naming);
 
@@ -229,6 +242,10 @@ internal sealed class ProjectEntities
 
         return others.Count == 1 ? others[0].Value : null;
     }
+
+    /// <summary>Whether a C# type is that of a <c>record</c> that is not generated, for an error of its file.</summary>
+    public bool WithholdsRecord(string typeName) =>
+        _records.Values.Any(x => x.IsWithheld && x.TypeName == typeName);
 
     public SessionValueAccess? SessionValue(string module, string name) =>
         _sessions.TryGetValue((module, name), out var value) ? value : null;

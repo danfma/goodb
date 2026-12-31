@@ -139,8 +139,18 @@ internal sealed class SchemaLinker
     }
 
     // What is wrong with an entity is reported in its own file. One that reaches it would be lowered against it, so
-    // nothing is taken of it either, without saying the same again.
+    // nothing is taken of it either, without saying the same again. That leaves out entities that others reach in turn,
+    // so it goes on until a pass leaves nothing more out (#240).
     private static List<SchemaModel> WithoutWhatReachesBrokenFiles(List<SchemaModel> files)
+    {
+        var left = WithoutWhatReachesDirectly(files);
+
+        return left.Count(x => x.IsValid) == files.Count(x => x.IsValid)
+            ? left
+            : WithoutWhatReachesBrokenFiles(left);
+    }
+
+    private static List<SchemaModel> WithoutWhatReachesDirectly(List<SchemaModel> files)
     {
         var broken = new HashSet<(string?, string)>(
             files.Where(x => !x.IsValid).SelectMany(x => x.Entities).Select(x => (x.Module, x.Name))

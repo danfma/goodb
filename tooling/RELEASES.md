@@ -9,6 +9,15 @@
 - The other errors that say the type of a parameter as it is declared (`ORM058`), and the hover of a parameter, name the
   scalar too.
 
+### Generator — an error of a schema is told without errors of C# that follow from it (#240)
+
+- A file of a schema with an error generates none of its types, but the units that used them were generated, and the build
+  added `CS0234` or `CS0246` to the `ORM` error. A query or mutation that reaches an entity or a `record` of such a file
+  is now left out too, until the error is corrected, so C# of yours that calls it does not find the method. What is wrong
+  with the unit itself is still told, and the units that reach nothing of that file stay.
+- The same for a schema file that refers to one that is left out only because of a third file.
+- A mutation that writes a collection which `ORM414` refuses no longer stops the generator (`CS8785`).
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

@@ -307,15 +307,28 @@ public sealed class ExplicitStreamsTests
     [Test]
     public async Task Recovery_after_incomplete_schema_declaration_preserves_stream_modifier()
     {
-        var result = UnitRun.Of(
-            """
-            record Broken
+        // The entity is of a file without an error, as a unit over one of a file with an error is left out (#240).
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/article.goql",
+                    "module app\n\nentity Article { id: Uuid @primary }"
+                ),
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    """
+                    module app
 
-            stream query all_articles() {
-              from a in Article select a
-            }
-            """
-        );
+                    record Broken
+
+                    stream query all_articles() {
+                      from a in Article select a
+                    }
+                    """
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
 
         await Assert
             .That(QueriesTree(result))

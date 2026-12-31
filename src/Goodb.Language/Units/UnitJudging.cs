@@ -106,6 +106,7 @@ internal static class UnitJudging
 
             var reachedBefore = entities.LackingEntitiesReached;
             var namedBefore = entities.RefusedReferencesNamed;
+            var withheldBefore = entities.WithheldTypesReached;
             var found = new List<DiagnosticInfo>();
             var planned = plan(unit, found);
 
@@ -128,7 +129,15 @@ internal static class UnitJudging
                 )
             );
 
-            if (planned is not null && subject.IsWhole && subject.Unfinished.IsNothing)
+            // What is wrong with such a unit is said, but its method would name types that nothing generates (#240).
+            var reachesWithheldType = entities.WithheldTypesReached > withheldBefore;
+
+            if (
+                planned is not null
+                && subject.IsWhole
+                && subject.Unfinished.IsNothing
+                && !reachesWithheldType
+            )
             {
                 passed.Add(planned);
             }

@@ -71,7 +71,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     {
         var columns = new RowColumns();
         var joins = new List<SqlJoin>();
-        var built = new BuiltType(resultType, query.IntoType);
+        var built = Built(resultType, query.IntoType);
         var (_, construct) = Record(built, query.Composition!.Members, columns, joins);
 
         return Result(columns, joins, construct);
@@ -474,7 +474,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
         var construct = Construct(type, node.Children, element, columns, joins, node.Into);
-        var typeName = new BuiltType(type, node.Into?.TypeName).Name;
+        var typeName = Built(type, node.Into?.TypeName).Name;
 
         return (
             new NamedResultType(typeName, IsNullable: true),
@@ -621,7 +621,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
 
             return (
-                new NamedResultType(new BuiltType(recordType, select.Into?.TypeName).Name),
+                new NamedResultType(Built(recordType, select.Into?.TypeName).Name),
                 Construct(recordType, shape.Nodes, owner, columns, joins, select.Into)
             );
         }
@@ -647,7 +647,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        var built = new BuiltType(recordType, select.Into?.TypeName);
+        var built = Built(recordType, select.Into?.TypeName);
 
         return Record(built, members, columns, joins);
     }
@@ -713,7 +713,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         IntoTarget? into
     )
     {
-        var built = new BuiltType(recordType, into?.TypeName);
+        var built = Built(recordType, into?.TypeName);
         var members = new List<RecordMember>();
         var arguments = new List<ConstructionArgument>();
         var position = _records.Count;
@@ -931,7 +931,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
         }
 
-        var typeName = new BuiltType(type, node.Into?.TypeName).Name;
+        var typeName = Built(type, node.Into?.TypeName).Name;
 
         if (reference.IsRequired)
         {
@@ -1057,7 +1057,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var (elementType, construct) = isSingle
             ? PlanMember(reference, single, element, elementColumns)
             : (
-                new NamedResultType(new BuiltType(type, node.Into?.TypeName).Name),
+                new NamedResultType(Built(type, node.Into?.TypeName).Name),
                 (ResultValue)Construct(
                     type,
                     node.Children,
@@ -1122,7 +1122,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         // The validator plans no Set whose key cannot be read.
         var comparer = new KeyComparerPlan(record, ElementKeyPath.Of(set, element, Entities)!)
         {
-            UserType = node.Into is null ? null : new BuiltType(record, node.Into.TypeName).Name,
+            UserType = node.Into is null ? null : Built(record, node.Into.TypeName).Name,
         };
 
         _collectionDeclarations.Add(comparer);
@@ -1248,6 +1248,17 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         {
             context.Report(DiagnosticDescriptors.IntoThatBuildsNothing, location);
         }
+    }
+
+    // Every type that a result builds passes here, that of a collection of a record as well as one written after 'into'.
+    private BuiltType Built(string recordName, string? userType)
+    {
+        if (userType is not null)
+        {
+            Entities.ReachType(userType);
+        }
+
+        return new BuiltType(recordName, userType);
     }
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>

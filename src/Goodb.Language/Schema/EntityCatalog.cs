@@ -105,6 +105,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </summary>
     public int RefusedReferencesNamed { get; private set; }
 
+    /// <summary>
+    /// How many times what was asked for was an entity or a record of a file with an error. None of its types is
+    /// generated, so no unit that reaches one is either (#240).
+    /// </summary>
+    public int WithheldTypesReached { get; private set; }
+
     /// <summary>The databases that the project says its schema runs on (077).</summary>
     public TargetDatabase Database => project.Settings.Database;
 
@@ -139,7 +145,29 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>The C# record of the <c>record</c> that a module means by a name, or null (048).</summary>
     public string? ItemRecord(string name, string module) => Record(name, module)?.ClrName;
 
-    public ProjectRecord? Record(string name, string module) => project.Record(module, name);
+    public ProjectRecord? Record(string name, string module)
+    {
+        var record = project.Record(module, name);
+
+        if (record is { IsWithheld: true })
+        {
+            WithheldTypesReached++;
+        }
+
+        return record;
+    }
+
+    /// <summary>
+    /// Tells of a C# type that a result builds, which is one of the user or the record of a <c>record</c>, so that it
+    /// counts among <see cref="WithheldTypesReached"/>.
+    /// </summary>
+    public void ReachType(string typeName)
+    {
+        if (project.WithholdsRecord(typeName))
+        {
+            WithheldTypesReached++;
+        }
+    }
 
     /// <summary>Whether the table that holds the member may lack the constraints that the member declares (049).</summary>
     public bool IsOfAnExternalEntity(PropertyModel member) => project.IsOfAnExternalEntity(member);
@@ -397,6 +425,11 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
 
     private CatalogEntity Seen(ProjectEntity declared)
     {
+        if (declared.IsWithheld)
+        {
+            WithheldTypesReached++;
+        }
+
         if (!_seen.TryGetValue(declared, out var seen))
         {
             seen = declared.SeenFrom(unitNamespace);
