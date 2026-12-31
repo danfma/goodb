@@ -84,3 +84,16 @@ internal sealed class RefreshView(TableRef view) : DatabaseChange
 
     public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
 }
+
+/// <summary>
+/// Fails where a table under a materialized view has row level security (099, <c>ORM699</c>): SQL of a person that ran after
+/// the view was made may have turned it on, and the view would go on showing the rows of every tenant.
+/// </summary>
+/// <param name="view">The view, which is there.</param>
+internal sealed class RefuseRowSecurity(ResolvedView view) : DatabaseChange
+{
+    public ResolvedView View { get; } = view;
+
+    // It changes nothing.
+    public override IEnumerable<string> Schemas => [];
+}

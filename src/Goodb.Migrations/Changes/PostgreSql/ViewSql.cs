@@ -34,10 +34,7 @@ internal static class ViewSql
 
         if (view.IsMaterialized)
         {
-            yield return new RefuseRowSecuritySql(
-                Renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads, view.Tables),
-                source
-            );
+            yield return Refusal(view, source);
         }
 
         yield return new MakeViewSql(PostgreSqlTranslation.Instance.Written(view), source);
@@ -50,6 +47,13 @@ internal static class ViewSql
             );
         }
     }
+
+    /// <summary>What fails where a table under the materialized view has row level security.</summary>
+    public static ChangeSql Refusal(ResolvedView view, StatementSource source) =>
+        new RefuseRowSecuritySql(
+            Renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads, view.Tables),
+            source
+        );
 
     public static ChangeSql Of(RefreshView change, StatementSource source) =>
         new(Renderer.Render(new RefreshStatement(change.View, IsConcurrent: false)), source);

@@ -89,6 +89,11 @@ internal sealed class MigrationTranslation
                 {
                     _views.RowsMayChange();
                 }
+
+                if (IsSqlThatRuns(units[i].Steps[0]))
+                {
+                    _views.RowSecurityMayChange();
+                }
             }
             else if (units[i].Statement is ExtensionStatement extension)
             {
@@ -127,7 +132,15 @@ internal sealed class MigrationTranslation
                 var start = migration.Count;
                 var tables = _tables;
                 adopted.AddRange(Change(migration, units[i], after));
-                var way = _views.MakeWay(migration.ChangesFrom(start));
+                var written = migration.ChangesFrom(start);
+                var way = _views.MakeWay(written);
+
+                // One that stays fills a column, which a view may read.
+                if (written.Any(x => x.TouchesRows))
+                {
+                    _views.RowsMayChange();
+                }
+
                 var followed = _views.Follow(units[i], out var unfollowed);
                 IReadOnlyList<DatabaseChange> views = [.. way, .. followed];
 
@@ -308,9 +321,10 @@ internal sealed class MigrationTranslation
     }
 
     // The SQL of a person is not read, so it counts as what writes. After a 'declare' every view is made again.
-    private bool MayWriteRows(ReplayStep step) =>
-        step is DataStep
-        || step.Statement is SqlBlock sql && sql.Dialects.HasFlag(_database.Dialect);
+    private bool MayWriteRows(ReplayStep step) => step is DataStep || IsSqlThatRuns(step);
+
+    private bool IsSqlThatRuns(ReplayStep step) =>
+        step.Statement is SqlBlock sql && sql.Dialects.HasFlag(_database.Dialect);
 
     // A call that has no name here has no SQL to be written in, so the statement gives no change.
     private void Write(Translating migration, ReplayUnit unit, DataStep data)

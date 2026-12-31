@@ -9,7 +9,7 @@
 - `refresh View` and `refresh View concurrently` are statements of a mutation, which run its query again. They count no rows: alone
   they give a plain `ValueTask`, and beside other commands they leave the result as it is. SQLite is sent nothing.
 - **It never shows what a policy hides**: one that reads an entity with a policy is an error, through other views too (`ORM688`). Row level
-  security that the schema does not say is asked of the database by `EnsureCreated`, `apply` and scripts before the view is made, and by `status` (`ORM699`, new).
+  security that the schema does not say is asked of the database by `EnsureCreated`, `apply` and scripts before the view is made, again after a `sql` block of a migration, and by `status` (`ORM699`, new).
 - `ORM697` (new) is a `refresh` of what is not materialized, `concurrently` without a key, or one that a `with` holds.
 - **Migrations**: `create @materialized view … { … rules { … } }`, and `alter` and `adopt` of one. A change of the `rules` alone keeps the
   rows, and data that the same file writes after the view is in them. A view that has an index which no migration made is not made again without a word: the migration stops.

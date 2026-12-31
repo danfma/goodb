@@ -98,7 +98,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   schema (`MaterializedViewRules`). What is external, or was turned on by hand, is asked of the catalog with the one question of `RowSecurityUnderView`: by
   `apply` and `EnsureCreated` in front of the `CREATE`, by a script in a `DO` block, and by `status` and `adopt`.
 - A materialized view is made at its place, as other views are, so what the same file writes after it is not in its rows:
-  `ViewsInDatabase.CatchUp` reads it again at the end.
+  `ViewsInDatabase.CatchUp` reads it again at the end. A statement that fills a column writes too (`TouchesRows`).
+- The SQL of a person may turn row security on under a materialized view of any file. So `CatchUp` asks the question of `ORM699`
+  again after a `sql` block, before it reads any view.
 - PostgreSQL has the indexes of a view among the names of its schema, and no table of the model has them:
   `RelationNameRules.OfViews` compares them in a project, and `ReplayedSchemaRules.NamesTakenFrom` in a replay. Neither may run
   for who only completes a file, whose tables may not be ones yet.

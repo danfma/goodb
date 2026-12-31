@@ -169,7 +169,8 @@ view DailySales {
 - **FR-019**: One that reads a table with a policy is refused, also through other views. It has no row security (R7):
   what it holds is what its owner read, and everybody who may read it reads all of it. Over an `external view` or an
   `external entity` the build cannot know, and takes it. `apply` asks the question of FR-013 before it makes the view
-  and refuses it where there is row level security under it, and `status` says the same afterwards.
+  and, of every one that is there, again at the end of a file with a `sql` block, which may have turned it on. It
+  refuses it where there is row level security under it, and `status` says the same afterwards.
 - **FR-020**: It is made with its rows. PostgreSQL refuses to read one that was made without them (R6). `std::now()` in
   one is refused: it would be the time of the refresh on PostgreSQL and that of the read on SQLite.
 

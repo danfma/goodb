@@ -36,7 +36,11 @@ internal sealed class ViewsInDatabase(
 
         for (var i = 0; i < _made.Count; i++)
         {
-            _made[i] = _made[i] with { Rows = RowsKept.BeforeTheMigration };
+            _made[i] = _made[i] with
+            {
+                Rows = RowsKept.BeforeTheMigration,
+                MayHaveRowSecurity = false,
+            };
         }
     }
 
@@ -53,7 +57,20 @@ internal sealed class ViewsInDatabase(
     }
 
     /// <summary>
-    /// Reads again, at the end of a migration, the views whose rows are from before something that it wrote after them. One
+    /// Notes that SQL of a person ran, which is not read: it may have given row security to a table under any view that is
+    /// there, also under one that an older migration made.
+    /// </summary>
+    public void RowSecurityMayChange()
+    {
+        for (var i = 0; i < _made.Count; i++)
+        {
+            _made[i] = _made[i] with { MayHaveRowSecurity = true };
+        }
+    }
+
+    /// <summary>
+    /// Asks again, at the end of a migration, what was asked before each materialized view was made (<c>ORM699</c>), and only
+    /// then reads the views again that are behind: those whose rows are from before something that it wrote after them. One whose rows are from before something that it wrote after them. One
     /// that no migration makes again here waits for the application, as after any other write.
     /// </summary>
     public IReadOnlyList<DatabaseChange> CatchUp()
@@ -73,7 +90,15 @@ internal sealed class ViewsInDatabase(
             }
         }
 
-        return [.. behind.Select(x => new RefreshView(x))];
+        var asked = _made.Where(x =>
+            x.View.IsMaterialized && (x.MayHaveRowSecurity || behind.Contains(x.View.Name))
+        );
+
+        return
+        [
+            .. asked.Select(x => new RefuseRowSecurity(x.View)),
+            .. behind.Select(x => new RefreshView(x)),
+        ];
     }
 
     /// <summary>Drops the views that stand in the way of the changes of a unit.</summary>
@@ -348,5 +373,8 @@ internal sealed class ViewsInDatabase(
     private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false)
     {
         public RowsKept Rows { get; init; } = RowsKept.BeforeTheMigration;
+
+        // Whether SQL of a person ran after it was asked about.
+        public bool MayHaveRowSecurity { get; init; }
     }
 }

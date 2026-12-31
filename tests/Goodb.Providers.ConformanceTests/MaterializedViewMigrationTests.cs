@@ -344,6 +344,121 @@ public sealed class MaterializedViewMigrationTests
         await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
     }
 
+    // The SQL of a person may turn it on after the view was made, in its file or in a later one: the view would keep the
+    // rows of every tenant. The migration that does it is refused whole.
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
+    public async Task Row_security_that_comes_after_it_is_refused(
+        bool isInItsFile,
+        bool isUnderAView
+    )
+    {
+        const string direct =
+            "module sales\ncreate @materialized view Daily { from s in Sale select { s.shop } }";
+
+        var made = isUnderAView ? Daily : direct;
+        const string secured = $"sql {{ {RowSecurity} }}";
+
+        string[] files = isInItsFile
+            ? [Sales, Rows, $"{made}\n{secured}"]
+            : [Sales, Rows, made, secured];
+
+        await using var applied = await AppliedDatabase.CreateAsync();
+        await using var scripted = await AppliedDatabase.CreateAsync();
+
+        var directory = Directory(files);
+
+        var report = await new MigrationApplier(applied.DataSource, "1").ApplyAsync(directory);
+
+        var script = MigrationScript
+            .Write(directory.Sequence, "1", 1, allowDestructive: false)
+            .Script!;
+
+        var byPsql = await scripted.RunWithPsqlAsync(script);
+
+        const string refused =
+            "'Daily' is materialized and reads \"sales\".\"sale\", and that table has row level security";
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM699");
+        await Assert.That(report.Refusal!.Message).Contains(refused);
+        await Assert.That(byPsql).Contains($"ORM699: {refused}");
+
+        foreach (var database in new[] { applied, scripted })
+        {
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        "SELECT relrowsecurity FROM pg_class WHERE oid = 'sales.sale'::regclass"
+                    )
+                )
+                .IsEquivalentTo(["False"]);
+
+            await Assert
+                .That((await database.RowsAsync(Kind)).Count)
+                .IsEqualTo(isInItsFile ? 0 : 1);
+        }
+    }
+
+    // It may turn it on where the view is gone when the file ends, or is no longer one that keeps its rows.
+    [Test]
+    [Arguments("drop view Daily")]
+    [Arguments($"alter view Daily {{ {Query} }}")]
+    public async Task Row_security_is_taken_where_no_view_keeps_the_rows(string change)
+    {
+        await using var database = await GivenAsync(
+            byScript: false,
+            Sales,
+            Rows,
+            Daily,
+            $"module sales\nsql {{ {RowSecurity} }}\n{change}"
+        );
+
+        await Assert.That(await database.RowsAsync(Kind)).DoesNotContain("m");
+    }
+
+    // A statement about a table fills a column that the view reads, after SQL of another database had the view made.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task What_a_file_fills_after_it_is_in_its_rows(bool byScript)
+    {
+        const string noted =
+            "module sales\ncreate @materialized view Daily { from s in Sale select { s.id; s.note } }";
+
+        await using var database = await GivenAsync(
+            byScript,
+            Sales,
+            Rows,
+            $"{noted}\nsqlite::sql {{ SELECT 1; }}\nalter entity Sale {{ alter note: String? = \"none\" }}"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT id, note FROM sales.daily ORDER BY id"))
+            .IsEquivalentTo(["1|none", "2|none", "3|none"]);
+    }
+
+    // The second view was made after the rows were written, over the first one, which had the former rows.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task One_made_over_another_that_is_behind_is_read_again_too(bool byScript)
+    {
+        await using var database = await GivenAsync(
+            byScript,
+            Sales,
+            Rows,
+            $"{Daily}\ninsert Sale s {{ s.id = 4; s.shop = 3; s.amount = 40 }}\n"
+                + "create @materialized view Best { from d in Daily where d.total > 26 select { d.shop } }"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT shop FROM sales.best ORDER BY 1"))
+            .IsEquivalentTo(["2", "3"]);
+    }
+
     // What the same file writes after it made the view is in the view when it ends, and in one that reads that one.
     [Test]
     [Arguments("insert Sale s { s.id = 4; s.shop = 3; s.amount = 40 }", true)]
