@@ -74,3 +74,4 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | pro
 
 # A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | priced | variable.special | variable

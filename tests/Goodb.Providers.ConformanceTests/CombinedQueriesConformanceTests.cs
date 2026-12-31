@@ -350,7 +350,6 @@ public sealed class CombinedQueriesConformanceTests
         await Assert.That(row.Later).IsEqualTo(3);
         await Assert.That(row.Total).IsEqualTo(131.25m);
         await Assert.That(row.OfPage).IsEqualTo(1);
-        await Assert.That(row.OfPayments).IsEqualTo(111m);
     }
 
     // SQLite orders every number before every text, and a Decimal is a text there.

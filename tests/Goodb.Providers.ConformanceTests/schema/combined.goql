@@ -439,11 +439,9 @@ query combined_named_rows() {
     take 2
     select e
   )
-  let paid = (from p in Payment select { p.id; p.amount })
   select {
     later = count(from x in all where x.id > 2)
     total = sum(from x in all select x.amount)
     of_page = count(from x in first where x.id > 1)
-    of_payments = sum(paid.each.amount)
   }
 }

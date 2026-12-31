@@ -36,6 +36,8 @@ public sealed class EachFormConformanceTests
                     + "|3 0 0     0  0"
             );
 
+        await Assert.That(rows.All(x => x.OfPriced == x.LongSpent)).IsTrue();
+
         await Assert
             .That(rows.Select(x => (x.Spent, x.Mean, x.Least)))
             .IsEquivalentTo(rows.Select(x => (x.LongSpent, x.LongMean, x.LongLeast)));

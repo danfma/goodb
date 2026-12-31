@@ -424,6 +424,24 @@ public sealed class HoverTests
         await Assert.That(HoverOn(units, "orders also").Kind).IsEqualTo(NameKind.Let);
     }
 
+    // 'name.each.member' is the long form of a source of queries (098), whose row 'each' is.
+    [Test]
+    public async Task The_word_each_of_a_named_query_shows_its_members()
+    {
+        const string units = """
+            module shop
+            query q() {
+                let placed = (from o in Order select { o.id; o.created })
+                select { last = max(placed.each.created) }
+            }
+            """;
+
+        var hover = HoverOn(units, "each.created");
+
+        await Assert.That(hover.Type).IsEqualTo("{ id: Uuid; created: DateTime? }");
+        await Assert.That(hover.Kind).IsEqualTo(NameKind.RowAlias);
+    }
+
     [Test]
     public async Task A_row_that_a_lock_names_shows_its_entity()
     {

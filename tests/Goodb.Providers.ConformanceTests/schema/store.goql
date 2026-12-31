@@ -273,6 +273,7 @@ stream query each_totals(least: Decimal) {
   from c in Customer
   let spent = sum(c.orders.each.total)
   let coded = (from o in c.orders where o.code is not null select o)
+  let priced = (from o in c.orders select { o.id; o.total })
   where spent >= least
   order by max(c.orders.each.total) descending, c.id
   select {
@@ -289,6 +290,7 @@ stream query each_totals(least: Decimal) {
     weight = sum(c.orders.each.weight)
     heaviest = max(c.orders.each.weight)
     of_coded = sum(coded.each.total)
+    of_priced = sum(priced.each.total)
   }
 }
 
