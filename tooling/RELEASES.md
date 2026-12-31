@@ -83,8 +83,8 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 ### Editors — a plugin of Orca colors `.goql` and `.goml` (#256)
 
 - `tooling/orca-goodbql` is a plugin of Orca, installed from the folder, with the TextMate grammars of the repository. It
-  is data only, as version 0.1.0. It does not color blocks of code in Markdown or in the chat, and shows no errors,
-  completion or hover.
+  is data only, as version 0.1.0. It does not color the SQL of `sql` blocks, nor blocks of code in Markdown or in
+  the chat, and shows no errors, completion or hover.
 
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 

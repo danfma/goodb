@@ -24,7 +24,8 @@ syntax.
 
 - `src/Shared` and `src/StoredValues` are not projects: several projects compile their files.
 - `src/Goodb.Spatial.PostgreSql` is still empty.
-- `tooling/` has the grammars, the Zed extension, the Orca plugin, the converter of old syntax, the packages and the scripts of CI.
+- `tooling/` has the grammars, the Zed extension, the Orca plugin, the converter of old syntax, the packages and the
+  scripts of CI.
 - Dependencies point to Abstractions and to Language, never back. `docs/contributing/architecture.md` has the pipeline and
   `docs/contributing/design-decisions.md` the reasons.
 - `specs/` has one folder for each feature: what was decided, and why. A number in a comment, as (041), is one of them.

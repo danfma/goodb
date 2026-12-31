@@ -19,7 +19,7 @@
   of the three. The steps are in [the grammar guide](../tooling/grammar/CONTRIBUTING.md), and
   `tooling/grammar/validate-grammar.sh` checks them.
 - The Orca plugin (`tooling/orca-goodbql`) holds copies of the two TextMate grammars, so a change of syntax changes them
-  too, and the script compares them. Its version, in `orca-plugin.json`, is its own: raise it with what it holds.
+  too, and the script compares them. Its version, the `version` of its manifest, is its own: raise it with what it holds.
 - The generated parsers are committed. Generate them with the version of the tool that wrote them, which is
   `TREE_SITTER_VERSION` in `.github/workflows/ci.yml`: another one writes other files.
 - Where the server and the grammar colour a word differently, the difference is a line of
