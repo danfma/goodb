@@ -39,15 +39,13 @@ internal sealed record AskedExternal(
     {
         var declared = table.Columns.Select(x => x.Definition).ToLookup(x => x.Name);
 
-        IReadOnlyList<IReadOnlyList<ColumnDef>> columns =
-        [
-            .. last
-                .Columns.Select(x => x.Definition)
-                .Where(x => declared.Contains(x.Name))
-                .Select(x =>
-                    (IReadOnlyList<ColumnDef>)[.. declared[x.Name].Prepend(x).DistinctBy(AskedOf)]
-                ),
-        ];
+        var columns = last
+            .Columns.Select(x => x.Definition)
+            .Where(x => declared.Contains(x.Name))
+            .Select(
+                IReadOnlyList<ColumnDef> (x) => [.. declared[x.Name].Prepend(x).DistinctBy(AskedOf)]
+            )
+            .ToList();
 
         var isOfEitherKind = table.External!.IsView != last.External!.IsView;
 

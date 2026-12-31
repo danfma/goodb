@@ -50,7 +50,10 @@ internal sealed class ExternalDeclarations
         PreparedMigration? last = null
     )
     {
-        var declared = StandingAt(last?.File.Number ?? int.MaxValue);
+        var stop =
+            _files.Count(x => x.Migration.File.Number <= (last?.File.Number ?? int.MaxValue)) - 1;
+
+        var declared = StandingAt(stop);
 
         if (declared.Count == 0)
         {
@@ -66,10 +69,16 @@ internal sealed class ExternalDeclarations
             .SelectMany(x => PhysicalLowering.ShapedBetween(x.Before, x.After, _convention))
             .ToHashSet();
 
+        // By the names that they have where the run stops, which a later file may change.
         var made = ViewsLeftBy(steps);
 
+        var madeHere = LeftBy(stop)
+            .Where(x => made.Contains(x.Table.Declared.Entity!))
+            .Select(x => x.Table.Id)
+            .ToHashSet();
+
         var asked = declared
-            .Where(x => !shaped.Contains(x.Table.Id) && !made.Contains(x.Table.Declared.Entity!))
+            .Where(x => !shaped.Contains(x.Table.Id) && !madeHere.Contains(x.Table.Id))
             .ToList();
 
         var run = new PendingRun(
@@ -89,11 +98,10 @@ internal sealed class ExternalDeclarations
 
     // What is external once every file ran, and what is so where the run stops though no later file declares it: one that a
     // later file adopts or forgets is left declared.
-    private IReadOnlyList<StandingExternal> StandingAt(int number)
+    private IReadOnlyList<StandingExternal> StandingAt(int stop)
     {
         var final = LeftBy(_files.Count - 1);
         var known = final.Select(x => x.Table.Id).ToHashSet();
-        var stop = _files.Count(x => x.Migration.File.Number <= number) - 1;
 
         return [.. final, .. LeftBy(stop).Where(x => !known.Contains(x.Table.Id))];
     }

@@ -506,6 +506,30 @@ public sealed class ExternalOrderConformanceTests
         await Assert.That(await target.RecordedAsync()).IsEqualTo(isView ? 6 : 2);
     }
 
+    // The files make the view and declare it external, and a file after those of the script renames its module.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_script_makes_what_it_declares_though_a_later_file_renames_the_module(
+        [Matrix("postgres", "sqlite")] string provider,
+        [Matrix(3, 4)] int to
+    )
+    {
+        await using var target = await Target.CreateAsync(provider);
+
+        string[] files =
+        [
+            Tables,
+            "create view app.Daily { from b in Booking select { b.id; b.shop } }",
+            "external view app.Daily { id: Int; shop: Int }",
+            "rename module app to shop",
+        ];
+
+        var said = await target.RunAsync(target.ScriptOf(files, from: 1, to));
+
+        await Assert.That(said).DoesNotContain("ORM436");
+        await Assert.That(await target.RecordedAsync()).IsEqualTo(to);
+    }
+
     // No later file declares it: it is adopted or forgotten there, and the script leaves it declared.
     [Test]
     [MatrixDataSource]
