@@ -26,9 +26,13 @@ internal sealed record UnitSubject(
 /// <summary>What the rules say of the units of one file and of one kind.</summary>
 /// <param name="Passed">What was planned of those that passed, in the order declared.</param>
 /// <param name="Diagnostics">What is wrong with the others.</param>
+/// <param name="OfWithheldTypes">
+/// What was planned of those that passed and name a type that is not generated, so that no method is written for them.
+/// </param>
 /// <param name="ReachesLackingEntity">Whether one reaches an entity that lacks members (035).</param>
 internal sealed record UnitVerdicts<TPlan>(
     IReadOnlyList<TPlan> Passed,
+    IReadOnlyList<TPlan> OfWithheldTypes,
     IReadOnlyList<DiagnosticInfo> Diagnostics,
     bool ReachesLackingEntity
 );
@@ -90,6 +94,7 @@ internal static class UnitJudging
     {
         var diagnostics = new List<DiagnosticInfo>();
         var passed = new List<TPlan>();
+        var ofWithheldTypes = new List<TPlan>();
         var reachesLackingEntity = false;
 
         foreach (var unit in units)
@@ -132,18 +137,13 @@ internal static class UnitJudging
             // What is wrong with such a unit is said, but its method would name types that nothing generates (#240).
             var reachesWithheldType = entities.WithheldTypesReached > withheldBefore;
 
-            if (
-                planned is not null
-                && subject.IsWhole
-                && subject.Unfinished.IsNothing
-                && !reachesWithheldType
-            )
+            if (planned is not null && subject.IsWhole && subject.Unfinished.IsNothing)
             {
-                passed.Add(planned);
+                (reachesWithheldType ? ofWithheldTypes : passed).Add(planned);
             }
         }
 
-        return new UnitVerdicts<TPlan>(passed, diagnostics, reachesLackingEntity);
+        return new UnitVerdicts<TPlan>(passed, ofWithheldTypes, diagnostics, reachesLackingEntity);
     }
 
     // A warning about SQLite, which a project that runs on PostgreSQL alone has no use for (077).

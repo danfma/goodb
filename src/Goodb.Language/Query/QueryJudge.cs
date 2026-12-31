@@ -32,6 +32,12 @@ internal sealed record JudgedQueries(
 
     /// <summary>The queries without <c>from</c> that passed (042, 056).</summary>
     public IReadOnlyList<JudgedRowlessQuery> Rowless { get; init; } = [];
+
+    /// <summary>
+    /// Those over entities that name a type which is not generated: they have no method, but a view of them still has its
+    /// members (099).
+    /// </summary>
+    public IReadOnlyList<JudgedQuery> OfWithheldTypes { get; init; } = [];
 }
 
 /// <summary>A query without <c>from</c> that passed its rules.</summary>
@@ -102,6 +108,7 @@ internal static class QueryJudge
         )
         {
             Rowless = rowless.Passed,
+            OfWithheldTypes = [.. verdicts.OfWithheldTypes, .. combined.OfWithheldTypes],
         };
     }
 

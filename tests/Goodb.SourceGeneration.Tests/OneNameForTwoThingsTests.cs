@@ -918,6 +918,344 @@ public sealed class OneNameForTwoThingsTests
             """,
             "W"
         ),
+        new(
+            "a view and a group",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view UsersGroup { from u in User select { u.name } }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                query v() { from x in UsersGroup select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """,
+            "UsersGroupBinding"
+        ),
+        new(
+            "a view and the class of the groups",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view AppGroups { from u in User select { u.name } }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                query v() { from x in AppGroups select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """,
+            "AppGroupsBinding"
+        ),
+        new(
+            "a view and the class of the queries",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view AppQueries { from u in User select { u.name } }
+                query all() { from u in User select u }
+                query some() { from u in User select { u.name } }
+                query v() { from x in AppQueries select x }
+                """,
+            ],
+            """
+            _ = session.All();
+            """,
+            "AppQueriesBinding"
+        ),
+        new(
+            "a view and the class of the mutations",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view AppCommands { from u in User select { u.name } }
+                mutation d() { delete User x where x.id == 1 }
+                query v() { from x in AppCommands select x }
+                """,
+            ],
+            """
+            _ = session.D();
+            """,
+            "AppCommandsBinding"
+        ),
+        new(
+            "a view and a result",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view SomeResult { from u in User select { u.name } }
+                query all() { from u in User select u }
+                query some() { from u in User select { u.name } }
+                query v() { from x in SomeResult select x }
+                """,
+            ],
+            """
+            _ = session.Some();
+            """,
+            "SomeResultBinding"
+        ),
+        new(
+            "a view and the binding of an entity",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view UserBinding { from u in User select { u.name } }
+                query all() { from u in User select u }
+                query v() { from x in UserBinding select x }
+                """,
+            ],
+            """
+            _ = session.All();
+            """,
+            "UserBindingBinding"
+        ),
+        new(
+            "a view and the values of the session",
+            ["ORM131"],
+            [
+                """
+                session tenant: Int
+                entity User { id: Int @primary; name: String }
+                view AppSessionValues { from u in User select { u.name } }
+                query v() { from x in AppSessionValues select x }
+                """,
+            ],
+            """
+            _ = new AppSessionValues { Tenant = 1 };
+            """,
+            "AppSessionValuesBinding"
+        ),
+        new(
+            "a view and the table of a collection",
+            ["ORM548"],
+            [
+                """
+                entity P { id: Int @primary; tags: Set<String>(table: "a") }
+                view P_tagsTableBinding { from p in P select { p.id } }
+                query a() { from p in P select p { id; tags } }
+                query v() { from x in P_tagsTableBinding select x }
+                """,
+            ],
+            """
+            _ = session.A();
+            """,
+            "P_tagsTableBindingBinding"
+        ),
+        new(
+            "a view and the key type of an entity",
+            ["ORM343"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                entity Pair { a: Int; b: Int; rules { primary(a, b) } }
+                view PairKey { from u in User select { u.name } }
+                query p() { from x in Pair select x }
+                query v() { from x in PairKey select x }
+                """,
+            ],
+            """
+            _ = session.P();
+            """,
+            "PairKeyBinding"
+        ),
+        new(
+            "a view and the type of an alternate key",
+            ["ORM632"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                entity A { id: Int @primary; b_key: String @unique }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                view AByBKey { from u in User select { u.name } }
+                query y() { from q in Y select { q.one } }
+                query v() { from x in AByBKey select x }
+                """,
+            ],
+            """
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "AByBKeyBinding"
+        ),
+        new(
+            "a view and the key extensions of the module",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view AppKeyExtensions { from u in User select { u.name } }
+                query all() { from u in User select u }
+                query v() { from x in AppKeyExtensions select x }
+                """,
+            ],
+            """
+            _ = session.All();
+            _ = session.V();
+            """
+        ),
+        new(
+            "a view and a record",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view A { from u in User select { u.name } }
+                query v() { from x in A select x }
+                """,
+                """
+                record A { n: Int }
+                query c() { from u in User select u }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.C();
+            """
+        ),
+        new(
+            "a view and an entity of two modules in one namespace",
+            ["ORM131"],
+            [
+                """
+                module app_x
+                entity A { id: Int @primary; n: Int }
+                query a() { from x in A select x }
+                """,
+                """
+                module appX @schema("second")
+                entity B { id: Int @primary; n: Int }
+                view A { from x in B select { x.n } }
+                query b() { from x in B select x }
+                query v() { from x in A select x }
+                """,
+            ],
+            """
+            _ = global::Schema.AppX.AppXQueries.A(session);
+            _ = global::Schema.AppX.AppXQueries.B(session);
+            """
+        ),
+        new(
+            "two views of two modules in one namespace",
+            ["ORM131"],
+            [
+                """
+                module app_x
+                entity B { id: Int @primary; n: Int }
+                view A { from x in B select { x.n } }
+                query a() { from x in A select x }
+                """,
+                """
+                module appX @schema("second")
+                entity C { id: Int @primary; m: Int }
+                view A { from x in C select { x.m } }
+                query c() { from x in C select x }
+                query v() { from x in A select x }
+                """,
+            ],
+            """
+            _ = global::Schema.AppX.AppXQueries.A(session);
+            _ = global::Schema.AppX.AppXQueries.C(session);
+            """
+        ),
+        new(
+            "a view that reads a view that gives way",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                view UsersGroup { from u in User select { u.name } }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                view Brief { from x in UsersGroup select { x.name } }
+                view Briefer { from x in Brief select { x.name } }
+                view Sound { from u in User select { u.id } }
+                query b() { from x in Briefer select x }
+                query s() { from x in Sound select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            _ = session.S();
+            """,
+            "Brief"
+        ),
+        new(
+            "a view that reads a view that gives way, of an earlier file",
+            ["ORM054"],
+            [
+                """
+                view Brief { from x in UsersGroup select { x.name } }
+                query b() { from x in Brief select x }
+                """,
+                """
+                entity User { id: Int @primary; name: String }
+                view UsersGroup { from u in User select { u.name } }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """,
+            "BriefBinding"
+        ),
+        new(
+            "a view that reads an entity that gives way",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                entity UsersGroup { id: Int @primary }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                view Small { from x in UsersGroup select { x.id } }
+                query s() { from x in Small select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """,
+            "Small"
+        ),
+        new(
+            "keys of two types and a view that reads who holds the later one",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity AByB { id: Int @primary; n: Int }
+                entity Z { id: Int @primary; two: AByB }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                view Ones { from y in Y select { y.one } }
+                view Twos { from z in Z select { z.two } }
+                query o() { from x in Ones select x }
+                query t() { from x in Twos select x }
+                """,
+            ],
+            """
+            _ = session.O();
+            """,
+            "Twos"
+        ),
     ];
 
     [Test]
@@ -965,6 +1303,46 @@ public sealed class OneNameForTwoThingsTests
         await Assert
             .That(generated.Where(x => x.Contains("AppGroups", StringComparison.Ordinal)))
             .IsEmpty();
+    }
+
+    // A view whose query is refused has no members, so nothing is written that would name its class or its binding
+    // (099).
+    [Test]
+    public async Task Nothing_names_a_view_whose_query_is_refused()
+    {
+        string[] files =
+        [
+            InAModule(
+                """
+                view Wrong { from f in Free select { f.missing } }
+                view Over { from w in Wrong select { w.missing } }
+                view Sound { from f in Free select { f.name } }
+                """
+            ),
+            InAModule("query w() { from x in Wrong select x }"),
+            InAModule("query o() { from x in Over select x }"),
+            InAModule("query s() { from x in Sound select x }"),
+            InAModule(Free),
+        ];
+
+        var caller = """
+            using Goodb.Abstractions.Sessions;
+            using Schema.App;
+
+            public static class Caller
+            {
+                public static void Call(ISession session)
+                {
+                    _ = session.Names();
+                    _ = session.S();
+                }
+            }
+            """;
+
+        await Assert.That(GeneratedCodeCompilation.Errors(files, caller)).IsEmpty();
+        await Assert.That(DeclaredTypes(files)).Contains("SoundBinding");
+        await Assert.That(DeclaredTypes(files)).DoesNotContain("WrongBinding");
+        await Assert.That(DeclaredTypes(files)).DoesNotContain("OverBinding");
     }
 
     public static IEnumerable<Clash> EveryClash() => Clashes;

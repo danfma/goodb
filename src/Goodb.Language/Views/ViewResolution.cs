@@ -19,11 +19,14 @@ namespace Goodb.SourceGeneration.Views;
 /// </summary>
 /// <param name="project">The entities, which know each view by its name.</param>
 /// <param name="names">Told what the names in the queries of the views name; null where nobody asks.</param>
-/// <param name="keep">Takes each view with its members, before the next one is read.</param>
+/// <param name="keep">
+/// Takes each view with its members, and whether its query names a type that is not generated, before the next one is
+/// read.
+/// </param>
 internal sealed class ViewResolution(
     ProjectEntities project,
     NameIndex? names,
-    Action<DeclaredView, EntityModel> keep
+    Action<DeclaredView, EntityModel, bool> keep
 )
 {
     private readonly List<ResolvedView> _views = [];
@@ -51,13 +54,16 @@ internal sealed class ViewResolution(
 
         foreach (var view in order.Ordered)
         {
-            if (Resolved(view) is not { } resolved)
+            if (
+                Resolved(view)
+                is not { View: var resolved, NamesWithheldType: var namesWithheldType }
+            )
             {
                 continue;
             }
 
             _views.Add(resolved);
-            keep(view, Declared(resolved.Model));
+            keep(view, Declared(resolved.Model), namesWithheldType);
         }
 
         return new ResolvedViews(_views, _problems);
@@ -65,7 +71,7 @@ internal sealed class ViewResolution(
 
     // The view with its members, or null after reporting why it has none. One that reads a view without members, as
     // those of a cycle are, has none either, and that is not said again.
-    private ResolvedView? Resolved(DeclaredView view)
+    private (ResolvedView View, bool NamesWithheldType)? Resolved(DeclaredView view)
     {
         if (view.Model.View?.Query is not { } written)
         {
@@ -104,10 +110,11 @@ internal sealed class ViewResolution(
         }
 
         return
-            judged.Queries.Count == 1
-            && judged.Queries[0].Plan is { Shape: { } shape, Statement: SelectBlock block } plan
+            judged.Queries.Concat(judged.OfWithheldTypes).ToList()
+                is [{ Plan: { Shape: { } shape, Statement: SelectBlock block } plan }]
             && ViewMembers.Of(query, shape, block, _problems) is { } members
-            ? Resolved(view, members, block, plan)
+            && Resolved(view, members, block, plan) is { } resolved
+            ? (resolved, judged.OfWithheldTypes.Count > 0)
             : null;
     }
 

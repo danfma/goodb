@@ -458,8 +458,10 @@ internal static class KeyTypeCollisionRules
                 {
                     var ns = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
 
+                    // A view has no key, and a key type may have its name (099).
                     return schema
                         .Entities.Where(e => !e.IsTemplate)
+                        .Concat(schema.Views)
                         .Select(entity => new DeclaredEntity(ns, schema, entity));
                 })
                 .ToList();

@@ -47,8 +47,16 @@ internal sealed class ProjectEntity(
             .Select(x => EntityTables.Of(x, defaultSchema, convention));
 
     /// <summary>The same entity with the members that were found for it.</summary>
-    public ProjectEntity With(EntityModel found) =>
-        new(found, module, defaultSchema, @namespace, hasHomonym, recordOf, isWithheld);
+    public ProjectEntity With(EntityModel found, bool namesWithheldType) =>
+        new(
+            found,
+            module,
+            defaultSchema,
+            @namespace,
+            hasHomonym,
+            recordOf,
+            isWithheld || namesWithheldType
+        );
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
     public CatalogEntity SeenFrom(string unitNamespace)
@@ -411,7 +419,13 @@ internal sealed class ProjectEntities
     // Apart from the constructor: the query of a view is planned against the entities, which have to be gathered.
     private void ResolveViews(NameIndex? names)
     {
-        Views = ViewsOf(names);
+        var found = ViewsOf(names);
+
+        // One whose type is not generated is only read: nothing is written for it.
+        Views = found with
+        {
+            Views = [.. found.Views.Where(x => !_tables[x.Model.Name][x.Module].IsWithheld)],
+        };
 
         // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).
         if (Views.Views.Count > 0)
@@ -431,11 +445,13 @@ internal sealed class ProjectEntities
             : new ViewResolution(
                 this,
                 names,
-                (view, found) =>
+                (view, found, namesWithheldType) =>
                 {
                     var module = view.Schema.ModuleName;
 
-                    _tables[found.Name][module] = _tables[found.Name][module].With(found);
+                    _tables[found.Name][module] = _tables[found.Name]
+                        [module]
+                        .With(found, namesWithheldType);
                 }
             ).Resolve(declared);
     }
