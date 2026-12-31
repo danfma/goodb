@@ -592,6 +592,7 @@ public sealed class LoggingConformanceTests
             LocksRows = mayTakeLong,
             UnitReadsSessionValues = mayTakeLong,
             PolicedTables = [table],
+            PolicedViews = ["\"app\".\"note_card\""],
             PolicedCommands = [new TableCommands(table, PolicyCommands.Select)],
             DuplicateKeyInList = mayTakeLong
                 ? static cause => new DuplicateKeyInListException(
