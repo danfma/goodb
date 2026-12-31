@@ -75,13 +75,16 @@ The build refuses these names:
 
 A group named like an entity (`group product` with `entity Product`) is fine.
 
-Two modules may each declare `group products`. A file that imports both namespaces cannot use `session.Products` (`CS9286`): import
-one, or name the other group's type:
+Two modules may each declare `group products`. In a file that imports both namespaces C# refuses `session.Products` as ambiguous
+(`CS9339`, or `CS9286` from an older compiler). Import one of them alone, or name the type of each group and make it from the
+session, which is all that `session.Products` does:
 
 ```csharp
 using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
+using SalesProducts = MyApp.Schema.Sales.ProductsGroup;
 
-var products = new CatalogProducts(session);
+var catalogProducts = new CatalogProducts(session);
+var salesProducts = new SalesProducts(session);
 ```
 
 ## Collections Of Values

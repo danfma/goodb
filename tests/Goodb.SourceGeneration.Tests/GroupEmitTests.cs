@@ -1,3 +1,5 @@
+using System.IO;
+using Goodb.SourceGeneration.Tests.DocumentationExamples;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -9,6 +11,8 @@ namespace Goodb.SourceGeneration.Tests;
 // Feature 022: what the generator emits for units of a `group`, and that a caller can compile against it.
 public sealed class GroupEmitTests
 {
+    private const string GuideOfGroups = "docs/guides/advanced-units.md";
+
     private const string Schema = """
         module shop
 
@@ -190,6 +194,66 @@ public sealed class GroupEmitTests
         var errors = GeneratedCodeCompilation.Errors([catalog, sales], aliased);
 
         await Assert.That(ambiguous.Select(x => x.Id)).Contains("CS9286");
+        await Assert.That(errors).IsEmpty();
+    }
+
+    // What the guide of the groups shows for it, in a file that imports both (#240).
+    [Test]
+    public async Task The_form_of_the_guide_for_one_group_name_in_two_modules_compiles()
+    {
+        const string catalog = """
+            module catalog
+
+            entity Item {
+              id: Int @primary
+            }
+
+            group products {
+              query by_id(id: Int) {
+                from i in Item
+                where i.id == id
+                select i
+              }
+            }
+            """;
+
+        var sales = catalog.Replace("module catalog", "module sales").Replace("Item", "Line");
+
+        var shown = MarkdownBlockScanner
+            .Scan(File.ReadAllText(Path.Combine(RepositoryRoot.Folder, GuideOfGroups)))
+            .OfType<CodeFenceBlock>()
+            .Single(x => x.Content.Contains("using CatalogProducts", StringComparison.Ordinal))
+            .Content.Split('\n');
+
+        var aliases = shown.Where(x => x.StartsWith("using ", StringComparison.Ordinal));
+        var statements = shown.Where(x => !x.StartsWith("using ", StringComparison.Ordinal));
+
+        var userCode = $$"""
+            using Goodb.Abstractions.Sessions;
+            using MyApp.Schema.Catalog;
+            using MyApp.Schema.Sales;
+            {{string.Join('\n', aliases)}}
+
+            public static class Caller
+            {
+                public static void Call(ISession session)
+                {
+                    {{string.Join('\n', statements)}}
+                    _ = catalogProducts.ById(1);
+                    _ = salesProducts.ById(1);
+                }
+            }
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(
+            [
+                new TestAdditionalText("schema/catalog.goql", catalog),
+                new TestAdditionalText("schema/sales.goql", sales),
+            ],
+            userCode,
+            new Dictionary<string, string> { ["build_property.RootNamespace"] = "MyApp" }
+        );
+
         await Assert.That(errors).IsEmpty();
     }
 
