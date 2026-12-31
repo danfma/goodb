@@ -1,0 +1,150 @@
+using System.Linq;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Language.Tests.Replay;
+
+/// <summary>A view of a migration (099) that calls a function of the database (042).</summary>
+public sealed class ViewCallReplayTests
+{
+    private const string Created = """
+        create module sales
+        create function magnitude(value: Int): Int = "abs"
+        create entity Sale { id: Int @primary; amount: Int }
+        """;
+
+    private const string Sized =
+        "module sales; create view Sized { from s in Sale select { s.id; n = magnitude(s.amount) } }";
+
+    private const string Distinct = "create function distinct(value: Int): Int = \"abs\"";
+
+    private const string Counted =
+        "create view Counted { from s in Sale select { s.id; n = sum(from t in Sale select distinct(t.amount)) } }";
+
+    [Test]
+    [Arguments("")]
+    [Arguments("@materialized ")]
+    public async Task The_view_calls_the_function_of_its_module(string annotation)
+    {
+        var sized = Sized.Replace("view Sized", annotation + "view Sized");
+
+        await Assert.That(Sql(Created, sized)).Contains("\"abs\"(");
+    }
+
+    [Test]
+    public async Task A_view_over_it_is_read_too()
+    {
+        var sql = Sql(
+            Created,
+            Sized + "\ncreate view Big { from v in Sized where magnitude(v.n) > 1 select { v.n } }"
+        );
+
+        await Assert.That(sql.Split("\"abs\"(").Length).IsEqualTo(3);
+    }
+
+    // The modules of the project are not known where one file is read.
+    [Test]
+    public async Task The_function_may_be_of_another_module()
+    {
+        const string shop = """
+            create module shop
+            create entity Item { id: Int @primary; size: Int }
+            create view Sized { from i in Item select { n = sales.magnitude(i.size) } }
+            """;
+
+        await Assert.That(Sql(Created, shop)).Contains("\"abs\"(");
+
+        await Assert
+            .That(Replayed.Said(Created, shop, "module sales; drop function magnitude"))
+            .Contains("The view 'shop.Sized' still calls 'magnitude'");
+
+        await Assert
+            .That(Replayed.Said(shop))
+            .Contains("calls 'sales.magnitude', which is not declared");
+    }
+
+    [Test]
+    public async Task A_name_before_a_method_is_not_a_module()
+    {
+        var said = Replayed.Said(
+            Created,
+            "module sales; create view Odd { from s in Sale let t = \"a\" where t.contains(\"a\") select { s.id } }"
+        );
+
+        await Assert.That(said).DoesNotContain("which is not declared");
+    }
+
+    [Test]
+    public async Task Distinct_is_the_call_where_the_module_declares_that_function()
+    {
+        await Assert.That(Sql(Created, $"module sales; {Counted}")).Contains("DISTINCT");
+
+        var called = Sql(Created, $"module sales; {Distinct}; {Counted}");
+
+        await Assert.That(called).Contains("\"abs\"(");
+        await Assert.That(called).DoesNotContain("DISTINCT");
+    }
+
+    // Read as distinct values, the two arguments are no value.
+    [Test]
+    public async Task Distinct_with_two_arguments_can_only_be_the_call()
+    {
+        const string both =
+            "create view Counted { from s in Sale select { n = sum(from t in Sale select distinct(t.amount, t.id)) } }";
+
+        const string function = "create function distinct(one: Int, two: Int): Int = \"mod\"";
+
+        await Assert.That(Sql(Created, $"module sales; {function}; {both}")).Contains("\"mod\"(");
+
+        await Assert
+            .That(Replayed.Said(Created, $"module sales; {both}"))
+            .Contains("calls 'distinct', which is not declared");
+    }
+
+    [Test]
+    public async Task A_function_stays_while_a_view_calls_it()
+    {
+        await Assert
+            .That(Replayed.Said(Created, Sized, "module sales; drop function magnitude"))
+            .Contains("ORM236 0003(1,15): The view 'Sized' still calls 'magnitude'");
+
+        await Assert
+            .That(
+                Replayed.Said(
+                    Created,
+                    Sized,
+                    "module sales; drop view Sized; drop function magnitude"
+                )
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task What_it_calls_may_change_with_the_view()
+    {
+        const string other =
+            "module sales; alter function magnitude(value: Int, least: Int): Int = \"max\"";
+
+        await Assert.That(Replayed.Said(Created, Sized, other)).Contains("'alter view'");
+
+        await Assert
+            .That(
+                Sql(
+                    Created,
+                    Sized,
+                    other
+                        + "; alter view Sized { from s in Sale select { n = magnitude(s.amount, 0) } }"
+                )
+            )
+            .Contains("\"max\"(");
+    }
+
+    private static string Sql(params string[] migrations) =>
+        string.Join(
+            "\n",
+            ReplayedViewRules
+                .ViewsOf(Replayed.State(migrations), NamingConvention.SnakeCase)
+                .Select(x => PostgreSqlRenderer.Instance.Render(x.Statement))
+        );
+}

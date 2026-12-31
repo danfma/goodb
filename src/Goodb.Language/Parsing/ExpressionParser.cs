@@ -86,6 +86,12 @@ internal sealed class ExpressionParser(
     /// <summary>What the names of types mean in the module, for the type after <c>as</c> (092).</summary>
     public ModuleNames TypeNames { get; init; } = ModuleNames.None;
 
+    /// <summary>
+    /// Whether a name that is none of the query may be a module where the call of a function follows it: the modules of the
+    /// project are not known where a migration is read.
+    /// </summary>
+    public bool TakesUnknownModules { get; init; }
+
     /// <summary>Told of a type after <c>as</c> that is broken where it is declared, which is said there alone.</summary>
     public System.Action? OnBrokenType { get; init; }
 
@@ -1991,7 +1997,7 @@ internal sealed class ExpressionParser(
     private bool NamesFunctionOfModule(Token first) =>
         !inCheck
         && Next.Kind == TokenKind.Dot
-        && qualifications?.IsModule(first.Text) is true
+        && (TakesUnknownModules || qualifications?.IsModule(first.Text) is true)
         && names?.Find(first.Text) is null
         && !parameterNames.Contains(first.Text)
         && tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind == TokenKind.Identifier
@@ -2040,7 +2046,7 @@ internal sealed class ExpressionParser(
 
         if (NamesFunctionOfModule(first))
         {
-            qualifications!.Qualifies(first.Text);
+            qualifications?.Qualifies(first.Text);
             Position += 2; // the module and '.'
 
             return ParseDatabaseCall(library: first, first);

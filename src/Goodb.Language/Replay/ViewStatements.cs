@@ -214,6 +214,12 @@ internal static class ViewStatements
         return false;
     }
 
+    // As the build reads it, which knows the functions of the module.
+    private static QueryModel QueryIn(ReplayedModule module, DeclareView statement) =>
+        module.Function(UnitParser.DistinctFunction) is null
+            ? statement.Query
+            : statement.QueryCallingDistinct ?? statement.Query;
+
     private static EntityModel Model(ReplayedModule module, DeclareView statement) =>
         new(
             statement.View.Name,
@@ -227,7 +233,10 @@ internal static class ViewStatements
         )
         {
             Module = module.Name,
-            View = new ViewModel(statement.Query) { IsMaterialized = statement.IsMaterialized },
+            View = new ViewModel(QueryIn(module, statement))
+            {
+                IsMaterialized = statement.IsMaterialized,
+            },
             Indexes = statement.Indexes,
         };
 }

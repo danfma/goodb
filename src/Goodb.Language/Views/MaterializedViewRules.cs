@@ -79,7 +79,7 @@ internal static class MaterializedViewRules
                 x.Library == NativeFunction.Now.Library && x.Name == NativeFunction.Now.Name
             );
 
-    // The migrations follow the functions that the tables call (101), and not those of a view. Its query may call one.
+    // The migrations follow the functions that the tables (101) and the query of a view call, and not those of its rules.
     private static IEnumerable<DiagnosticInfo> CallsInIndexes(EntityModel view) =>
         view
             .Indexes.SelectMany(x => x.Members)

@@ -1963,8 +1963,17 @@ internal sealed partial class UnitParser
 
     // A schema that declares 'function distinct' keeps 'distinct(…)' as the call of it, as it did before 'distinct'
     // was read before a parenthesis.
-    private bool IsCallOfDistinct() =>
-        Peek().Kind == TokenKind.LeftParen && _names.IsFunction("distinct");
+    private bool IsCallOfDistinct()
+    {
+        if (Peek().Kind != TokenKind.LeftParen)
+        {
+            return false;
+        }
+
+        _hasDistinctOfTwoReadings = true;
+
+        return _readsDistinctAsCall || _names.IsFunction(DistinctFunction);
+    }
 
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
     private SelectModel? ParseSelectClause(string alias, bool isNested, BlockBody body)
@@ -5865,6 +5874,7 @@ internal sealed partial class UnitParser
                 : AggregateRefusal.InAMutation,
             ParseExistence = _filtered is not null && !_inQuery ? ParseExistence : null,
             TypeNames = _moduleNames,
+            TakesUnknownModules = _isOfAMigration && _viewName is not null,
             OnBrokenType = () => _isAbandoned = true,
         };
 

@@ -42,6 +42,13 @@ internal static class ModuleFunctions
         return [.. files.Select(x => x with { FunctionsOfOtherModules = CalledBy(x, declared) })];
     }
 
+    /// <summary>
+    /// Whole modules that have their <see cref="SchemaModel.ModuleFunctions"/> alone, as those that the migrations give,
+    /// each as the file that declares them: the queries of their views (099) find them there.
+    /// </summary>
+    public static IEnumerable<SchemaModel> DeclaredByModules(IEnumerable<SchemaModel> modules) =>
+        modules.Select(x => x with { Functions = x.ModuleFunctions });
+
     private static EquatableArray<FunctionOfModule> CalledBy(
         SchemaModel file,
         ILookup<(string, string), DatabaseFunction> declared

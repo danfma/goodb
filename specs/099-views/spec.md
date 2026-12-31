@@ -166,7 +166,8 @@ view DailySales {
 - **FR-018**: `rules` takes `primary`, `unique` and `index`, and only on a materialized view. PostgreSQL has no
   constraints on one (R6), so `primary` and `unique` are unique indexes. SQLite indexes no view (R15), so there they
   hold nothing: rows that break them are found on PostgreSQL alone. They name members and call no function (101): the
-  migrations follow the functions that tables call. The query may call it, and the rule names that member.
+  migrations follow the functions that tables and queries call (#311), and not those of the rules of a view. The query may
+  call it, and the rule names that member.
 - **FR-019**: One that reads a table with a policy is refused, also through other views. It has no row security (R7):
   what it holds is what its owner read, and everybody who may read it reads all of it. Over an `external view` or an
   `external entity` the build cannot know, and takes it. `apply` and a script ask the database before the view is made, by

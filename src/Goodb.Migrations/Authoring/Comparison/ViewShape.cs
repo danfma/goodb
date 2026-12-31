@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Authoring.Comparison;
 
@@ -23,6 +24,9 @@ internal sealed record ViewShape(string Module, EntityModel Model)
 
     /// <summary>The text of its query, and of the <c>rules</c> after it, as it is written.</summary>
     public string Text => Model.View?.Query?.ViewText ?? string.Empty;
+
+    /// <summary>The functions of the database that its query calls (042).</summary>
+    public IEnumerable<ViewCall> Calls => ViewCalls.Of(Model, Module);
 
     /// <summary>
     /// Whether both say the same, whatever the layout. A view whose text is the same reads the same members, so that
@@ -44,7 +48,9 @@ internal sealed record ViewShape(string Module, EntityModel Model)
         Model.NameOverride == other.Model.NameOverride
         && Model.SchemaOverride == other.Model.SchemaOverride
         && IsMaterialized == other.IsMaterialized
-        && WordsOf(Text).SequenceEqual(WordsOf(other.Text));
+        && WordsOf(Text).SequenceEqual(WordsOf(other.Text))
+        // 'select distinct (…)' is a call where the module declares that function, and distinct values elsewhere.
+        && Calls.SequenceEqual(other.Calls);
 
     /// <summary>
     /// The views of the modules, each after those that it reads. One whose place is not known is last, and never left
@@ -66,7 +72,7 @@ internal sealed record ViewShape(string Module, EntityModel Model)
         }
 
         var project = ProjectEntities.Of(
-            modules,
+            ModuleFunctions.DeclaredByModules(modules),
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {
                 Database = target,

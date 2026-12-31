@@ -9,7 +9,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
-/// The statements about functions of the database that a default (066) or an index (101) calls. Each gives whether it was applied.
+/// The statements about functions of the database that a default (066), an index (101) or a view (099) calls. Each gives whether it was
+/// applied. A view is held to what a function became at the end of the migration (<see cref="ReplayedViewRules"/>).
 /// </summary>
 internal static class FunctionStatements
 {
@@ -85,6 +86,16 @@ internal static class FunctionStatements
             migration.Refuse(
                 statement.Location,
                 $"'{caller.Owner}' still calls '{statement.Name}' in {caller.Place}."
+            );
+
+            return false;
+        }
+
+        if (migration.Database.ViewCalling(module, statement.Name) is { } view)
+        {
+            migration.Refuse(
+                statement.Location,
+                $"The view '{view}' still calls '{statement.Name}'."
             );
 
             return false;

@@ -11,6 +11,7 @@ using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -195,6 +196,19 @@ internal sealed class ReplayedDatabase
                 CallsOf(x, x.Module == module ? x.Name : x.QualifiedName.ToString())
             )
             .Where(x => x.Module == module.Name && x.Function == function);
+
+    /// <summary>
+    /// The first view (099) that calls the function of <paramref name="module"/>, as a message names it: with its module where
+    /// that is another one. Null when none does.
+    /// </summary>
+    public string? ViewCalling(ReplayedModule module, string function) =>
+        _modules
+            .SelectMany(x => x.Views.Select(view => (Module: x, View: view)))
+            .Where(x =>
+                ViewCalls.Of(x.View, x.Module.Name).Contains(new ViewCall(module.Name, function))
+            )
+            .Select(x => x.Module == module ? x.View.Name : $"{x.Module.Name}.{x.View.Name}")
+            .FirstOrDefault();
 
     /// <summary>The calls of functions of the database that the table of an entity holds.</summary>
     /// <param name="entity">The entity, live or kept.</param>

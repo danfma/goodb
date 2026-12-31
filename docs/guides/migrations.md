@@ -837,11 +837,11 @@ reached, a failure rolls back with the table still forced, a table without `FORC
 migrating with `BYPASSRLS` and grants does not fail with "must be owner". SQLite passes over `postgres::policy` (with
 or without `force: true`), and refuses the migration that brings a `policy`.
 
-## Functions That Defaults And Indexes Call
+## Functions That Defaults, Indexes And Views Call
 
 A [default that a function gives](schema-basics.md#a-default-that-a-function-gives) is in a migration with the
 declaration of its function, which `create` writes before what calls it, and so is an
-[index over a function](types-and-constraints.md#an-index-over-a-function):
+[index over a function](types-and-constraints.md#an-index-over-a-function), and a `view` whose query calls one:
 
 <!-- example:goml
 create module app;
@@ -860,20 +860,27 @@ create entity Product { id: Uuid @primary @default(uuidv7()) }
 | Statement | Does |
 | --- | --- |
 | `create function f(…): T = "name"` | Declares it, written as in a schema. It runs nothing in the database |
-| `alter function f(…): T = "name"` | States it again, whole; the columns that call it are set again, and an index that calls it is made again |
-| `drop function f` | Removes it, once no default and no index calls it |
+| `alter function f(…): T = "name"` | States it again, whole; the columns that call it are set again, and an index or a view that calls it is made again |
+| `drop function f` | Removes it, once no default, no index and no view calls it |
 
 A default of a migration names the module of its function when it is not that of the entity, since a migration has no
 traits: `@default(platform.uuidv7())`. `create function` comes before what calls it, `alter function` and
 `drop function` are held to the callers of every module, and `rename module` changes the calls with the module.
+A view is held to what it calls at the end of the migration, so `alter function` and `alter view` may stand in one file.
+As with the entities that it reads, a view that names the function of a renamed module is altered in the same migration.
 
-`create` writes a function with the first default or index that calls it, and leaves `drop function` for you, as a comment. One
+`create` writes a function with the first default, index or view that calls it, and leaves `drop function` for you, as a comment. One
 that moved to another module of the schema, the same function in the database, is the exception: `create` writes
-`drop function` for the former declaration once no default and no index calls it.
+`drop function` for the former declaration once no default, no index and no view calls it.
 The migration that takes the last member off it,
 leaving only what is kept to call it, asks with `todo`; where only what is kept called it already, `create` writes
 nothing until nothing does. A new
 signature of a function that a default calls is a comment too: order it with the change of the default.
+One that views alone call is written, with the views that change.
+
+`select distinct (…)` in a view is the call of a `function distinct` where the module has one at that statement, as in the
+build, and distinct values elsewhere. So a schema that begins to declare it gets an `alter view`, though the text of the
+view is the same. One that declares it no more needs `drop view`, `drop function distinct` and `create view`, in this order.
 
 The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
 that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows

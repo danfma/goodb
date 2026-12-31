@@ -19,7 +19,7 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
-    /// <summary>The functions that a default or an index of an entity calls, each with its module (072, 101).</summary>
+    /// <summary>The functions that a default, an index or a view calls, each with its module (072, 101, 099).</summary>
     public IReadOnlyCollection<(string Module, string Name)> CalledFunctions =>
         Modules
             .SelectMany(module =>
@@ -31,6 +31,7 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
                     .Where(x => x is not null)
                     .Select(x => (x!.Library ?? module.Name, x.Name))
             )
+            .Concat(Views.SelectMany(x => x.Calls).Select(x => (x.Module, x.Function)))
             .ToHashSet();
 
     /// <summary>The entity of a name as it is written in <paramref name="module"/>.</summary>

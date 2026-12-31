@@ -24,6 +24,13 @@
 query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
 yours. A query that is a source says `ORM687`, as before.
 
+### Migrations — a view may call a function (#311)
+
+- `migration create` writes the `create function` that a `view` calls, plain or `@materialized`, before the view. It wrote the view alone,
+  and its own file was refused: `Unit 'V' calls 'f', which is not declared`.
+- `alter function` makes the views that call it again, and `drop function` is refused while one does.
+- `select distinct (…)` in the view of a migration is the call where the module declares a `function distinct`, as in the build.
+
 ### Language — a name that no record can have is `ORM115` in every `select`, and `into` takes it in all (#327)
 
 - `from e in (from o in Order select { equals = o.id }) select { e.equals }` built, and the C# that it gave did not compile

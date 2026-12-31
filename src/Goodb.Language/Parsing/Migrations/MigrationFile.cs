@@ -148,6 +148,12 @@ internal sealed record DeclareView(
     LocationInfo Location
 ) : StructuralStatement(Location)
 {
+    /// <summary>
+    /// What <see cref="Query"/> is where the module has a <c>function distinct</c> at this statement; null when it is the
+    /// same.
+    /// </summary>
+    public QueryModel? QueryCallingDistinct { get; init; }
+
     /// <summary>Whether it is <c>adopt view</c>: an external view is of the project from here on, as it is.</summary>
     public bool IsAdopted { get; init; }
 

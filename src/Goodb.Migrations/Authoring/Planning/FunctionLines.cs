@@ -9,20 +9,23 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// <summary>The changes of the functions of the database that one module has in its migrations (066).</summary>
 /// <param name="before">Those that the migrations give.</param>
 /// <param name="callerOf">
-/// What calls the function of that name in what the migrations give, a default or an index (101); null when nothing does.
+/// What calls the function of that name in what the migrations give, a default, an index (101) or a view (099); null when nothing
+/// does.
 /// </param>
+/// <param name="leavesViews">Whether the views stay as they are, until a person decides what is left.</param>
 internal sealed class FunctionLines(
     IReadOnlyList<DatabaseFunction> before,
-    System.Func<string, FunctionCaller?> callerOf
+    System.Func<string, FunctionCaller?> callerOf,
+    bool leavesViews
 )
 {
     /// <summary>
-    /// What takes them to those of the schema. A function comes into the migrations with the first default or index
-    /// that calls it, and goes only as a person writes it, but for one that moved to another module, which
+    /// What takes them to those of the schema. A function comes into the migrations with the first default, index
+    /// or view that calls it, and goes only as a person writes it, but for one that moved to another module, which
     /// <see cref="MovedFunctionClosing"/> ends.
     /// </summary>
     /// <param name="declared">The functions that the schema declares.</param>
-    /// <param name="called">The names of those that a default or an index of the schema calls.</param>
+    /// <param name="called">The names of those that a default, an index or a view of the schema calls.</param>
     public IEnumerable<ChangeLine> To(
         IReadOnlyList<DatabaseFunction> declared,
         IReadOnlyCollection<string> called
@@ -66,7 +69,8 @@ internal sealed class FunctionLines(
         }
     }
 
-    // What a default calls it with is held to the signature, so a new one is for a person to order with the defaults.
+    // What a default calls it with is held to the signature, so a new one is for a person to order with the defaults. A view is
+    // held to it at the end of the migration, which has the new view too.
     private ChangeLine Altered(DatabaseFunction before, DatabaseFunction after)
     {
         var line = $"alter {FunctionText.Of(after)}";
@@ -74,6 +78,7 @@ internal sealed class FunctionLines(
         return
             FunctionText.Signature(before) != FunctionText.Signature(after)
             && callerOf(after.Name) is { } caller
+            && (leavesViews || caller.Place != CallPlace.View)
             ? new ChangeLine(
                 string.Empty,
                 [

@@ -339,7 +339,7 @@ internal sealed class MigrationPlanner
     // A kept module that the plan does not restore takes no statement.
     private bool IsLive(ModuleShape module) => _replayed.Live.Module(module.Name) is not null;
 
-    // Before the entities of every module, whose defaults and indexes call them.
+    // Before the entities and the views of every module, which call them.
     private void WriteFunctions(
         IReadOnlyCollection<(string Module, string Name)> called,
         IReadOnlyList<ModuleShape> modules
@@ -356,7 +356,8 @@ internal sealed class MigrationPlanner
                         .FunctionsOf(module.Name)
                         .Where(x => moved.All(y => y.Name != x.Name)),
                 ],
-                x => _replayed.CallerOf(module.Name, x)
+                x => _replayed.CallerOf(module.Name, x),
+                leavesViews: _blockage.Entities.Count > 0
             );
 
             var calledHere = called
@@ -808,13 +809,20 @@ internal sealed class MigrationPlanner
                 caller.Entity.Module != module
                 && _leaving.All(x => x.QualifiedName != caller.Entity)
                 && (
-                    caller.Place == CallPlace.KeptColumn
-                    || _blockage.Holds(caller.Entity)
-                    || !IsDeclared(caller)
+                    caller.Place == CallPlace.View
+                        ? StaysForNow(caller)
+                        : caller.Place == CallPlace.KeptColumn
+                            || _blockage.Holds(caller.Entity)
+                            || !IsDeclared(caller)
                 )
             )
             .Select(x => (FunctionCaller?)x)
             .FirstOrDefault();
+
+    // A view that the schema still declares is written before the modules leave, unless that waits for a decision.
+    private bool StaysForNow(FunctionCaller view) =>
+        _blockage.Entities.Count > 0
+        && _views.Dropped.All(x => QualifiedEntityName.From(x.Module, x.Name) != view.Entity);
 
     private bool IsDeclared(FunctionCaller caller) =>
         _project.Entity(caller.Entity.Module, caller.Entity.Entity) is { } entity

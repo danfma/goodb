@@ -22,11 +22,25 @@ internal sealed record ParsedView(
     QueryModel? Query,
     int End,
     IReadOnlyList<DiagnosticInfo> Diagnostics
-);
+)
+{
+    /// <summary>
+    /// What <see cref="Query"/> is where the module declares a <c>function distinct</c> (#291), which only the replay knows;
+    /// null when the text says the same with it and without it.
+    /// </summary>
+    public QueryModel? QueryCallingDistinct { get; init; }
+}
 
 // 031, "Data statements": the statement of a mutation on its own, over the tokens of a migration.
 internal sealed partial class UnitParser
 {
+    /// <summary>The name of a function that <c>select distinct (…)</c> calls where the module declares it.</summary>
+    internal const string DistinctFunction = "distinct";
+
+    // Whether 'distinct (' after a 'select' is read as the call, and whether the query being read has one.
+    private bool _readsDistinctAsCall;
+    private bool _hasDistinctOfTwoReadings;
+
     /// <summary>A parser of the data statements of a migration, over a copy of its tokens.</summary>
     public static UnitParser OverMigration(
         string filePath,
@@ -58,6 +72,34 @@ internal sealed partial class UnitParser
     /// Reads the query of the view <paramref name="name"/>, from the '{' at <paramref name="position"/> to its '}'.
     /// </summary>
     public ParsedView ReadView(
+        int position,
+        string name,
+        LocationInfo nameLocation,
+        bool isMaterialized
+    )
+    {
+        _hasDistinctOfTwoReadings = false;
+        var asWritten = ReadViewOnce(position, name, nameLocation, isMaterialized);
+
+        if (!_hasDistinctOfTwoReadings)
+        {
+            return asWritten;
+        }
+
+        _readsDistinctAsCall = true;
+        var asCall = ReadViewOnce(position, name, nameLocation, isMaterialized);
+        _readsDistinctAsCall = false;
+
+        // One that is whole as the call alone, as one of two arguments, can say nothing else.
+        return asWritten.Query is null && asCall.Query is not null
+            ? asCall
+            : asWritten with
+            {
+                QueryCallingDistinct = asCall.Query,
+            };
+    }
+
+    private ParsedView ReadViewOnce(
         int position,
         string name,
         LocationInfo nameLocation,

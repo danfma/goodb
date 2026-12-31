@@ -59,21 +59,28 @@ internal sealed class ReplayedSchema(
         ?? (IReadOnlyList<DatabaseFunction>)[];
 
     /// <summary>
-    /// What calls the function in any module, live or kept (066, 072, 101): a default before an index. None when nothing
-    /// does.
+    /// What calls the function in any module, live or kept (066, 072, 101, 099): a default before an index, and
+    /// that before a view. None when nothing does.
     /// </summary>
     public FunctionCaller? CallerOf(string module, string function) =>
         LiveCallers()
             .Concat(state.Entities.SelectMany(x => CallersOf(x.Module, x.Entity)))
             .Concat(state.Columns.SelectMany(CallersOf))
             .Where(x => x.IsCallOf(module, function))
-            .OrderBy(x => x.Place == CallPlace.Index)
+            .OrderBy(x =>
+                x.Place switch
+                {
+                    CallPlace.View => 2,
+                    CallPlace.Index => 1,
+                    _ => 0,
+                }
+            )
             .Select(x => (FunctionCaller?)x)
             .FirstOrDefault();
 
     public bool Calls(string module, string function) => CallerOf(module, function) is not null;
 
-    /// <summary>Whether a member or an index of a live entity calls that function.</summary>
+    /// <summary>Whether a view, or a member or an index of a live entity, calls that function.</summary>
     public bool IsCalledByLiveMember(string module, string function) =>
         LiveCallers().Any(x => x.Place != CallPlace.KeptColumn && x.IsCallOf(module, function));
 
@@ -82,7 +89,7 @@ internal sealed class ReplayedSchema(
         CallersIn(restored)
             .Any(x => x.Place != CallPlace.KeptColumn && x.IsCallOf(module, function));
 
-    /// <summary>What calls a function of that module in the live entities (072).</summary>
+    /// <summary>What calls a function of that module in the live entities and in the views (072).</summary>
     public IEnumerable<FunctionCaller> CallersOf(string module) =>
         LiveCallers().Where(x => x.Module == module);
 
@@ -99,7 +106,7 @@ internal sealed class ReplayedSchema(
         CallersOf(kept.Module, kept.Entity)
             .Concat(KeptColumnsOf(kept.Module, kept.Entity.Name).SelectMany(CallersOf));
 
-    // Those of the live entities: their members, their indexes and the columns that stay of members that left.
+    // Those of the live entities: their members, their indexes and the columns that stay of members that left. And the views.
     private IEnumerable<FunctionCaller> LiveCallers() =>
         state
             .Modules.SelectMany(x => x.Entities.SelectMany(y => CallersOf(x.ModuleName, y)))
@@ -107,7 +114,17 @@ internal sealed class ReplayedSchema(
                 state
                     .Columns.Where(x => Live.Entity(x.Module, x.Entity) is not null)
                     .SelectMany(CallersOf)
-            );
+            )
+            .Concat(Live.Views.SelectMany(CallersOf));
+
+    private static IEnumerable<FunctionCaller> CallersOf(ViewShape view) =>
+        view.Calls.Select(x => new FunctionCaller(
+            QualifiedEntityName.From(view.Module, view.Name),
+            CallPlace.View,
+            view.Name,
+            x.Module,
+            x.Function
+        ));
 
     private static IEnumerable<FunctionCaller> CallersOf(string module, EntityModel entity)
     {

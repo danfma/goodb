@@ -1,0 +1,217 @@
+using System;
+using static Goodb.Migrations.Tests.Authoring.Schemas;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>What <c>create</c> writes of a <c>view</c> (099) that calls a function of the database (042).</summary>
+public sealed class CreateViewCallTests
+{
+    private const string Magnitude = "function magnitude(value: Int): Int = \"abs\"\n";
+
+    private const string Sized =
+        "view Sized { from s in Sale select { s.id; n = magnitude(s.amount) } }\n";
+
+    private const string Distinct = "function distinct(value: Int): Int = \"abs\"\n";
+
+    private const string Counted =
+        "view Counted { from s in Sale select { s.id; n = count(from t in Sale select distinct(t.amount)) } }\n";
+
+    [Test]
+    [Arguments("")]
+    [Arguments("@materialized ")]
+    public async Task The_function_comes_before_the_view_that_calls_it(string annotation)
+    {
+        var schema = Sales(Magnitude, annotation + Sized);
+        var text = Created([], schema);
+
+        await Assert.That(Count(text, "create function magnitude")).IsEqualTo(1);
+
+        await Assert
+            .That(text.IndexOf("create function", StringComparison.Ordinal))
+            .IsLessThan(text.IndexOf("view Sized", StringComparison.Ordinal));
+
+        await Assert.That(Created([text], schema)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_view_over_a_view_keeps_its_place()
+    {
+        var schema = Sales(
+            Magnitude,
+            "view Big { from v in Sized where magnitude(v.n) > 1 select { v.n } }\n",
+            Sized
+        );
+
+        var text = Created([], schema);
+
+        await Assert
+            .That(text.IndexOf("view Sized", StringComparison.Ordinal))
+            .IsBetween(0, text.IndexOf("view Big", StringComparison.Ordinal));
+
+        await Assert.That(Created([text], schema)).IsEmpty();
+
+        var without = Created([text], Sales(Magnitude));
+
+        await Assert
+            .That(without.IndexOf("drop view Big", StringComparison.Ordinal))
+            .IsBetween(0, without.IndexOf("drop view Sized", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task One_that_a_view_an_index_and_a_default_call_is_created_once_and_leaves_with_the_last()
+    {
+        const string zero = "function magnitude(value: Int): Int = \"abs\"\n";
+        const string member = "size: Int @default(magnitude(1))";
+        const string rule = "rules { index(magnitude(amount)) }";
+
+        string Schema(string function, string size, string rules, string view) =>
+            $"module sales\n{function}entity Sale {{ id: Int @primary; amount: Int; {size}; {rules} }}\n{view}";
+
+        var all = Schema(zero, member, rule, Sized);
+        var first = Created([], all);
+
+        await Assert.That(Count(first, "create function magnitude")).IsEqualTo(1);
+        await Assert.That(Created([first], all)).IsEmpty();
+
+        var viewAlone = Schema(zero, "size: Int", "", Sized);
+        var second = Created([first], viewAlone);
+        await Assert.That(second).DoesNotContain("function");
+        await Assert.That(Created([first, second], viewAlone)).IsEmpty();
+
+        await Assert
+            .That(() => Replayed(first, second, "module sales; drop function magnitude"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("The view 'Sized' still calls 'magnitude'");
+
+        var none = Schema("", "size: Int", "", "");
+        var third = Created([first, second], none);
+
+        await Assert.That(third).Contains("drop view Sized");
+        await Assert.That(third).Contains("which a view still calls");
+        await Assert.That(third).Contains("// drop function magnitude");
+
+        var dropped = third + "\ndrop function magnitude\n";
+        await Assert.That(Created([first, second, dropped], none)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_function_that_is_another_one_is_altered_and_the_view_is_not()
+    {
+        var first = Created([], Sales(Magnitude, Sized));
+        var changed = Sales(Magnitude.Replace("abs", "sign", StringComparison.Ordinal), Sized);
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("alter function magnitude");
+        await Assert.That(second).DoesNotContain("view");
+        await Assert.That(Created([first, second], changed)).IsEmpty();
+    }
+
+    // A view is held to the function at the end of the migration, so both are written.
+    [Test]
+    public async Task Another_signature_is_written_with_the_view_that_changes()
+    {
+        var first = Created([], Sales(Magnitude, Sized));
+
+        var changed = Sales(
+            "function magnitude(value: Int, least: Int): Int = \"max\"\n",
+            Sized.Replace("s.amount)", "s.amount, 0)", StringComparison.Ordinal)
+        );
+
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("\nalter function magnitude");
+        await Assert.That(second).Contains("alter view Sized");
+        await Assert.That(Created([first, second], changed)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_function_moves_to_another_module_with_the_view_that_calls_it()
+    {
+        var first = Created([], Sales(Magnitude, Sized));
+
+        string[] changed =
+        [
+            "module base\n" + Magnitude,
+            Sales(Sized.Replace("magnitude(", "base.magnitude(", StringComparison.Ordinal)),
+        ];
+
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("alter view Sized");
+        await Assert.That(second).Contains("\ndrop function magnitude");
+        await Assert.That(Created([first, second], changed)).IsEmpty();
+    }
+
+    // The module holds nothing but the function, and leaves with the view.
+    [Test]
+    public async Task The_module_of_the_function_leaves_with_the_view()
+    {
+        string[] schema =
+        [
+            "module base\n" + Magnitude + "entity Kept { id: Int @primary }\n",
+            Sales(Sized.Replace("magnitude(", "base.magnitude(", StringComparison.Ordinal)),
+        ];
+
+        var first = Created([], schema);
+        var second = Created([first], Sales());
+
+        await Assert.That(second).Contains("drop view Sized");
+        await Assert.That(second).Contains("\nkeep module base");
+        await Assert.That(Created([first, second], Sales())).IsEmpty();
+    }
+
+    // While a table waits for a decision so do the views, and what they call stays as they call it.
+    [Test]
+    public async Task What_a_view_calls_stays_while_the_view_waits()
+    {
+        string Schema(string function, string call, string more) =>
+            Sales($"view Sized {{ from s in Sale select {{ n = {call} }} }}\n", more, function);
+
+        const string wide = "function magnitude(value: Int, least: Int): Int = \"max\"\n";
+        const string taken = "@table(\"old\") entity Fresh { id: Int @primary }\n";
+        const string former = "create entity sales.Old { id: Int @primary }\nkeep entity sales.Old";
+        const string own = "module base\n" + Magnitude + "entity Kept { id: Int @primary }\n";
+
+        var first = Created([], Schema(Magnitude, "magnitude(s.amount)", ""));
+        var altered = Created([first, former], Schema(wide, "magnitude(s.amount, 0)", taken));
+
+        await Assert.That(altered).Contains("A view calls 'magnitude'");
+        await Assert.That(altered).DoesNotContain("\nalter function");
+
+        var ofBase = Created([], own, Schema("", "base.magnitude(s.amount)", ""));
+        var left = Created([ofBase, former], Schema("", "s.amount", taken));
+
+        await Assert.That(left).Contains("A view that stays calls a function of this module.");
+        await Assert.That(left).DoesNotContain("\nkeep module base");
+    }
+
+    [Test]
+    public async Task Distinct_is_the_call_as_in_the_build()
+    {
+        var called = Sales(Distinct, Counted);
+        var first = Created([], called);
+
+        await Assert.That(first).Contains("create function distinct");
+        await Assert.That(Created([first], called)).IsEmpty();
+    }
+
+    // The text is the same, and says something else since the function is there.
+    [Test]
+    public async Task A_view_whose_distinct_becomes_a_call_is_altered()
+    {
+        var first = Created([], Sales(Counted));
+        var second = Created([first], Sales(Distinct, Counted));
+
+        await Assert.That(second).Contains("create function distinct");
+        await Assert.That(second).Contains("alter view Counted");
+        await Assert.That(Created([first, second], Sales(Distinct, Counted))).IsEmpty();
+    }
+
+    private static int Count(string text, string part) =>
+        text.Split(part, StringSplitOptions.None).Length - 1;
+
+    private static string Sales(params string[] declarations) =>
+        "module sales\n"
+        + string.Concat(declarations)
+        + "entity Sale { id: Int @primary; amount: Int }\n";
+}

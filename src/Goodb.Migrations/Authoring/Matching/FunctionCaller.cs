@@ -13,12 +13,15 @@ internal enum CallPlace
 
     /// <summary>The key of an index (101).</summary>
     Index,
+
+    /// <summary>The query of a view (099).</summary>
+    View,
 }
 
 /// <summary>What calls a function of the database in the schema that the migrations give.</summary>
-/// <param name="Entity">The entity whose table has it.</param>
+/// <param name="Entity">The entity whose table has it, or the view.</param>
 /// <param name="Place">Where the call stands.</param>
-/// <param name="Member">The member of the default, or the call as an index writes it.</param>
+/// <param name="Member">The member of the default, the call as an index writes it, or the name of the view.</param>
 /// <param name="Module">The module of the function.</param>
 /// <param name="Function">The name of the function.</param>
 internal readonly record struct FunctionCaller(
@@ -30,10 +33,22 @@ internal readonly record struct FunctionCaller(
 )
 {
     /// <summary>What a comment of a migration calls it.</summary>
-    public string Said => Place == CallPlace.Index ? "an index" : "a default";
+    public string Said =>
+        Place switch
+        {
+            CallPlace.Index => "an index",
+            CallPlace.View => "a view",
+            _ => "a default",
+        };
 
     /// <summary><see cref="Said"/> at the start of a sentence.</summary>
-    public string SaidFirst => Place == CallPlace.Index ? "An index" : "A default";
+    public string SaidFirst =>
+        Place switch
+        {
+            CallPlace.Index => "An index",
+            CallPlace.View => "A view",
+            _ => "A default",
+        };
 
     public bool IsCallOf(string module, string function) =>
         Module == module && Function == function;
