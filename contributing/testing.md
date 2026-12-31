@@ -72,8 +72,8 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
 - `CompletionAcceptanceTests`, `CompletionRepositoryTests` and `HoverRepositoryTests` judge a fixed number of places of the
   files of the repository, drawn with a fixed seed (`RepositoryDraw`). The first and the last judge each with only the
   files that it reaches (`ProjectReach`). A change of a `.goql` file changes what is drawn, so it may find an error that
-  was there before. `language-over-repository.yml` judges more every night, with `GOODB_ACCEPTED_SHARE` (a share of the
-  places of the first) and `GOODB_ALL_CUTS=1` (all of the other two).
+  was there before. `.github/workflows/language-over-repository.yml` judges more every night, with
+  `GOODB_ACCEPTED_SHARE` (a share of the places of the first) and `GOODB_ALL_CUTS=1` (all of the other two).
 - The tests of `Goodb.Migrations.FunctionalTests` run at once, and all of them read what the build of the repository left in
   `bin`. A project of theirs refers to those assemblies. A test that has to build a project of the repository builds it
   into a folder of its own (`--artifacts-path`, or `ArtifactsPath` in the environment), or another one fails at random.
