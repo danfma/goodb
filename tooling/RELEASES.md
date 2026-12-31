@@ -106,6 +106,25 @@
 (`CS0102`). Two members of one name in C# are now refused there at the second one, as in the `select` of a unit, also in a
 query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
 yours. A query that is a source says `ORM687`, as before.
+### Converter — what the language brings is written as what a user declares (105, #303)
+
+`tooling/convert-annotations` rewrites the forms that go, in `.goql` and `.goml` files, in C# strings and in Markdown:
+
+| Before | After |
+| --- | --- |
+| `b.title.Trim().ToLower()` | `lower(trim(b.title))` |
+| `b.title.StartsWith(x)`, `b.title.Contains(x)` | `starts_with(b.title, x)`, `contains(b.title, x)` |
+| `b.tags.Contains(x)`, `!b.tags.Contains(x)` | `x in b.tags`, `x not in b.tags` |
+| `b.names.ContainsKey(k)`, `b.title.Length` | `has_key(b.names, k)`, `length(b.title)` |
+| `std::now()`, `session::tenant_id` | `now()`, `session.tenant_id` |
+
+- It writes `std.lower(x)` where the module declares a function `lower`, and `lower(x)` everywhere else.
+- It reads the schema of the project, or the migrations before a `.goml`, to tell a text from a collection. Where that does
+  not tell, it leaves the call and prints the line.
+- It leaves, and lists: `b.title.Length` alone in a shape or as a key of a group, whose field is named by it; a
+  `session::x` where a row, a binding, a parameter, a module or a member of the entity is called `session`; and a text of
+  C# or a code span that may be no GoodbQL, such as `value.Trim()`.
+- In Markdown it now also reads the code spans of a sentence and the `<!-- example:… -->` comments, for these forms alone.
 
 ### Language — what an error of a name says to write (#347)
 

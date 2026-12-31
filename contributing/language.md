@@ -47,6 +47,10 @@ front end reaches the generator, the tool and the language server is in [the arc
 - A form that is taken away stays an error with its replacement (`ORM105`, `RemovedFormSuggestion`), and
   `tooling/convert-annotations/convert-annotations.cs` rewrites it. The converter also takes GoodbQL in C# strings and
   in Markdown.
+- The converter reads tokens and has no parser. What it knows of types is `DeclaredSchema` and `ExpressionShapes`
+  ([105](../specs/105-one-syntax/spec.md)), which say nothing where they do not know: a form whose meaning depends on a
+  type is then left with a note. It keeps every name that a migration renamed or dropped, so a name that was two things
+  is in doubt too.
 - `a.x ??= v` is read as `a.x = a.x ?? v`. Only `Assignment.IsCoalescing` still knows, for the messages
   ([078](../specs/078-coalesce-assignment/spec.md)).
 - `count`, `any`, `all`, `sum`, `average`, `min` and `max` are functions only where `(` follows, and free names elsewhere;

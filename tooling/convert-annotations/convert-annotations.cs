@@ -4,7 +4,9 @@
 // or name (038), in schemas and migrations; writes the database of a `sql` block before it (`postgres::sql {`);
 // rewrites `on conflict` to `matched by … else` (083); moves multi-member rules into `rules { … }` (085); rewrites
 // shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
-// to aggregate functions (087); and writes `name: optional Type` of a query as `name: Type? = null` (100). The body of a `sql` block is never touched.
+// to aggregate functions (087); writes `name: optional Type` of a query as `name: Type? = null` (100); and writes the
+// methods of a text, `std::` and `session::` as functions of the language and `session.` (105). The body of a `sql` block
+// is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -79,6 +81,11 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
         ),
     };
 
+    if (mode.IncludesMigrations)
+    {
+        converted = OneSyntaxFile.Convert(path, extension, converted, notes);
+    }
+
     // An applied migration is known by its hash, and one with its ';' still reads.
     if (converted != text && !(extension == ".goml" && OnlyDropsEndSemicolons(text, converted)))
     {
@@ -91,7 +98,7 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
         }
     }
 
-    foreach (var note in notes)
+    foreach (var note in notes.Distinct())
     {
         Console.WriteLine($"{path}:{note.Line}: {note.Message}");
         left++;
@@ -273,6 +280,9 @@ internal sealed record ConversionMode(
     Func<string, List<Note>, NamingMode, string> ConvertCSharp
 )
 {
+    /// <summary>Whether what is between the blocks of a Markdown page is converted too: its code spans and its comments.</summary>
+    public bool ReadsProse { get; init; }
+
     public static ConversionMode Annotations { get; } =
         new(
             IncludesMigrations: true,
@@ -926,17 +936,17 @@ internal sealed class GoqlCode
         return cursor;
     }
 
-    // The fill of a migration: a literal, or a value such as 'std::now()'.
-    private int EndOfFill(int cursor)
+    /// <summary>What comes after the fill of a migration: a literal, or a value such as <c>now()</c>.</summary>
+    public int EndOfFill(int cursor)
     {
         cursor += Is(cursor, "-") ? 1 : 0;
 
-        if (!Word(cursor) || !Is(cursor + 1, "::") || !Word(cursor + 2))
-        {
-            return Math.Min(cursor + 1, _code.Count);
-        }
+        var isQualified =
+            Word(cursor) && (Is(cursor + 1, "::") || Is(cursor + 1, ".")) && Word(cursor + 2);
 
-        return Is(cursor + 3, "(") ? ClosingOf(cursor + 3) + 1 : cursor + 3;
+        var next = Math.Min(cursor + (isQualified ? 3 : 1), _code.Count);
+
+        return Word(next - 1) && Is(next, "(") ? ClosingOf(next) + 1 : next;
     }
 
     /// <summary>Reads an optionally module-qualified type name at <paramref name="i"/>.</summary>
@@ -12674,42 +12684,10 @@ internal sealed class LineEndsRewriter
             cursor = next;
         }
 
-        // Optional migration fill: `= literal | std::now() | todo`.
+        // Optional migration fill: `= literal | now() | todo`.
         if (cursor < end && _code.Is(cursor, "="))
         {
-            cursor++;
-
-            if (cursor < end && _code.Is(cursor, "-"))
-            {
-                cursor++;
-            }
-
-            if (cursor < end)
-            {
-                if (
-                    _code.Word(cursor)
-                    && cursor + 2 < end
-                    && _code.Is(cursor + 1, "::")
-                    && _code.Word(cursor + 2)
-                )
-                {
-                    cursor += 3;
-
-                    if (cursor < end && _code.Is(cursor, "("))
-                    {
-                        var close = ClosingParen(cursor, end);
-
-                        if (close >= 0)
-                        {
-                            cursor = close + 1;
-                        }
-                    }
-                }
-                else
-                {
-                    cursor++;
-                }
-            }
+            cursor = Math.Min(_code.EndOfFill(cursor + 1), end);
         }
 
         return EndItem(cursor - 1, cursor, end, isBlockItem, isMember: true, isDeclaration: true);
@@ -16172,6 +16150,18 @@ internal static class CSharpFile
         }
     }
 
+    /// <summary>What the strings of the file say.</summary>
+    public static IEnumerable<string> TextsOf(string source) =>
+        Joined(source, Literals(source))
+            .Where(x => x.All(y => y.IsClosed))
+            .Select(x => new Decoded(source, x).Text);
+
+    public static string ConvertCalls(
+        string text,
+        List<Note> notes,
+        Func<string, List<Note>, List<Edit>> editsOf
+    ) => Apply(text, notes, (x, _, found) => editsOf(x, found), saysUnread: false);
+
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
         Apply(
             text,
@@ -16690,13 +16680,32 @@ internal static class MarkdownFile
         var language = string.Empty;
         var number = 0;
         var opened = 0;
+        var isComment = false;
 
         foreach (var line in LinesOf(text))
         {
             number++;
             var trimmed = line.TrimStart();
 
-            if (
+            if (fence is null && !isComment && mode.ReadsProse && OpensExample(trimmed))
+            {
+                isComment = true;
+                language = LanguageOfExample(trimmed);
+                opened = number;
+                result.Append(line);
+            }
+            else if (isComment && trimmed.StartsWith("-->", StringComparison.Ordinal))
+            {
+                result.Append(Block(language, block.ToString(), opened, notes, mode)).Append(line);
+
+                block.Clear();
+                isComment = false;
+            }
+            else if (isComment)
+            {
+                block.Append(line);
+            }
+            else if (
                 fence is null
                 && (
                     trimmed.StartsWith("```", StringComparison.Ordinal)
@@ -16726,9 +16735,12 @@ internal static class MarkdownFile
             }
             else
             {
-                var written = trimmed.StartsWith('|') ? TableRow(line, number, notes, mode) : line;
+                var written =
+                    mode.ReadsProse || trimmed.StartsWith('|')
+                        ? CodeSpans(line, number, notes, mode)
+                        : line;
 
-                if (mode.IncludesMigrations)
+                if (mode.IncludesMigrations && !mode.ReadsProse)
                 {
                     NoteSharedFragments(written, number, notes);
                 }
@@ -16739,6 +16751,16 @@ internal static class MarkdownFile
 
         return result.Append(block).ToString();
     }
+
+    // '<!-- example:goql' and the like: what an example of the guides stands on, and does not show.
+    private static bool OpensExample(string line) =>
+        line.StartsWith("<!-- example:", StringComparison.Ordinal)
+        && !line.Contains("-->", StringComparison.Ordinal);
+
+    private static string LanguageOfExample(string line) =>
+        line.Split([' ', ':', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(x => x is "goql" or "goml" or "goodbql" or "csharp" or "sql")
+        ?? string.Empty;
 
     // Inline code is converted in a table alone, and there only what is read as a declaration.
     private static void NoteSharedFragments(string line, int number, List<Note> notes)
@@ -16752,7 +16774,7 @@ internal static class MarkdownFile
     }
 
     // A span of code is between two runs of backticks of the same length.
-    private static string TableRow(
+    private static string CodeSpans(
         string line,
         int number,
         List<Note> notes,
@@ -16819,6 +16841,2478 @@ internal static class MarkdownFile
 
             yield return text[start..end];
             start = end;
+        }
+    }
+}
+
+/// <summary>
+/// Writes what the language brings as what a user declares (105): <c>x.ToUpper()</c> as <c>upper(x)</c>,
+/// <c>std::now()</c> as <c>now()</c>, <c>session::x</c> as <c>session.x</c>, and the search of a collection as
+/// <c>x in c</c>.
+/// </summary>
+internal static class OneSyntaxFile
+{
+    private static readonly string[] OldForms =
+    [
+        "::",
+        "ToUpper",
+        "ToLower",
+        "Trim",
+        "StartsWith",
+        "EndsWith",
+        "Contains",
+        "Length",
+    ];
+
+    public static string Convert(string path, string extension, string text, List<Note> notes)
+    {
+        if (!MayHoldOldForms(text))
+        {
+            return text;
+        }
+
+        return extension switch
+        {
+            ".cs" => ConvertCSharp(text, notes),
+            ".md" or ".txt" => ConvertMarkdown(text, notes),
+            ".goml" => ConvertWhole(text, notes, SchemaFiles.OfMigration(path, text)),
+            _ => ConvertWhole(text, notes, SchemaFiles.OfProject(path)),
+        };
+    }
+
+    public static bool MayHoldOldForms(string text) =>
+        OldForms.Any(x => text.Contains(x, StringComparison.Ordinal));
+
+    private static string ConvertWhole(string text, List<Note> notes, DeclaredSchema schema) =>
+        AggregateSyntax.IsReadable(SqlBlocks.Blanked(text), notes)
+            ? Edit.Apply(text, OneSyntaxRewriter.Edits(text, notes, schema))
+            : text;
+
+    private static string ConvertCSharp(string text, List<Note> notes)
+    {
+        var around = DeclaredSchema.OfTexts(CSharpFile.TextsOf(text));
+
+        return CSharpFile.ConvertCalls(text, notes, (x, found) => PieceEdits(x, found, around));
+    }
+
+    private static string ConvertMarkdown(string text, List<Note> notes)
+    {
+        var around = DeclaredSchema.OfTexts(ExamplesOf(text));
+
+        string Whole(string x, List<Note> found) =>
+            Edit.Apply(x, OneSyntaxRewriter.Edits(x, found, DeclaredSchema.Of(x, around)));
+
+        string Piece(string x, List<Note> found) => Edit.Apply(x, PieceEdits(x, found, around));
+
+        var mode = new ConversionMode(
+            IncludesMigrations: true,
+            (x, found, _, _) => Whole(x, found),
+            (x, found, _, _) => Whole(x, found),
+            Piece,
+            Piece,
+            (x, found, _) => CSharpFile.ConvertCalls(x, found, (y, z) => PieceEdits(y, z, around))
+        )
+        {
+            ReadsProse = true,
+        };
+
+        return MarkdownFile.Convert(text, notes, mode);
+    }
+
+    // What is in the blocks of a page, those of its comments too, which say what an example stands on.
+    private static List<string> ExamplesOf(string text)
+    {
+        var examples = new List<string>();
+
+        string Add(string example)
+        {
+            examples.Add(example);
+
+            return example;
+        }
+
+        var reader = new ConversionMode(
+            IncludesMigrations: true,
+            (x, _, _, _) => Add(x),
+            (x, _, _, _) => Add(x),
+            (x, _) => Add(x),
+            (x, _) => x,
+            (x, _, _) =>
+            {
+                examples.AddRange(CSharpFile.TextsOf(x));
+
+                return x;
+            }
+        )
+        {
+            ReadsProse = true,
+        };
+
+        MarkdownFile.Convert(text, [], reader);
+
+        return examples;
+    }
+
+    // A text that may be no GoodbQL at all: a message, or C# that has methods of the same names.
+    private static List<Edit> PieceEdits(string text, List<Note> notes, DeclaredSchema around)
+    {
+        if (!MayHoldOldForms(text))
+        {
+            return [];
+        }
+
+        var found = new List<Note>();
+        var edits = OneSyntaxRewriter.Edits(text, found, DeclaredSchema.Of(text, around));
+
+        if (edits.Count == 0 && found.Count == 0)
+        {
+            return [];
+        }
+
+        var reading = PieceReading.Of(text);
+
+        if (reading == PieceKind.Goodbql)
+        {
+            notes.AddRange(found);
+
+            return edits;
+        }
+
+        var hasOwnForms = PieceReading.HasFormsOfGoodbqlAlone(text);
+
+        // What C# writes has the methods of C#, and nothing to say about them.
+        if (reading == PieceKind.Doubtful || hasOwnForms)
+        {
+            var first = edits.Select(x => x.Start).DefaultIfEmpty(0).Min();
+
+            notes.Add(
+                new Note(
+                    found.Count > 0 ? found[0].Line : Lines.NumberOf(text, first),
+                    "left as it was: this text may be no GoodbQL, and it has a form that 'f(x)' replaced"
+                )
+            );
+        }
+
+        return [];
+    }
+}
+
+internal enum PieceKind
+{
+    Goodbql,
+
+    /// <summary>An expression alone, say, which C# may write too.</summary>
+    Doubtful,
+
+    /// <summary>C#, or a sentence.</summary>
+    Other,
+}
+
+/// <summary>What the text of a C# string or of a code span is.</summary>
+internal static class PieceReading
+{
+    private static readonly HashSet<string> Words = new(StringComparer.Ordinal)
+    {
+        "abstract",
+        "add",
+        "adopt",
+        "alias",
+        "also",
+        "alter",
+        "and",
+        "as",
+        "ascending",
+        "atomic",
+        "by",
+        "check",
+        "create",
+        "delete",
+        "descending",
+        "discard",
+        "distinct",
+        "drop",
+        "else",
+        "entity",
+        "except",
+        "extending",
+        "external",
+        "false",
+        "for",
+        "from",
+        "function",
+        "group",
+        "if",
+        "in",
+        "index",
+        "insert",
+        "into",
+        "is",
+        "join",
+        "keep",
+        "left",
+        "let",
+        "like",
+        "lock",
+        "matched",
+        "module",
+        "mutation",
+        "not",
+        "null",
+        "on",
+        "or",
+        "order",
+        "overwrite",
+        "per",
+        "pick",
+        "policy",
+        "query",
+        "record",
+        "remove",
+        "rename",
+        "restore",
+        "returning",
+        "rules",
+        "same",
+        "scalar",
+        "select",
+        "session",
+        "set",
+        "skip",
+        "stream",
+        "take",
+        "to",
+        "trait",
+        "true",
+        "update",
+        "view",
+        "when",
+        "where",
+        "with",
+        "without",
+        "zone",
+    };
+
+    private static readonly HashSet<string> FirstWords = new(StringComparer.Ordinal)
+    {
+        "where",
+        "select",
+        "let",
+        "order",
+        "set",
+        "join",
+        "group",
+        "returning",
+    };
+
+    public static PieceKind Of(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+
+        if (IsCSharp(code))
+        {
+            return PieceKind.Other;
+        }
+
+        if (HasStatement(code))
+        {
+            return PieceKind.Goodbql;
+        }
+
+        return IsProse(text, code) ? PieceKind.Other
+            : HasFormsOfGoodbqlAlone(text) || HasWordsOfAClause(code) ? PieceKind.Goodbql
+            : PieceKind.Doubtful;
+    }
+
+    /// <summary>Whether it has <c>session::x</c> or <c>std::now()</c>, which nothing but GoodbQL writes.</summary>
+    public static bool HasFormsOfGoodbqlAlone(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+
+        return Enumerable
+            .Range(0, code.Count)
+            .Any(i => OldCalls.IsSessionValue(code, i) || OldCalls.IsClock(code, i));
+    }
+
+    private static bool IsCSharp(GoqlCode code) =>
+        Enumerable
+            .Range(0, code.Count)
+            .Any(i =>
+                (
+                    code.Word(i)
+                    && code.Word(i + 1)
+                    && code[i].Value
+                        is "public"
+                            or "private"
+                            or "internal"
+                            or "protected"
+                            or "namespace"
+                            or "using"
+                            or "class"
+                            or "return"
+                            or "var"
+                            or "await"
+                            or "static"
+                            or "new"
+                ) || (code.Is(i, "=") && code.Is(i + 1, ">") && code[i].End == code[i + 1].Start)
+            );
+
+    private static bool HasStatement(GoqlCode code)
+    {
+        for (var i = 0; i < code.Count; i++)
+        {
+            var isUnit =
+                (code.Is(i, "query") || code.Is(i, "mutation"))
+                && code.Word(i + 1)
+                && (code.Is(i + 2, "(") || code.Is(i + 2, "{"));
+
+            var isRow =
+                (code.Is(i, "from") || code.Is(i, "join"))
+                && code.Word(i + 1)
+                && code.Is(i + 2, "in");
+
+            if (
+                isUnit
+                || isRow
+                || WrittenRow.At(code, i) is not null
+                || code.TryReadEntityHeader(i, string.Empty) is not null
+                || code.TryReadAlterEntityHeader(i, string.Empty) is not null
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasWordsOfAClause(GoqlCode code) =>
+        code.Count > 0
+        && (
+            (code.Word(0) && FirstWords.Contains(code[0].Value) && !code.Is(1, "."))
+            || Enumerable
+                .Range(1, code.Count - 1)
+                .Any(i =>
+                    (code.Is(i, "is") && (code.Is(i + 1, "null") || code.Is(i + 1, "not")))
+                    || (code.Is(i, "when") && code.Word(i + 1))
+                )
+        );
+
+    // Two words in a row that the language does not have, or the quotes around a word that a message has.
+    private static bool IsProse(string text, GoqlCode code) =>
+        text.Contains('\'')
+        || text.Contains('`')
+        || Enumerable
+            .Range(0, code.Count)
+            .Any(i =>
+                code.Word(i)
+                && code.Word(i + 1)
+                && !code.StartsLine(i + 1)
+                && !Words.Contains(code[i].Value)
+                && !Words.Contains(code[i + 1].Value)
+            );
+}
+
+/// <summary>The row of an <c>insert</c>, <c>update</c> or <c>delete</c>.</summary>
+internal readonly record struct WrittenRow(int Type, int Alias)
+{
+    public static WrittenRow? At(GoqlCode code, int i)
+    {
+        if (!code.Is(i, "insert") && !code.Is(i, "update") && !code.Is(i, "delete"))
+        {
+            return null;
+        }
+
+        var (_, name, alias) = code.ReadQualifiedName(i + 1, null);
+
+        // A hole of a C# string may stand for the entity.
+        return
+            name is not null
+            && !char.IsLower(name[0])
+            && code.Word(alias)
+            && code[alias].Value is not ("where" or "set" or "matched" or "order" or "by")
+            ? new WrittenRow(i + 1, alias)
+            : null;
+    }
+}
+
+/// <summary>Where the parentheses, brackets and braces of a text open and close.</summary>
+internal sealed class CodeBrackets
+{
+    private readonly int[] _enclosing;
+    private readonly int[] _partner;
+
+    public CodeBrackets(GoqlCode code)
+    {
+        _enclosing = new int[code.Count];
+        _partner = new int[code.Count];
+        Array.Fill(_partner, -1);
+        var open = new Stack<int>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.Is(i, ")") || code.Is(i, "]") || code.Is(i, "}"))
+            {
+                if (open.TryPop(out var start))
+                {
+                    _partner[start] = i;
+                    _partner[i] = start;
+                }
+
+                _enclosing[i] = open.TryPeek(out var outer) ? outer : -1;
+
+                continue;
+            }
+
+            _enclosing[i] = open.TryPeek(out var around) ? around : -1;
+
+            if (code.Is(i, "(") || code.Is(i, "[") || code.Is(i, "{"))
+            {
+                open.Push(i);
+            }
+        }
+    }
+
+    /// <summary>The bracket that pairs with the one at <paramref name="i"/>, or -1.</summary>
+    public int PartnerOf(int i) => i >= 0 && i < _partner.Length ? _partner[i] : -1;
+
+    /// <summary>The bracket that is open around the token at <paramref name="i"/>, or -1.</summary>
+    public int Around(int i) => i >= 0 && i < _enclosing.Length ? _enclosing[i] : -1;
+
+    /// <summary>Where the block that the token is in ends, or the end of the text.</summary>
+    public int EndAround(int i) =>
+        Around(i) is var open && open >= 0 && PartnerOf(open) is var close && close >= 0
+            ? close
+            : _partner.Length;
+}
+
+internal enum ValueKind
+{
+    Text,
+    Value,
+    Collection,
+    Map,
+    Row,
+
+    /// <summary>One of several, as a name that a migration gave to another thing.</summary>
+    InDoubt,
+}
+
+/// <summary>What an expression gives, as far as the search of it asks.</summary>
+internal sealed record ValueShape(ValueKind Kind)
+{
+    public static readonly ValueShape Text = new(ValueKind.Text);
+    public static readonly ValueShape Value = new(ValueKind.Value);
+    public static readonly ValueShape InDoubt = new(ValueKind.InDoubt);
+
+    /// <summary>What <c>from x in</c> gives of it, and what an item of it is.</summary>
+    public ValueShape? Item { get; init; }
+
+    public ValueShape? Key { get; init; }
+
+    public Func<string, ValueShape?> Members { get; init; } = _ => null;
+
+    /// <summary>
+    /// The one shape that the declarations of a name give, which is in doubt where they do not agree, or null where there
+    /// is none.
+    /// </summary>
+    public static ValueShape? Agreed(IReadOnlyList<ValueShape?> shapes)
+    {
+        if (shapes.Count <= 1)
+        {
+            return shapes.Count == 0 ? null : shapes[0];
+        }
+
+        if (shapes[0] is not { } first || shapes.Any(x => x?.Kind != first.Kind))
+        {
+            return InDoubt;
+        }
+
+        return first with
+        {
+            Item = Agreed([.. shapes.Select(x => x!.Item)]),
+            Key = Agreed([.. shapes.Select(x => x!.Key)]),
+            Members = name =>
+                Agreed([.. shapes.Select(x => x!.Members(name)).Where(x => x is not null)]),
+        };
+    }
+
+    /// <summary>A row of a collection, which has the key and the value of its item beside the members of it.</summary>
+    public ValueShape? AsRow() =>
+        Item is null
+            ? null
+            : Item with
+            {
+                Members = name =>
+                    Item.Members(name)
+                    ?? name switch
+                    {
+                        "key" => Key,
+                        "value" => Item,
+                        _ => null,
+                    },
+            };
+}
+
+/// <summary>A type as it is written, with what is between its <c>&lt;</c> and <c>&gt;</c>.</summary>
+internal sealed record WrittenType(string? Module, string Name, List<WrittenType> Arguments)
+{
+    public static WrittenType? At(GoqlCode code, int i) => Read(code, i).Type;
+
+    private static (WrittenType? Type, int Next) Read(GoqlCode code, int start)
+    {
+        var (module, name, next) = code.ReadQualifiedName(start, null);
+
+        if (name is null)
+        {
+            return (null, start);
+        }
+
+        var arguments = new List<WrittenType>();
+
+        if (code.Is(next, "<"))
+        {
+            do
+            {
+                var (argument, after) = Read(code, next + 1);
+
+                if (argument is null)
+                {
+                    break;
+                }
+
+                arguments.Add(argument);
+                next = after + (code.Is(after, "?") ? 1 : 0);
+            } while (code.Is(next, ","));
+
+            next += code.Is(next, ">") ? 1 : 0;
+        }
+
+        return (new WrittenType(module.Length > 0 ? module : null, name, arguments), next);
+    }
+}
+
+/// <summary>One declaration of an entity, a trait, a record, a view, an alias or a scalar.</summary>
+internal sealed record DeclaredType(string Module)
+{
+    /// <summary>What an alias or a scalar stands for.</summary>
+    public WrittenType? Target { get; init; }
+
+    public List<string> Extends { get; init; } = [];
+
+    public Dictionary<string, List<WrittenType>> Members { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>What the query of a view selects.</summary>
+    public Func<ValueShape?>? Selected { get; init; }
+
+    public void AddMember(string name, WrittenType type)
+    {
+        if (!Members.TryGetValue(name, out var types))
+        {
+            Members[name] = types = [];
+        }
+
+        types.Add(type);
+    }
+}
+
+/// <summary>
+/// What the files of a schema declare, as far as the forms of 105 ask. What a migration renames or drops stays under both
+/// names, so that a name which was two things is known to be in doubt.
+/// </summary>
+internal sealed class DeclaredSchema
+{
+    private const int DeepestAlias = 32;
+
+    private readonly Dictionary<(string Module, string Name), List<DeclaredType>> _types = [];
+
+    private readonly Dictionary<
+        (string Module, string Name),
+        List<(string Module, WrittenType? Type)>
+    > _functions = [];
+
+    private readonly Dictionary<string, List<(string Module, WrittenType Type)>> _sessionValues =
+        new(StringComparer.Ordinal);
+
+    private readonly HashSet<string> _modules = new(StringComparer.Ordinal);
+
+    private DeclaredSchema? _around;
+
+    /// <summary>The module of a text that names none, where only one is known.</summary>
+    public string OnlyModule =>
+        _modules.Count == 1 ? _modules.First()
+        : _modules.Count == 0 && _around is not null ? _around.OnlyModule
+        : string.Empty;
+
+    /// <param name="text">The text whose declarations count first.</param>
+    /// <param name="around">What the other texts of the same file declare.</param>
+    public static DeclaredSchema Of(string text, DeclaredSchema? around = null)
+    {
+        var schema = new DeclaredSchema { _around = around };
+        schema.Add(text);
+
+        return schema;
+    }
+
+    public static DeclaredSchema OfTexts(IEnumerable<string> texts)
+    {
+        var schema = new DeclaredSchema();
+
+        foreach (var text in texts)
+        {
+            schema.Add(text);
+        }
+
+        return schema;
+    }
+
+    public bool HasModule(string name) =>
+        _modules.Contains(name) || _around?.HasModule(name) == true;
+
+    /// <summary>
+    /// Whether the module declares a function of that name, or null where only another text of the same file does.
+    /// </summary>
+    public bool? DeclaresFunction(string module, string name) =>
+        _functions.ContainsKey((module, name)) ? true
+        : _around?._functions.Keys.Any(x => x.Name == name) == true ? null
+        : false;
+
+    /// <summary>Whether any type that is known has a member of that name.</summary>
+    public bool HasMemberNamed(string name) =>
+        _types.Values.SelectMany(x => x).Any(x => x.Members.ContainsKey(name))
+        || _around?.HasMemberNamed(name) == true;
+
+    /// <summary>Whether the type, one it extends or one that extends it has a member of that name.</summary>
+    public bool SharesMember(string module, string type, string member) =>
+        Resolve(new WrittenType(null, type, []), module)?.Members(member) is not null
+        || _types.Any(x =>
+            x.Value.Any(y => y.Members.ContainsKey(member))
+            && Bases(x.Key.Module, x.Key.Name, []).Any(y => y.Name == type)
+        );
+
+    public ValueShape? SessionValue(string name) =>
+        _sessionValues.TryGetValue(name, out var values)
+            ? ValueShape.Agreed([.. values.Select(x => Resolve(x.Type, x.Module))])
+            : _around?.SessionValue(name);
+
+    public ValueShape? FunctionResult(string module, string name) =>
+        _functions.TryGetValue((module, name), out var results)
+            ? ValueShape.Agreed([
+                .. results.Select(x => x.Type is null ? null : Resolve(x.Type, x.Module)),
+            ])
+            : _around?.FunctionResult(module, name);
+
+    public ValueShape? Resolve(WrittenType type, string module) => Resolve(type, module, depth: 0);
+
+    private ValueShape? Resolve(WrittenType type, string module, int depth)
+    {
+        if (depth > DeepestAlias)
+        {
+            return null;
+        }
+
+        switch (type.Module is null ? type.Name : string.Empty)
+        {
+            case "String":
+                return ValueShape.Text;
+            case "Set" or "List" or "Bag" when type.Arguments.Count == 1:
+                return new ValueShape(ValueKind.Collection)
+                {
+                    Item = Resolve(type.Arguments[0], module, depth + 1),
+                };
+            case "Map" when type.Arguments.Count == 2:
+                return new ValueShape(ValueKind.Map)
+                {
+                    Key = Resolve(type.Arguments[0], module, depth + 1),
+                    Item = Resolve(type.Arguments[1], module, depth + 1),
+                };
+            case var name when EntityKeyCatalogReader.NonReferenceTypes.Contains(name):
+                return ValueShape.Value;
+        }
+
+        return Find(type.Module, type.Name, module) is { } declared
+            ? ValueShape.Agreed([.. declared.Select(x => ShapeOf(x, depth + 1))])
+            : _around?.Resolve(type, module, depth + 1);
+    }
+
+    private ValueShape? ShapeOf(DeclaredType declared, int depth)
+    {
+        if (declared.Target is { } target)
+        {
+            return Resolve(target, declared.Module, depth);
+        }
+
+        if (declared.Selected is { } selected)
+        {
+            return selected();
+        }
+
+        return new ValueShape(ValueKind.Row)
+        {
+            Members = name =>
+                declared.Members.TryGetValue(name, out var types)
+                    ? ValueShape.Agreed([.. types.Select(x => Resolve(x, declared.Module, depth))])
+                    : declared
+                        .Extends.Select(x => Resolve(Named(x), declared.Module, depth))
+                        .Select(x => x?.Members(name))
+                        .FirstOrDefault(x => x is not null),
+        };
+    }
+
+    private static WrittenType Named(string written) =>
+        written.Split('.') is [var module, var name]
+            ? new WrittenType(module, name, [])
+            : new WrittenType(null, written, []);
+
+    // In its module first, and then in the whole project, where only one may have it.
+    private List<DeclaredType>? Find(string? qualifier, string name, string module)
+    {
+        if (_types.TryGetValue((qualifier ?? module, name), out var own) || qualifier is not null)
+        {
+            return own;
+        }
+
+        var elsewhere = _types.Where(x => x.Key.Name == name).Take(2).ToList();
+
+        return elsewhere.Count == 1 ? elsewhere[0].Value : null;
+    }
+
+    private IEnumerable<WrittenType> Bases(
+        string module,
+        string name,
+        HashSet<(string Module, string Name)> seen
+    )
+    {
+        if (!seen.Add((module, name)) || !_types.TryGetValue((module, name), out var declared))
+        {
+            yield break;
+        }
+
+        foreach (var written in declared.SelectMany(x => x.Extends).Select(Named))
+        {
+            yield return written;
+
+            foreach (var further in Bases(written.Module ?? module, written.Name, seen))
+            {
+                yield return further;
+            }
+        }
+    }
+
+    private void Add(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var values = new Lazy<ExpressionShapes>(() => new ExpressionShapes(code, this));
+        var module = _around?.OnlyModule ?? string.Empty;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.IsModuleDirective(i))
+            {
+                module = code[i + 1].Value;
+                _modules.Add(module);
+                i++;
+
+                continue;
+            }
+
+            if (code.Is(i, "rename"))
+            {
+                Rename(code, i, module);
+            }
+            else if (code.Is(i, "drop") && code.Is(i + 1, "function"))
+            {
+                var (owner, name, _) = code.ReadQualifiedName(i + 2, module);
+                _functions.Remove((owner, name ?? string.Empty));
+
+                // The name that follows declares nothing.
+                i++;
+            }
+            else
+            {
+                i = AddDeclaration(code, i, module, values);
+            }
+        }
+    }
+
+    // Returns the last token of its header, so that a part of it is not read as another declaration.
+    private int AddDeclaration(GoqlCode code, int i, string module, Lazy<ExpressionShapes> values)
+    {
+        if (code.Is(i, "alias") && code.Word(i + 1) && code.Is(i + 2, "="))
+        {
+            AddType(
+                module,
+                code[i + 1].Value,
+                new DeclaredType(module) { Target = WrittenType.At(code, i + 3) }
+            );
+        }
+        else if (code.Is(i, "scalar") && code.Word(i + 1) && code.Is(i + 2, "extending"))
+        {
+            AddType(
+                module,
+                code[i + 1].Value,
+                new DeclaredType(module) { Target = WrittenType.At(code, i + 3) }
+            );
+        }
+        else if (
+            code.Is(i, "session")
+            && code.Word(i + 1)
+            && code.Is(i + 2, ":")
+            && WrittenType.At(code, i + 3) is { } type
+        )
+        {
+            if (!_sessionValues.TryGetValue(code[i + 1].Value, out var declared))
+            {
+                _sessionValues[code[i + 1].Value] = declared = [];
+            }
+
+            declared.Add((module, type));
+        }
+        else if (code.Is(i, "function"))
+        {
+            AddFunction(code, i, module);
+        }
+        else if (code.TryReadEntityHeader(i, module) is var (owner, name, extends, _, open))
+        {
+            var entity = new DeclaredType(owner) { Extends = extends };
+            AddMembers(code, open, entity);
+            AddType(owner, name, entity);
+
+            return open;
+        }
+        else if (code.TryReadAlterEntityHeader(i, module) is var (altered, entity, body))
+        {
+            foreach (var declared in Find(null, entity, altered) ?? [])
+            {
+                Alter(code, body, declared);
+            }
+
+            return body;
+        }
+        else if (code.Is(i, "record") || code.Is(i, "view"))
+        {
+            AddRecordOrView(code, i, module, values);
+        }
+
+        return i;
+    }
+
+    private void AddFunction(GoqlCode code, int i, string module)
+    {
+        var (owner, name, open) = code.ReadQualifiedName(i + 1, module);
+
+        if (name is null || !code.Is(open, "("))
+        {
+            return;
+        }
+
+        var close = code.ClosingOf(open);
+        var result = code.Is(close + 1, ":") ? WrittenType.At(code, close + 2) : null;
+
+        if (!_functions.TryGetValue((owner, name), out var declared))
+        {
+            _functions[(owner, name)] = declared = [];
+        }
+
+        declared.Add((owner, result));
+    }
+
+    private void AddRecordOrView(GoqlCode code, int i, string module, Lazy<ExpressionShapes> values)
+    {
+        var (owner, name, open) = code.ReadQualifiedName(i + 1, module);
+
+        if (name is null || !code.Is(open, "{"))
+        {
+            return;
+        }
+
+        var isQuery = code.Is(open + 1, "from") && code.Is(open + 3, "in");
+        var close = code.ClosingBraceOf(open);
+
+        var declared = new DeclaredType(owner)
+        {
+            Selected = isQuery && close > 0 ? () => values.Value.RowOf(open + 1, close) : null,
+        };
+
+        if (!isQuery)
+        {
+            AddMembers(code, open, declared);
+        }
+
+        AddType(owner, name, declared);
+    }
+
+    private static void AddMembers(GoqlCode code, int open, DeclaredType declared)
+    {
+        var close = code.ClosingBraceOf(open);
+        var end = close < 0 ? code.Count : close;
+
+        for (var i = open + 1; i < end; )
+        {
+            if (code.Is(i, "{") && code.ClosingBraceOf(i) is var inner && inner > 0)
+            {
+                i = inner + 1;
+            }
+            else if (code.StartsMember(i) && WrittenType.At(code, i + 2) is { } type)
+            {
+                declared.AddMember(code[i].Value, type);
+                i = Math.Max(i + 1, code.EndOfMember(i));
+            }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    private static void Alter(GoqlCode code, int open, DeclaredType declared)
+    {
+        AddMembers(code, open, declared);
+        var close = code.ClosingBraceOf(open);
+
+        for (var i = open + 1; i < close; i++)
+        {
+            if (
+                code.Is(i, "rename")
+                && code.Word(i + 1)
+                && code.Is(i + 2, "to")
+                && code.Word(i + 3)
+                && declared.Members.TryGetValue(code[i + 1].Value, out var types)
+            )
+            {
+                foreach (var type in types.ToList())
+                {
+                    declared.AddMember(code[i + 3].Value, type);
+                }
+            }
+        }
+    }
+
+    private void Rename(GoqlCode code, int i, string module)
+    {
+        if (code.Is(i + 1, "module") && code.Word(i + 2) && code.Is(i + 3, "to"))
+        {
+            RenameModule(code[i + 2].Value, code.Word(i + 4) ? code[i + 4].Value : string.Empty);
+
+            return;
+        }
+
+        var (owner, from, to) = code.ReadQualifiedName(i + 2, module);
+
+        if (from is null || !code.Is(to, "to") || !code.Word(to + 1))
+        {
+            return;
+        }
+
+        var name = code[to + 1].Value;
+
+        if (code.Is(i + 1, "function") && _functions.Remove((owner, from), out var functions))
+        {
+            _functions[(owner, name)] = functions;
+        }
+        else if (_types.TryGetValue((owner, from), out var types))
+        {
+            foreach (var type in types.ToList())
+            {
+                AddType(owner, name, type);
+            }
+        }
+    }
+
+    private void RenameModule(string from, string to)
+    {
+        _modules.Add(to);
+
+        foreach (var (key, types) in _types.Where(x => x.Key.Module == from).ToList())
+        {
+            foreach (var type in types.ToList())
+            {
+                AddType(to, key.Name, type);
+            }
+        }
+
+        foreach (var (key, functions) in _functions.Where(x => x.Key.Module == from).ToList())
+        {
+            _functions[(to, key.Name)] = functions;
+        }
+    }
+
+    private void AddType(string module, string name, DeclaredType type)
+    {
+        if (!_types.TryGetValue((module, name), out var declared))
+        {
+            _types[(module, name)] = declared = [];
+        }
+
+        declared.Add(type);
+    }
+}
+
+/// <summary>The files that say what the names of a schema or of a migration are.</summary>
+internal static class SchemaFiles
+{
+    private static readonly Dictionary<string, DeclaredSchema> Read = new(StringComparer.Ordinal);
+
+    /// <summary>What the project of the file declares, read once: no conversion changes what a file declares.</summary>
+    public static DeclaredSchema OfProject(string path)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var project = ProjectDirectoryOf(directory);
+        var root = project ?? directory;
+
+        if (!Read.TryGetValue(root, out var schema))
+        {
+            var files = SchemasIn(root, isProject: project is not null);
+            Read[root] = schema = DeclaredSchema.OfTexts(files.Select(TextOf).OfType<string>());
+        }
+
+        return schema;
+    }
+
+    /// <summary>The migration with those before it, in the order in which they are applied.</summary>
+    public static DeclaredSchema OfMigration(string path, string text)
+    {
+        var full = Path.GetFullPath(path);
+
+        var earlier = Directory
+            .EnumerateFiles(Path.GetDirectoryName(full)!, "*.goml")
+            .Order(StringComparer.Ordinal)
+            .TakeWhile(x => x != full)
+            .Select(TextOf)
+            .OfType<string>();
+
+        return DeclaredSchema.OfTexts([.. earlier, text]);
+    }
+
+    private static IEnumerable<string> SchemasIn(string root, bool isProject) =>
+        Directory
+            .EnumerateFiles(
+                root,
+                "*",
+                isProject ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly
+            )
+            .Where(x => Path.GetExtension(x).ToLowerInvariant() is ".goql" or ".dql" or ".dqls")
+            .Where(x =>
+                !Path.GetRelativePath(root, x)
+                    .Split(Path.DirectorySeparatorChar)
+                    .Any(d => d is "bin" or "obj" or "node_modules")
+            )
+            .Order(StringComparer.Ordinal);
+
+    // A module is over all the files of its project, whatever their folders.
+    private static string? ProjectDirectoryOf(string directory)
+    {
+        for (var at = new DirectoryInfo(directory); at is not null; at = at.Parent)
+        {
+            if (at.EnumerateFiles("*.csproj").Any())
+            {
+                return at.FullName;
+            }
+
+            if (Path.Exists(Path.Combine(at.FullName, ".git")))
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TextOf(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>
+/// What the expressions of a text give, from its rows, bindings and parameters and from the declarations of a schema. It
+/// says nothing, with null, where it does not know.
+/// </summary>
+internal sealed class ExpressionShapes
+{
+    private const int Deepest = 64;
+
+    private readonly GoqlCode _code;
+    private readonly DeclaredSchema _schema;
+    private readonly CodeBrackets _brackets;
+    private readonly List<Binding> _bindings = [];
+    private readonly string[] _modules;
+    private int _depth;
+
+    public ExpressionShapes(GoqlCode code, DeclaredSchema schema)
+    {
+        _code = code;
+        _schema = schema;
+        _brackets = new CodeBrackets(code);
+        _modules = ModulesOf(code, schema.OnlyModule);
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            Bind(i);
+        }
+    }
+
+    // A name that the tokens from the first to the one before the last may read. A row has members alone.
+    private sealed record Binding(
+        string Name,
+        int From,
+        int To,
+        Func<ValueShape?> Shape,
+        bool IsRow
+    );
+
+    public CodeBrackets Brackets => _brackets;
+
+    public string ModuleAt(int token) =>
+        token < _modules.Length ? _modules[token] : _schema.OnlyModule;
+
+    /// <summary>Whether a row, a binding or a parameter has that name at the token.</summary>
+    public bool IsBound(string name, int at) => Find(name, at) is not null;
+
+    public bool IsRow(string name, int at) => Find(name, at) is { IsRow: true };
+
+    /// <summary>The row that the query in <c>[start, end)</c> gives.</summary>
+    public ValueShape? RowOf(int start, int end) => Guarded(() => SelectedBy(start, end));
+
+    /// <summary>What the expression in <c>[start, end)</c> gives.</summary>
+    public ValueShape? Of(int start, int end) => Guarded(() => Read(start, end));
+
+    // A name that is read in its own declaration has no end.
+    private ValueShape? Guarded(Func<ValueShape?> read)
+    {
+        if (_depth == Deepest)
+        {
+            return null;
+        }
+
+        _depth++;
+
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
+    private static string[] ModulesOf(GoqlCode code, string first)
+    {
+        var modules = new string[code.Count];
+        var current = first;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            current = code.IsModuleDirective(i) ? code[i + 1].Value : current;
+            modules[i] = current;
+        }
+
+        return modules;
+    }
+
+    // The last one that is open at the token: a name may be given again by a later statement.
+    private Binding? Find(string name, int at) =>
+        _bindings.Where(x => x.Name == name && x.From <= at && at < x.To).MaxBy(x => x.From);
+
+    private void Bind(int i)
+    {
+        if (IsUnit(i))
+        {
+            BindParameters(i);
+        }
+        else if (
+            (_code.Is(i, "from") || _code.Is(i, "join"))
+            && _code.Word(i + 1)
+            && _code.Is(i + 2, "in")
+        )
+        {
+            var end = EndOfSource(i + 3);
+
+            Bind(i + 1, end, () => RowsOf(i + 3, end)?.AsRow(), isRow: true);
+        }
+        else if (_code.Is(i, "let") && _code.Word(i + 1) && _code.Is(i + 2, "="))
+        {
+            var end = EndOfValue(i + 3);
+
+            Bind(i + 1, end, () => Of(i + 3, end));
+        }
+        else if (
+            _code.Is(i, "with")
+            && _code.Word(i + 1)
+            && _code.Is(i + 2, "=")
+            && _code.Is(i + 3, "(")
+            && _brackets.PartnerOf(i + 3) is var close
+            && close > 0
+        )
+        {
+            Bind(i + 1, close, () => WrittenBy(i + 4, close));
+        }
+        else if (WrittenRow.At(_code, i) is { } row)
+        {
+            Bind(row.Alias, row.Alias, () => DeclaredAt(row.Type), isRow: true);
+        }
+        else if (_code.Is(i, "group") && !(_code.Word(i + 1) && _code.Is(i + 2, "{")))
+        {
+            BindGroup(i);
+        }
+    }
+
+    private void Bind(int name, int from, Func<ValueShape?> shape, bool isRow = false) =>
+        _bindings.Add(
+            new Binding(_code[name].Value, from, _brackets.EndAround(name), shape, isRow)
+        );
+
+    private bool IsUnit(int i) =>
+        (_code.Is(i, "query") || _code.Is(i, "mutation"))
+        && _code.Word(i + 1)
+        && _code.Is(i + 2, "(")
+        && _brackets.PartnerOf(i + 2) > 0;
+
+    private void BindParameters(int unit)
+    {
+        var open = unit + 2;
+        var close = _brackets.PartnerOf(open);
+        var body = _code.Is(close + 1, "{") ? _brackets.PartnerOf(close + 1) : -1;
+
+        for (var i = open + 1; i < close; i++)
+        {
+            if (_code.StartsMember(i) && _brackets.Around(i) == open)
+            {
+                var type = i + 2;
+
+                _bindings.Add(
+                    new Binding(
+                        _code[i].Value,
+                        open,
+                        body < 0 ? _code.Count : body,
+                        () => DeclaredAt(type),
+                        IsRow: false
+                    )
+                );
+            }
+        }
+    }
+
+    // 'group row by name = value, row.member into g'.
+    private void BindGroup(int group)
+    {
+        var end = _brackets.EndAround(group);
+        var by = NextAtLevel(group + 1, end, "by");
+        var into = by < 0 ? -1 : NextAtLevel(by + 1, end, "into");
+
+        if (into < 0 || !_code.Word(into + 1))
+        {
+            return;
+        }
+
+        var keys = FieldsOf(by + 1, into);
+
+        Bind(
+            into + 1,
+            into + 2,
+            () =>
+                new ValueShape(ValueKind.Collection)
+                {
+                    Item = _code.Is(group + 1, "{") ? ShapeOf(group + 1, null) : Of(group + 1, by),
+                    Members = name =>
+                        keys.TryGetValue(name, out var key) ? Of(key.Start, key.End) : null,
+                }
+        );
+    }
+
+    private int NextAtLevel(int start, int end, string word)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (_code.Is(i, word))
+            {
+                return i;
+            }
+
+            i = Math.Max(i, _brackets.PartnerOf(i));
+        }
+
+        return -1;
+    }
+
+    private ValueShape? DeclaredAt(int type) =>
+        WrittenType.At(_code, type) is { } written
+            ? _schema.Resolve(written, ModuleAt(type))
+            : null;
+
+    // What 'from x in' reads: queries in parentheses, a collection by its path, or an entity by its name.
+    private ValueShape? RowsOf(int start, int end)
+    {
+        if (_code.Is(start, "("))
+        {
+            return new ValueShape(ValueKind.Collection)
+            {
+                Item = RowOf(start + 1, _brackets.PartnerOf(start)),
+            };
+        }
+
+        if (!_code.Word(start))
+        {
+            return null;
+        }
+
+        return IsBound(_code[start].Value, start)
+            ? Of(start, end)
+            : new ValueShape(ValueKind.Collection) { Item = DeclaredAt(start) };
+    }
+
+    private int EndOfSource(int start)
+    {
+        var i = start;
+
+        while (_code.Is(i, "(") && _brackets.PartnerOf(i) is var close && close > 0)
+        {
+            if (!_code.Is(close + 1, "also"))
+            {
+                return close + 1;
+            }
+
+            i = close + 2;
+        }
+
+        return Math.Min(_code.Word(i) ? EndOfPath(i) : i, _code.Count);
+    }
+
+    private int EndOfPath(int start)
+    {
+        var i = start + 1;
+
+        while (true)
+        {
+            var dot = DotAt(i);
+
+            if (dot < 0 || !_code.Word(dot + 1))
+            {
+                return i;
+            }
+
+            i = dot + 2;
+        }
+    }
+
+    // The '.' of a '.' or of a '?.' at the token, or -1.
+    private int DotAt(int i) =>
+        _code.Is(i, ".") ? i
+        : _code.Is(i, "?") && _code.Is(i + 1, ".") && _code[i].End == _code[i + 1].Start ? i + 1
+        : -1;
+
+    private int EndOfValue(int start)
+    {
+        var end = _brackets.EndAround(start);
+
+        for (var i = start; i < end; i++)
+        {
+            if (_code.Is(i, ";") || (i > start && StartsClause(i)))
+            {
+                return i;
+            }
+
+            i = Math.Max(i, _brackets.PartnerOf(i));
+        }
+
+        return end;
+    }
+
+    private bool StartsClause(int i) =>
+        !_code.Is(i - 1, ".")
+        && _code.Word(i)
+        && _code[i].Value
+            is "where"
+                or "let"
+                or "join"
+                or "left"
+                or "order"
+                or "skip"
+                or "take"
+                or "select"
+                or "group"
+                or "for"
+                or "from"
+                or "insert"
+                or "update"
+                or "delete";
+
+    // What a write in parentheses gives: what it returns, or the key of the row that it made.
+    private ValueShape? WrittenBy(int start, int end)
+    {
+        var returning = NextAtLevel(start, end, "returning");
+
+        if (returning >= 0)
+        {
+            return Selected(returning + 1, end);
+        }
+
+        return _code.Is(start, "insert") && WrittenRow.At(_code, start) is { } row
+            ? DeclaredAt(row.Type)
+            : ValueShape.Value;
+    }
+
+    private ValueShape? SelectedBy(int start, int end)
+    {
+        var select = NextAtLevel(start, end, "select");
+
+        if (select >= 0)
+        {
+            return Selected(select + (_code.Is(select + 1, "distinct") ? 2 : 1), end);
+        }
+
+        return _code.Is(start, "from") && end > start + 3
+            ? RowsOf(start + 3, EndOfSource(start + 3))?.AsRow()
+            : null;
+    }
+
+    private ValueShape? Selected(int start, int end)
+    {
+        var into = NextAtLevel(start, end, "into");
+        var last = into < 0 ? end : into;
+
+        if (_code.Is(start, "{"))
+        {
+            return ShapeOf(start, null);
+        }
+
+        return
+            last - 1 > start
+            && _code.Is(last - 1, "}")
+            && _brackets.PartnerOf(last - 1) is var open
+            && open > start
+            ? ShapeOf(open, Of(start, open))
+            : Of(start, last);
+    }
+
+    // '{ name = value; row.member }', after the row whose members it names or alone.
+    private ValueShape ShapeOf(int open, ValueShape? row)
+    {
+        var close = _brackets.PartnerOf(open);
+        var fields = FieldsOf(open + 1, close < 0 ? _code.Count : close);
+
+        return new ValueShape(ValueKind.Row)
+        {
+            Members = name =>
+                fields.TryGetValue(name, out var field) && field.End > field.Start + 1
+                    ? Of(field.Start, field.End)
+                    : row?.Members(name),
+        };
+    }
+
+    private Dictionary<string, (int Start, int End)> FieldsOf(int start, int end)
+    {
+        var fields = new Dictionary<string, (int Start, int End)>(StringComparer.Ordinal);
+
+        for (var i = start; i < end; )
+        {
+            var next = EndOfField(i, end);
+
+            if (_code.Word(i) && _code.Is(i + 1, "=") && !_code.Is(i + 2, "="))
+            {
+                fields.TryAdd(_code[i].Value, (i + 2, next));
+            }
+            else if (_code.Word(i) && EndOfPath(i) == next)
+            {
+                fields.TryAdd(_code[next - 1].Value, (i, next));
+            }
+
+            i = Math.Max(next, i + 1);
+
+            while (i < end && (_code.Is(i, ";") || _code.Is(i, ",")))
+            {
+                i++;
+            }
+        }
+
+        return fields;
+    }
+
+    private int EndOfField(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ",") || (i > start && StartsField(i)))
+            {
+                return i;
+            }
+
+            i = Math.Max(i, _brackets.PartnerOf(i));
+        }
+
+        return end;
+    }
+
+    /// <summary>Whether a new item of a block starts at the token, on a line of its own.</summary>
+    public bool StartsField(int i) =>
+        _code.StartsLine(i)
+        && _code.Word(i)
+        && _code[i].Value is not ("is" or "in" or "not" or "like" or "as")
+        && EndsValue(i - 1);
+
+    private bool EndsValue(int i) =>
+        _code[i].Kind is Lexeme.Text or Lexeme.Number
+        || _code.Is(i, ")")
+        || _code.Is(i, "]")
+        || _code.Is(i, "}")
+        || (_code.Word(i) && !OldCalls.TakesValue(_code[i].Value));
+
+    private ValueShape? Read(int start, int end)
+    {
+        if (start >= end)
+        {
+            return null;
+        }
+
+        if (_code.Is(start, "(") && _brackets.PartnerOf(start) == end - 1)
+        {
+            return _code.Is(start + 1, "from") && _code.Is(start + 3, "in")
+                ? QueryValue(start + 1, end - 1)
+                : Of(start + 1, end - 1);
+        }
+
+        return ReadOperators(start, end, out var shape) ? shape : ReadPath(start, end);
+    }
+
+    // It is both the rows that 'from x in' reads and, where it gives one, that value.
+    private ValueShape? QueryValue(int start, int end) =>
+        RowOf(start, end) is { } row
+            ? row with
+            {
+                Item = row,
+                Members = name => row.Members(name),
+            }
+            : null;
+
+    private bool ReadOperators(int start, int end, out ValueShape? shape)
+    {
+        shape = ValueShape.Value;
+        var (question, colon, coalesce, plus, other, cast) = (-1, -1, -1, -1, -1, -1);
+
+        for (var i = start; i < end; i++)
+        {
+            if (_code.Is(i, "?") && _code.Is(i + 1, "?") && _code[i].End == _code[i + 1].Start)
+            {
+                coalesce = coalesce < 0 ? i : coalesce;
+                i++;
+            }
+            else if (_code.Is(i, "?") && DotAt(i) < 0)
+            {
+                question = question < 0 ? i : question;
+            }
+            else if (_code.Is(i, ":"))
+            {
+                colon = i;
+            }
+            else if (_code.Is(i, "+"))
+            {
+                plus = i;
+            }
+            else if (_code.Is(i, "as") && i > start && !_code.Is(i - 1, "."))
+            {
+                cast = i;
+            }
+            else if (OldCalls.IsOperator(_code, i))
+            {
+                other = i;
+            }
+
+            i = Math.Max(i, _brackets.PartnerOf(i));
+        }
+
+        if (question >= 0)
+        {
+            shape = colon < 0 ? null : Of(question + 1, colon) ?? Of(colon + 1, end);
+
+            return true;
+        }
+
+        if (coalesce >= 0)
+        {
+            shape = Of(start, coalesce) ?? Of(coalesce + 2, end);
+
+            return true;
+        }
+
+        // Only texts and numbers are added, and a search is of a text alone.
+        shape =
+            other >= 0 ? ValueShape.Value
+            : plus >= 0 ? ValueShape.Text
+            : cast >= 0 ? DeclaredAt(cast + 1)
+            : null;
+
+        return other >= 0 || plus >= 0 || cast >= 0;
+    }
+
+    private ValueShape? ReadPath(int start, int end)
+    {
+        var shape = ReadFirst(start, end, out var i);
+
+        while (i < end && i > start)
+        {
+            if (_code.Is(i, "[") && _brackets.PartnerOf(i) is var close && close > 0)
+            {
+                shape = shape?.Item;
+                i = close + 1;
+
+                continue;
+            }
+
+            var dot = DotAt(i);
+
+            if (dot < 0 || !_code.Word(dot + 1))
+            {
+                return null;
+            }
+
+            var member = _code[dot + 1].Value;
+            i = dot + 2;
+
+            if (_code.Is(i, "(") && _brackets.PartnerOf(i) is var last && last > 0)
+            {
+                shape = member is "ToUpper" or "ToLower" or "Trim"
+                    ? ValueShape.Text
+                    : ValueShape.Value;
+                i = last + 1;
+            }
+            else
+            {
+                shape =
+                    member == "each" && shape?.Kind == ValueKind.Collection
+                        ? shape.AsRow()
+                        : shape?.Members(member);
+            }
+        }
+
+        return shape;
+    }
+
+    private ValueShape? ReadFirst(int start, int end, out int next)
+    {
+        next = start + 1;
+
+        if (_code[start].Kind == Lexeme.Text)
+        {
+            return ValueShape.Text;
+        }
+
+        if (_code[start].Kind == Lexeme.Number)
+        {
+            return ValueShape.Value;
+        }
+
+        if (_code.Is(start, "(") && _brackets.PartnerOf(start) is var close && close > 0)
+        {
+            next = close + 1;
+
+            return Of(start, next);
+        }
+
+        if (!_code.Word(start))
+        {
+            return null;
+        }
+
+        var name = _code[start].Value;
+
+        if (next == end)
+        {
+            return Find(name, start)?.Shape();
+        }
+
+        if (_code.Is(next, "::") || (_code.Is(next, ".") && !IsBound(name, start)))
+        {
+            return ReadQualified(start, ref next);
+        }
+
+        if (_code.Is(start + 1, "(") && _brackets.PartnerOf(start + 1) is var last && last > 0)
+        {
+            next = last + 1;
+
+            return _schema.FunctionResult(ModuleAt(start), name) ?? ResultOf(name, start + 2, last);
+        }
+
+        return Find(name, start)?.Shape();
+    }
+
+    // 'session::x', 'session.x', 'std::now()', 'std.lower(x)' and 'module.function(x)'.
+    private ValueShape? ReadQualified(int start, ref int next)
+    {
+        if (!_code.Word(start + 2))
+        {
+            return null;
+        }
+
+        var (owner, name) = (_code[start].Value, _code[start + 2].Value);
+        next = start + 3;
+
+        if (!_code.Is(next, "(") || _brackets.PartnerOf(next) is not (> 0 and var close))
+        {
+            return owner == "session" ? _schema.SessionValue(name) : null;
+        }
+
+        var open = next;
+        next = close + 1;
+
+        return owner == "std" ? ResultOf(name, open + 1, close)
+            : OldCalls.FunctionOf(name) is { } function ? ResultOf(function, open + 1, close)
+            : _schema.FunctionResult(owner, name);
+    }
+
+    // What a function of the language gives.
+    private ValueShape? ResultOf(string name, int start, int end) =>
+        name switch
+        {
+            "upper" or "lower" or "trim" => ValueShape.Text,
+            "min" or "max" => _code.Is(start, "from") ? RowOf(start, end) : Of(start, end)?.Item,
+            "count" or "any" or "all" or "sum" or "average" => ValueShape.Value,
+            "starts_with" or "ends_with" or "contains" or "has_key" => ValueShape.Value,
+            "length" or "now" => ValueShape.Value,
+            _ => null,
+        };
+}
+
+/// <summary>What the forms that 105 replaces look like in the tokens.</summary>
+internal static class OldCalls
+{
+    private static readonly Dictionary<string, string> Functions = new(StringComparer.Ordinal)
+    {
+        ["ToUpper"] = "upper",
+        ["ToLower"] = "lower",
+        ["Trim"] = "trim",
+        ["Length"] = "length",
+        ["StartsWith"] = "starts_with",
+        ["EndsWith"] = "ends_with",
+        ["Contains"] = "contains",
+        ["ContainsKey"] = "has_key",
+    };
+
+    /// <summary>The function that takes the place of a method, or null.</summary>
+    public static string? FunctionOf(string method) => Functions.GetValueOrDefault(method);
+
+    public static int ArgumentsOf(string method) =>
+        method is "ToUpper" or "ToLower" or "Trim" or "Length" ? 0 : 1;
+
+    /// <summary>Whether <c>session::name</c> starts at the token, which is no call.</summary>
+    public static bool IsSessionValue(GoqlCode code, int i) =>
+        code.Is(i, "session")
+        && code.Is(i + 1, "::")
+        && code.Word(i + 2)
+        && !code.Is(i + 3, "(")
+        && !code.Is(i - 1, ".")
+        && !code.Is(i - 1, "::");
+
+    public static bool IsClock(GoqlCode code, int i) =>
+        code.Is(i, "std")
+        && code.Is(i + 1, "::")
+        && code.Is(i + 2, "now")
+        && code.Is(i + 3, "(")
+        && code.Is(i + 4, ")");
+
+    /// <summary>Whether the token stands between two values or before one, and binds no tighter than a comparison.</summary>
+    public static bool IsOperator(GoqlCode code, int i) =>
+        IsComparison(code, i)
+        || code.Is(i, "&&")
+        || code.Is(i, "||")
+        || code.Is(i, "!")
+        || code.Is(i, "-")
+        || code.Is(i, "*")
+        || code.Is(i, "/")
+        || code.Is(i, "%");
+
+    public static bool IsComparison(GoqlCode code, int i) =>
+        code.Is(i, "==")
+        || code.Is(i, "!=")
+        || code.Is(i, "<")
+        || code.Is(i, ">")
+        || code.Is(i, "<=")
+        || code.Is(i, ">=")
+        || (
+            !code.Is(i - 1, ".")
+            && (code.Is(i, "is") || code.Is(i, "in") || code.Is(i, "like") || code.Is(i, "not"))
+        );
+
+    /// <summary>Whether a value or a clause follows the word, so that it is no name and calls nothing.</summary>
+    public static bool TakesValue(string word) =>
+        word
+            is "where"
+                or "select"
+                or "distinct"
+                or "returning"
+                or "let"
+                or "in"
+                or "on"
+                or "or"
+                or "and"
+                or "not"
+                or "is"
+                or "like"
+                or "when"
+                or "by"
+                or "if"
+                or "else"
+                or "skip"
+                or "take"
+                or "per"
+                or "zone"
+                or "set"
+                or "as";
+}
+
+/// <summary>Rewrites the calls and the prefixes that 105 replaces.</summary>
+internal sealed class OneSyntaxRewriter
+{
+    private readonly string _text;
+    private readonly List<Note> _notes;
+    private readonly DeclaredSchema _schema;
+    private readonly GoqlCode _code;
+    private readonly ExpressionShapes _shapes;
+    private readonly CodeBrackets _brackets;
+
+    private OneSyntaxRewriter(string text, List<Note> notes, DeclaredSchema schema)
+    {
+        _text = text;
+        _notes = notes;
+        _schema = schema;
+        _code = new GoqlCode(SqlBlocks.Blanked(text));
+        _shapes = new ExpressionShapes(_code, schema);
+        _brackets = _shapes.Brackets;
+    }
+
+    private enum Form
+    {
+        /// <summary><c>f(x)</c> or <c>f(x, y)</c>.</summary>
+        Function,
+
+        /// <summary><c>x in c</c>.</summary>
+        In,
+
+        /// <summary><c>x not in c</c>, which takes the <c>!</c> before the call with it.</summary>
+        NotIn,
+
+        /// <summary><c>session::</c> and <c>std::</c>, whose name stays.</summary>
+        Prefix,
+    }
+
+    /// <summary>
+    /// An old form, from its first token to the one after its last: the name of the function or what stands in the place of
+    /// the prefix, where what it is called on starts, and where the method is.
+    /// </summary>
+    private sealed record OldForm(
+        Form Form,
+        int Start,
+        int End,
+        string Written,
+        int Receiver,
+        int Name
+    )
+    {
+        /// <summary>Those that are inside it, in the order of the text.</summary>
+        public List<OldForm> Inner { get; } = [];
+    }
+
+    /// <summary>A piece of what is written: a range of the text that is kept, or a new text.</summary>
+    private readonly record struct Piece(int Start, int End, string? Text)
+    {
+        public static Piece Of(string text) => new(0, 0, text);
+    }
+
+    public static List<Edit> Edits(string text, List<Note> notes, DeclaredSchema schema)
+    {
+        var rewriter = new OneSyntaxRewriter(text, notes, schema);
+
+        return [.. rewriter.Outermost().SelectMany(rewriter.EditsOf)];
+    }
+
+    private List<OldForm> Outermost()
+    {
+        var forms = Enumerable
+            .Range(0, _code.Count)
+            .Select(FormAt)
+            .OfType<OldForm>()
+            .OrderBy(x => x.Start)
+            .ThenByDescending(x => x.End);
+
+        var outermost = new List<OldForm>();
+        var open = new Stack<OldForm>();
+
+        foreach (var form in forms)
+        {
+            while (open.TryPeek(out var around) && around.End <= form.Start)
+            {
+                open.Pop();
+            }
+
+            (open.TryPeek(out var outer) ? outer.Inner : outermost).Add(form);
+            open.Push(form);
+        }
+
+        return outermost;
+    }
+
+    private OldForm? FormAt(int i)
+    {
+        if (OldCalls.IsSessionValue(_code, i))
+        {
+            return SessionValueAt(i);
+        }
+
+        if (OldCalls.IsClock(_code, i))
+        {
+            return NameOf("now", i) is { } written
+                ? new OldForm(Form.Prefix, i, i + 3, written[..^"now".Length], i, i + 2)
+                : null;
+        }
+
+        return
+            i > 0
+            && _code.Is(i - 1, ".")
+            && _code.Word(i)
+            && OldCalls.FunctionOf(_code[i].Value) is { } function
+            && (_code.Is(i + 1, "(") || _code.Is(i, "Length"))
+            ? CallAt(i, function)
+            : null;
+    }
+
+    private OldForm? SessionValueAt(int i)
+    {
+        if (_shapes.IsBound("session", i))
+        {
+            return Left(
+                i,
+                "'session' is a row, a binding or a parameter here, and 'session.x' would read it: give it another name"
+            );
+        }
+
+        if (_schema.HasModule("session"))
+        {
+            return Left(
+                i,
+                "a module is called 'session', and 'session.x' would name what is in it"
+            );
+        }
+
+        return IsBesideMemberCalledSession(i)
+            ? Left(
+                i,
+                "the entity has a member called 'session', which 'session.x' would read here: rename the member, and keep its column with '@column'"
+            )
+            : new OldForm(Form.Prefix, i, i + 3, "session.", i, i + 2);
+    }
+
+    // Where the members of the entity are read with no row before them. A default reads none.
+    private bool IsBesideMemberCalledSession(int i)
+    {
+        for (var open = _brackets.Around(i); open >= 0; open = _brackets.Around(open))
+        {
+            if (_code.Is(open, "(") && _code.Is(open - 1, "default") && _code.Is(open - 2, "@"))
+            {
+                return false;
+            }
+
+            if (_code.Is(open, "{") && EntityOf(open) is var (module, name))
+            {
+                return _schema.SharesMember(module, name, "session");
+            }
+        }
+
+        return false;
+    }
+
+    private (string Module, string Name)? EntityOf(int open)
+    {
+        for (var i = open - 1; i >= 0 && !_code.Is(i, "{") && !_code.Is(i, "}"); i--)
+        {
+            if (_code.Is(i, "entity") || _code.Is(i, "trait"))
+            {
+                var (module, name, _) = _code.ReadQualifiedName(i + 1, _shapes.ModuleAt(i));
+
+                return name is null ? null : (module, name);
+            }
+        }
+
+        return null;
+    }
+
+    private OldForm? CallAt(int name, string function)
+    {
+        var method = _code[name].Value;
+        var isConditional = _code.Is(name - 2, "?") && _code[name - 2].End == _code[name - 1].Start;
+        var receiverEnd = name - (isConditional ? 2 : 1);
+        var receiver = StartOfValue(receiverEnd - 1);
+        var isCall = _code.Is(name + 1, "(");
+        var close = isCall ? _brackets.PartnerOf(name + 1) : name;
+
+        // After 'as' stands a type, which has no methods.
+        if (
+            receiver < 0
+            || close < 0
+            || (_code.Is(receiver - 1, "as") && !_code.Is(receiver - 2, "."))
+            || Enumerable.Range(receiver, close - receiver).Any(IsCursor)
+        )
+        {
+            return Left(name, $"'.{method}' is not read as a call of a value");
+        }
+
+        if (isCall && CountOfArguments(name + 1, close) != OldCalls.ArgumentsOf(method))
+        {
+            return Left(name, $"'.{method}' does not take what is given to it");
+        }
+
+        var reason =
+            method == "Length" ? ReasonAgainstLength(receiver, receiverEnd, close)
+            : method == "Contains" ? ReasonAgainstSearch(receiver, receiverEnd)
+            : null;
+
+        if (reason is { } because)
+        {
+            return because.Length == 0 ? null : Left(name, because);
+        }
+
+        if (method == "Contains" && IsCollection(receiver, receiverEnd))
+        {
+            var isNegated = _code.Is(receiver - 1, "!");
+
+            return new OldForm(
+                isNegated ? Form.NotIn : Form.In,
+                isNegated ? receiver - 1 : receiver,
+                close + 1,
+                isNegated ? "not in" : "in",
+                receiver,
+                name
+            );
+        }
+
+        return NameOf(function, name) is { } written
+            ? new OldForm(Form.Function, receiver, close + 1, written, receiver, name)
+            : null;
+    }
+
+    // The '|' that a test of the editors has where the cursor is. A unit has no such operator.
+    private bool IsCursor(int i) => _code.Is(i, "|");
+
+    private bool IsCollection(int start, int end) =>
+        _shapes.Of(start, end)?.Kind == ValueKind.Collection;
+
+    private string? ReasonAgainstSearch(int start, int end) =>
+        _shapes.Of(start, end)?.Kind switch
+        {
+            ValueKind.Text => null,
+            ValueKind.Collection when IsPath(start, end) => null,
+            ValueKind.Collection =>
+                "'in' takes a collection by its path alone, so this search has no new form",
+            null or ValueKind.InDoubt =>
+                "it is not known whether '.Contains' is of a text, 'contains(text, x)', or of a collection, 'x in collection'",
+            _ => "'.Contains' is of neither a text nor a collection of values here",
+        };
+
+    private bool IsPath(int start, int end) =>
+        Enumerable
+            .Range(start, end - start)
+            .All(i => _code.Word(i) || _code.Is(i, ".") || _code.Is(i, "?"));
+
+    // Empty where it is a member of that name, which stays and needs no word.
+    private string? ReasonAgainstLength(int start, int end, int last)
+    {
+        var shape = _shapes.Of(start, end);
+        var isRowAlone = end == start + 1 && _shapes.IsRow(_code[start].Value, start);
+
+        if (shape?.Kind == ValueKind.Row)
+        {
+            return string.Empty;
+        }
+
+        var isKnown = shape is not null and not { Kind: ValueKind.InDoubt };
+
+        if (!isKnown && (isRowAlone || _schema.HasMemberNamed("Length")))
+        {
+            return "it is not known whether 'Length' is that of a text or a member of that name";
+        }
+
+        return NamesField(start, last + 1)
+            ? "the field takes its name from '.Length': write 'name = length(…)' with the name that it should have"
+            : null;
+    }
+
+    // 'b.title.Length' alone, as an item of a shape or a key of a group.
+    private bool NamesField(int start, int end)
+    {
+        var around = _brackets.Around(start);
+        var close = around < 0 ? _code.Count : _brackets.PartnerOf(around);
+
+        var isLast =
+            end == close || _code.Is(end, ";") || _code.Is(end, "into") || _shapes.StartsField(end);
+
+        if (around >= 0 && _code.Is(around, "{") && isLast)
+        {
+            if (_code.Is(start - 1, "{") || _code.Is(start - 1, ";") || _shapes.StartsField(start))
+            {
+                return true;
+            }
+        }
+
+        return (isLast || _code.Is(end, ",")) && IsKeyOfGroup(start - 1);
+    }
+
+    private bool IsKeyOfGroup(int before)
+    {
+        if (!_code.Is(before, "by") && !_code.Is(before, ","))
+        {
+            return false;
+        }
+
+        for (var i = before; i >= 0 && !_code.Is(i, "{") && !_code.Is(i, "("); i--)
+        {
+            if (_code.Is(i, "by"))
+            {
+                return !_code.Is(i - 1, "order");
+            }
+
+            i =
+                _code.Is(i, ")") || _code.Is(i, "]") || _code.Is(i, "}")
+                    ? Math.Min(i, _brackets.PartnerOf(i) < 0 ? i : _brackets.PartnerOf(i))
+                    : i;
+        }
+
+        return false;
+    }
+
+    private int CountOfArguments(int open, int close) =>
+        close == open + 1
+            ? 0
+            : 1
+                + Enumerable
+                    .Range(open + 1, close - open - 1)
+                    .Count(i => _code.Is(i, ",") && _brackets.Around(i) == open);
+
+    // The first token of the value whose last one is given, or -1.
+    private int StartOfValue(int last)
+    {
+        for (var i = last; i >= 0; )
+        {
+            if (_code.Is(i, "]"))
+            {
+                i = _brackets.PartnerOf(i) - 1;
+
+                continue;
+            }
+
+            if (_code.Is(i, ")"))
+            {
+                var open = _brackets.PartnerOf(i);
+
+                if (open < 0)
+                {
+                    return -1;
+                }
+
+                var isCall =
+                    _code.Word(open - 1)
+                    && (_code.Is(open - 2, ".") || !OldCalls.TakesValue(_code[open - 1].Value));
+
+                if (!isCall)
+                {
+                    return open;
+                }
+
+                i = open - 1;
+            }
+
+            if (!_code.Word(i))
+            {
+                return _code[i].Kind is Lexeme.Text or Lexeme.Number ? i : -1;
+            }
+
+            if (_code.Is(i - 1, "::") && _code.Word(i - 2))
+            {
+                return i - 2;
+            }
+
+            if (!_code.Is(i - 1, "."))
+            {
+                return i;
+            }
+
+            i -= _code.Is(i - 2, "?") && _code[i - 2].End == _code[i - 1].Start ? 3 : 2;
+        }
+
+        return -1;
+    }
+
+    // With 'std.' where a function of the module hides that of the language, or null where it is not known.
+    private string? NameOf(string function, int at)
+    {
+        var declares = _schema.DeclaresFunction(_shapes.ModuleAt(at), function);
+
+        if (declares == false)
+        {
+            return function;
+        }
+
+        if (declares is null)
+        {
+            Left(
+                at,
+                $"another text of this file declares a function '{function}': write 'std.{function}(…)' where it is of the same module, and '{function}(…)' where it is not"
+            );
+
+            return null;
+        }
+
+        if (_shapes.IsBound("std", at) || _schema.HasModule("std"))
+        {
+            Left(
+                at,
+                $"'std' is a name here, and the module has a function '{function}' of its own: give 'std' another name"
+            );
+
+            return null;
+        }
+
+        return "std." + function;
+    }
+
+    private OldForm? Left(int at, string reason)
+    {
+        _notes.Add(new Note(Lines.NumberOf(_text, _code[at].Start), "left as it was: " + reason));
+
+        return null;
+    }
+
+    // Small edits where the order stays, so that what is between them is not written again.
+    private IEnumerable<Edit> EditsOf(OldForm form)
+    {
+        var pieces = new List<Piece>();
+        Write(form, pieces);
+        var start = _code[form.Start].Start;
+        var end = _code[form.End - 1].End;
+        var kept = pieces.Where(x => x.Text is null).ToList();
+
+        if (kept.Zip(kept.Skip(1)).Any(x => x.First.End > x.Second.Start))
+        {
+            yield return new Edit(
+                start,
+                end,
+                string.Concat(pieces.Select(x => x.Text ?? _text[x.Start..x.End]))
+            );
+
+            yield break;
+        }
+
+        var at = start;
+        var written = new StringBuilder();
+
+        foreach (var piece in pieces.Append(new Piece(end, end, null)))
+        {
+            if (piece.Text is { } text)
+            {
+                written.Append(text);
+
+                continue;
+            }
+
+            if (written.Length > 0 || piece.Start > at)
+            {
+                yield return new Edit(at, piece.Start, written.ToString());
+
+                written.Clear();
+            }
+
+            at = piece.End;
+        }
+    }
+
+    private void Write(OldForm form, List<Piece> pieces)
+    {
+        switch (form.Form)
+        {
+            case Form.Prefix:
+                pieces.Add(Piece.Of(form.Written));
+                AddComments(_code[form.Start].End, _code[form.Start + 1].Start, pieces);
+                AddComments(_code[form.Start + 1].End, _code[form.Name].Start, pieces);
+                pieces.Add(new Piece(_code[form.Name].Start, _code[form.Name].End, null));
+
+                break;
+            case Form.Function:
+                WriteFunction(form, pieces);
+
+                break;
+            default:
+                WriteMembership(form, pieces);
+
+                break;
+        }
+    }
+
+    private void WriteFunction(OldForm form, List<Piece> pieces)
+    {
+        var last = LastOfReceiver(form);
+        pieces.Add(Piece.Of(form.Written + "("));
+        AddReceiver(form, last, pieces);
+        var hasArgument = form.End - 1 > form.Name + 2;
+
+        if (hasArgument)
+        {
+            pieces.Add(Piece.Of(","));
+        }
+
+        AddCommentsOfCall(form, last, pieces);
+
+        if (hasArgument)
+        {
+            var open = _code[form.Name + 1].End;
+            var first = _code[form.Name + 2].Start;
+            var end = _code[form.End - 2].End;
+            var isOverLines = Lines.HasBreak(_text[open..first]);
+
+            // What is over lines stays over them.
+            if (isOverLines || HasComment(open, first))
+            {
+                pieces.Add(Piece.Of(char.IsWhiteSpace(_text[open]) ? string.Empty : " "));
+                pieces.Add(new Piece(open, first, null));
+            }
+            else
+            {
+                pieces.Add(Piece.Of(" "));
+            }
+
+            AddRange(first, end, form.Inner, pieces);
+
+            if (isOverLines || HasComment(end, _code[form.End - 1].Start))
+            {
+                pieces.Add(new Piece(end, _code[form.End - 1].Start, null));
+            }
+        }
+        else if (form.End - 1 > form.Name)
+        {
+            AddComments(_code[form.Name + 1].End, _code[form.End - 1].Start, pieces);
+        }
+
+        pieces.Add(Piece.Of(")"));
+    }
+
+    private void WriteMembership(OldForm form, List<Piece> pieces)
+    {
+        var last = LastOfReceiver(form);
+        var open = _code[form.Name + 1].End;
+        var first = _code[form.Name + 2].Start;
+        var end = _code[form.End - 2].End;
+        var close = _code[form.End - 1].Start;
+        var isWhole = StandsInParentheses(form);
+        var isArgumentWhole = Enumerable
+            .Range(form.Name + 2, form.End - form.Name - 3)
+            .Any(IsLoose);
+
+        pieces.Add(Piece.Of(isWhole ? "(" : string.Empty));
+
+        if (form.Form == Form.NotIn)
+        {
+            AddComments(_code[form.Start].End, _code[form.Receiver].Start, pieces);
+        }
+
+        AddComments(open, first, pieces);
+        pieces.Add(Piece.Of(isArgumentWhole ? "(" : string.Empty));
+        AddRange(first, end, form.Inner, pieces);
+        pieces.Add(Piece.Of(isArgumentWhole ? ")" : string.Empty));
+        AddComments(end, close, pieces);
+        pieces.Add(Piece.Of($" {form.Written} "));
+        AddReceiver(form, last, pieces);
+        AddCommentsOfCall(form, last, pieces);
+        pieces.Add(Piece.Of(isWhole ? ")" : string.Empty));
+
+        // Whether what is in the argument, and not inside its parentheses, binds no tighter than 'in'.
+        bool IsLoose(int i) =>
+            _brackets.Around(i) == form.Name + 1
+            && (
+                (OldCalls.IsOperator(_code, i) && !IsArithmetic(i))
+                || (_code.Is(i, "?") && !_code.Is(i + 1, "."))
+            );
+    }
+
+    private bool IsArithmetic(int i) =>
+        _code.Is(i, "-") || _code.Is(i, "*") || _code.Is(i, "/") || _code.Is(i, "%");
+
+    // Where a test is not taken beside another one, and where a new line would end it.
+    private bool StandsInParentheses(OldForm form) =>
+        OldCalls.IsComparison(_code, form.Start - 1)
+        || OldCalls.IsComparison(_code, form.End)
+        || IsArithmetic(form.Start - 1)
+        || IsArithmetic(form.End)
+        || _code.Is(form.Start - 1, "+")
+        || _code.Is(form.End, "+")
+        || _code.Is(form.Start - 1, "!")
+        || _code.Is(form.End, "as")
+        || Lines.HasBreak(_text[_code[form.Start].Start.._code[form.End - 1].End]);
+
+    // The last token of what the method is called on.
+    private int LastOfReceiver(OldForm form) =>
+        form.Name
+        - (
+            _code.Is(form.Name - 2, "?") && _code[form.Name - 2].End == _code[form.Name - 1].Start
+                ? 3
+                : 2
+        );
+
+    // With its own parentheses, which the SQL has too.
+    private void AddReceiver(OldForm form, int last, List<Piece> pieces) =>
+        AddRange(_code[form.Receiver].Start, _code[last].End, form.Inner, pieces);
+
+    private void AddCommentsOfCall(OldForm form, int last, List<Piece> pieces)
+    {
+        AddComments(_code[last].End, _code[last + 1].Start, pieces);
+        AddComments(_code[form.Name - 1].End, _code[form.Name].Start, pieces);
+
+        if (form.End - 1 > form.Name)
+        {
+            AddComments(_code[form.Name].End, _code[form.Name + 1].Start, pieces);
+        }
+    }
+
+    // Between two tokens there is nothing but blanks and comments.
+    private bool HasComment(int start, int end) => !string.IsNullOrWhiteSpace(_text[start..end]);
+
+    private void AddComments(int start, int end, List<Piece> pieces)
+    {
+        if (HasComment(start, end))
+        {
+            pieces.Add(new Piece(start, end, null));
+        }
+    }
+
+    private void AddRange(int start, int end, List<OldForm> inner, List<Piece> pieces)
+    {
+        var at = start;
+
+        foreach (var form in inner)
+        {
+            var first = _code[form.Start].Start;
+
+            if (first < at || first >= end)
+            {
+                continue;
+            }
+
+            AddKept(at, first, pieces);
+            Write(form, pieces);
+            at = _code[form.End - 1].End;
+        }
+
+        AddKept(at, end, pieces);
+    }
+
+    // An empty one would part two texts that are written at one place, and their order would be lost.
+    private static void AddKept(int start, int end, List<Piece> pieces)
+    {
+        if (end > start)
+        {
+            pieces.Add(new Piece(start, end, null));
         }
     }
 }
