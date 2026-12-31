@@ -16,6 +16,19 @@ public sealed class CreateViewCallTests
     private const string Counted =
         "view Counted { from s in Sale select { s.id; n = count(from t in Sale select distinct(t.amount)) } }\n";
 
+    private const string CountedMore =
+        "view Counted { from s in Sale select { s.id; s.amount; n = count(from t in Sale select distinct(t.amount)) } }\n";
+
+    private const string Big = "view Big { from v in Counted select { v.amount } }\n";
+
+    // The function is there with no view that calls it, which 'create' does not write.
+    private const string Called =
+        "create module sales\n"
+        + "create function distinct(value: Int): Int = \"abs\"\n"
+        + "create entity Sale { id: Int @primary; amount: Int }\n";
+
+    private const string External = "external view Counted { id: Int; n: Int }\n";
+
     [Test]
     [Arguments("")]
     [Arguments("@materialized ")]
@@ -216,11 +229,100 @@ public sealed class CreateViewCallTests
 
         await Assert.That(second).Contains("todo");
         await Assert.That(second).DoesNotContain("\nalter view");
-        await Assert.That(second).Contains("write 'drop function distinct', and then:");
+        await Assert.That(second).Contains("drop the view, after those that read it");
+        await Assert.That(second).Contains("Else they are lost on PostgreSQL");
+        await Assert.That(second).Contains("write 'select distinct' without the parentheses");
         await Assert.That(second).Contains("// create view Counted {");
 
         const string written =
             "module sales\ndrop view Counted\ndrop function distinct\ncreate " + Counted;
+
+        await Assert.That(Created([first, written], Sales(Counted))).IsEmpty();
+    }
+
+    // The way that the 'todo' names to keep the privileges of the view.
+    [Test]
+    public async Task A_view_that_selects_distinct_without_parentheses_is_altered()
+    {
+        var first = Created([], Sales(Distinct, Counted));
+
+        var changed = Sales(
+            Counted.Replace("distinct(t.amount)", "distinct t.amount", StringComparison.Ordinal)
+        );
+
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("\nalter view Counted");
+        await Assert.That(second).DoesNotContain("todo");
+        await Assert.That(second).DoesNotContain("drop view");
+        await Assert.That(second).Contains("// drop function distinct");
+
+        var dropped = second + "\ndrop function distinct\n";
+        await Assert.That(Created([first, dropped], changed)).IsEmpty();
+    }
+
+    // A view that reads one that waits would be refused without it, and the file with the 'todo' never written.
+    [Test]
+    public async Task A_new_view_over_a_changed_one_that_waits_waits_too()
+    {
+        var first = Created([], Sales(Distinct, Counted));
+        var second = Created([first], Sales(CountedMore, Big));
+
+        await Assert.That(second).Contains("drop the view, after those that read it");
+        await Assert.That(second).Contains("// Once what is left above is decided, write:");
+        await Assert.That(second).Contains("// create view Big {");
+        await Assert.That(second).DoesNotContain("\ncreate view Big");
+
+        var written =
+            "module sales\ndrop view Counted\ndrop function distinct\ncreate "
+            + CountedMore
+            + "create "
+            + Big;
+
+        await Assert.That(Created([first, written], Sales(CountedMore, Big))).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_new_view_over_a_new_one_that_waits_waits_too()
+    {
+        var second = Created([Called], Sales(CountedMore, Big));
+
+        await Assert.That(second).Contains("// Once what is left above is decided, write:");
+        await Assert.That(second).Contains("// create view Big {");
+        await Assert.That(second).DoesNotContain("\ncreate view Big");
+
+        var written =
+            "module sales\ndrop function distinct\ncreate " + CountedMore + "create " + Big;
+
+        await Assert.That(Created([Called, written], Sales(CountedMore, Big))).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_new_view_whose_distinct_is_a_call_no_more_is_not_dropped()
+    {
+        var second = Created([Called], Sales(Counted));
+
+        await Assert.That(second).Contains("// Write 'drop function distinct', and then:");
+        await Assert.That(second).Contains("// create view Counted {");
+        await Assert.That(second).DoesNotContain("drop the view");
+
+        const string written = "module sales\ndrop function distinct\ncreate " + Counted;
+
+        await Assert.That(Created([Called, written], Sales(Counted))).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_external_view_whose_distinct_is_a_call_no_more_is_adopted()
+    {
+        const string first = Called + External;
+        var second = Created([first], Sales(Counted));
+
+        await Assert.That(second).Contains("// Write 'drop function distinct', and then:");
+        await Assert.That(second).Contains("// adopt view Counted {");
+        await Assert.That(second).DoesNotContain("create view Counted");
+        await Assert.That(second).DoesNotContain("drop the view");
+
+        const string written = "module sales\ndrop function distinct\nadopt " + Counted;
 
         await Assert.That(Created([first, written], Sales(Counted))).IsEmpty();
     }

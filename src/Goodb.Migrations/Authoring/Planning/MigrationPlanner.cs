@@ -231,6 +231,9 @@ internal sealed class MigrationPlanner
     // After all that they may read.
     private void WriteViews()
     {
+        // A view that waits for a person keeps those after it waiting too, which may read it.
+        var waits = ViewsAwaitDecision;
+
         foreach (var (view, lines) in _views.Declared)
         {
             if (_leaving.Any(x => IsTableUnder(view, x)))
@@ -254,13 +257,15 @@ internal sealed class MigrationPlanner
                         "todo",
                         [
                             $"'{view.Name}' selects distinct values, and 'distinct (' calls 'function distinct' while the migrations have it.",
-                            "Drop the view, with those that read it, write 'drop function distinct', and then:",
-                            .. ViewLines.CreationOf(view),
+                            .. WaysOutOfTheCall(view),
+                            .. _views.DeclarationAnewOf(view),
                         ]
                     )
                 );
+
+                waits = true;
             }
-            else if (!ViewsAwaitDecision)
+            else if (!waits)
             {
                 _migration.AddVerbatim(view.Module, lines);
             }
@@ -273,6 +278,16 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    // What to do ahead of the statement of the view. Only a view that the migrations made is there to be dropped.
+    private IReadOnlyList<string> WaysOutOfTheCall(ViewShape view) =>
+        _views.IsMade(view)
+            ?
+            [
+                "To keep its owner, privileges and comments, write 'select distinct' without the parentheses in the schema and create this migration again: it gets an 'alter view', after which write 'drop function distinct'.",
+                "Else they are lost on PostgreSQL: drop the view, after those that read it, write 'drop function distinct', and then create it, and those again after it:",
+            ]
+            : ["Write 'drop function distinct', and then:"];
 
     // The schema has the function no more, and a replay reads the view with it until a person drops it.
     private bool IsReadAsCallOfFormerFunction(ViewShape view) =>

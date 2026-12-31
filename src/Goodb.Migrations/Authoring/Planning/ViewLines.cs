@@ -40,15 +40,27 @@ internal sealed class ViewLines(
     /// <summary>Those that are new, or say something else, each with its statement.</summary>
     public IEnumerable<(ViewShape View, IReadOnlyList<string> Lines)> Declared =>
         from view in after
-        let known = before.FirstOrDefault(x => IsSame(x, view))
+        let known = Known(view)
         where known is null || !known.Says(view)
         select (
             view,
             view.External is { } external ? ExternalLines(external) : LinesOf(view, VerbOver(known))
         );
 
-    /// <summary>The statement that makes a view of the schema, whatever the migrations have of it.</summary>
-    public static IReadOnlyList<string> CreationOf(ViewShape view) => LinesOf(view, "create");
+    /// <summary>Whether the migrations made the view, which one that they declare external they did not.</summary>
+    public bool IsMade(ViewShape view) => Known(view) is { External: null };
+
+    /// <summary>
+    /// The statement that declares a view of the schema that is not one of the migrations: it is new, was dropped, or is
+    /// external in them, and so in the database already.
+    /// </summary>
+    public IReadOnlyList<string> DeclarationAnewOf(ViewShape view) =>
+        LinesOf(
+            view,
+            Known(view) is { External: not null } ? ExternalEntityStatements.Adopt : "create"
+        );
+
+    private ViewShape? Known(ViewShape view) => before.FirstOrDefault(x => IsSame(x, view));
 
     private bool IsExternalEntity(ViewShape view) =>
         entities.Any(x => x.Model.IsExternal && x.Module == view.Module && x.Name == view.Name);
