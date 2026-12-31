@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
@@ -572,6 +573,65 @@ public sealed class CheckedAtMigrationConformanceTests
             .That(await DivergenceAsync(Sqlite, rule.DataSource, deleteRule))
             .Contains("(\"id\") ON DELETE CASCADE, run PRAGMA")
             .And.Contains($"would lose {adopted}");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments(" DEFERRABLE")]
+    [Arguments(" NOT DEFERRABLE INITIALLY IMMEDIATE")]
+    public async Task What_the_remedy_of_Sqlite_says_of_the_time_alone_keeps_the_rest_of_the_clause(
+        string time
+    )
+    {
+        const string rest = "ON UPDATE CASCADE ON DELETE SET DEFAULT";
+        const string putOff = "DEFERRABLE INITIALLY DEFERRED";
+
+        // The clause as it is written, with the time in place of its [NOT] DEFERRABLE [INITIALLY …].
+        var kept = Regex.Replace(rest + time, "(NOT )?DEFERRABLE( INITIALLY [A-Z]+)?", "").Trim();
+
+        await using var database = await AdoptedBySqliteAsync(rest + time);
+        await BaselineAsync(LanguageMigrations.SqliteDirectory([Declared]), database.DataSource);
+        await database.ExecuteAsync("INSERT INTO \"app.team\" VALUES (2, 'Blues')");
+        await database.ExecuteAsync("INSERT INTO \"app.player\" VALUES (20, 2)");
+
+        await Assert
+            .That(await DivergenceAsync(Sqlite, database.DataSource, Declared))
+            .Contains(
+                $"only {putOff} added (in place of its [NOT] DEFERRABLE [INITIALLY …], if it has one)"
+            );
+
+        var failure = await database.RunScriptAsync(
+            $"""
+            PRAGMA foreign_keys = OFF;
+            BEGIN;
+            CREATE TABLE "app.player_new" (id INTEGER NOT NULL PRIMARY KEY,
+                team_id INTEGER NOT NULL REFERENCES "app.team" (id) {kept} {putOff});
+            INSERT INTO "app.player_new" SELECT id, team_id FROM "app.player";
+            DROP TABLE "app.player";
+            ALTER TABLE "app.player_new" RENAME TO "app.player";
+            PRAGMA foreign_key_check;
+            COMMIT;
+            PRAGMA foreign_keys = ON;
+            """
+        );
+
+        await Assert.That(failure).IsEmpty();
+
+        var status = await StatusAsync(Sqlite, database.DataSource, Declared);
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT on_update, on_delete FROM pragma_foreign_key_list('app.player')"
+                )
+            )
+            .IsEquivalentTo(["CASCADE|SET DEFAULT"]);
+
+        await Assert.That(await IsPutOffBySqliteAsync(database)).IsTrue();
+        await Assert.That(await database.DataAsync("app.player")).IsEquivalentTo(["10|1", "20|2"]);
     }
 
     [Test]
