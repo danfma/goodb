@@ -11,15 +11,16 @@ namespace Goodb.SourceGeneration.Completions;
 /// <summary>The row of several queries that are one source (098), from what each of them selects.</summary>
 internal sealed partial class ScopeTypes
 {
-    private CatalogEntity RowOf(IReadOnlyList<SubqueryExpression> queries, string alias)
-    {
-        var members = _depth == MaxDepth ? [] : MembersOf(queries);
-
-        return CombinedRow.Of(alias, members, module);
-    }
+    private CatalogEntity RowOf(IReadOnlyList<SubqueryExpression> queries, string alias) =>
+        CombinedRow.Of(alias, MembersOf(queries), module);
 
     private List<PropertyModel> MembersOf(IReadOnlyList<SubqueryExpression> queries)
     {
+        if (_depth >= MaxDepth)
+        {
+            return [];
+        }
+
         _depth++;
         var selected = queries.SelectMany(x => SelectedBy(x.Query)).ToList();
         _depth--;
@@ -45,8 +46,7 @@ internal sealed partial class ScopeTypes
     private static GoodbType TypeOfAll(IEnumerable<SelectedMemberType> sides) =>
         sides
             .Select(x => x.Type)
-            .OfType<string>()
-            .Select(GoodbType.From)
+            .OfType<GoodbType>()
             .Aggregate(
                 (GoodbType?)null,
                 (known, x) => known is { } before ? before.WiderWith(x) ?? before : x
@@ -80,12 +80,20 @@ internal sealed partial class ScopeTypes
         // 'select e' of a row that is itself one of several queries.
         return query.ReadsQueries && select.Value is null
             ? MembersOf(query.SourceQueries)
-                .Select(x => new SelectedMemberType(x.Name, x.DslType, x.IsNullable))
+                .Select(x => new SelectedMemberType(
+                    x.Name,
+                    GoodbType.From(x.DslType),
+                    x.IsNullable
+                ))
             : [];
     }
 
     private SelectedMemberType Selected(string name, Expression value) =>
-        new(name, ValueTypeOf(value), value is NullExpression || IsNullable(value));
+        new(
+            name,
+            ValueTypeOf(value) is { } type ? GoodbType.From(type) : null,
+            value is NullExpression || IsNullable(value)
+        );
 
     private static NameExpression MemberOfRow(QueryBlockModel query, string member) =>
         new(
@@ -96,5 +104,9 @@ internal sealed partial class ScopeTypes
             query.Location
         );
 
-    private readonly record struct SelectedMemberType(string Name, string? Type, bool IsNullable);
+    private readonly record struct SelectedMemberType(
+        string Name,
+        GoodbType? Type,
+        bool IsNullable
+    );
 }

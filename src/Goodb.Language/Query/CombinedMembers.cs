@@ -60,69 +60,32 @@ internal sealed class CombinedMembers(UnitScope scope, PlanningContext context)
     private bool HaveTheSameNames(IReadOnlyList<PlannedQueryRows> queries)
     {
         var names = queries.SelectMany(x => x.Values).Select(x => x.Name).Distinct().ToList();
-        var isWhole = true;
 
-        for (var i = 0; i < queries.Count; i++)
+        var lacking = queries
+            .SelectMany(
+                (query, i) =>
+                    names
+                        .Where(x => query.Values.All(y => y.Name != x))
+                        .Select(x => (Query: query, Index: i, Name: x))
+            )
+            .ToList();
+
+        foreach (var (query, index, name) in lacking)
         {
-            foreach (var name in names.Where(x => queries[i].Values.All(y => y.Name != x)))
-            {
-                isWhole = false;
-
-                Report(
-                    queries[i].Query.Location,
-                    $"{Named(i)} has no member '{name}', which another one has; write '{name} = null' in its 'select', or a value"
-                );
-            }
+            Report(
+                query.Query.Location,
+                $"{Named(index)} has no member '{name}', which another one has; write '{name} = null' in its 'select', or a value"
+            );
         }
 
-        return isWhole;
+        return lacking.Count == 0;
     }
 
     private PropertyModel? MemberOf(string name, IReadOnlyList<PlannedQueryRows> queries)
     {
         var sides = queries.Select(x => x.Values.First(y => y.Name == name)).ToList();
-        var typed = (Side?)null;
 
-        for (var i = 0; i < sides.Count; i++)
-        {
-            if (sides[i].Value is not { } value)
-            {
-                continue;
-            }
-
-            if (Combined(typed, new Side(value, i), sides[i]) is not { } next)
-            {
-                return null;
-            }
-
-            typed = next;
-        }
-
-        // A literal takes the type of the others where it is a value of it, as beside '??' and ':'.
-        for (var i = 0; i < sides.Count; i++)
-        {
-            if (sides[i] is not { Value: null, IsNull: false } literal)
-            {
-                continue;
-            }
-
-            // Beside other literals it says its own type, so that two that do not match are told so in either order.
-            var beside = typed is { Value.IsLiteral: false }
-                ? typed.Value.Type
-                : null as GoodbType?;
-
-            if (
-                Tried(literal, beside) is not { } value
-                || Combined(typed, new Side(value, i), literal) is not { } next
-            )
-            {
-                return null;
-            }
-
-            typed = next;
-        }
-
-        if (typed is not { Value: var common })
+        if (sides.All(x => x.IsNull))
         {
             Report(
                 sides[0].Member.Location,
@@ -134,10 +97,44 @@ internal sealed class CombinedMembers(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        return Settle(name, queries, common) is { } values
+        return
+            CommonOf(sides) is { Value: var common } && Settle(name, queries, common) is { } values
             ? PropertyOf(name, common, values, sides)
             : null;
     }
+
+    // The value of the type that all the sides have or are converted to; null after reporting two that have none. The
+    // literals are read last: each takes the type of the others where it is a value of it, as beside '??' and ':'.
+    private Side? CommonOf(List<SelectedValue> sides)
+    {
+        var typed = (Side?)null;
+
+        foreach (var index in Enumerable.Range(0, sides.Count).OrderBy(x => sides[x].Value is null))
+        {
+            var side = sides[index];
+
+            if (side.IsNull)
+            {
+                continue;
+            }
+
+            if (
+                (side.Value ?? Tried(side, TypeBesideLiteral(typed))) is not { } value
+                || Combined(typed, new Side(value, index), side) is not { } next
+            )
+            {
+                return null;
+            }
+
+            typed = next;
+        }
+
+        return typed;
+    }
+
+    // Beside other literals one says its own type, so that two that do not match are told so in either order.
+    private static GoodbType? TypeBesideLiteral(Side? typed) =>
+        typed is { Value.IsLiteral: false } ? typed.Value.Type : null;
 
     // Writes the literals now that the type is known, and returns the value of each query, null for 'null'.
     private List<Operand?>? Settle(

@@ -1757,11 +1757,14 @@ internal sealed partial class UnitParser
         _said?.Covers(name, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
 
+        var another = AnotherNameIn(value);
+
         _names.Introduce(
             new ScopedName(name.Text, NameOrigin.Let, LocationOf(name))
             {
                 Value = value,
-                SourceQueries = _sourceQueries - queriesBefore,
+                Query = another?.Query ?? value.Unwrapped as SubqueryExpression,
+                SourceQueries = another?.SourceQueries ?? _sourceQueries - queriesBefore,
             }
         );
 

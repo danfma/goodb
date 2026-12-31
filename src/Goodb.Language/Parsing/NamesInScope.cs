@@ -40,6 +40,12 @@ internal readonly record struct ScopedName(
     /// <summary>For a <c>let</c>, what it names.</summary>
     public Expressions.Expression? Value { get; init; }
 
+    /// <summary>
+    /// For a <c>let</c> of a query, or of the name of one, that query (098). It is found where the <c>let</c> is written,
+    /// so a name that stands for itself, or for a later one, has none.
+    /// </summary>
+    public Expressions.SubqueryExpression? Query { get; init; }
+
     /// <summary>For a <c>let</c>, how many queries are the source of others in what it names (098).</summary>
     public int SourceQueries { get; init; }
 

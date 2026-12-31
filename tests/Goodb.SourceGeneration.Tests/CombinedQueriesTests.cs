@@ -306,6 +306,17 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert.That(Of("sum(other.each.amount)")).IsEquivalentTo(longForm);
     }
 
+    // A text that is half written may name what is not there yet, and the compiler goes on.
+    [Test]
+    [Arguments("let a = a select { n = count(from x in a) }")]
+    [Arguments("let a = b; let b = a select { n = count(from x in a) }")]
+    [Arguments("let a = b; let b = a select { n = count(from x in b also a) }")]
+    [Arguments("let a = b; let b = a select { n = (from x in a select { x.id }) }")]
+    public async Task A_let_that_names_itself_is_refused(string clauses) =>
+        await Assert
+            .That(DiagnosticIds($"query q() {{ from h in Holder {clauses} }}"))
+            .IsNotEmpty();
+
     // A name that the query it stands for has too leads nowhere.
     [Test]
     public async Task A_query_that_selects_its_own_name_is_refused() =>

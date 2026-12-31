@@ -111,17 +111,18 @@ internal sealed partial class UnitParser
 
     // The query that the name here was given by a 'let'.
     private (SubqueryExpression Query, int SourceQueries)? NamedQuery() =>
-        Current.Kind == TokenKind.Identifier && !IsQualifiedSource()
-            ? QueryNamed(Current.Text)
+        Current.Kind == TokenKind.Identifier
+        && !IsQualifiedSource()
+        && _names.Find(Current.Text) is { Query: { } query } let
+            ? (query, let.SourceQueries)
             : null;
 
-    // A 'let' may name what another one names.
-    private (SubqueryExpression Query, int SourceQueries)? QueryNamed(string name) =>
-        _names.Find(name) is not { Origin: NameOrigin.Let, Value: { } value } let ? null
-        : value.Unwrapped is SubqueryExpression query ? (query, let.SourceQueries)
-        : value.Unwrapped is NameExpression { Segments.Count: 1 } other
-            ? QueryNamed(other.Segments[0].Text)
-        : null;
+    // A 'let' may name what another one names: that one, as it is where the 'let' is written.
+    private ScopedName? AnotherNameIn(Expression value) =>
+        value.Unwrapped is NameExpression { Segments.Count: 1 } name
+        && _names.Find(name.Segments[0].Text) is { Origin: NameOrigin.Let } found
+            ? found
+            : null;
 
     private bool AlsoFollows() =>
         Peek() is { Kind: TokenKind.Identifier, Text: AlsoWord }
@@ -165,38 +166,59 @@ internal sealed partial class UnitParser
     private SubqueryExpression? ParseSourceQuery()
     {
         var named = NamedQuery();
-        _sourceQueries += 1 + (named?.SourceQueries ?? 0);
 
-        if (_sourceQueries > QueryLimits.MaxSourceQueriesOfUnit)
+        if (!CountSourceQueries(1 + (named?.SourceQueries ?? 0)))
         {
-            Error(
-                $"at most {QueryLimits.MaxSourceQueriesOfUnit} queries are the source of others in one unit, and those of a name count wherever it is a source"
-            );
-
             return null;
         }
 
-        if (named is var (ofName, _))
+        if (named is var (query, _))
         {
-            _said?.Use(Current, _names);
-            var name = new NameSegment(Current.Text, LocationOf(Current));
-            _pos++;
-
-            return ofName with
-            {
-                ReadBy = new NameExpression(new EquatableArray<NameSegment>([name]), name.Location),
-            };
+            return ByTheNameHere(query);
         }
 
-        if (Current.Kind != TokenKind.LeftParen)
+        if (Current.Kind == TokenKind.LeftParen)
         {
-            Error(
-                $"expected a query in parentheses, or the name that a 'let' gave to one, but found '{Describe(Current)}'"
-            );
-
-            return null;
+            return ParseQueryInParentheses();
         }
 
+        Error(
+            $"expected a query in parentheses, or the name that a 'let' gave to one, but found '{Describe(Current)}'"
+        );
+
+        return null;
+    }
+
+    private bool CountSourceQueries(int more)
+    {
+        _sourceQueries += more;
+
+        if (_sourceQueries <= QueryLimits.MaxSourceQueriesOfUnit)
+        {
+            return true;
+        }
+
+        Error(
+            $"at most {QueryLimits.MaxSourceQueriesOfUnit} queries are the source of others in one unit, and those of a name count wherever it is a source"
+        );
+
+        return false;
+    }
+
+    private SubqueryExpression ByTheNameHere(SubqueryExpression query)
+    {
+        _said?.Use(Current, _names);
+        var name = new NameSegment(Current.Text, LocationOf(Current));
+        _pos++;
+
+        return query with
+        {
+            ReadBy = new NameExpression(new EquatableArray<NameSegment>([name]), name.Location),
+        };
+    }
+
+    private SubqueryExpression? ParseQueryInParentheses()
+    {
         var open = Current;
         var isOfTheQuery = _sourceParentheses == _parentheses;
 
