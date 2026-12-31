@@ -189,14 +189,14 @@
   way round. So are the files under `posix/` and `right/`. Where the zone is a parameter or a value of the session, an
   offset, a text of POSIX or an abbreviation throws `TimeZoneNotFoundException` before anything is sent. Such a text in
   a column, in an expression or in a `with` binding, or a name that the database does not know, is refused no later than
-  by the statement that uses it. A constant that is no
-  name is `ORM677`.
+  by the statement that uses it. A constant that is no name is `ORM677`.
 - `LocalDateTime` has the members `date`, `time`, `year`, `month`, `day` and `hour`, and `Date` has `year`, `month` and
   `day`. A `DateTime` has none: `s.sold_at.date` is `ORM678`, which shows `in zone`.
 - `zone` is a word only after `in` and before a value. A list parameter of that name is read as before.
 - On SQLite the provider registers `goodb_in_zone` and `goodb_time_of_day` on every connection. The rules of the zones are
   those of the machine, so an image without `tzdata` has none.
-- **Editors:** the Tree-sitter and TextMate grammars, completion, hover and semantic tokens know the form.
+- **Editors:** the Tree-sitter and TextMate grammars, completion, hover and semantic tokens know the form. The Zed
+  extension pins the grammars, as version 0.36.0.
 
 ### Editors — completion offers no second item on the line of another (#150)
 
