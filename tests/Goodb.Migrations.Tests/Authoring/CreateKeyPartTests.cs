@@ -394,6 +394,7 @@ public class CreateKeyPartTests
         await Assert
             .That(restored)
             .Contains("remove index(name: \"sheet_enrollment_id_seat_idx\")");
+
         await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
     }
 

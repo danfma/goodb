@@ -58,6 +58,22 @@ internal sealed record IndexModel(
     /// <summary>Whether a member of the key is a part of a reference (096).</summary>
     public bool NamesAPart => Members.Any(x => x.IsPart);
 
+    /// <summary>
+    /// The members that it names, in the key, in <c>include:</c> and in a condition of GoodbQL: SQL is not read. That of
+    /// <c>reference.part</c> is the reference.
+    /// </summary>
+    public IEnumerable<string> NamedMembers => WrittenNames.Select(PartName.MemberOf).Distinct();
+
+    /// <summary>The same names as they are written, a <see cref="PartName"/> among them.</summary>
+    public IEnumerable<string> WrittenNames =>
+        Members
+            .Select(x => x.Name)
+            .Concat(Include.Select(x => x.Name))
+            .Concat(
+                Where?.DescendantsAndSelf().OfType<NameExpression>().Select(x => x.Segments[0].Text)
+                    ?? []
+            );
+
     /// <summary>The same, with the columns of the parts that are among <paramref name="columns"/>.</summary>
     public IndexModel HoldingPartColumns(
         IReadOnlyDictionary<string, IReadOnlyList<string>> columns
@@ -75,20 +91,4 @@ internal sealed record IndexModel(
                 ),
             ]),
         };
-
-    /// <summary>
-    /// The members that it names, in the key, in <c>include:</c> and in a condition of GoodbQL: SQL is not read. That of
-    /// <c>reference.part</c> is the reference.
-    /// </summary>
-    public IEnumerable<string> NamedMembers => WrittenNames.Select(PartName.MemberOf).Distinct();
-
-    /// <summary>The same names as they are written, a <see cref="PartName"/> among them.</summary>
-    public IEnumerable<string> WrittenNames =>
-        Members
-            .Select(x => x.Name)
-            .Concat(Include.Select(x => x.Name))
-            .Concat(
-                Where?.DescendantsAndSelf().OfType<NameExpression>().Select(x => x.Segments[0].Text)
-                    ?? []
-            );
 }

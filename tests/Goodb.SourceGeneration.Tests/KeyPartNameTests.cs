@@ -327,6 +327,11 @@ public sealed class KeyPartNameTests
     )]
     [Arguments("index(enrollment.id, enrollment.id);", "ORM508", "named twice")]
     [Arguments(
+        "postgres::index(sheet_date, include: \"enrollment.id\");",
+        "ORM109",
+        "takes a member"
+    )]
+    [Arguments(
         "postgres::index(enrollment.id, tenant_id, using: \"hash\");",
         "ORM510",
         "one column"

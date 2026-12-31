@@ -494,6 +494,7 @@ internal sealed class MigrationPlanner
                         )
                     )
                     .OfType<string>()
+                    .Distinct()
                     .Select(DeclarationText.OfIndexNamed)
             )
             .Select(x => new ChangeLine($"remove {x}"))
