@@ -5,7 +5,7 @@ namespace Goodb.SourceGeneration;
 
 /// <summary>
 /// A word that begins a declaration is a name anywhere else, whatever clause follows it: a unit that has it is taken as
-/// the same unit with another name is.
+/// the same unit with another name is. No look ahead of the completion runs here, which is what this holds.
 /// </summary>
 public sealed class UnitWordNameTests
 {

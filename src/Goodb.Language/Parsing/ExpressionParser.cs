@@ -1691,6 +1691,7 @@ internal sealed class ExpressionParser(
             _nesting,
             kind == AggregateKind.Any ? SubqueryRole.Test : SubqueryRole.Aggregate
         );
+
         Position = position;
 
         if (query is null)

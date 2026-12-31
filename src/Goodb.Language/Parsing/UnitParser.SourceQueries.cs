@@ -119,16 +119,24 @@ internal sealed partial class UnitParser
         return false;
     }
 
-    // The header of a query or a mutation with the start of its parameters, which 'query where (b.id > 0)', a name before
-    // a clause, has not.
+    // The header of what has a query, as far as 'query where (b.id > 0)' and 'view select { b.id }', names before a clause,
+    // do not go. 'StartsDeclaration' takes the first of them for one, which is enough where a unit has an error.
     private bool StartsUnit(int index)
     {
         Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
 
-        return At(0) is { Kind: TokenKind.Identifier, Text: "query" or "mutation" }
-            && At(1).Kind == TokenKind.Identifier
-            && At(2).Kind == TokenKind.LeftParen
-            && (At(3).Kind == TokenKind.RightParen || At(4).Kind == TokenKind.Colon);
+        if (At(0).Kind != TokenKind.Identifier || At(1).Kind != TokenKind.Identifier)
+        {
+            return false;
+        }
+
+        return At(0).Text switch
+        {
+            "query" or "mutation" => At(2).Kind == TokenKind.LeftParen
+                && (At(3).Kind == TokenKind.RightParen || At(4).Kind == TokenKind.Colon),
+            ViewWord => At(2).Kind == TokenKind.LeftBrace && At(1).Text != "select",
+            _ => false,
+        };
     }
 
     private bool IsSource(int index, string name) =>

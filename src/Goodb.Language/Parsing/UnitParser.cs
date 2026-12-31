@@ -2021,7 +2021,7 @@ internal sealed partial class UnitParser
                 alias,
                 isNested,
                 group,
-                ProjectionUseOf(body.Projects, isDistinct && !body.IsTest)
+                ProjectionUseOf(body.Projects, isDistinct && !body.IgnoresDistinct)
             )
             is not { } select
         )
@@ -6186,8 +6186,11 @@ internal sealed partial class UnitParser
     {
         public RowMemberUse Projects { get; init; }
 
-        // Whether it is the query of an 'any' over no group: whether it has a row is the same when its rows are distinct.
+        // Whether it is the query of an 'any' over no group.
         public bool IsTest { get; init; }
+
+        // Whether it has a row is the same when its rows are distinct, and what a page has is not.
+        public bool IgnoresDistinct => IsTest && !HasSkip && !HasTake;
 
         public List<QueryClause> Clauses { get; } = [];
 
