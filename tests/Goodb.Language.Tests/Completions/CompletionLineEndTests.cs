@@ -127,13 +127,15 @@ public sealed class CompletionLineEndTests
         await Assert.That(afterCommand).Contains("insert").And.Contains("atomic");
     }
 
-    // ORM655 refuses a second item there, so only what goes on with the item is offered.
+    // ORM655 refuses a second item there, and nothing goes on with these.
     [Test]
     [Arguments("query q() { from o in Order select o { total | } }")]
     [Arguments("query q() { from o in Order select o { total no| } }")]
     [Arguments("query q() { from o in Order select o { t = o.total | } }")]
     [Arguments("query q() { from o in Order select o { buyer: name | } }")]
     [Arguments("query q() { from o in Order select { o.total | } }")]
+    [Arguments("query q() { from o in Order select { t = o.total | } }")]
+    [Arguments("query q() { from o in Order group o by { t = o.total | } into g select { g.t } }")]
     [Arguments("mutation m() { insert Order o { o.total = 1 | } }")]
     [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = 1 | } }")]
     [Arguments(
@@ -143,7 +145,7 @@ public sealed class CompletionLineEndTests
     {
         var labels = Asked.Labels("module shop\n" + unit, Store);
 
-        await Assert.That(labels.Where(x => x is "o" or "note" or "o.note")).IsEmpty();
+        await Assert.That(labels).IsEmpty();
     }
 
     [Test]

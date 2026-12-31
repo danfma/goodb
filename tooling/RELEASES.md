@@ -200,9 +200,9 @@
 
 ### Editors — completion offers no second item on the line of another (#150)
 
-- In a shape, a projection, `returning`, `insert` and `set`, completion offered the next member on the line of the one
-  before it with no `;` between them, which the build refuses with `ORM655`. It now offers there only what goes on with
-  that item, as `as` after `e.payload["v"]` or `into` after a nested object.
+- In a shape, a projection, the key of a `group`, `returning`, `insert` and `set`, completion offered the next member on
+  the line of the one before it with no `;` between them, which the build refuses with `ORM655`. It now offers there
+  only what goes on with that item, as `as` after `e.payload["v"]` or `into` after a nested object.
 
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
