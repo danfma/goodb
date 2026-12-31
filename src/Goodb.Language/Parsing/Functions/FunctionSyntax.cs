@@ -533,7 +533,11 @@ internal sealed class FunctionSyntax
             var target = new FunctionTarget(database, name);
             targets.Add(target);
 
-            if ((name.LimitOfPostgreSql ?? SyntaxFormProblem(target)) is { } refusal)
+            // The name of an unknown database is of no database, and ORM380 has said so.
+            var isOfUnknownDatabase = prefix is not null && database is null;
+            var syntaxForm = isOfUnknownDatabase ? null : SyntaxFormProblem(target);
+
+            if ((name.LimitOfPostgreSql ?? syntaxForm) is { } refusal)
             {
                 _tokens.ReportLimitOfPostgreSql(
                     DiagnosticDescriptors.InvalidFunctionDeclaration,

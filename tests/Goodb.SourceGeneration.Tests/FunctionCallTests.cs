@@ -45,7 +45,11 @@ public sealed class FunctionCallTests
     [Arguments("\"COALESCE\"", "'a ?? b'")]
     [Arguments("postgres::\"coalesce\", sqlite::\"coalesce\"", "'a ?? b'")]
     [Arguments("\"pg_catalog.greatest\"", "'a > b ? a : b'")]
-    [Arguments("postgres::\"trim\"", "\"btrim\"")]
+    [Arguments("postgres::\"trim\"", "'postgres::\"btrim\"'")]
+    [Arguments("\"user\"", "'postgres::\"current_user\"'")]
+    [Arguments("\"current_role\"", "'postgres::\"current_user\"'")]
+    [Arguments("\"current_catalog\"", "'postgres::\"current_database\"'")]
+    [Arguments("\"Coalesce\"", "as 'postgres::\"public.Coalesce\"'")]
     [Arguments("postgres::\"nullif\"", "'a == b ? null : a'")]
     [Arguments("postgres::\"grouping\"", "a function of your own")]
     public async Task A_name_that_is_syntax_of_PostgreSQL_is_reported_with_what_to_write(
@@ -118,6 +122,24 @@ public sealed class FunctionCallTests
         await Assert.That(Messages(result).Contains("sqlite::\"coalesce\"")).IsEqualTo(isSaid);
     }
 
+    // An application may register any other one, but SQLite has no function of its own to offer.
+    [Test]
+    [Arguments("trim", true)]
+    [Arguments("nullif", true)]
+    [Arguments("current_date", true)]
+    [Arguments("greatest", false)]
+    [Arguments("cast", false)]
+    [Arguments("user", false)]
+    public async Task The_name_of_SQLite_is_said_only_for_a_function_of_SQLite(
+        string name,
+        bool isSaid
+    )
+    {
+        var result = Run($"function f(x: String): String = \"{name}\"");
+
+        await Assert.That(Messages(result).Contains($"sqlite::\"{name}\"")).IsEqualTo(isSaid);
+    }
+
     [Test]
     [Arguments("sqlite::\"coalesce\"")]
     [Arguments("postgres::\"public.first_of\", sqlite::\"coalesce\"")]
@@ -139,6 +161,14 @@ public sealed class FunctionCallTests
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
         await Assert.That(Messages(result)).Contains("'postgres' and 'sqlite'");
+    }
+
+    [Test]
+    public async Task A_name_that_is_syntax_of_PostgreSQL_is_not_reported_for_no_database()
+    {
+        var result = Run("function f(x: String?, y: String): String = mysql::\"coalesce\"");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
     }
 
     [Test]

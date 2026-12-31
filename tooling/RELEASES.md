@@ -37,7 +37,8 @@ exists. The build now refuses `coalesce`, `greatest`, `least`, `nullif`, `trim`,
 names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, and says what to write (`a ?? b`).
 
 - **What to change**: a function of your own that has one of these names, in any case, and was declared without its schema
-  worked through the `search_path`. Write the schema: `"public.trim"`.
+  worked through the `search_path`. Write the schema: `"public.trim"`, and in a project of both databases
+  `postgres::"public.trim", sqlite::"trim"`.
 - `sqlite::"coalesce"`, a name with a schema of yours, and a project of SQLite alone stay as they were.
 - A migration that already declares such a name is still read.
 

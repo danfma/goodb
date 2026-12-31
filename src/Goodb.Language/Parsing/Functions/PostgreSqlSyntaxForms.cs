@@ -24,9 +24,9 @@ internal static class PostgreSqlSyntaxForms
     {
         ["cast"] = "'a as Type'",
         ["coalesce"] = "'a ?? b'",
-        ["current_catalog"] = "the function \"current_database\"",
+        ["current_catalog"] = "the function 'postgres::\"current_database\"'",
         ["current_date"] = "'(std::now() in zone tz).date'",
-        ["current_role"] = "the function \"current_user\"",
+        ["current_role"] = "the function 'postgres::\"current_user\"'",
         ["current_time"] = null,
         ["current_timestamp"] = "'std::now()'",
         ["greatest"] = "'a > b ? a : b', where neither is missing",
@@ -46,8 +46,8 @@ internal static class PostgreSqlSyntaxForms
         ["merge_action"] = null,
         ["nullif"] = "'a == b ? null : a', where the value is assigned",
         ["treat"] = null,
-        ["trim"] = "the function \"btrim\", or 'a.Trim()' for every white space",
-        ["user"] = "the function \"current_user\"",
+        ["trim"] = "the function 'postgres::\"btrim\"', or 'a.Trim()' for every white space",
+        ["user"] = "the function 'postgres::\"current_user\"'",
         ["xmlattributes"] = null,
         ["xmlconcat"] = null,
         ["xmlelement"] = null,
@@ -60,7 +60,21 @@ internal static class PostgreSqlSyntaxForms
         ["xmltable"] = null,
     };
 
+    // Those of them that SQLite has as functions of its own, which a test asks it.
+    private static readonly HashSet<string> AlsoOfSqlite = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "coalesce",
+        "current_date",
+        "current_time",
+        "current_timestamp",
+        "json_array",
+        "nullif",
+        "trim",
+    };
+
     public static IReadOnlyCollection<string> Names => Replacements.Keys;
+
+    public static IReadOnlyCollection<string> NamesOfSqlite => AlsoOfSqlite;
 
     /// <summary>
     /// What is wrong with <paramref name="target"/> on PostgreSQL, with what to write, or null. A name in a schema of the
@@ -82,11 +96,11 @@ internal static class PostgreSqlSyntaxForms
         var instead = replacement is null ? string.Empty : $"write {replacement}; ";
 
         var forSqlite =
-            target.Database is null && name.Schema is null
+            target.Database is null && name.Schema is null && AlsoOfSqlite.Contains(name.Name)
                 ? $", and one of SQLite as 'sqlite::\"{name.Name}\"'"
                 : string.Empty;
 
         return $"'{name.Name}' is syntax of PostgreSQL, which has no function of that name; {instead}"
-            + $"a function of your own is named with its schema{forSqlite}";
+            + $"a function of your own is named with its schema, as 'postgres::\"public.{name.Name}\"'{forSqlite}";
     }
 }

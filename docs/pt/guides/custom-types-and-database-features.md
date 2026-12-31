@@ -467,10 +467,10 @@ Alguns nomes que parecem funções são só sintaxe do PostgreSQL, e um nome ent
 | `coalesce` | `a ?? b` |
 | `greatest`, `least` | `a > b ? a : b`, `a < b ? a : b`. Diferem quando um deles falta: o PostgreSQL dá o outro. |
 | `nullif` | `a == b ? null : a`, só como valor atribuído |
-| `trim` | A função `"btrim"`, que tira espaços, ou `a.Trim()`, que tira todo espaço em branco |
+| `trim` | A função `postgres::"btrim"`, que tira espaços, ou `a.Trim()`, que tira todo espaço em branco |
 | `cast` | `a as Type` |
 | `current_timestamp`, `localtimestamp`, `current_date` | `std::now()`, `std::now() in zone tz`, `(std::now() in zone tz).date` |
-| `current_role`, `user`, `current_catalog` | as funções `"current_user"` e `"current_database"` |
+| `current_role`, `user`, `current_catalog` | as funções `postgres::"current_user"` e `postgres::"current_database"` |
 | `current_time`, `localtime`, `grouping`, `merge_action`, `treat`, e as formas `xml…` e `json_…` | nada |
 
 `extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` e `xmlexists` também são funções, chamadas com vírgulas e sem palavras: `position` é `"position"(texto, parte)`. Uma função sua pode ter qualquer nome, com o seu schema: `postgres::"public.coalesce"`. O SQLite tem funções com alguns desses nomes, então `sqlite::"coalesce"` é aceito, e também `"coalesce"` em um projeto só de SQLite. Uma migration escrita antes continua a ser lida com um nome desses.

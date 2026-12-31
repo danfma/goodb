@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Microsoft.Data.Sqlite;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using TUnit.Assertions;
@@ -10,8 +11,8 @@ using static Goodb.Providers.ConformanceTests.LanguageMigrations;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// #338: which names PostgreSQL has as syntax alone, asked of the oldest and of the newest server, and what takes the
-/// place of <c>coalesce</c> in an index.
+/// #338: which names PostgreSQL has as syntax alone, asked of the oldest and of the newest server, which of them SQLite
+/// has as functions, and what takes the place of <c>coalesce</c> in an index.
 /// </summary>
 public sealed class PostgreSqlSyntaxFormConformanceTests
 {
@@ -93,6 +94,29 @@ public sealed class PostgreSqlSyntaxFormConformanceTests
         await Assert.That(PostgreSqlSyntaxForms.Names.Intersect(expected)).IsEmpty();
     }
 
+    // ORM370 offers 'sqlite::"…"' for these alone.
+    [Test]
+    public async Task SQLite_has_functions_of_the_names_that_are_said_to_be_of_it()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT name FROM pragma_function_list";
+        var functions = new List<string>();
+        await using var rows = await command.ExecuteReaderAsync();
+
+        while (await rows.ReadAsync())
+        {
+            functions.Add(rows.GetString(0));
+        }
+
+        await Assert
+            .That(
+                PostgreSqlSyntaxForms.Names.Intersect(functions, StringComparer.OrdinalIgnoreCase)
+            )
+            .IsEquivalentTo(PostgreSqlSyntaxForms.NamesOfSqlite);
+    }
+
     // As the guide says: an index takes no '??', and a function of the database that does it serves.
     [Test]
     public async Task An_index_over_the_first_value_calls_a_function_of_the_database()
@@ -127,7 +151,7 @@ public sealed class PostgreSqlSyntaxFormConformanceTests
 
         await Assert
             .That(async () => await sqlite.ExecuteAsync("INSERT INTO \"shop.mail\"" + rows))
-            .Throws<Microsoft.Data.Sqlite.SqliteException>();
+            .Throws<SqliteException>();
     }
 
     // The code of the error, or null when the statement runs.
