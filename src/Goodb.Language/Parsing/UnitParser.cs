@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -1892,7 +1893,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        var first = Current;
+        var first = _pos;
 
         _names.Introduce(
             new ScopedName(alias.Text, NameOrigin.Row, LocationOf(alias), entity.Text)
@@ -1914,7 +1915,7 @@ internal sealed partial class UnitParser
                 entity,
                 isLeft,
                 condition,
-                TextBetween(first, _tokens[_pos - 1]),
+                TextBetween(first, _pos - 1),
                 LocationOf(alias)
             )
         );
@@ -4175,7 +4176,7 @@ internal sealed partial class UnitParser
     // Returns false after reporting why there is no clause.
     private bool ParseWherePredicate(List<WhereClause> filters)
     {
-        var first = Current;
+        var first = _pos;
         var condition = ParseExpression();
 
         if (condition is null)
@@ -4183,7 +4184,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        var text = TextBetween(first, _tokens[_pos - 1]);
+        var text = TextBetween(first, _pos - 1);
         var guards = new List<ParameterExpression>();
 
         ExpectAtCursor("when");
@@ -4196,7 +4197,7 @@ internal sealed partial class UnitParser
         // 'when' may go on, so no parameter of the clause that may be missing is left out of it yet.
         if (guards.Count > 0 && Current.Kind == TokenKind.EndOfFile)
         {
-            _end = CutShortEnd.WhenMayFollow(first.Start);
+            _end = CutShortEnd.WhenMayFollow(_tokens[first].Start);
         }
 
         filters.Add(
@@ -4393,13 +4394,24 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    private string TextBetween(Token first, Token last) =>
-        string.Join(
-            " ",
-            _source
-                .Substring(first.Start, last.Start + last.Length - first.Start)
-                .Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries)
-        );
+    // The tokens from 'first' to 'last' on one line, for a message that the user may paste from. Each is as the source has
+    // it, so a text is whole, and what stands between two of them, spaces or comments, is one space.
+    private string TextBetween(int first, int last)
+    {
+        var text = new StringBuilder();
+
+        for (var i = first; i <= last; i++)
+        {
+            if (i > first && _tokens[i].Start > _tokens[i - 1].End)
+            {
+                text.Append(' ');
+            }
+
+            text.Append(_source, _tokens[i].Start, _tokens[i].Length);
+        }
+
+        return text.ToString();
+    }
 
     private string DecodeText(string raw)
     {

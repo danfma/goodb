@@ -105,14 +105,14 @@ internal sealed partial class UnitParser
     {
         var per = LocationOf(Current);
         _pos++;
-        var first = Current;
+        var first = _pos;
 
         if (ParsePickKeys() is null)
         {
             return false;
         }
 
-        var keys = TextBetween(first, _tokens[_pos - 1]);
+        var keys = TextBetween(first, _pos - 1);
 
         InvalidPick(
             per,

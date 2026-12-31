@@ -23,7 +23,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var written = TextBetween(_tokens[typeStart], _tokens[_pos - 1]);
+        var written = TextBetween(typeStart, _pos - 1);
         var question = _tokens.GetRange(typeStart, _pos - typeStart).LastOrDefault(IsQuestion);
         var isRemoved = removed is not null;
 

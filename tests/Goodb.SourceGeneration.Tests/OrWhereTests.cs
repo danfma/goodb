@@ -87,6 +87,128 @@ public sealed class OrWhereTests
         await Assert.That(told[0]).StartsWith("ORM698").And.Contains($"'where {written}'");
     }
 
+    // The advice is pasted where the filters were, so what it says has to be what they asked.
+    [Test]
+    [Arguments(
+        "",
+        "where a.words > 1 ? a.words < 9 : a.words == 0 or where a.title == always",
+        "",
+        """WHERE (CASE WHEN "words" > $1 THEN "words" < $2 ELSE "words" = $3 END) OR "title" = $4"""
+    )]
+    [Arguments(
+        "",
+        "where a.title == always or where a.words > 1 ? a.words < 9 : a.words == 0",
+        "",
+        """WHERE "title" = $1 OR (CASE WHEN "words" > $2 THEN "words" < $3 ELSE "words" = $4 END)"""
+    )]
+    [Arguments(
+        "",
+        "where (a.writer.id == a.editor.id) ?? a.done or where a.words == 1",
+        "",
+        """WHERE (COALESCE(("a"."writer_id" = "a"."editor_id"), "a"."done")) OR "a"."words" = $1"""
+    )]
+    [Arguments(
+        "",
+        "where a.words == 1 or where (a.writer.id == a.editor.id) ?? a.done",
+        "",
+        """WHERE "a"."words" = $1 OR (COALESCE(("a"."writer_id" = "a"."editor_id"), "a"."done"))"""
+    )]
+    [Arguments(
+        "",
+        "where a.words > 1 && a.words < 9 or where a.done && a.title == always",
+        "",
+        """WHERE "words" > $1 AND "words" < $2 OR "done" AND "title" = $3"""
+    )]
+    [Arguments(
+        "",
+        "where !a.done or where !(a.words == 1 || a.done)",
+        "",
+        """WHERE NOT "done" OR NOT ("words" = $1 OR "done")"""
+    )]
+    [Arguments(
+        "",
+        "where a.words == 1\n    && a.title == always\nor where a.done",
+        "",
+        """
+            WHERE "words" = $1 AND "title" = $2 OR "done"
+            """
+    )]
+    [Arguments(
+        "",
+        "where a.words == 1 // the first\n    && a.done\nor where a.words == 2",
+        "",
+        """WHERE "words" = $1 AND "done" OR "words" = $2"""
+    )]
+    [Arguments(
+        "",
+        "where a.words == 1 # the first\n    && a.done\nor where a.words == 2",
+        "",
+        """WHERE "words" = $1 AND "done" OR "words" = $2"""
+    )]
+    [Arguments(
+        "",
+        "where a.words/* the first */== 1 /* and\n */ or where a.done",
+        "",
+        """
+            WHERE "words" = $1 OR "done"
+            """
+    )]
+    [Arguments(
+        "",
+        "where a.title == \"New  York\" or where a.title == \"a // b /* c */ # d\"",
+        "",
+        """WHERE "title" = $1 OR "title" = $2"""
+    )]
+    [Arguments(
+        "",
+        "where a.title == \"New\n  York\" or where a.done",
+        "",
+        """
+            WHERE "title" = $1 OR "done"
+            """
+    )]
+    [Arguments(
+        "where any(from t in a.tags ",
+        "where t.label // the city\n        == \"New  York\"\n    or where t.label == always",
+        ")",
+        """AND ("t"."label" = $1 OR "t"."label" = $2))"""
+    )]
+    [Arguments(
+        "",
+        "where any(from t in a.tags // the labels\n    where t.label == always) or where a.done",
+        "",
+        """
+            AND "t"."label" = $1) OR "a"."done"
+            """
+    )]
+    public async Task The_filter_that_is_advised_asks_what_the_filters_asked(
+        string before,
+        string filters,
+        string after,
+        string sql
+    )
+    {
+        var told = Told(before + filters + after);
+
+        await Assert.That(told).HasSingleItem();
+        await Assert.That(told[0]).StartsWith("ORM698");
+
+        var from = told[0].IndexOf("write '", StringComparison.Ordinal) + "write '".Length;
+        var advised = told[0][from..told[0].LastIndexOf('\'')];
+        var unit =
+            $"query q({Parameters}) {{ from a in Article {before}{advised}{after} select a }}";
+
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+        await Assert.That(UnitRun.CompileErrors(unit)).IsEmpty();
+        await Assert.That(UnitRun.Generated(unit)).Contains(sql);
+
+        // A value is bound, so the SQL does not show whether a text is still the one that was written.
+        foreach (var text in Regex.Matches(filters, "\"[^\"]*\"").Select(x => x.Value))
+        {
+            await Assert.That(advised).Contains(text);
+        }
+    }
+
     [Test]
     [Arguments("or where a.title == p when p")]
     [Arguments("where a.title == p when p order by a.id or where a.words == n when n")]
