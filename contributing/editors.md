@@ -20,6 +20,9 @@
   `tooling/grammar/validate-grammar.sh` checks them.
 - The Orca plugin (`tooling/orca-goodbql`) holds copies of the two TextMate grammars, so a change of syntax changes them
   too, and the script compares them. Its version, the `version` of its manifest, is its own: raise it with what it holds.
+- A migration file has whole queries, those of its views (099). `view-clauses` and `view-fields` of
+  `goml.tmLanguage.json` repeat `clauses` and `fields` of `goodbql.tmLanguage.json`, and the queries of highlighting of
+  both Tree-sitter grammars repeat each other too: a new word of a query is written in both.
 - The generated parsers are committed. Generate them with the version of the tool that wrote them, which is
   `TREE_SITTER_VERSION` in `.github/workflows/ci.yml`: another one writes other files.
 - Where the server and the grammar colour a word differently, the difference is a line of

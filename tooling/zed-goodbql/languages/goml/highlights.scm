@@ -87,6 +87,7 @@
   "into"
   "distinct"
   "on"
+  "also"
   "view"
 ] @keyword
 
@@ -214,6 +215,7 @@
 ; The query of a view (099), captured as that of a schema is.
 (from_clause (identifier) @variable)
 (from_clause "in" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
+(from_clause "also" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
 ((from_clause "in" . (qualified_identifier . (identifier) @type .))
   (#match? @type "^[A-Z]"))
 ((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))

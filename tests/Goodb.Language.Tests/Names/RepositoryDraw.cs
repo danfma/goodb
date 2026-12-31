@@ -7,7 +7,8 @@ namespace Goodb.SourceGeneration.Names;
 /// </summary>
 internal static class RepositoryDraw
 {
-    private const int OfEveryProject = 8;
+    // Many places offer nothing to judge, and of too few all of them may.
+    private const int OfEveryProject = 16;
 
     /// <summary>Every place of <paramref name="projects"/> once, in an order that <paramref name="random"/> says.</summary>
     public static IReadOnlyList<T> Order<T>(

@@ -1657,6 +1657,22 @@
           ]
         },
         {
+          "comment": "One more query of a source (098), in parentheses or by the name of a 'let'. The word is a name anywhere else.",
+          "match": "(?<![A-Za-z0-9_.:])(also)(?=\\s*\\(\\s*(?:$|#|//|/\\*|from\\b))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.:])(also)\\s+(?!(?:from|where|select|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|on|else|if|let|like|for|group|also)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
           "include": "#constant"
         },
         {
@@ -2075,6 +2091,9 @@
           }
         },
         {
+          "include": "#in-zone"
+        },
+        {
           "match": "\\b(in)\\s+(?!(?:null)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(])",
           "captures": {
             "1": {
@@ -2212,6 +2231,9 @@
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*(?:=(?!=)|\\+=|-=|\\?\\?=|:(?!:)))",
           "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#in-zone"
         },
         {
           "include": "#word-operators"
