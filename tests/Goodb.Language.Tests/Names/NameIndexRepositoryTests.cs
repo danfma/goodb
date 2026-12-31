@@ -102,7 +102,7 @@ public sealed class NameIndexRepositoryTests
                         )
                     )
                     .Select(x =>
-                        $"{Path.GetRelativePath(RepositoryProjects.Root, file.Path)}:{x.Line + 1}:{x.Column + 1} {x.Text}"
+                        $"{RepositoryProjects.NameOf(file.Path)}:{x.Line + 1}:{x.Column + 1} {x.Text}"
                     )
             );
         }
@@ -116,10 +116,8 @@ public sealed class NameIndexRepositoryTests
     {
         var different = new List<string>();
 
-        foreach (var files in RepositoryProjects.All())
+        foreach (var (files, _, names) in CheckedRepository.Projects)
         {
-            var names = new NameIndex();
-            ProjectCheck.Run(files, RepositoryProjects.Settings, names);
             var texts = files.ToDictionary(x => x.Path, x => x.Text);
 
             different.AddRange(
@@ -141,10 +139,8 @@ public sealed class NameIndexRepositoryTests
 
     private static IEnumerable<(ProjectFile File, NameIndex Names)> ValidFiles()
     {
-        foreach (var files in RepositoryProjects.All())
+        foreach (var (files, project, names) in CheckedRepository.Projects)
         {
-            var names = new NameIndex();
-            var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
             var valid = project.Files.Where(x => x.Diagnostics.Count == 0).Select(x => x.Path);
 
             foreach (var path in valid)

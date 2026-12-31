@@ -92,12 +92,17 @@ job that runs tests uploads its TRX files as `test-trx-<name>`, or `ci` says tha
   files of the repository, drawn with a fixed seed (`RepositoryDraw`). The first and the last judge each with only the
   files that it reaches (`ProjectReach`). A change of a `.goql` file changes what is drawn, so it may find an error that
   was there before. `.github/workflows/language-over-repository.yml` judges more every night, with
-  `GOODB_ACCEPTED_SHARE` (a share of the places of the first) and `GOODB_ALL_CUTS=1` (all of the other two).
+  `GOODB_ACCEPTED_SHARE` (a share of the places of the first) and `GOODB_ALL_CUTS=1` (all of the other two). Only then
+  every project is asked whether `ProjectReach` leaves out a file that it needs, and the hovers read whole projects.
 - The tests of `Goodb.Migrations.FunctionalTests` run at once, and all of them read what the build of the repository left in
   `bin`. A project of theirs refers to those assemblies. A test that has to build a project of the repository builds it
   into a folder of its own (`--artifacts-path`, or `ArtifactsPath` in the environment), or another one fails at random.
 - What the completions offer and the check refuses is named, one by one, in `KnownRefusals` of
-  `CompletionAcceptanceTests`. A correction takes its lines away.
+  `CompletionAcceptanceTests`, and where, by what is written on the line, in `KnownPlaces`. One that no longer happens
+  fails, and so does the same refusal on another line of the file, which a pull request sees only when the line is drawn
+  and the run of the night always. A correction takes its lines away from both.
+- A test that only reads what a check says of the repository as it is takes it from `CheckedRepository`, which checks each
+  project once for all of them.
 - A test that something is fast compares growth with itself, and never a time with a limit.
 - The pool of threads can stall for seconds while other tests of the assembly run, and an `await` then goes on late. A
   test of an order counts turns, and has a limit of some minutes only so that it ends (`SqliteLockTests.WriteTurns`).

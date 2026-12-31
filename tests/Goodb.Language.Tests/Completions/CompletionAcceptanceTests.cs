@@ -75,16 +75,74 @@ public sealed partial class CompletionAcceptanceTests
         "cannot be compared with a value of type",
     ];
 
+    private const string JsonValues =
+        "tests/Goodb.Providers.ConformanceTests/schema/json_values.goql";
+
+    private const string RosterMeetings =
+        "tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql";
+
+    // Where each of KnownRefusals is, so that the same refusal at another place is seen: these hold, and not an
+    // offset that a comment there says. Those of a line that is taken away go with it.
+    private static readonly KnownPlace[] KnownPlaces =
+    [
+        new(
+            JsonValues,
+            "as_decimal = e.payload[\"v\"] as Decimal",
+            "city",
+            "payload",
+            "required_city",
+            "total"
+        ),
+        new(
+            JsonValues,
+            "dollar = e.payload[\"$price\"] as Decimal",
+            "city",
+            "label",
+            "payload",
+            "required_city",
+            "total"
+        ),
+        new(
+            JsonValues,
+            "select e { id; total = e.payload[\"total\"] as Decimal }",
+            "city",
+            "label",
+            "payload",
+            "required_city"
+        ),
+        new(
+            JsonValues,
+            "total = doc[\"total\"] as Decimal ?? 0",
+            "label",
+            "payload",
+            "required_city"
+        ),
+        new(
+            JsonValues,
+            "select e { id; value = e.payload[\"v\"] as Decimal }",
+            "city",
+            "label",
+            "payload",
+            "required_city",
+            "total"
+        )
+        {
+            Times = 2,
+        },
+        new(RosterMeetings, "else update { o.note = note }", "id"),
+    ];
+
     [Test]
     public async Task What_is_offered_is_accepted()
     {
         var share = ShareAsked();
         var places = PlacesOfRepository();
         var drawn = RepositoryDraw.Order(places, new Random(Seed));
+        var asked = share is { } part ? (int)Math.Ceiling(drawn.Count * part) : drawn.Count;
 
-        var replacements = share is { } asked
-            ? ReplacementsAt([.. drawn.Take((int)Math.Ceiling(drawn.Count * asked))], int.MaxValue)
-            : Drawn(drawn, JudgedItems);
+        var replacements = share is null
+            ? Drawn(drawn, JudgedItems)
+            : ReplacementsAt([.. drawn.Take(asked)], int.MaxValue);
 
         // Chosen in order, so that the seed says which, and judged side by side.
         var refused = Partitioner
@@ -105,42 +163,144 @@ public sealed partial class CompletionAcceptanceTests
         if (share is null)
         {
             await Assert.That(refused.Count).IsEqualTo(JudgedItems);
-            await Assert.That(projects).IsEqualTo(places.Count);
+        }
+        else
+        {
+            // Every item of a place is judged, which is some thirty of them, and none where a word is held.
+            await Assert.That(refused.Count).IsGreaterThanOrEqualTo(asked);
         }
 
-        await Assert.That(refused.Count).IsGreaterThan(0);
+        await Assert.That(projects).IsEqualTo(places.Count);
         await Assert.That(string.Join("\n", failures.Select(x => x.Text))).IsEqualTo(string.Empty);
     }
 
-    // What lets an item be judged without the whole project. It is asked of the project with the most files, as one of
-    // a single file has nothing to leave out.
+    // What lets an item be judged without the whole project. A pull request asks it of the project with the most files; a
+    // share, of every one where there is a file to leave out, and of each of its files as it is too.
     [Test]
     public async Task A_file_is_told_with_what_it_reaches_what_the_whole_project_tells_it()
     {
-        var count = ShareAsked() is null ? JudgedBothWays : JudgedBothWaysOfAShare;
-        var largest = PlacesOfRepository().MaxBy(x => x[0].Project.Files.Count)!;
-        var replacements = Drawn(RepositoryDraw.Order([largest], new Random(Seed)), count);
+        var isShare = ShareAsked() is not null;
+        var count = isShare ? JudgedBothWaysOfAShare : JudgedBothWays;
+
+        var several = PlacesOfRepository()
+            .Where(x => x[0].Project.Files.Count > 1)
+            .OrderByDescending(x => x[0].Project.Files.Count)
+            .ToList();
+
+        var compared = several
+            .Take(isShare ? several.Count : 1)
+            .Select(x => Drawn(RepositoryDraw.Order([x], new Random(Seed)), count))
+            .ToList();
 
         var differences = Partitioner
-            .Create(replacements, loadBalance: true)
+            .Create(compared.SelectMany(x => x).ToList(), loadBalance: true)
             .AsParallel()
             .AsOrdered()
             .Select(DifferenceOf)
-            .Where(x => x is not null)
+            .OfType<string>()
             .ToList();
 
+        var asTheyAre = isShare
+            ? several.Select(x => x[0].Project).SelectMany(DifferencesAsItIs).ToList()
+            : [];
+
         // To judge one that reaches the whole project compares nothing.
-        var smaller = replacements.Count(x =>
-            x.Place.Project.Reach.Of(x.Place.File).Count < x.Place.Project.Files.Count
-        );
+        var smaller = compared[0]
+            .Count(x => x.Place.Project.Reach.Of(x.Place.File).Count < x.Place.Project.Files.Count);
 
         Console.WriteLine(
-            $"items judged both ways: {replacements.Count}, {smaller} with fewer files; different: {differences.Count}"
+            $"items judged both ways: {string.Join(" + ", compared.Select(x => x.Count))}, {smaller} of the first with fewer files; different: {differences.Count}, and of files as they are: {asTheyAre.Count}"
         );
 
-        await Assert.That(replacements.Count).IsEqualTo(count);
+        // A small project may have fewer items than are asked for.
+        await Assert.That(compared[0].Count).IsEqualTo(count);
+        await Assert.That(compared.Select(x => x.Count)).All(x => x > 0);
         await Assert.That(smaller).IsGreaterThan(count / 2);
         await Assert.That(string.Join("\n", differences)).IsEqualTo(string.Empty);
+        await Assert.That(string.Join("\n", asTheyAre)).IsEqualTo(string.Empty);
+    }
+
+    // A line of the list whose error was corrected would stay, and hide the next one. A pull request asks only the lines
+    // of the files where the known ones are, and a share every place of those files.
+    [Test]
+    public async Task What_is_known_as_refused_is_refused_where_it_is_known_and_nowhere_else()
+    {
+        var isShare = ShareAsked() is not null;
+
+        var items = KnownRefusals.Select(KnownItem.Of).ToHashSet();
+
+        var expected = KnownRefusals
+            .SelectMany(
+                text => KnownPlaces.Where(x => x.Holds(KnownItem.Of(text))),
+                (text, place) => (Text: text, place.Line, place.Times)
+            )
+            .ToHashSet();
+
+        var places = PlacesOfRepository()
+            .SelectMany(x => x)
+            .Where(x => IsAskedForKnown(x, items, isShare))
+            .ToList();
+
+        var replacements = ReplacementsAt(places, int.MaxValue)
+            .Where(x => items.Contains(KnownItem.Of(x)))
+            // Several places may be of one word.
+            .DistinctBy(x => (x.Place.File, x.Word, x.Item.Kind, x.Item.Label))
+            .ToList();
+
+        var refused = Partitioner
+            .Create(replacements, loadBalance: true)
+            .AsParallel()
+            .SelectMany(x =>
+                RefusalsOf(x)
+                    .Where(y => KnownRefusals.Contains(y.Known))
+                    .Select(y => (Text: y.Known, y.Line, x.Word.Start))
+            )
+            .Distinct()
+            .GroupBy(x => (x.Text, x.Line))
+            .Select(x => (x.Key.Text, x.Key.Line, Times: x.Count()))
+            .ToHashSet();
+
+        Console.WriteLine(
+            $"known refusals: {KnownRefusals.Length}, at {expected.Count} places; places asked: {places.Count}; items judged: {replacements.Count}"
+        );
+
+        var wrong = (string[])
+            [
+                .. KnownRefusals.Except(expected.Select(x => x.Text)).Select(x => $"no place: {x}"),
+                .. expected
+                    .Except(refused)
+                    .Select(x => $"known, and not refused {x.Times} times at '{x.Line}': {x.Text}"),
+                .. refused
+                    .Except(expected)
+                    .Select(x => $"refused {x.Times} times at '{x.Line}', and not known: {x.Text}"),
+            ];
+
+        // An assertion shows the first of them alone, and each cut short.
+        Console.WriteLine(string.Join("\n", wrong));
+
+        await Assert.That(wrong).IsEmpty();
+    }
+
+    private static bool IsAskedForKnown(Place place, HashSet<KnownItem> items, bool isWholeFile)
+    {
+        var path = RepositoryProjects.NameOf(place.File.Path);
+
+        return items.Any(x => x.Path == path)
+            && (
+                isWholeFile
+                || KnownPlaces.Any(x =>
+                    x.Path == path && x.Line == LineAt(place.File.Text, place.Offset)
+                )
+            );
+    }
+
+    // What is written on the line of a place, which a change above it does not move.
+    private static string LineAt(string text, int offset)
+    {
+        var start = offset == 0 ? 0 : text.LastIndexOf('\n', offset - 1) + 1;
+        var end = text.IndexOf('\n', offset);
+
+        return text[start..(end < 0 ? text.Length : end)].Trim();
     }
 
     private static double? ShareAsked() =>
@@ -151,18 +311,16 @@ public sealed partial class CompletionAcceptanceTests
     // By project, and only those with a file that checks.
     private static List<List<Place>> PlacesOfRepository() =>
         [
-            .. RepositoryProjects
-                .All()
-                .AsParallel()
+            .. CheckedRepository
+                .Projects.AsParallel()
                 .AsOrdered()
                 .Select(PlacesIn)
                 .Where(x => x.Count > 0),
         ];
 
-    private static List<Place> PlacesIn(IReadOnlyList<ProjectFile> files)
+    private static List<Place> PlacesIn(RepositoryProject repositoryProject)
     {
-        var names = new NameIndex();
-        var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var (files, checkedOnce, names) = repositoryProject;
 
         var project = new JudgedProject(
             files,
@@ -277,7 +435,7 @@ public sealed partial class CompletionAcceptanceTests
             RepositoryProjects.Settings
         );
 
-        var path = Path.GetRelativePath(RepositoryProjects.Root, file.Path);
+        var path = RepositoryProjects.NameOf(file.Path);
 
         return
         [
@@ -293,6 +451,7 @@ public sealed partial class CompletionAcceptanceTests
                 .Select(x => new Refusal(
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}",
                     offset,
+                    LineAt(file.Text, word.Start),
                     x.Message
                 )),
         ];
@@ -312,14 +471,26 @@ public sealed partial class CompletionAcceptanceTests
 
         return alone == whole
             ? null
-            : $"[{replacement.Item.Label}] {Path.GetRelativePath(RepositoryProjects.Root, file.Path)}@{offset}\nwith what it reaches:\n{alone}\nwith the whole project:\n{whole}";
+            : $"[{replacement.Item.Label}] {RepositoryProjects.NameOf(file.Path)}@{offset}\nwith what it reaches:\n{alone}\nwith the whole project:\n{whole}";
     }
 
+    // The files of a project that are told something else, without a change, with only what they reach.
+    private static List<string> DifferencesAsItIs(JudgedProject project) =>
+        [
+            .. project
+                .Files.AsParallel()
+                .AsOrdered()
+                .Where(x => Told(project.Reach.Of(x), x.Path) != Told(project.Checked, x.Path))
+                .Select(x => RepositoryProjects.NameOf(x.Path)),
+        ];
+
     private static string Told(IReadOnlyList<ProjectFile> files, string path) =>
+        Told(ProjectCheck.Run(files, RepositoryProjects.Settings), path);
+
+    private static string Told(CheckedProject project, string path) =>
         string.Join(
             "\n",
-            ProjectCheck
-                .Run(files, RepositoryProjects.Settings)
+            project
                 .Diagnostics.Where(x => x.Location?.FilePath == path)
                 .Select(x => $"{x.Descriptor.Id} {x.Location!.TextSpan} {x.Message}")
         );
@@ -434,6 +605,9 @@ public sealed partial class CompletionAcceptanceTests
     [GeneratedRegex(@"\G\w+\s*[.?(\[:<{]")]
     private static partial Regex HeldWord();
 
+    [GeneratedRegex(@"^\w+ \[(?<kind>\w+) (?<label>[^\]]+)\] (?<path>\S+) ")]
+    private static partial Regex KnownRefusalText();
+
     // The stops of a snippet, with what they hold.
     [GeneratedRegex(@"\$\{\d:([^}]*)\}|\$\d")]
     private static partial Regex Stop();
@@ -448,11 +622,54 @@ public sealed partial class CompletionAcceptanceTests
     );
 
     /// <summary>An item that is offered at a place and is an error there.</summary>
-    private sealed record Refusal(string Item, int Offset, string Message)
+    private sealed record Refusal(string Item, int Offset, string Line, string Message)
     {
-        public bool IsKnown => KnownRefusals.Contains($"{Item} {Message}");
+        public string Known => $"{Item} {Message}";
+
+        public bool IsKnown =>
+            KnownRefusals.Contains(Known)
+            && KnownPlaces.Any(x => x.Line == Line && x.Holds(KnownItem.Of(Known)));
 
         public string Text => $"{Item}@{Offset} {Message}";
+    }
+
+    /// <summary>What a line of <see cref="KnownRefusals"/> says of the item.</summary>
+    /// <param name="Kind">The kind of the item.</param>
+    /// <param name="Label">Its label.</param>
+    /// <param name="Path">The file where it is offered, from the root of the repository.</param>
+    private sealed record KnownItem(string Kind, string Label, string Path)
+    {
+        public static KnownItem Of(string known)
+        {
+            var parts = KnownRefusalText().Match(known);
+
+            return parts.Success
+                ? new KnownItem(
+                    parts.Groups["kind"].Value,
+                    parts.Groups["label"].Value,
+                    parts.Groups["path"].Value
+                )
+                : throw new FormatException($"Not 'code [kind label] path message': {known}");
+        }
+
+        public static KnownItem Of(Replacement replacement) =>
+            new(
+                replacement.Item.Kind.ToString(),
+                replacement.Item.Label,
+                RepositoryProjects.NameOf(replacement.Place.File.Path)
+            );
+    }
+
+    /// <summary>A line of a file where items of <see cref="KnownRefusals"/> are refused.</summary>
+    /// <param name="Path">The file, from the root of the repository.</param>
+    /// <param name="Line">What is written on the line, without what it is indented by.</param>
+    /// <param name="Labels">The items that are refused there.</param>
+    private sealed record KnownPlace(string Path, string Line, params string[] Labels)
+    {
+        /// <summary>At how many lines each is refused, where several of the file are written the same.</summary>
+        public int Times { get; init; } = 1;
+
+        public bool Holds(KnownItem item) => Path == item.Path && Labels.Contains(item.Label);
     }
 
     /// <summary>Where the completion is asked.</summary>

@@ -2,7 +2,8 @@ namespace Goodb.SourceGeneration.Names;
 
 /// <summary>
 /// The order in which the places of the repository are judged when only some of them are: a few of every project first,
-/// so that a small one is never left out, and then any of the rest, so that a large one has the most.
+/// one of each at a time, so that no project is left out once as many are judged as there are projects, and then any of
+/// the rest, so that a large one has the most.
 /// </summary>
 internal static class RepositoryDraw
 {
@@ -18,7 +19,9 @@ internal static class RepositoryDraw
 
         return
         [
-            .. shuffled.SelectMany(x => x.Take(OfEveryProject)),
+            .. Enumerable
+                .Range(0, OfEveryProject)
+                .SelectMany(turn => shuffled.SelectMany(x => x.Skip(turn).Take(1))),
             .. Shuffled(shuffled.SelectMany(x => x.Skip(OfEveryProject)), random),
         ];
     }

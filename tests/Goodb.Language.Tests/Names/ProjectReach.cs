@@ -1,44 +1,64 @@
-using System.Text.RegularExpressions;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Projects;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Names;
 
 /// <summary>
 /// The files of a project that a file reaches: those of its module, and those of every module that one of them names,
-/// or whose type it names alone. To check these says of the file what a check of the whole project says, for a small
-/// part of its cost.
+/// or whose declaration it names alone. To check these says of the file what a check of the whole project says, for a
+/// small part of its cost.
 /// </summary>
 /// <remarks>
-/// It reads words and not the language, so an alias of a row or a comment may reach a module too many. Whether one is
-/// missing is what <c>CompletionAcceptanceTests</c> asks over a sample. What two modules that do not name each other
-/// say together, as two tables of one name, is not told.
+/// What a file declares and names is what the build reads of it before any other (<see cref="FileDeclarations"/>), so a
+/// new kind of declaration is here once it is there. A name is known by its text alone, so a row whose alias is the name
+/// of a module reaches one too many. Whether one is missing is what <c>CompletionAcceptanceTests</c> asks over a sample. What two modules that do
+/// not name each other say together, as two tables of one name, is not told.
 /// </remarks>
-internal sealed partial class ProjectReach
+internal sealed class ProjectReach
 {
-    private readonly IReadOnlyList<ProjectFile> _files;
-    private readonly ILookup<string, ProjectFile> _byModule;
-    private readonly ILookup<string, string> _modulesByType;
+    private readonly IReadOnlyList<(ProjectFile File, string Module)> _files;
+
+    private readonly DeclarationIndex _types;
+
+    // Once more alone, as a unit looks for an entity among them, whatever else its module calls by the name. It is asked
+    // of the file that is judged and not of what it reaches, whose units say nothing of it.
+    private readonly DeclarationIndex _entities;
+
     private readonly Dictionary<string, HashSet<string>> _namedByModule;
 
     public ProjectReach(IReadOnlyList<ProjectFile> files)
     {
-        _files = files;
-        _byModule = files.ToLookup(x => ModuleOf(x.Text), StringComparer.Ordinal);
+        var declarations = files.Select(DeclarationsOf).ToList();
 
-        _modulesByType = files
-            .SelectMany(x =>
-                TypeDeclaration()
-                    .Matches(x.Text)
-                    .Select(y => (Type: y.Groups[1].Value, Module: ModuleOf(x.Text)))
+        _files = [.. files.Zip(declarations, (file, declared) => (file, declared.ModuleName))];
+
+        // What a file may name without its module: not a function, nor a session value, which is of its module alone.
+        var named = declarations
+            .SelectMany(
+                x => x.Named.Where(y => y.Kind != DeclaredName.Function),
+                (file, x) => (x.Kind, Declared: (file.ModuleName, x.Name))
             )
-            .Distinct()
-            .ToLookup(x => x.Type, x => x.Module, StringComparer.Ordinal);
+            .ToList();
 
-        _namedByModule = _byModule.ToDictionary(
-            x => x.Key,
-            x => x.SelectMany(y => NamedIn(y.Text)).ToHashSet(StringComparer.Ordinal),
-            StringComparer.Ordinal
+        var aliases = declarations.SelectMany(
+            x => x.Aliases,
+            (file, x) => (file.ModuleName, x.Name)
         );
+
+        _types = new DeclarationIndex(named.Select(x => x.Declared).Concat(aliases));
+
+        _entities = new DeclarationIndex(
+            named.Where(x => x.Kind == DeclaredName.Entity).Select(x => x.Declared)
+        );
+
+        _namedByModule = declarations
+            .GroupBy(x => x.ModuleName, StringComparer.Ordinal)
+            .ToDictionary(
+                x => x.Key,
+                x => x.SelectMany(y => NamedIn(y, _types)).ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal
+            );
     }
 
     /// <summary>
@@ -47,17 +67,23 @@ internal sealed partial class ProjectReach
     /// </summary>
     public IReadOnlyList<ProjectFile> Of(ProjectFile changed)
     {
+        var declarations = DeclarationsOf(changed);
         var reached = new HashSet<string>(StringComparer.Ordinal);
-        var waiting = new Queue<string>([ModuleOf(changed.Text), .. NamedIn(changed.Text)]);
+
+        var waiting = new Queue<string>([
+            declarations.ModuleName,
+            .. NamedIn(declarations, _types),
+            .. NamedIn(declarations, _entities),
+        ]);
 
         while (waiting.TryDequeue(out var module))
         {
-            if (!_byModule.Contains(module) || !reached.Add(module))
+            if (!_namedByModule.TryGetValue(module, out var namedThere) || !reached.Add(module))
             {
                 continue;
             }
 
-            foreach (var named in _namedByModule[module])
+            foreach (var named in namedThere)
             {
                 waiting.Enqueue(named);
             }
@@ -66,40 +92,32 @@ internal sealed partial class ProjectReach
         return
         [
             .. _files
-                .Where(x => x.Path == changed.Path || reached.Contains(ModuleOf(x.Text)))
-                .Select(x => x.Path == changed.Path ? changed : x),
+                .Where(x => x.File.Path == changed.Path || reached.Contains(x.Module))
+                .Select(x => x.File.Path == changed.Path ? changed : x.File),
         ];
     }
 
-    // A type of the module itself is the one that its name alone means there.
-    private IEnumerable<string> NamedIn(string text)
-    {
-        var own = ModuleOf(text);
+    private static IEnumerable<string> NamedIn(FileDeclarations file, DeclarationIndex declared) =>
+        file.Mentions.SelectMany(x => ModulesMeantBy(x, file.ModuleName, declared));
 
-        return Qualifier()
-            .Matches(text)
-            .Select(x => x.Value)
-            .Concat(
-                TypeAlone()
-                    .Matches(text)
-                    .Select(x => _modulesByType[x.Value])
-                    .Where(x => !x.Contains(own, StringComparer.Ordinal))
-                    .SelectMany(x => x)
-            )
-            .Distinct(StringComparer.Ordinal);
+    // The module written in front of the name, whether or not it declares it; and else the module that declares it, or
+    // each of them when the file does not say which.
+    private static IReadOnlyList<string> ModulesMeantBy(
+        string written,
+        string from,
+        DeclarationIndex declared
+    )
+    {
+        if (QualifiedTypeName.Parse(written).Module is { } module)
+        {
+            return [module];
+        }
+
+        var meant = declared.Meant(written, from);
+
+        return meant.Candidates ?? (meant.Module is { } only ? [only] : []);
     }
 
-    private static string ModuleOf(string text) => Module().Match(text).Groups[1].Value;
-
-    [GeneratedRegex(@"(?m)^\s*module\s+(\w+)")]
-    private static partial Regex Module();
-
-    [GeneratedRegex(@"\b(?:entity|trait|scalar|alias|record)\s+(\w+)")]
-    private static partial Regex TypeDeclaration();
-
-    [GeneratedRegex(@"(?<![\w.])\w+(?=\s*(\.|::))")]
-    private static partial Regex Qualifier();
-
-    [GeneratedRegex(@"(?<![\w.])[A-Z]\w*")]
-    private static partial Regex TypeAlone();
+    private static FileDeclarations DeclarationsOf(ProjectFile file) =>
+        FileDeclarations.Read(file.Path, file.Text);
 }

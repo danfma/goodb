@@ -1,5 +1,4 @@
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Projects;
 
 namespace Goodb.SourceGeneration.Names;
 
@@ -29,10 +28,8 @@ public sealed class ReferencesRepositoryTests
         var problems = new List<string>();
         var asked = 0;
 
-        foreach (var files in RepositoryProjects.All())
+        foreach (var (files, project, names) in CheckedRepository.Projects)
         {
-            var names = new NameIndex();
-            var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
             var paths = files.Select(x => x.Path).OrderBy(x => x, StringComparer.Ordinal).ToList();
 
             var byMeaning = paths.SelectMany(names.Of).ToLookup(x => MeaningOf(names, x));
@@ -49,7 +46,7 @@ public sealed class ReferencesRepositoryTests
                         : [.. byMeaning[MeaningOf(names, name)]];
 
                     var told =
-                        $"{Path.GetRelativePath(RepositoryProjects.Root, file.Path)}:"
+                        $"{RepositoryProjects.NameOf(file.Path)}:"
                         + $"{name.Location.LineSpan.Start.Line + 1} {name.Kind} {names.Written(name)}";
 
                     if (name.Declaration is not { } declaration)

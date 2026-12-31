@@ -24,7 +24,7 @@ public sealed class CompletionRepositoryTests
     public async Task The_name_that_stood_where_the_text_is_cut_is_offered()
     {
         var isWhole = Environment.GetEnvironmentVariable("GOODB_ALL_CUTS") == "1";
-        var projects = RepositoryProjects.All().Select(x => CutsIn(x).ToList()).ToList();
+        var projects = CheckedRepository.Projects.Select(x => CutsIn(x).ToList()).ToList();
         var drawn = RepositoryDraw.Order(projects, new Random(Seed));
         List<Cut> cuts = isWhole ? [.. drawn] : [.. drawn.Take(JudgedCuts)];
 
@@ -49,13 +49,18 @@ public sealed class CompletionRepositoryTests
         );
 
         await Assert.That(cuts.Count).IsEqualTo(isWhole ? drawn.Count : JudgedCuts);
+
+        // The texts are those of one project.
+        await Assert
+            .That(cuts.Select(x => x.Texts).Distinct().Count())
+            .IsEqualTo(projects.Count(x => x.Count > 0));
+
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
     }
 
-    private static IEnumerable<Cut> CutsIn(IReadOnlyList<ProjectFile> files)
+    private static IEnumerable<Cut> CutsIn(RepositoryProject project)
     {
-        var names = new NameIndex();
-        var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var (files, checkedOnce, names) = project;
         var texts = files.ToDictionary(x => x.Path, x => x.Text, StringComparer.Ordinal);
 
         foreach (var file in files)
@@ -137,7 +142,7 @@ public sealed class CompletionRepositoryTests
             return new CutResult(CutOutcome.OfBrokenFile, Failure: null);
         }
 
-        var path = Path.GetRelativePath(RepositoryProjects.Root, cut.File.Path);
+        var path = RepositoryProjects.NameOf(cut.File.Path);
 
         return new CutResult(
             CutOutcome.Missed,

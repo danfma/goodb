@@ -1,5 +1,4 @@
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Projects;
 
 namespace Goodb.SourceGeneration.Names;
 
@@ -30,10 +29,8 @@ public sealed class DefinitionRepositoryTests
     {
         var lost = new List<string>();
 
-        foreach (var files in RepositoryProjects.All())
+        foreach (var (files, project, names) in CheckedRepository.Projects)
         {
-            var names = new NameIndex();
-            var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
             var texts = files.ToDictionary(x => x.Path, x => x.Text);
 
             lost.AddRange(
@@ -54,10 +51,8 @@ public sealed class DefinitionRepositoryTests
         var astray = new List<string>();
         var followed = 0;
 
-        foreach (var files in RepositoryProjects.All())
+        foreach (var (files, _, names) in CheckedRepository.Projects)
         {
-            var names = new NameIndex();
-            ProjectCheck.Run(files, RepositoryProjects.Settings, names);
             var texts = files.ToDictionary(x => x.Path, x => x.Text);
 
             foreach (var name in files.SelectMany(x => names.Of(x.Path)))
@@ -93,6 +88,6 @@ public sealed class DefinitionRepositoryTests
 
         var line = location.LineSpan.Start.Line + 1;
 
-        return $"{Path.GetRelativePath(RepositoryProjects.Root, location.FilePath)}:{line} {name.Kind} {written}";
+        return $"{RepositoryProjects.NameOf(location.FilePath)}:{line} {name.Kind} {written}";
     }
 }

@@ -28,7 +28,7 @@ internal static class RepositoryProjects
                 )
             )
             .Where(x => !IsOutput(x))
-            .Order(StringComparer.Ordinal);
+            .OrderBy(NameOf, StringComparer.Ordinal);
 
         return
         [
@@ -40,6 +40,12 @@ internal static class RepositoryProjects
                 ),
         ];
     }
+
+    /// <summary>
+    /// The path of a file from the root of the repository, with '/' on every system, as a list of a test writes it.
+    /// </summary>
+    public static string NameOf(string path) =>
+        Path.GetRelativePath(Root, path).Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool IsOutput(string path) =>
         path.Split(Path.DirectorySeparatorChar).Any(x => x is "bin" or "obj" or "node_modules");
