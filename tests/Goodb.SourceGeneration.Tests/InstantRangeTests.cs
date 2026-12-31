@@ -200,6 +200,27 @@ public sealed class InstantRangeTests
         await Assert.That(text).DoesNotContain("coalesce(date(");
     }
 
+    // The 's' of the query inside is a step on SQLite, and has the name of a table that the query around joins later.
+    [Test]
+    public async Task A_computed_value_is_no_column_of_a_table_that_has_its_name()
+    {
+        var text = Text(
+            """
+            query read(day: Date, tz: String? = null) {
+              from h in Shop
+              let n = count(from s in Sale
+                            let z = tz ?? "UTC"
+                            where s.name != z && count(from p in Sale where (p.sold_at in zone z).date == day) > 0)
+              join s in Sale on s.shop.id == h.id
+              select { h.id; s.name; n }
+            }
+            """
+        );
+
+        await Assert.That(text).DoesNotContain("::timestamp AT TIME ZONE 'UTC'");
+        await Assert.That(text).DoesNotContain("coalesce(date(");
+    }
+
     [Test]
     public async Task A_column_of_the_row_around_is_a_zone_of_a_column()
     {
