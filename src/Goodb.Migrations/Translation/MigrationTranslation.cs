@@ -108,8 +108,8 @@ internal sealed class MigrationTranslation
                 var tables = _tables;
                 adopted.AddRange(Change(migration, units[i], after));
                 var way = _views.MakeWay(migration.ChangesFrom(start));
-                migration.AddBefore(start, units[i].Statement, way, tables);
-                _views.Follow(units[i]);
+                IReadOnlyList<DatabaseChange> views = [.. way, .. _views.Follow(units[i])];
+                migration.AddBefore(start, units[i].Statement, views, tables);
             }
         }
 

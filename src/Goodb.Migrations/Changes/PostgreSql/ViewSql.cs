@@ -5,7 +5,8 @@ namespace Goodb.Migrations.Changes.PostgreSql;
 
 /// <summary>
 /// The statements of a view (099). <c>DROP VIEW</c> loses its owner, its privileges and its comments, so they are noted
-/// before it, in a setting that ends with the transaction, and given back to the view that takes its place.
+/// before it, in a setting that ends with the transaction, and given back to the view that takes its place. What is
+/// not given back, as a trigger, stops the migration.
 /// </summary>
 internal static class ViewSql
 {
@@ -47,7 +48,28 @@ internal static class ViewSql
     private static string Noting(string view, ViewNote note) =>
         PostgreSqlText.Block(
             $"""
+            DECLARE
+                lost text;
             BEGIN
+                SELECT string_agg(x, ', ') INTO lost FROM (
+                    SELECT format('the trigger %I', tgname) FROM pg_trigger WHERE tgrelid = {PostgreSqlText.Literal(
+                view
+            )}::regclass AND NOT tgisinternal
+                    UNION ALL SELECT format('the rule %I', rulename) FROM pg_rewrite WHERE ev_class = {PostgreSqlText.Literal(
+                view
+            )}::regclass AND rulename <> '_RETURN'
+                    UNION ALL SELECT format('the default of %I', a.attname) FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum WHERE d.adrelid = {PostgreSqlText.Literal(
+                view
+            )}::regclass
+                    UNION ALL SELECT format('the option %I', o.option_name) FROM pg_class c, pg_options_to_table(c.reloptions) o WHERE c.oid = {PostgreSqlText.Literal(
+                view
+            )}::regclass AND o.option_name <> 'security_invoker'
+                ) AS found(x);
+                IF lost IS NOT NULL THEN
+                    RAISE EXCEPTION 'The view % has to be made again, and would lose %; remove it in a ''sql'' block before, and add it again after', {PostgreSqlText.Literal(
+                view
+            )}, lost;
+                END IF;
                 PERFORM set_config({Setting(note)}, (
                     SELECT json_build_object(
                         'owner', pg_get_userbyid(c.relowner),

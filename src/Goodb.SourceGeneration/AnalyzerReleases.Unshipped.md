@@ -338,5 +338,6 @@ ORM686  | GoodbQL | Error    | The queries of a source do not have the same memb
 ORM687  | GoodbQL | Error    | A query in parentheses does not select what a source is made of
 ORM688  | GoodbQL | Error    | Invalid view
 ORM689  | GoodbQL | Error    | View used as a table
+ORM691  | GoodbQL | Error    | View that the database lacks or has otherwise
 ORM692  | GoodbQL | Error    | Argument of the call of an index that is no member and no literal
 ORM696  | GoodbQL | Error    | 'policy' in a project of SQLite alone

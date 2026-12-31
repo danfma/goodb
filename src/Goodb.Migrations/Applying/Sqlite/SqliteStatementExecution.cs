@@ -78,7 +78,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
 
             case SqliteDropViewStatement drop:
                 await SqliteTableGuard
-                    .RefuseReadersAsync(catalog, drop.View, cancellationToken)
+                    .RefuseReadersAsync(catalog, drop, cancellationToken)
                     .ConfigureAwait(false);
 
                 break;

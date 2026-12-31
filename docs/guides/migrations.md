@@ -275,7 +275,9 @@ drop view shop.LargeOrder
 - A database does not let a table change under a view that reads it. So `apply` and `script` drop the views that are in the way, and
   make them again before the next `sql` block or data statement, or at the end of the file. The file does not name them, and nothing is
   dropped with `CASCADE`. On SQLite every view goes before a table changes.
-- On PostgreSQL the owner of such a view, its privileges and its comments, those of its columns included, are given back.
+- On PostgreSQL the owner of such a view, its privileges and its comments, those of its columns included, are given back. A trigger, a rule, a
+  default of a column or another option of the view stops the migration instead, and so does a trigger of a view on SQLite: nothing is
+  lost without a word.
 - At the end of each file every view has to read what there is. When a member that a view reads leaves, alter the view in the same
   file.
 - A view that no migration made is yours. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
@@ -940,7 +942,7 @@ The check of `Goodb.Abstractions` compares versions with their prerelease part, 
 told apart, so install the tool again when you update the sources. An assembly built before the schema carried its `.goql`
 text is refused: build it again.
 
-A view of the applied migrations that is not there, is a table, lacks a column or, on PostgreSQL, has no `security_invoker` is
+A view of the applied migrations that is not there, is a table or, on PostgreSQL, lacks a column or `security_invoker` is
 `Diverged` (`ORM691`), with what corrects it. `baseline` refuses when one is not there, and notes the rest. A view with another query
 is a warning of `status` and `baseline`; `apply` compares queries on SQLite only. PostgreSQL is asked to write both queries, from a
 temporary view in a transaction that is rolled back; where the role may make none, the warning says that they were not compared.

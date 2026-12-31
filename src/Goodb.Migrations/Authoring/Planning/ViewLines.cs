@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -36,12 +37,17 @@ internal sealed class ViewLines(IReadOnlyList<ViewShape> before, IReadOnlyList<V
         return [$"{head} view {view.Name} {{", .. Body(view.Text), "}"];
     }
 
+    // A text between two '"' may go over several lines too.
+    private static bool HoldsLinesInAText(string text) =>
+        text.Contains(RawText, StringComparison.Ordinal)
+        || Lexer.Tokenize(text, out _).Any(x => x.Text.Contains('\n'));
+
     // As it stands in the schema, one step in from the statement, whatever its file indents it by.
     private static IEnumerable<string> Body(string text)
     {
         var lines = text.Split('\n').Select(x => x.TrimEnd('\r')).ToList();
 
-        if (text.Contains(RawText, StringComparison.Ordinal))
+        if (HoldsLinesInAText(text))
         {
             return lines.Select((x, i) => i == 0 ? "  " + x : x);
         }

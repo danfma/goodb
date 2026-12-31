@@ -179,6 +179,59 @@ public sealed class ViewMigrationConformanceTests
     }
 
     [Test]
+    [Arguments(true, "drop view BigSale\ncreate entity BigSale { id: Int @primary }")]
+    [Arguments(false, "drop view BigSale\ncreate entity BigSale { id: Int @primary }")]
+    [Arguments(
+        false,
+        "drop view BigSale\nrename entity Sale to BigSale\nalter view PaidSale { from s in BigSale select { s.id; s.amount } }"
+    )]
+    [Arguments(
+        false,
+        "drop view PaidSale\nalter view BigSale { from s in Sale select { s.id; s.amount } }\ncreate entity PaidSale { id: Int @primary }"
+    )]
+    public async Task A_table_takes_the_name_of_a_view_that_left(bool byScript, string change)
+    {
+        await using var database = await GivenAsync(
+            byScript,
+            Sales,
+            Rows,
+            "module sales\n" + change
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT count(*) FROM sales.big_sale"))
+            .IsNotEmpty();
+    }
+
+    [Test]
+    [Arguments("ALTER VIEW sales.paid_sale SET (security_barrier = true)", "security_barrier")]
+    [Arguments(
+        "ALTER VIEW sales.paid_sale ALTER COLUMN amount SET DEFAULT 3",
+        "the default of amount"
+    )]
+    [Arguments(
+        "CREATE FUNCTION sales.nothing() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'; CREATE TRIGGER mine INSTEAD OF INSERT ON sales.paid_sale FOR EACH ROW EXECUTE FUNCTION sales.nothing()",
+        "the trigger mine"
+    )]
+    public async Task What_a_view_would_lose_stops_the_change(string sql, string lost)
+    {
+        await using var database = await GivenAsync(byScript: false, Sales, Rows);
+        await database.ExecuteAsync(sql);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(
+                Sales,
+                Rows,
+                "module sales\nalter entity Sale { alter amount: Long }"
+            ),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).Contains(lost);
+        await Assert.That(await database.RowsAsync(Big)).IsEquivalentTo(["2|20"]);
+    }
+
+    [Test]
     public async Task A_view_that_no_migration_knows_stops_the_change()
     {
         await using var database = await GivenAsync(byScript: false, Sales, Rows);

@@ -88,6 +88,78 @@ public sealed class SqliteViewMigrationTests
     }
 
     [Test]
+    [Arguments("drop view BigSale\ncreate entity BigSale { id: Int @primary }")]
+    [Arguments(
+        "drop view BigSale\nrename entity Sale to BigSale\nalter view PaidSale { from s in BigSale select { s.id; s.amount } }\nalter view DearSale { from s in BigSale select { s.id } }"
+    )]
+    public async Task A_table_takes_the_name_of_a_view_that_left(string change)
+    {
+        string[] texts = [Sales, Rows, "module sales\n" + change];
+        await using var applied = SqliteAppliedDatabase.Create();
+        await using var scripted = SqliteAppliedDatabase.Create();
+        await applied.AppliesAsync(texts);
+
+        var script = MigrationScript
+            .Write(SqliteDirectory(texts).Sequence, "1", allowDestructive: true)
+            .Script!;
+
+        await Assert.That(await scripted.RunScriptAsync(script)).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(
+                await applied.RowsAsync(
+                    "SELECT type FROM sqlite_schema WHERE name = 'sales.big_sale'"
+                )
+            )
+            .IsEquivalentTo(["table"]);
+    }
+
+    [Test]
+    public async Task A_trigger_of_a_view_stops_the_change_and_is_kept()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Sales, Rows);
+
+        await database.ExecuteAsync(
+            "CREATE TRIGGER mine INSTEAD OF INSERT ON \"sales.big_sale\" BEGIN SELECT 1; END"
+        );
+
+        string[] texts = [Sales, Rows, "alter entity sales.Sale { add note: String? }"];
+        var report = await database.ApplyAsync(texts);
+
+        var script = MigrationScript
+            .Write(SqliteDirectory(texts).Sequence, "1", from: 3, allowDestructive: true)
+            .Script!;
+
+        await Assert.That(report.Refusal?.Message).Contains("mine");
+        await Assert.That(await database.RunScriptAsync(script)).Contains("ORM249");
+
+        await Assert
+            .That(await database.RowsAsync("SELECT name FROM sqlite_schema WHERE type = 'trigger'"))
+            .IsEquivalentTo(["mine"]);
+    }
+
+    // 'sale' is in the text of the other view, which reads nothing of it.
+    [Test]
+    public async Task A_view_whose_name_is_in_that_of_another_stops_nothing()
+    {
+        const string Named = """
+            create module shop
+            create entity Item { id: Int @primary; sale_total: Int }
+            create @table("sale") view Sale { from i in Item select { i.id } }
+            create @table("other") view Other { from i in Item select { i.sale_total } }
+            """;
+
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await database.AppliesAsync(Named, "alter entity shop.Item { add note: String? }");
+
+        await Assert
+            .That(await database.RowsAsync("SELECT name FROM sqlite_schema WHERE type = 'view'"))
+            .IsEquivalentTo(["sale", "other"]);
+    }
+
+    [Test]
     public async Task A_view_that_no_migration_knows_stops_the_change()
     {
         await using var database = SqliteAppliedDatabase.Create();

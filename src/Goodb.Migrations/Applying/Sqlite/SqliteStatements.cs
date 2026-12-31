@@ -39,8 +39,13 @@ internal sealed record SqliteDropTableStatement(
 /// <param name="Sql">The statement.</param>
 /// <param name="Source">The statement of the file it comes from.</param>
 /// <param name="View">The name of the view in the database.</param>
-internal sealed record SqliteDropViewStatement(string Sql, StatementSource Source, string View)
-    : ChangeSql(Sql, Source);
+/// <param name="Others">Those of the views of the migrations that stay, none of which reads it.</param>
+internal sealed record SqliteDropViewStatement(
+    string Sql,
+    StatementSource Source,
+    string View,
+    IReadOnlyList<string> Others
+) : ChangeSql(Sql, Source);
 
 /// <summary>
 /// The first read of a view, which fails when something that it reads is not there. A script leaves it out: the shell that

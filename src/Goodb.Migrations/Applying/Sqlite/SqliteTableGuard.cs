@@ -182,31 +182,33 @@ internal static class SqliteTableGuard
     }
 
     /// <summary>
-    /// Refuses to drop a view that another view, or a trigger, reads. Those that the migrations know are dropped before
+    /// Refuses to drop a view that another view reads, or that has a trigger, of its own or of a table, over it. Those that the migrations know are dropped before
     /// it, and SQLite says nothing of any other (099).
     /// </summary>
     public static async ValueTask RefuseReadersAsync(
         SqliteCatalog catalog,
-        string view,
+        SqliteDropViewStatement drop,
         CancellationToken cancellationToken
     )
     {
         var naming = new SortedSet<string>(StringComparer.Ordinal);
 
-        foreach (var written in WrittenForms(view))
+        foreach (var written in WrittenForms(drop.View))
         {
             naming.UnionWith(
                 await catalog
-                    .ViewsAndTriggersWritingAsync(view, written, cancellationToken)
+                    .ViewsAndTriggersWritingAsync(drop.View, written, cancellationToken)
                     .ConfigureAwait(false)
             );
         }
 
+        naming.ExceptWith(drop.Others.Select(x => $"view \"{x}\""));
+
         if (naming.Count > 0)
         {
             throw Lost(
-                view,
-                $"is read by {string.Join(", ", naming)}; drop it in a 'sql' block before, and create it again after"
+                drop.View,
+                $"is named by {string.Join(", ", naming)}, which would be lost or broken; drop it in a 'sql' block before, and create it again after"
             );
         }
     }

@@ -88,8 +88,9 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
             ),
             DropConstraint or DropConstraintByName => Reads(view, ((ConstraintChange)change).Table),
             DropTable x => Reads(view, x.Table),
-            MoveTable x => Reads(view, x.Table),
-            RenameTable x => Reads(view, x.Table),
+            CreateTable x => IsNamed(view, x.Table.Table.Schema, x.Table.Table.Name),
+            MoveTable x => Reads(view, x.Table) || IsNamed(view, x.Schema, x.Table.Name),
+            RenameTable x => Reads(view, x.Table) || IsNamed(view, x.Table.Schema, x.Name),
             RenameSchema x => IsIn(view, x.From),
             DropSchema x => IsIn(view, x.Schema),
             _ => false,
@@ -98,6 +99,10 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
     // Whether '@table' gives a name is nothing to the database.
     private static bool Reads(ResolvedView view, TableRef table) =>
         view.Tables.Any(x => x.Schema == table.Schema && x.Name == table.Name);
+
+    // A table that takes the name of a view, which has another from then on.
+    private static bool IsNamed(ResolvedView view, string? schema, string name) =>
+        view.Name.Schema == schema && view.Name.Name == name;
 
     private static bool IsIn(ResolvedView view, string schema) =>
         view.Name.Schema == schema || view.Tables.Any(x => x.Schema == schema);

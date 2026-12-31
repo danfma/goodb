@@ -99,6 +99,18 @@ public class CreateViewTests
     }
 
     [Test]
+    public async Task A_text_over_two_lines_keeps_its_lines()
+    {
+        const string View =
+            "\nview Odd {\n      from s in Sale\n      where s.status == \"a\n        b\"\n      select { s.id }\n}";
+
+        var text = Schemas.Created([], Sales + View);
+
+        await Assert.That(text).Contains("\"a\n        b\"");
+        await Assert.That(Schemas.Created([text], Sales + View)).IsEmpty();
+    }
+
+    [Test]
     public async Task One_that_left_is_dropped()
     {
         var before = Schemas.Created([], Sales + Paid);

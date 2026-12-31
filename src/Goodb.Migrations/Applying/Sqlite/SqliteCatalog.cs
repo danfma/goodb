@@ -209,7 +209,7 @@ internal sealed class SqliteCatalog(IDbSession session)
             name
         );
 
-    /// <summary>The views and triggers, but those of <paramref name="name"/>, whose statements hold a text.</summary>
+    /// <summary>The views but that of <paramref name="name"/>, and the triggers, whose statements hold a text.</summary>
     public ValueTask<List<string>> ViewsAndTriggersWritingAsync(
         string name,
         string written,
@@ -217,7 +217,7 @@ internal sealed class SqliteCatalog(IDbSession session)
     ) =>
         TextsAsync(
             "SELECT type || ' \"' || name || '\"' FROM main.sqlite_schema WHERE type IN ('view', 'trigger') "
-                + "AND tbl_name <> @p1 COLLATE NOCASE AND instr(lower(sql), lower(@p2)) > 0 ORDER BY 1",
+                + "AND NOT (type = 'view' AND name = @p1 COLLATE NOCASE) AND instr(lower(sql), lower(@p2)) > 0 ORDER BY 1",
             cancellationToken,
             name,
             written

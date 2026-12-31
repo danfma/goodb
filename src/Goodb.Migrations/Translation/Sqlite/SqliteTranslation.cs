@@ -74,7 +74,14 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     // reads all of its views when one is altered: the shell that runs a script fails there on a view that calls a
     // function of Goodb.
     public bool StandsInTheWay(ResolvedView view, DatabaseChange change) =>
-        change is AlterSqliteTable or RenameSqliteTable or DropSqliteTable;
+        change is AlterSqliteTable or RenameSqliteTable or DropSqliteTable
+        || (
+            change is CreateTable made
+            && SqliteNameComparer.Instance.Equals(
+                SqliteRenderer.TableName(made.Table.Table),
+                SqliteRenderer.TableName(view.Name)
+            )
+        );
 
     private static bool Repeats(IEnumerable<string> names)
     {

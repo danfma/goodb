@@ -79,6 +79,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         }
 
         var differences = new List<string>();
+
         var lacking = facts
             .Where(x => x.Lacking.Length > 0)
             .Select(x => $"\"{x.Lacking}\"")

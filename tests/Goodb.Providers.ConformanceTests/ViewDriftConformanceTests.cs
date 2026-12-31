@@ -130,7 +130,8 @@ public sealed class ViewDriftConformanceTests
         var report = await recorder.BaselineAsync(through: 3);
 
         await Assert.That(report.Refusal?.Message).IsNull();
-        await Assert.That(report.Notes.Where(x => x.Contains("view"))).IsEmpty();
+        // PostgreSQL writes the aliases of a query too, and those of a hand are others.
+        await Assert.That(report.Notes.Single(x => x.Contains("view"))).Contains("another query");
     }
 
     private static async Task<MigrationStatus> PostgreSqlStatusAsync(string sql)

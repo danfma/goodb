@@ -44,9 +44,11 @@ internal sealed class ViewsInDatabase(
     /// <summary>Drops every view before SQL that a person wrote to change tables, which is not read.</summary>
     public IReadOnlyList<DatabaseChange> MakeWayForAny() => Drop(_ => true);
 
-    /// <summary>Follows what a statement does to the names of the views.</summary>
-    public void Follow(ReplayUnit unit)
+    /// <summary>Follows what a statement does to the names of the views, and drops those that it drops.</summary>
+    public IReadOnlyList<DatabaseChange> Follow(ReplayUnit unit)
     {
+        var changes = new List<DatabaseChange>();
+
         foreach (var statement in unit.Steps.Select(x => x.Statement).Distinct())
         {
             switch (statement)
@@ -55,13 +57,15 @@ internal sealed class ViewsInDatabase(
                     Rename(rename.From.Name, rename.To.Name);
                     break;
 
-                // A later one of its name is another view, which takes nothing of it.
+                // At its place, as what follows may take its name. A later view of that name takes nothing of it.
                 case DropViewStatement drop:
                     _notes.Remove(NameOf(drop.View.Module!, drop.View.Name));
-                    ForgetWhatIsThere(NameOf(drop.View.Module!, drop.View.Name));
+                    changes.AddRange(DropForGood(NameOf(drop.View.Module!, drop.View.Name)));
                     break;
             }
         }
+
+        return changes;
     }
 
     /// <summary>
@@ -79,8 +83,7 @@ internal sealed class ViewsInDatabase(
         var wanted = views.ToDictionary(x => NameOf(x.Module, x.Model.Name));
 
         var changes = Drop(x =>
-                x.IsForgotten
-                || !wanted.TryGetValue(x.Name, out var view)
+                !wanted.TryGetValue(x.Name, out var view)
                 || database.Written(view) != database.Written(x.View)
             )
             .ToList();
@@ -125,15 +128,16 @@ internal sealed class ViewsInDatabase(
 
         foreach (var view in going)
         {
-            var note = view.IsForgotten ? default(ViewNote?) : ViewNote.From(_noted++);
+            var note = view.IsForgotten ? default(ViewNote?) : ViewNote.From(++_noted);
 
             if (note is { } noted)
             {
                 _notes[view.Name] = noted;
             }
 
-            changes.Add(new DropView(view.View.Name, note));
             _made.Remove(view);
+
+            changes.Add(new DropView(view.View.Name, note, [.. _made.Select(x => x.View.Name)]));
         }
 
         return changes;
@@ -152,19 +156,23 @@ internal sealed class ViewsInDatabase(
         _notes = _notes.ToDictionary(x => Now(x.Key), x => x.Value, StringComparer.Ordinal);
     }
 
-    private void ForgetWhatIsThere(string name)
+    private List<DatabaseChange> DropForGood(string name)
     {
         var at = _made.FindIndex(x => x.Name == name);
 
-        if (at >= 0)
+        if (at < 0)
         {
-            _made[at] = _made[at] with { IsForgotten = true };
+            return [];
         }
+
+        _made[at] = _made[at] with { IsForgotten = true };
+
+        return Drop(x => x.IsForgotten);
     }
 
     private static string NameOf(string module, string view) => $"{module}.{view}";
 
-    // The name is the one that it has now, and the view as it was made. One that a statement dropped is there until the
-    // next change, and is forgotten.
+    // The name is the one that it has now, and the view as it was made. One that a statement drops is
+    // forgotten: nothing of it comes back.
     private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false);
 }

@@ -38,7 +38,8 @@ internal sealed class SqliteChangeWriter : IChangeWriter
                 new SqliteDropViewStatement(
                     $"DROP VIEW {Renderer.QualifyTable(x.View)}",
                     source,
-                    SqliteRenderer.TableName(x.View)
+                    SqliteRenderer.TableName(x.View),
+                    [.. x.Others.Select(SqliteRenderer.TableName)]
                 ),
             ],
             MakeView x => Make(x, source),

@@ -160,13 +160,14 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         {
             if (statement is SqliteDropViewStatement view)
             {
-                RefuseDependents(script, view.View);
+                RefuseDependents(script, view.View, ViewReaders(view));
             }
 
             if (statement is SqliteDropTableStatement drop)
             {
                 RefuseUnknownColumns(script, drop);
-                RefuseDependents(script, SqliteRenderer.TableName(drop.Drop.Table.Table));
+                var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
+                RefuseDependents(script, table, $"lower(tbl_name) <> {Fold(table)}");
             }
 
             if (statement is SqliteAlterationStatement { Alteration: var alteration })
@@ -286,7 +287,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
     // By the name as a statement writes it, which is in quotes where it has a point. A view that only holds the name in a
     // text is refused too.
-    private static void RefuseDependents(StringBuilder script, string table)
+    private static void RefuseDependents(StringBuilder script, string table, string others)
     {
         var name = SqliteNameComparer.Fold(table);
 
@@ -300,10 +301,16 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         Guard(
             script,
             "NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type IN ('view', 'trigger') "
-                + $"AND lower(tbl_name) <> {Literal(name)} AND ({names}))",
+                + $"AND {others} AND ({names}))",
             $"{DiagnosticDescriptors.SqliteWouldLose.Id}: a view or a trigger refers to {table}"
         );
     }
+
+    // The triggers of the view are among them, and the views that the migrations keep are not.
+    private static string ViewReaders(SqliteDropViewStatement drop) =>
+        $"NOT (type = 'view' AND lower(name) IN ({string.Join(", ", drop.Others.Prepend(drop.View).Select(Fold))}))";
+
+    private static string Fold(string name) => Literal(SqliteNameComparer.Fold(name));
 
     // A check that fails is an error, whose message holds its name.
     private static void Guard(StringBuilder script, string condition, string failure)

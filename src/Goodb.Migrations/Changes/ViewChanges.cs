@@ -14,7 +14,7 @@ internal readonly record struct ViewNote
 
     public static ViewNote From(int value)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
 
         return new ViewNote(value);
     }
@@ -23,11 +23,15 @@ internal readonly record struct ViewNote
 /// <summary>Drops a view (099), which holds no data: nothing has to be allowed for it.</summary>
 /// <param name="view">What the database calls it.</param>
 /// <param name="note">Where what a person gave it is noted, or null when it does not come back.</param>
-internal sealed class DropView(TableRef view, ViewNote? note) : DatabaseChange
+/// <param name="others">The views of the migrations that stay, none of which reads it.</param>
+internal sealed class DropView(TableRef view, ViewNote? note, IReadOnlyList<TableRef> others)
+    : DatabaseChange
 {
     public TableRef View { get; } = view;
 
     public ViewNote? Note { get; } = note;
+
+    public IReadOnlyList<TableRef> Others { get; } = others;
 
     public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
 }
