@@ -470,6 +470,7 @@ public sealed class SharedWholeReferenceTests
         // By the names of the files: the snapshot has the text of every schema, read or not.
         var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.FilePath));
 
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM628"]);
         await Assert.That(generated).Contains("Agreement");
         await Assert.That(generated).DoesNotContain("Unrelated");
     }

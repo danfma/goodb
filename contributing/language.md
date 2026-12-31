@@ -77,7 +77,7 @@ front end reaches the generator, the tool and the language server is in [the arc
   `IndexModel.NamedMembers` are members too, and `WrittenNames` the names as they are written
   ([096](../specs/096-index-members/spec.md)).
 - A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
-  including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `ORM628`–`ORM631`;
+  including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, and `SharingAdvice` for what to write instead, `ORM628`–`ORM631`;
   removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`,
   and `@checked_at` takes `commit` ([097](../specs/097-checked-at/spec.md)).
   In units and records, every reference is a typed key: parameters and records accept `Entity` or `Entity by (parts)`

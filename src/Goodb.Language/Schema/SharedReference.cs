@@ -22,8 +22,9 @@ internal sealed class SharedReference<TEntity>(
 {
     private readonly TargetKeyMatcher<TEntity> _matcher = new(resolution, target, convention);
 
+    // Made for the first part that is refused.
     private SharingAdvice<TEntity> Advice =>
-        new(this, resolution, _matcher, model, target, convention);
+        field ??= new(this, resolution, _matcher, model, target, convention);
 
     public ResolvedReference Resolve(
         TEntity owner,
@@ -114,7 +115,10 @@ internal sealed class SharedReference<TEntity>(
                 );
             }
 
-            var resolved = ResolvePart(owner, reference, referred, item, isAllShared, held, own);
+            // Not in ResolvePart, which the advice asks about the other parts.
+            var resolved = item.RefusedAt is { } refusedAt
+                ? RefusedPart(owner, reference, referred, item, refusedAt)
+                : ResolvePart(owner, reference, referred, item, isAllShared, held, own);
 
             var problem = resolved is null
                 ? null
@@ -186,11 +190,6 @@ internal sealed class SharedReference<TEntity>(
     )
     {
         var referredModel = model(referred);
-
-        if (item.RefusedAt is { } refusedAt)
-        {
-            return RefusedPart(owner, reference, referred, item, refusedAt);
-        }
 
         if (item.IsShared && item.SharedWith == reference.Name)
         {
@@ -282,7 +281,7 @@ internal sealed class SharedReference<TEntity>(
     }
 
     // What 'ref.part' names in the target, or why no reference can hold it: what is resolved and what is advised read it
-    // here alone, so that no message offers what the schema refuses.
+    // here alone. Whether a column can identify a row is not asked here.
     public (DottedPart? Part, SharedProblem? Problem) ReadDottedPart(
         TEntity referred,
         ReferenceByPart item

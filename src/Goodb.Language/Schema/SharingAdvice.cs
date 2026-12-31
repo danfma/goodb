@@ -8,8 +8,9 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// What to write in place of a shared part that is refused (#144). Each way is tried on what resolves the reference, so
-/// that none is offered that the schema would refuse.
+/// What to write in place of a shared part that is refused (#144). The whole of a reference is tried on
+/// what resolves it. A value member may not exist yet, so its rules are here, beside those of the resolver: a change of
+/// one is a change of both.
 /// </summary>
 internal sealed class SharingAdvice<TEntity>(
     SharedReference<TEntity> resolver,
