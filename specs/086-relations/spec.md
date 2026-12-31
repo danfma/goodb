@@ -2,7 +2,7 @@
 
 **Issue**: `#59`  
 **Feature Branches**: `feat/relations-schema` (Part 1), `feat/relations-keys` (Part 2), `feat/relations-queries` (Part 3)  
-**Status**: Part 1 in progress (Parts 1–3 decided by owner; Part 4 migration syntax pending owner decision)
+**Status**: Part 1 in progress (Parts 1–4 decided by owner; Part 4 implemented by #146)
 
 ## Context
 
@@ -255,7 +255,12 @@ ALTER TABLE booking ADD CONSTRAINT booking_tenant_id_room_code_fkey
 - **Type & nullability**: the column's type and the target part's type must match (`ORM236` otherwise); required↔optional
   changes follow existing `alter` rules.
 - **Data integrity**: any row referring to a missing target fails the migration atomically; `create` adds a comment
-  noting this (as for added `@unique`) and never guesses a `rename` (writes the two lines in a comment).
+  noting this (as for added `@unique`).
+- **`create`** (#146): it writes the two lines where it is sure that both are one member, which is the same name or the same
+  column, with the same type and size of the part. Where it is not sure it guesses no `rename`, and writes what it writes for
+  any two members.
+- **What names the member** (#146) goes on naming its column, `room.code` from then on. A member that is the whole primary
+  key, that another relation shares, or that a policy or an index with a call reads, is refused with `ORM236`, since none of these takes a part.
 - **SQLite**: rebuilds the table preserving data.
 - **Multiple own parts**: keep the scalar members and add an all-shared relation over them:
   `add room: Room by (tenant_id shared, floor shared with room_floor, code shared with room_code);`.

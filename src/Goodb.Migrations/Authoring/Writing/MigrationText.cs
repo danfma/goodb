@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Goodb.Migrations.Authoring.Writing;
@@ -53,6 +55,30 @@ internal sealed class MigrationText
 
         return text.Length == 0 ? written : text + "\n" + written;
     }
+
+    /// <summary>
+    /// Two texts of statements as one, whose module is not said again where the second goes on in that of the first.
+    /// </summary>
+    public static string Joined(string first, string second)
+    {
+        if (first.Length == 0 || second.Length == 0)
+        {
+            return first + second;
+        }
+
+        var module = first.Split('\n').Last(IsScope) + "\n\n";
+
+        return first
+            + "\n"
+            + (
+                second.StartsWith(module, StringComparison.Ordinal)
+                    ? second[module.Length..]
+                    : second
+            );
+    }
+
+    private static bool IsScope(string line) =>
+        line.StartsWith("module ", StringComparison.Ordinal);
 
     public override string ToString()
     {

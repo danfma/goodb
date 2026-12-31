@@ -195,7 +195,8 @@ arquivo. O `create` escreve o que consegue na Goodb Migration Language (`.goml`)
 
 - `keep` para um membro, uma entidade ou um módulo que saiu do schema: os dados ficam. `drop` os apaga, e o `apply` então
   pede `--allow-destructive`.
-- Um `rename` nunca é adivinhado. O `create` escreve um `add` e um `keep`, com o `rename` em um comentário.
+- Um `rename` não é adivinhado. O `create` escreve um `add` e um `keep`, com o `rename` em um comentário. O único que ele
+  escreve é o de [um membro que virou relação](#um-membro-que-vira-relação), em que a coluna é a mesma.
 - `todo` onde só você sabe a resposta, como o valor de um membro obrigatório para as linhas que já existem. O build, o
   `apply` e o `script` recusam o arquivo (`ORM237`) até que ele seja substituído.
 - `declare { … } run { … }` para uma mudança que não dá para escrever, como outro tipo ou outra chave, ou uma já feita à
@@ -422,6 +423,55 @@ referência primeiro; o `keep` da referência precisa vir antes do `drop` do mem
   diretamente. Começar a compartilhar é recusado (`ORM244`) sobre linhas que apontam para outro tenant.
 - Quando mudar a chave acrescenta, remove ou substitui colunas próprias da referência, o `create` escreve um bloco
   `declare` para você completar.
+
+### Um membro que vira relação
+
+Um membro que guarda o código de uma sala vira uma relação com a sala sobre a mesma coluna. `rename` e `alter` de um mesmo
+bloco são uma só mudança:
+
+<!-- example:goml
+create module app;
+
+create entity Room {
+  id: Int @primary;
+  tenant_id: Int;
+  code: String;
+  rules { unique(tenant_id, code) }
+}
+
+create entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  room_code: String;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Booking {
+  rename room_code to room
+  // Rows that exist may not satisfy this; apply fails then (ORM244).
+  alter room: Room by (tenant_id shared, code)
+}
+```
+
+- A coluna é `room_code` antes e depois, então só a foreign key é criada. Quando o nome é outro, a coluna é renomeada e os
+  dados ficam: só `alter room: Room by (tenant_id shared, code)`, sobre `room: String`, faz de `room` a coluna `room_code`.
+- A volta é `rename room to room_code` e `alter room_code: String`: a foreign key sai e a coluna fica.
+- Uma linha que não se refere a nada para a migration, e nada dela fica. No SQLite a tabela é refeita, então o `script`
+  recusa a mudança ali (`ORM243`): use o `apply`.
+- Um índice, um `unique`, um `check`, uma chave primária de vários membros e um `by (…)` de outra entidade que citam o membro
+  continuam citando a coluna dele, que passa a ser `room.code`. Escreva-os assim no schema. Uma view que lê o membro é
+  alterada no mesmo arquivo.
+- O `create` escreve a mudança quando tem certeza: o membro tem o mesmo nome, ou a mesma coluna, e a parte tem o mesmo tipo
+  e tamanho. Senão, escreve o que escreve para dois membros quaisquer.
+
+A relação tem uma só coluna própria, cujo tipo o `alter` pode dar ao membro; qualquer outra coisa é `ORM236`. Também é
+`ORM236` um membro que é a chave primária inteira, que outra relação compartilha, ou que uma policy ou um índice com chamada lê. Deixe esses membros como
+estão e adicione uma relação que os compartilha: `add room: Room by (tenant_id shared, code shared with room_code)`.
 
 ## Coleções com tabela própria
 

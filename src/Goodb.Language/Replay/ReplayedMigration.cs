@@ -57,7 +57,7 @@ internal sealed class ReplayedMigration
     /// The members of one column written as references to an entity that a later statement creates: its key says, once
     /// it is there, whether other columns hold them.
     /// </summary>
-    public Dictionary<(ReplayedEntity Owner, string Member), LocationInfo> LaterKeys { get; }
+    public Dictionary<(ReplayedEntity Owner, string Member), LaterKey> LaterKeys { get; }
 
     /// <summary>
     /// Where a member was last dropped or kept by this migration, which a reference that shared it may still name when
@@ -87,7 +87,7 @@ internal sealed class ReplayedMigration
     /// </summary>
     public void JudgeLaterKeys()
     {
-        foreach (var later in LaterKeys.OrderBy(x => x.Value.TextSpan.Start).ToList())
+        foreach (var later in LaterKeys.OrderBy(x => x.Value.Location.TextSpan.Start).ToList())
         {
             var (owner, member) = later.Key;
 
@@ -101,11 +101,27 @@ internal sealed class ReplayedMigration
 
             LaterKeys.Remove(later.Key);
 
-            if (EntityColumns.HasCompositeKey(target.Model))
+            var isOfOtherColumns = later.Value.WasValue
+                ? !HasOneColumn(owner, member)
+                : EntityColumns.HasCompositeKey(target.Model);
+
+            if (isOfOtherColumns)
             {
-                RefuseOtherColumns(owner, member, later.Value);
+                RefuseOtherColumns(owner, member, later.Value.Location);
             }
         }
+    }
+
+    // The one that the value had (086). A key that names nothing of the target is told by the rules of the schema.
+    private bool HasOneColumn(ReplayedEntity owner, string member)
+    {
+        var reference = owner.Model.References.First(x => x.Name == member);
+
+        var columns = Database
+            .References.TargetsOf(owner, owner.Model)
+            .ColumnsOf(owner.Model, reference, Database.Convention);
+
+        return !reference.IsAllShared && columns.Own().Count <= 1;
     }
 
     /// <summary>Refuses to let a member be held by other columns than it was, which only a <c>declare</c> says.</summary>
@@ -113,6 +129,15 @@ internal sealed class ReplayedMigration
         Refuse(
             location,
             $"{owner.Name}.{member} would be held by other columns than it is; write it with 'declare'."
+        );
+
+    /// <summary>Refuses to make a value a relation that has no column of its own, or more than one (086).</summary>
+    public void RefuseSeveralColumns(ReplayedEntity owner, string member, LocationInfo location) =>
+        Refuse(
+            location,
+            $"{owner.Name}.{member} would be held by other columns than it is: a member becomes a relation that has one "
+                + "column of its own. Leave the members that hold the key and add a relation that shares them, as in "
+                + "'by (a shared, b shared with c)', or write it with 'declare'."
         );
 
     public void RefuseColumnType(string member, string from, string to, LocationInfo location) =>
@@ -265,3 +290,8 @@ internal sealed class ReplayedMigration
             + $"'{written.Module ?? owner.Module.Name}'.";
     }
 }
+
+/// <summary>A member that waits for the key of an entity that a later statement creates.</summary>
+/// <param name="Location">Where it was written so.</param>
+/// <param name="WasValue">Whether it was a value before, and not a reference with columns of its own.</param>
+internal sealed record LaterKey(LocationInfo Location, bool WasValue);

@@ -25,6 +25,21 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
 
         return pairs;
 
+        static IReadOnlyList<(int Entity, string? Member)> NamesOf(PhysicalColumn column) =>
+            [.. column.Path.Select(x => (x.Entity, Member: (string?)x.Member))];
+
+        static bool IsOneTheStartOfTheOther(
+            IReadOnlyList<(int Entity, string? Member)> one,
+            IReadOnlyList<(int Entity, string? Member)> other
+        )
+        {
+            var shared = Math.Min(one.Count, other.Count);
+
+            return shared > 0
+                && one.Count != other.Count
+                && one.Take(shared).SequenceEqual(other.Take(shared));
+        }
+
         // The column of the member that held the same part of the key. A part is the members it is read through, under the
         // names they had then; without them, as for a kept column, it is the column of the same name.
         PhysicalColumn? Counterpart(string member, PhysicalColumn column)
@@ -43,9 +58,36 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
 
             var path = column.Path.Select(x => (x.Entity, Member: origins.Before(x))).ToList();
 
-            return columns.FirstOrDefault(x =>
-                x.Path.Select(y => (y.Entity, Member: (string?)y.Member)).SequenceEqual(path)
+            return columns.FirstOrDefault(x => NamesOf(x).SequenceEqual(path))
+                ?? Converted(columns, column, path);
+        }
+
+        // The part whose value became a relation, or the other way (086): the one way goes on where the other ends. The
+        // relation has one column of its own, so that a single column of each side is read through that member.
+        PhysicalColumn? Converted(
+            List<PhysicalColumn> columns,
+            PhysicalColumn column,
+            IReadOnlyList<(int Entity, string? Member)> path
+        )
+        {
+            var candidates = columns.Where(x => IsOneTheStartOfTheOther(NamesOf(x), path)).ToList();
+
+            if (candidates.Count != 1)
+            {
+                return null;
+            }
+
+            var was = NamesOf(candidates[0]);
+
+            var alike = after.Columns.Count(x =>
+                x.Member == column.Member
+                && IsOneTheStartOfTheOther(
+                    was,
+                    [.. x.Path.Select(y => (y.Entity, Member: origins.Before(y)))]
+                )
             );
+
+            return alike == 1 ? candidates[0] : null;
         }
     }
 }

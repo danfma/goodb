@@ -44,6 +44,11 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).
 - Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
 
+A member that becomes a relation (086) is an opening of its own: `ConversionOpenings` writes it, the replay says what it gives, and the
+rest is planned over that. An opening that does not replay is not written, so that the planner needs no rule of it. In a
+constraint or an index the name of a relation stands for every column, the shared ones included, so that the replay has to
+write `relation.part` in the place of the member (`MemberConversion`), or the index grows a column without a word.
+
 ## A new change
 
 Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong answer loses data:

@@ -192,7 +192,8 @@ you edit it as you need:
 
 - `keep` for a member, entity or module that left the schema: the data stays. `drop` deletes it, and `apply` then asks for
   `--allow-destructive`.
-- `rename` is never guessed. `create` writes an `add` and a `keep`, with the `rename` in a comment.
+- `rename` is not guessed. `create` writes an `add` and a `keep`, with the `rename` in a comment. The one that it writes is that
+  of [a member that became a relation](#a-member-that-becomes-a-relation), where the column is the same.
 - `todo` where only you know the answer, such as the value of a required member for the rows that exist. The build, `apply`
   and `script` refuse the file (`ORM237`) until it is replaced.
 - `declare { … } run { … }` for a change that cannot be written, such as another type or key, or one already made by hand.
@@ -411,6 +412,56 @@ the reference first; `keep` of the reference has to come before the `drop` of th
   (`ORM244`) over rows that point at another tenant.
 - When changing the key adds, removes, or replaces own columns of the reference, `create` writes a `declare` block for
   you to complete.
+
+### A Member That Becomes A Relation
+
+A member that holds the code of a room becomes a relation to the room over the same column. `rename` and `alter` of one block
+are one change:
+
+<!-- example:goml
+create module app;
+
+create entity Room {
+  id: Int @primary;
+  tenant_id: Int;
+  code: String;
+  rules { unique(tenant_id, code) }
+}
+
+create entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  room_code: String;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Booking {
+  rename room_code to room
+  // Rows that exist may not satisfy this; apply fails then (ORM244).
+  alter room: Room by (tenant_id shared, code)
+}
+```
+
+- The column is `room_code` before and after, so only the foreign key is added. Where the name differs, the column is
+  renamed and the data stays: `alter room: Room by (tenant_id shared, code)` alone, over `room: String`, makes `room` the column
+  `room_code`.
+- The way back is `rename room to room_code` and `alter room_code: String`: the foreign key goes and the column stays.
+- A row that refers to nothing stops the migration, and nothing of it stays. On SQLite the table is built again, so `script`
+  refuses the change there (`ORM243`): use `apply`.
+- An index, a `unique`, a `check`, a primary key of several members and a `by (…)` of another entity that name the member
+  go on naming its column, which is `room.code` from then on. Write them so in the schema. A view that reads the
+  member is altered in the same file.
+- `create` writes the change where it is sure: the member has the same name, or the same column, and the part has the same
+  type and size. Otherwise it writes what it writes for any two members.
+
+The relation has one column of its own, whose type `alter` can give the member; anything else is `ORM236`. So is a member that is
+the whole primary key, that another relation shares, or that a policy or an index with a call reads. Leave such members as they are, and add a relation that
+shares them: `add room: Room by (tenant_id shared, code shared with room_code)`.
 
 ## Collections With A Table Of Their Own
 

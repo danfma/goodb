@@ -33,6 +33,8 @@ internal sealed class EntityAlteration
 
     private TableCollectionAlteration Collections => new(_migration, _entity);
 
+    private MemberConversions Conversions => new(_migration, _entity);
+
     /// <summary>Applies the changes, telling <paramref name="log"/> of each one that fits.</summary>
     public static bool Apply(ReplayedMigration migration, AlterEntity statement, StepLog? log)
     {
@@ -218,15 +220,21 @@ internal sealed class EntityAlteration
         }
 
         // The member is restated whole, with the 'unique' and the key that are over it alone.
-        var model = Model
-            .WithoutConstraints(
-                (constraint, owner) =>
-                    owner is null
-                    && constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary
-                    && constraint.Targets.Count == 1
-                    && PartName.MemberOf(constraint.Targets[0]) == name
-            )
-            .With(change.Member.Parsed);
+        var stripped = Model.WithoutConstraints(
+            (constraint, owner) =>
+                owner is null
+                && constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary
+                && constraint.Targets.Count == 1
+                && PartName.MemberOf(constraint.Targets[0]) == name
+        );
+
+        var restated = stripped.With(change.Member.Parsed);
+        var conversion = Conversions.Of(restated, name);
+
+        // What stays over the member is followed before the member is there with rules of its own.
+        var model = conversion is null
+            ? restated
+            : conversion.Follow(stripped).With(change.Member.Parsed);
 
         if (RefuseKeptColumns(ColumnsOf(model, name), name, location))
         {
@@ -234,7 +242,8 @@ internal sealed class EntityAlteration
         }
 
         if (
-            RefuseOtherKey(model, name, location)
+            Conversions.Refuse(conversion, model, name, location)
+            || RefuseOtherKey(conversion, model, name, location)
             || RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
             || RefuseColumnType(
                 name,
@@ -262,14 +271,25 @@ internal sealed class EntityAlteration
         }
 
         var waitsForKey = WaitsForKey(model, name);
+
+        var wasValue = _migration.LaterKeys.TryGetValue((_entity, name), out var waiting)
+            ? waiting.WasValue
+            : !IsReference(Model, name);
+
         _migration.Forget(_entity, name);
 
         if (waitsForKey)
         {
-            _migration.LaterKeys[(_entity, name)] = location;
+            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, wasValue);
         }
 
         Replace(model, location);
+
+        if (conversion is not null)
+        {
+            Conversions.FollowParts(conversion, location);
+        }
+
         ExistingRowFills.Apply(_migration, _entity, change.Member);
 
         return true;
@@ -311,7 +331,7 @@ internal sealed class EntityAlteration
 
         if (!_migration.IsDeclared && kept.Target is null && IsReference(model, name))
         {
-            _migration.LaterKeys[(_entity, name)] = location;
+            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, WasValue: false);
         }
 
         if (
@@ -508,8 +528,14 @@ internal sealed class EntityAlteration
     }
 
     // Outside 'declare', a member is not held by other columns than it was: those of a key of several stay with the
-    // entity whose key it is, for nothing says what the columns of another one would hold (040).
-    private bool RefuseOtherKey(EntityModel model, string name, LocationInfo location)
+    // entity whose key it is, for nothing says what the columns of another one would hold (040). A value and a relation
+    // with one column of its own have the same one (086).
+    private bool RefuseOtherKey(
+        MemberConversion? conversion,
+        EntityModel model,
+        string name,
+        LocationInfo location
+    )
     {
         var from = Database.References.TargetOf(_entity, name);
         var to = WrittenTarget(model, name);
@@ -518,6 +544,7 @@ internal sealed class EntityAlteration
 
         if (
             _migration.IsDeclared
+            || conversion is not null
             || (
                 !HasCompositeKey(from)
                 && !HasCompositeKey(to)
@@ -540,7 +567,14 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        _migration.RefuseOtherColumns(_entity, name, location);
+        if (!IsReference(Model, name) && toRef is { HasExplicitKey: true })
+        {
+            _migration.RefuseSeveralColumns(_entity, name, location);
+        }
+        else
+        {
+            _migration.RefuseOtherColumns(_entity, name, location);
+        }
 
         return true;
     }

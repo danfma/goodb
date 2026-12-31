@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Files;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 086: a member becomes a relation over the same column, and a member again, on both databases, through
+/// <c>apply</c> and through the script. The rows stay, and the database is the one that the schema makes at once.
+/// </summary>
+public sealed class MemberConversionConformanceTests
+{
+    private const string Room = """
+        create module app
+        create entity Room {
+          id: Int @primary; tenant_id: Int; code: String
+          rules { unique(tenant_id, code) }
+        }
+
+        """;
+
+    private const string Change =
+        "module app; alter entity Booking { rename room_code to room; alter room: Room by (tenant_id shared, code) }";
+
+    private const string WayBack =
+        "module app; alter entity Booking { rename room to room_code; alter room_code: String }";
+
+    private const string Line =
+        "create entity Line { id: Int @primary; booking: Booking by (tenant_id, room_code) }";
+
+    // An index, a unique, a check and what refers to the table are there when it is built again.
+    private const string Ruled =
+        "create entity Booking { id: Int @primary; tenant_id: Int; room_code: String; day: Int; "
+        + "rules { unique(tenant_id, room_code); index(room_code, day); check(room_code != \"x\") } }\n"
+        + Line;
+
+    private const string Keyed =
+        "create entity Booking { tenant_id: Int; room_code: String; day: Int; id: Int @unique; "
+        + "rules { primary(tenant_id, room_code) } }\n"
+        + Line;
+
+    private const string Rooms =
+        "INSERT INTO [app.room] (id, tenant_id, code) VALUES (1, 1, 'A1'), (2, 2, 'B2');";
+
+    private const string Rows =
+        Rooms
+        + "INSERT INTO [app.booking] (id, tenant_id, room_code, day) VALUES (10, 1, 'A1', 5), (11, 2, 'B2', 6);"
+        + "INSERT INTO [app.line] (id, booking_tenant_id, booking_room_code) VALUES (100, 1, 'A1'), (101, 2, 'B2');";
+
+    private const string Bookings =
+        "SELECT id, tenant_id, room_code, day FROM [app.booking] ORDER BY id";
+
+    private const string Orphan =
+        "INSERT INTO [app.booking] (id, tenant_id, room_code, day) VALUES (12, 1, 'B2', 7);";
+
+    [Test]
+    [Arguments(Ruled, false)]
+    [Arguments(Ruled, true)]
+    [Arguments(Keyed, false)]
+    [Arguments(Keyed, true)]
+    public async Task The_rows_and_all_that_is_over_them_stay_there_and_back(
+        string booking,
+        bool isScript
+    )
+    {
+        var steps = new[] { Room + booking, Change, WayBack };
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(steps[..1]);
+            await database.ExecuteAsync(Rows);
+
+            foreach (var count in new[] { 2, 3 })
+            {
+                await database.MigratesAsync(steps[..count]);
+
+                await Assert.That(await database.DifferenceAsync(steps[..count])).IsEmpty();
+
+                await Assert
+                    .That(await database.RowsAsync(Bookings))
+                    .IsEquivalentTo(["10|1|A1|5", "11|2|B2|6"]);
+
+                await Assert
+                    .That(await database.RowsAsync("SELECT id FROM [app.line] ORDER BY id"))
+                    .IsEquivalentTo(["100", "101"]);
+            }
+
+            // Once it is a value again, the row may refer to nothing.
+            await database.ExecuteAsync(Orphan);
+        }
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task The_relation_is_held_to_afterwards(bool isScript)
+    {
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(Room + Ruled);
+            await database.ExecuteAsync(Rows);
+            await database.MigratesAsync(Room + Ruled, Change);
+
+            await Assert.That(async () => await database.ExecuteAsync(Orphan)).ThrowsException();
+        }
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_row_that_refers_to_nothing_fails_the_migration_and_nothing_stays(
+        bool isScript
+    )
+    {
+        const string named =
+            "create entity Booking { id: Int @primary; tenant_id: Int; place: String; day: Int }";
+
+        const string change =
+            "module app; alter entity Booking { add note: String?; rename place to room; "
+            + "alter room: Room by (tenant_id shared, code) }";
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(Room + named);
+
+            await database.ExecuteAsync(
+                Rooms + Orphan.Replace("room_code", "place", StringComparison.Ordinal)
+            );
+
+            await Assert.That(await database.MigrateAsync(Room + named, change)).IsNotEmpty();
+            await Assert.That(await database.DifferenceAsync(Room + named)).IsEmpty();
+
+            await Assert
+                .That(await database.RowsAsync("SELECT id, place FROM [app.booking]"))
+                .IsEquivalentTo(["12|B2"]);
+        }
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_member_that_keeps_its_name_takes_the_column_of_the_relation(bool isScript)
+    {
+        const string named =
+            "create entity Booking { id: Int @primary; tenant_id: Int; room: String?; day: Int; rules { index(room, day) } }";
+
+        const string change =
+            "module app; alter entity Booking { alter room: Room? by (tenant_id shared, code) }";
+
+        const string back = "module app; alter entity Booking { alter room: String? }";
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(Room + named);
+
+            await database.ExecuteAsync(
+                Rooms
+                    + "INSERT INTO [app.booking] (id, tenant_id, room, day) VALUES (10, 1, 'A1', 5), (11, 1, NULL, 6);"
+            );
+
+            await database.MigratesAsync(Room + named, change);
+            await Assert.That(await database.DifferenceAsync(Room + named, change)).IsEmpty();
+
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        "SELECT id, COALESCE(room_code, '-') FROM [app.booking] ORDER BY id"
+                    )
+                )
+                .IsEquivalentTo(["10|A1", "11|-"]);
+
+            await database.MigratesAsync(Room + named, change, back);
+            await Assert.That(await database.DifferenceAsync(Room + named, change, back)).IsEmpty();
+
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        "SELECT id, COALESCE(room, '-') FROM [app.booking] ORDER BY id"
+                    )
+                )
+                .IsEquivalentTo(["10|A1", "11|-"]);
+        }
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_view_that_reads_the_member_reads_the_relation(bool isScript)
+    {
+        const string viewed =
+            "create entity Booking { id: Int @primary; tenant_id: Int; room_code: String }\n"
+            + "create view Place { from b in Booking select { b.id; b.room_code } }";
+
+        const string change =
+            Change
+            + "\nalter view Place { from b in Booking select { b.id; room_code = b.room.code } }";
+
+        foreach (var database in await DatabasesAsync(isScript))
+        {
+            await using var _ = database;
+
+            await database.MigratesAsync(Room + viewed);
+
+            await database.ExecuteAsync(
+                Rooms + "INSERT INTO [app.booking] (id, tenant_id, room_code) VALUES (10, 1, 'A1');"
+            );
+
+            await database.MigratesAsync(Room + viewed, change);
+
+            await Assert
+                .That(await database.RowsAsync("SELECT id, room_code FROM [app.place]"))
+                .IsEquivalentTo(["10|A1"]);
+        }
+    }
+
+    [Test]
+    public async Task A_script_for_SQLite_refuses_the_relation_and_writes_the_way_back()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Room + Ruled, Change);
+
+        var forth = ScriptOnSqlite(from: 2, Room + Ruled, Change);
+        var back = ScriptOnSqlite(from: 3, Room + Ruled, Change, WayBack);
+
+        // The table has to be built again, which a script cannot do.
+        await Assert.That(forth.Refusal!.Code).IsEqualTo("ORM243");
+        await Assert.That(await database.RunScriptAsync(back.Script!)).IsEmpty();
+
+        await Assert.That(await database.DifferenceAsync(Room + Ruled, Change, WayBack)).IsEmpty();
+    }
+
+    private static ScriptReport ScriptOnSqlite(int from, params string[] texts) =>
+        MigrationScript.Write(
+            LanguageMigrations.SqliteDirectory(texts).Sequence,
+            SqliteAppliedDatabase.ToolVersion,
+            from
+        );
+
+    // A script on SQLite builds no table again, so that it has a test of its own.
+    private static async Task<IReadOnlyList<IConvertedDatabase>> DatabasesAsync(bool isScript) =>
+        isScript
+            ? [new ConvertedPostgreSql(await AppliedDatabase.CreateAsync(), isScript)]
+            :
+            [
+                new ConvertedPostgreSql(await AppliedDatabase.CreateAsync(), isScript),
+                new ConvertedSqlite(SqliteAppliedDatabase.Create()),
+            ];
+
+    /// <summary>A database whose tables are written <c>[schema.table]</c>.</summary>
+    private interface IConvertedDatabase : IAsyncDisposable
+    {
+        /// <summary>Runs those of the migrations that did not run yet; what refused them, or nothing.</summary>
+        Task<string> MigrateAsync(params string[] texts);
+
+        Task<string> DifferenceAsync(params string[] texts);
+
+        Task ExecuteAsync(string sql);
+
+        Task<List<string>> RowsAsync(string sql);
+
+        async Task MigratesAsync(params string[] texts) =>
+            await Assert.That(await MigrateAsync(texts)).IsEmpty();
+    }
+
+    // The script starts at the last of the migrations, since those before it ran.
+    private static string ScriptOf(PreparedDirectory directory, int count) =>
+        MigrationScript
+            .Write(
+                directory.Sequence,
+                AppliedDatabase.ToolVersion,
+                from: count,
+                allowDestructive: true
+            )
+            .Script!;
+
+    private sealed class ConvertedPostgreSql(AppliedDatabase database, bool isScript)
+        : IConvertedDatabase
+    {
+        public async Task<string> MigrateAsync(params string[] texts)
+        {
+            var directory = LanguageMigrations.Directory(texts);
+
+            if (!isScript)
+            {
+                var report = await new MigrationApplier(
+                    database.DataSource,
+                    AppliedDatabase.ToolVersion
+                ).ApplyAsync(directory, allowDestructive: true);
+
+                return report.Refusal?.Message ?? string.Empty;
+            }
+
+            var said = await database.RunWithPsqlAsync(ScriptOf(directory, texts.Length));
+
+            return said.Contains("ERROR", StringComparison.Ordinal) ? said : string.Empty;
+        }
+
+        public async Task<string> DifferenceAsync(params string[] texts)
+        {
+            var final = LanguageMigrations.Directory(texts).Directory.Replayed.Final;
+            await using var created = await LanguageMigrations.CreatedAsync(final);
+
+            return await LanguageMigrations.DifferenceAsync(
+                created,
+                final,
+                database.ConnectionString
+            );
+        }
+
+        public Task ExecuteAsync(string sql) => database.ExecuteAsync(Named(sql));
+
+        public Task<List<string>> RowsAsync(string sql) => database.RowsAsync(Named(sql));
+
+        public ValueTask DisposeAsync() => database.DisposeAsync();
+
+        private static string Named(string sql) => sql.Replace("[", "").Replace("]", "");
+    }
+
+    private sealed class ConvertedSqlite(SqliteAppliedDatabase database) : IConvertedDatabase
+    {
+        public async Task<string> MigrateAsync(params string[] texts) =>
+            (await database.ApplyAsync(texts)).Refusal?.Message ?? string.Empty;
+
+        public Task<string> DifferenceAsync(params string[] texts) =>
+            database.DifferenceAsync(texts);
+
+        public Task ExecuteAsync(string sql) =>
+            database.ExecuteAsync("PRAGMA foreign_keys = ON; " + Named(sql));
+
+        public Task<List<string>> RowsAsync(string sql) => database.RowsAsync(Named(sql));
+
+        public ValueTask DisposeAsync() => database.DisposeAsync();
+
+        private static string Named(string sql) => sql.Replace('[', '"').Replace(']', '"');
+    }
+}

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Migrations — a member becomes a relation over the same column, and back (086, #146)
+
+- `rename room_code to room` and `alter room: Room by (tenant_id shared, code)` in one block are one change: the column and its data stay,
+  and the foreign key is added. The `alter` alone does it for a member that keeps its name. It was `ORM236`. `rename room to room_code` and
+  `alter room_code: String` are the way back.
+- What names the member goes on naming its column, as `room.code`: indexes, `unique`, checks, a primary key of several members, and the
+  `by (…)` of who refers to the entity by it.
+- `migration create` writes it where the name or the column is the same, and the part has the same type and size. It wrote a
+  `declare`, or left the column for you to decide.
+- A member that is the whole primary key, that another relation shares, or that a policy or an index with a call reads, stays a value
+  (`ORM236`).
+
 ### Language, migrations — `count(…) as Long` is a `bigint` all the way, and a view with other aliases is the declared one (#337)
 
 - `count(…) as Long` was made an `integer` first on PostgreSQL, and failed over 2,147,483,647 rows. It is `count(*)` now. So `sum` of an
