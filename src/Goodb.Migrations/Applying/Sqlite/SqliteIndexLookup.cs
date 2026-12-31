@@ -80,7 +80,7 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
                 || SqliteIndexKey.IsSame(expression, written) is not { } isSame
             )
             {
-                return new IndexKeyComparison([], "its SQL could not be read.");
+                return new IndexKeyComparison(differences, "its SQL could not be read.");
             }
 
             if (!isSame)

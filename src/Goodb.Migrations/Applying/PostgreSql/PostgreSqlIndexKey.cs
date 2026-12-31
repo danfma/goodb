@@ -36,25 +36,27 @@ internal sealed class PostgreSqlIndexKey(PostgreSqlTableProbe probe)
             return IndexKeyComparison.Same;
         }
 
+        // Kept outside the reading: a call that cannot be read takes nothing from what those before it say.
+        var differences = new List<string>();
+
         var answer = await probe
             .ReadAsync(
                 quotedTable,
-                (copy, token) => DifferencesAsync(copy, calls, token),
+                (copy, token) => AddDifferencesAsync(copy, calls, differences, token),
                 cancellationToken
             )
             .ConfigureAwait(false);
 
-        return new IndexKeyComparison(answer.Read ?? [], answer.Unread);
+        return new IndexKeyComparison(differences, answer.Unread);
     }
 
-    private async ValueTask<IReadOnlyList<string>> DifferencesAsync(
+    private async ValueTask<List<string>> AddDifferencesAsync(
         TableRef copy,
         IReadOnlyList<(IndexColumn Declared, KeyColumn Found)> calls,
+        List<string> differences,
         CancellationToken cancellationToken
     )
     {
-        var differences = new List<string>();
-
         foreach (var (declared, found) in calls)
         {
             var written = await KeyOfAsync(copy, Renderer.IndexKey(declared), cancellationToken)

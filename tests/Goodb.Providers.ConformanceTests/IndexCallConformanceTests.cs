@@ -351,6 +351,39 @@ public sealed class IndexCallConformanceTests
         await Assert.That(refused.Refusal?.Message).Contains("was not compared");
     }
 
+    // The second call cannot be read, which takes nothing from what the first one says.
+    [Test]
+    public async Task Status_tells_what_differs_before_a_call_that_cannot_be_compared()
+    {
+        const string function =
+            "CREATE OR REPLACE FUNCTION public.steady(value text) RETURNS text LANGUAGE plpgsql {0} "
+            + "AS 'BEGIN RETURN value; END'";
+
+        const string declared =
+            "create function steady(value: String): String = \"public.steady\"; "
+            + "alter entity Sale { add index(lower(code), steady(code), name: \"by_both\") }";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, Bare);
+        await database.ExecuteAsync(function.Replace("{0}", "IMMUTABLE"));
+        await AppliesAsync(database, Bare, declared);
+
+        await database.ExecuteAsync(
+            "DROP INDEX shop.by_both; "
+                + "CREATE INDEX by_both ON shop.sale (upper(code), public.steady(code))"
+        );
+
+        await database.ExecuteAsync(function.Replace("{0}", "VOLATILE"));
+
+        var status = await IndexDrift.StatusAsync(database, Bare, declared);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+
+        await Assert
+            .That(string.Join('\n', status.Divergences.Select(x => x.Message)))
+            .Contains("its key has upper(code)");
+    }
+
     [Test]
     public async Task A_plain_column_of_another_collation_is_another_index()
     {
