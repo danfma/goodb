@@ -42,6 +42,9 @@ public class CreateExternalViewTests
 
         """;
 
+    private const string SeatOfTwoMembers =
+        "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } ";
+
     [Test]
     public async Task A_new_one_is_declared_whole_after_what_it_refers_to()
     {
@@ -240,4 +243,41 @@ public class CreateExternalViewTests
 
         await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
     }
+
+    // 273 and 099 in one file: what leaves goes before the new key of what it refers to, save where a view has its name.
+    [Test]
+    public async Task A_table_that_an_external_view_takes_is_not_kept_for_a_new_key_either()
+    {
+        var first = Schemas.Created([], OverSeat("entity Row"));
+
+        var second = Schemas.Created(
+            [first],
+            SeatOfTwoMembers + "external view Row { id: Int; seat_code: Int }"
+        );
+
+        await Assert
+            .That(second)
+            .Contains("external entity Seat {")
+            .And.Contains("write 'drop entity Row'")
+            .And.DoesNotContain("keep entity Row");
+    }
+
+    [Test]
+    public async Task An_external_entity_that_a_view_replaces_is_not_dropped_for_a_new_key_either()
+    {
+        const string after = SeatOfTwoMembers + "external view Row { id: Int; seat_code: Int }";
+
+        var first = Schemas.Created([], OverSeat("external entity Row"));
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second)
+            .Contains("external view Row {")
+            .And.DoesNotContain("drop entity Row");
+
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    private static string OverSeat(string row) =>
+        $"module m; external entity Seat {{ code: Int @primary }} {row} {{ id: Int @primary; seat: Seat }}";
 }
