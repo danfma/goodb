@@ -411,14 +411,15 @@ internal sealed partial class MigrationParser
     {
         var names = new ModuleNames(new([]), new([]), new([]));
 
-        var function = FunctionSyntax.Read(
+        var declaration = FunctionSyntax.Read(
             _tokens,
             names,
             inBlock: _blockDepth > 0,
-            isMigration: true
+            isMigration: true,
+            bodyRefusal: "a migration declares functions of the database alone; one with a body is written where it is called, so no migration knows of it"
         );
 
-        return function is { IsBroken: false } ? function : null;
+        return declaration?.OfTheDatabase is { IsBroken: false } function ? function : null;
     }
 
     private (List<MigrationMember> Members, List<Annotation> Rules) ReadCreatedMembers(

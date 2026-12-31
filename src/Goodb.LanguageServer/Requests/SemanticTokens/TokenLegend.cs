@@ -55,7 +55,10 @@ internal static class TokenLegend
             or NameKind.Group
             or NameKind.ArgumentName
             or NameKind.CollectionOption => Of("property"),
-            NameKind.Query or NameKind.Mutation or NameKind.DatabaseFunction => Of("function"),
+            NameKind.Query
+            or NameKind.Mutation
+            or NameKind.DatabaseFunction
+            or NameKind.WrittenFunction => Of("function"),
             NameKind.Function or NameKind.AggregateFunction => Of("function", DefaultLibrary),
             NameKind.Method => Of("method"),
             NameKind.Annotation => Of("decorator"),

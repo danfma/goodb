@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
@@ -85,6 +86,12 @@ internal sealed class PlanningContext(
 
         return Unused(name, taken);
     }
+
+    /// <summary>
+    /// How often a call reads each of its arguments (103), or null where it is of the database, which computes each once.
+    /// </summary>
+    public IReadOnlyList<int>? ReadsOf(FunctionExpression call) =>
+        entities.Functions.Written.ReadsOf(call, module);
 
     /// <summary>
     /// The alias of a value computed once, which is its own in the whole statement: a <c>let</c> of a collection is

@@ -65,6 +65,8 @@ public sealed partial class CompletionAcceptanceTests
         "is a record, which is no value; write one of its members",
         // ORM687: a query of a source selects 'r.holder.id', which begins with the reference that is offered.
         "is the key of a reference; select a part of it",
+        // ORM687: the shape already has the member that is offered, 'select { p.id; h.id }'.
+        "two members have the name",
         "is a relationship",
         "is a collection",
         "is a list",

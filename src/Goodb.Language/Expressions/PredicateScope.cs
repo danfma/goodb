@@ -174,12 +174,20 @@ internal sealed record CompositeValue(
 /// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
 internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
+    private int _skippableParts;
+
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
     /// <summary>
     /// Why reading a value inside a <c>Json</c> is refused in this scope (089), or <see langword="null"/> when allowed.
     /// </summary>
     public virtual string? JsonReadRefusal => null;
+
+    /// <summary>Whether this is around a body that is judged by itself, and not one that a unit calls (103).</summary>
+    public virtual bool JudgesBody => false;
+
+    /// <summary>Whether what is read now is a part that is computed only sometimes (<see cref="Skippable"/>).</summary>
+    protected bool IsSkippable => _skippableParts > 0;
 
     /// <summary>Whether the enclosing unit can declare parameters (false in migration data statements).</summary>
     public virtual bool HasParameters => true;
@@ -270,7 +278,51 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     }
 
     /// <summary>
-    /// A call of a function of the database (042). Only a unit writes one, so the others say that there is none here.
+    /// Reads a part of an expression that is computed only sometimes, as a branch of a <c>? :</c> is, until the result is
+    /// disposed of: what is computed once for the row would be computed always (103).
+    /// </summary>
+    public SkippablePart Skippable(bool isSkippable = true) => new(this, isSkippable);
+
+    /// <summary>
+    /// Reads a value that is written more than once (103), so that each place has the same one: where it may be another
+    /// one each time it is computed, it is computed once, in a place of its own.
+    /// </summary>
+    /// <param name="name">What names it.</param>
+    /// <param name="read">Reads it; null after reporting why there is none.</param>
+    /// <param name="refuse">Told why it cannot be computed once.</param>
+    public virtual Operand? ReadOnce(
+        string name,
+        System.Func<Operand?> read,
+        System.Action<string> refuse
+    )
+    {
+        if (read() is not { } value)
+        {
+            return null;
+        }
+
+        if (!SqlInspect.MayChange(value.Sql))
+        {
+            return value;
+        }
+
+        refuse(
+            IsSkippable
+                ? "in a part of an expression that is not always computed, as a side of '? :', '??', '&&' and '||'"
+                : "here"
+        );
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether nothing is wrong with a value that no body reads (103), which is told; the statement has nothing of it.
+    /// </summary>
+    public virtual bool AcceptsUnread(System.Func<Operand?> read) => read() is not null;
+
+    /// <summary>
+    /// A call of a function of the database (042), or of one that is written in GoodbQL (103). A unit and the body of a
+    /// function write one, and the others say that there is none here.
     /// </summary>
     public virtual Operand? DatabaseCall(FunctionExpression call, PredicateTranslator translator)
     {
@@ -510,5 +562,21 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
                 break;
         }
+    }
+
+    /// <summary>The reading of a part that is computed only sometimes, which ends where it is disposed of.</summary>
+    internal readonly struct SkippablePart : System.IDisposable
+    {
+        private readonly PredicateScope _scope;
+        private readonly int _parts;
+
+        internal SkippablePart(PredicateScope scope, bool isSkippable)
+        {
+            _scope = scope;
+            _parts = isSkippable ? 1 : 0;
+            _scope._skippableParts += _parts;
+        }
+
+        public void Dispose() => _scope._skippableParts -= _parts;
     }
 }

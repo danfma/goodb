@@ -1,0 +1,4 @@
+module app
+entity E { id: Int @primary }
+function f(a: Int): Int { g(a) }
+function g(a: Int): Int { f(a) }

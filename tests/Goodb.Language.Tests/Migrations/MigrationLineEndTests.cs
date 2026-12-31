@@ -314,6 +314,21 @@ public sealed class MigrationLineEndTests
         await Assert.That(malformedIds).DoesNotContain("ORM656");
     }
 
+    // Feature 103: the build writes the body where it is called, and the database has no such function.
+    [Test]
+    [Arguments("create")]
+    [Arguments("alter")]
+    public async Task A_function_with_a_body_is_refused_and_what_follows_is_read(string change)
+    {
+        var parsed = Parse(
+            $"declare {{\n  {change} function f(x: Int) {{ x + 1 }}\n  keep entity B\n}} run {{ todo }}"
+        );
+
+        await Assert.That(parsed.Diagnostics.Count).IsEqualTo(1);
+        await Assert.That(parsed.Diagnostics.Single().Descriptor.Id).IsEqualTo("ORM370");
+        await Assert.That(parsed.Diagnostics.Single().Message).Contains("body");
+    }
+
     [Test]
     [Arguments("declare {\n  create function f(x:\n  keep entity B\n} run { todo }")]
     [Arguments("declare {\n  create function f():\n  keep entity B\n} run { todo }")]

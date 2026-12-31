@@ -73,6 +73,7 @@ internal static class HoverText
             NameKind.GroupKey => "group key",
             NameKind.ResultMember => "member of the result",
             NameKind.DatabaseFunction => "function of the database",
+            NameKind.WrittenFunction => "function written where it is called",
             NameKind.AggregateFunction => "aggregate function",
             NameKind.SessionValue => "session value",
             NameKind.Annotation => "annotation",

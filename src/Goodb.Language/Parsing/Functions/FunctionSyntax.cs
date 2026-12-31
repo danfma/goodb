@@ -14,7 +14,8 @@ namespace Goodb.SourceGeneration.Parsing.Functions;
 /// <summary>
 /// Reads <c>function := 'function' name '(' parameters? ')' ':' type '?'? columnType? '=' target (',' target)* ';'</c>
 /// (042), where a parameter is <c>name ':' type '?'? columnType?</c> and <c>columnType</c> is
-/// <c>@postgres::column_type("…")</c> (062), and reports what cannot be used of it.
+/// <c>@postgres::column_type("…")</c> (062), or the same with a body in place of the targets (103), whose result may have
+/// no type; and reports what cannot be used of it.
 /// </summary>
 internal sealed class FunctionSyntax
 {
@@ -22,6 +23,9 @@ internal sealed class FunctionSyntax
     private readonly ModuleNames _names;
     private readonly bool _inBlock;
     private readonly bool _isMigration;
+
+    // What a function of the database takes and one that is written here does not, which is known only at the body.
+    private readonly List<(LocationInfo At, string Problem)> _ofTheDatabaseAlone = [];
 
     private string _function = string.Empty;
     private bool _isBroken;
@@ -34,24 +38,32 @@ internal sealed class FunctionSyntax
         _isMigration = isMigration;
     }
 
+    private string? BodyRefusal { get; init; }
+
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
     /// is refused is still given, marked as broken.
     /// </summary>
     /// <param name="tokens">The tokens, at the word.</param>
-    /// <param name="names">The names of the module.</param>
-    /// <param name="inBlock">Whether the declaration stands between braces.</param>
+    /// <param name="names">What the names of the module mean.</param>
+    /// <param name="inBlock">Whether it is read inside a block.</param>
     /// <param name="isMigration">
     /// Whether a migration says it. One that was applied is not written again, so it may keep a name that a schema is refused (#338).
     /// </param>
-    public static DatabaseFunction? Read(
+    /// <param name="bodyRefusal">Why a body is not written here, or null where it is.</param>
+    public static FunctionDeclaration? Read(
         TokenStream tokens,
         ModuleNames names,
         bool inBlock = false,
-        bool isMigration = false
-    ) => new FunctionSyntax(tokens, names, inBlock, isMigration).Read();
+        bool isMigration = false,
+        string? bodyRefusal = null
+    ) =>
+        new FunctionSyntax(tokens, names, inBlock, isMigration)
+        {
+            BodyRefusal = bodyRefusal,
+        }.Read();
 
-    private DatabaseFunction? Read()
+    private FunctionDeclaration? Read()
     {
         var first = _tokens.Advance(); // 'function'
 
@@ -67,43 +79,125 @@ internal sealed class FunctionSyntax
         }
 
         var nameToken = _tokens.Advance();
-        _tokens.Said?.Declare(nameToken, NameKind.DatabaseFunction);
         _function = nameToken.Text;
         var location = _tokens.LocationOf(nameToken);
         CheckName(location);
 
         var parameters = new List<FunctionParameter>();
-        var targets = new List<FunctionTarget>();
+        var hasParameters = ReadParameters(parameters);
+        var result = hasParameters && !StartsBody() ? ReadResult() : null;
 
-        var result = (
-            DslType: string.Empty,
-            CanBeNull: false,
-            ColumnType: (DatabaseColumnType?)null
+        var declaration =
+            hasParameters && StartsBody()
+                ? FunctionDeclaration.For(ReadWritten(parameters, result, location))
+                : FunctionDeclaration.For(ReadOfTheDatabase(parameters, result, location));
+
+        _tokens.Said?.Declare(
+            nameToken,
+            declaration.Written is null ? NameKind.DatabaseFunction : NameKind.WrittenFunction
         );
 
-        if (ReadParameters(parameters) && ReadResult(out result))
+        _tokens.Covered(nameToken, first);
+        _tokens.Said?.EndUnit();
+
+        return declaration;
+    }
+
+    private bool StartsBody() => _tokens.Current.Kind == TokenKind.LeftBrace;
+
+    private DatabaseFunction ReadOfTheDatabase(
+        List<FunctionParameter> parameters,
+        FunctionResult? result,
+        LocationInfo location
+    )
+    {
+        var targets = new List<FunctionTarget>();
+
+        if (result is null)
         {
-            ReadTargets(targets, location);
+            _isBroken = true;
+            SkipUnfinished();
         }
         else
         {
-            _isBroken = true;
-            _tokens.SkipUnfinished();
+            ReadTargets(targets, location);
         }
-
-        _tokens.Covered(nameToken, first);
 
         return new DatabaseFunction(
             _function,
             new EquatableArray<FunctionParameter>([.. parameters]),
-            result.DslType,
-            result.CanBeNull,
+            result?.DslType ?? string.Empty,
+            result?.CanBeNull ?? false,
             new EquatableArray<FunctionTarget>([.. targets]),
             location
         )
         {
             IsBroken = _isBroken,
-            ResultColumnType = result.ColumnType,
+            ResultColumnType = result?.ColumnType,
+        };
+    }
+
+    // With the body that follows on the line, whose lines would be read as declarations.
+    private void SkipUnfinished()
+    {
+        if (HasBodyOnTheLine())
+        {
+            _tokens.SkipRestOfLine();
+        }
+        else
+        {
+            _tokens.SkipUnfinished();
+        }
+    }
+
+    private bool HasBodyOnTheLine()
+    {
+        var line = _tokens.Previous.EndLine;
+
+        for (var i = 0; _tokens.PeekAt(i) is { Kind: not TokenKind.EndOfFile } token; i++)
+        {
+            if (token.Line > line || _tokens.StartsItemAtOffset(i))
+            {
+                return false;
+            }
+
+            if (token.Kind == TokenKind.LeftBrace)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private WrittenFunction ReadWritten(
+        List<FunctionParameter> parameters,
+        FunctionResult? result,
+        LocationInfo location
+    )
+    {
+        if (BodyRefusal is { } refusal)
+        {
+            Refuse(location, refusal);
+        }
+
+        foreach (var (at, problem) in _ofTheDatabaseAlone)
+        {
+            Refuse(at, problem);
+        }
+
+        var body = FunctionBodySyntax.Read(_tokens, _names, _function, parameters);
+
+        return new WrittenFunction(
+            _function,
+            new EquatableArray<FunctionParameter>([.. parameters]),
+            result is null ? null : new DeclaredResult(result.DslType, result.CanBeNull),
+            body.Lets,
+            body.Result,
+            location
+        )
+        {
+            IsBroken = _isBroken || body.IsBroken,
         };
     }
 
@@ -152,12 +246,21 @@ internal sealed class FunctionSyntax
             }
 
             var name = _tokens.Advance();
-            _tokens.Said?.Declare(name, NameKind.Parameter);
+            _tokens.Said?.Introduce(name, NameKind.Parameter);
+
+            if (FunctionBodySyntax.RefusalOfName(name.Text, _names) is { } refusal)
+            {
+                _ofTheDatabaseAlone.Add(
+                    (_tokens.LocationOf(name), $"no parameter is named '{name.Text}': {refusal}")
+                );
+            }
 
             if (!_tokens.Expect(TokenKind.Colon, "':' after the name of the parameter"))
             {
                 return false;
             }
+
+            var typeAt = _tokens.LocationOf(_tokens.Current);
 
             if (
                 ReadType($"parameter '{name.Text}'", takesCollection: true)
@@ -173,6 +276,21 @@ internal sealed class FunctionSyntax
                 $"Parameter '{name.Text}' of function '{_function}'",
                 inParentheses: true
             );
+
+            if (columnType is not null)
+            {
+                _ofTheDatabaseAlone.Add((typeAt, ColumnTypeOfABody($"parameter '{name.Text}'")));
+            }
+
+            if (ValueCollectionType.Of(type) is not null)
+            {
+                _ofTheDatabaseAlone.Add(
+                    (
+                        typeAt,
+                        $"parameter '{name.Text}' is a collection, which only a function of the database takes"
+                    )
+                );
+            }
 
             _tokens.Covered(name, name);
             _tokens.Said?.Describe(name, takesNull ? type + "?" : type);
@@ -194,18 +312,22 @@ internal sealed class FunctionSyntax
         return true;
     }
 
-    private bool ReadResult(
-        out (string DslType, bool CanBeNull, DatabaseColumnType? ColumnType) result
-    )
-    {
-        result = (string.Empty, false, null);
+    // Nothing is sent to a function that is written here, so nothing of it has a type of PostgreSQL.
+    private static string ColumnTypeOfABody(string what) =>
+        $"{what} has '@postgres::column_type', which is of a function of the database alone";
 
-        if (
-            !_tokens.Expect(TokenKind.Colon, "':' and the type of the result")
-            || ReadType("the result", takesCollection: false) is not var (type, canBeNull)
-        )
+    private FunctionResult? ReadResult()
+    {
+        if (!_tokens.Expect(TokenKind.Colon, "':' and the type of the result"))
         {
-            return false;
+            return null;
+        }
+
+        var typeAt = _tokens.LocationOf(_tokens.Current);
+
+        if (ReadType("the result", takesCollection: false) is not var (type, canBeNull))
+        {
+            return null;
         }
 
         var columnType = ReadColumnType(
@@ -215,9 +337,12 @@ internal sealed class FunctionSyntax
             inParentheses: false
         );
 
-        result = (type, canBeNull, columnType);
+        if (columnType is not null)
+        {
+            _ofTheDatabaseAlone.Add((typeAt, ColumnTypeOfABody("the result")));
+        }
 
-        return true;
+        return new FunctionResult(type, canBeNull, columnType);
     }
 
     // The '@postgres::column_type' after the type of a parameter or of the result, with the rules of a member (044).
@@ -591,4 +716,10 @@ internal sealed class FunctionSyntax
         _isBroken = true;
         _tokens.Report(descriptor, location, arguments);
     }
+
+    private sealed record FunctionResult(
+        string DslType,
+        bool CanBeNull,
+        DatabaseColumnType? ColumnType
+    );
 }

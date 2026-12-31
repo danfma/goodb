@@ -110,20 +110,23 @@ internal static class ProjectCheck
                 schemas,
                 files.Select(x => UnitDeclarations.Of(x.Path, x.Units))
             ),
+            .. entities.Functions.Written.Problems,
             .. files.SelectMany(x => ProblemsOfUnits(x, entities, names, cancellationToken)),
         ];
 
         if (names is not null)
         {
+            foreach (var value in entities.Functions.Written.Values)
+            {
+                names.Describe(value.Location, value.Type);
+            }
+
             var types = new DeclaredTypes(declarations, entities);
 
             names.Resolve(
                 types.TypeOf,
                 types.EntityOf,
-                (module, name) =>
-                    entities.Functions.Find(module, name) is { } function
-                        ? new FunctionPlace(function.Location, ModuleOf(function, schemas))
-                        : null,
+                (module, name) => PlaceOf(entities.Functions, module, name, schemas),
                 module =>
                     schemas
                         .Where(x => x.ModuleName == module && x.ModuleLocation is not null)
@@ -155,11 +158,32 @@ internal static class ProjectCheck
         };
     }
 
+    private static FunctionPlace? PlaceOf(
+        ProjectFunctions functions,
+        string module,
+        string name,
+        IEnumerable<SchemaModel> schemas
+    )
+    {
+        if (functions.Find(module, name) is { Location: var ofTheDatabase })
+        {
+            return new FunctionPlace(
+                ofTheDatabase,
+                ModuleOf(ofTheDatabase, schemas),
+                NameKind.DatabaseFunction
+            );
+        }
+
+        return functions.Written.Find(module, name) is { Function.Location: var written }
+            ? new FunctionPlace(written, ModuleOf(written, schemas), NameKind.WrittenFunction)
+            : null;
+    }
+
     // Where the file that declares a function names its module.
     private static LocationInfo? ModuleOf(
-        DatabaseFunction function,
+        LocationInfo function,
         IEnumerable<SchemaModel> schemas
-    ) => schemas.First(x => x.FilePath == function.Location.FilePath).ModuleLocation;
+    ) => schemas.First(x => x.FilePath == function.FilePath).ModuleLocation;
 
     private static (List<ParsedFile> Files, List<FileDeclarations> Declarations) Read(
         IEnumerable<ProjectFile> given,

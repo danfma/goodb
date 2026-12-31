@@ -113,6 +113,9 @@ internal sealed class ExpressionParser(
     /// </summary>
     public SubqueryParser? ParseExistence { get; init; }
 
+    /// <summary>Whether a value of the session may be read here, for the one who asks; the body of a function has none.</summary>
+    public bool HasSession { get; init; } = true;
+
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
 
@@ -1977,7 +1980,7 @@ internal sealed class ExpressionParser(
     }
 
     // A unit reads the values of the session, and of the conditions that of a policy does (041).
-    private bool ReadsSession => !inCheck || conditionReadsSession;
+    private bool ReadsSession => inCheck ? conditionReadsSession : HasSession;
 
     private bool AsksSessionValue() =>
         IsWord(SessionExpression.Library)
@@ -2176,6 +2179,7 @@ internal sealed class ExpressionParser(
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
                 AllowsExistence = ParseExistence is not null,
+                HasSession = HasSession,
                 ComparedWith = OtherSide(),
                 VariesByRow = Place.VariesByRow && Position == _start && EndsAfterCursor(),
                 Taken = Position == _start ? Place.TakenNames : [],

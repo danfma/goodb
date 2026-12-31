@@ -111,6 +111,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Whether translation is currently inside a <c>from x in g</c> group aggregate query (087).</summary>
     public bool IsInsideGroupAggregate => _groupAggregateDepth is not null;
 
+    /// <summary>
+    /// Where a value of the clause that is read is computed once for the row (103); null where there is no such place.
+    /// </summary>
+    public ComputedValues? Computed { get; set; }
+
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
@@ -246,11 +251,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Captures a rollback mark for parameter binds, map items, and grouped-stage mutations.</summary>
     public ScopeCheckpoint Checkpoint() => ScopeCheckpoint.Capture(this);
 
-    /// <summary>Forgets every bind, map item, and grouped-stage mutation added after <paramref name="checkpoint"/>.</summary>
+    /// <summary>
+    /// Forgets every bind, map item, value computed once (103) and grouped-stage mutation added after
+    /// <paramref name="checkpoint"/>.
+    /// </summary>
     public void Forget(ScopeCheckpoint checkpoint) => checkpoint.Restore(this);
 
-    private void Restore(int binds, int groupMutations)
+    private void Restore(int binds, int groupMutations, int held)
     {
+        Computed?.RollbackTo(held);
         _binds.RemoveRange(binds, _binds.Count - binds);
         _items.RemoveAll(x => x.Binds > binds);
 
@@ -1237,9 +1246,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             : null;
 
     private GoodbType? FunctionJsonType(FunctionExpression call) =>
-        unit.Entities.Functions.Find(call.Library ?? unit.Module, call.Name) is { } function
-            ? GoodbType.From(function.ResultType)
-            : null;
+        unit.Entities.Functions.ResultTypeOf(call, unit.Module);
 
     private GoodbType? NameJsonType(NameExpression name)
     {
@@ -1837,11 +1844,66 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         FunctionExpression call,
         PredicateTranslator translator
     ) =>
-        new DatabaseCallTranslator(
+        new FunctionCallTranslator(
             this,
             translator,
             new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Called)
         ).Translate(call);
+
+    /// <inheritdoc />
+    public override Operand? ReadOnce(
+        string name,
+        System.Func<Operand?> read,
+        System.Action<string> refuse
+    )
+    {
+        // What is computed once comes before what is joined for the rest of the clause.
+        var around = Joins;
+        var joins = new List<SqlJoin>();
+        Joins = joins;
+        var value = read();
+        Joins = around;
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!SqlInspect.MayChange(value.Sql))
+        {
+            Joins.AddRange(
+                joins.Where(x => Joins.All(kept => kept.Target.Alias != x.Target.Alias)).ToList()
+            );
+
+            return value;
+        }
+
+        if (
+            !IsSkippable
+            && BlockDepth == 0
+            && Guards.Count == 0
+            && !IsInsideGroupAggregate
+            && Computed?.Hold(name, value, joins) is { } held
+        )
+        {
+            return held;
+        }
+
+        return base.ReadOnce(name, () => value, refuse);
+    }
+
+    /// <inheritdoc />
+    public override bool AcceptsUnread(System.Func<Operand?> read)
+    {
+        var checkpoint = Checkpoint();
+        var around = Joins;
+        Joins = [];
+        var isAccepted = base.AcceptsUnread(read);
+        Joins = around;
+        Forget(checkpoint);
+
+        return isAccepted;
+    }
 
     public override bool IsListOf(string parameter, string element) =>
         unit.Parameters.Any(x => x.Name == parameter && x.IsList && x.DslType == element);
@@ -2427,9 +2489,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         private readonly UnitScope? _owner;
         private readonly int _binds;
         private readonly int _groupMutations;
+        private readonly int _held;
 
-        private ScopeCheckpoint(UnitScope owner, int binds, int groupMutations)
+        private ScopeCheckpoint(UnitScope owner, int binds, int groupMutations, int held)
         {
+            _held = held;
             _owner = owner;
             _binds = binds;
             _groupMutations = groupMutations;
@@ -2444,11 +2508,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 );
             }
 
-            scope.Restore(_binds, _groupMutations);
+            scope.Restore(_binds, _groupMutations, _held);
         }
 
         internal static ScopeCheckpoint Capture(UnitScope scope) =>
-            new(scope, scope._binds.Count, scope._groupStages.Mark);
+            new(scope, scope._binds.Count, scope._groupStages.Mark, scope.Computed?.Mark ?? 0);
     }
 
     /// <summary>

@@ -1,0 +1,171 @@
+# Feature 103: functions written in GoodbQL, whose bodies the build writes where they are called.
+module written_functions
+
+function fresh_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
+function lower(value: String): String = "lower"
+
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+
+function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decimal {
+  let base = net(total, discount)
+  base + base * rate
+}
+
+function difference(left: Int, right: Int) { left - right }
+function half(value: Int) { value / 2 }
+function either(first: Bool, second: Bool) { first || second }
+function is_same(value: Uuid) { value == value }
+function is_missing(value: Decimal?) { value is null }
+function labelled(name: String, note: String?) { name + ": " + (note ?? "none") }
+function size_of(name: String) { name.Length }
+function repeated(text: String?) { (text ?? "") + "/" + (text ?? "") }
+function echoed(value: Uuid) { value == value ? value : value }
+
+entity Buyer {
+  id: Int @primary
+  name: String
+}
+
+entity Sale {
+  id: Int @primary
+  buyer: Buyer?
+  total: Decimal
+  discount: Decimal?
+  rate: Decimal
+  count: Int
+  name: String
+  note: String?
+  is_paid: Bool
+}
+
+mutation add_sale(id: Int, total: Decimal, discount: Decimal?, rate: Decimal, count: Int, name: String, note: String?, is_paid: Bool) {
+  insert Sale s { s.id = id; s.total = total; s.discount = discount; s.rate = rate; s.count = count; s.name = name; s.note = note; s.is_paid = is_paid }
+}
+
+mutation add_buyer(id: Int, name: String, sale: Int) {
+  insert Buyer b { b.id = id; b.name = name }
+  update Sale s where s.id == sale set { s.buyer.id = id }
+}
+
+mutation settle(id: Int) {
+  update Sale s where s.id == id set { s.total = net(s.total, s.discount); s.discount = null }
+}
+
+query sums() {
+  from s in Sale
+  order by s.id
+  select {
+    s.id
+    net = net(s.total, s.discount)
+    doubled = net(s.total, s.discount) * 2
+    left = 100 - net(s.total, s.discount)
+    taxed = net_with_tax(s.total, s.discount, s.rate)
+    missing = is_missing(s.discount)
+  }
+}
+
+query numbers(by: Int) {
+  from s in Sale
+  order by s.id
+  select {
+    s.id
+    nested = difference(10, difference(s.count, by))
+    of_sums = difference(s.count - 1, s.count - 2)
+    halved = half(s.count + 1) * 2
+    label = labelled(s.name, s.note)
+    size = size_of(s.name + "ab")
+  }
+}
+
+query paid_or_large(least: Decimal) {
+  from s in Sale
+  where s.id > 1 && either(s.is_paid, net(s.total, s.discount) > least)
+  order by s.id
+  select { s.id }
+}
+
+query made_ids() {
+  from s in Sale
+  order by s.id
+  select { s.id; made = fresh_id(); same = is_same(fresh_id()) }
+}
+
+query echoed_ids() {
+  from s in Sale
+  order by s.id
+  select { s.id; made = echoed(fresh_id()) }
+}
+
+query one_sum(total: Decimal, discount: Decimal?) {
+  select { net = net(total, discount); same = is_same(fresh_id()) }
+}
+
+# What is given may change, and reads a row that the query reaches by a reference.
+query buyers() {
+  from s in Sale
+  where repeated(lower(s.buyer.name ?? "NOBODY")) != "x/x"
+  order by repeated(lower(s.buyer.name ?? "NOBODY")), s.id
+  take 2
+  select { s.id; buyer = repeated(lower(s.buyer.name ?? "NOBODY")) }
+}
+
+query kept_by_what_changes() {
+  from s in Sale
+  where is_same(fresh_id()) == (s.id > 1)
+  order by s.id
+  select { s.id }
+}
+
+query named_once() {
+  from s in Sale
+  let made = fresh_id()
+  where is_same(made) == (s.id > 0)
+  order by s.id
+  select { s.id; made = made; again = echoed(made); same = echoed(made) == made }
+}
+
+function halved(value: Decimal) { value / 2 }
+function as_decimal(value: Decimal) { value }
+function as_long(value: Long) { value }
+function squared(value: Long) { value * value }
+function above(value: Decimal, least: Decimal) { value > least }
+
+# A whole number that is given to a Decimal, or to a Long, is one in the body.
+query widened(by: Int) {
+  from s in Sale
+  where above(s.count, 4.5)
+  order by as_decimal(s.count)
+  select {
+    s.id
+    half = halved(s.count)
+    half_given = halved(by)
+    half_written = halved(5)
+    decimal = as_decimal(s.count)
+    long = as_long(s.count)
+    squared = squared(s.count * 100000)
+    either = as_decimal(s.count) == s.total
+  }
+}
+
+function doubled(value: Int) { value + value }
+function only_first(value: Int, other: String) { value }
+function is_one(value: Int?) { value == 1 }
+function nothing(value: Int?) { value is null ? "none" : "some" }
+
+# An aggregate is one value, and what no body reads is not in the SQL, nor a value that it would compute.
+query counted(name: String, most: Int?) {
+  from s in Sale
+  let unused = repeated(lower("x"))
+  where s.name != name
+  order by s.id
+  select {
+    s.id
+    later = doubled(count(from o in Sale where o.id > s.id select o))
+    count = only_first(s.count, repeated(lower("y")))
+    one = is_one(most) ?? false
+    most = nothing(most)
+    label = s.name + "!"
+  }
+}

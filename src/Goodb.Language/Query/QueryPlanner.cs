@@ -69,12 +69,14 @@ internal sealed class QueryPlanner(PlanningContext context)
             scope,
             context,
             stages,
-            LetUses.Of(clauses, query.Body.Select.Expressions)
+            LetUses.Of(clauses, query.Body.Select.Expressions, context.ReadsOf)
         )
         {
             OuterNames = named,
             RootAlias = query.Alias,
         };
+
+        scope.Computed = new ComputedValues(scope, context, stages, query.Alias);
 
         // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
         // after 'skip' or 'take' seals the page before 'select', so include it here too.
@@ -250,7 +252,14 @@ internal sealed class QueryPlanner(PlanningContext context)
             || root.Model.References.Any(r => r.Kind == ReferenceKind.Ref && r.Name == x.Name)
         );
 
-    private bool IsRelational => query.IsRelational || ProjectsShape;
+    private bool IsRelational => query.IsRelational || ProjectsShape || CallsWrittenFunction;
+
+    // What it is given may be computed before the clause (103), beside the row, which then needs its name.
+    private bool CallsWrittenFunction =>
+        query
+            .Body.Written.SelectMany(x => x.DescendantsAndSelf())
+            .OfType<FunctionExpression>()
+            .Any(x => context.ReadsOf(x) is not null);
 
     private static bool ComputesChildren(QueryStages stages) =>
         stages.Current.Steps.OfType<ComputeJoin>().Any(x => x.Value is not ColumnExpr);

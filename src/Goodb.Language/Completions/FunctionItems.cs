@@ -10,8 +10,14 @@ namespace Goodb.SourceGeneration.Completions;
 /// <summary>The functions that a text may call.</summary>
 internal static class FunctionItems
 {
+    /// <summary>The functions of the module that a value may call, those that are written in GoodbQL included.</summary>
     public static IEnumerable<Completion> Functions(string module, CompletionSubject subject) =>
-        Functions(new ExpectedFunction(module), subject);
+        Functions(new ExpectedFunction(module), subject)
+            .Concat(
+                subject
+                    .Entities.Functions.Written.InOrder.Where(x => x.Module == module)
+                    .Select(x => Called(x, x.Function.Name, subject))
+            );
 
     public static IEnumerable<Completion> Functions(
         ExpectedFunction expected,
@@ -32,7 +38,12 @@ internal static class FunctionItems
     public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
         subject
             .Entities.Functions.OutsideOf(subject.Module)
-            .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject));
+            .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
+            .Concat(
+                subject
+                    .Entities.Functions.Written.InOrder.Where(x => x.Module != subject.Module)
+                    .Select(x => Called(x, x.Module + "." + x.Function.Name, subject))
+            );
 
     /// <summary>
     /// The functions whose result a member may take as its <c>@default</c>, of its module and of the others; all of them
@@ -118,15 +129,45 @@ internal static class FunctionItems
             ValueType = function.ResultType,
         };
 
-    private static string SignatureOf(DatabaseFunction function)
+    private static Completion Called(
+        FunctionInModule declared,
+        string written,
+        CompletionSubject subject
+    )
     {
-        var parameters = string.Join(
+        var function = declared.Function;
+        var judgement = subject.Entities.Functions.Written.Judged(declared);
+
+        // A body that is still being written has the type that it says, if it says one.
+        var result = judgement.ResultType is { } found
+            ? new DeclaredResult(found.Name, judgement.ResultCanBeNull)
+            : function.DeclaredResult;
+
+        var signature = SignatureOf(function.Name, function.Parameters);
+
+        return new Completion(written, CompletionKind.Function)
+        {
+            Detail = result is null
+                ? signature
+                : $"{signature}: {TypeOf(result.DslType, result.CanBeNull)}",
+            Documentation = subject.CommentOf(function.Location),
+            Snippet = written + "($0)",
+            ValueType = result?.DslType,
+        };
+    }
+
+    private static string SignatureOf(DatabaseFunction function) =>
+        $"{SignatureOf(function.Name, function.Parameters)}: {TypeOf(function.ResultType, function.ResultCanBeNull)}";
+
+    private static string SignatureOf(string name, EquatableArray<FunctionParameter> parameters)
+    {
+        var declared = string.Join(
             ", ",
-            function.Parameters.Select(x => $"{x.Name}: {x.DslType}{(x.TakesNull ? "?" : "")}")
+            parameters.Select(x => $"{x.Name}: {TypeOf(x.DslType, x.TakesNull)}")
         );
 
-        var optional = function.ResultCanBeNull ? "?" : string.Empty;
-
-        return $"{function.Name}({parameters}): {function.ResultType}{optional}";
+        return $"{name}({declared})";
     }
+
+    private static string TypeOf(string name, bool canBeNull) => canBeNull ? name + "?" : name;
 }

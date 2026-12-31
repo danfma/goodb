@@ -980,6 +980,12 @@ internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : S
 {
     /// <summary>The conditions written before the value, which is computed only for the rows they keep.</summary>
     public EquatableArray<SqlExpr> After { get; init; } = [];
+
+    /// <summary>
+    /// A column of the row, for a value that reads none and may be another one for each row (103): without it PostgreSQL
+    /// computes the value once for all of them.
+    /// </summary>
+    public ColumnExpr? PerRowOf { get; init; }
 }
 
 /// <summary>What a SELECT returns, in ordinal order.</summary>

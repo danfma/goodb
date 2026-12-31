@@ -175,7 +175,7 @@ internal static class UnitItems
                     .Functions(subject.Module, subject)
                     .Concat(FunctionItems.QualifiedFunctions(subject))
                     .Concat(Aggregates(expected))
-                    .Concat(expected.IsTestedForNull ? [] : GivenValues(subject)),
+                    .Concat(expected.IsTestedForNull ? [] : GivenValues(expected, subject)),
                 expectedType
             )
             : [];
@@ -192,10 +192,17 @@ internal static class UnitItems
     }
 
     // What the library and the session give, which is never missing.
-    private static IEnumerable<Completion> GivenValues(CompletionSubject subject) =>
-        SessionItems
-            .Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
-            .Prepend(FunctionItems.LibraryCall());
+    private static IEnumerable<Completion> GivenValues(
+        ExpectedValue expected,
+        CompletionSubject subject
+    )
+    {
+        var session = expected.HasSession
+            ? SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
+            : [];
+
+        return session.Prepend(FunctionItems.LibraryCall());
+    }
 
     // A group is no value, and each of its keys is one.
     private static IEnumerable<Completion> NamesOf(

@@ -80,3 +80,108 @@ function hull(one: String @postgres::column_type("daterange"), other: String? @p
     (type_expression (primitive_type))
     (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal)))))
     (function_target (string_literal))))
+
+==================
+A function that is written in GoodbQL
+==================
+
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+
+function taxed(total: Decimal, rate: Decimal): Decimal? {
+  let base = net(total, rate)
+  let more = base * rate; base + more
+}
+
+function twice(value: Int): Int { value + value }
+function none(): Int = "none"
+
+---
+
+(source_file
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (function_body
+      (expression
+        (binary_expression
+          (expression
+            (identifier))
+          (binary_operator)
+          (expression
+            (parenthesized_expression
+              (expression
+                (binary_expression
+                  (expression
+                    (identifier))
+                  (binary_operator)
+                  (expression
+                    (number_literal))))))))))
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_body
+      (let_clause
+        (identifier)
+        (expression
+          (function_call
+            (identifier)
+            (expression
+              (identifier))
+            (expression
+              (identifier)))))
+      (let_clause
+        (identifier)
+        (expression
+          (binary_expression
+            (expression
+              (identifier))
+            (binary_operator)
+            (expression
+              (identifier)))))
+      (expression
+        (binary_expression
+          (expression
+            (identifier))
+          (binary_operator)
+          (expression
+            (identifier))))))
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_body
+      (expression
+        (binary_expression
+          (expression
+            (identifier))
+          (binary_operator)
+          (expression
+            (identifier))))))
+  (function_definition
+    (identifier)
+    (type_expression
+      (primitive_type))
+    (function_target
+      (string_literal))))

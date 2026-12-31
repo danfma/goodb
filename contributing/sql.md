@@ -41,6 +41,13 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   statement. PostgreSQL finds the types of a `UNION ALL` two queries at a time, so whatever is not a column of the
   very type is cast, a `NULL` too.
 
+- The body of a function that is written in GoodbQL is translated at each call (`FunctionCallTranslator`, `FunctionBodyScope`),
+  with the operands of the call as its names, each in a `GroupExpr` unless it is one term. An argument that is read more than
+  once and may change (`SqlInspect.MayChange`: a call of the database, or a query) is a `ComputeJoin` before the clause
+  (`ComputedValues`). On PostgreSQL one that reads no column gets a condition over a column of the row (`PerRowOf`), or
+  it is computed once for all the rows. A new clause that cannot take a `ComputeJoin` has to leave `Computed` out of its
+  scope, and the call is then `ORM703` ([103](../specs/103-functions-in-goodbql/spec.md)).
+
 ## Columns, types and casts
 
 - `ColumnTypeTable` is the one place that says the column of a type. A column of another type (`@postgres::column_type`)

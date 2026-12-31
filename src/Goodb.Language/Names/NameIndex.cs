@@ -396,7 +396,7 @@ internal sealed class NameIndex(
             if (functionOf(module, written) is { } place)
             {
                 Add(moduleLocation, module, NameKind.Module, place.Module);
-                Add(location, written, NameKind.DatabaseFunction, place.Name);
+                Add(location, written, place.Kind, place.Name);
             }
         }
 

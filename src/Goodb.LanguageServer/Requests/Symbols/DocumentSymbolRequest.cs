@@ -31,7 +31,7 @@ internal sealed class DocumentSymbolRequest : ILanguageRequest
             NameKind.Query or NameKind.Mutation => 6,
             NameKind.Member => 8,
             NameKind.Trait => 11,
-            NameKind.DatabaseFunction => 12,
+            NameKind.DatabaseFunction or NameKind.WrittenFunction => 12,
             NameKind.Scalar or NameKind.Record => 23,
             NameKind.Alias => 26,
             _ => throw new NotSupportedException($"Unknown kind of symbol: {kind}"),

@@ -67,6 +67,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | A length of two bounds, `@length(min, max)` | **Implemented** | One constraint, on `String` and `Bytes`. |
 | Defaults that a function of the database gives | **Implemented** | `@default(f())` with a declared function; on SQLite the application registers it. See [the guide](guides/schema-basics.md#a-default-that-a-function-gives). |
 | Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `postgres::policy` without isolation. The tenant may lead a key of several members, and a policy may be for a role (`to:`), as that of a process that serves every tenant. See [multi-tenancy](guides/multi-tenancy.md). |
+| Functions written in GoodbQL | **Implemented** | `function name(…) { … }`: the build writes the body where it is called, on both databases. The body reads no rows. See [the guide](guides/advanced-units.md#functions-with-a-body). |
 | Logging the SQL through `Microsoft.Extensions.Logging` | **Implemented** | Category `Goodb.Sql`; values of parameters only when asked for. See [logging the SQL](guides/sessions-and-transactions.md#logging-the-sql). |
 | A session over a connection and a transaction of the application | **Implemented** | PostgreSQL and SQLite; a unit inside it is a savepoint. See [a transaction that is already open](guides/sessions-and-transactions.md#in-a-transaction-that-is-already-open). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |

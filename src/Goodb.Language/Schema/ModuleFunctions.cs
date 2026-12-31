@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 
@@ -25,7 +26,13 @@ internal static class ModuleFunctions
         var project = new ProjectFunctions(given);
 
         return Called([
-            .. given.Select(x => x with { ModuleFunctions = Placeless(project, x.ModuleName) }),
+            .. given.Select(x =>
+                x with
+                {
+                    ModuleFunctions = Placeless(project, x.ModuleName),
+                    WrittenFunctionsCalled = WrittenCalledBy(x, project),
+                }
+            ),
         ]);
     }
 
@@ -54,17 +61,33 @@ internal static class ModuleFunctions
         ILookup<(string, string), DatabaseFunction> declared
     ) =>
         new([
-            .. file
-                .Entities.SelectMany(x =>
-                    x.Properties.Select(y => y.Default?.Call)
-                        .Concat(x.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
-                )
-                .Where(x => x?.Library is { } module && module != file.ModuleName)
-                .Select(x => (Module: x!.Library!, x.Name))
+            .. CallsOf(file)
+                .Where(x => x.Library is { } module && module != file.ModuleName)
+                .Select(x => (Module: x.Library!, x.Name))
                 .Distinct()
                 .SelectMany(x =>
                     declared[x].Take(1).Select(f => new FunctionOfModule(x.Module, f))
                 ),
+        ]);
+
+    private static IEnumerable<FunctionExpression> CallsOf(SchemaModel file) =>
+        file
+            .Entities.SelectMany(x =>
+                x.Properties.Select(y => y.Default?.Call)
+                    .Concat(x.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
+            )
+            .OfType<FunctionExpression>();
+
+    private static EquatableArray<string> WrittenCalledBy(
+        SchemaModel file,
+        ProjectFunctions project
+    ) =>
+        new([
+            .. CallsOf(file)
+                .Select(x => (Module: x.Library ?? file.ModuleName, x.Name))
+                .Distinct()
+                .Where(x => project.Written.Find(x.Module, x.Name) is not null)
+                .Select(x => DeclaredFunctions.WrittenKey(x.Module, x.Name)),
         ]);
 
     // Without their places, which no rule of a default asks for: a line moved in the file that declares a function then

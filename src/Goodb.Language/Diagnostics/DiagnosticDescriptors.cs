@@ -3628,6 +3628,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM700 — the body of a function reads something else than its parameters (103).</summary>
+    public static readonly DiagnosticDescriptor FunctionBodyOnlyComputes = new(
+        id: "ORM700",
+        title: "Function body that does more than compute",
+        messageFormat: "{0}; the body of a function only computes, with its parameters, its 'let's, literals and other functions",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM701 — a function that is written in GoodbQL calls itself (103).</summary>
+    public static readonly DiagnosticDescriptor FunctionCallsItself = new(
+        id: "ORM701",
+        title: "Function that calls itself",
+        messageFormat: "Function '{0}' calls itself: {1}; its body is written where it is called, which would never end",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM702 — the body of a function is not of the type that is declared (103).</summary>
+    public static readonly DiagnosticDescriptor FunctionResultMismatch = new(
+        id: "ORM702",
+        title: "Function body of another type than its result",
+        messageFormat: "Function '{0}' is declared to give {1}, and its body gives {2}; {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM703 — a value that may change is read twice and cannot be computed once (103).</summary>
+    public static readonly DiagnosticDescriptor ArgumentNotHeld = new(
+        id: "ORM703",
+        title: "Argument that would be computed more than once",
+        messageFormat: "'{0}' reads '{1}' more than once, and this value may be another one each time it is computed; it cannot be computed once {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM704 — what a call becomes is too large (103).</summary>
+    public static readonly DiagnosticDescriptor FunctionCallTooLarge = new(
+        id: "ORM704",
+        title: "Function call that becomes too large",
+        messageFormat: "The call of '{0}' becomes too large to be written in the statement: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>
     /// ORM699 — a materialized view reads a table with row level security through what the project does not make, which the
     /// database alone knows (099).

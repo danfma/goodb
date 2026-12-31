@@ -45,6 +45,29 @@ internal static class SqlInspect
         Func<SqlExpr, bool> wrapsInSubquery
     ) => HasWrappedGroupAggregate(expr, groupAlias, wrapsInSubquery, insideWrapper: false);
 
+    /// <summary>
+    /// Whether <paramref name="expr"/> may be another value each time it is computed (103): what a function of the
+    /// database gives is known by the database alone, and so are the rows that a query reads first.
+    /// </summary>
+    public static bool MayChange(SqlExpr expr) =>
+        Any(expr, static x => x is DatabaseCallExpr || IsSubqueryNode(x));
+
+    /// <summary>
+    /// Whether <paramref name="expr"/> is made of more than <paramref name="parts"/>, or has more than
+    /// <paramref name="levels"/> of them inside one another. It looks no further than that.
+    /// </summary>
+    public static bool Exceeds(SqlExpr expr, int parts, int levels)
+    {
+        var left = parts;
+
+        bool Visit(SqlExpr node, int below) =>
+            --left < 0
+            || below == 0
+            || AnyChild(node, x => Visit(x, below - 1), skipsSubqueries: false);
+
+        return Visit(expr, levels);
+    }
+
     private static bool HasWrappedGroupAggregate(
         SqlExpr expr,
         string groupAlias,

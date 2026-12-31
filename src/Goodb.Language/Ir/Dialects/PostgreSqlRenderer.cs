@@ -979,8 +979,15 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + value
         + " AS "
         + Quote(compute.Name)
+        + PerRow(compute)
         + " OFFSET 0) "
         + Quote(compute.Alias);
+
+    // Always true. What it reads makes the subquery one of the row, which is then computed again for each.
+    private string PerRow(ComputeJoin compute) =>
+        compute.PerRowOf is { } column
+            ? $" WHERE ({RenderExpr(column, numbered: true)} IS NULL OR TRUE)"
+            : string.Empty;
 
     // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows. One of
     // which the wider type is asked stays as it is.

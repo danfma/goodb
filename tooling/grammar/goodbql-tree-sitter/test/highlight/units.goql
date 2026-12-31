@@ -477,3 +477,17 @@ mutation read_again(refresh: Int, concurrently: Int) {
 # ^ keyword
 #         ^ type
 }
+
+function net(total: Decimal, discount: Decimal?) {
+  # <- keyword
+  #      ^ function
+  #           ^ variable.special
+  let off = discount ?? 0
+  # <- keyword
+  #   ^ variable.special
+  #         ^ variable.special
+  total - fold(off)
+  # <- variable.special
+  #       ^ function
+  #             ^ variable.special
+}

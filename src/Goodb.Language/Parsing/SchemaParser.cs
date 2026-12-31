@@ -37,6 +37,9 @@ internal readonly record struct ParseResult(
     /// <summary>The functions of the database that the file declares (042).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
 
+    /// <summary>The functions that the file writes in GoodbQL (103).</summary>
+    public IReadOnlyList<WrittenFunction> WrittenFunctions { get; init; } = [];
+
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public IReadOnlyList<DatabaseExtension> Extensions { get; init; } = [];
 
@@ -123,6 +126,7 @@ internal sealed class SchemaParser
     private readonly BrokenTypeUses _brokenTypes = new();
 
     private readonly List<DatabaseFunction> _functions = [];
+    private readonly List<WrittenFunction> _writtenFunctions = [];
     private readonly List<DatabaseExtension> _extensions = [];
     private readonly EntityComposition _composition;
     private readonly FileImports _imports;
@@ -209,6 +213,7 @@ internal sealed class SchemaParser
         {
             ModuleLocation = _moduleLocation,
             Functions = _functions,
+            WrittenFunctions = _writtenFunctions,
             Extensions = _extensions,
             Scalars = _declaredScalars,
             Records = _records,
@@ -681,9 +686,19 @@ internal sealed class SchemaParser
     {
         RefuseDangling(annotations, allowsArguments: false);
 
-        if (FunctionSyntax.Read(_tokens, _names) is { } function)
+        if (FunctionSyntax.Read(_tokens, _names) is not { } declaration)
+        {
+            return;
+        }
+
+        if (declaration.OfTheDatabase is { } function)
         {
             _functions.Add(function);
+        }
+
+        if (declaration.Written is { } written)
+        {
+            _writtenFunctions.Add(written);
         }
     }
 

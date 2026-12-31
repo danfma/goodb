@@ -208,6 +208,25 @@ rules {
 - A `check`, the `where:` of an index and a `policy` said "relationship navigation is not allowed" of every dotted name,
   such as `at.year`. Now that is said of a relationship alone. A part of a date or of a moment, `Length` and what is inside a
   `Json` are said to be what the rule does not read, with what to write; and a name that is no member is `ORM031`.
+### Functions — written in GoodbQL, with a body (103, #31)
+
+```goql
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+```
+
+- A `function` with a body in braces is written in GoodbQL: any number of `let`, and one expression, the result. The build
+  writes the body where a unit calls it, on both databases. The database has no such function and no migration mentions it.
+  `function f(…): T = "name"` is a function of the database, as before.
+- The type of the result may be left out; hover shows the one that the build finds.
+- An argument is one value, however often the body reads it: one that may change is computed once for the row, or is `ORM703`
+  where it cannot be.
+- New errors: `ORM700` (the body reads a query, an aggregate or the session), `ORM701` (it calls itself), `ORM702` (it is of
+  another type than it says), `ORM703`, and `ORM704` (a call becomes too large). A `check`, a `policy`, an index and a
+  `@default` call none.
+- The grammars read the body, and the language server completes, shows and finds the parameters and the `let`s in it. The
+  Zed extension pins them, as version 0.40.0.
 
 ### Indexes — the call of a function (101, #203)
 

@@ -31,12 +31,14 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
             scope,
             context,
             stages,
-            LetUses.Of(clauses, query.Body.Select.Expressions)
+            LetUses.Of(clauses, query.Body.Select.Expressions, context.ReadsOf)
         )
         {
             OuterNames = VisibleNames.Empty,
             RootAlias = SingleRowSource.AliasName,
         };
+
+        scope.Computed = new ComputedValues(scope, context, stages, root: null);
 
         clausePlanner.Read(clauses);
 

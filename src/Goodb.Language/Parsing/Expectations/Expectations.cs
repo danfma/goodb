@@ -343,6 +343,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>Whether <c>any</c> and <c>all</c> may be called here where no other of them may (104).</summary>
     public bool AllowsExistence { get; init; }
 
+    /// <summary>Whether a value of the session may be written.</summary>
+    public bool HasSession { get; init; } = true;
+
     /// <summary>Whether <c>??</c> follows the value, so a nullable parameter may stand for a required member.</summary>
     public bool IsCoalesced { get; init; }
 

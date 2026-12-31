@@ -33,6 +33,17 @@ internal sealed record SchemaModel(
     public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
 
     /// <summary>
+    /// The functions written in GoodbQL that the defaults and the indexes of the file call (103), as <c>module.name</c>: none
+    /// is called there, which is told of them.
+    /// </summary>
+    public EquatableArray<string> WrittenFunctionsCalled { get; init; } = new([]);
+
+    /// <summary>
+    /// The functions that the file writes in GoodbQL (103), apart from the others: no table and no migration knows of them.
+    /// </summary>
+    public EquatableArray<WrittenFunction> WrittenFunctions { get; init; } = new([]);
+
+    /// <summary>
     /// The functions of the module of the file, whichever file declares them, which a <c>@default</c> calls (066). Set once
     /// every file is read (<c>ModuleFunctions</c>).
     /// </summary>

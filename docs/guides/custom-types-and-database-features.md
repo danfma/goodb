@@ -598,6 +598,9 @@ commas and no words: `position` is `"position"(text, part)`. A function of your 
 `postgres::"public.coalesce"`. SQLite has functions of some of these names, so `sqlite::"coalesce"` is taken, and so is
 `"coalesce"` in a project of SQLite alone. A migration that was written before still reads such a name.
 
+A function with a body in braces is no function of the database: it is
+[written in GoodbQL](advanced-units.md#functions-with-a-body), and the database never has it.
+
 ### Column Types Of A Function
 
 On PostgreSQL an argument that is not a parameter is cast to the declared type, so a `daterange` column of a `String`

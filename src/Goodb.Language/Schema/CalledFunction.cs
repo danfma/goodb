@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -15,6 +16,17 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
     {
         var module = call.Library ?? functions.Module;
         var declared = functions.Find(module, call.Name);
+
+        if (
+            declared is null
+            && !call.UsesColons
+            && functions.WrittenCalled.Contains(DeclaredFunctions.WrittenKey(module, call.Name))
+        )
+        {
+            return Refused(
+                $"'{call.Name}' is written in GoodbQL, and only a function that the database has is called here"
+            );
+        }
 
         // The clock is asked for as a function of a database would be.
         if (declared is null && call.Name == NativeFunction.Now.Name)

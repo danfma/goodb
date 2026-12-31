@@ -2969,3 +2969,7 @@ create view GoodShop {
   where s.total > 10
   select { s.shop }
 }
+
+create module written_functions
+create entity Buyer { id: Int @primary; name: String }
+create entity Sale { id: Int @primary; buyer: Buyer?; total: Decimal; discount: Decimal?; rate: Decimal; count: Int; name: String; note: String?; is_paid: Bool }

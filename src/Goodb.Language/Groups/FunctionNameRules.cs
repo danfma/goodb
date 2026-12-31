@@ -31,7 +31,9 @@ internal static class FunctionNameRules
         // The second declaration of a name, in the order of the files, is the one reported.
         var functions = ProjectFunctions
             .InOrder(schemas)
-            .SelectMany(x => x.Functions.Select(f => (Module: x.ModuleName, Function: f)));
+            .SelectMany(x =>
+                FunctionDeclaration.In(x).Select(f => (Module: x.ModuleName, Function: f))
+            );
 
         foreach (var (module, function) in functions)
         {
@@ -51,7 +53,7 @@ internal static class FunctionNameRules
         }
     }
 
-    private static DiagnosticInfo Taken(DatabaseFunction function, string holder) =>
+    private static DiagnosticInfo Taken(FunctionDeclaration function, string holder) =>
         new(
             DiagnosticDescriptors.FunctionNameTaken,
             function.Location,

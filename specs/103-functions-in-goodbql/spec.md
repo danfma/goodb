@@ -14,7 +14,7 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
 }
 ```
 
-`select { o.id, net = net(o.total, o.discount) }` is `SELECT o.id, o.total - COALESCE(o.discount, 0) AS net`.
+`select { o.id; net = net(o.total, o.discount) }` is `SELECT o.id, o.total - COALESCE(o.discount, 0) AS net`.
 
 ## The declaration
 
@@ -47,13 +47,15 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
   function of the database or reads rows may give another value the next time, so it is computed once:
   - by a name: `let id = new_id()` before `f(id)` is held once, since a `let` counts how many times the body reads it;
   - where the call stands in a clause of a query, or in its result, and is always computed, by a `let` that the build adds;
-  - anywhere else it is refused (`ORM703`): in a mutation, in a query in parentheses or an aggregate, after a `group`, in a
+  - anywhere else it is refused (`ORM703`): in a mutation, in a query in parentheses or an aggregate, after a `group`, in
+    the `on` of a `join`, in a key of a `group` or of a `pick`, after a page (`skip`, `take`) that ends a stage, in a
     clause with `when`, and in a part that may be skipped (`? :`, `??`, `&&`, `||`), where computing it before would run
     what the query says not to run.
   A `let` of the body is held to the same rule.
-- **FR-013**: An argument that no part of the body reads is checked and not written.
-- **FR-014**: What a call becomes has at most 512 levels and 4096 parts (`ORM704`): functions that call others twice double
-  at each step.
+- **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. It
+  counts as called, as what an unused `let` calls does (FR-015).
+- **FR-014**: What a call becomes has at most 512 levels and 4096 parts, and functions call one another at most 32 deep
+  (`ORM704`): functions that call others twice double at each step.
 - **FR-015**: A unit that calls one does not run on a database where a function that the body calls has no name, as if it
   called that function itself.
 

@@ -20,6 +20,7 @@ public sealed class DefinitionRepositoryTests
         NameKind.Binding,
         NameKind.RowAlias,
         NameKind.DatabaseFunction,
+        NameKind.WrittenFunction,
         NameKind.Module,
         NameKind.SessionValue,
     ];

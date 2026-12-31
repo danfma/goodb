@@ -51,6 +51,20 @@ internal sealed class ClausePlanner(
             stages.Close();
         }
 
+        // The keys of a 'group' and of a 'pick' are written again elsewhere, and an 'on' is read before its row is there.
+        var computed = scope.Computed;
+
+        if (clause is JoinClause or GroupClause or PickClause)
+        {
+            scope.Computed = null;
+        }
+
+        ReadIntoStage(clause);
+        scope.Computed = computed;
+    }
+
+    private void ReadIntoStage(QueryClause clause)
+    {
         switch (clause)
         {
             case WhereClause x:
@@ -372,17 +386,7 @@ internal sealed class ClausePlanner(
             return value with { Sql = new GroupExpr(value.Sql) };
         }
 
-        var alias = context.ComputedAlias(clause.Name);
-        scope.DeclareAlias(alias);
-
-        stages.Current.Steps.Add(
-            new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))
-            {
-                After = [.. stages.Current.Where],
-            }
-        );
-
-        return value.AsColumn(alias, clause.Name);
+        return new ComputedValues(scope, context, stages, RootAlias).Add(clause.Name, value);
     }
 
     private void Unused(System.Action check)

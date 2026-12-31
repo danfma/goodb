@@ -328,8 +328,8 @@ internal sealed partial class ScopeTypes(
             : null;
 
     private ReceiverType.OfValue? OfFunction(FunctionExpression call) =>
-        entities.Functions.Find(call.Library ?? module, call.Name) is { } function
-            ? new ReceiverType.OfValue(function.ResultType)
+        entities.Functions.ResultTypeOf(call, module) is { } result
+            ? new ReceiverType.OfValue(result.Name)
             : null;
 
     private ReceiverType? OfPath(NameExpression path)

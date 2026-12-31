@@ -103,6 +103,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   name. `Json`, `JsonText`, `Bytes` and the collections of values each lack some of it.
 - `unique` with `where:` is an index (`EntityModel.Indexes`) and never a constraint. No foreign key, `Map` key or
   `GetAsync` may rely on it ([063](../specs/063-indexes/spec.md)).
+- `WrittenFunctions` judges the body of each function that is written in GoodbQL once, after those that it calls, and tells
+  its errors there. A call of one with an error says nothing more ([103](../specs/103-functions-in-goodbql/spec.md)).
 - `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
   The function is that of the module where the default is written, also for a `trait` that another module extends
   (`SchemaCallModules`, which does it for an index too, [072](../specs/072-defaults-across/spec.md)).

@@ -59,6 +59,7 @@ internal static class DocumentOutline
                 or NameKind.Record
                 or NameKind.Alias
                 or NameKind.DatabaseFunction
+                or NameKind.WrittenFunction
                 or NameKind.Member
                 or NameKind.Rules
                 or NameKind.Query

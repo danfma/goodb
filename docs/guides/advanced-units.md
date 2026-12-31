@@ -266,6 +266,60 @@ A `@check` does not call a function (`ORM374`): the database asks there that it 
 the declaration does not say. A `@default` may call one, with literals as arguments: see
 [a default that a function gives](schema-basics.md#a-default-that-a-function-gives).
 
+## Functions With A Body
+
+A calculation that several units repeat can have a name. A function with a body in braces is written in GoodbQL, at the level of
+a module:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  rate: Decimal
+}
+-->
+```goql
+function net(total: Decimal, discount: Decimal?) {
+  total - (discount ?? 0)
+}
+
+function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decimal {
+  let base = net(total, discount)
+  base + base * rate
+}
+
+query totals() {
+  from o in Order
+  where net(o.total, o.discount) > 100
+  select { o.id; net = net(o.total, o.discount); taxed = net_with_tax(o.total, o.discount, o.rate) }
+}
+```
+
+**The build writes the body where it is called**: `net(o.total, o.discount)` is `o.total - COALESCE(o.discount, 0)` in the SQL.
+The database has no such function, no migration mentions it, SQLite has it too, and an index over what the body reads still
+serves a `where` that calls it.
+
+- `=` names a function of the database, and `{ }` is a body: any number of `let`, and then one expression, which is the
+  result. There is no `return`.
+- The type of the result may be left out, and is then the one of the body, with `?` when the body can be null. Hover shows it.
+  Where it is written, the body has to be of that type (`ORM702`).
+- A parameter is a value type, with `?` where it takes null. Collections and `@postgres::column_type` are of functions of the
+  database (`ORM370`).
+- It is called where a function of the database is, in queries and mutations, as `module.name` from another module and from
+  other bodies. The database keeps what is in a `check`, a `policy`, an index or a `@default`, and none of them calls one
+  (`ORM374`, `ORM508`, `ORM156`).
+- A body only computes: it reads no query, aggregates no rows and reads no `session::` value (`ORM700`). Give it those as
+  arguments.
+- A function does not call itself, directly or through others (`ORM701`, with the path), and what a call becomes has a limit
+  of size (`ORM704`).
+
+An argument is one value, however often the body reads it. One that may be another value each time it is computed, as what
+a function of the database gives, is computed once for each row, before the clause that calls. Where there is no place for that,
+it is `ORM703`: in a mutation, in a query in parentheses, after a `group`, in the `on` of a `join`, in the keys of a `group` or a
+`pick`, in a clause with `when`, and on a side of `? :`, `??`, `&&` or `||` that is not always computed. Pass such a value as a
+parameter of the unit. An argument that the body does not read is checked, and is not in the SQL.
+
 ## SQL Of Your Own
 
 For what GoodbQL does not say yet, such as a recursive query or a session variable, a session runs SQL that you write,

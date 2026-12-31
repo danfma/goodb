@@ -314,7 +314,7 @@ internal sealed class AggregatePlanner(
         LetSymbol? element
     )
     {
-        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
+        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions, context.ReadsOf);
 
         new ClausePlanner(scope, context, innerRows.Stages, uses)
         {

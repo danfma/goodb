@@ -26,7 +26,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private JsonValueTranslator JsonValues => new(scope, this);
 
     /// <summary>Returns the SQL condition, or <see langword="null"/> after reporting why there is none.</summary>
-    public SqlExpr? Condition(Expression expression) => Truth(expression)?.Sql;
+    public SqlExpr? Condition(Expression expression) =>
+        Truth(expression) is { } truth ? Alone(expression, truth).Sql : null;
 
     private Operand? Truth(Expression expression)
     {
@@ -433,7 +434,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     /// A value computed for a place of type <paramref name="expected"/>, which gives its number literals their type.
     /// </summary>
     public Operand? Value(Expression expression, GoodbType expected) =>
-        Hinted(expression, expected);
+        Hinted(expression, expected) is { } value ? Alone(expression, value) : null;
 
     /// <summary>
     /// The value that is assigned to a member. It alone takes <c>null</c> as a branch of its <c>? :</c> (052).
@@ -506,7 +507,17 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         };
 
     /// <summary>The value a result or a key is made of, with its own type.</summary>
-    public Operand? Read(Expression expression) => Translate(expression, expected: null);
+    public Operand? Read(Expression expression) =>
+        Translate(expression, expected: null) is { } value ? Alone(expression, value) : null;
+
+    // The body of a function (103) is kept whole beside an operator, and here nothing is beside it.
+    private static Operand Alone(Expression expression, Operand value) =>
+        expression is FunctionExpression && value.Sql is GroupExpr group
+            ? value with
+            {
+                Sql = group.Inner,
+            }
+            : value;
 
     // 'alias.member.Length' is written like a path, so it is one until no member is found under that name.
     private Operand? Name(NameExpression name)
@@ -550,6 +561,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private Operand? Choice(ChoiceExpression choice, GoodbType? expected, bool isAssigned)
     {
         var condition = Condition(choice.Condition);
+
+        using var part = scope.Skippable();
         var (then, otherwise) = Branches(choice, expected, isAssigned);
 
         if (condition is null || then is null || otherwise is null)
@@ -645,7 +658,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
     {
-        var (value, fallback) = Pair(coalesce.Left, coalesce.Right, expected);
+        var (value, fallback) = Pair(
+            coalesce.Left,
+            coalesce.Right,
+            expected,
+            skippable: coalesce.Right
+        );
 
         if (value is null || fallback is null)
         {
@@ -704,20 +722,33 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private (Operand? First, Operand? Second) Pair(
         Expression first,
         Expression second,
-        GoodbType? expected
+        GoodbType? expected,
+        Expression? skippable = null
     )
     {
         if (IsLiteral(first) && !IsLiteral(second))
         {
-            var (typed, literal) = Pair(second, first, expected);
+            var (typed, literal) = Pair(second, first, expected, skippable);
 
             return (literal, typed);
         }
 
-        var one = Typed(first, expected);
-        var other = Typed(second, one is not null && !IsLiteral(first) ? one.Type : expected);
+        var one = OfAPair(first, expected, skippable);
+
+        var other = OfAPair(
+            second,
+            one is not null && !IsLiteral(first) ? one.Type : expected,
+            skippable
+        );
 
         return (one, other);
+    }
+
+    private Operand? OfAPair(Expression expression, GoodbType? hint, Expression? skippable)
+    {
+        using var part = scope.Skippable(ReferenceEquals(expression, skippable));
+
+        return Typed(expression, hint);
     }
 
     // A number literal keeps its own type where the hint cannot hold it, and so does any other literal.
@@ -755,6 +786,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private Operand? Logical(LogicalExpression logical)
     {
         var left = Truth(logical.Left);
+
+        using var part = scope.Skippable();
         var right = Truth(logical.Right);
 
         if (left is null || right is null)

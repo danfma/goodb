@@ -1605,7 +1605,7 @@
       ]
     },
     "function": {
-      "comment": "The declaration of a function of the database (042).",
+      "comment": "The declaration of a function of the database (042), or of one with a body (103), which reads as a value of a unit does.",
       "begin": "\\b(function)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
       "beginCaptures": {
         "1": {
@@ -1619,6 +1619,26 @@
       "patterns": [
         {
           "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#string"
+            },
+            {
+              "comment": "A body has no rows, so a name alone is a parameter or a 'let'.",
+              "match": "(?<![A-Za-z0-9_.:])(?!(?:let|is|in|not|null|true|false|like|as|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|::|=(?!=)))",
+              "name": "variable.parameter.goodbql"
+            },
+            {
+              "include": "#clauses"
+            }
+          ]
         },
         {
           "include": "#annotation"

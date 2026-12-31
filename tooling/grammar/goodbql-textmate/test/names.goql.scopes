@@ -192,3 +192,22 @@ entity postgres { sqlite: Int @postgres::primary; }
 #                             ^ punctuation.definition.annotation
 #                              ^ support.constant.dialect
 #                                        ^ entity.name.function.decorator
+
+# A function with a body (103): it has no rows, so a name alone is a parameter or a 'let'.
+function net(total: Decimal, discount: Decimal?) {
+# <- keyword.control
+#        ^ entity.name.function
+#            ^ variable.parameter
+  let off = discount ?? 0
+# ^ keyword.control
+#     ^ variable.other.constant
+#           ^ variable.parameter
+  total - fold(off)
+# ^ variable.parameter
+#         ^ entity.name.function
+#              ^ variable.parameter
+}
+
+function after(value: String): String = "after"
+# <- keyword.control
+#        ^ entity.name.function

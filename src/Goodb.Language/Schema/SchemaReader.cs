@@ -176,6 +176,7 @@ internal static class SchemaReader
             Records = new EquatableArray<RecordModel>([.. parse.Records]),
             Views = ViewsOf(filePath, text, names, parse),
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
+            WrittenFunctions = new EquatableArray<WrittenFunction>([.. parse.WrittenFunctions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),
             // Only a file that says something of the schema is told that it disagrees, or has a function whose call may
             // name the module. Keeping the place of no other keeps the model of a file of units as it was when a line
@@ -185,6 +186,7 @@ internal static class SchemaReader
                 || parse.Entities.Count > 0
                 || parse.Functions.Count > 0
                 || parse.Views.Count > 0
+                || parse.WrittenFunctions.Count > 0
                     ? parse.ModuleLocation
                     : null,
         };

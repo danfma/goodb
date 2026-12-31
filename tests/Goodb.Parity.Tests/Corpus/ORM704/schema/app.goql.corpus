@@ -1,0 +1,15 @@
+module app
+entity E { id: Int @primary }
+function f0(a: Int): Int { a + a }
+function f1(a: Int): Int { f0(a) + f0(a) }
+function f2(a: Int): Int { f1(a) + f1(a) }
+function f3(a: Int): Int { f2(a) + f2(a) }
+function f4(a: Int): Int { f3(a) + f3(a) }
+function f5(a: Int): Int { f4(a) + f4(a) }
+function f6(a: Int): Int { f5(a) + f5(a) }
+function f7(a: Int): Int { f6(a) + f6(a) }
+function f8(a: Int): Int { f7(a) + f7(a) }
+function f9(a: Int): Int { f8(a) + f8(a) }
+function f10(a: Int): Int { f9(a) + f9(a) }
+function f11(a: Int): Int { f10(a) + f10(a) }
+function f12(a: Int): Int { f11(a) + f11(a) }

@@ -194,7 +194,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         string alias
     )
     {
-        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
+        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions, context.ReadsOf);
 
         new ClausePlanner(scope, context, stages, uses)
         {

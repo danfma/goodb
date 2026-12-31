@@ -51,6 +51,9 @@ internal enum NameKind
     /// <summary>A function of the database, which a module declares.</summary>
     DatabaseFunction,
 
+    /// <summary>A function that a module writes in GoodbQL (103).</summary>
+    WrittenFunction,
+
     /// <summary>The database before a <c>::</c>, as <c>postgres</c>.</summary>
     Database,
 

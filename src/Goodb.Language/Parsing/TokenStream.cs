@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -411,6 +412,61 @@ internal sealed class TokenStream
         _pos = parser.Position;
 
         return expression;
+    }
+
+    /// <summary>
+    /// A value that the body of a function computes (103), read as one of a unit is, or <see langword="null"/> after
+    /// reporting why there is none.
+    /// </summary>
+    /// <param name="parameters">The names of the parameters of the function.</param>
+    /// <param name="names">The names that the body gave before.</param>
+    /// <param name="module">What the names of the module mean.</param>
+    /// <param name="query">What is said of a query, which a body has none of.</param>
+    /// <param name="onBrokenType">Told of a type that is refused where it is declared.</param>
+    public Expression? ReadComputation(
+        ICollection<string> parameters,
+        NamesInScope names,
+        ModuleNames module,
+        NestedQueryRefusal query,
+        System.Action onBrokenType
+    )
+    {
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            DecodeText,
+            parameters,
+            inCheck: false,
+            names: names,
+            said: Said,
+            cursor: Asked,
+            qualifications: new ModuleQualifications(module)
+        )
+        {
+            NestedQueryRefusal = query,
+            HasSession = false,
+            TypeNames = module,
+            OnBrokenType = onBrokenType,
+        };
+
+        var value = parser.Parse();
+        _pos = parser.Position;
+
+        return value;
+    }
+
+    private string DecodeText(string raw)
+    {
+        var value = TextLiteral.Decode(raw, out var unknownEscape);
+
+        if (value is null)
+        {
+            Error($"'{unknownEscape}' is not an escape; write '\\\\' for a backslash");
+        }
+
+        return value ?? raw;
     }
 
     /// <summary>

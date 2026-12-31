@@ -1,0 +1,5 @@
+module app
+entity E { id: Int @primary }
+function new_id(): Uuid = "new_id"
+function same(a: Uuid) { a == a }
+mutation m() { delete E e where same(new_id()) }

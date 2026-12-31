@@ -632,6 +632,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
+        // 103: what is wrong with a body is told in it once, whatever calls it.
+        context.RegisterSourceOutput(
+            entities,
+            static (productionContext, projectEntities) =>
+            {
+                foreach (var diagnostic in projectEntities.Functions.Written.Problems)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
         var queries = namedFiles

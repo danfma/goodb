@@ -322,22 +322,35 @@ module.exports = grammar({
     ),
 
     // A function of the database (042): `function name(value: String?): String? = "schema.name"`, or one name for each
-    // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062).
+    // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062). One with
+    // a body in place of the name is written in GoodbQL (103), and its result may have no type.
     function_definition: $ => seq(
       'function',
       field('name', $.identifier),
       '(',
       optional(seq($.function_parameter, repeat(seq(',', $.function_parameter)))),
       ')',
+      choice(
+        seq(
+          $._function_result,
+          '=',
+          $.function_target,
+          repeat(seq(',', $.function_target)),
+          $._item_end,
+        ),
+        seq(optional($._function_result), $.function_body, optional(';')),
+      ),
+    ),
+
+    _function_result: $ => seq(
       ':',
       $.type_expression,
       optional('?'),
       optional($._inline_annotations),
-      '=',
-      $.function_target,
-      repeat(seq(',', $.function_target)),
-      $._item_end,
     ),
+
+    // What a function that is written in GoodbQL gives (103): any number of `let`, and one expression.
+    function_body: $ => seq('{', repeat($.let_clause), $.expression, optional(';'), '}'),
 
     function_parameter: $ => seq(
       field('name', $.identifier),

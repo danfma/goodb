@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -18,6 +19,9 @@ internal sealed class DeclaredFunctions(string module, FunctionLookup find)
 {
     public string Module => module;
 
+    /// <summary>Those that are called and are written in GoodbQL (103), as <see cref="WrittenKey"/> names them.</summary>
+    public IReadOnlyCollection<string> WrittenCalled { get; init; } = [];
+
     public FunctionLookup Find => find;
 
     /// <summary>The call that the <c>@default</c> of <paramref name="member"/> writes, or null.</summary>
@@ -35,5 +39,10 @@ internal sealed class DeclaredFunctions(string module, FunctionLookup find)
                             x.Module == module && x.Function.Name == name
                         )
                         ?.Function
-        );
+        )
+        {
+            WrittenCalled = file.WrittenFunctionsCalled,
+        };
+
+    public static string WrittenKey(string module, string name) => module + "." + name;
 }

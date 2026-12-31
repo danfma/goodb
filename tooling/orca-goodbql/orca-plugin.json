@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "goodb-syntax",
   "name": "Goodb",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Syntax highlighting for GoodbQL (.goql) and Goodb migrations (.goml).",
   "engines": {
     "orca": ">=1.4.246"
