@@ -28,8 +28,8 @@ tests/Goodb.Providers.ConformanceTests/schema/items.goql:written:value:property:
 # of symbols, and not after the word 'in', so it takes this one for a member.
 tests/Goodb.Providers.ConformanceTests/schema/precedence.goql:values:value:property:1
 
-# A bare parameter in a choice of a value that is assigned (052): TextMate does not tell it from a row, and leaves it
-# without a color.
+# A bare parameter or 'let' in a choice of a value that is assigned (052): TextMate does not tell it from a row, and
+# leaves it without a color.
 tests/Goodb.Providers.ConformanceTests/schema/column_types.goql:new_address:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/column_types.goql:new_external:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/column_types.goql:new_legacy:value:variable:1
@@ -45,6 +45,7 @@ tests/Goodb.Providers.ConformanceTests/schema/missing.goql:new_price:value:varia
 tests/Goodb.Providers.ConformanceTests/schema/missing.goql:new_token:value:variable:3
 tests/Goodb.Providers.ConformanceTests/schema/missing.goql:new_wall:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/missing.goql:new_whole:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql:r:value:variable:1
 tests/Goodb.UserTypes.Persistence/absence.goql:blob:value:variable:1
 tests/Goodb.UserTypes.Persistence/absence.goql:mail:value:variable:1
 tests/Goodb.UserTypes.Persistence/absence.goql:seen_at:value:variable:1
