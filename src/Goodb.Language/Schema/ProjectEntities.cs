@@ -102,26 +102,19 @@ internal sealed class ProjectEntities
 
     private readonly Dictionary<(string Module, string Name), SessionValueAccess> _sessions = new();
 
-    private readonly List<PolicedEntity> _policed = [];
+    private List<PolicedEntity> _policed = [];
 
-    private readonly List<SchemaModel> _files;
+    private readonly IReadOnlyList<SchemaModel> _files;
 
-    /// <param name="schemas">The schemas of every file, each entity declared once.</param>
-    /// <param name="settings">The settings of the project.</param>
-    /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
-    /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
-    /// <param name="names">Told what the queries of the views name (099); null where nobody asks.</param>
-    public ProjectEntities(
-        IEnumerable<SchemaModel> schemas,
+    private ProjectEntities(
+        IReadOnlyList<SchemaModel> files,
         ProjectSettings settings,
-        FunctionLookup? defaultFunctions = null,
-        WithheldDeclarations? withheld = null,
-        NameIndex? names = null
+        FunctionLookup? defaultFunctions,
+        WithheldDeclarations? withheld
     )
     {
         Settings = settings;
         Withheld = withheld ?? WithheldDeclarations.None;
-        var files = schemas.ToList();
         Functions = new ProjectFunctions(files);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
         Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
@@ -226,13 +219,6 @@ internal sealed class ProjectEntities
         }
 
         _files = files;
-        Views = ViewsOf(files, names);
-
-        // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).
-        if (Views.Views.Count > 0)
-        {
-            _policed = [.. _policed.Select(x => x.ReadBy(Views.Views))];
-        }
     }
 
     public ProjectSettings Settings { get; }
@@ -255,13 +241,13 @@ internal sealed class ProjectEntities
     /// <summary>
     /// Whether no statement planned over these entities has a session, as those of a migration have none (031).
     /// </summary>
-    public bool HasNoSession { get; init; }
+    public bool HasNoSession { get; private set; }
 
     /// <summary>The entities of every module whose tables have a policy.</summary>
     public IReadOnlyList<PolicedEntity> Policed => _policed;
 
     /// <summary>The views of every module (099), and what is wrong with those that have no members.</summary>
-    public ResolvedViews Views { get; }
+    public ResolvedViews Views { get; private set; } = ResolvedViews.None;
 
     /// <summary>
     /// <see cref="Targets"/>, each with the file that declares it, which gives the namespace of its key type to who is in
@@ -422,9 +408,21 @@ internal sealed class ProjectEntities
         ];
     }
 
-    private ResolvedViews ViewsOf(IReadOnlyList<SchemaModel> files, NameIndex? names)
+    // Apart from the constructor: the query of a view is planned against the entities, which have to be gathered.
+    private void ResolveViews(NameIndex? names)
     {
-        var declared = files
+        Views = ViewsOf(names);
+
+        // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).
+        if (Views.Views.Count > 0)
+        {
+            _policed = [.. _policed.Select(x => x.ReadBy(Views.Views))];
+        }
+    }
+
+    private ResolvedViews ViewsOf(NameIndex? names)
+    {
+        var declared = _files
             .SelectMany(x => x.Views, (schema, view) => new DeclaredView(schema, view))
             .ToList();
 
@@ -478,6 +476,32 @@ internal sealed class ProjectEntities
         _tables.Add(name, added);
 
         return added;
+    }
+
+    /// <summary>Gathers the entities, and then gives each view its members (099).</summary>
+    /// <param name="schemas">The schemas of every file, each entity declared once.</param>
+    /// <param name="settings">The settings of the project.</param>
+    /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
+    /// <param name="names">Told what the queries of the views name (099); null where nobody asks.</param>
+    /// <param name="hasNoSession">See <see cref="HasNoSession"/>.</param>
+    /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
+    public static ProjectEntities Of(
+        IEnumerable<SchemaModel> schemas,
+        ProjectSettings settings,
+        FunctionLookup? defaultFunctions = null,
+        NameIndex? names = null,
+        bool hasNoSession = false,
+        WithheldDeclarations? withheld = null
+    )
+    {
+        var entities = new ProjectEntities([.. schemas], settings, defaultFunctions, withheld);
+
+        entities.ResolveViews(names);
+
+        // After the views, which are planned as those of the application are.
+        entities.HasNoSession = hasNoSession;
+
+        return entities;
     }
 
     // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.

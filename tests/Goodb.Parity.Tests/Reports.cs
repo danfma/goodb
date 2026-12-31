@@ -99,7 +99,7 @@ internal static class Reports
 
         var declared = EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList();
 
-        var entities = new ProjectEntities(declared, settings);
+        var entities = ProjectEntities.Of(declared, settings);
         var broken = project.Files.Where(x => x.Units.Diagnostics.Count > 0).ToList();
 
         var judged = broken.SelectMany(x =>

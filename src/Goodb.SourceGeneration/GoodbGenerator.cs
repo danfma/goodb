@@ -584,7 +584,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(withheldDeclarations)
             .Select(
                 static (pair, _) =>
-                    new ProjectEntities(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
+                    ProjectEntities.Of(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
             );
 
         // What is wrong with the views, which the entities of the project say as they give them their members (099).

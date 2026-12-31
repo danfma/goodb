@@ -88,7 +88,7 @@ public sealed class LanguageServerAgreementTests
             settings
         );
 
-        var entities = new ProjectEntities(
+        var entities = ProjectEntities.Of(
             EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList(),
             settings
         );

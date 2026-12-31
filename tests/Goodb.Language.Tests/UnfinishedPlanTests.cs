@@ -48,7 +48,7 @@ public sealed class UnfinishedPlanTests
             .Run([new ProjectFile("schema/app.goql", Schema + unit)], Settings)
             .Files[0];
 
-        var entities = new ProjectEntities([file.Schema], Settings);
+        var entities = ProjectEntities.Of([file.Schema], Settings);
         var queries = QueryJudge.Judge(QueryFile.Of(file.Path, file.Units), entities);
         var mutations = MutationJudge.Judge(CommandFile.Of(file.Path, file.Units), entities);
 

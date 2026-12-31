@@ -244,7 +244,7 @@ public sealed class DataStatementDefaultTests
             0
         ];
 
-        var entities = new ProjectEntities([file.Schema], settings);
+        var entities = ProjectEntities.Of([file.Schema], settings);
 
         return MutationJudge
             .Judge(CommandFile.Of(file.Path, file.Units), entities)

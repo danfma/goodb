@@ -60,17 +60,15 @@ internal static class ReplayedViewRules
 
     /// <summary>The entities of a state, its views among them, each with its members.</summary>
     public static ProjectEntities EntitiesOf(SchemaState state, NamingConvention convention) =>
-        new(
+        ProjectEntities.Of(
             state.Modules,
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {
                 Database = state.Database,
             },
-            state.Function
-        )
-        {
-            HasNoSession = true,
-        };
+            state.Function,
+            hasNoSession: true
+        );
 
     private static IEnumerable<(string View, string Other)> SharedNames(
         ReplayedDatabase database,

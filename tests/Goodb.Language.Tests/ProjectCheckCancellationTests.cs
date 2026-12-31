@@ -69,7 +69,7 @@ public sealed class ProjectCheckCancellationTests
         var names = ProjectNames.Resolve([FileDeclarations.Read(App.Path, App.Text)]);
         var parse = UnitParser.Parse(App.Path, App.Text, names.Of(App.Path).Module);
         var given = new CancellationToken(canceled: true);
-        var entities = new ProjectEntities([], Settings);
+        var entities = ProjectEntities.Of([], Settings);
 
         await Assert
             .That(() => QueryJudge.Judge(QueryFile.Of(App.Path, parse), entities, given))

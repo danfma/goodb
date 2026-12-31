@@ -165,7 +165,7 @@ internal static class GoodbCompletions
             WithWhatWasLost(schema, before),
         ];
 
-        var entities = new ProjectEntities(
+        var entities = ProjectEntities.Of(
             EntityDeclarations.FirstOfEach(schemas).ToList(),
             question.Settings
         );

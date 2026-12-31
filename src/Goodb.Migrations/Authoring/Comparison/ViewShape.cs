@@ -47,7 +47,7 @@ internal sealed record ViewShape(string Module, EntityModel Model)
             return views;
         }
 
-        var project = new ProjectEntities(
+        var project = ProjectEntities.Of(
             modules,
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {
