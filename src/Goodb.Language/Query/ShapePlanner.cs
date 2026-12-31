@@ -511,7 +511,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 return null;
             }
 
-            // A query that a 'let' names is planned for each member that reads it; what refuses its 'into' or its names is said once.
+            // A query that a 'let' names is planned for each member that reads it; what refuses its 'into' or its names is
+            // said once.
             if (_refusedQueries.Contains(rows.Query.Location))
             {
                 return null;
