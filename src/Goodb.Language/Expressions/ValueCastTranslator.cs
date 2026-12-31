@@ -27,7 +27,17 @@ internal sealed class ValueCastTranslator(PredicateScope scope, PredicateTransla
             return Misplaced(cast, "'as' takes one value, not a collection");
         }
 
-        var value = expressions.Translate(cast.Document, expected: null);
+        // Where the aggregate becomes a column of the block that groups, nothing around it says its type any more.
+        var document =
+            cast.Document.Unwrapped is AggregateCallExpression call
+            && cast.Target is { Scalar: null } asked
+                ? call with
+                {
+                    AskedType = asked.Type,
+                }
+                : cast.Document;
+
+        var value = expressions.Translate(document, expected: null);
 
         if (value is null)
         {
@@ -47,6 +57,11 @@ internal sealed class ValueCastTranslator(PredicateScope scope, PredicateTransla
         if (cast.Target is not { } target)
         {
             return Refused(cast, value, $"'{cast.TypeName}' is no value type and no scalar");
+        }
+
+        if (value.HasAskedType)
+        {
+            return value with { HasAskedType = false };
         }
 
         var own = value.ScalarName;
@@ -107,7 +122,10 @@ internal sealed class ValueCastTranslator(PredicateScope scope, PredicateTransla
 
         if (type.IsNumeric && value.Type.IsNumeric)
         {
-            return new Operand(ArithmeticTranslator.Widened(value, type), type)
+            return new Operand(
+                ComputedAs(value.Sql, type) ?? ArithmeticTranslator.Widened(value, type),
+                type
+            )
             {
                 Absence = value.Absence,
                 Constant = type.IsInteger ? value.Constant : null,
@@ -121,6 +139,22 @@ internal sealed class ValueCastTranslator(PredicateScope scope, PredicateTransla
             Absence = sql.ReadsText ? value.Absence | Absence.Possible : value.Absence,
         };
     }
+
+    // An aggregate that a database computes in the type that is asked for, which it is not narrowed before.
+    private static SqlExpr? ComputedAs(SqlExpr sql, GoodbType type) =>
+        sql switch
+        {
+            GroupExpr group => ComputedAs(group.Inner, type),
+            AggregateExpr aggregate => aggregate.ComputedAs(type),
+            ScalarExpr { Block: { Items: [ExpressionItem { Expr: AggregateExpr own } item] } block }
+                when own.ComputedAs(type) is { } computed => new ScalarExpr(
+                block with
+                {
+                    Items = [item with { Expr = computed, ValueType = type }],
+                }
+            ),
+            _ => null,
+        };
 
     private Operand? Misplaced(JsonValueExpression cast, string message)
     {

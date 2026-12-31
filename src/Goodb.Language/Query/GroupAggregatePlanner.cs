@@ -74,7 +74,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
                 ),
                 groupJoins: [],
                 group,
-                call.Location
+                call
             );
         }
 
@@ -90,7 +90,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
                 ),
                 groupJoins: [],
                 group,
-                call.Location
+                call
             );
         }
 
@@ -204,7 +204,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
 
         if (
             translated is null
-            || FinalizeAggregate(translated, groupJoins, group, call.Location) is not { } finalized
+            || FinalizeAggregate(translated, groupJoins, group, call) is not { } finalized
         )
         {
             return null;
@@ -557,9 +557,11 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         Operand operand,
         IReadOnlyList<SqlJoin> groupJoins,
         GroupSymbol group,
-        LocationInfo location
+        AggregateCallExpression call
     )
     {
+        var location = call.Location;
+
         if (!CheckHoistConstraints(operand, groupJoins, group, location))
         {
             return null;
@@ -581,15 +583,29 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             return null;
         }
 
+        var exported = AsAsked(operand, call.AskedType);
+
         var exportName = scope.ExportGroupAggregate(
             group.Stage,
-            PredicateTranslator.Output(operand),
-            operand.Type,
+            PredicateTranslator.Output(exported),
+            exported.Type,
             "__ga"
         );
 
-        return operand.AsColumn(group.RootAlias, exportName);
+        return exported.AsColumn(group.RootAlias, exportName);
     }
+
+    private static Operand AsAsked(Operand operand, GoodbType? asked) =>
+        asked is { } type
+        && operand.Sql is AggregateExpr aggregate
+        && aggregate.ComputedAs(type) is { } computed
+            ? operand with
+            {
+                Sql = computed,
+                Type = type,
+                HasAskedType = true,
+            }
+            : operand;
 
     private bool CheckHoistConstraints(
         Operand operand,

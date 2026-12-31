@@ -1121,6 +1121,23 @@ internal sealed record AggregateExpr(
 
     /// <summary>Group alias whose rows this aggregate summarizes, when created over a <c>group … into</c> (087).</summary>
     public string? GroupAlias { get; init; }
+
+    /// <summary>
+    /// The same aggregate as a value of <paramref name="asked"/>, where that is what a database computes it in, so that it
+    /// is not made <see cref="Type"/> first, which is narrower; or null.
+    /// </summary>
+    public AggregateExpr? ComputedAs(GoodbType asked) =>
+        IsComputedAs(asked) ? this with { Type = asked } : null;
+
+    private bool IsComputedAs(GoodbType asked) =>
+        (Function, ValueType.Name, asked.Name) switch
+        {
+            (AggregateFunction.Count, _, "Long") => true,
+            (AggregateFunction.Sum, "Byte" or "Short" or "Int", "Long") => true,
+            (AggregateFunction.Sum, "Long", "Decimal") => true,
+            (AggregateFunction.Sum or AggregateFunction.Average, "Float", "Double") => true,
+            _ => false,
+        };
 }
 
 /// <summary>A condition that is false or unknown.</summary>

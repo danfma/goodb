@@ -175,6 +175,39 @@ query computed_groups() {
   }
 }
 
+# An aggregate is computed in the type that is asked for, where its own is narrower (#337).
+query asked_aggregates() {
+  from n in CastNumber
+  group n by n.tiny into g
+  select {
+    g.tiny
+    lines = count(g) as Long
+    keys = count(from x in g select distinct x.key) as Long
+    wholes = sum(from x in g select x.whole) as Long
+    bigs = sum(from x in g select x.big) as Decimal
+    singles = sum(from x in g select x.single) as Double
+    mean = average(from x in g select x.single) as Double
+  }
+}
+
+query asked_aggregates_of_a_page() {
+  from n in CastNumber
+  group n by n.tiny into g
+  order by g.tiny
+  take 1
+  select {
+    g.tiny
+    lines = count(g) as Long
+    wholes = sum(from x in g select x.whole) as Long
+    bigs = sum(from x in g select x.big) as Decimal
+    all_lines = count(from x in CastNumber) as Long
+    all_wholes = sum(from x in CastNumber select x.whole) as Long
+    all_bigs = sum(from x in CastNumber select x.big) as Decimal
+    no_wholes = sum(from x in CastNumber where x.id < 0 select x.whole) as Long
+    no_bigs = sum(from x in CastNumber where x.id < 0 select x.big) as Decimal
+  }
+}
+
 query texts_above(minimum: Decimal) {
   from t in CastText
   where t.content as Decimal > minimum

@@ -491,6 +491,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             GroupExpr group => AlreadyFitsDecimal(group.Inner),
             CastExpr { From.IsInteger: true } or TextCastExpr => true,
+            AggregateExpr { Function: AggregateFunction.Sum, ValueType.IsInteger: true } => true,
+            ScalarExpr { Block.Items: [ExpressionItem { Expr: AggregateExpr aggregate }] } =>
+                AlreadyFitsDecimal(aggregate),
             _ => false,
         };
 

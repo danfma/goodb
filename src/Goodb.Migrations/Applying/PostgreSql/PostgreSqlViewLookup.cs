@@ -10,7 +10,8 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
 /// Looks in a PostgreSQL database for the views of the migrations (099). PostgreSQL keeps a query in words of its own, so
-/// it is made to write both: that of the view, and that of a temporary one, in a transaction that is rolled back.
+/// it is made to write both: that of the view, and that of a temporary one, in a transaction that is rolled back. Where the
+/// words differ, what it parsed of both says whether it is by the aliases alone (#337).
 /// </summary>
 internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 {
@@ -27,6 +28,17 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
     private const string BothQueries =
         "SELECT pg_catalog.pg_get_viewdef($1::regclass), pg_catalog.pg_get_viewdef($2::regclass)";
+
+    // The names of the columns are those of the relation: a column that was renamed has its old name in the rule.
+    private const string BothTrees =
+        "SELECT one.ev_action::text, one.ev_class::text, other.ev_action::text, other.ev_class::text "
+        + "FROM pg_catalog.pg_rewrite one, pg_catalog.pg_rewrite other "
+        + "WHERE one.ev_class = $1::regclass AND one.rulename = '_RETURN' "
+        + "AND other.ev_class = $2::regclass AND other.rulename = '_RETURN' "
+        + "AND (SELECT pg_catalog.array_agg(a.attname ORDER BY a.attnum) FROM pg_catalog.pg_attribute a "
+        + "WHERE a.attrelid = one.ev_class AND a.attnum > 0) = "
+        + "(SELECT pg_catalog.array_agg(a.attname ORDER BY a.attnum) FROM pg_catalog.pg_attribute a "
+        + "WHERE a.attrelid = other.ev_class AND a.attnum > 0)";
 
     // From the view through every view that it reads. PostgreSQL asks for the rights of a table by the view that reads it
     // directly, whatever the views over that one have, so each step has that view when it reads with the rights of its
@@ -393,27 +405,69 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             )
             .ConfigureAwait(false);
 
-        var statement = new SqlStatement(
-            BothQueries,
-            writer =>
-            {
-                writer.Write(1, name);
-                writer.Write(2, Renderer.QualifyTable(probe));
-            }
-        );
+        var other = Renderer.QualifyTable(probe);
 
         var rows = session.QueryAsync(
-            new AdmittedStatement(statement),
-            static x => new ViewQueries.Compared(x.GetValue<string>(0), x.GetValue<string>(1)),
+            new AdmittedStatement(OfBoth(BothQueries, name, other)),
+            static x => (Actual: x.GetValue<string>(0), Declared: x.GetValue<string>(1)),
             cancellationToken
         );
 
+        var texts = await FirstOrNullAsync(rows).ConfigureAwait(false);
+
+        if (texts is not { } both)
+        {
+            return new ViewQueries.NotCompared("the database gave no text of it");
+        }
+
+        return new ViewQueries.Compared(both.Actual, both.Declared)
+        {
+            AreSame =
+                both.Actual == both.Declared
+                || await DifferInAliasesAloneAsync(name, other, cancellationToken)
+                    .ConfigureAwait(false),
+        };
+    }
+
+    private async ValueTask<bool> DifferInAliasesAloneAsync(
+        string name,
+        string probe,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = session.QueryAsync(
+            new AdmittedStatement(OfBoth(BothTrees, name, probe)),
+            static x =>
+                (
+                    Actual: PostgreSqlViewTree.From(x.GetValue<string>(0), x.GetValue<string>(1)),
+                    Declared: PostgreSqlViewTree.From(x.GetValue<string>(2), x.GetValue<string>(3))
+                ),
+            cancellationToken
+        );
+
+        return await FirstOrNullAsync(rows).ConfigureAwait(false) is { } trees
+            && trees.Actual == trees.Declared;
+    }
+
+    private static SqlStatement OfBoth(string sql, string name, string probe) =>
+        new(
+            sql,
+            writer =>
+            {
+                writer.Write(1, name);
+                writer.Write(2, probe);
+            }
+        );
+
+    private static async ValueTask<T?> FirstOrNullAsync<T>(IAsyncEnumerable<T> rows)
+        where T : struct
+    {
         await foreach (var row in rows.ConfigureAwait(false))
         {
             return row;
         }
 
-        return new ViewQueries.NotCompared("the database gave no text of it");
+        return null;
     }
 
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
@@ -439,9 +493,11 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     // The two queries in the words of PostgreSQL, or why they are not known.
     private abstract record ViewQueries
     {
+        /// <param name="Actual">That of the database.</param>
+        /// <param name="Declared">That of the migrations.</param>
         public sealed record Compared(string Actual, string Declared) : ViewQueries
         {
-            public bool AreSame => Actual == Declared;
+            public required bool AreSame { get; init; }
         }
 
         public sealed record NotCompared(string Reason) : ViewQueries;

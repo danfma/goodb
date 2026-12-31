@@ -570,6 +570,10 @@ Um cast para o tipo que o valor já tem é `ORM669`. `as` não é aceito em um `
 migration (`ORM674`), e o item de um `Map` é convertido entre parênteses: `(p.labels["size"]) as Int`. O item é da base de um scalar, como é o tipo C#
 do map.
 
+**Um agregado é calculado no tipo que se pede.** `count(…)` é um `Int`, e falha além de 2.147.483.647 linhas;
+`count(…) as Long` não. O mesmo vale para `sum` de um `Int`, um `Short` ou um `Byte` `as Long`, `sum` de um `Long` `as Decimal`, e `sum` e
+`average` de um `Float` `as Double`. Escreva o cast na chamada: `let n = count(g) as Long`, e não `n as Long` depois de um `take`.
+
 **Uma coluna sob um cast não usa o seu índice.** `where p.number as String == text` lê todas as linhas; para achar uma linha por um número, compare
 a coluna com um parâmetro do tipo dela.
 

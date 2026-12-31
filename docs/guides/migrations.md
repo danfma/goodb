@@ -377,6 +377,8 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
 
   Before the migration runs, `apply` compares what is there. It refuses (`ORM691`) when the view is missing, lacks a column, has no
   `security_invoker` on PostgreSQL, or has another query, and gives both queries. A script does not compare them, and says so.
+  On PostgreSQL a query whose tables and subqueries have other aliases, or none, and that is the same in all else is the same query. Any other difference counts:
+  `count(*)` is a `bigint`, so it is `count(g) as Long`, and not `count(g)`, which is an `integer`. SQLite compares the text as it was written.
 
 `apply`, `status` and `baseline` look for every external view: that it is there, that it is a view, and that it has each declared
 column with its type. A difference is `ORM436`. SQLite gives a computed column no type, so only its name is looked for.
@@ -1069,6 +1071,14 @@ A view of the applied migrations that is not there, is a table or, on PostgreSQL
 `Diverged` (`ORM691`), with what corrects it. `baseline` refuses when one is not there, and notes the rest. A view with another query
 is a warning of `status` and `baseline`; `apply` compares queries on SQLite only. PostgreSQL is asked to write both queries, from a
 temporary view in a transaction that is rolled back; where the role may make none, the warning says that they were not compared.
+There, two queries that differ in their aliases alone are the same.
+
+`baseline` records a view with another query all the same, and `status --strict` ends with 1 until the two agree:
+
+- Where the files are right, drop the view, and run the `CREATE VIEW` that `goodb migration script` writes for it. Give back the grants
+  that it had.
+- Where the database is right, write its query in the `view` of the schema, and run `goodb migration create`: it writes an `alter view`,
+  and `apply` makes the view again from it.
 
 ## Limits
 

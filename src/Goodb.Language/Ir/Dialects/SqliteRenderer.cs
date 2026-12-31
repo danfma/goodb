@@ -1004,6 +1004,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             (AggregateFunction.Any, _) => "(count(*)" + filter + " > 0)",
             (AggregateFunction.All, _) => "(count(*)" + filter + " = 0)",
             (AggregateFunction.Sum, true) => "goodb_decimal_sum(" + value + ")" + filter,
+            (AggregateFunction.Sum, false) when aggregate.Type == GoodbType.Decimal =>
+                "goodb_decimal_sum(" + value + ")" + filter,
             (AggregateFunction.Average, true) => "goodb_decimal_avg(" + value + ")" + filter,
             (AggregateFunction.Min, true) => "goodb_decimal_min(" + value + ")" + filter,
             (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")" + filter,

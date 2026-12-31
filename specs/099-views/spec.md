@@ -386,7 +386,9 @@ SELECT "shop", "total" FROM "sales.shop_revenue" LIMIT 0; -- not in a script
   The text is never compared with that of the catalog, which PostgreSQL writes in words of its own: PostgreSQL is made
   to write both, as for the condition of an index: from a temporary view, in a transaction that is rolled back. Where
   the role may make none, or the server is read only, that the text was not compared is a warning. Two views of one text
-  had one definition there, also after a column was renamed under the first (R12).
+  had one definition there, also after a column was renamed under the first (R12). Two of different texts are the same
+  where what PostgreSQL parsed of both (`pg_rewrite.ev_action`) differs in the names of the rows alone (#337): it has a
+  column by its place and a table by its oid, so no alias has to be followed through a text. SQLite has the text alone.
 - **FR-044**: A view that is missing, of another kind, without a column or without `security_invoker` is `Diverged`.
   Another text is a warning. `baseline` refuses one that is missing (`ORM250`), as it does for a table, and lists the
   rest. `adopt view` refuses one without `security_invoker` and one of another text.

@@ -24,7 +24,7 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "20b3f18b691438bc2dc97fceb5488f3a3924b1bc63c4670129bc307047194591",
+    "source": "a6addde0e86cd3ba86840f39d1d7fb419c61f121f85e49b95055232cecd6362e",
     "code": "d8ef8e6d4e948fc9c51de95e103e5fe8a6c11b6a5586492b07ab8585d297f851"
   },
   "guides/multi-tenancy.md": {
@@ -44,7 +44,7 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "efd1de80a959a02bc6453b47855fd9497ecc2fce00ac968114ade7e8a8982c6f",
+    "source": "d7f0614c55d8ee84e781cd0340fede84eef198329febf4786231e99985cabdaf",
     "code": "9a2998b05862140d5dbfe4957d6e7306f59d1efd14ba0d9710683029f3d631d3"
   },
   "guides/references-and-collections.md": {

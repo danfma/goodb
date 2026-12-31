@@ -600,6 +600,9 @@ internal sealed record AggregateCallExpression(
     /// <summary>What was written of an argument that has the word <c>each</c>; null for any other argument.</summary>
     public EachArgument? Each { get; init; }
 
+    /// <summary>The type that a cast around the call asks for, or null.</summary>
+    public GoodbType? AskedType { get; init; }
+
     /// <summary>
     /// The call as the schema has it. A member may be named <c>each</c>: where <paramref name="isCollection"/> says that
     /// the path is a collection itself, it is the argument, and not the query that the parser read in it.

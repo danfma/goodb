@@ -982,7 +982,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " OFFSET 0) "
         + Quote(compute.Alias);
 
-    // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows.
+    // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows. One of
+    // which the wider type is asked stays as it is.
     protected override string RenderAggregate(
         AggregateExpr aggregate,
         string value,
@@ -1000,7 +1001,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 filters,
                 distinctParts
             ),
-            AggregateFunction.Count => "CAST(count(*)" + filter + " AS integer)",
+            AggregateFunction.Count => Counted(aggregate, "count(*)" + filter),
             AggregateFunction.Any => "(count(*)" + filter + " > 0)",
             AggregateFunction.All => "(count(*)" + filter + " = 0)",
             AggregateFunction.Min => "min(" + value + ")" + filter,
@@ -1015,10 +1016,16 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     {
         var sum = "COALESCE(sum(" + Widened(aggregate.ValueType, value) + ")" + filter + ", 0)";
 
-        return aggregate.Type.Name is "Int" or "Long" or "Float"
+        // A column of whole numbers may be of any type of the database, and so its sum.
+        return
+            aggregate.Type.Name is "Int" or "Long" or "Float"
+            || (aggregate.Type == GoodbType.Decimal && aggregate.ValueType.IsInteger)
             ? "CAST(" + sum + " AS " + TypeName(aggregate.Type) + ")"
             : sum;
     }
+
+    private static string Counted(AggregateExpr aggregate, string count) =>
+        aggregate.Type.Name == "Long" ? count : "CAST(" + count + " AS integer)";
 
     private static string DistinctCount(
         AggregateExpr aggregate,
@@ -1032,7 +1039,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 ? "(" + string.Join(", ", distinctParts.Select(x => x.Sql)) + ")"
                 : value;
 
-        var nonNull = "CAST(count(DISTINCT " + target + ")" + filters.Clause + " AS integer)";
+        var nonNull = Counted(aggregate, "count(DISTINCT " + target + ")" + filters.Clause);
 
         if (!aggregate.DistinctIncludesNull || distinctParts.Count > 1)
         {

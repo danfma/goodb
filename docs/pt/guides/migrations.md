@@ -391,7 +391,9 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
 
   Antes de a migration ser executada, o `apply` compara o que existe. Ele recusa (`ORM691`) quando a view está faltando,
   não tem uma coluna, não tem `security_invoker` no PostgreSQL, ou tem outra query, e mostra as duas queries. Um script
-  não as compara, e diz isso.
+  não as compara, e diz isso. No PostgreSQL, uma query cujas tabelas e subqueries têm outros aliases, ou nenhum, e que é igual em todo o
+  resto é a mesma query. Qualquer outra diferença conta: `count(*)` é um `bigint`, então é `count(g) as Long`, e não `count(g)`, que
+  é um `integer`. O SQLite compara o texto como foi escrito.
 
 `apply`, `status` e `baseline` procuram cada view externa: que ela exista, que seja uma view, e que tenha cada coluna
 declarada com o tipo dela. Uma diferença é `ORM436`. O SQLite não dá tipo a uma coluna calculada, então só o nome dela é
@@ -1087,7 +1089,14 @@ Uma view das migrations aplicadas que não existe, é uma tabela ou, no PostgreS
 `security_invoker` é `Diverged` (`ORM691`), com o que a corrige. O `baseline` recusa quando uma não existe, e anota o
 resto. Uma view com outra query é um aviso do `status` e do `baseline`; o `apply` compara queries só no SQLite. Pede-se ao
 PostgreSQL que escreva as duas queries, a partir de uma view temporária em uma transação que sofre rollback; onde a role
-não pode criar nenhuma, o aviso diz que elas não foram comparadas.
+não pode criar nenhuma, o aviso diz que elas não foram comparadas. Lá, duas queries que diferem só nos aliases são a mesma.
+
+O `baseline` registra mesmo assim uma view com outra query, e o `status --strict` termina com 1 até que as duas concordem:
+
+- Onde os arquivos estão certos, remova a view, e execute o `CREATE VIEW` que o `goodb migration script` escreve para ela.
+  Devolva os grants que ela tinha.
+- Onde o banco está certo, escreva a query dele na `view` do schema, e execute `goodb migration create`: ele escreve um
+  `alter view`, e o `apply` cria a view de novo a partir dele.
 
 ## Limites
 

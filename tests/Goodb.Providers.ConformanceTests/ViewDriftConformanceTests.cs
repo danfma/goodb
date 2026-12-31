@@ -130,8 +130,19 @@ public sealed class ViewDriftConformanceTests
         var report = await recorder.BaselineAsync(through: 3);
 
         await Assert.That(report.Refusal?.Message).IsNull();
-        // PostgreSQL writes the aliases of a query too, and those of a hand are others.
+        // The amount is a Long, and the 10 of a hand is an integer: that is more than another alias.
         await Assert.That(report.Notes.Single(x => x.Contains("view"))).Contains("another query");
+    }
+
+    [Test]
+    public async Task The_query_of_the_migrations_under_other_aliases_is_no_warning()
+    {
+        var status = await PostgreSqlStatusAsync(
+            "CREATE OR REPLACE VIEW app.big_sale WITH (security_invoker = true) AS SELECT id FROM app.paid_sale WHERE amount > '10'::bigint"
+        );
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Warnings).IsEmpty();
     }
 
     private static async Task<MigrationStatus> PostgreSqlStatusAsync(string sql)

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Language, migrations — `count(…) as Long` is a `bigint` all the way, and a view with other aliases is the declared one (#337)
+
+- `count(…) as Long` was made an `integer` first on PostgreSQL, and failed over 2,147,483,647 rows. It is `count(*)` now. So `sum` of an
+  `Int`, a `Short` or a `Byte` `as Long`, `sum` of a `Long` `as Decimal`, and `sum` and `average` of a `Float` `as Double` are
+  computed in the asked type, on both databases. Without `as`, the SQL is the one that it was.
+- On PostgreSQL, `adopt view`, `status` and `baseline` take a view that differs from the declared one in its aliases alone for that view.
+  They said `ORM691`, or warned. All else is still a difference.
+- A view that has such an aggregate has another SQL now: a database that has the old one gets the warning of another query from `status`, until
+  the view is made again.
+
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 
 - `@materialized` before a `view` has PostgreSQL keep its rows. After its query, `rules` takes `primary`, `unique` and `index`, which
