@@ -232,6 +232,10 @@ function net(total: Decimal, discount: Decimal?) {
   computed once for each row, as on SQLite and as the same `let` gives when it is read once. That holds after a `join`, a
   page and a `group` with a page. The SQL of these queries changes; a `let` that calls no function of the database keeps its
   own.
+- **Correction, on both databases**: such a `let` of an inner query, as `(from o in Order let m = new_id() select { o.id; m })`
+  for each customer, had the same values for every customer, also where it is read once. It is another one for each row of both
+  loops now, also in an aggregate, `any` and `all`. After a `group` of the inner query nothing can tie it,
+  and its SQL is as it was.
 
 ### Indexes — the call of a function (101, #203)
 

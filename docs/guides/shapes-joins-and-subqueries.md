@@ -437,8 +437,10 @@ as is every form of this section in a `check`.
 for each row: `let id = new_id()`, which calls a function of the database and names nothing of the row, is another one in each row,
 and the same wherever the row reads it. After a `group` that no `take` or `skip` follows, a `let` is written where it is read, so
 `new_id()` would be another one at each place. In a query in parentheses, such a `let` is another one for each of its rows and for each
-row of the queries around it: ten customers with five rows each have fifty. After a `group` in parentheses that is `ORM703`, unless
-its `where` compares the whole key of the row around, as `where o.customer.id == c.id` does.
+row of the queries around it: ten customers with five rows each have fifty. A function that gives a new value each time may still
+repeat it between outer rows where the `let` follows a `group` in the parentheses, as in
+`(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, where it names a member of a row, and where it is
+called with no `let`.
 `let` of a collection or of a query in parentheses names the query, which is read where it is used.
 
 <!-- example:define customer_orders goql
