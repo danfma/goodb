@@ -149,15 +149,39 @@ public sealed class RefreshConformanceTests
         await Assert.That(await harness.RowsAsync(views)).IsEmpty();
 
         await harness.ExecuteAsync(
-            "CREATE VIEW takings.shop_taking WITH (security_invoker = true) AS SELECT shop, amount AS total FROM takings.taking; "
-                + "DROP VIEW takings.shop_taking; ALTER TABLE takings.taking DISABLE ROW LEVEL SECURITY"
+            "CREATE VIEW takings.shop_taking WITH (security_invoker = true) AS SELECT shop, amount AS total FROM takings.taking"
         );
 
+        await Assert.That(await harness.RowsAsync(views)).IsEquivalentTo(["shop_taking"]);
+    }
+
+    // PostgreSQL takes two views that read each other, and a rule of a table that reads a view: the question ends, and the table
+    // is no view to drop.
+    [Test]
+    public async Task Views_that_read_each_other_and_the_rule_of_a_table_do_not_stop_the_refusal()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+        await using var session = await dataSource.OpenAsync();
         await SchemaInitializer.EnsureCreatedAsync(session);
 
-        await Assert
-            .That(await harness.RowsAsync(views))
-            .IsEquivalentTo(["good_shop", "shop_taking"]);
+        await harness.ExecuteAsync(
+            "CREATE VIEW takings.one AS SELECT shop FROM takings.shop_taking; "
+                + "CREATE VIEW takings.other AS SELECT shop FROM takings.one; "
+                + "CREATE OR REPLACE VIEW takings.one AS SELECT o.shop FROM takings.other o JOIN takings.shop_taking s ON s.shop = o.shop; "
+                + "CREATE TABLE takings.ruled (shop int); "
+                + "CREATE RULE seen AS ON INSERT TO takings.ruled DO ALSO SELECT shop FROM takings.shop_taking; "
+                + "ALTER TABLE takings.taking ENABLE ROW LEVEL SECURITY"
+        );
+
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        var refused = await Assert
+            .That(async () => await SchemaInitializer.EnsureCreatedAsync(session, patience.Token))
+            .Throws<PostgresException>();
+
+        await Assert.That(refused!.MessageText).Contains("DROP VIEW takings.other;");
+        await Assert.That(refused.MessageText).DoesNotContain("takings.ruled");
     }
 
     [Test]

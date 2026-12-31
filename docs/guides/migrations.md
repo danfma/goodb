@@ -333,7 +333,9 @@ alter @materialized view shop.StatusTotal {
   schema had at any moment of the file: where row level security came under one, by the file or by hand since, the whole file is
   refused. Drop the view, or remove `@materialized`, in that file. `status` tells of one that got it outside the migrations, also
   where the view differs from what they made.
-- A file `without transaction` is asked before its first statement too, and refused there with nothing done. Where the file itself
+- A file `without transaction` is asked before its first statement too, and refused there with nothing done, also where it would turn row
+  level security off itself: that belongs in a migration before it. A script needs a tool that stops at the first error for that
+  (`psql -v ON_ERROR_STOP=1`). Where the file itself
   turns row level security on, the question at its end finds it: what ran stays, and the file is not recorded. Drop the view in a
   migration before it, or turn row level security off again, and apply once more. The file runs from its first statement then, so
   after a refusal at its end each has to bear running twice.

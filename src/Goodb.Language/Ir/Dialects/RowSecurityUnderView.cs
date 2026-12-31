@@ -95,7 +95,7 @@ internal static class RowSecurityUnderView
     /// <param name="through">What it is read through, or empty.</param>
     public static string MessageOfPlain(string view, string table, string through) =>
         $"'{view}' is materialized in the database alone and reads {table}{Way(through)}, and that table has row level security: "
-        + "it would show the rows of every tenant; drop it, and run the 'CREATE VIEW' that 'goodb migration script' writes";
+        + "it would show the rows of every tenant; drop it, with every view that reads it, and run the 'CREATE VIEW' that 'goodb migration script' writes";
 
     private static string Way(string through) =>
         through.Length == 0 ? string.Empty : $" through '{through}'";
@@ -120,22 +120,25 @@ internal static class RowSecurityUnderView
                     + ". It starts from its first statement then, so each has to bear running twice.'",
             RowSecurityAsked.ByEnsureCreated =>
                 " || chr(10) || 'The view that is there stays until it is dropped. Once ''@materialized'' is removed, drop it, with "
-                    + "every view that reads it, and EnsureCreated makes those of the project again: ' || "
+                    + "every view that reads it. EnsureCreated makes those of the project again, without the privileges that they had; "
+                    + "keep the definition of any other first: ' || "
                     + $"({DropsOf(views)})",
             _ => string.Empty,
         };
 
-    // Each view that reads one of these goes before it, as PostgreSQL drops none that another reads.
+    // Each view that reads one of these goes before it, as PostgreSQL drops none that another reads. Two views may read each
+    // other there, so each way ends where it comes back. A rule of a table reads too, and the table is not to be dropped.
     private static string DropsOf(IReadOnlyList<KeptRows> views) =>
-        "WITH RECURSIVE going AS (SELECT pg_catalog.to_regclass(root.name)::oid AS relation, 0 AS depth "
+        "WITH RECURSIVE going AS (SELECT pg_catalog.to_regclass(root.name)::oid AS relation, ARRAY[pg_catalog.to_regclass(root.name)::oid] AS way "
         + $"FROM (VALUES {string.Join(", ", views.Select(x => $"({Literal(Named(x.Name))})"))}) AS root(name) "
-        + "UNION SELECT r.ev_class, going.depth + 1 FROM going "
+        + "UNION ALL SELECT DISTINCT v.oid, going.way || v.oid FROM going "
         + "JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::pg_catalog.regclass "
         + "AND d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.refobjid = going.relation "
-        + "JOIN pg_catalog.pg_rewrite r ON r.oid = d.objid AND r.ev_class <> going.relation) "
+        + "JOIN pg_catalog.pg_rewrite r ON r.oid = d.objid "
+        + "JOIN pg_catalog.pg_class v ON v.oid = r.ev_class AND v.relkind IN ('v', 'm') AND v.oid <> ALL (going.way)) "
         + "SELECT string_agg(format('DROP %s %I.%I;', CASE c.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END, "
         + "n.nspname, c.relname), ' ' ORDER BY one.depth DESC, n.nspname, c.relname) "
-        + "FROM (SELECT going.relation, max(going.depth) AS depth FROM going GROUP BY 1) AS one "
+        + "FROM (SELECT going.relation, max(cardinality(going.way)) AS depth FROM going GROUP BY 1) AS one "
         + "JOIN pg_catalog.pg_class c ON c.oid = one.relation JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace";
 
     private static string Refusal(string question, string advice)
