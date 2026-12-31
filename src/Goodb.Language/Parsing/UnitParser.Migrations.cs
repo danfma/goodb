@@ -14,6 +14,16 @@ internal sealed record ParsedData(
     IReadOnlyList<DiagnosticInfo> Diagnostics
 );
 
+/// <summary>The query of a view read from a migration (099).</summary>
+/// <param name="Query">What was read; null when something of it could not be taken.</param>
+/// <param name="End">The token after it.</param>
+/// <param name="Diagnostics">What is wrong with it.</param>
+internal sealed record ParsedView(
+    QueryModel? Query,
+    int End,
+    IReadOnlyList<DiagnosticInfo> Diagnostics
+);
+
 // 031, "Data statements": the statement of a mutation on its own, over the tokens of a migration.
 internal sealed partial class UnitParser
 {
@@ -42,5 +52,26 @@ internal sealed partial class UnitParser
         var isWhole = _diagnostics.TrueForAll(x => !x.IsError);
 
         return new ParsedData(isWhole ? command : null, _pos, [.. _diagnostics]);
+    }
+
+    /// <summary>
+    /// Reads the query of the view <paramref name="name"/>, from the '{' at <paramref name="position"/> to its '}'.
+    /// </summary>
+    public ParsedView ReadView(int position, string name, LocationInfo nameLocation)
+    {
+        _pos = position;
+        _end = null;
+        _diagnostics.Clear();
+        _names.Clear();
+        BeginUnit();
+
+        var view = ParseViewOf(name, nameLocation);
+        _viewName = null;
+        DropSyntaxErrorsAfter(0);
+        ReportPrefixedNames(position);
+
+        var isWhole = _diagnostics.TrueForAll(x => !x.IsError);
+
+        return new ParsedView(isWhole ? view : null, _pos, [.. _diagnostics]);
     }
 }

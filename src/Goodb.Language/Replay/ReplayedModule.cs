@@ -23,6 +23,9 @@ internal sealed class ReplayedModule
     private ImmutableSortedDictionary<string, DatabaseFunction> _functions =
         ImmutableSortedDictionary.Create<string, DatabaseFunction>(StringComparer.Ordinal);
 
+    private ImmutableSortedDictionary<string, EntityModel> _views =
+        ImmutableSortedDictionary.Create<string, EntityModel>(StringComparer.Ordinal);
+
     public ReplayedModule(int order, string name, string? schema, string path)
     {
         Order = order;
@@ -91,6 +94,24 @@ internal sealed class ReplayedModule
         _version = null;
     }
 
+    /// <summary>Its views (099), by name.</summary>
+    public IReadOnlyList<EntityModel> Views =>
+        [.. _views.Values.Select(x => x with { Module = Name })];
+
+    public bool HasView(string name) => _views.ContainsKey(name);
+
+    public void PutView(EntityModel view)
+    {
+        _views = _views.SetItem(view.Name, view);
+        _version = null;
+    }
+
+    public void ForgetView(string view)
+    {
+        _views = _views.Remove(view);
+        _version = null;
+    }
+
     public void Put(int order, EntityModel entity)
     {
         Live = Live.SetItem(order, entity);
@@ -113,7 +134,7 @@ internal sealed class ReplayedModule
 
     /// <summary>The module as it is now, which later changes leave as it is.</summary>
     public ModuleVersion Version() =>
-        _version ??= new ModuleVersion(Name, Path, Schema, Live, SessionValues, Functions);
+        _version ??= new ModuleVersion(Name, Path, Schema, Live, Views, SessionValues, Functions);
 }
 
 /// <summary>A module at one point, whose <see cref="SchemaModel"/> is built once it is asked for.</summary>
@@ -128,6 +149,7 @@ internal sealed class ModuleVersion
         string path,
         string? schema,
         ImmutableSortedDictionary<int, EntityModel> entities,
+        IReadOnlyList<EntityModel> views,
         IReadOnlyList<SessionValueModel> sessions,
         IReadOnlyList<DatabaseFunction> functions
     )
@@ -143,6 +165,7 @@ internal sealed class ModuleVersion
                 schema
             )
             {
+                Views = new EquatableArray<EntityModel>([.. views]),
                 Sessions = new EquatableArray<SessionValueModel>([.. sessions]),
                 ModuleFunctions = new EquatableArray<DatabaseFunction>([.. functions]),
             }

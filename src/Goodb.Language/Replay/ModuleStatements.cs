@@ -98,6 +98,11 @@ internal static class ModuleStatements
             return false;
         }
 
+        if (RefuseViewsOf(migration, module, statement.Name.Location))
+        {
+            return false;
+        }
+
         // What is kept goes on calling the functions that are kept with the module.
         if (RefuseCalled(migration, module, statement.Name.Location, x => !x.IsKept))
         {
@@ -149,12 +154,34 @@ internal static class ModuleStatements
             return false;
         }
 
-        if (RefuseCalled(migration, module, statement.Name.Location, _ => true))
+        if (
+            RefuseViewsOf(migration, module, statement.Name.Location)
+            || RefuseCalled(migration, module, statement.Name.Location, _ => true)
+        )
         {
             return false;
         }
 
         migration.Database.DropModule(module);
+
+        return true;
+    }
+
+    private static bool RefuseViewsOf(
+        ReplayedMigration migration,
+        ReplayedModule module,
+        LocationInfo location
+    )
+    {
+        if (module.Views.Count == 0)
+        {
+            return false;
+        }
+
+        migration.Refuse(
+            location,
+            $"Module '{module.Name}' still has the view '{module.Views[0].Name}'; drop its views first."
+        );
 
         return true;
     }

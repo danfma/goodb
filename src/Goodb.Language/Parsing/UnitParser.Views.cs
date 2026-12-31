@@ -58,8 +58,15 @@ internal sealed partial class UnitParser
 
         var name = Current.Text;
         var nameLocation = LocationOf(Current);
-        _viewName = name;
         _pos++;
+
+        return ParseViewOf(name, nameLocation);
+    }
+
+    // What follows the name.
+    private QueryModel? ParseViewOf(string name, LocationInfo nameLocation)
+    {
+        _viewName = name;
         DeclareScope();
 
         if (Current.Kind == TokenKind.LeftParen)
@@ -75,6 +82,7 @@ internal sealed partial class UnitParser
         }
 
         ExpectAtCursor("from");
+        var start = Current.Start;
 
         if (!IsKeyword("from"))
         {
@@ -92,6 +100,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        var end = Current.Start;
         Expect(TokenKind.RightBrace, "'}' to close the view");
 
         if (!block.HasSelect)
@@ -120,6 +129,7 @@ internal sealed partial class UnitParser
         )
         {
             IsOfAView = true,
+            ViewText = _source.Substring(start, end - start).TrimEnd(),
             Unfinished = Unfinished(),
         };
     }

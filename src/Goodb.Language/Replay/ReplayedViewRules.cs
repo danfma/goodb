@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>
+/// What is asked of the views at the end of each migration (099): each reads what there is then, and no table and no
+/// other view has its name in the database. Between two statements of a file a view may name what is not there any more.
+/// </summary>
+internal static class ReplayedViewRules
+{
+    /// <summary>Reports the views of <paramref name="state"/> that do not fit (<c>ORM236</c>).</summary>
+    /// <param name="migration">The migration, whose statements were all applied.</param>
+    /// <param name="state">The schema that it leaves.</param>
+    /// <param name="last">Its last statement, where a view of an older migration is told of.</param>
+    public static void Check(ReplayedMigration migration, SchemaState state, ChangeStatement last)
+    {
+        if (!migration.Database.Modules.Any(x => x.Views.Count > 0))
+        {
+            return;
+        }
+
+        var project = EntitiesOf(state, migration.Database.Convention);
+
+        foreach (var problem in project.Views.Problems)
+        {
+            var isOfTheFile = problem.Location?.FilePath == migration.Path;
+
+            migration.Refuse(
+                isOfTheFile ? problem.Location! : last.Location,
+                isOfTheFile
+                    ? problem.Message
+                    : $"After this migration a view that an older one made does not read what there is: {problem.Message}"
+                        + " Write 'alter view' or 'drop view' in this one."
+            );
+        }
+
+        foreach (var (view, other) in SharedNames(migration.Database, project))
+        {
+            migration.Refuse(
+                last.Location,
+                $"View '{view}' and '{other}' have one name in the database; give one of them another '@table'."
+            );
+        }
+    }
+
+    /// <summary>The entities of a state, its views among them, each with its members.</summary>
+    public static ProjectEntities EntitiesOf(SchemaState state, NamingConvention convention) =>
+        new(
+            state.Modules,
+            new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
+            {
+                Database = state.Database,
+            },
+            state.Function
+        )
+        {
+            HasNoSession = true,
+        };
+
+    private static IEnumerable<(string View, string Other)> SharedNames(
+        ReplayedDatabase database,
+        ProjectEntities project
+    )
+    {
+        var taken = new Dictionary<TableRef, string>();
+
+        foreach (var entity in database.Modules.SelectMany(x => x.Entities.Values))
+        {
+            foreach (var table in CollectionTables.Of(entity.Model).Prepend(entity.Model))
+            {
+                taken[NameOf(database.TableOf(entity.Module, table))] =
+                    entity.QualifiedName.ToString();
+            }
+        }
+
+        foreach (var view in project.Views.Views)
+        {
+            var name = $"{view.Module}.{view.Model.Name}";
+
+            if (taken.TryGetValue(NameOf(view.Name), out var other))
+            {
+                yield return (name, other);
+            }
+
+            taken[NameOf(view.Name)] = name;
+        }
+    }
+
+    // Whether '@table' gives it is nothing to the database.
+    private static TableRef NameOf(TableRef table) => table with { IsNameExplicit = false };
+}

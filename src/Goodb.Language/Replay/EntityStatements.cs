@@ -438,7 +438,7 @@ internal static class EntityStatements
     {
         if (!module.Entities.TryGetValue(name.Name, out var entity))
         {
-            return true;
+            return !ViewStatements.RefuseNameOfView(migration, module, name);
         }
 
         migration.Refuse(

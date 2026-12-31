@@ -155,6 +155,15 @@ internal static class MigrationReplay
                 rules.Check(migration);
             }
 
+            if (!migration.IsRefused && file.Statements.Count > 0)
+            {
+                ReplayedViewRules.Check(
+                    migration,
+                    state,
+                    file.Statements[file.Statements.Count - 1]
+                );
+            }
+
             diagnostics.AddRange(migration.Diagnostics);
 
             if (migration.IsRefused)
@@ -235,6 +244,8 @@ internal static class MigrationReplay
             CreateFunction x => FunctionStatements.Create(migration, x),
             AlterFunction x => FunctionStatements.Alter(migration, x),
             DropFunction x => FunctionStatements.Drop(migration, x),
+            DeclareView x => ViewStatements.Declare(migration, x),
+            DropView x => ViewStatements.Drop(migration, x),
             CreateEntity x => EntityStatements.Create(migration, x),
             AlterEntity x => EntityAlteration.Apply(migration, x, log),
             RenameEntity x => EntityStatements.Rename(migration, x),
@@ -275,6 +286,8 @@ internal static class MigrationReplay
         {
             CreateEntity x => Full(x.Entity) is { } name ? x with { Entity = name } : null,
             AlterEntity x => Full(x.Entity) is { } name ? x with { Entity = name } : null,
+            DeclareView x => Full(x.View) is { } name ? x with { View = name } : null,
+            DropView x => Full(x.View) is { } name ? x with { View = name } : null,
             // Without a module of its own, the new name stays in that of the old one.
             RenameEntity x => Full(x.From) is { } from
                 ? x with

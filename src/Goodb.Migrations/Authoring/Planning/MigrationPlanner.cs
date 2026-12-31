@@ -33,6 +33,7 @@ internal sealed class MigrationPlanner
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
     private readonly List<MovedFunction> _moved = [];
     private readonly IReadOnlyList<string> _retyped;
+    private readonly ViewLines _views;
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -50,6 +51,7 @@ internal sealed class MigrationPlanner
         (_match, _blockage) = BlockedEntities.Of(replayed, project);
         _leaving = KeepOrder.Of(_match, _blockage);
         _keys = KeyRedefinitions.Of(Writable, project);
+        _views = new ViewLines(replayed.Live.Views, project.Views);
 
         _externals = ExternalKeyChanges.Of(
             ExternalEntityStatements.Of(_match, _blockage),
@@ -110,6 +112,12 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
+        // Before an entity that takes the name of one, and before a module goes that has some.
+        foreach (var view in _views.Dropped)
+        {
+            _migration.Add(view.Module, new ChangeLine($"drop view {view.Name}"));
+        }
+
         WriteModules();
         PlanChanges();
         WriteAheadOfExternals();
@@ -165,6 +173,7 @@ internal sealed class MigrationPlanner
         WriteUndecided();
         WriteBlocked();
         WriteCompletions();
+        WriteViews();
         WriteKept();
     }
 
@@ -200,6 +209,25 @@ internal sealed class MigrationPlanner
         }
     }
 
+    // After all that they may read. While something is left to decide, what they read is not known to be there.
+    private void WriteViews()
+    {
+        foreach (var (view, lines) in _views.Declared)
+        {
+            if (_blockage.Entities.Count == 0)
+            {
+                _migration.AddVerbatim(view.Module, lines);
+            }
+            else
+            {
+                _migration.Add(
+                    view.Module,
+                    new ChangeLine("todo", ["Once what is left above is decided, write:", .. lines])
+                );
+            }
+        }
+    }
+
     private void WriteModules()
     {
         var called = _project.CalledFunctions;
@@ -210,6 +238,7 @@ internal sealed class MigrationPlanner
         var written = _project
             .Modules.Where(x =>
                 x.Entities.Count > 0
+                || x.HasViews
                 || restored.Contains(x.Name)
                 || called.Any(y => y.Module == x.Name)
             )

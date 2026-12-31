@@ -80,6 +80,9 @@ internal sealed record QueryModel(
     /// <summary>Whether it is what a <c>view</c> is read from (099), and no unit.</summary>
     public bool IsOfAView { get; init; }
 
+    /// <summary>The text of the query of a <c>view</c>, which a migration repeats; empty for a unit.</summary>
+    public string ViewText { get; init; } = string.Empty;
+
     public EquatableArray<SelectedMember> ProjectionFields => Body.Select.Projection;
 
     public SelectShape? Shape => Body.Select.Shape;

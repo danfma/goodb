@@ -258,6 +258,11 @@ internal sealed partial class MigrationParser
             return ReadCreatedEntity(annotations, location, keyword.Text);
         }
 
+        if (_tokens.IsKeyword("view"))
+        {
+            return ReadView(annotations, location, isNew: true);
+        }
+
         RefuseDangling(annotations);
 
         if (_tokens.IsKeyword("session"))
@@ -270,7 +275,7 @@ internal sealed partial class MigrationParser
             return ReadFunction() is { } function ? new CreateFunction(function, location) : null;
         }
 
-        Expected("'module', 'entity', 'session' or 'function' after 'create'");
+        Expected("'module', 'entity', 'view', 'session' or 'function' after 'create'");
         SkipRestOfBlock();
 
         return null;
@@ -488,6 +493,11 @@ internal sealed partial class MigrationParser
             return ReadAlteredEntity(annotations, location);
         }
 
+        if (_tokens.IsKeyword("view"))
+        {
+            return ReadView(annotations, location, isNew: false);
+        }
+
         RefuseDangling(annotations);
 
         if (_tokens.IsKeyword("session"))
@@ -500,7 +510,7 @@ internal sealed partial class MigrationParser
             return ReadFunction() is { } function ? new AlterFunction(function, location) : null;
         }
 
-        Expected("'module', 'entity', 'session' or 'function' after 'alter'");
+        Expected("'module', 'entity', 'view', 'session' or 'function' after 'alter'");
         SkipRestOfBlock();
 
         return null;
@@ -725,6 +735,11 @@ internal sealed partial class MigrationParser
         if (ExtensionWord.StartsAt(_tokens))
         {
             return ReadExtensionDisposal(keyword.Text, location);
+        }
+
+        if (keyword.Text == "drop" && _tokens.IsKeyword("view"))
+        {
+            return ReadDroppedView(location);
         }
 
         if (keyword.Text == "drop" && _tokens.IsKeyword("session"))
@@ -970,7 +985,7 @@ internal sealed partial class MigrationParser
     }
 
     // Name := [ module "." ] identifier
-    private DeclarationName? ReadEntityName()
+    private DeclarationName? ReadEntityName(string kind = "an entity")
     {
         var first = _tokens.Current;
 
@@ -991,7 +1006,7 @@ internal sealed partial class MigrationParser
             }
         }
 
-        Expected("an entity name");
+        Expected($"{kind} name");
         SkipRestOfBlock();
 
         return null;

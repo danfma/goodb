@@ -126,6 +126,26 @@ internal sealed record AlterFunction(DatabaseFunction Function, LocationInfo Loc
 internal sealed record DropFunction(string Name, LocationInfo Location)
     : StructuralStatement(Location);
 
+/// <summary><c>create view</c> or <c>alter view</c> (099), each of which declares the view whole.</summary>
+/// <param name="View">The view.</param>
+/// <param name="Table">What <c>@table</c> calls it in the database, or none.</param>
+/// <param name="Schema">The <c>schema:</c> of that <c>@table</c>.</param>
+/// <param name="Query">What it is read from.</param>
+/// <param name="IsNew">Whether there is no view of the name yet.</param>
+/// <param name="Location">Its first word.</param>
+internal sealed record DeclareView(
+    DeclarationName View,
+    string? Table,
+    string? Schema,
+    QueryModel Query,
+    bool IsNew,
+    LocationInfo Location
+) : StructuralStatement(Location);
+
+/// <summary><c>drop view name;</c></summary>
+internal sealed record DropView(DeclarationName View, LocationInfo Location)
+    : StructuralStatement(Location);
+
 /// <summary><c>alter module</c>.</summary>
 /// <param name="Module">The module.</param>
 /// <param name="Schema">From <c>@schema</c> in front of <c>module</c>.</param>

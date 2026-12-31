@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Projects;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Authoring.Comparison;
+
+/// <summary>A view as a file declares it (099).</summary>
+/// <param name="Module">Its module.</param>
+/// <param name="Model">The view, with its query.</param>
+internal sealed record ViewShape(string Module, EntityModel Model)
+{
+    public string Name => Model.Name;
+
+    /// <summary>The text of its query, as it is written.</summary>
+    public string Text => Model.View?.Query?.ViewText ?? string.Empty;
+
+    /// <summary>
+    /// Whether both say the same, whatever the layout. A view whose text is the same reads the same members, so that
+    /// what became of those is told by their own entities.
+    /// </summary>
+    public bool Says(ViewShape other) =>
+        Model.NameOverride == other.Model.NameOverride
+        && Model.SchemaOverride == other.Model.SchemaOverride
+        && WordsOf(Text).SequenceEqual(WordsOf(other.Text));
+
+    /// <summary>
+    /// The views of the modules, each after those that it reads. One whose place is not known is last, and never left
+    /// out: a view that is not here is one to drop.
+    /// </summary>
+    public static IReadOnlyList<ViewShape> InOrder(
+        IReadOnlyList<SchemaModel> modules,
+        NamingConvention convention,
+        TargetDatabase target
+    )
+    {
+        var views = modules
+            .SelectMany(x => x.Views, (module, view) => new ViewShape(module.ModuleName, view))
+            .ToList();
+
+        if (views.Count < 2)
+        {
+            return views;
+        }
+
+        var project = new ProjectEntities(
+            modules,
+            new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
+            {
+                Database = target,
+            }
+        );
+
+        var places = project
+            .Views.Views.Select((x, i) => (Name: (x.Module, x.Model.Name), Place: i))
+            .ToDictionary(x => x.Name, x => x.Place);
+
+        return [.. views.OrderBy(x => places.GetValueOrDefault((x.Module, x.Name), int.MaxValue))];
+    }
+
+    // The ';' between two clauses or members is a line end too. Before what goes on with the expression above it, it
+    // is not.
+    private static List<string> WordsOf(string text)
+    {
+        var tokens = Lexer.Tokenize(text, out _);
+
+        return
+        [
+            .. tokens
+                .Where(
+                    (x, i) =>
+                        x.Kind != TokenKind.Semicolon
+                        || (i + 1 < tokens.Count && tokens[i + 1].Text is "-" or "+" or "(" or "[")
+                )
+                .Select(x => $"{x.Kind} {x.Text}"),
+        ];
+    }
+}

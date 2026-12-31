@@ -43,12 +43,20 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
         IEnumerable<SchemaModel> modules,
         NamingConvention convention,
         TargetDatabase target = TargetDatabase.Every
-    ) =>
-        new([
-            .. ModuleFunctions
-                .Called(SchemaLinker.Link([.. modules], convention, target))
-                .Select(x => ModuleShape.Of(x, convention, target)),
-        ]);
+    )
+    {
+        var linked = SchemaLinker.Link([.. modules], convention, target);
+
+        return new SchemaShape([
+            .. ModuleFunctions.Called(linked).Select(x => ModuleShape.Of(x, convention, target)),
+        ])
+        {
+            Views = ViewShape.InOrder(linked, convention, target),
+        };
+    }
+
+    /// <summary>The views of every module (099), each after those that it reads.</summary>
+    public IReadOnlyList<ViewShape> Views { get; init; } = [];
 }
 
 /// <summary>A module and its entities.</summary>
@@ -64,7 +72,10 @@ internal sealed record ModuleShape(
 )
 {
     /// <summary>Whether the schema says what the module is: an entity of it, or its database schema.</summary>
-    public bool IsDeclared => Entities.Count > 0 || Annotated is not null;
+    public bool IsDeclared => Entities.Count > 0 || HasViews || Annotated is not null;
+
+    /// <summary>Whether it declares a view (099), which has its database schema.</summary>
+    public bool HasViews { get; init; }
 
     /// <summary>Its session values (041).</summary>
     public IReadOnlyList<SessionValueModel> Sessions { get; init; } = [];
@@ -107,6 +118,7 @@ internal sealed record ModuleShape(
         )
         {
             Sessions = module.Sessions,
+            HasViews = module.Views.Count > 0,
             Functions = module.ModuleFunctions,
         };
     }
