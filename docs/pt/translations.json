@@ -35,6 +35,10 @@
     "source": "743dd4ee9564feabae993324767fb3d0d3d1116629a11d0e1f1c351d50a6d765",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
+  "guides/queries.md": {
+    "source": "8739f12aedcf449264d6176871d0bf362bbdb14cecf016fc4cedcae04ce8b30e",
+    "code": "f4c884bec32415cc52e363c0fca29873335d7968d54fcd9846223f599317ce57"
+  },
   "guides/references-and-collections.md": {
     "source": "8e6a3b58e64c4746332cf9ff68eddc7be0c06869a0a642e870c3fe6f0b645060",
     "code": "f9947b8a0e4fcb20eb0cc3368d4e603425ef1964e27ef2763b078708c0e4fddc"

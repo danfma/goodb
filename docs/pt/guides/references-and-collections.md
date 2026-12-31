@@ -452,7 +452,7 @@ entity Invoice {
 
 - A chave do elemento encerra a ordenação, então dois elementos iguais em todos os membros citados ainda vêm na mesma ordem em cada leitura. Um elemento sem chave primária não pode estar em um `List` (`ORM181`).
 - Um membro é um membro de valor do elemento de qualquer tipo exceto `Bool`, `Bytes`, `Json` e `JsonText` (`ORM176`). Referências não são membros para ordenar.
-- Os valores são ordenados como no [`order by`](../../guides/queries.md#order) de uma query: um valor ausente primeiro na ordem ascendente e por último na descendente, textos segundo a collation do banco.
+- Os valores são ordenados como no [`order by`](queries.md#ordenação) de uma query: um valor ausente primeiro na ordem ascendente e por último na descendente, textos segundo a collation do banco.
 - Um shape não precisa selecionar os membros que ordenam: a instrução os usa de qualquer forma.
 - Um shape não pode dar a uma coleção uma ordem própria.
 - Um `List` tem `order` ou [`index`](#list-com-um-index), um dos dois (`ORM310`). Sem nenhum é `ORM175`.

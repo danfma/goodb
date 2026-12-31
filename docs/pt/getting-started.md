@@ -182,7 +182,7 @@ await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
 ## Para onde ir depois
 
 - [Fundamentos do schema](guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) (em inglês) e [referências e coleções](guides/references-and-collections.md)
-- [Queries](../guides/queries.md) (em inglês), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) (em inglês) e [mutations](guides/mutations.md)
+- [Queries](guides/queries.md), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) (em inglês) e [mutations](guides/mutations.md)
 - [Sessões e transações](guides/sessions-and-transactions.md) e [multi-tenancy](guides/multi-tenancy.md)
 - [Migrations](../guides/migrations.md) (em inglês) e [testes contra um PostgreSQL real](guides/testing.md)
 - [Nomes e código gerado](guides/naming-and-generated-code.md) e [diagnósticos](../diagnostics/index.md) (em inglês)
