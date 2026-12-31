@@ -46,7 +46,18 @@ internal static class RepositorySchemas
             throw new InvalidOperationException($"'{invalid.FilePath}' is not a valid schema.");
         }
 
-        return DatabaseLowering.Lower(modules, NamingConvention.SnakeCase);
+        return WhatTheProjectMakes(DatabaseLowering.Lower(modules, NamingConvention.SnakeCase));
+    }
+
+    // What something else makes (099) has a binding and no DDL, and its schema is not created for it alone.
+    private static DatabaseTables WhatTheProjectMakes(DatabaseTables database)
+    {
+        var tables = database.Tables.Where(x => !x.IsExternal).ToList();
+
+        return new DatabaseTables(
+            [.. database.Schemas.Where(x => tables.Exists(t => t.Table.Schema == x.Schema))],
+            tables
+        );
     }
 
     /// <summary>What creates the lowered tables in a database, in the order it has to run.</summary>

@@ -175,7 +175,7 @@ public sealed class LoweringConformanceTests
                     .Where(x => x.Length > 0)
                     .Distinct(),
             ],
-            [.. bindings.Select(x => x.CreateTableSql(dialect))],
+            [.. bindings.Select(x => x.CreateTableSql(dialect)).Where(x => x.Length > 0)],
             [.. bindings.Select(x => x.AddForeignKeysSql(dialect)).Where(x => x.Length > 0)]
         );
     }
