@@ -396,6 +396,97 @@ public sealed class CombinedQueriesConformanceTests
         await Assert.That(ofSession.All(x => x.Tenant == IsolatedSchool.North)).IsTrue();
     }
 
+    // As texts, 10 and 100 would be less than 9.25, and as numbers 9 would come before them among the codes.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_cast_in_one_query_meets_the_member_of_the_other(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddCombinedHolder(1, "ada");
+        await AddPaymentAsync(session, 1, holder: 1, day: 1, 1m, units: 9);
+        await AddPaymentAsync(session, 2, holder: 1, day: 1, 1m, units: 10);
+        await AddPaymentAsync(session, 3, holder: 1, day: 1, 1m, units: 100);
+        await session.AddCombinedRefund(11, 1, null, 9.5m, 1, null, "2");
+        await session.AddCombinedRefund(12, 1, null, 20.25m, 1, null, "R1");
+        await session.AddCombinedRefund(13, 1, null, null, 1, null, "3");
+        await session.AddCombinedRefund(14, 1, null, 1.5m, 1, null, "11");
+
+        var amounts = await session.CombinedCastAmounts(least: 9.25m);
+        var codes = await session.CombinedCastCodes(after: "10");
+
+        await Assert
+            .That(
+                amounts
+                    .Select(x => (x.Id, x.Code, x.Amount))
+                    .SequenceEqual([
+                        (11, "2", 9.5m),
+                        (2, "10", 10m),
+                        (12, "R1", 20.25m),
+                        (3, "100", 100m),
+                    ])
+            )
+            .IsTrue();
+
+        await Assert
+            .That(
+                codes
+                    .Select(x => (x.Id, x.Code, x.Amount))
+                    .SequenceEqual([
+                        (3, "100", 100m),
+                        (14, "11", 1.5m),
+                        (11, "2", 9.5m),
+                        (13, "3", null),
+                        (1, "9", 9m),
+                        (12, "R1", 20.25m),
+                    ])
+            )
+            .IsTrue();
+    }
+
+    // Sao Paulo is three hours behind UTC. One value is equal to the bound, and others are a microsecond from it.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_time_of_a_zone_in_one_query_meets_a_stored_one(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var bound = new DateTime(2026, 3, 3, 23, 0, 0, DateTimeKind.Unspecified);
+
+        await session.AddCombinedHolder(1, "ada");
+
+        await AddTimesAsync(
+            session,
+            1,
+            at: new DateTime(2026, 3, 4, 2, 0, 0, DateTimeKind.Utc),
+            local: bound.AddMicroseconds(1)
+        );
+
+        await AddTimesAsync(
+            session,
+            2,
+            at: new DateTime(2026, 3, 4, 5, 0, 0, DateTimeKind.Utc),
+            local: bound.AddMicroseconds(-1)
+        );
+
+        var rows = await session.CombinedZone(since: bound);
+
+        await Assert
+            .That(
+                rows.Select(x => (x.Id, x.Side, x.Local))
+                    .SequenceEqual([
+                        (1, "zone", bound),
+                        (1, "stored", bound.AddMicroseconds(1)),
+                        (2, "zone", bound.AddHours(3)),
+                    ])
+            )
+            .IsTrue();
+    }
+
     // The pool has one connection, so the session of one tenant ends before that of the other begins.
     private static async Task<IReadOnlyList<IsolatedNamesResult>> NamesAsync(
         IsolatedSchool school,
@@ -433,6 +524,28 @@ public sealed class CombinedQueriesConformanceTests
 
         return harness;
     }
+
+    private static async Task AddTimesAsync(
+        ISession session,
+        int id,
+        DateTime at,
+        DateTime local
+    ) =>
+        await session.AddCombinedPayment(
+            id,
+            holder: 1,
+            new DateOnly(2026, 1, 1),
+            1m,
+            units: 1,
+            Reference,
+            at,
+            local,
+            new TimeOnly(8, 30),
+            "{}",
+            [],
+            [],
+            "P"
+        );
 
     private static async Task AddPaymentAsync(
         ISession session,

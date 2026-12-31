@@ -445,3 +445,29 @@ query combined_named_rows() {
     of_page = count(from x in first where x.id > 1)
   }
 }
+
+# A cast gives a member the type that it has in the other query.
+query combined_cast_amounts(least: Decimal) {
+  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal })
+    also (from r in Refund select { r.id; r.code; r.amount })
+  where e.amount > least
+  order by e.amount
+  select e
+}
+
+query combined_cast_codes(after: String) {
+  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal })
+    also (from r in Refund select { r.id; r.code; r.amount })
+  where e.code > after
+  order by e.code
+  select e
+}
+
+# What the clocks of a zone show is a member beside a stored LocalDateTime.
+query combined_zone(since: LocalDateTime) {
+  from e in (from p in Payment select { p.id; local = p.at in zone "America/Sao_Paulo"; side = "zone" })
+    also (from p in Payment select { p.id; p.local; side = "stored" })
+  where e.local >= since
+  order by e.local
+  select e
+}
