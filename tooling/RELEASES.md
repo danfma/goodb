@@ -6,10 +6,11 @@
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was
   declared: "not a plain 'AccountCode'" for `scalar AccountCode extending String`, and no longer 'String', the type under it.
-- The other errors that say the type of a parameter as it is declared (`ORM058`), and the hover of a parameter, name the
-  scalar too.
+- A parameter declared with an alias is named by the scalar that the alias stands for.
+- `ORM058` of a parameter assigned to a member of another type, and the hover of a parameter, name the scalar of the
+  parameter too.
 
-### Generator — an error of a schema is told without errors of C# that follow from it (#240)
+### Generator — the code generated beside an error of a schema has no errors of C# (#240)
 
 - A file of a schema with an error generates none of its types, but the units that used them were generated, and the build
   added `CS0234` or `CS0246` to the `ORM` error. A query or mutation that reaches an entity or a `record` of such a file
