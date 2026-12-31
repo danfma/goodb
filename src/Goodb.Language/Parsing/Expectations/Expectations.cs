@@ -408,7 +408,12 @@ internal sealed record AssignedMember(string Alias, string Member)
 /// <summary>A collection that a value or a key is looked for in.</summary>
 /// <param name="Receiver">The collection.</param>
 /// <param name="IsForKey">Whether a key of it is looked for.</param>
-internal sealed record SearchedCollection(Expression Receiver, bool IsForKey);
+/// <param name="IsOfItem">Whether it is the key of <c>map[…]</c>, and not what a method looks for.</param>
+internal sealed record SearchedCollection(
+    Expression Receiver,
+    bool IsForKey,
+    bool IsOfItem = false
+);
 
 /// <summary>The word <c>null</c>, assigned to a member of the row of a command (052).</summary>
 /// <param name="Scope">The names in scope.</param>

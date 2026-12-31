@@ -1056,7 +1056,7 @@ internal sealed class ExpressionParser(
 
             if (Next.Kind == TokenKind.Cursor)
             {
-                _searched = new SearchedCollection(value, IsForKey: true);
+                _searched = new SearchedCollection(value, IsForKey: true, IsOfItem: true);
             }
 
             return ReadItemKey() is { } key

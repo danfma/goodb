@@ -222,6 +222,8 @@ public sealed class CompletionRefusedNameTests
         "mutation m() { with gone = (delete Sale s where s.id == 1 returning s.note); update Sale u where | is null || u.id == 2 set { u.code = \"a\" } }",
         "gone"
     )]
+    [Arguments("query q() { from s in Sale select { s.id; w = s.hours[|] } }", "s.sold_at")]
+    [Arguments("query q() { from s in Sale where s.hours[|] == \"a\" select s }", "s.sold_at")]
     // A line that goes on gives no name.
     [Arguments(
         "query q() { from r in (from s in Sale select { total = s.amount *\n s.id; s.| }) select { r.total } }",
@@ -234,6 +236,7 @@ public sealed class CompletionRefusedNameTests
         var label = name switch
         {
             "x.id" => "x",
+            "s.sold_at" => "s",
             "into X" => "into",
             _ => name,
         };
