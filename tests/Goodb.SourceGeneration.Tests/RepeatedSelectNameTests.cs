@@ -170,15 +170,17 @@ public sealed class RepeatedSelectNameTests
     }
 
     [Test]
-    [Arguments("equals = o.id", "ORM115")]
-    [Arguments("q_result_list = o.id", "ORM115")]
-    public async Task Name_that_no_record_can_have_is_refused_in_a_nested_query(
-        string member,
+    [Arguments("{ equals = o.id }", "ORM115")]
+    [Arguments("{ q_result_list = o.id }", "ORM115")]
+    [Arguments("{ _ = o.id } into My.Copied", "ORM115")]
+    [Arguments("{ clone = o.id; clone = o.total } into My.Copied", "ORM028")]
+    public async Task Name_that_C_sharp_cannot_take_is_refused_in_a_nested_query(
+        string selected,
         string id
     )
     {
         var goql =
-            $"{Schema}\nquery q() {{ from c in Customer select {{ c.id; list = (from o in c.orders select {{ {member} }}) }} }}";
+            $"{Schema}\nquery q() {{ from c in Customer select {{ c.id; list = (from o in c.orders select {selected}) }} }}";
 
         await Assert.That(Diagnostics(goql).Select(x => x.Id)).IsEquivalentTo([id]);
     }
@@ -194,6 +196,9 @@ public sealed class RepeatedSelectNameTests
     [Arguments(
         "query q() { from c in Customer select { c.id; list = (from o in c.orders select { clone = o.id } into My.Copied) } }"
     )]
+    [Arguments(
+        "query q() { from c in Customer select { c.id; list = (from o in c.orders select { q_result_list = o.id } into My.Listed) } }"
+    )]
     [Arguments("query q() { select count(from o in Order select { o.id; o.id }) }")]
     public async Task What_gives_C_sharp_that_compiles_is_accepted(string unit)
     {
@@ -205,7 +210,14 @@ public sealed class RepeatedSelectNameTests
             .That(
                 GeneratedCodeCompilation.Errors(
                     goql,
-                    "namespace My { public sealed class Copied(int Clone) { public int Value => Clone; } }"
+                    """
+                    namespace My
+                    {
+                        public sealed class Copied(int Clone) { public int Value => Clone; }
+
+                        public sealed record Listed(int QResultList);
+                    }
+                    """
                 )
             )
             .IsEmpty();

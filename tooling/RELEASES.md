@@ -19,8 +19,8 @@
 
 `select { c.id; list = (from o in c.orders select { o.id; id = o.total }) }` built, and the C# that it gave did not compile
 (`CS0102`). Two members of one name in C# are now refused there at the second one, as in the `select` of a unit, also in a
-query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`). A query that is a source says
-`ORM687`, as before.
+query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
+yours. A query that is a source says `ORM687`, as before.
 
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 

@@ -18,7 +18,13 @@ internal sealed record DeclaredMember(
 /// <summary>A type the generator writes.</summary>
 /// <param name="Name">Its C# name.</param>
 /// <param name="Description">What a diagnostic calls it.</param>
-internal sealed record GeneratedType(string Name, string Description);
+internal sealed record GeneratedType(string Name, string Description)
+{
+    /// <summary>
+    /// Whether it is the type of an <c>into</c>, which the user writes: it may have a member that no record can.
+    /// </summary>
+    public bool IsOfTheUser { get; init; }
+}
 
 /// <summary>The one rule for the names the generator writes in C#.</summary>
 internal static class GeneratedName
@@ -82,7 +88,10 @@ internal static class GeneratedName
 
         foreach (var member in members)
         {
-            var general = Problem(member.CSharpName);
+            var general =
+                type.IsOfTheUser && IsIdentifier(member.CSharpName)
+                    ? null
+                    : Problem(member.CSharpName);
 
             if (general is not null && areEntityMembers)
             {
@@ -92,7 +101,7 @@ internal static class GeneratedName
             var problem =
                 general
                 ?? (
-                    member.CSharpName == type.Name
+                    member.CSharpName == type.Name && !type.IsOfTheUser
                         ? $"a member cannot have the name of '{type.Name}', the type that holds it"
                         : null
                 );

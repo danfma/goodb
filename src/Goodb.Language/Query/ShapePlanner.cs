@@ -664,20 +664,22 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             ? "list it once, or write another name before '='"
             : "write another name before '='";
 
-        // The type of 'into' may have a member that no record can.
         var problems = GeneratedName
             .Check(
                 new GeneratedType(
                     built.RecordName,
                     $"a result member of query '{context.Query.Name}'"
-                ),
+                )
+                {
+                    IsOfTheUser = !built.IsRecord,
+                },
                 members.Select(x => new DeclaredMember(
                     x.Name,
                     Naming.ToPascalCase(x.Name),
                     x.Location,
                     advice
                 )),
-                areEntityMembers: isProjection || !built.IsRecord
+                areEntityMembers: isProjection
             )
             .ToList();
 
