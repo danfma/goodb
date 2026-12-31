@@ -106,11 +106,8 @@ internal sealed partial class UnitParser
         Current.Kind == TokenKind.LeftParen
         || (
             NamedQuery() is { } named
-            && (!isAggregate || AlsoFollows() || SelectsMembers(named.Query.Query.Select))
+            && (!isAggregate || AlsoFollows() || named.Query.Query.Select.HasMembers)
         );
-
-    private static bool SelectsMembers(SelectModel select) =>
-        select.Composition is not null || select.Shape is not null || select.Projection.Count > 0;
 
     // The query that the name here was given by a 'let'.
     private (SubqueryExpression Query, int SourceQueries)? NamedQuery() =>

@@ -282,6 +282,41 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
             )
             .IsEmpty();
 
+    [Test]
+    [Arguments("(from p in Payment select { p.id; p.amount })")]
+    [Arguments(
+        "(from e in (from p in Payment select { p.amount }) also (from r in Refund select { r.amount }) select e)"
+    )]
+    public async Task The_short_form_of_an_aggregate_reads_a_named_query_as_the_long_one_does(
+        string named
+    )
+    {
+        string[] Of(string value) =>
+            [
+                .. Statements(
+                        $"query q() {{ let late = {named}; let other = late; select {{ n = {value} }} }}"
+                    )
+                    .Select(x => x.Replace("\"x\"", "\"each\"")),
+            ];
+
+        var longForm = Of("sum(from x in late select x.amount)");
+
+        await Assert.That(longForm).IsNotEmpty();
+        await Assert.That(Of("sum(late.each.amount)")).IsEquivalentTo(longForm);
+        await Assert.That(Of("sum(other.each.amount)")).IsEquivalentTo(longForm);
+    }
+
+    // A name that the query it stands for has too leads nowhere.
+    [Test]
+    public async Task A_query_that_selects_its_own_name_is_refused() =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    "query q() { let b = (from h in Holder select { h.id; again = b }); from h in Holder select { h.id; list = b } }"
+                )
+            )
+            .IsNotEmpty();
+
     // Nothing gives it a type: no query is beside the one that has it.
     [Test]
     [Arguments("n = count(a)")]

@@ -42,7 +42,10 @@ internal static class ResultRecords
             return query.IntoType is null ? new[] { result }.Concat(nested) : nested;
         }
 
-        return query.IsProjection ? [result] : [];
+        // The row of several queries (098) has a record of its own, as it is of no entity.
+        return query.IsProjection || (query.Body.ReadsQueries && query.Body.Select.IsOfTheRow)
+            ? [result]
+            : [];
     }
 
     public static IEnumerable<string> Of(CommandModel command) =>

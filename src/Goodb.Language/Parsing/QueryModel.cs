@@ -269,6 +269,12 @@ internal sealed record SelectModel(
     bool Distinct = false
 )
 {
+    /// <summary>Whether it names members, so that it is neither the row nor one value.</summary>
+    public bool HasMembers => Composition is not null || Shape is not null || Projection.Count > 0;
+
+    /// <summary>Whether it is the row itself.</summary>
+    public bool IsOfTheRow => !HasMembers && Value is null;
+
     /// <summary>Every <c>into</c> of what is selected: its own, and those of the nodes of its shape.</summary>
     public IEnumerable<IntoTarget> Targets =>
         (Into is null ? [] : new[] { Into })

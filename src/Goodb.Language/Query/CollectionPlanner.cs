@@ -450,6 +450,20 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return Definition(named.Collection!, names.Let, names);
     }
 
+    /// <summary>
+    /// The query that selects members and that a <c>let</c> gave <paramref name="name"/> to, as the source that it is
+    /// (098); null where the name is of anything else.
+    /// </summary>
+    public SubqueryExpression? SourceNamed(NameExpression name) =>
+        Definition(name, scope.Let, among: null).Written
+            is SubqueryExpression { Query.HasSelect: true } named
+        && named.Query.Select.HasMembers
+            ? named with
+            {
+                ReadBy = name,
+            }
+            : null;
+
     private static LetSymbol? NamedCollection(
         Expression written,
         System.Func<string, LetSymbol?> let
@@ -664,9 +678,9 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Joins = [];
         var translator = new PredicateTranslator(scope);
 
-        // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
         RefuseUntypedNulls(query);
 
+        // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
         foreach (var value in values.Where(x => x is not NullExpression && !scope.IsWholeItem(x)))
         {
             if (scope.IsKey(value.Unwrapped))

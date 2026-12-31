@@ -121,9 +121,11 @@ public sealed class CombinedQueriesConformanceTests
         await Assert.That(row.Flag!.Value).IsTrue();
         await Assert.That(row.Ref).IsEqualTo(Reference);
         await Assert.That(row.At).IsEqualTo(Moment);
+
         await Assert
             .That(row.Local)
             .IsEqualTo(DateTime.SpecifyKind(Moment, DateTimeKind.Unspecified));
+
         await Assert.That(row.Hour).IsEqualTo(new TimeOnly(8, 30));
         await Assert.That(row.Ratio).IsEqualTo(1.5d);
         await Assert.That(row.Weight).IsEqualTo(2.5f);
@@ -348,6 +350,7 @@ public sealed class CombinedQueriesConformanceTests
         await Assert.That(row.Later).IsEqualTo(3);
         await Assert.That(row.Total).IsEqualTo(131.25m);
         await Assert.That(row.OfPage).IsEqualTo(1);
+        await Assert.That(row.OfPayments).IsEqualTo(111m);
     }
 
     // SQLite orders every number before every text, and a Decimal is a text there.
@@ -426,6 +429,7 @@ public sealed class CombinedQueriesConformanceTests
             "broken",
             "R1"
         );
+
         await session.AddCombinedRefund(12, 1, null, null, 5, null, "R2");
 
         return harness;

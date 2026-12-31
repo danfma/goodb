@@ -30,7 +30,7 @@ internal static class CombinedRow
 
     /// <summary><paramref name="query"/> with every member named where it selects the row.</summary>
     public static QueryBlockModel WithItsMembers(QueryBlockModel query, EntityModel row) =>
-        query.HasSelect && SelectsTheRow(query.Select)
+        query.HasSelect && query.Select.IsOfTheRow
             ? query with
             {
                 Select = query.Select with
@@ -54,7 +54,4 @@ internal static class CombinedRow
                     )
                 )
                 + " }";
-
-    private static bool SelectsTheRow(SelectModel select) =>
-        select is { Shape: null, Composition: null, Value: null } && select.Projection.Count == 0;
 }

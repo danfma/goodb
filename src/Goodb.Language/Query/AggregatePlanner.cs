@@ -117,10 +117,15 @@ internal sealed class AggregatePlanner(
                 return (true, null);
             }
 
-            return (
-                true,
-                OpenLayered(query, new NameExpression(query.SourceSegments, segment.Location))
-            );
+            var name = new NameExpression(query.SourceSegments, segment.Location);
+
+            // The short form 'name.each.member' is read before the parser knows what the name selects.
+            if (collections.SourceNamed(name) is { } source)
+            {
+                return (true, OpenSource(query, source));
+            }
+
+            return (true, OpenLayered(query, name));
         }
 
         if (query.SourceSegments.Count == 1 && !query.IsLetSource && !query.IsGroupSource)
@@ -165,6 +170,27 @@ internal sealed class AggregatePlanner(
         }
 
         return (false, null);
+    }
+
+    // As the query that the long form is: 'from x in name', where the name is of a query that selects members (098).
+    private AggregateRows? OpenSource(QueryBlockModel query, SubqueryExpression source)
+    {
+        var written = query with
+        {
+            SourceSegments = new([]),
+            SourceQueries = new([source]),
+            IsLetSource = false,
+        };
+
+        return
+            collections.Open(
+                new SubqueryExpression(written, query.Location) { IsOfAggregate = true },
+                rowName: null,
+                allowTableCollectionQuery: true
+            )
+                is { } rows
+            ? new AggregateRows(rows)
+            : null;
     }
 
     // Opens an underlying named/read-values collection, binds the outer query's alias in the call-site scope,
