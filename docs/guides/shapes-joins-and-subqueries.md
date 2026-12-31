@@ -524,6 +524,13 @@ It is one statement (`UNION ALL`), and the page is of the whole list. The parent
 single query: `from e in (from p in Payment select { p.id })`. Inside them, every clause is of that query alone, `order
 by` and `take` included.
 
+With `order by` and `take` after `also`, PostgreSQL may have to read and sort every row that the filters of the queries
+leave, where a page of one query can stop at its last row from an index. For a page over a large table, measure it with
+`EXPLAIN (ANALYZE)`. Where it sorts them all, give each query the same `order by` and a `take` of its own, and keep those
+after `also`: each query can then stop early, and only their rows are put in order. Each takes as many rows as the page,
+together with those that `skip` passes over. This gives the same page only where no clause after `also` removes, repeats
+or groups rows, as `where`, `join`, `distinct` or `group` do. Where the lists need not be one, write two queries.
+
 - **Equal rows stay.** `select distinct e` removes them.
 - **Members are matched by name**, never by position. Every query selects the same ones. What one of them lacks is
   written as `reason = null` there, and is optional in the list. A member that is optional in one query is optional in the
