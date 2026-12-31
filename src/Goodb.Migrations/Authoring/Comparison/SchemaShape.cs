@@ -14,6 +14,9 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 {
     public IEnumerable<EntityShape> Entities => Modules.SelectMany(x => x.Entities);
 
+    /// <summary>The views of every module (099), each after those that it reads.</summary>
+    public IReadOnlyList<ViewShape> Views { get; init; } = [];
+
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
     /// <summary>The functions that a default or an index of an entity calls, each with its module (072, 101).</summary>
@@ -54,9 +57,6 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
             Views = ViewShape.InOrder(linked, convention, target),
         };
     }
-
-    /// <summary>The views of every module (099), each after those that it reads.</summary>
-    public IReadOnlyList<ViewShape> Views { get; init; } = [];
 }
 
 /// <summary>A module and its entities.</summary>

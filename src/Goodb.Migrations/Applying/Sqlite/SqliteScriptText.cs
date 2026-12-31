@@ -289,19 +289,10 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     // text is refused too.
     private static void RefuseDependents(StringBuilder script, string table, string others)
     {
-        var name = SqliteNameComparer.Fold(table);
-
-        var written = SqliteTableGuard.WrittenForms(name);
-
-        var names = string.Join(
-            " OR ",
-            written.Select(x => $"instr(lower(sql), {Literal(x)}) > 0")
-        );
-
         Guard(
             script,
             "NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type IN ('view', 'trigger') "
-                + $"AND {others} AND ({names}))",
+                + $"AND {others} AND ({SqliteTableGuard.IsNamedInStatement(table)}))",
             $"{DiagnosticDescriptors.SqliteWouldLose.Id}: a view or a trigger refers to {table}"
         );
     }

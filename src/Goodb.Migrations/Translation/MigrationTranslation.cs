@@ -475,6 +475,8 @@ internal sealed class MigrationTranslation
         private string? _problem;
         private string? _unnamedCall;
 
+        public int Count => _units.Count;
+
         public void Add(
             ChangeStatement statement,
             IReadOnlyList<DatabaseChange> changes,
@@ -531,8 +533,6 @@ internal sealed class MigrationTranslation
                 _units.Add(new TranslatedUnit([.. sourced], tables, tables));
             }
         }
-
-        public int Count => _units.Count;
 
         public IReadOnlyList<DatabaseChange> ChangesFrom(int unit) =>
             [.. _units.Skip(unit).SelectMany(x => x.Changes).Select(x => x.Change)];

@@ -28,7 +28,8 @@ internal static class ReplayedViewRules
 
         var project = EntitiesOf(state, migration.Database.Convention);
 
-        foreach (var problem in project.Views.Problems)
+        // What the build only warns of, it has said of the schema that the file was written from.
+        foreach (var problem in project.Views.Problems.Where(x => x.IsError))
         {
             var isOfTheFile = problem.Location?.FilePath == migration.Path;
 

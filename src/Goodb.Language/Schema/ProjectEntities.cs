@@ -243,18 +243,6 @@ internal sealed class ProjectEntities
     /// <summary>All declared entities of the project for resolving reference key types (086).</summary>
     public ReferenceTargets Targets { get; }
 
-    /// <summary>
-    /// <see cref="Targets"/>, each with the file that declares it, which gives the namespace of its key type to who is in
-    /// another one: a view may refer to an entity that its own file does not reach (099).
-    /// </summary>
-    public ReferenceTargets PlacedTargets() =>
-        ReferenceTargets.Of([
-            .. _files.SelectMany(
-                x => x.Entities,
-                (file, entity) => entity with { DeclaredIn = entity.DeclaredIn ?? file.FilePath }
-            ),
-        ]);
-
     /// <summary>The functions of the database that the modules declare (042).</summary>
     public ProjectFunctions Functions { get; }
 
@@ -274,6 +262,18 @@ internal sealed class ProjectEntities
 
     /// <summary>The views of every module (099), and what is wrong with those that have no members.</summary>
     public ResolvedViews Views { get; }
+
+    /// <summary>
+    /// <see cref="Targets"/>, each with the file that declares it, which gives the namespace of its key type to who is in
+    /// another one: a view may refer to an entity that its own file does not reach (099).
+    /// </summary>
+    public ReferenceTargets PlacedTargets() =>
+        ReferenceTargets.Of([
+            .. _files.SelectMany(
+                x => x.Entities,
+                (file, entity) => entity with { DeclaredIn = entity.DeclaredIn ?? file.FilePath }
+            ),
+        ]);
 
     /// <summary>
     /// The entities that the tables are of, as <c>module.Entity</c> and in order; for a view, those that it reads.

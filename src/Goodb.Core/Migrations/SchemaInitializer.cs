@@ -53,6 +53,7 @@ public static class SchemaInitializer
         {
             await CreateAsync(db, bindings, views, prepare, cancellationToken)
                 .ConfigureAwait(false);
+
             await db.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch

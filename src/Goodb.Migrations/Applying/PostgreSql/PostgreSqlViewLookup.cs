@@ -170,8 +170,6 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             }
         );
 
-        var isSame = false;
-
         var rows = session.QueryAsync(
             new AdmittedStatement(statement),
             static x => x.GetValue<bool>(0),
@@ -180,10 +178,10 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         await foreach (var row in rows.ConfigureAwait(false))
         {
-            isSame = row;
+            return row;
         }
 
-        return isSame;
+        return false;
     }
 
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>

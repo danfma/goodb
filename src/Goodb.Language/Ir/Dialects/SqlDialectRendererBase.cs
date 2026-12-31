@@ -45,6 +45,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
     protected virtual string UnboundedLimit => string.Empty;
 
+    /// <summary>What the dialect writes between the columns of a view and its query, with a space before it.</summary>
+    protected virtual string ViewOptions => string.Empty;
+
     /// <summary>
     /// Whether the foreign keys are declared in <c>CREATE TABLE</c>, for a dialect that accepts a reference to a
     /// table that does not exist yet and cannot add one later. Otherwise they are added after every table exists.
@@ -80,9 +83,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>The literal that stands for a constant where nothing is bound.</summary>
     protected abstract string WrittenLiteral(SqlBind bind);
-
-    /// <summary>What the dialect writes between the columns of a view and its query, with a space before it.</summary>
-    protected virtual string ViewOptions => string.Empty;
 
     public string CreateView(
         TableRef view,

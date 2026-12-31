@@ -182,8 +182,8 @@ internal static class SqliteTableGuard
     }
 
     /// <summary>
-    /// Refuses to drop a view that another view reads, or that has a trigger, of its own or of a table, over it. Those that the migrations know are dropped before
-    /// it, and SQLite says nothing of any other (099).
+    /// Refuses to drop a view that another view reads, or that a trigger names, of its own or of a table. Those that the
+    /// migrations know are dropped before it, and SQLite says nothing of any other (099).
     /// </summary>
     public static async ValueTask RefuseReadersAsync(
         SqliteCatalog catalog,
@@ -191,18 +191,11 @@ internal static class SqliteTableGuard
         CancellationToken cancellationToken
     )
     {
-        var naming = new SortedSet<string>(StringComparer.Ordinal);
+        var naming = await catalog
+            .ViewsAndTriggersWritingAsync(drop.View, cancellationToken)
+            .ConfigureAwait(false);
 
-        foreach (var written in WrittenForms(drop.View))
-        {
-            naming.UnionWith(
-                await catalog
-                    .ViewsAndTriggersWritingAsync(drop.View, written, cancellationToken)
-                    .ConfigureAwait(false)
-            );
-        }
-
-        naming.ExceptWith(drop.Others.Select(x => $"view \"{x}\""));
+        naming.RemoveAll(x => drop.Others.Any(y => x == $"view \"{y}\""));
 
         if (naming.Count > 0)
         {
@@ -213,11 +206,26 @@ internal static class SqliteTableGuard
         }
     }
 
-    /// <summary>How a statement writes a name, which is in quotes where it has a point.</summary>
-    public static string[] WrittenForms(string name) =>
-        name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
-            ? [name]
-            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
+    /// <summary>
+    /// The condition that a row of <c>sqlite_schema</c> has where its statement names <paramref name="name"/>. A name with a
+    /// point is in quotes; another may stand alone, and then it is no part of a longer one.
+    /// </summary>
+    public static string IsNamedInStatement(string name)
+    {
+        var folded = SqliteNameComparer.Fold(name);
+
+        if (folded.All(x => char.IsAsciiLetterOrDigit(x) || x == '_'))
+        {
+            return $"' ' || lower(sql) || ' ' GLOB '*[^a-z0-9_]{folded}[^a-z0-9_]*'";
+        }
+
+        string[] written = [$"\"{folded}\"", $"[{folded}]", $"`{folded}`", $"'{folded}'"];
+
+        return string.Join(
+            " OR ",
+            written.Select(x => $"instr(lower(sql), '{x.Replace("'", "''")}') > 0")
+        );
+    }
 
     /// <param name="table">The name of the table.</param>
     /// <param name="problem">What would be lost.</param>

@@ -6,6 +6,9 @@ namespace Goodb.Abstractions.Entities;
 /// <summary>What creates a view of the schema (099).</summary>
 public interface IViewBinding
 {
+    /// <summary>The views that this one reads, which are created before it.</summary>
+    IReadOnlyList<IViewBinding> ReadsViews { get; }
+
     /// <summary>
     /// The DDL that creates the view, for a database that does not have it.
     /// </summary>
@@ -18,7 +21,4 @@ public interface IViewBinding
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The query.</returns>
     string ViewExistsSql(DialectId dialect);
-
-    /// <summary>The views that this one reads, which are created before it.</summary>
-    IReadOnlyList<IViewBinding> ReadsViews { get; }
 }

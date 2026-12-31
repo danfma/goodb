@@ -160,6 +160,44 @@ public sealed class SqliteViewMigrationTests
     }
 
     [Test]
+    [Arguments("NEW.wholesale", false)]
+    [Arguments("NEW.wholesale; SELECT id FROM Sale", true)]
+    public async Task A_trigger_is_of_a_view_only_where_it_names_it(string read, bool isRefused)
+    {
+        const string Named = """
+            create module shop
+            create entity Item { id: Int @primary; wholesale: Int }
+            create entity Other { id: Int @primary }
+            create @table("sale") view Sale { from i in Item select { i.id } }
+            """;
+
+        string[] texts = [Named, "alter entity shop.Other { add note: String? }"];
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Named);
+
+        await database.ExecuteAsync(
+            $"CREATE TRIGGER mine AFTER INSERT ON \"shop.item\" BEGIN SELECT {read}; END"
+        );
+
+        var script = MigrationScript
+            .Write(SqliteDirectory(texts).Sequence, "1", from: 2, allowDestructive: true)
+            .Script!;
+
+        await using var scripted = SqliteAppliedDatabase.Create();
+        await scripted.AppliesAsync(Named);
+
+        await scripted.ExecuteAsync(
+            $"CREATE TRIGGER mine AFTER INSERT ON \"shop.item\" BEGIN SELECT {read}; END"
+        );
+
+        var report = await database.ApplyAsync(texts);
+        var said = await scripted.RunScriptAsync(script);
+
+        await Assert.That(report.Refusal is not null).IsEqualTo(isRefused);
+        await Assert.That(said.Contains("ORM249", StringComparison.Ordinal)).IsEqualTo(isRefused);
+    }
+
+    [Test]
     public async Task A_view_that_no_migration_knows_stops_the_change()
     {
         await using var database = SqliteAppliedDatabase.Create();

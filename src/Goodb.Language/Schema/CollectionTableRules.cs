@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -15,19 +16,21 @@ internal static class CollectionTableRules
     public static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<EntityModel> entities,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isRecord
+        System.Func<string, bool> isRecord,
+        System.Func<string, bool> isView
     ) =>
         // One that a trait or an abstract entity declares is in every entity that extends it, and is reported once.
         entities
             .SelectMany(x => x.Collections, (owner, collection) => (Owner: owner, collection))
-            .SelectMany(x => ProblemsOf(x.Owner, x.collection, isEntity, isRecord))
+            .SelectMany(x => ProblemsOf(x.Owner, x.collection, isEntity, isRecord, isView))
             .Distinct();
 
     private static IEnumerable<DiagnosticInfo> ProblemsOf(
         EntityModel owner,
         TableCollectionModel collection,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isRecord
+        System.Func<string, bool> isRecord,
+        System.Func<string, bool> isView
     )
     {
         if (
@@ -35,7 +38,7 @@ internal static class CollectionTableRules
             && !ValueCollectionType.ElementTypes.Contains(collection.Element)
         )
         {
-            yield return NoElement(collection, isEntity, isRecord);
+            yield return NoElement(collection, isEntity, isRecord, isView);
         }
 
         if (owner.IsTemplate)
@@ -105,7 +108,8 @@ internal static class CollectionTableRules
     private static DiagnosticInfo NoElement(
         TableCollectionModel collection,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isRecord
+        System.Func<string, bool> isRecord,
+        System.Func<string, bool> isView
     )
     {
         if (isEntity(collection.Element))
@@ -115,6 +119,11 @@ internal static class CollectionTableRules
                 collection.ElementLocation,
                 collection.Element
             );
+        }
+
+        if (isView(collection.Element))
+        {
+            return ViewTargets.Refused(collection);
         }
 
         // A record of the module is already on the collection, so one that is found by its name is of another.

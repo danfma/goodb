@@ -191,6 +191,24 @@ public sealed class ViewTests
     }
 
     [Test]
+    [Arguments(
+        "entity Note { id: Int @primary; seen: List<Titles> }",
+        "Reference 'seen' targets 'Titles', a view"
+    )]
+    [Arguments(
+        "entity Note { id: Int @primary; seen: List<Titles>(table: \"seen\") }",
+        "Collection 'seen' holds 'Titles', a view"
+    )]
+    [Arguments("record Note { about: Titles }", "Reference 'about' targets 'Titles', a view")]
+    public async Task No_collection_and_no_record_holds_one(string declared, string expected)
+    {
+        var said = UnitRun.Diagnostics($"{Titles}\n{declared}");
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM689").And.Contains(expected);
+    }
+
+    [Test]
     [Arguments("view Article { from w in Author select { w.name } }", "ORM013")]
     [Arguments(
         "view Twice { from w in Author select { w.name } } view Twice { from w in Author select { w.name } }",

@@ -196,7 +196,7 @@ internal static class TypeItems
             _ => true,
         };
 
-    // A member refers to an entity of any file (049). A parameter or record member holds a key of any entity with a
+    // A view has no table to refer to, and no key (099). A member refers to an entity of any file (049). A parameter or record member holds a key of any entity with a
     // primary key, or an unconditional unique when 'by (…)' follows (040, 086).
     internal static bool MayType(
         TypePlace place,
@@ -205,7 +205,8 @@ internal static class TypeItems
         bool namesItsKey,
         CompletionSubject subject
     ) =>
-        place switch
+        !entity.Model.IsView
+        && place switch
         {
             // A record holds an entity key: primary, or one that 'by (…)' names (049, 055, 086).
             TypePlace.Member when member is not null && subject.IsRecordOfFile(member.Entity) =>

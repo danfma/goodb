@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Records;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -18,7 +19,8 @@ internal static class RecordReferenceRules
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<string> traits,
         NamingConvention convention,
-        System.Func<ReferenceModel, bool> isRecord
+        System.Func<ReferenceModel, bool> isRecord,
+        System.Func<string, bool> isView
     )
     {
         var targets = ReferenceTargets.Of(entities);
@@ -26,7 +28,16 @@ internal static class RecordReferenceRules
         return records.SelectMany(record =>
             record
                 .References.Select(reference =>
-                    Problem(record, reference, entities, targets, traits, convention, isRecord)
+                    Problem(
+                        record,
+                        reference,
+                        entities,
+                        targets,
+                        traits,
+                        convention,
+                        isRecord,
+                        isView
+                    )
                 )
                 .OfType<DiagnosticInfo>()
         );
@@ -39,7 +50,8 @@ internal static class RecordReferenceRules
         ReferenceTargets targets,
         IReadOnlyList<string> traits,
         NamingConvention convention,
-        System.Func<ReferenceModel, bool> isRecord
+        System.Func<ReferenceModel, bool> isRecord,
+        System.Func<string, bool> isView
     )
     {
         if (reference.IsAmbiguous)
@@ -68,6 +80,11 @@ internal static class RecordReferenceRules
             if (reference.TargetModule is null && traits.Contains(reference.TargetEntity))
             {
                 return EntityKind.Trait.RefusedAsTarget(reference);
+            }
+
+            if (isView(reference.TargetEntity))
+            {
+                return ViewTargets.Refused(reference);
             }
 
             return new DiagnosticInfo(

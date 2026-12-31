@@ -254,7 +254,8 @@ internal sealed class SchemaLinker
                     file.Reachable,
                     pending.Traits,
                     convention,
-                    isRecordReference
+                    isRecordReference,
+                    isView
                 )
             );
         }

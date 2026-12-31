@@ -17,7 +17,7 @@ src/
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
 ├── Goodb.Tool/                command-line tool surface
 ├── Shared/                    source of the migrations and of a provider, compiled into both
-└── StoredValues/              source of the stored form of values, compiled into both providers and the migrations
+└── StoredValues/              source of the stored form of values, compiled into both providers
 
 samples/
 └── Goodb.Sample.Quickstart/   generated-surface sample
@@ -111,10 +111,13 @@ Two folders of `src` are no project: their files are compiled into those that ne
 package has to publish what is only about how Goodb stores a value or asks a database.
 
 - `StoredValues`: the JSON of a collection of values (specs/037-value-collections) and the text of the values in it,
-  compiled into both providers, and into the migrations, whose data statements write what a mutation binds. Another
-  provider that stores collections as JSON takes the folder in the same way.
-- `Shared/PostgreSql` and `Shared/Sqlite`: what the migrations and one provider both know of its database, such as the
-  extensions and the lock of a schema, or the text of a decimal in a column.
+  compiled into both providers. Another provider that stores collections as JSON takes the folder in the same way.
+- `Shared/PostgreSql`: what the migrations and the provider both know of the database, such as the extensions and the
+  lock of a schema. `Shared/Sqlite` has the text of a decimal in a column.
+
+The data statements of migrations and the queries of views write their values as literals (`WrittenConstant`,
+`SqliteWrittenLiteral`). They are in `Goodb.Language`, which runs inside the compiler and cannot compile those files, so
+`WrittenConstantTests` holds what they write against what the providers store.
 
 ## Provider Boundary
 

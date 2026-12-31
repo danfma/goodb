@@ -61,6 +61,10 @@ internal sealed class ReplayedModule
     public IReadOnlyList<SessionValueModel> SessionValues =>
         [.. _sessions.Values.Select(x => x.In(Name, Path))];
 
+    /// <summary>Its views (099), by name.</summary>
+    public IReadOnlyList<EntityModel> Views =>
+        [.. _views.Values.Select(x => x with { Module = Name })];
+
     public ReplayedSession? Session(string name) =>
         _sessions.TryGetValue(name, out var session) ? session : null;
 
@@ -93,10 +97,6 @@ internal sealed class ReplayedModule
         _functions = _functions.Remove(function);
         _version = null;
     }
-
-    /// <summary>Its views (099), by name.</summary>
-    public IReadOnlyList<EntityModel> Views =>
-        [.. _views.Values.Select(x => x with { Module = Name })];
 
     public bool HasView(string name) => _views.ContainsKey(name);
 

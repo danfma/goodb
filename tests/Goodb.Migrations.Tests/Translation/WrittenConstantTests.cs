@@ -2,6 +2,8 @@ using System.Globalization;
 using Goodb.Abstractions.Mapping;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
+using Goodb.Sqlite;
 using Goodb.StoredValues;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -77,6 +79,19 @@ public sealed class WrittenConstantTests
         {
             await AssertSameAsync(new TimeConstant(time.Ticks), "Time", time);
         }
+    }
+
+    [Test]
+    [Arguments("0")]
+    [Arguments("-1.50")]
+    [Arguments("0.0000000000000000000000000001")]
+    [Arguments("79228162514264337593543950335")]
+    public async Task A_decimal_of_a_column_of_SQLite_is_what_the_driver_stores(string text)
+    {
+        var bind = new SqlBind(new NumberConstant(text), GoodbType.From("Decimal"), []);
+        var stored = SqliteColumnText.Decimal(decimal.Parse(text, CultureInfo.InvariantCulture));
+
+        await Assert.That(SqliteWrittenLiteral.Of(bind)).IsEqualTo($"'{stored}'");
     }
 
     private static async Task AssertSameAsync<T>(SqlInput constant, string type, T value)

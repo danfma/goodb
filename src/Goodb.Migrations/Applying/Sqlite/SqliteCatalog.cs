@@ -209,18 +209,17 @@ internal sealed class SqliteCatalog(IDbSession session)
             name
         );
 
-    /// <summary>The views but that of <paramref name="name"/>, and the triggers, whose statements hold a text.</summary>
+    /// <summary>The views but that of <paramref name="name"/>, and the triggers, whose statements name it.</summary>
     public ValueTask<List<string>> ViewsAndTriggersWritingAsync(
         string name,
-        string written,
         CancellationToken cancellationToken
     ) =>
         TextsAsync(
             "SELECT type || ' \"' || name || '\"' FROM main.sqlite_schema WHERE type IN ('view', 'trigger') "
-                + "AND NOT (type = 'view' AND name = @p1 COLLATE NOCASE) AND instr(lower(sql), lower(@p2)) > 0 ORDER BY 1",
+                + "AND NOT (type = 'view' AND name = @p1 COLLATE NOCASE) "
+                + $"AND ({SqliteTableGuard.IsNamedInStatement(name)}) ORDER BY 1",
             cancellationToken,
-            name,
-            written
+            name
         );
 
     /// <summary>Whether the session has a temporary object of that name, which would stand before a table.</summary>

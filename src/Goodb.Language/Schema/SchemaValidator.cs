@@ -9,6 +9,7 @@ using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema.Policies;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -101,7 +102,8 @@ internal static class SchemaValidator
             CollectionTableRules.Problems(
                 entities,
                 isEntity ?? (name => reachable.Any(x => x.Name == name)),
-                isRecord ?? (_ => false)
+                isRecord ?? (_ => false),
+                isView ?? (_ => false)
             )
         );
 
@@ -161,14 +163,7 @@ internal static class SchemaValidator
                 // A trait that another file declares is no type either.
                 traits.Contains(x.TargetEntity)
                     ? EntityKind.Trait.RefusedAsTarget(x)
-                : isView(x.TargetEntity)
-                    ? new DiagnosticInfo(
-                        DiagnosticDescriptors.ViewIsNoTable,
-                        x.TargetLocation,
-                        new EquatableArray<string>([
-                            $"Reference '{x.Name}' targets '{x.TargetAsWritten}', a view, and no foreign key refers to one; keep the value and join the view in a query",
-                        ])
-                    )
+                : isView(x.TargetEntity) ? ViewTargets.Refused(x)
                 : new DiagnosticInfo(
                     DiagnosticDescriptors.UndefinedLinkTarget,
                     x.TargetLocation,

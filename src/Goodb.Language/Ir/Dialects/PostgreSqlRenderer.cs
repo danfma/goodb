@@ -469,6 +469,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     public override DatabaseName Database => DatabaseName.PostgreSql;
 
     // 'serial' and 'BY DEFAULT' take the words too.
+    // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
+    protected override string ViewOptions => " WITH (security_invoker = true)";
+
     protected override string Overriding => " OVERRIDING SYSTEM VALUE";
 
     protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
@@ -624,9 +627,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         descending ? " NULLS LAST" : " NULLS FIRST";
 
     protected override string WrittenLiteral(SqlBind bind) => PostgreSqlWrittenLiteral.Of(bind);
-
-    // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
-    protected override string ViewOptions => " WITH (security_invoker = true)";
 
     public override string ViewExists(TableRef view) =>
         $"SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass('{QualifyTable(view).Replace("'", "''")}') AND relkind = 'v'";

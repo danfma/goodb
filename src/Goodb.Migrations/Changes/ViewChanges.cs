@@ -12,6 +12,8 @@ internal readonly record struct ViewNote
 
     public int Value { get; }
 
+    public static implicit operator int(ViewNote self) => self.Value;
+
     public static ViewNote From(int value)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);

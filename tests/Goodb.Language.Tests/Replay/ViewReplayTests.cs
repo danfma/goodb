@@ -152,6 +152,20 @@ public class ViewReplayTests
         await Assert.That(told).Contains("'PaidSale' is a view");
     }
 
+    [Test]
+    [Arguments("from s in Sale take 10 select { s.id }")]
+    [Arguments("from s in Sale select { s.id; state = s.status.ToLower() }")]
+    public async Task What_the_build_warns_of_is_not_refused(string query)
+    {
+        var told = Replayed.Said(
+            Created,
+            $"create view sales.Warned {{ {query} }}",
+            "alter entity sales.Sale { add note: String? }"
+        );
+
+        await Assert.That(told).IsEmpty();
+    }
+
     // Each view of the last state, with its columns and the entities that it reads.
     private static string Views(params string[] migrations)
     {
