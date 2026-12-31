@@ -505,6 +505,9 @@ internal enum RowMemberUse
     /// <summary>Those of a query that is a source, or that is only counted or tested: values alone.</summary>
     ValueProjection,
 
+    /// <summary>The same of distinct rows, which are told apart by columns: values that are no collection.</summary>
+    DistinctValueProjection,
+
     /// <summary>The one member that a <c>returning</c> gives where there may be no row, which is not an optional one.</summary>
     LoneSelection,
     Insert,

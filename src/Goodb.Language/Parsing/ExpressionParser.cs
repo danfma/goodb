@@ -1686,7 +1686,11 @@ internal sealed class ExpressionParser(
         SubqueryParser parse
     )
     {
-        var (query, position) = parse(Position, _nesting, SubqueryRole.Aggregate);
+        var (query, position) = parse(
+            Position,
+            _nesting,
+            kind == AggregateKind.Any ? SubqueryRole.Test : SubqueryRole.Aggregate
+        );
         Position = position;
 
         if (query is null)
@@ -2468,6 +2472,9 @@ internal enum SubqueryRole
 {
     Parenthesized,
     Aggregate,
+
+    /// <summary>The query of <c>any(…)</c>, which only asks whether there is a row.</summary>
+    Test,
 }
 
 /// <summary>Parses a nested query block starting at <paramref name="position"/> for an expression.</summary>

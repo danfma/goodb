@@ -148,6 +148,32 @@ public sealed class CompletionViewTests
         "query q() { from b in Basket select { b.id; more = (from c in Basket select { c.| }) } }"
     )]
     [Arguments("query q() { from b in Basket select distinct { b.id; b.| } }")]
+    [Arguments("query q() { from x in (from b in Basket select distinct { b.id; b.| }) select x }")]
+    [Arguments(
+        "query q() { from s in Sale select { id = s.id; n = count(from b in Basket select distinct { b.| }) } }"
+    )]
+    [Arguments(
+        "query q() { from s in Sale select { id = s.id; n = any(from b in Basket select distinct { b.| }) } }"
+    )]
+    [Arguments(
+        "query q() { let p = (from b in Basket select { b.id; b.| }) from x in p select x }"
+    )]
+    [Arguments(
+        "query q() { let p = (from b in Basket select distinct { b.id; b.| }) from x in p select x }"
+    )]
+    [Arguments(
+        "query q() { let p = (from b in Basket select { b.id; b.| }) select { n = count(from x in p select x) } }"
+    )]
+    [Arguments(
+        "query q() { let p = (from b in Basket select { b.id; b.| }) from s in Sale select { s.id; p } }"
+    )]
+    [Arguments("query q() { let p = (from b in Basket select { b.id; b.| }) select { p } }")]
+    [Arguments(
+        "query q() { from s in Sale let p = (from b in Basket select { b.id; b.| }) select { id = s.id; p } }"
+    )]
+    [Arguments(
+        "query q() { from s in Sale let p = (from b in Basket select { b.id; b.| }) select { id = s.id; n = count(from x in p select x) } }"
+    )]
     public async Task What_is_offered_in_a_select_is_what_it_accepts(string unit)
     {
         string[] members = ["sale", "note", "labels", "tags", "codes", "stops", "lines", "extras"];
@@ -161,6 +187,27 @@ public sealed class CompletionViewTests
             .ToList();
 
         await Assert.That(string.Join(", ", wrong)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_reference_is_not_offered_in_a_named_query_that_also_joins()
+    {
+        const string unit =
+            "query q() { let p = (from b in Basket select { b.id; b.note }) let r = (from b in Basket select { b.id; b.| }) from x in p also r select x }";
+
+        await Assert.That(Asked.Labels(Baskets + unit)).Contains("note").And.DoesNotContain("sale");
+    }
+
+    // A query that is not closed yet does not take the source of the next unit for its own.
+    [Test]
+    [Arguments("query q() { let p = (from b in Basket select { b.id; b.|")]
+    [Arguments("query q() { let p = (from b in Basket select { b.id; b.| })")]
+    public async Task A_reference_is_offered_in_a_named_query_that_is_no_source_yet(string unit)
+    {
+        const string next =
+            "\nquery r() { let p = (from b in Basket select { b.id }) from x in p select x }";
+
+        await Assert.That(Asked.Labels(Baskets + unit + next)).Contains("sale");
     }
 
     private static bool IsAccepted(string text) =>

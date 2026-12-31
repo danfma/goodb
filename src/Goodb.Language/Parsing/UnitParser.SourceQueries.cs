@@ -60,7 +60,21 @@ internal sealed partial class UnitParser
     }
 
     // Whether a 'from' follows the 'let's that start here, which are then of a query that has one.
-    private bool FromFollowsLets()
+    private bool FromFollowsLets() => IsAhead((index, depth) => depth == 0 && StartsFrom(index));
+
+    // Whether the query that a 'let' names here is a source further on, where the name is in scope. One that is not
+    // written yet is not known, and neither is one of another name for it.
+    private bool IsSourceAhead(string name) =>
+        IsAhead(
+            (index, _) =>
+                StartsFrom(index)
+                    ? IsNameAlone(index + 3, name)
+                    : IsAlso(index) && IsNameAlone(index + 1, name)
+        );
+
+    // Whether a word from here to the end of what is around it is the one that is sought, given its index and how many
+    // brackets are open before it.
+    private bool IsAhead(System.Func<int, int, bool> isSought)
     {
         var depth = 0;
 
@@ -80,13 +94,27 @@ internal sealed partial class UnitParser
                     }
 
                     break;
-                case TokenKind.Identifier when depth == 0 && StartsFrom(i):
+                // The header of the next unit: this one lacks a bracket.
+                case TokenKind.Identifier when StartsDeclaration(i, depth + 1):
+                    return false;
+                case TokenKind.Identifier when isSought(i, depth):
                     return true;
             }
         }
 
         return false;
     }
+
+    private bool IsAlso(int index) =>
+        _tokens[index].Text == AlsoWord
+        && _tokens[index - 1].Kind is TokenKind.RightParen or TokenKind.Identifier;
+
+    // The name, and not the module of a longer one.
+    private bool IsNameAlone(int index, string name) =>
+        index + 1 < _tokens.Count
+        && _tokens[index] is { Kind: TokenKind.Identifier } token
+        && token.Text == name
+        && _tokens[index + 1].Kind != TokenKind.Dot;
 
     private bool StartsFrom(int index) =>
         _tokens[index].Text == "from"

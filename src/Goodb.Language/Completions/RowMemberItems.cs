@@ -36,6 +36,10 @@ internal static class RowMemberItems
                 .SingleValueProperties(entity, subject)
                 .Concat(MemberItems.ToOneReferences(entity, subject)),
             RowMemberUse.ValueProjection => MemberItems.Properties(entity, subject),
+            RowMemberUse.DistinctValueProjection => MemberItems.SingleValueProperties(
+                entity,
+                subject
+            ),
             RowMemberUse.LoneSelection => MemberItems
                 .Properties(entity, subject)
                 .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),
@@ -68,6 +72,7 @@ internal static class RowMemberItems
                     or RowMemberUse.NestedProjection
                     or RowMemberUse.ColumnProjection
                     or RowMemberUse.ValueProjection
+                    or RowMemberUse.DistinctValueProjection
             && !expected.IsQualified
             ? written.Concat(OtherNames(expected))
             : written;

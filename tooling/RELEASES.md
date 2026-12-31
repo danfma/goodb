@@ -128,6 +128,13 @@ names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, 
 - `sqlite::"coalesce"`, a name with a schema of yours, and a project of SQLite alone stay as they were.
 - A migration that already declares such a name is still read.
 
+### Editors — completion in the `select` of a query that is a source offers what it takes (#309)
+
+- In a query that a `let` names, a to-one reference is no longer offered once the name is written as a source,
+  `from x in p` or `also p`. Until then it is, since the query may still be a member.
+- In the `select distinct { … }` of a query that is a source, or is only counted or tested, the collections kept in a column
+  are no longer offered.
+
 ### Editors — completion offers the rows alone after `group` (#301)
 
 - A `let`, and a row of an outer query, were offered there, and the build refused them (`ORM616`).

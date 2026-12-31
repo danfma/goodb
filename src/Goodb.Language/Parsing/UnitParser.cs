@@ -1366,7 +1366,11 @@ internal sealed partial class UnitParser
         };
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
-    private QueryBlockModel? ParseBlock(bool isNested, bool isAggregate = false)
+    private QueryBlockModel? ParseBlock(
+        bool isNested,
+        bool isAggregate = false,
+        bool isTest = false
+    )
     {
         // A query may also start without a 'from' (056), and one in parentheses may not.
         var starts = isNested ? "'from'" : "'from', 'let' or 'select'";
@@ -1388,6 +1392,7 @@ internal sealed partial class UnitParser
         var body = new BlockBody
         {
             Projects = ProjectionUseOf(isNested, isAggregate, isGroupSource, isSourceQuery),
+            IsTest = isTest,
         };
         var isNamedSource = isLetSource || isGroupSource;
 
@@ -1471,9 +1476,12 @@ internal sealed partial class UnitParser
 
     // Distinct rows are told apart by columns of their own, as those of a view are.
     private static RowMemberUse ProjectionUseOf(RowMemberUse ofBlock, bool isDistinct) =>
-        isDistinct && ofBlock != RowMemberUse.ValueProjection
-            ? RowMemberUse.ColumnProjection
-            : ofBlock;
+        (isDistinct, ofBlock) switch
+        {
+            (false, _) => ofBlock,
+            (true, RowMemberUse.ValueProjection) => RowMemberUse.DistinctValueProjection,
+            (true, _) => RowMemberUse.ColumnProjection,
+        };
 
     // Reads the query that starts at 'position', for the expression it is part of.
     private (QueryBlockModel? Query, int Position) ParseSubquery(
@@ -1482,7 +1490,8 @@ internal sealed partial class UnitParser
         SubqueryRole role
     )
     {
-        var isAggregate = role == SubqueryRole.Aggregate;
+        var isTest = role == SubqueryRole.Test;
+        var isAggregate = isTest || role == SubqueryRole.Aggregate;
         _pos = position;
 
         // Each level is read by the parser, the planner and the renderers in turn, so fewer are taken than of
@@ -1504,7 +1513,7 @@ internal sealed partial class UnitParser
         _selectsNull = _nextSelectsNull;
         _nextSelectsNull = false;
         _parentheses++;
-        var block = ParseBlock(isNested: true, isAggregate);
+        var block = ParseBlock(isNested: true, isAggregate, isTest);
         _parentheses--;
         _selectsNull = selectedNull;
         _isMemberQuery = wasMemberQuery;
@@ -1813,9 +1822,13 @@ internal sealed partial class UnitParser
             Current.Kind == TokenKind.LeftParen
             && Peek() is { Kind: TokenKind.Identifier, Text: "from" };
 
+        // Only what is offered in its 'select' asks for it.
+        _isSourceQuery = _nextSelectsNull && _cursor is not null && IsSourceAhead(name.Text);
+
         var queriesBefore = _sourceQueries;
         var read = ParseExpression();
         _nextSelectsNull = false;
+        _isSourceQuery = false;
 
         if (read is not { } value)
         {
@@ -2004,7 +2017,12 @@ internal sealed partial class UnitParser
         }
 
         if (
-            ParseSelect(alias, isNested, group, ProjectionUseOf(body.Projects, isDistinct))
+            ParseSelect(
+                alias,
+                isNested,
+                group,
+                ProjectionUseOf(body.Projects, isDistinct && !body.IsTest)
+            )
             is not { } select
         )
         {
@@ -6167,6 +6185,9 @@ internal sealed partial class UnitParser
     private sealed class BlockBody
     {
         public RowMemberUse Projects { get; init; }
+
+        // Whether it is only asked for a row, which it has whether its rows are distinct or not.
+        public bool IsTest { get; init; }
 
         public List<QueryClause> Clauses { get; } = [];
 
