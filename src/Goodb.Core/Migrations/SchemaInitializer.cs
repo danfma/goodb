@@ -152,7 +152,7 @@ public static class SchemaInitializer
         await CreateMissingViewsAsync(db, views, cancellationToken).ConfigureAwait(false);
     }
 
-    // One that is there is left as it is, as a table is.
+    // One that is there is left as it is, as a table is, unless it shows what row level security holds back.
     private static async ValueTask CreateMissingViewsAsync(
         IDbSession db,
         IReadOnlyList<IViewBinding> views,
@@ -164,11 +164,11 @@ public static class SchemaInitializer
             var isThere = await HasRowAsync(db, view.ViewExistsSql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
 
-            if (!isThere)
-            {
-                await ExecuteAsync(db, view.CreateViewSql(db.Dialect), cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            var sql = isThere
+                ? view.RefuseRowSecuritySql(db.Dialect)
+                : view.CreateViewSql(db.Dialect);
+
+            await ExecuteAsync(db, sql, cancellationToken).ConfigureAwait(false);
         }
     }
 

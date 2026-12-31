@@ -160,7 +160,19 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
 
         // The record is written by who runs the script, whatever the migration set in the session.
         Reset(script);
+
+        if (migration.LastQuestion is not { } question)
+        {
+            Line(script, record);
+
+            return;
+        }
+
+        // Together, so that a tool that goes on after an error does not record it either.
+        Line(script, "BEGIN;");
+        Line(script, question.Terminated);
         Line(script, record);
+        Line(script, "COMMIT;");
     }
 
     // Where the migration says it, so that a later change of the table finds the policy as after a run.

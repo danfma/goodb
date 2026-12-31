@@ -28,6 +28,10 @@ internal sealed class ViewsInDatabase(
 
     private int _noted;
 
+    // The materialized ones that were there when the migration began, by the names that they have now. It may leave one to
+    // something else, which is asked about once more.
+    private IReadOnlyList<ResolvedView> _keptBefore = [];
+
     /// <summary>A note lasts as long as the transaction of its migration.</summary>
     public void BeginMigration()
     {
@@ -36,12 +40,10 @@ internal sealed class ViewsInDatabase(
 
         for (var i = 0; i < _made.Count; i++)
         {
-            _made[i] = _made[i] with
-            {
-                Rows = RowsKept.BeforeTheMigration,
-                MayHaveRowSecurity = false,
-            };
+            _made[i] = _made[i] with { Rows = RowsKept.BeforeTheMigration };
         }
+
+        _keptBefore = [.. _made.Select(x => x.View).Where(x => x.IsMaterialized)];
     }
 
     /// <summary>Notes that what runs now may write what a view reads that this migration made.</summary>
@@ -56,22 +58,30 @@ internal sealed class ViewsInDatabase(
         }
     }
 
-    /// <summary>
-    /// Notes that SQL of a person ran, which is not read: it may have given row security to a table under any view that is
-    /// there, also under one that an older migration made.
-    /// </summary>
-    public void RowSecurityMayChange()
+    /// <summary>Follows the schemas that get another name, with everything that is in them.</summary>
+    public void FollowSchemas(IReadOnlyList<DatabaseChange> changes)
     {
-        for (var i = 0; i < _made.Count; i++)
+        foreach (var rename in changes.OfType<RenameSchema>())
         {
-            _made[i] = _made[i] with { MayHaveRowSecurity = true };
+            _keptBefore =
+            [
+                .. _keptBefore.Select(x =>
+                    x.Name.Schema == rename.From
+                        ? x with
+                        {
+                            Name = x.Name with { Schema = rename.To },
+                        }
+                        : x
+                ),
+            ];
         }
     }
 
     /// <summary>
-    /// Asks again, at the end of a migration, what was asked before each materialized view was made (<c>ORM699</c>), and only
-    /// then reads the views again that are behind: those whose rows are from before something that it wrote after them. One whose rows are from before something that it wrote after them. One
-    /// that no migration makes again here waits for the application, as after any other write.
+    /// Ends a migration: asks once whether a table under any materialized view has row level security (<c>ORM699</c>),
+    /// whatever the migration did, and only then reads the views again that are behind: those whose rows are from before
+    /// something that it wrote after them. One that no migration makes again here waits for the application, as after any
+    /// other write.
     /// </summary>
     public IReadOnlyList<DatabaseChange> CatchUp()
     {
@@ -90,15 +100,19 @@ internal sealed class ViewsInDatabase(
             }
         }
 
-        var asked = _made.Where(x =>
-            x.View.IsMaterialized && (x.MayHaveRowSecurity || behind.Contains(x.View.Name))
-        );
-
-        return
+        // One that is gone is passed over by the database.
+        IReadOnlyList<ResolvedView> asked =
         [
-            .. asked.Select(x => new RefuseRowSecurity(x.View)),
-            .. behind.Select(x => new RefreshView(x)),
+            .. _made
+                .Select(x => x.View)
+                .Where(x => x.IsMaterialized)
+                .Concat(_keptBefore)
+                .DistinctBy(x => x.Name),
         ];
+
+        return asked.Count == 0
+            ? []
+            : [new RefuseRowSecurity(asked), .. behind.Select(x => new RefreshView(x))];
     }
 
     /// <summary>Drops the views that stand in the way of the changes of a unit.</summary>
@@ -373,8 +387,5 @@ internal sealed class ViewsInDatabase(
     private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false)
     {
         public RowsKept Rows { get; init; } = RowsKept.BeforeTheMigration;
-
-        // Whether SQL of a person ran after it was asked about.
-        public bool MayHaveRowSecurity { get; init; }
     }
 }

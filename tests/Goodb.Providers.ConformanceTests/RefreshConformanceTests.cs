@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Sessions;
+using Goodb.Core.Migrations;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Takings;
@@ -97,6 +98,24 @@ public sealed class RefreshConformanceTests
 
         await Assert.That(afterRollback).IsEqualTo("1:5");
         await Assert.That(await ShownAsync(session)).IsEqualTo("1:5");
+    }
+
+    // It would go on showing the rows of every tenant, so a program that makes its schema does not start with it (ORM699).
+    [Test]
+    public async Task A_schema_that_is_there_is_refused_where_a_table_under_it_got_row_security()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+        await using var session = await dataSource.OpenAsync();
+        await SchemaInitializer.EnsureCreatedAsync(session);
+        await harness.ExecuteAsync("ALTER TABLE takings.taking ENABLE ROW LEVEL SECURITY");
+
+        await Assert
+            .That(async () => await SchemaInitializer.EnsureCreatedAsync(session))
+            .Throws<PostgresException>()
+            .WithMessageContaining(
+                "ORM699: 'ShopTaking' is materialized and reads \"takings\".\"taking\""
+            );
     }
 
     [Test]

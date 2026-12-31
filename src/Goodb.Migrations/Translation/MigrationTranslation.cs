@@ -89,11 +89,6 @@ internal sealed class MigrationTranslation
                 {
                     _views.RowsMayChange();
                 }
-
-                if (IsSqlThatRuns(units[i].Steps[0]))
-                {
-                    _views.RowSecurityMayChange();
-                }
             }
             else if (units[i].Statement is ExtensionStatement extension)
             {
@@ -134,6 +129,7 @@ internal sealed class MigrationTranslation
                 adopted.AddRange(Change(migration, units[i], after));
                 var written = migration.ChangesFrom(start);
                 var way = _views.MakeWay(written);
+                _views.FollowSchemas(written);
 
                 // One that stays fills a column, which a view may read.
                 if (written.Any(x => x.TouchesRows))
@@ -158,8 +154,9 @@ internal sealed class MigrationTranslation
         if (steps.Count > 0)
         {
             migration.AddFollowing(_views.TakeTo(steps[^1].After), _tables);
-            migration.AddFollowing(_views.CatchUp(), _tables);
         }
+
+        migration.AddFollowing(_views.CatchUp(), _tables);
 
         Judge(migration, adopted, steps, before);
 
@@ -321,10 +318,9 @@ internal sealed class MigrationTranslation
     }
 
     // The SQL of a person is not read, so it counts as what writes. After a 'declare' every view is made again.
-    private bool MayWriteRows(ReplayStep step) => step is DataStep || IsSqlThatRuns(step);
-
-    private bool IsSqlThatRuns(ReplayStep step) =>
-        step.Statement is SqlBlock sql && sql.Dialects.HasFlag(_database.Dialect);
+    private bool MayWriteRows(ReplayStep step) =>
+        step is DataStep
+        || step.Statement is SqlBlock sql && sql.Dialects.HasFlag(_database.Dialect);
 
     // A call that has no name here has no SQL to be written in, so the statement gives no change.
     private void Write(Translating migration, ReplayUnit unit, DataStep data)
@@ -516,9 +512,10 @@ internal sealed class MigrationTranslation
     {
         private readonly List<TranslatedUnit> _units = [];
         private readonly List<int> _skipped = [];
-        private readonly string _fileName = file.Path.Split('/', '\\').Last();
+        private readonly string _fileName = FileNameOf(file);
 
-        private StatementSource _last;
+        // The file itself, until a statement of it runs.
+        private StatementSource _last = StatementSource.From($"{FileNameOf(file)}(1)");
         private string? _problem;
         private string? _unnamedCall;
 
@@ -636,6 +633,8 @@ internal sealed class MigrationTranslation
 
         private StatementSource Source(ChangeStatement statement) =>
             StatementSource.From($"{_fileName}({LineOf(statement)})");
+
+        private static string FileNameOf(MigrationFile file) => file.Path.Split('/', '\\').Last();
 
         private static RunSql Sql(SqlBlock block) => new(block.Dialects, block.Body);
 

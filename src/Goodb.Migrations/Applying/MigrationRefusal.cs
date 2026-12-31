@@ -87,19 +87,6 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
         );
 
-    /// <summary>
-    /// A migration that adopts a materialized view over a table with row level security (099), and so did not begin.
-    /// </summary>
-    public static MigrationRefusal OverRowSecurity(
-        PreparedMigration migration,
-        IReadOnlyList<string> views,
-        IReadOnlyList<string> applied
-    ) =>
-        Of(
-            DiagnosticDescriptors.RowSecurityUnderMaterializedView,
-            $"{migration.File.Label} was not applied: {string.Join('\n', views)}\nNothing of it ran. {Before(applied)}"
-        );
-
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
         PreparedMigration migration,
@@ -206,11 +193,15 @@ internal sealed record MigrationRefusal(string Code, string Message)
 
         if (statement is not null && statements.RefusalOf(statement, failure) is { } own)
         {
+            var stayed = migration.RunsInTransaction ? string.Empty : Stayed(ran) + "\n";
+
             return own with
             {
                 Message =
-                    $"{migration.File.Label} was not applied: {own.Message}\n{Before(applied)}",
+                    $"{migration.File.Label} was not applied: {own.Message}\n{stayed}{Before(applied)}",
                 Statement = statement,
+                Ran = migration.RunsInTransaction ? [] : ran,
+                Cited = migration.RunsInTransaction ? own.Cited : CitedOf(ran),
             };
         }
 

@@ -289,6 +289,11 @@ internal sealed class MigrationRun(
             return RunOutcome.Refused(Failed(null, failure, ran));
         }
 
+        if (await RefusalAfterAsync(ran).ConfigureAwait(false) is { } refusal)
+        {
+            return RunOutcome.Refused(refusal);
+        }
+
         try
         {
             await RecordAsync(CancellationToken.None).ConfigureAwait(false);
@@ -303,6 +308,28 @@ internal sealed class MigrationRun(
         catch (DbException failure)
         {
             return RunOutcome.Refused(Failed(null, failure, ran));
+        }
+    }
+
+    // What is not as it has to be keeps the migration from being recorded, though its statements stay.
+    private async ValueTask<MigrationRefusal?> RefusalAfterAsync(IReadOnlyList<ChangeSql> ran)
+    {
+        if (migration.LastQuestion is not { } question)
+        {
+            return null;
+        }
+
+        try
+        {
+            await statements
+                .ExecuteAsync(Session, question, CancellationToken.None)
+                .ConfigureAwait(false);
+
+            return null;
+        }
+        catch (DbException failure)
+        {
+            return Failed(question, failure, ran);
         }
     }
 

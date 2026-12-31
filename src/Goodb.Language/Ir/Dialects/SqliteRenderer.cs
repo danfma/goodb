@@ -368,10 +368,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite finds a view by its name in any case.
     public override bool KeepsRowsOfViews => false;
 
-    public override string RefuseRowSecurityUnder(
-        string view,
-        IReadOnlyList<ExternalRead> reads,
-        IReadOnlyCollection<TableRef> ownReads
+    public override string RefuseRowSecurityUnder(KeptRows view) => string.Empty;
+
+    public override string RefuseRowSecurityUnderAny(
+        IReadOnlyList<KeptRows> views,
+        bool staysWhenRefused
     ) => string.Empty;
 
     public override string ViewExists(TableRef view, bool isMaterialized) =>

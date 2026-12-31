@@ -22,4 +22,12 @@ public interface IViewBinding
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The query.</returns>
     string ViewExistsSql(DialectId dialect);
+
+    /// <summary>
+    /// What refuses the view where it is there and keeps the rows of a table with row level security; empty when nothing has
+    /// to be asked.
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The statement, or an empty text.</returns>
+    string RefuseRowSecuritySql(DialectId dialect) => string.Empty;
 }

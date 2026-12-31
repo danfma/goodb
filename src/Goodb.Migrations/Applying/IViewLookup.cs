@@ -36,13 +36,14 @@ internal interface IViewLookup
     ValueTask<string?> UnadoptedAsync(ResolvedView view, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The tables with row level security under a materialized view, each with what it is read through: the view keeps the
-    /// rows that its owner read, and shows them to everyone (<c>ORM699</c>). There are none under another view.
+    /// The tables with row level security under the materialized ones of these views, each with what it is read through: such
+    /// a view keeps the rows that its owner read, and shows them to everyone (<c>ORM699</c>). There are none under another
+    /// view, and one statement asks for all.
     /// </summary>
-    /// <param name="view">A view of the replayed state.</param>
+    /// <param name="views">Views of the replayed state.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
-        ResolvedView view,
+        IReadOnlyList<ResolvedView> views,
         CancellationToken cancellationToken
     );
 

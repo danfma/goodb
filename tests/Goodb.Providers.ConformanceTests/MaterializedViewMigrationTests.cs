@@ -48,6 +48,31 @@ public sealed class MaterializedViewMigrationTests
     private const string OverAnother =
         "module sales\ncreate view Between { from s in Seen select { s.shop } }\ncreate @materialized view Daily { from b in Between select { b.shop } }";
 
+    private const string Direct =
+        "module sales\ncreate @materialized view Daily { from s in Sale select { s.shop } }";
+
+    private const string Secured = """
+        create module sales
+        create session shop_id: Int
+        create entity Sale { id: Int @primary; shop: Int; amount: Int }
+        """;
+
+    private const string Policy =
+        "module sales\nalter entity Sale { add postgres::policy(shop == session::shop_id) }";
+
+    private const string OverSeen =
+        "module sales\ncreate @materialized view Daily { from s in Seen select { s.shop } }";
+
+    private const string ExternalDaily = "external view sales.Daily { shop: Int }";
+
+    private const string Seen = "!CREATE VIEW sales.seen AS SELECT shop, amount FROM sales.sale";
+
+    private const string KeyAtCommit = """
+        create module sales
+        create entity Shop { id: Int @primary }
+        create entity Sale { id: Int @primary; shop: Int; at: Shop @checked_at(commit) }
+        """;
+
     private const string RowSecurity = "ALTER TABLE sales.sale ENABLE ROW LEVEL SECURITY; ";
 
     private const string Refused =
@@ -402,6 +427,320 @@ public sealed class MaterializedViewMigrationTests
         }
     }
 
+    /// <summary>
+    /// What gives row security to a table under a materialized view: the last step of each, after the files and the SQL of
+    /// somebody else (<c>!</c>) that came before it. However it comes, the file that ends with it is refused whole.
+    /// </summary>
+    public static IEnumerable<Func<(string Case, bool ByScript, string[] Steps)>> Leaks()
+    {
+        const string adopt =
+            "module sales\nadopt @materialized view Daily { from s in Sale select { s.shop } }";
+
+        const string made =
+            "!CREATE MATERIALIZED VIEW sales.daily AS SELECT s.shop FROM sales.sale s";
+
+        const string madeOverSeen =
+            "!CREATE MATERIALIZED VIEW sales.daily AS SELECT s.shop FROM sales.seen s";
+
+        const string adoptOverSeen =
+            "adopt @materialized view Daily { from s in Seen select { s.shop } }";
+
+        const string between =
+            "module sales\ncreate view Between { from s in Seen select { s.shop } }\ncreate @materialized view Daily { from b in Between select { b.shop } }";
+
+        const string another =
+            "CREATE TABLE sales.sale (id int PRIMARY KEY, shop int NOT NULL, amount int NOT NULL);";
+
+        (string Case, string[] Steps)[] cases =
+        [
+            ("a policy, through an external view", [Secured, Seen, Another, OverSeen, Policy]),
+            ("a policy, through two views", [Secured, Seen, Another, between, Policy]),
+            (
+                "a policy, through a materialized external view",
+                [Secured, Seen.Replace("CREATE", "CREATE MATERIALIZED"), Another, OverSeen, Policy]
+            ),
+            (
+                "a policy, beside a change of its rules",
+                [
+                    Secured,
+                    Seen,
+                    Another,
+                    OverSeen,
+                    $"{Policy}\nalter @materialized view Daily {{ from s in Seen select {{ s.shop }} rules {{ index(shop) }} }}",
+                ]
+            ),
+            (
+                "a block before the adopt",
+                [Secured, made, ExternalDaily, $"sql {{ {RowSecurity} }}\n{adopt}"]
+            ),
+            (
+                "a policy before the adopt",
+                [Secured, Seen, madeOverSeen, Another, ExternalDaily, $"{Policy}\n{adoptOverSeen}"]
+            ),
+            (
+                "by hand, before the adopt",
+                [Secured, $"{made}; {RowSecurity}", ExternalDaily, adopt]
+            ),
+            (
+                "by hand, before a change of the table",
+                [
+                    Sales,
+                    Direct,
+                    $"!{RowSecurity}",
+                    "module sales\nalter entity Sale { add extra: Int? }",
+                ]
+            ),
+            (
+                "by hand, before a data statement",
+                [
+                    Sales,
+                    Direct,
+                    $"!{RowSecurity}",
+                    "module sales\ninsert Sale s { s.id = 4; s.shop = 3; s.amount = 40 }",
+                ]
+            ),
+            (
+                "by hand, before a fill",
+                [
+                    Sales,
+                    Direct,
+                    $"!{RowSecurity}",
+                    "module sales\nalter entity Sale { alter note: String? = \"none\" }",
+                ]
+            ),
+            (
+                "by hand, before what does not run here",
+                [Sales, Direct, $"!{RowSecurity}", "sqlite::sql { SELECT 1; }"]
+            ),
+            (
+                "the table took another name, and another one its own",
+                [
+                    Sales,
+                    Direct,
+                    $"sql {{ ALTER TABLE sales.sale RENAME TO former; {another} ALTER TABLE sales.former ENABLE ROW LEVEL SECURITY; }}",
+                ]
+            ),
+            (
+                "the external view took another name, and another one its own",
+                [
+                    Sales,
+                    Seen,
+                    Another,
+                    OverSeen,
+                    $"sql {{ ALTER VIEW sales.seen RENAME TO former; CREATE VIEW sales.seen AS SELECT 1 AS shop, 2 AS amount; {RowSecurity} }}",
+                ]
+            ),
+            (
+                "the file leaves the view to something else",
+                [Secured, Direct, $"sql {{ {RowSecurity} }}\n{ExternalDaily}"]
+            ),
+        ];
+
+        foreach (var (name, steps) in cases)
+        {
+            yield return () => (name, true, steps);
+            yield return () => (name, false, steps);
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Leaks))]
+    public async Task No_file_ends_with_row_security_under_it(
+        string name,
+        bool byScript,
+        string[] steps
+    )
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var files = await TakeAsync(database, byScript, steps[..^1]);
+        string[] all = [.. files, steps[^1]];
+
+        var said = await RefusedAsync(database, byScript, all.Length, all);
+
+        await Assert
+            .That(said)
+            .Contains("'Daily' is materialized and reads \"sales\".")
+            .Because(name);
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(files.Count);
+        await Assert.That(await database.RowsAsync(Kind)).IsEquivalentTo(["m"]);
+    }
+
+    // The view goes to another schema with its module. By 'apply', an external view of a module that a pending file renames
+    // is looked for under its new name and not found (ORM436), so nothing runs.
+    [Test]
+    public async Task One_that_is_left_is_found_under_the_new_name_of_its_module()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var files = await TakeAsync(database, byScript: true, [Secured, Seen, Another, OverSeen]);
+
+        var last = $"{Policy}\n{ExternalDaily}\nrename module sales to trade";
+        var said = await RefusedAsync(database, byScript: true, from: 4, [.. files, last]);
+
+        await Assert.That(said).Contains("'Daily' is materialized and reads \"trade\".\"sale\"");
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(3);
+    }
+
+    /// <summary>What gives no row of a table with row security to a materialized view, or none of the migrations.</summary>
+    public static IEnumerable<Func<(string Case, bool ByScript, string[] Steps)>> Harmless()
+    {
+        const string booking = "external entity sales.Booking { id: Int @primary; shop: Int }";
+
+        const string overBooking =
+            "module sales\ncreate @materialized view Daily { from b in Booking select { b.shop } }";
+
+        (string Case, string[] Steps)[] cases =
+        [
+            (
+                "turned off, and then adopted",
+                [
+                    Sales,
+                    $"!CREATE MATERIALIZED VIEW sales.daily AS SELECT s.shop FROM sales.sale s; {RowSecurity}",
+                    ExternalDaily,
+                    "module sales\nsql { ALTER TABLE sales.sale DISABLE ROW LEVEL SECURITY; }\nadopt @materialized view Daily { from s in Sale select { s.shop } }",
+                ]
+            ),
+            (
+                "an earlier file left the view to something else",
+                [Sales, Direct, ExternalDaily, $"sql {{ {RowSecurity} }}"]
+            ),
+            (
+                "on a child that the view does not name",
+                [
+                    Sales,
+                    "!CREATE TABLE sales.booking (id int, shop int) PARTITION BY LIST (shop); "
+                        + "CREATE TABLE sales.one PARTITION OF sales.booking FOR VALUES IN (1); ALTER TABLE sales.one ENABLE ROW LEVEL SECURITY",
+                    booking,
+                    overBooking,
+                ]
+            ),
+            (
+                "on a parent that the view does not name",
+                [
+                    Sales,
+                    "!CREATE TABLE sales.parent (id int, shop int); CREATE TABLE sales.booking () INHERITS (sales.parent); "
+                        + "ALTER TABLE sales.parent ENABLE ROW LEVEL SECURITY",
+                    booking,
+                    overBooking,
+                ]
+            ),
+        ];
+
+        foreach (var (name, steps) in cases)
+        {
+            yield return () => (name, true, steps);
+            yield return () => (name, false, steps);
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Harmless))]
+    public async Task What_is_no_leak_is_taken(string name, bool byScript, string[] steps)
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var files = await TakeAsync(database, byScript, steps);
+
+        await Assert
+            .That((await database.RecordedAsync()).Count)
+            .IsEqualTo(files.Count)
+            .Because(name);
+    }
+
+    // One statement asks for all of them, and each is told.
+    [Test]
+    public async Task Every_view_that_keeps_such_rows_is_told_by_one_statement()
+    {
+        const string both =
+            $"{Direct}\ncreate @materialized view Best {{ from s in Sale select {{ s.amount }} }}";
+
+        string[] files = [Sales, both, $"sql {{ {RowSecurity} }}"];
+        await using var database = await GivenAsync(byScript: false, files[..2]);
+        var said = await RefusedAsync(database, byScript: false, from: 3, files);
+
+        await Assert.That(said).Contains("'Best' is materialized");
+        await Assert.That(said).Contains("'Daily' is materialized");
+        await Assert.That(QuestionsOf(ScriptOf(files, from: 3))).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Without_one_a_script_asks_nothing()
+    {
+        string[] files = [Sales, Rows, Daily.Replace("@materialized ", "").Replace(Rules, "")];
+
+        string[] later =
+        [
+            "without transaction;\nsql { CREATE INDEX CONCURRENTLY sale_shop ON sales.sale (shop); }",
+            "module sales\nalter entity Sale { alter amount: Long }",
+            Daily.Replace("Daily", "Kept"),
+            "drop view sales.Kept",
+        ];
+
+        var before = ScriptOf([.. files, .. later[..2]], from: 1);
+
+        await Assert.That(QuestionsOf(before)).IsEqualTo(0);
+
+        // One before it is made and one at the end of its file, one where it goes, and none once it is gone.
+        await Assert.That(QuestionsOf(ScriptOf([.. files, .. later], from: 6))).IsEqualTo(3);
+        await Assert.That(QuestionsOf(ScriptOf([.. files, .. later], from: 7))).IsEqualTo(1);
+        await Assert.That(QuestionsOf(ScriptOf([.. files, .. later, Rows], from: 8))).IsEqualTo(0);
+
+        await Assert
+            .That(ScriptOf([.. files, .. later], from: 1))
+            .StartsWith(
+                before[..before.LastIndexOf("\nSELECT pg_advisory", StringComparison.Ordinal)]
+            );
+    }
+
+    [Test]
+    [Arguments(true, Sales)]
+    [Arguments(false, Sales)]
+    [Arguments(true, KeyAtCommit)]
+    [Arguments(false, KeyAtCommit)]
+    public async Task A_file_without_a_transaction_runs_beside_it(bool byScript, string sales)
+    {
+        const string index =
+            "without transaction;\nsql { CREATE INDEX CONCURRENTLY sale_shop ON sales.sale (shop); }";
+
+        await using var database = await GivenAsync(byScript, sales, Direct, index);
+
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(3);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT indexname FROM pg_indexes WHERE indexname = 'sale_shop'"
+                )
+            )
+            .HasSingleItem();
+    }
+
+    // Nothing of it can be taken back, and it is not recorded: neither by a tool that goes on after an error. A migration
+    // before it that drops the view lets it through.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_file_without_a_transaction_that_leaves_one_is_not_recorded(bool byScript)
+    {
+        const string secured = $"without transaction;\nsql {{ {RowSecurity} }}";
+        await using var database = await GivenAsync(byScript, Sales, Direct);
+
+        var said = await RefusedAsync(database, byScript, from: 3, [Sales, Direct, secured]);
+
+        await Assert.That(said).Contains("'Daily' is materialized and reads \"sales\".\"sale\"");
+        await Assert.That(said).Contains("with 'drop view sales.Daily'");
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(2);
+
+        await GiveAsync(
+            database,
+            byScript,
+            from: 3,
+            [Sales, Direct, "drop view sales.Daily", secured]
+        );
+
+        await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(4);
+    }
+
     // It may turn it on where the view is gone when the file ends, or is no longer one that keeps its rows.
     [Test]
     [Arguments("drop view Daily")]
@@ -543,6 +882,24 @@ public sealed class MaterializedViewMigrationTests
         await Assert.That(status.Divergences[0].Message).IsEqualTo(Refused);
     }
 
+    // It looks at what the view reads, whatever has the name now.
+    [Test]
+    public async Task Status_says_it_of_a_table_that_took_another_name()
+    {
+        await using var database = await GivenAsync(byScript: false, Sales, Direct);
+
+        await database.ExecuteAsync(
+            "ALTER TABLE sales.sale RENAME TO former; ALTER TABLE sales.former ENABLE ROW LEVEL SECURITY; "
+                + "CREATE TABLE sales.sale (LIKE sales.former INCLUDING ALL)"
+        );
+
+        var status = await StatusAsync(database, Sales, Direct);
+
+        await Assert
+            .That(status.Divergences.Single(x => x.Code == "ORM699").Message)
+            .Contains("reads \"sales\".\"former\"");
+    }
+
     [Test]
     [Arguments("SELECT 1", null)]
     [Arguments(
@@ -666,6 +1023,62 @@ public sealed class MaterializedViewMigrationTests
             Directory(texts).Directory,
             PostgreSqlMigrationDatabase.Instance
         ).ReadAsync(database.DataSource, null);
+
+    // Runs the steps, those with a '!' as somebody else does, and gives the files among them.
+    private static async Task<IReadOnlyList<string>> TakeAsync(
+        AppliedDatabase database,
+        bool byScript,
+        string[] steps
+    )
+    {
+        var files = new List<string>();
+
+        foreach (var step in steps)
+        {
+            if (step.StartsWith('!'))
+            {
+                await database.ExecuteAsync(step[1..]);
+
+                continue;
+            }
+
+            files.Add(step);
+            await GiveAsync(database, byScript, from: files.Count, [.. files]);
+        }
+
+        return files;
+    }
+
+    // What is said of the last file, which 'apply' runs alone after the others and the script holds from there on.
+    private static async Task<string> RefusedAsync(
+        AppliedDatabase database,
+        bool byScript,
+        int from,
+        string[] texts
+    )
+    {
+        if (byScript)
+        {
+            return await database.RunWithPsqlAsync(ScriptOf(texts, from));
+        }
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts)
+        );
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM699");
+
+        return report.Refusal!.Message;
+    }
+
+    private static string ScriptOf(string[] texts, int from) =>
+        MigrationScript
+            .Write(Directory(texts).Sequence, "1", from, allowDestructive: false)
+            .Script!;
+
+    // The record of a migration holds its statements too, in a literal, where each quote is two.
+    private static int QuestionsOf(string script) =>
+        script.Split("MESSAGE = 'ORM699: '").Length - 1;
 
     private static async Task<AppliedDatabase> GivenAsync(bool byScript, params string[] texts)
     {

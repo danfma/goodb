@@ -69,6 +69,12 @@ internal sealed class PreparedMigration
 
     public IReadOnlyList<ChangeSql> Statements { get; }
 
+    /// <summary>
+    /// What is asked of a migration without a transaction once its statements ran, and before it is recorded (099): it is
+    /// none of them, and it changes nothing. Null when nothing is asked, or when <see cref="Statements"/> ends with it.
+    /// </summary>
+    public ChangeSql? LastQuestion { get; private init; }
+
     /// <summary>False for a migration that starts with <c>without transaction</c>.</summary>
     public bool RunsInTransaction { get; }
 
@@ -120,6 +126,13 @@ internal sealed class PreparedMigration
         bool hasSchemas = true
     )
     {
+        // Asked apart: a file without a transaction holds statements of a person alone.
+        var asked = withoutTransaction
+            ? changes.Where(x => x.Change is RefuseRowSecurity).ToList()
+            : [];
+
+        changes = [.. changes.Except(asked)];
+
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
 
         if (withoutTransaction && !isKeptWhole)
@@ -155,6 +168,7 @@ internal sealed class PreparedMigration
                 : []
         )
         {
+            LastQuestion = writer.Write([.. asked.Select(Staying)]).SingleOrDefault(),
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
@@ -170,6 +184,15 @@ internal sealed class PreparedMigration
                 .ToHashSet(),
         };
     }
+
+    private static SourcedChange Staying(SourcedChange asked) =>
+        asked with
+        {
+            Change = new RefuseRowSecurity(((RefuseRowSecurity)asked.Change).Views)
+            {
+                StaysWhenRefused = true,
+            },
+        };
 
     // How a unique index tells two values apart is its operator classes too, so who adopts such an index is told.
     private static IEnumerable<string> OperatorClassNotesOf(

@@ -86,13 +86,16 @@ internal sealed class RefreshView(TableRef view) : DatabaseChange
 }
 
 /// <summary>
-/// Fails where a table under a materialized view has row level security (099, <c>ORM699</c>): SQL of a person that ran after
-/// the view was made may have turned it on, and the view would go on showing the rows of every tenant.
+/// Fails where a table under a materialized view that is there has row level security (099, <c>ORM699</c>): the view would
+/// go on showing the rows of every tenant. It is the last question of a migration, whatever the migration did.
 /// </summary>
-/// <param name="view">The view, which is there.</param>
-internal sealed class RefuseRowSecurity(ResolvedView view) : DatabaseChange
+/// <param name="views">Every view that may be there: each that the schema has before the migration, or after it.</param>
+internal sealed class RefuseRowSecurity(IReadOnlyList<ResolvedView> views) : DatabaseChange
 {
-    public ResolvedView View { get; } = view;
+    public IReadOnlyList<ResolvedView> Views { get; } = views;
+
+    /// <summary>Whether what the migration did is not taken back, as without a transaction.</summary>
+    public bool StaysWhenRefused { get; init; }
 
     // It changes nothing.
     public override IEnumerable<string> Schemas => [];

@@ -20,7 +20,6 @@ internal static class AdoptedViewCheck
         }
 
         var others = new List<string>();
-        var overRowSecurity = new List<string>();
 
         try
         {
@@ -36,15 +35,7 @@ internal static class AdoptedViewCheck
                 if (difference is not null)
                 {
                     others.Add(difference);
-
-                    continue;
                 }
-
-                overRowSecurity.AddRange(
-                    await catalog
-                        .RowSecurityUnderAsync(adopted.View, cancellationToken)
-                        .ConfigureAwait(false)
-                );
             }
         }
         catch (DbException failure)
@@ -56,9 +47,6 @@ internal static class AdoptedViewCheck
             );
         }
 
-        return others.Count > 0 ? MigrationRefusal.Unadopted(migration, others, applied)
-            : overRowSecurity.Count > 0
-                ? MigrationRefusal.OverRowSecurity(migration, overRowSecurity, applied)
-            : null;
+        return others.Count > 0 ? MigrationRefusal.Unadopted(migration, others, applied) : null;
     }
 }

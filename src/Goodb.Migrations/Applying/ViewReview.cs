@@ -33,7 +33,6 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
     {
         var differing = new List<string>();
         var warnings = new List<string>();
-        var overRowSecurity = new List<string>();
         var there = new List<ResolvedView>();
 
         foreach (var view in source.ViewsAfter(applied))
@@ -57,17 +56,15 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
                 warnings.Add(warning);
             }
 
-            if (!found.IsThere || found.Differences.Count > 0)
+            if (found.IsThere && found.Differences.Count == 0)
             {
-                continue;
+                there.Add(view);
             }
-
-            there.Add(view);
-
-            overRowSecurity.AddRange(
-                await catalog.RowSecurityUnderAsync(view, cancellationToken).ConfigureAwait(false)
-            );
         }
+
+        var overRowSecurity = await catalog
+            .RowSecurityUnderAsync(there, cancellationToken)
+            .ConfigureAwait(false);
 
         return new ViewReview(differing, warnings)
         {

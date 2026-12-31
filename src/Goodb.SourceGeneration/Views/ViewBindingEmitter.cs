@@ -71,6 +71,19 @@ internal static class ViewBindingEmitter
             ";"
         );
 
+        if (view.IsMaterialized)
+        {
+            writer.Unit = "RefuseRowSecurity";
+            writer.Line().Line($"public string RefuseRowSecuritySql({DialectId} dialect) =>");
+            DialectSwitch.WriteSwitchArg(
+                writer,
+                "    ",
+                "dialect",
+                x => x.RefuseRowSecurityUnderAny([view.KeptRows], staysWhenRefused: false),
+                ";"
+            );
+        }
+
         return writer.Close().ToString();
     }
 
@@ -87,9 +100,7 @@ internal static class ViewBindingEmitter
         string[] statements =
         [
             schema,
-            view.IsMaterialized
-                ? renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads, view.Tables)
-                : string.Empty,
+            view.IsMaterialized ? renderer.RefuseRowSecurityUnder(view.KeptRows) : string.Empty,
             renderer.CreateView(
                 view.Name,
                 view.Columns,

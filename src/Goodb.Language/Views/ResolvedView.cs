@@ -51,6 +51,9 @@ internal sealed record ResolvedView(
     public IReadOnlyList<ExternalRead> ExternalReads =>
         [.. OwnExternalReads.Concat(ReadsViews.SelectMany(x => x.ExternalReads)).Distinct()];
 
+    /// <summary>What a database is asked about it when it is materialized.</summary>
+    public KeptRows KeptRows => new(Model.Name, Module, Name, ExternalReads, Tables);
+
     /// <summary>Whether it reads the table, directly or through other views.</summary>
     public bool Reaches(TableRef table) =>
         Tables.Contains(table) || ReadsViews.Any(x => x.Reaches(table));
