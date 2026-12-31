@@ -770,6 +770,114 @@ public class CreateKeyPartTests
         }
     }
 
+    // The reference that shares a part has the columns of another one, whose target has another key (248).
+    [Test]
+    [Arguments("index(room, day)", "index(room, day desc)")]
+    [Arguments("index(room, day)", "")]
+    [Arguments("index(room.site, day)", "index(room.site, day)")]
+    [Arguments("index(room.site, day)", "index(site, day)")]
+    [Arguments("unique(room, day, where: day > 0)", "unique(room, day, where: day > 1)")]
+    [Arguments("unique(room, day); unique(room, day, name: \"twin\")", "")]
+    public async Task What_is_over_a_shared_part_is_removed_before_the_key_of_the_other_reference_changes(
+        string before,
+        string after
+    )
+    {
+        string[] entities =
+        [
+            "entity Site { SITE } ",
+            "entity Room { id: Int @primary; site: Site; number: Int; rules { unique(site, number) } } ",
+            "entity Booking { id: Int @primary; day: Int; site: Site; room: Room by (site shared, number); RULES } ",
+        ];
+
+        foreach (var isSiteFirst in new[] { true, false })
+        {
+            var written = string.Concat(isSiteFirst ? entities : entities.Reverse());
+
+            string School(string site, string rules) =>
+                "module school; "
+                + written
+                    .Replace("SITE", site)
+                    .Replace("RULES", rules.Length == 0 ? "" : $"rules {{ {rules} }}");
+
+            await Assert
+                .That(
+                    Problem(
+                        School("code: Int @primary; zone: Int", before),
+                        School("code: Int; zone: Int; rules { primary(code, zone) }", after)
+                    )
+                )
+                .IsNull();
+        }
+    }
+
+    // An external entity is declared anew before every 'declare' (248).
+    [Test]
+    [Arguments("index(room, day)", "index(room, day desc)")]
+    [Arguments("index(room, day)", "")]
+    [Arguments("index(room.code, day)", "index(room.code, day)")]
+    [Arguments("unique(room, day, where: day > 0)", "unique(room, day, where: day > 1)")]
+    [Arguments(
+        "unique(room, day); unique(room.code, day, name: \"twin\")",
+        "unique(room.code, day)"
+    )]
+    public async Task What_is_over_a_reference_is_removed_before_its_external_target_has_another_key(
+        string before,
+        string after
+    )
+    {
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            foreach (var table in new[] { "", "@table(\"stay\") " })
+            {
+                string School(string room, string named, string rules)
+                {
+                    var target = $"external entity Room {{ {room} }} ";
+
+                    var referring =
+                        $"{named}entity Booking {{ id: Int @primary; day: Int; room: Room; "
+                        + (rules.Length == 0 ? "} " : $"rules {{ {rules} }} }} ");
+
+                    return "module school; "
+                        + (isRoomFirst ? target + referring : referring + target);
+                }
+
+                var first = School("code: Int @primary; tenant_id: Int", "", before);
+
+                var second = School(
+                    "code: Int; tenant_id: Int; rules { primary(tenant_id, code) }",
+                    table,
+                    after
+                );
+
+                await Assert.That(Problem(first, second)).IsNull();
+                await Assert.That(Problem(second, first)).IsNull();
+            }
+        }
+    }
+
+    // A reference two steps away from the external entity has other columns too (248).
+    [Test]
+    public async Task An_index_is_removed_before_an_external_key_two_references_away_changes()
+    {
+        static string School(string site, string rule) =>
+            $"module school; external entity Site {{ {site} }} "
+            + "entity Room { site: Site; number: Int; rules { primary(site, number) } } "
+            + $"entity Booking {{ id: Int @primary; day: Int; room: Room; rules {{ {rule} }} }}";
+
+        await Assert
+            .That(
+                Problem(
+                    School("code: Int @primary; zone: Int", "index(room, day)"),
+                    School(
+                        "code: Int; zone: Int; rules { primary(code, zone) }",
+                        "index(room, day desc)"
+                    )
+                )
+            )
+            .IsNull();
+    }
+
     // The key of the target of the target changes, and with it the columns of both references (096).
     [Test]
     [Arguments("index(room.site, day)", "index(room.site, day)")]

@@ -131,6 +131,13 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   of the columns of the key. When the same migration changed that key in a block before, the file was refused with
   `Booking has no 'unique(room.code, day)' named "booking_room_code_day_key"`. The removal now stands first in the `declare`.
 
+### Migrations — an index is removed before a key that it follows through another entity changes (#248)
+
+- `migration create` wrote a file that was refused with `Booking has no index named '…'` in two cases: the key that changes
+  is that of the target of another reference, which the reference of the index shares a part with, and the target is an
+  `external entity`. The removal now stands first in the `declare`, or before the external entity is declared anew. There
+  it is an `alter entity` of its own, whose SQL Goodb writes. The same holds of a `unique` that is removed by its name.
+
 ### Indexes — a part of a reference (096, #143)
 
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that

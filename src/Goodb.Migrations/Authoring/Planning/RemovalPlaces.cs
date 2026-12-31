@@ -17,6 +17,9 @@ internal enum RemovalPlace
 
     /// <summary>At the start of the <c>declare</c>, before a key changes.</summary>
     AheadOfKeys,
+
+    /// <summary>Before the external entities are declared anew, which comes before every <c>declare</c>.</summary>
+    AheadOfExternals,
 }
 
 /// <summary>
@@ -25,15 +28,28 @@ internal enum RemovalPlace
 /// </summary>
 internal sealed class RemovalPlaces
 {
+    private readonly bool _isRestored;
     private readonly ReferenceTargets _given;
+    private readonly ReferenceTargets _afterExternals;
     private readonly ReferenceTargets _atDeclared;
+    private readonly ReferenceTargets _afterDeclare;
 
     /// <param name="pair">The entity.</param>
+    /// <param name="externals">The external entities that are declared anew.</param>
     /// <param name="declaredBefore">Those that the <c>declare</c> changes before this one.</param>
-    public RemovalPlaces(EntityPair pair, IReadOnlyList<EntityShape> declaredBefore)
+    /// <param name="declared">All those that it changes.</param>
+    public RemovalPlaces(
+        EntityPair pair,
+        IReadOnlyList<EntityShape> externals,
+        IReadOnlyList<EntityShape> declaredBefore,
+        IReadOnlyList<EntityShape> declared
+    )
     {
+        _isRestored = pair.IsRestored;
         _given = pair.Source.Targets;
-        _atDeclared = After(pair, declaredBefore);
+        _afterExternals = After(pair, externals);
+        _atDeclared = After(pair, [.. externals, .. declaredBefore]);
+        _afterDeclare = After(pair, [.. externals, .. declared]);
     }
 
     /// <param name="namesWith">
@@ -50,7 +66,15 @@ internal sealed class RemovalPlaces
     {
         var names = namesWith(_given).ToList();
 
-        var isAhead = isDeclared && (mayChangeMeanwhile || !IsKnownAsWith(_atDeclared));
+        // A kept entity is not there to be altered until it is restored, which is after the external ones.
+        if (!_isRestored && !IsKnownAsWith(_afterExternals))
+        {
+            return RemovalPlace.AheadOfExternals;
+        }
+
+        var isAhead =
+            isDeclared && mayChangeMeanwhile
+            || !IsKnownAsWith(isDeclared ? _atDeclared : _afterDeclare);
 
         return isAhead ? RemovalPlace.AheadOfKeys : RemovalPlace.OwnBlock;
 

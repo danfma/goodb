@@ -22,6 +22,7 @@ internal sealed class BlockChanges
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _written = [];
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _declared = [];
     private readonly List<ChangeLine> _completions = [];
+    private readonly List<ChangeLine> _aheadOfExternals = [];
     private readonly List<ChangeLine> _aheadOfKeys = [];
     private readonly List<ChangeLine> _unlinked = [];
     private readonly List<IReadOnlyList<string>> _undecided = [];
@@ -36,6 +37,9 @@ internal sealed class BlockChanges
     /// columns, and the references that it lets go of, since keeping one reads the key of its target.
     /// </summary>
     public IReadOnlyList<ChangeLine> Ahead => [.. _aheadOfKeys, .. _unlinked];
+
+    /// <summary>What is removed before an external entity has another key, for the same reason.</summary>
+    public IReadOnlyList<ChangeLine> AheadOfExternals => _aheadOfExternals;
 
     /// <summary>What finishes a change once a person has filled the rows that exist.</summary>
     public IReadOnlyList<ChangeLine> Completions => _completions;
@@ -83,6 +87,9 @@ internal sealed class BlockChanges
     {
         switch (place)
         {
+            case RemovalPlace.AheadOfExternals:
+                _aheadOfExternals.Add(line);
+                break;
             case RemovalPlace.AheadOfKeys:
                 _aheadOfKeys.Add(line);
                 break;

@@ -598,11 +598,15 @@ internal sealed class EntityChanges
                 ? _places.Of(x => [constraints.NameWith(constraint, x)], isDeclared)
                 : RemovalPlace.OwnBlock;
 
+            // The table is renamed after the external entities.
+            var name =
+                place == RemovalPlace.AheadOfExternals
+                    ? constraint.DatabaseName
+                    : constraints.NameOf(constraint);
+
             _changes.Remove(
                 place,
-                new ChangeLine(
-                    $"remove {constraints.RemovalOf(constraint, constraints.NameOf(constraint))}"
-                ),
+                new ChangeLine($"remove {constraints.RemovalOf(constraint, name)}"),
                 isDeclared
             );
         }
@@ -659,9 +663,12 @@ internal sealed class EntityChanges
                 index.Declarations.Any(IsNamedByColumnsThatChange)
             );
 
+            // The table is renamed after the external entities.
+            var name = place == RemovalPlace.AheadOfExternals ? index.DatabaseName : NameOf(index);
+
             _changes.Remove(
                 place,
-                new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}"),
+                new ChangeLine($"remove {DeclarationText.OfIndexNamed(name)}"),
                 isDeclared
             );
         }
