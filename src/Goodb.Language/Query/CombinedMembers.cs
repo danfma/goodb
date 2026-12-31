@@ -106,8 +106,13 @@ internal sealed class CombinedMembers(UnitScope scope, PlanningContext context)
                 continue;
             }
 
+            // Beside other literals it says its own type, so that two that do not match are told so in either order.
+            var beside = typed is { Value.IsLiteral: false }
+                ? typed.Value.Type
+                : null as GoodbType?;
+
             if (
-                Tried(literal, typed?.Value.Type) is not { } value
+                Tried(literal, beside) is not { } value
                 || Combined(typed, new Side(value, i), literal) is not { } next
             )
             {
