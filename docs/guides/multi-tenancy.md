@@ -440,7 +440,8 @@ entity Shelf {
 
 The build warns about a reference without them (`ORM360`). It warns about a `unique` constraint without the columns that
 the policy compares (`ORM361`): a refused insert would tell that the value exists in another tenant. A reference that
-shares the tenant holds its column, so a `unique` over that reference has it. Only `member == session.name`, alone or
+shares the tenant holds its column, so a `unique` over that reference has it. The same holds of the `per:` of a
+[`postgres::no_overlap`](types-and-constraints.md#periods-that-do-not-overlap). Only `member == session.name`, alone or
 joined by `&&`, counts as comparing a member.
 
 ## Migrations

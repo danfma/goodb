@@ -10,14 +10,6 @@ namespace Goodb.Migrations.Applying;
 /// <param name="Message">What it says.</param>
 internal sealed record MigrationRefusal(string Code, string Message)
 {
-    private const string OtherIndex =
-        "Write the index as the database has it, or 'add' in place of 'adopt' to have it made.\n";
-
-    // Its name is taken, so 'add' would not make it, and what the database says of a condition is SQL.
-    private const string OtherCondition =
-        "For a condition: make the index of the database again as the migration says it, or write it as SQL "
-        + "(where: \"...\", language: \"sql\") in the schema and in the 'adopt'.\n";
-
     private const string AfterAnEdit = "After an edit of the file, run 'goodb migration lock'.\n";
 
     /// <summary>The statement that failed, when one did.</summary>
@@ -67,8 +59,8 @@ internal sealed record MigrationRefusal(string Code, string Message)
             DiagnosticDescriptors.AdoptedIndexDiffers,
             migration.File.Label,
             $"the database does not have what it adopts:\n  {string.Join("\n  ", unadopted.Select(x => x.Said))}\n"
-                + (unadopted.All(x => x.IsOfCondition) ? string.Empty : OtherIndex)
-                + (unadopted.Any(x => x.IsOfCondition) ? OtherCondition : string.Empty)
+                + OtherIndex([.. unadopted.Where(x => !x.IsOfCondition)])
+                + OtherCondition([.. unadopted.Where(x => x.IsOfCondition)])
                 + AfterAnEdit
                 + $"Nothing of it ran. {Before(applied)}"
         ) with
@@ -303,6 +295,21 @@ internal sealed record MigrationRefusal(string Code, string Message)
     public static string RanAndStay(IReadOnlyList<ChangeSql> ran) =>
         "These statements of the file ran and stay: "
         + string.Join(' ', ran.Select(x => x.Terminated));
+
+    private static string OtherIndex(IReadOnlyList<UnadoptedIndex> unadopted) =>
+        unadopted.Count == 0
+            ? string.Empty
+            : $"Write the {KindsOf(unadopted)} as the database has it, or 'add' in place of 'adopt' to have it made.\n";
+
+    // Its name is taken, so 'add' would not make it, and what the database says of a condition is SQL.
+    private static string OtherCondition(IReadOnlyList<UnadoptedIndex> unadopted) =>
+        unadopted.Count == 0
+            ? string.Empty
+            : $"For a condition: make the {KindsOf(unadopted)} of the database again as the migration says it, or write "
+                + "it as SQL (where: \"...\", language: \"sql\") in the schema and in the 'adopt'.\n";
+
+    private static string KindsOf(IReadOnlyList<UnadoptedIndex> unadopted) =>
+        string.Join(" or the ", unadopted.Select(x => x.Kind).Distinct());
 
     private static string Before(IReadOnlyList<string> applied) =>
         applied.Count == 0

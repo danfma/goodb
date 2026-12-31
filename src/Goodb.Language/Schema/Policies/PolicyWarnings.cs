@@ -123,7 +123,11 @@ internal static class PolicyWarnings
                 member
                     .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
                     .Select(x =>
-                        (Members: (IReadOnlyList<string>)[member.Name], x.Location, x.IsNamedAsRule)
+                        (
+                            Members: (IReadOnlyList<string>)[member.Name],
+                            x.Location,
+                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
+                        )
                     )
             )
             .Concat(
@@ -133,7 +137,7 @@ internal static class PolicyWarnings
                         (
                             Members: (IReadOnlyList<string>)[.. x.Targets],
                             x.Location,
-                            x.IsNamedAsRule
+                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
                         )
                     )
             )
@@ -145,12 +149,28 @@ internal static class PolicyWarnings
                         (
                             Members: (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)],
                             x.Location,
-                            x.IsNamedAsRule
+                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
+                        )
+                    )
+            )
+            // So does a rule of periods (108), of the period of another tenant.
+            .Concat(
+                entity
+                    .Indexes.Where(x => x.IsNoOverlap)
+                    .Select(x =>
+                        (
+                            Members: (IReadOnlyList<string>)
+                                [.. (x.Per.Any() ? x.Per : [x.Start, x.End]).Select(y => y.Name)],
+                            x.Location,
+                            Said: RuleNaming.Quoted(
+                                x.IsNamedAsRule,
+                                $"postgres::{AnnotationCatalog.NoOverlap}"
+                            )
                         )
                     )
             );
 
-        foreach (var (members, location, isNamedAsRule) in declared)
+        foreach (var (members, location, said) in declared)
         {
             // What a function gives for the tenant does not tell two tenants apart (101).
             var columns = members
@@ -169,7 +189,7 @@ internal static class PolicyWarnings
                 DiagnosticDescriptors.UniqueOutsidePolicy,
                 location,
                 new EquatableArray<string>([
-                    RuleNaming.Quoted(isNamedAsRule, "unique"),
+                    said,
                     entity.Name,
                     Listed(members),
                     compared.Count == 0

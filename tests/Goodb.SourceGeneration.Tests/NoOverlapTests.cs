@@ -212,6 +212,68 @@ public sealed class NoOverlapTests
     }
 
     [Test]
+    [Arguments("citext", "per: code", "a column of citext")]
+    [Arguments("ext.citext", "per: code", "a column of ext.citext")]
+    [Arguments("ext.citext", "per: (id, owner)", "a column of ext.citext")]
+    [Arguments("varchar(20)", "per: (code, owner)", null)]
+    public async Task A_column_type_without_equality_is_refused_in_a_key_of_a_reference_too(
+        string type,
+        string per,
+        string? said
+    )
+    {
+        var column = $"@postgres::column_type(\"{type}\")";
+
+        var reported = Reported(
+            $"module app\n{Extension}postgres::extension citext\n"
+                + $"entity Owner {{ shop: Int; code: String {column}; rules {{ primary(shop, code) }} }}\n"
+                + $"entity T {{ id: Int @primary; code: String {column}; owner: Owner; starts: DateTime; ends: DateTime\n"
+                + $"rules {{ check(starts < ends); postgres::no_overlap(starts, ends, {per}) }} }}"
+        );
+
+        if (said is null)
+        {
+            await Assert.That(reported).IsEmpty();
+
+            return;
+        }
+
+        await Assert.That(reported).Count().IsEqualTo(1);
+        await Assert.That(reported[0]).StartsWith("ORM508 ");
+        await Assert.That(reported[0]).Contains(said);
+    }
+
+    [Test]
+    [Arguments("per: room", "over 'room' lacks 'tenant_id'")]
+    [Arguments("where: id > 0", "over 'starts', 'ends' lacks 'tenant_id'")]
+    [Arguments("per: (tenant_id, room)", null)]
+    public async Task One_that_two_tenants_share_is_warned_of(string arguments, string? said)
+    {
+        var warned = Run(
+            $"module app\n{Extension}session tenant_id: Uuid\n"
+                + "entity T { id: Int @primary; tenant_id: Uuid; room: Int; starts: DateTime; ends: DateTime\n"
+                + "rules { postgres::policy(tenant_id == session::tenant_id); check(starts < ends)\n"
+                + $"postgres::no_overlap(starts, ends, {arguments}) }} }}",
+            "PostgreSql"
+        )
+            .Diagnostics.Select(x =>
+                $"{x.Id} {x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"
+            )
+            .ToList();
+
+        if (said is null)
+        {
+            await Assert.That(warned).IsEmpty();
+
+            return;
+        }
+
+        await Assert.That(warned).Count().IsEqualTo(1);
+        await Assert.That(warned[0]).StartsWith("ORM361 'postgres::no_overlap' of 'T' ");
+        await Assert.That(warned[0]).Contains(said);
+    }
+
+    [Test]
     public async Task It_is_no_annotation_of_a_member_and_no_rule_of_a_view()
     {
         var onMember = Reported(

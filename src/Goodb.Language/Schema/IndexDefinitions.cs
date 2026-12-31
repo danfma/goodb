@@ -180,17 +180,12 @@ internal static class IndexDefinitions
         DeclaredFunctions functions
     )
     {
-        PeriodDef? period = null;
+        var period = index.IsNoOverlap ? PeriodTypes.PeriodOf(index, members, columns) : null;
 
-        if (index.IsNoOverlap)
+        // A replay may pass by a type that is none of a period while the rule is still there.
+        if (index.IsNoOverlap && period is null)
         {
-            // A replay may pass by a type that is none of a period while the rule is still there.
-            if (PeriodTypes.PeriodOf(index, members, columns) is not { } declared)
-            {
-                return null;
-            }
-
-            period = declared;
+            return null;
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

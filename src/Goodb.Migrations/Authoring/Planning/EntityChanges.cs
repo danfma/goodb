@@ -7,6 +7,7 @@ using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -497,7 +498,7 @@ internal sealed class EntityChanges
         var indexes = Source
             .Indexes.Where(x => x.Declaration.Sql is not null)
             .Select(x => new KeptSql(
-                KeptSqlKind.Index,
+                x.Declaration.IsNoOverlap ? KeptSqlKind.NoOverlap : KeptSqlKind.Index,
                 x.DatabaseName,
                 x.Declaration.IsPostgreSqlOnly
             ));
@@ -528,7 +529,13 @@ internal sealed class EntityChanges
 
     private static string Named(IGrouping<KeptSqlKind, KeptSql> kept)
     {
-        var kind = kept.Key == KeptSqlKind.Check ? "check" : "index";
+        var kind = kept.Key switch
+        {
+            KeptSqlKind.Check => "check",
+            KeptSqlKind.NoOverlap => $"'postgres::{AnnotationCatalog.NoOverlap}'",
+            _ => "index",
+        };
+
         var names = string.Join(", ", kept.Select(x => $"\"{x.Name}\"").Distinct());
 
         return $"the {kind} {names}";
@@ -777,6 +784,7 @@ internal sealed class EntityChanges
     {
         Check,
         Index,
+        NoOverlap,
     }
 
     private readonly record struct KeptSql(KeptSqlKind Kind, string Name, bool IsPostgreSqlAlone);

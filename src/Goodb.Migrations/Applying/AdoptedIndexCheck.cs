@@ -11,10 +11,12 @@ internal sealed record AdoptedIndexFindings(
 );
 
 /// <summary>An index that a migration adopts and the database does not have.</summary>
+/// <param name="Kind">What it is: an index, or the constraint of a rule of periods (108).</param>
 /// <param name="Said">What differs, with the statement that adopts it.</param>
 /// <param name="IsOfCondition">Whether all but its condition is as the migration says it.</param>
 /// <param name="Cited">The conditions that <paramref name="Said"/> cites.</param>
 internal readonly record struct UnadoptedIndex(
+    string Kind,
     string Said,
     bool IsOfCondition,
     IReadOnlyList<string> Cited
@@ -87,6 +89,7 @@ internal static class AdoptedIndexCheck
         if (found.Differences.Count > 0)
         {
             return new UnadoptedIndex(
+                found.Kind,
                 $"{lacked}: {string.Join("; ", found.Differences)}.",
                 IsOfCondition: false,
                 Cited: []
@@ -97,6 +100,7 @@ internal static class AdoptedIndexCheck
         if (found.UnreadKey is { } reason)
         {
             return new UnadoptedIndex(
+                found.Kind,
                 $"{source}: {found.SaidOfKey(reason)}",
                 IsOfCondition: false,
                 Cited: []
@@ -105,6 +109,7 @@ internal static class AdoptedIndexCheck
 
         return found.Condition is IndexConditionComparison.Differs(var actual, var declared)
             ? new UnadoptedIndex(
+                found.Kind,
                 $"{lacked}: its condition is {actual}, and the declared one is {declared}.",
                 IsOfCondition: true,
                 Cited: [actual, declared]

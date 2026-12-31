@@ -276,6 +276,7 @@ public sealed class NoOverlapMigrationConformanceTests
         {
             await Assert.That(refusal?.Code).IsEqualTo("ORM575");
             await Assert.That(refusal?.Message).Contains(said);
+            await Assert.That(refusal?.Message).DoesNotContain("the index");
 
             return;
         }

@@ -43,6 +43,7 @@ internal static class NoOverlapRules
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
         TargetDatabase database
     )
     {
@@ -60,7 +61,7 @@ internal static class NoOverlapRules
         }
 
         var problems = PeriodProblems(entity, index, members)
-            .Concat(PerProblems(entity, index, members, columns, database))
+            .Concat(PerProblems(entity, index, members, columns, columnsOf, database))
             .ToList();
 
         // What is said of a period would be said of members that are of none.
@@ -211,6 +212,7 @@ internal static class NoOverlapRules
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
         TargetDatabase database
     )
     {
@@ -243,7 +245,7 @@ internal static class NoOverlapRules
                     $"it is {role} of the period, and 'per:' says what two periods have alike"
                 );
             }
-            else if (WithoutEqualityOf(members.First(x => x.Name == member.Name)) is { } type)
+            else if (WithoutEqualityIn(member.Name) is { } type)
             {
                 yield return IndexRules.Unusable(
                     entity,
@@ -252,6 +254,14 @@ internal static class NoOverlapRules
                 );
             }
         }
+
+        // A reference has the types of the key that it refers to.
+        string? WithoutEqualityIn(string name) =>
+            entity.References.FirstOrDefault(x => x.Name == name) is { } reference
+                ? columnsOf(reference)
+                    .Select(x => WithoutEqualityOf(x.ColumnType))
+                    .FirstOrDefault(x => x is not null)
+                : WithoutEqualityOf(members.First(x => x.Name == name));
     }
 
     // By its columns too: a reference may share that of the start.
@@ -272,11 +282,6 @@ internal static class NoOverlapRules
 
     private static string? WithoutEqualityOf(PropertyModel member)
     {
-        if (member.StandsForReference)
-        {
-            return null;
-        }
-
         if (member.IsValueCollection)
         {
             return "a collection";
@@ -287,10 +292,14 @@ internal static class NoOverlapRules
             return $"a {member.DslType}";
         }
 
-        return member.ColumnType is { } column && WithoutEquality.Contains(column.Name)
+        return WithoutEqualityOf(member.ColumnType);
+    }
+
+    // The type may be written with the schema of its extension.
+    private static string? WithoutEqualityOf(DatabaseColumnType? type) =>
+        type is { } column && WithoutEquality.Contains(column.Name.Split('.').Last())
             ? $"a column of {column.Sql}"
             : null;
-    }
 
     // Alone or as a side of '&&': under '||' a row without a start may be in the index.
     private static bool AsksForTheStart(IndexModel index) =>

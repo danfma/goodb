@@ -226,15 +226,18 @@ internal sealed class PreparedMigration
         IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
     ) =>
         adopted
-            .Where(x => x.Index.Index.Condition is not null)
+            .Where(x => x.Index.Index is { Condition: not null, Period: null })
             .Select(x =>
                 $"{x.Source}: the condition of the adopted index \"{x.Index.Index.Name}\" is not compared with that of "
                 + "the database."
             )
             .Concat(
                 adopted.Select(x =>
-                    $"{x.Source}: the calls and the collations in the key of the adopted index "
-                    + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
+                    x.Index.Index.Period is null
+                        ? $"{x.Source}: the calls and the collations in the key of the adopted index "
+                            + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
+                        : $"{x.Source}: the adopted constraint \"{x.Index.Index.Name}\" is not compared with that of "
+                            + "the database."
                 )
             );
 

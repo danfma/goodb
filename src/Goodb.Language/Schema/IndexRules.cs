@@ -55,7 +55,14 @@ internal static class IndexRules
             if (index.IsNoOverlap)
             {
                 diagnostics.AddRange(
-                    NoOverlapRules.Problems(entity, index, members, columns, database)
+                    NoOverlapRules.Problems(
+                        entity,
+                        index,
+                        members,
+                        columns,
+                        x => referred.ColumnsOf(entity, x, convention),
+                        database
+                    )
                 );
             }
             else

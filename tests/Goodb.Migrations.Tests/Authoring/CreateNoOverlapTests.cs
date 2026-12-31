@@ -101,15 +101,30 @@ public sealed class CreateNoOverlapTests
 
         var text = Of([Of([], Schema(rule))], after);
         var removed = text.IndexOf("remove postgres::no_overlap", StringComparison.Ordinal);
-        var gone = text.IndexOf($"{member}", StringComparison.Ordinal);
 
         await Assert.That(removed).IsGreaterThan(0).Because(text);
 
-        gone = new[] { $"keep {member}", $"drop {member}" }
+        var gone = new[] { $"keep {member}", $"drop {member}" }
             .Select(x => text.IndexOf(x, StringComparison.Ordinal))
             .Max();
 
         await Assert.That(gone).IsGreaterThan(removed).Because(text);
+    }
+
+    [Test]
+    public async Task A_rename_says_that_its_SQL_stays_as_it_is()
+    {
+        const string rule =
+            "postgres::no_overlap(starts, ends, where: \"code <> ''\", language: \"sql\", name: \"one\");";
+
+        var first = Of([], Schema(rule));
+        var after = Schema(rule).Replace("room:", "place:", StringComparison.Ordinal);
+
+        await Assert
+            .That(Of([first], after))
+            .Contains(
+                "A rename leaves SQL as it is written: the 'postgres::no_overlap' \"one\" has"
+            );
     }
 
     [Test]
@@ -169,6 +184,10 @@ public sealed class CreateNoOverlapTests
     [Arguments(
         "alter entity Stay { remove no_overlap(name: \"one\") }",
         "postgres::no_overlap(name: "
+    )]
+    [Arguments(
+        "alter entity Stay { remove sqlite::no_overlap(name: \"one\") }",
+        "write 'postgres::no_overlap(…)'"
     )]
     public async Task What_a_file_cannot_say_is_refused(string change, string said)
     {
