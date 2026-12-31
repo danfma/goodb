@@ -87,6 +87,8 @@
   "join"
   "left"
   "distinct"
+  ; 098: one more query of a source
+  "also"
   ; 012: schema vocabulary
   "scalar"
   "extending"
@@ -212,6 +214,7 @@
 ; A source of one name starting with a capital letter is an entity; a lowercase name is a let collection (087); a path
 ; is a collection of a row (026).
 (from_clause "in" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
+(from_clause "also" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
 ((from_clause "in" . (qualified_identifier . (identifier) @type .))
   (#match? @type "^[A-Z]"))
 ; 'in module.Entity' and 'in row.collection' are written alike: an entity starts with a capital letter.

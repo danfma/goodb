@@ -227,12 +227,15 @@ internal sealed class SqlRewriter(
         return block with
         {
             // A source sees none of the joins beside it; it adds what it defines itself.
-            From = block.From is BlockSource source
-                ? source with
+            From = block.From switch
+            {
+                BlockSource source => source with { Block = Rewrite(source.Block, own) },
+                CombinedSource combined => combined with
                 {
-                    Block = Rewrite(source.Block, own),
-                }
-                : block.From,
+                    Blocks = [.. combined.Blocks.Select(x => Rewrite(x, own))],
+                },
+                _ => block.From,
+            },
             Items = [.. block.Items.Select(x => Rewrite(x, inside))],
             Joins = [.. block.Joins.Select(x => Rewrite(x, inside))],
             Where = [.. block.Where.Select(x => Rewrite(x, inside))],

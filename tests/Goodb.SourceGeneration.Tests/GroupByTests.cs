@@ -1939,13 +1939,14 @@ public sealed class GroupByTests
             }
             """;
 
+        // A query that selects members is a source since 098, but a reference is no value of one.
         var withoutSelectDiags = Filled.Diagnostics(Schema, WithoutSelectUnit);
         var shapedDiags = Filled.Diagnostics(Schema, ShapedSelectUnit);
 
         await Assert.That(withoutSelectDiags).IsNotEmpty();
 
         await Assert
-            .That(shapedDiags.Any(x => x.StartsWith("ORM610", System.StringComparison.Ordinal)))
+            .That(shapedDiags.Any(x => x.StartsWith("ORM687", System.StringComparison.Ordinal)))
             .IsTrue();
     }
 

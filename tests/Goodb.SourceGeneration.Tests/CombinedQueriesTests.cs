@@ -1,0 +1,319 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Feature 098 (#136): one list from several queries, as SQL and as C#.</summary>
+public sealed class CombinedQueriesTests
+{
+    private const string Payments =
+        """(from p in Payment select { p.day; p.amount; kind = "payment"; reason = null })""";
+
+    private const string Refunds =
+        """(from r in Refund select { r.day; r.amount; kind = "refund"; r.reason })""";
+
+    [Test]
+    public async Task Two_queries_are_one_source()
+    {
+        var statements = Statements(
+            $"query q() {{ from e in {Payments} also {Refunds} order by e.day descending take 20 select e }}"
+        );
+
+        await Assert
+            .That(string.Join("\n", statements))
+            .IsEqualTo(
+                """
+SELECT "e"."day", "e"."amount", "e"."kind", "e"."reason" FROM (SELECT "p"."day", "p"."amount", $1::text AS "kind", CAST(NULL AS text) AS "reason" FROM "app"."payment" "p" UNION ALL SELECT "r"."day", "r"."amount", $2::text AS "kind", "r"."reason" FROM "app"."refund" "r") "e" ORDER BY "e"."day" DESC NULLS LAST LIMIT 20
+SELECT "e"."day", "e"."amount", "e"."kind", "e"."reason" FROM (SELECT "p"."day", "p"."amount", @p1 AS "kind", NULL AS "reason" FROM "app.payment" "p" UNION ALL SELECT "r"."day", "r"."amount", @p2 AS "kind", "r"."reason" FROM "app.refund" "r") "e" ORDER BY "e"."day" DESC LIMIT 20
+"""
+            );
+    }
+
+    [Test]
+    public async Task A_query_with_an_order_is_a_table_of_its_own()
+    {
+        var statements = Statements(
+            "query q() { from e in (from p in Payment order by p.day take 2 select { p.id; p.amount }) also (from h in Holder select { h.id; amount = null }) select distinct e }"
+        );
+
+        await Assert
+            .That(string.Join("\n", statements))
+            .IsEqualTo(
+                """
+SELECT DISTINCT "e"."id", "e"."amount" FROM (SELECT "id", "amount" FROM (SELECT "p"."id", "p"."amount" FROM "app"."payment" "p" ORDER BY "p"."day" ASC LIMIT 2) "__rows" UNION ALL SELECT "h"."id", CAST(NULL AS numeric) AS "amount" FROM "app"."holder" "h") "e"
+SELECT DISTINCT "e"."id", "e"."amount" COLLATE goodb_decimal FROM (SELECT "id", "amount" FROM (SELECT "p"."id", "p"."amount" FROM "app.payment" "p" ORDER BY "p"."day" ASC LIMIT 2) "__rows" UNION ALL SELECT "h"."id", NULL AS "amount" FROM "app.holder" "h") "e"
+"""
+            );
+    }
+
+    [Test]
+    public async Task One_query_alone_needs_no_union()
+    {
+        var statements = Statements(
+            "query q() { from e in (from p in Payment select { p.id; one = 1 }) where e.id > 3 select { e.one } }"
+        );
+
+        await Assert
+            .That(string.Join("\n", statements))
+            .IsEqualTo(
+                """
+SELECT "e"."one" FROM (SELECT "p"."id", $1::integer AS "one" FROM "app"."payment" "p") "e" WHERE "e"."id" > $2
+SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e" WHERE "e"."id" > @p2
+"""
+            );
+    }
+
+    [Test]
+    public async Task A_let_before_from_gives_the_same_statement()
+    {
+        var written = Statements(
+            $"query q() {{ from e in {Payments} also {Refunds} order by e.day select e }}"
+        );
+
+        var named = Statements(
+            $"query q() {{ let a = {Payments}; let b = {Refunds}; from e in a also b order by e.day select e }}"
+        );
+
+        await Assert.That(written).IsNotEmpty();
+        await Assert.That(string.Join("\n", named)).IsEqualTo(string.Join("\n", written));
+    }
+
+    [Test]
+    [Arguments("query q() { from e in (from p in Payment select { p.id }) select e }")]
+    [Arguments(
+        "query q() { from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id }) select distinct e }"
+    )]
+    [Arguments(
+        "query q() { select count(from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id })) }"
+    )]
+    [Arguments(
+        "query q() { let a = (from p in Payment select { p.id }); from r in Refund where count(from x in a where x.id == r.id) > 0 select { r.id } }"
+    )]
+    [Arguments(
+        "stream query q() { from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id }) select e }"
+    )]
+    [Arguments(
+        "query q(also: Int) { from also in Payment where also.id == also select { also.id } }"
+    )]
+    [Arguments(
+        "query q() { from e in (from also in Payment select { also = also.id }) also (from r in Refund select { also = r.id }) select { e.also } }"
+    )]
+    public async Task It_is_accepted_where_a_source_is(string unit)
+    {
+        // A parameter and a row of one name are refused as before; the word itself is free.
+        var expected = unit.Contains("q(also: Int)")
+            ? DiagnosticIds(unit.Replace("also", "word"))
+            : [];
+
+        await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    [Arguments("{ r.day }", "'amount = null'")]
+    [Arguments("{ r.day; amount = r.reason }", "'amount' is ")]
+    [Arguments("{ r.day; amount = r.day }", "'amount' is ")]
+    [Arguments("{ r.day; r.amount; r.reason }", "'reason = null'")]
+    public async Task Members_that_do_not_match_are_ORM686(string selected, string message)
+    {
+        var diagnostics = Run(
+            $"query q() {{ from e in (from p in Payment select {{ p.day; p.amount }}) also (from r in Refund select {selected}) select e }}"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM686"]);
+
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains(message);
+    }
+
+    [Test]
+    [Arguments("(from p in Payment select { p.id; x = null })")]
+    [Arguments(
+        "(from p in Payment select { p.id; x = null }) also (from r in Refund select { r.id; x = null })"
+    )]
+    public async Task A_member_that_is_null_everywhere_is_ORM686(string source) =>
+        await Assert
+            .That(DiagnosticIds($"query q() {{ from e in {source} select e }}"))
+            .IsEquivalentTo(["ORM686"]);
+
+    [Test]
+    [Arguments("from h in Holder select { h.id; h.payments }")]
+    [Arguments("from h in Holder select h { id; payments: { id } }")]
+    [Arguments("from p in Payment select p")]
+    [Arguments("from p in Payment select p.id")]
+    [Arguments("from p in Payment select { p.holder }")]
+    public async Task What_is_no_named_value_is_ORM687(string query) =>
+        await Assert
+            .That(DiagnosticIds($"query q() {{ from e in ({query}) select e }}"))
+            .IsEquivalentTo(["ORM687"]);
+
+    [Test]
+    public async Task Rows_of_several_queries_are_not_locked()
+    {
+        var around = DiagnosticIds(
+            $"query q() {{ from e in {Payments} also {Refunds} for update select e }}"
+        );
+
+        var inside = DiagnosticIds(
+            "query q() { from e in (from p in Payment for update select { p.id }) select e }"
+        );
+
+        await Assert.That(around).IsEquivalentTo(["ORM491"]);
+        await Assert.That(inside).IsEquivalentTo(["ORM492"]);
+    }
+
+    [Test]
+    [Arguments(
+        "query q() { from e in Payment also Refund select e }",
+        "joins queries in parentheses"
+    )]
+    [Arguments(
+        "query q() { let n = 1; from p in Payment select p }",
+        "only names a query in parentheses"
+    )]
+    [Arguments("query q() { from p in Payment select { x = null } }", "'null'")]
+    public async Task What_is_no_query_in_parentheses_is_refused(string unit, string message)
+    {
+        var diagnostics = Run(unit).Diagnostics;
+
+        await Assert.That(diagnostics).IsNotEmpty();
+
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains(message);
+    }
+
+    // The 'when' of a named query is its own, however the name is read.
+    [Test]
+    [Arguments("from e in a also a select e")]
+    [Arguments("from h in Holder select { h.id; n = count(a) }")]
+    [Arguments("from h in Holder select { h.id; n = count(from e in a also a) }")]
+    [Arguments(
+        "from h in Holder where count(from e in a also a where e.id == h.id) > 0 select { h.id }"
+    )]
+    [Arguments(
+        "from h in Holder where any(from e in (from x in a select x) also a where e.id == h.id) order by h.id select { h.id }"
+    )]
+    public async Task A_when_of_a_named_query_is_not_asked_of_what_reads_it(string body) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    $"query q(d: optional Date) {{ let a = (from p in Payment where p.day == d when d select {{ p.id }}); {body} }}"
+                )
+            )
+            .IsEmpty();
+
+    [Test]
+    public async Task An_optional_value_of_a_query_in_place_is_still_asked_for() =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    "query q(d: optional Date) { from h in Holder select { h.id; n = count(from e in (from p in Payment where p.day == d select { p.id })) } }"
+                )
+            )
+            .IsNotEmpty();
+
+    // Each name is read as the query that it names, which would double with every 'let'.
+    [Test]
+    [Timeout(20_000)]
+    [Arguments(
+        "from e in {0} also {0} also {0} also {0} also {0} also {0} also {0} also {0} select e"
+    )]
+    [Arguments(
+        "from p in Payment select {{ id = count(from e in {0} also {0} also {0} also {0} also {0} also {0} also {0} also {0}) }}"
+    )]
+    public async Task Names_of_names_are_refused_before_they_multiply(
+        string query,
+        CancellationToken cancellationToken
+    )
+    {
+        var lets = Enumerable
+            .Range(1, 9)
+            .Select(x =>
+                $"let q{x} = ({string.Format(CultureInfo.InvariantCulture, query, $"q{x - 1}")});"
+            );
+
+        var unit =
+            $"query q() {{ let q0 = (from p in Payment select {{ p.id }}); {string.Join(" ", lets)} from e in q9 select e }}";
+
+        var diagnostics = await Task.Run(() => Run(unit).Diagnostics, cancellationToken);
+
+        await Assert.That(diagnostics).IsNotEmpty();
+
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("at most 256");
+    }
+
+    [Test]
+    public async Task A_source_has_at_most_64_queries()
+    {
+        static string Unit(int count) =>
+            $"query q() {{ from e in {string.Join(" also ", Enumerable.Repeat("(from p in Payment select { p.id })", count))} select e }}";
+
+        await Assert.That(DiagnosticIds(Unit(64))).IsEmpty();
+        await Assert.That(DiagnosticIds(Unit(65))).IsNotEmpty();
+    }
+
+    private static List<string> Statements(string units) =>
+        [
+            .. Generate(units)
+                .Split('\n')
+                .Where(x => x.Contains("FROM (", StringComparison.Ordinal))
+                .Select(x => x.Trim())
+                .Distinct(),
+        ];
+
+    private static string Generate(string units)
+    {
+        var result = Run(units);
+
+        if (result.Diagnostics.Length > 0)
+        {
+            throw new InvalidOperationException(string.Join("\n", result.Diagnostics));
+        }
+
+        return string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+    }
+
+    private static string[] DiagnosticIds(string units) =>
+        [.. Run(units).Diagnostics.Select(x => x.Id)];
+
+    private static GeneratorDriverRunResult Run(string units) =>
+        GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    $$"""
+                    module app
+
+                    entity Holder {
+                      id: Int @primary
+                      payments: Set<Payment>(owner: holder)
+                    }
+
+                    entity Payment {
+                      id: Int @primary
+                      holder: Holder
+                      day: Date
+                      amount: Decimal
+                    }
+
+                    entity Refund {
+                      id: Int @primary
+                      day: Date?
+                      amount: Decimal?
+                      reason: String?
+                    }
+
+                    {{units}}
+                    """
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+}

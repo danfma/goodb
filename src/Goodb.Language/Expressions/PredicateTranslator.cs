@@ -108,6 +108,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             FunctionExpression x => Function(x),
             SessionExpression x => scope.Session(x),
             LiteralExpression x => Literal(x, expected, against),
+            NullExpression x => Misplaced(x),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"
             ),
@@ -132,6 +133,19 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             { IsMembership: true } => NotSearched(call),
             _ => Texts.Call(call),
         };
+
+    // One that a named query selects (098), read where no query beside it gives it a type.
+    private Operand? Misplaced(NullExpression missing)
+    {
+        scope.Report(
+            DiagnosticDescriptors.SyntaxError,
+            missing.Location,
+            NullExpression.Misplaced
+                + ", or as a member of one of several queries joined with 'also'"
+        );
+
+        return null;
+    }
 
     // A value of a column is read with its key; rows of their own are for the scope to find.
     private Operand? Item(ItemExpression item) =>

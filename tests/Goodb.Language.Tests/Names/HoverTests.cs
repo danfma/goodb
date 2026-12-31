@@ -395,6 +395,33 @@ public sealed class HoverTests
         await Assert.That(hover.Declaration).IsEqualTo("c in Customer");
     }
 
+    // Feature 098.
+    [Test]
+    public async Task A_row_of_several_queries_shows_their_members()
+    {
+        const string units = """
+            module shop
+            query q() {
+                let orders = (from o in Order select { o.id; o.created })
+                from e in orders also (from c in Customer select { c.id; created = null })
+                order by e.created
+                select { e.id; n = count(from x in orders where x.id == e.id) }
+            }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "e.created").Type)
+            .IsEqualTo("{ id: Uuid; created: DateTime? }");
+
+        await Assert
+            .That(HoverOn(units, "x.id ").Type)
+            .IsEqualTo("{ id: Uuid; created: DateTime? }");
+        await Assert
+            .That(HoverOn(units, "e.created", 0, "created").Declaration)
+            .IsEqualTo("created: DateTime?");
+        await Assert.That(HoverOn(units, "orders also").Kind).IsEqualTo(NameKind.Let);
+    }
+
     [Test]
     public async Task A_row_that_a_lock_names_shows_its_entity()
     {

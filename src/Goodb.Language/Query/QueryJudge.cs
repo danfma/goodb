@@ -68,7 +68,7 @@ internal static class QueryJudge
         );
 
         var verdicts = UnitJudging.Judge(
-            file.Queries.Where(x => !x.WithoutFrom),
+            file.Queries.Where(x => !x.WithoutFrom && !x.Body.ReadsQueries),
             file.ModuleName,
             entities,
             x => new UnitSubject(
@@ -83,12 +83,22 @@ internal static class QueryJudge
             cancellationToken
         );
 
+        var combined = UnitJudging.JudgeEach<QueryModel, JudgedQuery>(
+            file.Queries.Where(x => x.Body.ReadsQueries),
+            entities,
+            SubjectWithoutEntity,
+            (query, found) => PlanCombined(query, file, entities, settings, found, names),
+            cancellationToken
+        );
+
         var rowless = JudgeRowless(file, entities, settings, names, cancellationToken);
 
         return new JudgedQueries(
-            verdicts.Passed,
-            [.. verdicts.Diagnostics, .. rowless.Diagnostics],
-            verdicts.ReachesLackingEntity || rowless.ReachesLackingEntity
+            [.. verdicts.Passed, .. combined.Passed],
+            [.. verdicts.Diagnostics, .. combined.Diagnostics, .. rowless.Diagnostics],
+            verdicts.ReachesLackingEntity
+                || combined.ReachesLackingEntity
+                || rowless.ReachesLackingEntity
         )
         {
             Rowless = rowless.Passed,
@@ -106,16 +116,59 @@ internal static class QueryJudge
         UnitJudging.JudgeEach<QueryModel, JudgedRowlessQuery>(
             file.Queries.Where(x => x.WithoutFrom),
             entities,
-            x => new UnitSubject(
-                x.Name,
-                string.Empty,
-                x.NameLocation!,
-                x.Unfinished,
-                IsWhole: true
-            ),
+            SubjectWithoutEntity,
             (query, found) => PlanRowless(query, file, entities, settings, found, names),
             cancellationToken
         );
+
+    private static UnitSubject SubjectWithoutEntity(QueryModel query) =>
+        new(query.Name, string.Empty, query.NameLocation!, query.Unfinished, IsWhole: true);
+
+    // A row of several queries (098) is known once they are planned, and the query around them is planned over that row:
+    // they are planned once for what the row is, which says all that is wrong with them, and again in the statement.
+    private static JudgedQuery? PlanCombined(
+        QueryModel query,
+        QueryFile file,
+        EntityCatalog entities,
+        ProjectSettings settings,
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
+    )
+    {
+        var found = new List<DiagnosticInfo>();
+
+        if (Typed(query, file, entities, found) is not { } typed)
+        {
+            diagnostics.AddRange(found);
+
+            return null;
+        }
+
+        var context = new PlanningContext(
+            typed,
+            file.ModuleName,
+            file.FilePath,
+            RowlessQueryPlanner.EmptyRoot(file.ModuleName),
+            entities,
+            settings.Naming,
+            found
+        )
+        {
+            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
+            Names = names,
+        };
+
+        if (new QueryPlanner(context).RowOfTheSource() is not { } row)
+        {
+            diagnostics.AddRange(found);
+
+            return null;
+        }
+
+        var whole = typed with { Body = CombinedRow.WithItsMembers(typed.Body, row.Model) };
+
+        return Plan(whole, row, file, entities, settings, diagnostics, names);
+    }
 
     // As Plan, for a query without an entity.
     private static JudgedRowlessQuery? PlanRowless(

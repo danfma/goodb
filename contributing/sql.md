@@ -26,6 +26,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte
   for byte.
 
+- The queries of `from e in (…) also (…)` are a `CombinedSource` (098). `CombinedRowsPlanner` plans them, and the row that
+  they give is an entity of no table. For the main `from` they are planned twice: once to know that row, and again in the
+  statement. PostgreSQL finds the types of a `UNION ALL` two queries at a time, so whatever is not a column of the
+  very type is cast, a `NULL` too.
+
 ## Columns, types and casts
 
 - `ColumnTypeTable` is the one place that says the column of a type. A column of another type (`@postgres::column_type`)

@@ -21,7 +21,7 @@ internal sealed record CollectionRows(
     VisibleNames Site,
     QueryBlockModel? Query,
     QueryStages Stages,
-    TableSource Table,
+    RowSource Table,
     CatalogEntity Entity,
     string Name,
     string Alias

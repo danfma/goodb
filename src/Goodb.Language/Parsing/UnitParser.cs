@@ -226,7 +226,8 @@ internal sealed partial class UnitParser
 
     private Token Current => _tokens[_pos];
 
-    private bool AllowsWhenHere => _parentheses == 0 || _withoutFrom;
+    // The parentheses of the queries that are the source are those of the query itself (098).
+    private bool AllowsWhenHere => _parentheses == _sourceParentheses || _withoutFrom;
 
     // Says that what `name` names is declared from the token at `from` to the last one read.
     private void Cover(Token name, int from) =>
@@ -1042,7 +1043,9 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (IsKeyword("let") || IsKeyword("select"))
+        var hasNamedQueries = IsKeyword("let") && FromFollowsLets();
+
+        if (!hasNamedQueries && (IsKeyword("let") || IsKeyword("select")))
         {
             if (streamToken is { } stream)
             {
@@ -1061,7 +1064,10 @@ internal sealed partial class UnitParser
         }
 
         _inQuery = true;
-        var block = ParseBlock(isNested: false);
+        var mark = _names.Mark;
+        var namedQueries = hasNamedQueries ? ParseNamedQueries() : [];
+        var block = namedQueries is null ? null : ParseBlock(isNested: false);
+        _names.ForgetSince(mark);
         _inQuery = false;
 
         if (block is null)
@@ -1077,7 +1083,7 @@ internal sealed partial class UnitParser
         }
 
         // What a name or a page nests is measured here, before anything recurses over it.
-        if (QueryLimits.Of(block, nameLocation) is var (location, message))
+        if (QueryLimits.Of(block, nameLocation, namedQueries) is var (location, message))
         {
             _diagnostics.Add(
                 new DiagnosticInfo(
@@ -1098,6 +1104,7 @@ internal sealed partial class UnitParser
         )
         {
             IsStream = streamToken is not null,
+            NamedQueries = new EquatableArray<LetClause>([.. namedQueries!]),
             Unfinished = Unfinished(),
         };
     }
@@ -1351,7 +1358,7 @@ internal sealed partial class UnitParser
         if (
             !ExpectKeyword("from", starts)
             || ParseSource(isNested, isAggregate)
-                is not var (alias, source, location, isLetSource, isGroupSource)
+                is not var (alias, source, location, isLetSource, isGroupSource, queries)
         )
         {
             return null;
@@ -1371,12 +1378,13 @@ internal sealed partial class UnitParser
             {
                 // The element of the collection that the source reads.
                 Over =
-                    _cursor is null || (source.Count == 1 && !isNamedSource)
+                    _cursor is null || queries.Count > 0 || (source.Count == 1 && !isNamedSource)
                         ? null
                         : new NameExpression(
                             new EquatableArray<NameSegment>([.. source]),
                             location
                         ),
+                Queries = queries.Count > 0 ? queries : null,
             }
         );
 
@@ -1412,6 +1420,7 @@ internal sealed partial class UnitParser
             HasSelect = body.Select is not null,
             IsLetSource = isLetSource,
             IsGroupSource = isGroupSource,
+            SourceQueries = new EquatableArray<SubqueryExpression>([.. queries]),
         };
     }
 
@@ -1440,9 +1449,13 @@ internal sealed partial class UnitParser
         _shapeItem = null;
         _nesting = nesting;
         _isMemberQuery = !isAggregate && IsValueOfAMember(position - 1);
+        var selectedNull = _selectsNull;
+        _selectsNull = _nextSelectsNull;
+        _nextSelectsNull = false;
         _parentheses++;
         var block = ParseBlock(isNested: true, isAggregate);
         _parentheses--;
+        _selectsNull = selectedNull;
         _isMemberQuery = wasMemberQuery;
         _shapeItem = outerItem;
         _nesting = around;
@@ -1718,16 +1731,38 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (ParseExpression() is not { } value)
+        // What names a query may be one of several that are a source (098).
+        _nextSelectsNull =
+            Current.Kind == TokenKind.LeftParen
+            && Peek() is { Kind: TokenKind.Identifier, Text: "from" };
+
+        var queriesBefore = _sourceQueries;
+        var read = ParseExpression();
+        _nextSelectsNull = false;
+
+        if (read is not { } expression)
         {
             return false;
         }
+
+        // Before the main 'from' the parentheses are those of the query itself, whose conditions have a 'when'.
+        var value =
+            IsBeforeFrom && expression.Unwrapped is SubqueryExpression query
+                ? query with
+                {
+                    OwnsGuards = true,
+                }
+                : expression;
 
         _said?.Covers(name, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
 
         _names.Introduce(
-            new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)) { Value = value }
+            new ScopedName(name.Text, NameOrigin.Let, LocationOf(name))
+            {
+                Value = value,
+                SourceQueries = _sourceQueries - queriesBefore,
+            }
         );
 
         EndLetClause();
@@ -1915,7 +1950,8 @@ internal sealed partial class UnitParser
         List<NameSegment> Source,
         LocationInfo Location,
         bool IsLetSource,
-        bool IsGroupSource
+        bool IsGroupSource,
+        List<SubqueryExpression> Queries
     )? ParseSource(bool isNested, bool isAggregate = false)
     {
         if (Current.Kind != TokenKind.Identifier)
@@ -1943,9 +1979,31 @@ internal sealed partial class UnitParser
             new ExpectedSource(_cursor!.CurrentScope, isNested) { IsAggregate = isAggregate }
         );
 
+        if (StartsSourceQueries(isAggregate))
+        {
+            if (ParseSourceQueries() is not { } queries)
+            {
+                return null;
+            }
+
+            _said?.Declare(aliasToken, NameKind.RowAlias);
+            FinishSource(aliasToken, "(…)");
+
+            return (alias, [], LocationOf(aliasToken), false, false, queries);
+        }
+
         if (Current.Kind != TokenKind.Identifier)
         {
             Error($"expected an entity name after 'in' but found '{Describe(Current)}'");
+            return null;
+        }
+
+        if (AlsoFollows())
+        {
+            NotYetSupported(
+                $"'also' joins queries in parentheses; write '(from … in {Current.Text} select {{ … }})'"
+            );
+
             return null;
         }
 
@@ -2030,15 +2088,21 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        FinishSource(aliasToken, source[0].Text);
+
+        return (alias, source, LocationOf(aliasToken), isLet, isGroup, []);
+    }
+
+    private void FinishSource(Token aliasToken, string source)
+    {
+        var alias = aliasToken.Text;
         _said?.Covers(aliasToken, aliasToken, _tokens[_pos - 1]);
-        CheckAlias(aliasToken, $"from {alias} in {source[0].Text}");
+        CheckAlias(aliasToken, $"from {alias} in {source}");
 
         if (_names.TakenBecause(alias) is { } taken)
         {
             ReportName(aliasToken, alias, taken);
         }
-
-        return (alias, source, LocationOf(aliasToken), isLet, isGroup);
     }
 
     // The entity that the current name is, or an alias of it (035), as the source of a 'from' or of a 'join'; null after
@@ -3094,6 +3158,7 @@ internal sealed partial class UnitParser
         _bindingNames.Clear();
         _declaredBindingNames.Clear();
         _parameterNames.Clear();
+        _sourceQueries = 0;
         _parameterNames.UnionWith(_declared.Select(x => x.Name));
         _recordNames.Clear();
         _recordNames.UnionWith(_declared.Where(x => x.Record is not null).Select(x => x.Name));
@@ -4877,7 +4942,9 @@ internal sealed partial class UnitParser
                 _pos += 2;
             }
 
-            if (ParseExpression() is not { } value)
+            var read = isNamed ? ParseNullMember() ?? ParseExpression() : ParseExpression();
+
+            if (read is not { } value)
             {
                 return null;
             }

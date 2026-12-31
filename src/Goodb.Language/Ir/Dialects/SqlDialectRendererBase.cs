@@ -19,6 +19,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
     private const string PositionColumn = "__n";
+    private const string CombinedRowsName = "__rows";
 
     /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
     public const char Marker = '\u0001';
@@ -920,6 +921,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return;
         }
 
+        if (block.From is CombinedSource combined)
+        {
+            ComposeCombined(composer, combined, numbered);
+
+            return;
+        }
+
         if (block.From is not BlockSource derived)
         {
             composer.Append(" FROM " + RenderTableSource((TableSource)block.From));
@@ -930,6 +938,88 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ComposeBlock(composer, derived.Block, numbered);
         composer.Append(") " + Quote(derived.Name));
     }
+
+    // SQLite takes no order, page or step inside a UNION ALL, so a block that has one is a table of its own there. So is
+    // one of distinct rows, whose keys PostgreSQL takes only as they are selected: they are converted around it.
+    private void ComposeCombined(SqlComposer composer, CombinedSource combined, bool numbered)
+    {
+        composer.Append(" FROM (");
+
+        for (var i = 0; i < combined.Blocks.Count; i++)
+        {
+            if (i > 0)
+            {
+                composer.Append(" UNION ALL ");
+            }
+
+            var block = combined.Blocks[i];
+
+            if (!IsTableOfItsOwn(block))
+            {
+                ComposeBlock(composer, Converting(block, combined.Columns), numbered);
+
+                continue;
+            }
+
+            var columns = block.Items.Cast<ExpressionItem>().Zip(combined.Columns, Reread);
+
+            composer.Append("SELECT " + string.Join(", ", columns) + " FROM (");
+            ComposeBlock(composer, block, numbered);
+            composer.Append(") " + Quote(CombinedRowsName));
+        }
+
+        composer.Append(") " + Quote(combined.Name));
+    }
+
+    private bool IsTableOfItsOwn(SelectBlock block) =>
+        block.Distinct
+        || block.OrderBy.Count > 0
+        || block.Take is not null
+        || block.Skip is not null
+        || Lower(block).From is BlockSource { IsMaterialized: true };
+
+    private static SelectBlock Converting(
+        SelectBlock block,
+        EquatableArray<CombinedColumn> columns
+    ) =>
+        block with
+        {
+            Items =
+            [
+                .. block
+                    .Items.Cast<ExpressionItem>()
+                    .Zip(columns, (item, column) => item with { Converted = column.Stored }),
+            ],
+        };
+
+    private string Reread(ExpressionItem item, CombinedColumn column)
+    {
+        var name = Quote(column.Name);
+
+        var read = new ColumnExpr(
+            null,
+            column.Name,
+            StoredColumn.TypeOf(item.Expr, item.ValueType!.Value)
+        );
+
+        var converted =
+            item.Expr is NullExpr
+                ? RenderConverted(name, item.Expr, read.Type, column.Stored)
+                : RenderConverted(name, read, read.Type, column.Stored);
+
+        return converted == name ? name : converted + " AS " + name;
+    }
+
+    /// <summary>
+    /// Writes a value of <paramref name="from"/> as one of a column of <see cref="CombinedSource"/>, where the values of
+    /// other blocks are too.
+    /// </summary>
+    protected virtual string RenderConverted(
+        string sql,
+        SqlExpr expression,
+        GoodbType from,
+        StoredType to
+    ) => from == to.Value ? sql : RenderCast(sql, from, to.Value);
 
     /// <summary>A block that is part of an expression or of a select item, splicing conditional pieces when composing.</summary>
     protected string RenderBlock(SelectBlock block, bool numbered)
@@ -1440,6 +1530,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             distinct && item.ValueType is { } type
                 ? RenderOperand(RenderExpr(item.Expr, numbered), type)
                 : RenderExpr(item.Expr, numbered);
+
+        if (item is { Converted: { } to, ValueType: { } from })
+        {
+            var converted = RenderConverted(sql, item.Expr, from, to);
+            var name = item.Alias ?? ((ColumnExpr)item.Expr).Column;
+
+            return converted == sql && item.Alias is null ? sql : converted + " AS " + Quote(name);
+        }
 
         return item.Alias is null ? sql : sql + " AS " + Quote(item.Alias);
     }

@@ -35,6 +35,9 @@ internal sealed class QueryPlanner(PlanningContext context)
 
     private readonly CatalogEntity root = context.Root;
 
+    // The queries that are the source, where it is no table (098).
+    private RowSource? _combined;
+
     /// <summary>Returns the plan, or <see langword="null"/> after reporting why the query cannot be generated.</summary>
     public PlannedQuery? Plan()
     {
@@ -43,29 +46,21 @@ internal sealed class QueryPlanner(PlanningContext context)
         context.IsUnreadable |= !isResultReadable;
 
         var called = new CalledFunctions();
+        var (scope, collections) = CreateScope(called);
+        var named = NameQueries(scope);
 
-        var scope = new UnitScope(
-            new UnitContext(
-                query.Name,
-                query.Alias,
-                root,
-                query.Parameters,
-                context.Entities,
-                context.Convention,
-                context.Module,
-                called
-            )
+        if (query.Body.ReadsQueries)
+        {
+            if (PlanSource(scope, collections, named) is not { } combined)
             {
-                QualifiesRoot = IsRelational,
-                AliasLocation = query.Body.Location,
-                Names = context.Names,
-            },
-            context.Diagnostics
-        );
+                return null;
+            }
 
-        var collections = new CollectionPlanner(scope, context);
-        scope.Collections = collections;
-        scope.Aggregates = new AggregatePlanner(scope, context, collections);
+            _combined = combined.Source;
+            context.Names?.Describe(query.Body.Location, CombinedRow.NameOf(combined.Row));
+        }
+
+        CheckUnusedNames(scope, collections);
 
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();
@@ -77,7 +72,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             LetUses.Of(clauses, query.Body.Select.Expressions)
         )
         {
-            OuterNames = VisibleNames.Empty,
+            OuterNames = named,
             RootAlias = query.Alias,
         };
 
@@ -119,6 +114,127 @@ internal sealed class QueryPlanner(PlanningContext context)
                 Unavailable = called.Unavailable,
                 RowLock = query.Body.Lock?.Written,
             };
+    }
+
+    /// <summary>
+    /// What a row of the queries that are the source is (098), or <see langword="null"/> after reporting what is wrong
+    /// with them.
+    /// </summary>
+    public CatalogEntity? RowOfTheSource()
+    {
+        var called = new CalledFunctions();
+        var (scope, collections) = CreateScope(called);
+
+        return PlanSource(scope, collections, NameQueries(scope))?.Row;
+    }
+
+    private (UnitScope Scope, CollectionPlanner Collections) CreateScope(CalledFunctions called)
+    {
+        var scope = new UnitScope(
+            new UnitContext(
+                query.Name,
+                query.Alias,
+                root,
+                query.Parameters,
+                context.Entities,
+                context.Convention,
+                context.Module,
+                called
+            )
+            {
+                QualifiesRoot = IsRelational,
+                AliasLocation = query.Body.Location,
+                Names = context.Names,
+            },
+            context.Diagnostics
+        );
+
+        var collections = new CollectionPlanner(scope, context);
+        scope.Collections = collections;
+        scope.Aggregates = new AggregatePlanner(scope, context, collections);
+
+        return (scope, collections);
+    }
+
+    // The queries that a 'let' names before the 'from' (098) read no row of it.
+    private VisibleNames NameQueries(UnitScope scope)
+    {
+        var row = scope.Capture();
+        scope.Use(VisibleNames.Empty);
+
+        foreach (var let in query.NamedQueries)
+        {
+            scope.Declare(
+                let.Name,
+                new LetSymbol(null, let.Value, ReadsRow: false)
+                {
+                    Among = scope.Capture(),
+                    Declaration = let.Location,
+                }
+            );
+        }
+
+        var named = scope.Capture();
+        scope.Use(row);
+
+        foreach (var let in query.NamedQueries)
+        {
+            scope.Declare(let.Name, named.Lets[let.Name]);
+        }
+
+        return named;
+    }
+
+    private void CheckUnusedNames(UnitScope scope, CollectionPlanner collections)
+    {
+        var used = query
+            .Body.Expressions.Concat(
+                query.NamedQueries.SelectMany(x =>
+                    x.Value.Children.SelectMany(y => y.DescendantsAndSelf())
+                )
+            )
+            .ToList();
+
+        foreach (var let in query.NamedQueries)
+        {
+            var isUsed = used.Any(x =>
+                ReferenceEquals(x, let.Value.Unwrapped)
+                || (x is NameExpression name && name.Segments[0].Text == let.Name)
+            );
+
+            if (isUsed)
+            {
+                continue;
+            }
+
+            var checkpoint = scope.Checkpoint();
+            var joins = scope.Joins;
+            scope.Joins = [];
+            collections.Check(let.Value);
+            scope.Forget(checkpoint);
+            scope.Joins = joins;
+        }
+    }
+
+    // Among no name but those of the queries: the row of the source is none of theirs.
+    private CombinedRows? PlanSource(
+        UnitScope scope,
+        CollectionPlanner collections,
+        VisibleNames named
+    )
+    {
+        var lexical = scope.Enter();
+        scope.Use(named);
+
+        var planned = new CombinedRowsPlanner(scope, context, collections).Plan(
+            query.Body.SourceQueries,
+            query.Alias,
+            query.Alias
+        );
+
+        scope.Leave(lexical);
+
+        return planned;
     }
 
     private ShapePlan? Records(UnitScope scope)
@@ -228,10 +344,12 @@ internal sealed class QueryPlanner(PlanningContext context)
         var entity = root.Model;
         var alias = IsRelational ? query.Alias : null;
 
-        var table = new TableSource(
-            EntityTables.Of(entity, root.DefaultSchema, context.Convention),
-            alias
-        );
+        var source =
+            _combined
+            ?? new TableSource(
+                EntityTables.Of(entity, root.DefaultSchema, context.Convention),
+                alias
+            );
 
         var items = shape?.Items ?? Items(RootExpressions(alias));
         var rootItems = Items(EntityExpressions(alias));
@@ -243,7 +361,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             Lock = rowLock,
         };
 
-        return stages.Assemble(table, alias, selection);
+        return stages.Assemble(source, alias, selection);
     }
 
     private void CheckKeysOfDistinct(SelectBlock statement)

@@ -172,6 +172,12 @@ internal readonly record struct GoodbType
             && !(IsReal && target == Decimal)
         );
 
+    /// <summary>The one of the two that C# converts the other to without a cast, or null where it converts neither.</summary>
+    public GoodbType? WiderWith(GoodbType other) =>
+        ConvertsTo(other) ? other
+        : other.ConvertsTo(this) ? this
+        : null;
+
     public static implicit operator string(GoodbType self) => self.Name;
 
     public override string ToString() => Name;

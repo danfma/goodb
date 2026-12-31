@@ -2739,3 +2739,39 @@ create entity Badge {
   player: Player @checked_at(commit)
   sponsor: Team? @when_deleted(null) @checked_at(commit)
 }
+
+create module combined
+
+create entity Holder {
+  id: Int @primary
+  name: String
+}
+create entity Payment {
+  id: Int @primary
+  holder: Holder
+  day: Date
+  amount: Decimal
+  units: Int
+  flag: Bool
+  ref: Uuid
+  at: DateTime
+  local: LocalDateTime
+  hour: Time
+  ratio: Double
+  weight: Float
+  letter: Char
+  data: Json
+  bytes: Bytes
+  mail: String @max_length(80)
+  tags: List<String>
+  code: String @postgres::column_type("varchar(20)")
+}
+create entity Refund {
+  id: Int @primary
+  holder: Holder
+  day: Date?
+  amount: Decimal?
+  units: Long
+  reason: String?
+  code: String
+}

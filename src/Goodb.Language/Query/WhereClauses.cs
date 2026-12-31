@@ -145,19 +145,20 @@ internal static class WhereClauses
     private static bool IsGuardedAround(string parameter, UnitScope scope) =>
         scope.Guards.Contains(parameter);
 
-    // The clauses of a query in parentheses have a 'when' of their own only where the unit has no 'from', and are
-    // checked by themselves there. Elsewhere what holds the parentheses is checked with all that they hold.
+    // The clauses of a query in parentheses have a 'when' of their own where the unit has no 'from', and where the query
+    // is the source of the unit or has a name before it (098); they are checked by themselves there. Elsewhere what holds
+    // the parentheses is checked with all that they hold.
     private static IEnumerable<ParameterExpression> ParametersToCheck(
         Expression expression,
         UnitScope scope
-    ) =>
-        scope.Unit.WithoutFrom
-            ? OwnParameters(expression)
-            : expression.DescendantsAndSelf().OfType<ParameterExpression>();
+    ) => OwnParameters(expression, scope.Unit.WithoutFrom);
 
-    private static IEnumerable<ParameterExpression> OwnParameters(Expression expression)
+    private static IEnumerable<ParameterExpression> OwnParameters(
+        Expression expression,
+        bool ownsEveryQuery
+    )
     {
-        if (expression is SubqueryExpression)
+        if (expression is SubqueryExpression query && (ownsEveryQuery || query.OwnsGuards))
         {
             yield break;
         }
@@ -165,12 +166,11 @@ internal static class WhereClauses
         if (expression is ParameterExpression parameter)
         {
             yield return parameter;
-            yield break;
         }
 
         foreach (var child in expression.Children)
         {
-            foreach (var nested in OwnParameters(child))
+            foreach (var nested in OwnParameters(child, ownsEveryQuery))
             {
                 yield return nested;
             }

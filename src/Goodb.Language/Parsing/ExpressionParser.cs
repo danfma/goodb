@@ -1932,8 +1932,8 @@ internal sealed class ExpressionParser(
                 case "null":
                     return Fail(
                         first,
-                        "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'; "
-                            + "to ask whether a value is missing, write 'is null' or 'is not null'"
+                        NullExpression.Misplaced
+                            + "; to ask whether a value is missing, write 'is null' or 'is not null'"
                     );
                 case "not" when Next.Kind is TokenKind.Identifier or TokenKind.LeftParen:
                     return Removed("'not' is not a logical operator; use '!'");

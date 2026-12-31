@@ -146,6 +146,13 @@ internal static class StatementTables
             case BlockSource block:
                 VisitBlock(block.Block, tables);
                 break;
+            case CombinedSource combined:
+                foreach (var part in combined.Blocks)
+                {
+                    VisitBlock(part, tables);
+                }
+
+                break;
             case SingleRowSource:
                 break;
             default:

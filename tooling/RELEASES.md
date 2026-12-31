@@ -100,6 +100,16 @@
   version 0.37.0.
 - Completion offers no member of the primary key in the block of `else update`, where it is refused (`ORM592`).
 
+### One list from several queries: `from e in (…) also (…)` (#136)
+
+- A query in parentheses is a source of the main `from`, and `also` adds the rows of another one. What follows applies
+  to all of them, in one statement: `from e in (from p in Payment select { p.day; p.amount }) also (from r in Refund
+  select { r.day; r.amount }) order by e.day take 20 select e`. Equal rows stay; `select distinct` removes them.
+- The members are matched by name. `reason = null` in one query makes the member optional in the list. Members that do
+  not match are `ORM686`, and a query that selects anything but named values is `ORM687`.
+- A `let` of a query in parentheses may stand before the main `from`: `let paid = (…) from e in paid also refunded`.
+- `also` is not reserved. The grammars of the editors, the completion and the hover know the new source.
+
 ### Migrations — a shared part that changes on both sides is planned (#162)
 
 - A file that changes a shared part on the target and then on the owner was refused with `ORM243`, "`'student' is held

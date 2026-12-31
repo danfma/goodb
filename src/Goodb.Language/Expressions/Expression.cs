@@ -422,6 +422,10 @@ internal sealed record LikeExpression(Expression Operand, Expression Pattern, Lo
 /// <summary><c>null</c> as a branch of a <c>? :</c>, which is a value only where one is assigned (052).</summary>
 internal sealed record NullExpression(LocationInfo Location) : Expression(Location)
 {
+    /// <summary>What is said of one that stands where no value is assigned.</summary>
+    public const string Misplaced =
+        "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'";
+
     public override bool YieldsNull => true;
 
     protected override string Detail => string.Empty;
@@ -544,6 +548,12 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
 {
     /// <summary>Whether this query is the direct argument of an aggregate function (087).</summary>
     public bool IsOfAggregate { get; init; }
+
+    /// <summary>
+    /// Whether its conditions have a <c>when</c> of their own (098), as those of a query that is the source of the unit or
+    /// that a <c>let</c> before it names. What reads such a query is not asked for its optional parameters.
+    /// </summary>
+    public bool OwnsGuards { get; init; }
 
     // Its location is part of it, so two queries are never taken to say the same.
     protected override string Detail => Location.ToString();

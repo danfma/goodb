@@ -235,6 +235,9 @@ internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
 /// <param name="IsNested">Whether it may also be a collection of a row, as in a query in parentheses.</param>
 internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expectation
 {
+    /// <summary>Whether it follows <c>also</c>, which takes a query in parentheses or the name of one (098).</summary>
+    public bool IsOfQueries { get; init; }
+
     /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
     public bool IsAggregate { get; init; }
 }

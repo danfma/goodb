@@ -138,6 +138,11 @@ internal static class SqlInspect
             return true;
         }
 
+        if (block.From is CombinedSource combined && combined.Blocks.Any(x => AnyInBlock(x, visit)))
+        {
+            return true;
+        }
+
         foreach (var item in block.Items)
         {
             if (AnyInItem(item, visit))

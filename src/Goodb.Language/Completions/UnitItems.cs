@@ -310,6 +310,13 @@ internal static class UnitItems
         CompletionSubject subject
     )
     {
+        var queries = QueriesNamed(expected.Scope);
+
+        if (expected.IsOfQueries)
+        {
+            return queries;
+        }
+
         var entities = subject
             .Entities.VisibleFrom(subject.Module)
             .Select(x => TypeItems.Of(x, subject));
@@ -325,7 +332,7 @@ internal static class UnitItems
 
         if (!expected.IsNested)
         {
-            return sources;
+            return sources.Concat(queries);
         }
 
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
@@ -347,6 +354,15 @@ internal static class UnitItems
             .Concat(rowCollections)
             .Concat(LetCollections(expected.Scope, types));
     }
+
+    // The queries that a 'let' named, which a source is made of (098).
+    private static IEnumerable<Completion> QueriesNamed(CursorScope scope) =>
+        scope
+            .Names.Where(x => x is { Origin: NameOrigin.Let, Value.Unwrapped: SubqueryExpression })
+            .Select(x => new Completion(x.Text, CompletionKind.Let)
+            {
+                Rank = CompletionRank.Likely,
+            });
 
     public static IEnumerable<Completion> ShapeMembers(
         ExpectedShapeMember expected,

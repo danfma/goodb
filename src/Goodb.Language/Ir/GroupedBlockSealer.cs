@@ -515,6 +515,7 @@ internal static class GroupedBlockSealer
         {
             TableSource table => table.Alias,
             BlockSource block => block.Name,
+            CombinedSource combined => combined.Name,
             _ => null,
         };
 }

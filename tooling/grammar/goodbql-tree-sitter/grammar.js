@@ -456,7 +456,9 @@ module.exports = grammar({
     ),
 
     // `from alias in Source` (016); in parentheses the source may be a collection, `c.orders` (026).
-    from_clause: $ => seq('from', $.identifier, 'in', alias($.source_path, $.qualified_identifier)),
+    // Or it is made of queries, each in parentheses or by the name of a `let` (098). `also` is a word only after one.
+    from_clause: $ => seq('from', $.identifier, 'in', $._query_source, repeat(seq('also', $._query_source))),
+    _query_source: $ => choice(alias($.source_path, $.qualified_identifier), $.subquery_expression),
     source_path: $ => seq($.identifier, repeat(seq(choice('.', '?.'), $.identifier))),
 
     // `where <condition> [when a && b]` (016).
@@ -632,8 +634,11 @@ module.exports = grammar({
       seq(
         field('name', $.identifier),
         '=',
-        $.expression,
-        optional(seq($.shape_expression, optional($.into_clause))),
+        choice(
+          seq($.expression, optional(seq($.shape_expression, optional($.into_clause)))),
+          // What one of several queries that are a source lacks (098).
+          $.null_literal,
+        ),
       ),
       // nested shape: writer: { … }, which may name the type that it builds (046).
       seq(field('name', $.identifier), ':', $.shape_expression, optional($.into_clause)),

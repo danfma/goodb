@@ -493,6 +493,74 @@ list in no stated order: only a shape gives a dictionary.
 Queries in parentheses and aggregates nest at most 8 deep, a `let` is made of another at most 32 deep, and clauses follow a page
 or a `pick` at most 32 times.
 
+## One List From Several Queries
+
+`also` puts the rows of one query after those of another, and the clauses that follow apply to all of them:
+
+<!-- example:define payments goql
+entity Account { id: Uuid @primary; }
+entity Payment { id: Uuid @primary; account: Account; day: Date; amount: Decimal; }
+entity Refund { id: Uuid @primary; account: Account; day: Date; amount: Decimal; reason: String?; }
+-->
+<!-- example:uses payments -->
+```goql
+query statement(account: Uuid) {
+  from e in (
+    from p in Payment
+    where p.account.id == account
+    select { p.day; p.amount; kind = "payment"; reason = null }
+  ) also (
+    from r in Refund
+    where r.account.id == account
+    select { r.day; r.amount; kind = "refund"; r.reason }
+  )
+  order by e.day descending
+  take 20
+  select e
+}
+```
+
+It is one statement (`UNION ALL`), and the page is of the whole list. The parentheses are always written, also around a
+single query: `from e in (from p in Payment select { p.id })`. Inside them, every clause is of that query alone, `order
+by` and `take` included.
+
+- **Equal rows stay.** `select distinct e` removes them.
+- **Members are matched by name**, never by position. Every query selects the same ones. What one of them lacks is
+  written as `reason = null` there, and is optional in the list. A member that is optional in one query is optional in the
+  list (`ORM686`).
+- **The types are one type**, or numbers of which one converts to the other: an `Int` and a `Decimal` are a `Decimal`.
+- **Each query selects values with a name**: no whole row, no collection of an entity, and of a reference a part of its
+  key, `account = p.account.id` (`ORM687`).
+
+`select e` gives a record with every member, in the order of the first query. `select { … }`, `join`, `let`, `where`,
+`group`, `into` and `stream query` work as over an entity, and so does a query inside another one:
+`count(from e in (…) also (…))`. Policies, session values and `when` hold inside each query, also
+where a name of it is read. A source joins at most 64 queries, and those of one unit are at most 256. The rows are of no table, so
+they are not locked (`ORM491`).
+
+A `let` before `from` gives a query a name, and nothing else is written there. The SQL is the same:
+
+<!-- example:uses payments -->
+```goql
+query statement_page(account: Uuid) {
+  let payments = (
+    from p in Payment
+    where p.account.id == account
+    select { p.day; p.amount }
+  )
+  let refunds = (
+    from r in Refund
+    where r.account.id == account
+    select { r.day; r.amount }
+  )
+  from e in payments also refunds
+  order by e.day descending
+  select e
+}
+```
+
+`also` stays free as a name.
+
 ## Aggregates
 
 `any`, `all`, `count`, `sum`, `average`, `min`, and `max` are built-in functions that take a collection (`count(c.orders)`), a `let`

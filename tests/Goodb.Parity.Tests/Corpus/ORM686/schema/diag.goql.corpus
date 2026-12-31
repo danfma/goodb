@@ -1,0 +1,17 @@
+module app;
+
+entity Payment {
+  id: Int @primary;
+  amount: Decimal;
+}
+
+entity Refund {
+  id: Int @primary;
+  amount: Decimal;
+}
+
+query moves() {
+  from e in (from p in Payment select { p.id; p.amount })
+    also (from r in Refund select { r.id })
+  select e
+}

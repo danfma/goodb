@@ -59,6 +59,9 @@ internal sealed record CatalogEntity(
     /// <summary>The C# namespace of this entity, used to qualify companion key types (086).</summary>
     public string Namespace { get; init; } = string.Empty;
 
+    /// <summary>Whether it is the row that several queries give (098), which is of no table and has no class.</summary>
+    public bool IsOfQueries { get; init; }
+
     /// <summary>Whether generated units must qualify types from this entity's namespace.</summary>
     public bool NeedsQualification { get; init; }
 

@@ -41,6 +41,7 @@ public sealed class NameIndexRepositoryTests
         "take",
         "pick",
         "per",
+        "also",
         "select",
         "distinct",
         "into",

@@ -669,6 +669,10 @@
         {
           "type": "qualified_identifier",
           "named": true
+        },
+        {
+          "type": "subquery_expression",
+          "named": true
         }
       ]
     }
@@ -1985,6 +1989,10 @@
           "named": true
         },
         {
+          "type": "null_literal",
+          "named": true
+        },
+        {
           "type": "shape_expression",
           "named": true
         }
@@ -2594,6 +2602,10 @@
   },
   {
     "type": "alias",
+    "named": false
+  },
+  {
+    "type": "also",
     "named": false
   },
   {

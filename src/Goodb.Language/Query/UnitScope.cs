@@ -333,7 +333,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public void Declare(RowSymbol row)
     {
         // The entity of a row of a collection is known only here; a parser says that of a row of an entity.
-        unit.Names?.Describe(row.Declaration, row.Entity.Model.Name);
+        unit.Names?.Describe(row.Declaration, CombinedRow.NameOf(row.Entity));
 
         _names = _names.With(row);
         DeclareAlias(row.SqlAlias);

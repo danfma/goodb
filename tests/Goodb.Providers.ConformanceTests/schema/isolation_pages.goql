@@ -18,3 +18,18 @@ query isolated_pupils_page(offset: Int, size: Int) {
 query isolated_folder_count(tag: String) {
   select count(from f in Folder where f.tags.Contains(tag))
 }
+
+# Feature 098: the policy of each table holds inside each query of a list.
+query isolated_names() {
+  from e in (from p in Pupil select { p.id; p.name; kind = "pupil" })
+    also (from l in Lesson select { l.id; name = l.title; kind = "lesson" })
+  order by e.kind, e.id
+  select e
+}
+
+query isolated_names_of_session() {
+  from e in (from p in Pupil where p.tenant_id == session::tenant_id select { p.id; tenant = session::tenant_id })
+    also (from l in Lesson where l.tenant_id == session::tenant_id select { l.id; tenant = l.tenant_id })
+  order by e.id
+  select e
+}

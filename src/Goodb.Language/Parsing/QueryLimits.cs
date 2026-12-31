@@ -17,6 +17,15 @@ internal sealed class QueryLimits
     /// <summary>How deep queries in parentheses and aggregates nest, in the text or through names.</summary>
     public const int MaxQueryNesting = 8;
 
+    /// <summary>How many queries are the source of one (098). SQLite takes 500 in a <c>UNION ALL</c>.</summary>
+    public const int MaxSourceQueries = 64;
+
+    /// <summary>
+    /// How many queries are a source in one unit (098). One that has a name is counted, with all that is in it, wherever
+    /// the name is read: a name is the query itself there, and names of names would multiply.
+    /// </summary>
+    public const int MaxSourceQueriesOfUnit = 256;
+
     private const int MaxLetChain = 32;
     private const int MaxPages = 32;
 
@@ -30,15 +39,26 @@ internal sealed class QueryLimits
     /// <summary>What is over a limit, and where, or null.</summary>
     public static (LocationInfo Location, string Message)? Of(
         QueryBlockModel block,
-        LocationInfo at
+        LocationInfo at,
+        IEnumerable<LetClause>? namedQueries = null
     )
     {
         var limits = new QueryLimits();
-        limits.Block(
-            block,
-            ImmutableDictionary.CreateBuilder<string, Extent>(StringComparer.Ordinal),
-            at
-        );
+        var names = ImmutableDictionary.CreateBuilder<string, Extent>(StringComparer.Ordinal);
+
+        foreach (var named in namedQueries ?? [])
+        {
+            limits.Name(
+                named,
+                limits.Read(named.Value, names),
+                uses: 0,
+                isGrouped: false,
+                names,
+                []
+            );
+        }
+
+        limits.Block(block, names, at);
 
         return limits._problem is { } message ? (limits._where!, message) : null;
     }
@@ -70,6 +90,11 @@ internal sealed class QueryLimits
             {
                 names[block.Alias] = selectedValue;
             }
+        }
+
+        foreach (var query in block.SourceQueries)
+        {
+            total = total.Beside(Read(query, Apart(names)));
         }
 
         foreach (var clause in block.Clauses)

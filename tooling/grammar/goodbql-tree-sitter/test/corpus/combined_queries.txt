@@ -1,0 +1,105 @@
+==================
+One list from several queries (098)
+==================
+
+module a
+
+query q() {
+  let kept = (from r in Refund select { r.id; note = null })
+  from e in (
+    from p in Payment
+    select { p.id; note = p.note }
+  )
+    also kept
+    also (from also in Other select { also.id; note = null })
+  order by e.id
+  select e
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (let_clause
+        (identifier)
+        (expression
+          (subquery_expression
+            (query_statement
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier))))
+            (query_statement
+              (select_clause
+                (shape_expression
+                  (shape_field
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))
+                  (shape_field
+                    (identifier)
+                    (null_literal)))))))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (subquery_expression
+          (query_statement
+            (from_clause
+              (identifier)
+              (qualified_identifier
+                (identifier))))
+          (query_statement
+            (select_clause
+              (shape_expression
+                (shape_field
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier))))
+                (shape_field
+                  (identifier)
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier))))))))
+        (qualified_identifier
+          (identifier))
+        (subquery_expression
+          (query_statement
+            (from_clause
+              (identifier)
+              (qualified_identifier
+                (identifier))))
+          (query_statement
+            (select_clause
+              (shape_expression
+                (shape_field
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier))))
+                (shape_field
+                  (identifier)
+                  (null_literal))))))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

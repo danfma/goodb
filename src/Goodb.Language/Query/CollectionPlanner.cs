@@ -43,8 +43,14 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     )
     {
         var (written, named) = Definition(collection, scope.Let, among: null);
+        var ownsGuards = written is SubqueryExpression { OwnsGuards: true };
         var site = scope.Capture();
         var outerNames = named ?? site;
+
+        if (written is SubqueryExpression { Query.ReadsQueries: true } combined)
+        {
+            return OpenCombined(combined.Query, named, site, ownsGuards);
+        }
 
         if (
             ResolveSource(collection, written, named, allowTableCollectionQuery)
@@ -110,30 +116,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (query is not null)
         {
-            var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
-
-            new ClausePlanner(scope, context, stages, uses)
-            {
-                Row = isValueTableItem ? null : new RowSymbol(name, alias, entity),
-                IsNested = true,
-                OuterNames = outerNames,
-                RootAlias = alias,
-            }.Read(query.Clauses);
-
-            // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
-            // what holds the parentheses is checked with all that they hold (WhereClauses).
-            if (scope.Unit.WithoutFrom && query.HasSelect)
-            {
-                foreach (var selected in query.Select.Expressions)
-                {
-                    WhereClauses.RefuseOptional(
-                        selected,
-                        "select",
-                        scope,
-                        context.Query.DeclaredParameters
-                    );
-                }
-            }
+            var row = isValueTableItem ? null : new RowSymbol(name, alias, entity);
+            ReadClauses(query, stages, row, outerNames, alias, ownsGuards);
         }
 
         // Leave scope.Joins bound to the nested block's active FilterJoins until scope.Leave(outer) restores the caller.
@@ -146,6 +130,99 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         );
 
         return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
+    }
+
+    // The rows of several queries (098), which are planned among the names around them: they read none of this query.
+    private CollectionRows? OpenCombined(
+        QueryBlockModel written,
+        VisibleNames? named,
+        VisibleNames site,
+        bool ownsGuards
+    )
+    {
+        var alias = context.Alias(written.Alias, scope.Aliases);
+        var lexical = scope.Enter();
+
+        if (named is { } among)
+        {
+            scope.Use(among);
+        }
+
+        var combined = new CombinedRowsPlanner(scope, context, this).Plan(
+            written.SourceQueries,
+            written.Alias,
+            alias
+        );
+
+        scope.Leave(lexical);
+
+        if (combined is null)
+        {
+            return null;
+        }
+
+        var query = CombinedRow.WithItsMembers(written, combined.Row.Model);
+        var stages = new QueryStages();
+        var outer = scope.EnterNestedBlock(stages.Current.FilterJoins);
+
+        if (named is { } names)
+        {
+            scope.Use(names);
+        }
+
+        var row = new RowSymbol(query.Alias, alias, combined.Row) { Declaration = query.Location };
+        scope.Declare(row);
+        ReadClauses(query, stages, row, named ?? site, alias, ownsGuards);
+        scope.Joins = stages.Current.FilterJoins;
+        Count++;
+
+        return new CollectionRows(
+            outer,
+            site,
+            query,
+            stages,
+            combined.Source,
+            combined.Row,
+            query.Alias,
+            alias
+        );
+    }
+
+    private void ReadClauses(
+        QueryBlockModel query,
+        QueryStages stages,
+        RowSymbol? row,
+        VisibleNames outerNames,
+        string alias,
+        bool ownsGuards
+    )
+    {
+        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
+
+        new ClausePlanner(scope, context, stages, uses)
+        {
+            Row = row,
+            IsNested = !ownsGuards,
+            OuterNames = outerNames,
+            RootAlias = alias,
+        }.Read(query.Clauses);
+
+        // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
+        // what holds the parentheses is checked with all that they hold (WhereClauses).
+        if (!(scope.Unit.WithoutFrom || ownsGuards) || !query.HasSelect)
+        {
+            return;
+        }
+
+        foreach (var selected in query.Select.Expressions)
+        {
+            WhereClauses.RefuseOptional(
+                selected,
+                "select",
+                scope,
+                context.Query.DeclaredParameters
+            );
+        }
     }
 
     // Resolves the collection source and any caller-block owner navigation joins before entering the nested block.

@@ -3506,6 +3506,26 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM686 — queries of one source whose members do not match (098).</summary>
+    public static readonly DiagnosticDescriptor UnmatchedQueryMembers = new(
+        id: "ORM686",
+        title: "The queries of a source do not have the same members",
+        messageFormat: "Query '{0}' reads several queries as one list, whose members match by name and type: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM687 — a query that cannot be the source of another one as it selects (098).</summary>
+    public static readonly DiagnosticDescriptor InvalidSourceQuery = new(
+        id: "ORM687",
+        title: "A query in parentheses does not select what a source is made of",
+        messageFormat: "Query '{0}' reads a query as its source, which selects values with a name: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

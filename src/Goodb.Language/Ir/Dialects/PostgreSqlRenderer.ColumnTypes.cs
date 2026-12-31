@@ -108,6 +108,22 @@ internal sealed partial class PostgreSqlRenderer
             : sql;
     }
 
+    // Only a column of the very type is left as it is: PostgreSQL finds the type of a UNION ALL two blocks at a time, and
+    // takes a NULL or a text it does not know yet for a text.
+    protected override string RenderConverted(
+        string sql,
+        SqlExpr expression,
+        GoodbType from,
+        StoredType to
+    ) =>
+        expression is ColumnExpr column && column.Stored == to
+            ? sql
+            : PostgreSqlColumnCasts.Cast(
+                sql,
+                expression,
+                ColumnCast.Of(to)?.Sql ?? TypeName(to.Value.Name)
+            );
+
     // An argument of a parameter with a column type (062): a column of that very type is passed as it is, and anything
     // else is cast, a parameter and so a literal of a unit included, since the function may have no other of its types.
     private string OfColumnType(string sql, SqlExpr argument, FunctionParameter parameter) =>

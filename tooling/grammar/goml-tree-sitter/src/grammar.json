@@ -2532,6 +2532,31 @@
           "value": "in"
         },
         {
+          "type": "SYMBOL",
+          "name": "_query_source"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "also"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_query_source"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "_query_source": {
+      "type": "CHOICE",
+      "members": [
+        {
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
@@ -2539,6 +2564,10 @@
           },
           "named": true,
           "value": "qualified_identifier"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "subquery_expression"
         }
       ]
     },
@@ -3901,10 +3930,6 @@
               "value": "="
             },
             {
-              "type": "SYMBOL",
-              "name": "expression"
-            },
-            {
               "type": "CHOICE",
               "members": [
                 {
@@ -3912,14 +3937,31 @@
                   "members": [
                     {
                       "type": "SYMBOL",
-                      "name": "shape_expression"
+                      "name": "expression"
                     },
                     {
                       "type": "CHOICE",
                       "members": [
                         {
-                          "type": "SYMBOL",
-                          "name": "into_clause"
+                          "type": "SEQ",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "shape_expression"
+                            },
+                            {
+                              "type": "CHOICE",
+                              "members": [
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "into_clause"
+                                },
+                                {
+                                  "type": "BLANK"
+                                }
+                              ]
+                            }
+                          ]
                         },
                         {
                           "type": "BLANK"
@@ -3929,7 +3971,8 @@
                   ]
                 },
                 {
-                  "type": "BLANK"
+                  "type": "SYMBOL",
+                  "name": "null_literal"
                 }
               ]
             }

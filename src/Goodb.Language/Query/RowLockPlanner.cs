@@ -26,6 +26,11 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             Refuse(clause.Location, "'select distinct' gives rows that are none of a table");
         }
 
+        if (query.Body.ReadsQueries)
+        {
+            Refuse(clause.Location, "its rows are those of other queries, and none of a table");
+        }
+
         var aggregate = query
             .Body.Expressions.OfType<AggregateCallExpression>()
             .FirstOrDefault(scope.IsRowAggregate);

@@ -65,6 +65,9 @@ internal sealed record QueryModel(
     /// <summary>Whether the query was declared with <c>stream</c>, returning an async stream instead of a list (081).</summary>
     public bool IsStream { get; init; }
 
+    /// <summary>The queries that a <c>let</c> before the <c>from</c> names (098).</summary>
+    public EquatableArray<LetClause> NamedQueries { get; init; } = new([]);
+
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
 
@@ -141,12 +144,24 @@ internal sealed record QueryBlockModel(
     /// <summary>Whether the single-segment source names a <c>group … by … into g</c> alias (087).</summary>
     public bool IsGroupSource { get; init; }
 
+    /// <summary>
+    /// The queries whose rows are the source (098), as <c>(…) also (…)</c>; none where the source is an entity or a
+    /// collection. A name that a <c>let</c> gave to a query is that query here.
+    /// </summary>
+    public EquatableArray<SubqueryExpression> SourceQueries { get; init; } = new([]);
+
+    /// <summary>Whether the source is made of queries (098).</summary>
+    public bool ReadsQueries => SourceQueries.Count > 0;
+
     /// <summary>The <c>group … by … into …</c> clause of this query block, or null (087).</summary>
     public GroupClause? Group => Clauses.OfType<GroupClause>().FirstOrDefault();
 
-    /// <summary>The expressions of the clauses and of the result, as they are written.</summary>
+    /// <summary>The queries of the source, and the expressions of the clauses and of the result, as they are written.</summary>
     public IEnumerable<Expression> Written =>
-        Clauses.SelectMany(x => x.Expressions).Concat(Select.Expressions);
+        SourceQueries
+            .Select(x => (Expression)x)
+            .Concat(Clauses.SelectMany(x => x.Expressions))
+            .Concat(Select.Expressions);
 
     /// <summary>Those expressions and every part of them.</summary>
     public IEnumerable<Expression> Expressions => Written.SelectMany(x => x.DescendantsAndSelf());

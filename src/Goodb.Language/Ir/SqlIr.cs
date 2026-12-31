@@ -486,6 +486,21 @@ internal sealed record SingleRowSource() : RowSource(AliasName)
 internal sealed record BlockSource(SelectBlock Block, string Name, bool IsMaterialized = false)
     : RowSource(Name);
 
+/// <summary>The rows of several blocks, one after another and equal ones included (098): <c>UNION ALL</c>.</summary>
+/// <param name="Blocks">
+/// The blocks, each with an <see cref="ExpressionItem"/> for each of <paramref name="Columns"/>, in their order.
+/// </param>
+/// <param name="Name">The name that the rows have.</param>
+/// <param name="Columns">The columns of the rows. An item of another type is converted to that of its column.</param>
+internal sealed record CombinedSource(
+    EquatableArray<SelectBlock> Blocks,
+    string Name,
+    EquatableArray<CombinedColumn> Columns
+) : RowSource(Name);
+
+/// <summary>A column of the rows of several blocks (098), and what its values are kept as.</summary>
+internal sealed record CombinedColumn(string Name, StoredType Stored);
+
 /// <summary>The kind of join.</summary>
 internal enum JoinKind
 {
@@ -875,6 +890,9 @@ internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlS
     /// JSON as it says (054). Null where it is not known, as for the key of a reference in a whole row.
     /// </summary>
     public GoodbType? ValueType { get; init; }
+
+    /// <summary>In a block of a <see cref="CombinedSource"/>, what the column is kept as, which the value is converted to.</summary>
+    public StoredType? Converted { get; init; }
 }
 
 /// <summary>

@@ -31,11 +31,17 @@ internal readonly record struct ScopedName(
     /// <summary>For a row over a collection or <c>let</c> source, the source expression it reads from.</summary>
     public Expressions.Expression? Over { get; init; }
 
+    /// <summary>For a row of several queries (098), those queries.</summary>
+    public IReadOnlyList<Expressions.SubqueryExpression>? Queries { get; init; }
+
     /// <summary>Whether it is the row of a <c>left join</c>, which is read with <c>?.</c>.</summary>
     public bool MayHaveNoRow { get; init; }
 
     /// <summary>For a <c>let</c>, what it names.</summary>
     public Expressions.Expression? Value { get; init; }
+
+    /// <summary>For a <c>let</c>, how many queries are the source of others in what it names (098).</summary>
+    public int SourceQueries { get; init; }
 
     /// <summary>For a <see cref="NameOrigin.Group"/>, the clause that declared its rows and keys (087).</summary>
     public GroupClause? Group { get; init; }

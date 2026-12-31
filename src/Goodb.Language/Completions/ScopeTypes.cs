@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Completions;
 /// What the names in scope are, and what is reached from them: enough of the types of expressions to say what may follow
 /// <c>value.</c> in a text that does not parse, where no unit has a plan.
 /// </summary>
-internal sealed class ScopeTypes(
+internal sealed partial class ScopeTypes(
     CursorScope scope,
     EntityCatalog entities,
     string module,
@@ -223,6 +223,11 @@ internal sealed class ScopeTypes(
 
     private (CatalogEntity? Entity, ReceiverType? SourceType) SourceOf(SubqueryExpression subquery)
     {
+        if (subquery.Query.ReadsQueries)
+        {
+            return (RowOf(subquery.Query.SourceQueries, subquery.Query.Alias), null);
+        }
+
         var source = subquery.Query.SourceSegments;
 
         if (source.Count == 1 && !subquery.Query.IsLetSource && !subquery.Query.IsGroupSource)
@@ -239,7 +244,10 @@ internal sealed class ScopeTypes(
         QueryBlockModel query,
         EquatableArray<NameSegment> source,
         Expression value
-    )
+    ) => Inside(query, source).Of(value) is ReceiverType.OfValue { Type: var type } ? type : null;
+
+    // The types of the names that the 'select' of a query sees.
+    private ScopeTypes Inside(QueryBlockModel query, EquatableArray<NameSegment> source)
     {
         var isNamedSource = query.IsLetSource || query.IsGroupSource;
         var mark = scope.Names.Count;
@@ -256,6 +264,7 @@ internal sealed class ScopeTypes(
                     source.Count > 1 || isNamedSource
                         ? new NameExpression(source, query.Location)
                         : null,
+                Queries = query.ReadsQueries ? query.SourceQueries : null,
             },
         };
 
@@ -290,9 +299,8 @@ internal sealed class ScopeTypes(
         }
 
         var innerScope = scope with { Names = innerNames };
-        var innerTypes = new ScopeTypes(innerScope, entities, module, _activeLets, _depth);
 
-        return innerTypes.Of(value) is ReceiverType.OfValue { Type: var type } ? type : null;
+        return new ScopeTypes(innerScope, entities, module, _activeLets, _depth);
     }
 
     private ReceiverType.OfValue? OfAggregate(AggregateCallExpression call)
@@ -343,6 +351,9 @@ internal sealed class ScopeTypes(
     private ReceiverType? OfName(ScopedName name) =>
         name.Origin switch
         {
+            NameOrigin.Row when name.Queries is { } queries => new ReceiverType.OfRow(
+                RowOf(queries, name.Text)
+            ),
             NameOrigin.Row when name.Over is null => RowNamed(name.Entity),
             NameOrigin.Let => OfLet(name),
             NameOrigin.Item => RecordNamed(name.Entity),
