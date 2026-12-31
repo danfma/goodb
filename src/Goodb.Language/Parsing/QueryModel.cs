@@ -169,6 +169,13 @@ internal sealed record QueryBlockModel(
             .Concat(Clauses.SelectMany(x => x.Expressions))
             .Concat(Select.Expressions);
 
+    /// <summary>Those that are in no clause that a <c>when</c> may leave out (102).</summary>
+    public IEnumerable<Expression> WrittenWithoutWhen =>
+        SourceQueries
+            .Select(x => (Expression)x)
+            .Concat(Clauses.Where(x => x is not WhereClause).SelectMany(x => x.Expressions))
+            .Concat(Select.Expressions);
+
     /// <summary>Those expressions and every part of them.</summary>
     public IEnumerable<Expression> Expressions => Written.SelectMany(x => x.DescendantsAndSelf());
 }

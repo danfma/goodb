@@ -24,9 +24,6 @@ internal sealed class ClausePlanner(
     /// <summary>The row of a query in parentheses, which its conditions are about; null for that of the unit.</summary>
     public RowSymbol? Row { get; init; }
 
-    /// <summary>Whether these clauses belong to a nested query inside parentheses or an aggregate.</summary>
-    public bool IsNested { get; init; }
-
     /// <summary>The names visible outside this query block, which survive <c>group … into g</c> (087).</summary>
     public required VisibleNames OuterNames { get; init; }
 
@@ -186,8 +183,7 @@ internal sealed class ClausePlanner(
             [clause],
             scope,
             [.. context.Query.DeclaredParameters],
-            stages.Current.IsGrouped ? null : Row,
-            IsNested
+            stages.Current.IsGrouped ? null : Row
         );
 
         if (

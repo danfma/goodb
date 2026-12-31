@@ -23,13 +23,8 @@ internal sealed partial class UnitParser
     // How many queries are the source of others so far in the unit, those of a name counted at each use of it.
     private int _sourceQueries;
 
-    // How many of the parentheses being read are, from the outermost in, those of the source of the query.
-    private int _sourceParentheses;
-
     // Whether the block about to be read is that of a query that is a source.
     private bool _isSourceQuery;
-
-    private bool IsBeforeFrom => _sourceParentheses == 1 && _parentheses == 0;
 
     // The queries that a 'let' names before the main 'from', and nothing else.
     private List<LetClause>? ParseNamedQueries()
@@ -39,11 +34,8 @@ internal sealed partial class UnitParser
         while (IsKeyword("let"))
         {
             var value = PeekAt(3);
-            _sourceParentheses = 1;
-            var isRead = ParseLet(body);
-            _sourceParentheses = 0;
 
-            if (!isRead)
+            if (!ParseLet(body))
             {
                 return null;
             }
@@ -223,24 +215,12 @@ internal sealed partial class UnitParser
     private SubqueryExpression? ParseQueryInParentheses()
     {
         var open = Current;
-        var isOfTheQuery = _sourceParentheses == _parentheses;
-
-        if (isOfTheQuery)
-        {
-            _sourceParentheses++;
-        }
-
         _nextSelectsNull = true;
         _isSourceQuery = true;
         var (query, position) = ParseSubquery(_pos + 1, _nesting, SubqueryRole.Parenthesized);
         _nextSelectsNull = false;
         _isSourceQuery = false;
         _pos = position;
-
-        if (isOfTheQuery)
-        {
-            _sourceParentheses--;
-        }
 
         if (query is null)
         {
@@ -251,9 +231,6 @@ internal sealed partial class UnitParser
 
         return Expect(TokenKind.RightParen, "')' to close the query")
             ? new SubqueryExpression(query, TokenLocation.Between(_filePath, open, close))
-            {
-                OwnsGuards = isOfTheQuery,
-            }
             : null;
     }
 

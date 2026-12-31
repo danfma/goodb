@@ -479,7 +479,7 @@ public sealed class GroupByTests
     }
 
     [Test]
-    public async Task When_inside_group_aggregate_in_rowless_query_reports_ORM618_without_crashing()
+    public async Task When_inside_group_aggregate_in_rowless_query_leaves_its_filter_out()
     {
         var diagnostics = Filled.Diagnostics(
             Schema,
@@ -499,9 +499,7 @@ public sealed class GroupByTests
             """
         );
 
-        await Assert
-            .That(diagnostics.Any(x => x.StartsWith("ORM618", System.StringComparison.Ordinal)))
-            .IsTrue();
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]

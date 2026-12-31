@@ -14,8 +14,7 @@ internal static class WhereClauses
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
         IReadOnlyList<QueryParameter> parameters,
-        RowSymbol? row = null,
-        bool isNested = false
+        RowSymbol? row = null
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -25,25 +24,20 @@ internal static class WhereClauses
         {
             var errorsBefore = scope.Errors;
 
-            // In a unit with 'from', the enclosing clause asks for every parameter in its tree, and nested 'where'
-            // clauses cannot declare their own 'when' (UnitParser.AllowsWhenHere).
-            var isPartOfAnother = isNested && !scope.Unit.WithoutFrom;
-            var guards = isPartOfAnother ? [] : CheckGuards(clause.When, scope, parameters);
+            var guards = CheckGuards(clause.When, scope, parameters);
 
-            var condition = isPartOfAnother
-                ? translator.Condition(clause.Condition)
-                : Read(
-                    new OmissibleClause(
-                        "where " + clause.ConditionText,
-                        guards,
-                        [.. ParametersToCheck(clause.Condition, scope)],
-                        [.. ParametersToCheck(clause.Condition, scope, isValueNeeded: true)]
-                    ),
-                    clause.When,
-                    scope,
-                    parameters,
-                    () => translator.Condition(clause.Condition)
-                );
+            var condition = Read(
+                new OmissibleClause(
+                    "where " + clause.ConditionText,
+                    guards,
+                    [.. OwnParameters(clause.Condition, scope)],
+                    [.. OwnParameters(clause.Condition, scope, isValueNeeded: true)]
+                ),
+                clause.When,
+                scope,
+                parameters,
+                () => translator.Condition(clause.Condition)
+            );
 
             // A condition that is wrong already is reported for what is wrong with it.
             if (scope.Errors == errorsBefore)
@@ -145,26 +139,15 @@ internal static class WhereClauses
         }
     }
 
-    // The clauses of a query in parentheses have a 'when' of their own where the unit has no 'from', and where the query
-    // is the source of the unit or has a name before it (098); they are checked by themselves there. Elsewhere what holds
-    // the parentheses is checked with all that they hold.
-    private static IEnumerable<ParameterExpression> ParametersToCheck(
+    // The filters and the page of a query in parentheses have a 'when' of their own, and are checked by themselves (102).
+    // The clause that holds the query is asked for what the rest of it reads, save in a query without 'from', whose results
+    // take a missing value anywhere.
+    private static IEnumerable<ParameterExpression> OwnParameters(
         Expression expression,
         UnitScope scope,
         bool isValueNeeded = false
-    ) => OwnParameters(expression, scope.Unit.WithoutFrom, isValueNeeded);
-
-    private static IEnumerable<ParameterExpression> OwnParameters(
-        Expression expression,
-        bool ownsEveryQuery,
-        bool isValueNeeded
     )
     {
-        if (expression is SubqueryExpression query && (ownsEveryQuery || query.OwnsGuards))
-        {
-            yield break;
-        }
-
         if (expression is ParameterExpression parameter)
         {
             yield return parameter;
@@ -173,6 +156,8 @@ internal static class WhereClauses
         // The left of '??' and what 'is null' asks for say what a missing value is.
         var children = expression switch
         {
+            SubqueryExpression when scope.Unit.WithoutFrom => [],
+            SubqueryExpression query => query.PartsWithoutWhen,
             NullTestExpression when isValueNeeded => [],
             CoalesceExpression x when isValueNeeded => [x.Right],
             _ => expression.Children,
@@ -180,7 +165,7 @@ internal static class WhereClauses
 
         foreach (var child in children)
         {
-            foreach (var nested in OwnParameters(child, ownsEveryQuery, isValueNeeded))
+            foreach (var nested in OwnParameters(child, scope, isValueNeeded))
             {
                 yield return nested;
             }

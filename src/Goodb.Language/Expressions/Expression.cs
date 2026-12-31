@@ -559,12 +559,6 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
     public bool IsOfAggregate { get; init; }
 
     /// <summary>
-    /// Whether its conditions have a <c>when</c> of their own (098), as those of a query that is the source of the unit or
-    /// that a <c>let</c> before it names. What reads such a query is not asked for its optional parameters.
-    /// </summary>
-    public bool OwnsGuards { get; init; }
-
-    /// <summary>
     /// The name that a <c>let</c> gave to this query, where it is a source by that name (098); null where it is written.
     /// It is planned among the names of the <c>let</c>, so what it is made of is read there and not here.
     /// </summary>
@@ -580,6 +574,13 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
         : Query.SourceSegments.Count > 1 || Query.IsLetSource
             ? Query.Written.Prepend(new NameExpression(Query.SourceSegments, Location))
         : Query.Written;
+
+    /// <summary>
+    /// What it is made of but for its <c>where</c>, <c>skip</c> and <c>take</c>, which have a <c>when</c> of their own (102):
+    /// what is around the query answers for the rest of it.
+    /// </summary>
+    public IEnumerable<Expression> PartsWithoutWhen =>
+        ReadBy is { } name ? [name] : Query.WrittenWithoutWhen;
 }
 
 /// <summary>

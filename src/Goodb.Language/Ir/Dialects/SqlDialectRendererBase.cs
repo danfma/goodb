@@ -1105,6 +1105,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return SpliceMarker + index.ToString(CultureInfo.InvariantCulture) + SpliceMarker;
     }
 
+    // A value that is NULL where one of 'guards' is missing. It may hold pieces of its own, which leave with it.
+    private string SpliceOrNull(string value, EquatableArray<string> guards)
+    {
+        if (value.IndexOf(SpliceMarker) < 0)
+        {
+            return Splice([new SqlFragment(value, [.. guards], Otherwise: "NULL")]);
+        }
+
+        var composer = new SqlComposer();
+        AppendSpliced(composer, value, guards);
+        composer.Append(new SqlFragment(string.Empty, [.. guards], Otherwise: "NULL"));
+
+        return Splice(composer.Fragments());
+    }
+
     // Expands splice markers left by conditional sub-blocks into fragments of the surrounding composer.
     private void AppendSpliced(
         SqlComposer composer,
@@ -1272,6 +1287,61 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool numbered
     ) => ComposeConditions(composer, having, numbered, ConditionClause.Having);
 
+    // The filter of an aggregate, which is not written where none of its conditions is on. The conditions that are always
+    // there are written as they were read.
+    private string FilterClause(SqlExpr? filter, bool numbered)
+    {
+        if (filter is null)
+        {
+            return string.Empty;
+        }
+
+        var conditions = Conjuncts(filter).ToList();
+        var omissible = conditions.OfType<ConditionalExpr>().Select(x => x.Guards).ToList();
+
+        if (_spliced is null || omissible.Count == 0)
+        {
+            return " FILTER (WHERE " + RenderCondition(filter, numbered) + ")";
+        }
+
+        var composer = new SqlComposer();
+        ComposeConditions(composer, [.. conditions], numbered, ConditionClause.Filter);
+
+        composer.Append(
+            SqlFragment.OfClauses(
+                ")",
+                [.. omissible],
+                least: omissible.Count < conditions.Count ? 0 : 1
+            )
+        );
+
+        return Splice(composer.Fragments());
+    }
+
+    // The rows of the aggregate whose value is NULL, which 'count(DISTINCT …)' passes over.
+    private string NullFilterClause(AggregateExpr aggregate, bool numbered)
+    {
+        var value = RenderExpr(aggregate.Value!, numbered);
+        var isOfNull = new IsNullExpr(new GroupExpr(aggregate.Value!), Negated: false);
+
+        return aggregate.Filter is null ? " FILTER (WHERE (" + value + ") IS NULL)"
+            : Conjuncts(aggregate.Filter).Any(x => x is ConditionalExpr)
+                ? FilterClause(
+                    new LogicalExpr(LogicalOperator.And, isOfNull, aggregate.Filter),
+                    numbered
+                )
+            : " FILTER (WHERE ("
+                + RenderCondition(aggregate.Filter, numbered)
+                + ") AND ("
+                + value
+                + ") IS NULL)";
+    }
+
+    private static IEnumerable<SqlExpr> Conjuncts(SqlExpr condition) =>
+        condition is LogicalExpr { Operator: LogicalOperator.And } both
+            ? Conjuncts(both.Left).Concat(Conjuncts(both.Right))
+            : [condition];
+
     // Unconditional conditions come first, so that what follows them knows its keyword.
     private void ComposeConditions(
         SqlComposer composer,
@@ -1284,9 +1354,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         if (always.Count > 0)
         {
-            var keyword = clause == ConditionClause.Having ? " HAVING " : " WHERE ";
             var rendered = always.Select(x => RenderConjunct(x, conditions.Count, numbered));
-            AppendSpliced(composer, keyword + string.Join(" AND ", rendered), default);
+            AppendSpliced(
+                composer,
+                ConditionKeywords.Opening(clause) + string.Join(" AND ", rendered),
+                default
+            );
         }
 
         var isFirst = true;
@@ -1496,7 +1569,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string RenderAggregate(
         AggregateExpr aggregate,
         string value,
-        string? filterCondition,
+        AggregateFilter filter,
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     );
 
@@ -1735,13 +1808,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         expr switch
         {
             ConditionalExpr cond => _spliced is not null
-                ? Splice([
-                    new SqlFragment(
-                        RenderExpr(cond.Condition, numbered),
-                        [.. cond.Guards],
-                        Otherwise: "NULL"
-                    ),
-                ])
+                ? SpliceOrNull(RenderExpr(cond.Condition, numbered), cond.Guards)
                 : RenderExpr(cond.Condition, numbered),
             ScalarExpr x => "(" + RenderBlock(x.Block, numbered) + ")",
             ExistsBlockExpr x => (x.Negated ? "NOT EXISTS (" : "EXISTS (")
@@ -1750,7 +1817,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             AggregateExpr a => RenderAggregate(
                 a,
                 a.Value is null ? string.Empty : RenderExpr(a.Value, numbered),
-                a.Filter is null ? null : RenderCondition(a.Filter, numbered),
+                new AggregateFilter(
+                    FilterClause(a.Filter, numbered),
+                    a.DistinctIncludesNull ? NullFilterClause(a, numbered) : string.Empty
+                ),
                 a.DistinctParts.Count == 0
                     ? []
                     : [.. a.DistinctParts.Select(x => (RenderExpr(x.Expr, numbered), x.Type))]
@@ -2155,15 +2225,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             if (needsKeyword && !inner.ConditionKeyword)
             {
                 composer.Append(
-                    new SqlFragment(
-                        inner.Text,
-                        guards,
-                        inner.Otherwise,
-                        ConditionKeyword: true,
-                        StartsConditions: needsStart,
-                        ConditionDepth: 0
-                    )
+                    inner with
                     {
+                        Guards = guards,
+                        ConditionKeyword = true,
+                        StartsConditions = needsStart,
+                        ConditionDepth = 0,
                         OtherwiseGuards = otherwiseGuards,
                         Clause = clause,
                     }
@@ -2172,7 +2239,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 needsKeyword = false;
                 needsStart = false;
             }
-            else if (guards.Count == 0 && !inner.ConditionKeyword && !inner.StartsConditions)
+            else if (guards.Count == 0 && inner.Among is null && !inner.ConditionKeyword)
             {
                 composer.Append(inner.Text);
             }
@@ -2192,12 +2259,4 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return (needsKeyword, needsStart);
     }
-
-    protected static string FilterClause(string? condition) =>
-        condition is null ? string.Empty : " FILTER (WHERE " + condition + ")";
-
-    protected static string NullDistinctFilter(string value, string? condition) =>
-        condition is null
-            ? " FILTER (WHERE (" + value + ") IS NULL)"
-            : " FILTER (WHERE (" + condition + ") AND (" + value + ") IS NULL)";
 }

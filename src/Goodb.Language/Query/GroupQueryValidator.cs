@@ -28,19 +28,8 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
 
         foreach (var clause in query.Clauses)
         {
-            if (clause is WhereClause where)
+            if (clause is WhereClause)
             {
-                if (where.When.Count > 0)
-                {
-                    scope.Report(
-                        DiagnosticDescriptors.UnsupportedGroupQueryClause,
-                        where.When[0].Location,
-                        $"'when' is not supported inside a query over group '{group.Name}'"
-                    );
-
-                    return false;
-                }
-
                 continue;
             }
 

@@ -52,7 +52,7 @@ internal static class SqlStatementWriter
 
     /// <summary>Whether the text depends on the parameters, so the generated code composes it.</summary>
     public static bool IsConditional(SqlStatement statement) =>
-        DialectRenderers.All[0].Compose(statement, placeholders: true).Any(x => x.Guards.Count > 0);
+        DialectRenderers.All[0].Compose(statement, placeholders: true).Any(x => x.IsConditional);
 
     private static void WriteFixed(
         SourceWriter writer,
@@ -133,7 +133,7 @@ internal static class SqlStatementWriter
 
         var guards = dialects
             .SelectMany(x => x.Fragments)
-            .SelectMany(x => x.Guards.Concat(x.OtherwiseGuards))
+            .SelectMany(x => x.Parameters)
             .Distinct()
             .ToList();
 
@@ -227,7 +227,7 @@ internal static class SqlStatementWriter
 
         foreach (var fragment in fragments)
         {
-            var guarded = fragment.Guards.Count > 0;
+            var guarded = fragment.IsConditional;
             var keyword = KeywordLocal(fragment.ConditionDepth);
 
             // The keyword is there already for the first 'WHERE' of each depth in the statement.
@@ -241,16 +241,13 @@ internal static class SqlStatementWriter
 
                 if (seen > 0 || fragment.Clause != ConditionClause.Where)
                 {
-                    var clauseKeyword =
-                        fragment.Clause == ConditionClause.Having ? " HAVING " : " WHERE ";
-
-                    writer.Line($"{keyword} = \"{clauseKeyword}\";");
+                    writer.Line($"{keyword} = \"{ConditionKeywords.Opening(fragment.Clause)}\";");
                 }
             }
 
             if (guarded)
             {
-                writer.Open($"if ({condition(fragment.Guards)})");
+                writer.Open($"if ({Condition(fragment, condition)})");
 
                 if (fragment.ConditionKeyword)
                 {
@@ -292,6 +289,28 @@ internal static class SqlStatementWriter
         }
 
         return values;
+    }
+
+    // What has to be there for a piece: every parameter of its own, and enough of the clauses that it asks for.
+    private static string Condition(
+        SqlFragment fragment,
+        Func<IReadOnlyList<string>, string> condition
+    )
+    {
+        if (fragment.Among is not { } among)
+        {
+            return condition(fragment.Guards);
+        }
+
+        var clauses = among.Clauses.Select(x => $"({condition(x)})").Distinct().ToList();
+
+        var enough =
+            among.Least == 1
+                ? "(" + string.Join(" || ", clauses) + ")"
+                : string.Join(" + ", among.Clauses.Select(x => $"({condition(x)} ? 1 : 0)"))
+                    + $" >= {among.Least}";
+
+        return fragment.Guards.Count == 0 ? enough : $"{condition(fragment.Guards)} && {enough}";
     }
 
     private static string KeywordLocal(int depth) =>

@@ -974,19 +974,18 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderAggregate(
         AggregateExpr aggregate,
         string value,
-        string? filterCondition,
+        AggregateFilter filters,
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     )
     {
-        var filter = FilterClause(filterCondition);
+        var filter = filters.Clause;
 
         return aggregate.Function switch
         {
             AggregateFunction.Count when aggregate.IsDistinct => DistinctCount(
                 aggregate,
                 value,
-                filterCondition,
-                filter,
+                filters,
                 distinctParts
             ),
             AggregateFunction.Count => "CAST(count(*)" + filter + " AS integer)",
@@ -1012,8 +1011,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private static string DistinctCount(
         AggregateExpr aggregate,
         string value,
-        string? filterCondition,
-        string filter,
+        AggregateFilter filters,
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     )
     {
@@ -1022,7 +1020,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 ? "(" + string.Join(", ", distinctParts.Select(x => x.Sql)) + ")"
                 : value;
 
-        var nonNull = "CAST(count(DISTINCT " + target + ")" + filter + " AS integer)";
+        var nonNull = "CAST(count(DISTINCT " + target + ")" + filters.Clause + " AS integer)";
 
         if (!aggregate.DistinctIncludesNull || distinctParts.Count > 1)
         {
@@ -1032,7 +1030,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return "("
             + nonNull
             + " + CASE WHEN count(*)"
-            + NullDistinctFilter(value, filterCondition)
+            + filters.OfNulls
             + " > 0 THEN 1 ELSE 0 END)";
     }
 

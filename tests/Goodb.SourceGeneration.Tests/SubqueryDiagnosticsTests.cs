@@ -272,15 +272,6 @@ public sealed class SubqueryDiagnosticsTests
         "from a in Article where any(from t in a.tags where any(from t in a.tags where t.label == \"x\")) select a",
         "ORM064"
     )]
-    // No 'when' inside parentheses.
-    [Arguments(
-        "from a in Article select { n = (from t in a.tags where t.label == p when p select t.label) }",
-        "ORM140"
-    )]
-    [Arguments(
-        "from a in Article select { n = (from t in a.tags order by t.id take top when top select t.label) }",
-        "ORM140"
-    )]
     // '?.' on the row a collection is read from.
     [Arguments(
         "from a in Article left join b in Article on b.id == a.id select { n = count(b.tags) }",

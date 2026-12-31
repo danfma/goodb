@@ -321,7 +321,6 @@ internal sealed class AggregatePlanner(
             Row = element is null
                 ? new RowSymbol(query.Alias, innerRows.Alias, innerRows.Entity)
                 : null,
-            IsNested = true,
             OuterNames = innerRows.Site,
             RootAlias = innerRows.Alias,
         }.Read(query.Clauses);

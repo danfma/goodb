@@ -9,7 +9,15 @@ internal enum ConditionClause
 {
     Where,
     Having,
+
+    /// <summary>The filter of one aggregate, which has a parenthesis to close (102).</summary>
+    Filter,
 }
+
+/// <summary>That at least <paramref name="Least"/> of some clauses are on (102).</summary>
+/// <param name="Clauses">The parameters that each of the clauses asks for.</param>
+/// <param name="Least">How many of them have to be on.</param>
+internal sealed record ClausesOn(IReadOnlyList<IReadOnlyList<string>> Clauses, int Least);
 
 /// <summary>
 /// A piece of a statement, fixed at build time. It is part of the command when every parameter in
@@ -39,6 +47,30 @@ internal sealed record SqlFragment(
     /// leaves with all that it holds.
     /// </summary>
     public IReadOnlyList<string> OtherwiseGuards { get; init; } = [];
+
+    /// <summary>What it asks of several clauses, beside <see cref="Guards"/>; null for a piece that asks nothing of them.</summary>
+    public ClausesOn? Among { get; init; }
+
+    /// <summary>Whether it depends on parameters.</summary>
+    public bool IsConditional => Guards.Count > 0 || Among is not null;
+
+    /// <summary>Every parameter that it, or what replaces it, depends on.</summary>
+    public IEnumerable<string> Parameters =>
+        Guards.Concat(OtherwiseGuards).Concat(Among?.Clauses.SelectMany(x => x) ?? []);
+
+    /// <summary>
+    /// A piece that is there when at least <paramref name="least"/> of <paramref name="clauses"/> are on. Where that is all
+    /// of them, their parameters say it.
+    /// </summary>
+    public static SqlFragment OfClauses(
+        string text,
+        IReadOnlyList<IReadOnlyList<string>> clauses,
+        int least
+    ) =>
+        least <= 0 ? new SqlFragment(text, [])
+        : clauses.Count == least
+            ? new SqlFragment(text, clauses.Aggregate((all, x) => MergeGuards(all, x)))
+        : new SqlFragment(text, []) { Among = new ClausesOn(clauses, least) };
 
     /// <summary>Combines two guard sets without duplicates, preserving order.</summary>
     public static IReadOnlyList<string> MergeGuards(
@@ -77,14 +109,14 @@ internal sealed class SqlComposer
     }
 
     /// <summary>Whether any piece appended so far depends on parameters.</summary>
-    public bool HasConditionals => _fragments.Any(x => x.Guards.Count > 0);
+    public bool HasConditionals => _fragments.Any(x => x.IsConditional);
 
     /// <summary>The whole statement, which only a statement without conditional pieces has.</summary>
     public string FixedText()
     {
         var fragments = Fragments();
 
-        if (fragments.Any(x => x.Guards.Count > 0))
+        if (fragments.Any(x => x.IsConditional))
         {
             throw new System.InvalidOperationException("The statement has conditional fragments.");
         }

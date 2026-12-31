@@ -43,13 +43,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     )
     {
         var (written, named) = Definition(collection, scope.Let, among: null);
-        var ownsGuards = written is SubqueryExpression { OwnsGuards: true };
         var site = scope.Capture();
         var outerNames = named ?? site;
 
         if (written is SubqueryExpression { Query.ReadsQueries: true } combined)
         {
-            return OpenCombined(combined.Query, named, site, ownsGuards);
+            return OpenCombined(combined.Query, named, site);
         }
 
         if (
@@ -117,7 +116,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (query is not null)
         {
             var row = isValueTableItem ? null : new RowSymbol(name, alias, entity);
-            ReadClauses(query, stages, row, outerNames, alias, ownsGuards);
+            ReadClauses(query, stages, row, outerNames, alias);
         }
 
         // Leave scope.Joins bound to the nested block's active FilterJoins until scope.Leave(outer) restores the caller.
@@ -136,8 +135,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     private CollectionRows? OpenCombined(
         QueryBlockModel written,
         VisibleNames? named,
-        VisibleNames site,
-        bool ownsGuards
+        VisibleNames site
     )
     {
         var alias = context.Alias(written.Alias, scope.Aliases);
@@ -172,7 +170,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var row = new RowSymbol(query.Alias, alias, combined.Row) { Declaration = query.Location };
         scope.Declare(row);
-        ReadClauses(query, stages, row, named ?? site, alias, ownsGuards);
+        ReadClauses(query, stages, row, named ?? site, alias);
         scope.Joins = stages.Current.FilterJoins;
         Count++;
 
@@ -193,8 +191,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         QueryStages stages,
         RowSymbol? row,
         VisibleNames outerNames,
-        string alias,
-        bool ownsGuards
+        string alias
     )
     {
         var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
@@ -202,7 +199,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         new ClausePlanner(scope, context, stages, uses)
         {
             Row = row,
-            IsNested = !ownsGuards,
             OuterNames = outerNames,
             RootAlias = alias,
         }.Read(query.Clauses);

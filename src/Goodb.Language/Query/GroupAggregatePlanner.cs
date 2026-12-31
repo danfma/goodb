@@ -272,9 +272,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         var translated = WhereClauses.Translate(
             filters,
             scope,
-            [.. context.Query.DeclaredParameters],
-            row: null,
-            isNested: true
+            [.. context.Query.DeclaredParameters]
         );
 
         return Conjoin(translated);

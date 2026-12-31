@@ -230,9 +230,6 @@ internal sealed partial class UnitParser
 
     private Token Current => _tokens[_pos];
 
-    // The parentheses of the queries that are the source are those of the query itself (098).
-    private bool AllowsWhenHere => _parentheses == _sourceParentheses || _withoutFrom;
-
     // Says that what `name` names is declared from the token at `from` to the last one read.
     private void Cover(Token name, int from) =>
         _said?.Covers(name, _tokens[from], _tokens[_pos - 1]);
@@ -1788,19 +1785,10 @@ internal sealed partial class UnitParser
         var read = ParseExpression();
         _nextSelectsNull = false;
 
-        if (read is not { } expression)
+        if (read is not { } value)
         {
             return false;
         }
-
-        // Before the main 'from' the parentheses are those of the query itself, whose conditions have a 'when'.
-        var value =
-            IsBeforeFrom && expression.Unwrapped is SubqueryExpression query
-                ? query with
-                {
-                    OwnsGuards = true,
-                }
-                : expression;
 
         _said?.Covers(name, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
@@ -4175,10 +4163,7 @@ internal sealed partial class UnitParser
         var text = TextBetween(first, _tokens[_pos - 1]);
         var guards = new List<ParameterExpression>();
 
-        if (AllowsWhenHere)
-        {
-            ExpectAtCursor("when");
-        }
+        ExpectAtCursor("when");
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
@@ -4233,7 +4218,7 @@ internal sealed partial class UnitParser
 
         var guards = new List<ParameterExpression>();
 
-        if (allowWhen && AllowsWhenHere)
+        if (allowWhen)
         {
             ExpectAtCursor("when");
         }
@@ -4331,12 +4316,6 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
-        if (!AllowsWhenHere)
-        {
-            NotYetSupported("'when' is not written inside parentheses yet");
-            return false;
-        }
-
         do
         {
             CursorHere?.Takes(

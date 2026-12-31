@@ -294,7 +294,7 @@ public sealed class SeveralResultsTests
     )]
     [Arguments(
         "query q(p: Int? = null) { from b in Article order by count(from a in Article where a.words == p), b.id select b }",
-        "ORM065"
+        "ORM061"
     )]
     [Arguments(
         "query q(p: Int? = null) { from b in Article where count(from a in Article select distinct a.words + p) > b.words select b }",

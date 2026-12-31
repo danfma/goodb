@@ -955,19 +955,18 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderAggregate(
         AggregateExpr aggregate,
         string value,
-        string? filterCondition,
+        AggregateFilter filters,
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     )
     {
-        var filter = FilterClause(filterCondition);
+        var filter = filters.Clause;
 
         return (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch
         {
             (AggregateFunction.Count, _) when aggregate.IsDistinct => DistinctCount(
                 aggregate,
                 value,
-                filterCondition,
-                filter,
+                filters,
                 distinctParts
             ),
             (AggregateFunction.Count, _) => "count(*)" + filter,
@@ -1001,8 +1000,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private string DistinctCount(
         AggregateExpr aggregate,
         string value,
-        string? filterCondition,
-        string filter,
+        AggregateFilter filters,
         IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
     )
     {
@@ -1011,10 +1009,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             return "count(DISTINCT json_array("
                 + string.Join(", ", distinctParts.Select(x => TransportedDistinct(x.Sql, x.Type)))
                 + "))"
-                + filter;
+                + filters.Clause;
         }
 
-        var nonNull = "count(DISTINCT " + RenderOperand(value, aggregate.ValueType) + ")" + filter;
+        var nonNull =
+            "count(DISTINCT " + RenderOperand(value, aggregate.ValueType) + ")" + filters.Clause;
 
         if (!aggregate.DistinctIncludesNull)
         {
@@ -1024,7 +1023,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return "("
             + nonNull
             + " + CASE WHEN count(*)"
-            + NullDistinctFilter(value, filterCondition)
+            + filters.OfNulls
             + " > 0 THEN 1 ELSE 0 END)";
     }
 

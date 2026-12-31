@@ -1,0 +1,137 @@
+# Feature 102: filters that are left out in every query in parentheses, and beside one another.
+module store
+
+stream query filtered_any(since: Date? = null, coded: String? = null) {
+  from c in Customer
+  where any(
+    from o in c.orders
+    where o.day >= since when since
+    where o.code == coded when coded
+  )
+  order by c.id
+  select c
+}
+
+stream query filtered_none(since: Date? = null) {
+  from c in Customer
+  where !any(from o in c.orders where o.day >= since when since)
+  order by c.id
+  select c
+}
+
+stream query filtered_all(least: Int, since: Date? = null) {
+  from c in Customer
+  where all(from o in c.orders where o.day >= since when since select o.quantity >= least)
+  order by c.id
+  select c
+}
+
+# The numbers of the parameters around what is left out, before and after it.
+stream query filtered_among_others(low: Int, high: Int, size: Int, since: Date? = null, coded: String? = null) {
+  from c in Customer
+  where c.id >= low
+  where any(
+    from o in c.orders
+    where o.quantity < high
+    where o.day >= since when since
+    where o.code == coded when coded
+    where o.id != low
+  )
+  where c.id < high when coded
+  order by count(from o in c.orders where o.code == coded when coded where o.quantity >= low) descending, c.id
+  take size
+  select {
+    id = c.id
+    above = count(from o in c.orders where o.quantity >= low where o.day >= since when since)
+    size = size
+  }
+}
+
+# One that is inside a clause that is left out goes with it.
+stream query filtered_inside_filtered(least: Int? = null, since: Date? = null) {
+  from c in Customer
+  where c.id >= least && any(from o in c.orders where o.day >= since when since) when least
+  order by c.id
+  select c
+}
+
+stream query filtered_collections(since: Date? = null, least: Int? = null, skipped: Int? = null, size: Int? = null) {
+  from c in Customer
+  let recent = (from o in c.orders where o.day >= since when since select o)
+  let n = count(recent)
+  where n >= least when least
+  order by c.id
+  select {
+    id = c.id
+    n = n
+    twice = n * 2
+    ids = (
+      from o in c.orders
+      where o.day >= since when since
+      order by o.id
+      skip skipped when skipped
+      take size when size
+      select o.id
+    )
+    total = sum(from o in recent select o.total)
+    largest = max(from o in c.orders where o.day >= since when since select o.quantity)
+    mean = average(from o in c.orders where o.quantity >= least when least select o.quantity)
+  }
+}
+
+stream query filtered_join(since: Date? = null, coded: String? = null) {
+  from c in Customer
+  join o in Order on o.customer.id == c.id && any(
+    from x in c.orders
+    where x.day >= since when since
+    where x.code == coded when coded
+    where x.id == o.id
+  )
+  order by o.id
+  select { id = o.id; name = c.name }
+}
+
+# A page of a query inside, whose rows are what the clause around counts.
+stream query filtered_page_inside(size: Int? = null, least: Int? = null) {
+  from c in Customer
+  where count(from o in c.orders order by o.id take size when size select o) >= least when least
+  order by c.id
+  select c
+}
+
+query filtered_three_deep(name: String? = null, coded: String? = null, least: Int? = null) {
+  select count(
+    from c in Customer
+    where c.name == name when name
+    where any(
+      from o in c.orders
+      where o.code == coded when coded
+      where any(from p in Order where p.id == o.id where p.quantity >= least when least)
+    )
+  )
+}
+
+stream query filtered_groups(least: Int? = null, most: Int? = null) {
+  from o in Order
+  group o by code = o.code into g
+  where any(from x in g where x.quantity >= least when least where x.quantity <= most when most)
+  order by g.code
+  select {
+    code = g.code
+    all = count(g)
+    n = count(from x in g where x.quantity >= least when least)
+    total = sum(from x in g where x.quantity >= least when least where x.quantity <= most when most select x.total)
+    largest = max(from x in g where x.id > 0 where x.quantity <= most when most select x.quantity)
+    weights = count(from x in g where x.quantity >= least when least select distinct x.weight)
+    light = all(from x in g where x.quantity >= least when least select x.quantity < 5)
+  }
+}
+
+# An aggregate over a group is read by a block around it where a Decimal is compared, with its own filter.
+stream query filtered_groups_of_totals(least: Int? = null, over: Decimal? = null) {
+  from o in Order
+  group o by code = o.code into g
+  where sum(from x in g where x.quantity >= least when least select x.total) >= over when over
+  order by g.code
+  select { code = g.code; n = count(g) }
+}
