@@ -27,6 +27,7 @@ internal sealed class MigrationPlanner
     private readonly IReadOnlyList<EntityShape> _leaving;
     private readonly KeyRedefinitions _keys;
     private readonly ExternalKeyChanges _externals;
+    private readonly EarlyDepartures _departures;
     private readonly MigrationText _migration = new();
     private readonly DeclareBlock _declare = new();
     private readonly HashSet<EntityPair> _declared = [];
@@ -59,10 +60,21 @@ internal sealed class MigrationPlanner
             Writable,
             _keys
         );
+
+        _departures = EarlyDepartures.Of(
+            DeclaredExternals,
+            _match,
+            _leaving,
+            [.. Writable],
+            convention
+        );
     }
 
     private IEnumerable<EntityPair> Writable =>
         _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName) && !x.IsDeclaredWhole);
+
+    private IReadOnlyList<EntityShape> DeclaredExternals =>
+        [.. _externals.BeforeReferrers.Concat(_externals.BeforeDeclare).Select(x => x.Entity)];
 
     private IEnumerable<EntityShape> Created =>
         _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName) && !x.Model.IsExternal);
@@ -181,10 +193,7 @@ internal sealed class MigrationPlanner
     {
         var pairs = Writable.Select(x => (Pair: x, Declared: _keys.DeclaredIn(x))).ToList();
 
-        var externals = _externals
-            .BeforeReferrers.Concat(_externals.BeforeDeclare)
-            .Select(x => x.Entity)
-            .ToList();
+        var externals = DeclaredExternals;
 
         var declared = pairs
             .Where(x => x.Declared.Members.Count > 0)
@@ -194,18 +203,24 @@ internal sealed class MigrationPlanner
         foreach (var (pair, members) in pairs)
         {
             var before = declared.TakeWhile(x => x.QualifiedName != pair.QualifiedName).ToList();
-            var places = new RemovalPlaces(pair, externals, before, declared);
+            var places = new RemovalPlaces(pair, externals, before, declared, _departures);
 
             _changed.Add((pair, EntityChanges.Of(pair, members, places, _project, _convention)));
         }
     }
 
-    // What is removed by a name that the declaration of an external entity would change.
+    // What is removed by a name that the declaration of an external entity would change, and what leaves with columns that
+    // it would take for others.
     private void WriteAheadOfExternals()
     {
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.AheadOfExternals.Count > 0))
         {
             _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.AheadOfExternals);
+        }
+
+        foreach (var entity in _leaving.Where(x => _departures.Has(x) && !IsUnderAView(x)))
+        {
+            Leave(entity);
         }
     }
 
@@ -240,6 +255,10 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    // Its name is that of a view now: the statement of the view says what becomes of it.
+    private bool IsUnderAView(EntityShape entity) =>
+        _views.TakesThePlaceOf(entity) || _views.Declared.Any(x => IsTableUnder(x.View, entity));
 
     // A table has rows, so that an external view does not take its name before somebody drops it.
     private static bool IsTableUnder(ViewShape view, EntityShape entity) =>
@@ -662,7 +681,8 @@ internal sealed class MigrationPlanner
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.
-    private IReadOnlyList<EntityShape> Kept() => [.. _leaving.Where(x => !x.Model.IsExternal)];
+    private IReadOnlyList<EntityShape> Kept() =>
+        [.. _leaving.Where(x => !x.Model.IsExternal && !_departures.Has(x))];
 
     private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
 
@@ -730,18 +750,15 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
-        var leaving = _leaving.Where(x =>
-            !_views.TakesThePlaceOf(x)
-            && !_views.Declared.Any(y => IsTableUnder(y.View, x))
+        var leavingLast = _leaving.Where(x =>
+            !_departures.Has(x)
+            && !IsUnderAView(x)
             && (x.Model.IsExternal || !IsReferrerOfRedefined(x))
         );
 
-        foreach (var entity in leaving)
+        foreach (var entity in leavingLast)
         {
-            _migration.Add(
-                entity.Module,
-                entity.Model.IsExternal ? Forgetting(entity) : Keeping(entity)
-            );
+            Leave(entity);
         }
 
         // One that came back only for a restored default leaves again in the same migration (072).
@@ -760,6 +777,12 @@ internal sealed class MigrationPlanner
             );
         }
     }
+
+    private void Leave(EntityShape entity) =>
+        _migration.Add(
+            entity.Module,
+            entity.Model.IsExternal ? Forgetting(entity) : Keeping(entity)
+        );
 
     // A column that stays keeps its default. A member that the schema still declares has it altered before, unless
     // nothing is written for its entity yet.

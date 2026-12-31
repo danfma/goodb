@@ -34,6 +34,11 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
 - Declaring an external entity with another key runs nothing, but the next statement that runs makes the foreign keys to it
   anew, whatever that statement is about. Where the new columns come from a `declare`, `create` writes the external entity
   right before it, and nothing between the two (`ExternalKeyChanges`).
+- `keep` and `drop`, of a reference or of its entity, read the columns from the key that the target has by then, and the
+  table has those of the key before. So what leaves goes before the external entity (`EarlyDepartures`), and with it what
+  refers to an entity that leaves, and each check or index in SQL of the table, which may read the column.
+- The rule of the three: a statement stands where the keys that it reads are those of the columns that the table has. What
+  goes away reads the keys before, what comes reads the new ones, and the new key of an external entity stands between.
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on
   the names. Before `create` takes one for the other it asks what the old names are of in the project
   (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).

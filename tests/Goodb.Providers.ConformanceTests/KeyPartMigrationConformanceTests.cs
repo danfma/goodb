@@ -64,6 +64,22 @@ public sealed class KeyPartMigrationConformanceTests
     private const string Referrer =
         "entity Sheet { id: Int @primary; seat: Int; enrollment: Enrollment } ";
 
+    // The same with a reference that leaves, alone and beside one that stays, and what it leaves behind.
+    private const string Leaver =
+        "entity Sheet { id: Int @primary; seat: Int; former: Enrollment } ";
+
+    private const string LeaverThatStays =
+        "entity Sheet { id: Int @primary; seat: Int; enrollment: Enrollment; former: Enrollment } ";
+
+    private const string LeaverThatShares =
+        "entity Sheet { id: Int @primary; tenant_id: Int; former: Enrollment by (tenant_id shared, code) } ";
+
+    private const string LeftSharing = "entity Sheet { id: Int @primary; tenant_id: Int } ";
+
+    private const string Left = "entity Sheet { id: Int @primary; seat: Int } ";
+
+    private const string Stayer = "entity Note { id: Int @primary; enrollment: Enrollment } ";
+
     private const string AtSheets = "@table(\"sheets\") ";
 
     private const string OfTwoColumns = "external entity " + TwoColumns + Referrer;
@@ -1006,6 +1022,173 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await onSqlite.TableSqlAsync(tableOnSqlite)).IsEqualTo(remade);
     }
 
+    // Keeping reads the columns of a reference from the key of its target, so it stands before that key is another one
+    // (273).
+    [Test]
+    // The two of the issue, and the way back.
+    [Arguments(OneColumn + Leaver, TwoColumns + Left, "")]
+    [Arguments(TwoColumns + Leaver, OneColumn + Left, "")]
+    [Arguments(OneColumn + Leaver, TwoColumns, "")]
+    [Arguments(TwoColumns + Leaver, OneColumn, "")]
+    // A reference that stays, in the same entity and in another one.
+    [Arguments(OneColumn + LeaverThatStays, TwoColumns + Referrer, "sheet")]
+    [Arguments(TwoColumns + LeaverThatStays, OneColumn + Referrer, "sheet")]
+    [Arguments(OneColumn + Leaver + Stayer, TwoColumns + Left + Stayer, "note")]
+    [Arguments(TwoColumns + Leaver + Stayer, OneColumn + Left + Stayer, "note")]
+    [Arguments(OneColumn + Leaver + Stayer, TwoColumns + Stayer, "note")]
+    [Arguments(TwoColumns + Leaver + Stayer, OneColumn + Stayer, "note")]
+    // The table takes another name, and what is over the reference goes with it.
+    [Arguments(
+        OneColumn
+            + "entity Sheet { id: Int @primary; seat: Int; former: Enrollment; "
+            + "rules { unique(former, seat); index(former.code, seat) } } ",
+        TwoColumns + AtSheets + Left,
+        ""
+    )]
+    // Another entity refers to the one that leaves, and stays or leaves too.
+    [Arguments(
+        OneColumn + Leaver + "entity Note { id: Int @primary; sheet: Sheet } ",
+        TwoColumns + "entity Note { id: Int @primary } ",
+        ""
+    )]
+    [Arguments(
+        OneColumn + Leaver + "entity Note { id: Int @primary; sheet: Sheet } ",
+        TwoColumns,
+        ""
+    )]
+    // So does an external entity that leaves too, and the entity refers to itself.
+    [Arguments(
+        OneColumn
+            + "entity Sheet { id: Int @primary; former: Enrollment; parent: Sheet? } "
+            + "external entity Seal { id: Int @primary; sheet: Sheet } ",
+        TwoColumns,
+        ""
+    )]
+    // SQL may read the column, so the check and the index go before it.
+    [Arguments(
+        OneColumn
+            + "entity Sheet { id: Int @primary; seat: Int; former: Enrollment; "
+            + "rules { check(\"former_id > 0\", language: \"sql\", name: \"positive\"); "
+            + "index(seat, where: \"former_id > 0\", language: \"sql\", name: \"former_seats\") } } ",
+        TwoColumns + Left,
+        ""
+    )]
+    // The new key has no more a part that the reference says.
+    [Arguments(TwoColumns + LeaverThatShares, OneColumn + LeftSharing, "")]
+    [Arguments(TwoColumns + LeaverThatShares, OneColumn, "")]
+    // The columns have the same names, and another type.
+    [Arguments(
+        OneColumn + Leaver,
+        "Enrollment { code: Long @primary; tenant_id: Int } " + Left,
+        ""
+    )]
+    [Arguments(OneColumn + Leaver, "Enrollment { code: Long @primary; tenant_id: Int } ", "")]
+    public async Task What_leaves_does_so_before_the_key_of_its_external_target_changes(
+        string before,
+        string after,
+        string staying
+    )
+    {
+        var first = Authored(SchemaState.Empty, "external entity " + before);
+        var project = "external entity " + after;
+        var written = Authored(Replayed(first), project);
+
+        foreach (var verb in new[] { "keep", "drop" })
+        {
+            var second = written
+                .Replace("keep ", verb + " ")
+                .Replace(
+                    "  todo",
+                    staying.Length > 0 ? await StayingAsync(staying, after, verb) : "  todo"
+                );
+
+            string[] texts = [first, second];
+            await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+            // The owner of the table gave its key the other type already.
+            var type = after.Contains("Long", StringComparison.Ordinal) ? "BIGINT" : "INTEGER";
+            await using var database = await AppliedDatabase.CreateAsync();
+
+            await database.ExecuteAsync(
+                "CREATE SCHEMA school; CREATE SCHEMA moved; "
+                    + ExternalTables("school.", "moved.", "")
+                        .Replace("(code INTEGER", $"(code {type}")
+            );
+
+            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+                Directory(texts),
+                allowDestructive: true
+            );
+
+            await Assert.That(report.Refusal?.Message).IsNull();
+
+            await using var sqlite = SqliteAppliedDatabase.Create();
+            await sqlite.ExecuteAsync(ExternalTables("\"school.", "\"moved.", "\""));
+            await sqlite.AppliesAsync(texts);
+
+            var columns =
+                before.StartsWith(OneColumn, StringComparison.Ordinal) ? new[] { "former_id" }
+                : before.Contains("shared", StringComparison.Ordinal) ? ["former_code"]
+                : ["former_code", "former_tenant_id"];
+
+            var left = verb == "keep" ? columns : [];
+
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        "SELECT column_name FROM information_schema.columns "
+                            + "WHERE table_schema = 'school' AND column_name LIKE 'former%' ORDER BY 1"
+                    )
+                )
+                .IsEquivalentTo(left);
+
+            await Assert
+                .That(
+                    await sqlite.RowsAsync(
+                        "SELECT c.name FROM sqlite_master t, pragma_table_info(t.name) c "
+                            + "WHERE t.type = 'table' AND c.name LIKE 'former%' ORDER BY 1"
+                    )
+                )
+                .IsEquivalentTo(left);
+        }
+    }
+
+    // The column that was kept is known by the type that it has, which 'restore' then widens (273).
+    [Test]
+    public async Task A_kept_entity_comes_back_with_the_type_that_the_key_of_its_target_took_as_it_left()
+    {
+        const string wider = "external entity Enrollment { code: Long @primary; tenant_id: Int } ";
+
+        List<string> texts = [];
+
+        foreach (
+            var project in new[] { "external entity " + OneColumn + Leaver, wider, wider + Leaver }
+        )
+        {
+            texts.Add(Authored(Replayed([.. texts]), project));
+        }
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA school; CREATE TABLE school.enrollment (code bigint PRIMARY KEY, tenant_id integer NOT NULL)"
+        );
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory([.. texts])
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT data_type FROM information_schema.columns WHERE column_name = 'former_id'"
+                )
+            )
+            .IsEquivalentTo(["bigint"]);
+    }
+
     // An entity of the project changes its key in the 'declare' itself, after the table has its new name (260).
     [Test]
     [Arguments(OneColumn + Referrer, TwoColumns + AtSheets + Referrer)]
@@ -1414,6 +1597,29 @@ public sealed class KeyPartMigrationConformanceTests
                 "(tenant_id, code)"
             )
             : ("enrollment_id", "FOREIGN KEY (enrollment_id)", "(code)");
+
+    // The SQL that gives the reference that stays its new columns; SQLite makes its table anew, with what was kept in it.
+    private static async Task<string> StayingAsync(string table, string project, string verb)
+    {
+        var (columns, key, target) = KeyAfter(project);
+        var isOfOneColumn = columns == "enrollment_id";
+
+        // The columns that were kept are those of the key before.
+        var kept = isOfOneColumn ? "former_tenant_id: Int; former_code: Int" : "former_id: Int";
+
+        var held =
+            table == "sheet" && verb == "keep"
+                ? project.Replace("enrollment: Enrollment }", $"enrollment: Enrollment; {kept} }}")
+                : project;
+
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.ExecuteAsync(ExternalTables("\"school.", "\"moved.", "\""));
+        await made.AppliesAsync(Authored(SchemaState.Empty, "external entity " + held));
+
+        return $"postgres::sql {{ {ColumnsMade($"school.{table}", table, columns)} "
+            + $"ALTER TABLE school.{table} ADD CONSTRAINT {table}_{columns}_fkey {key} REFERENCES school.enrollment {target}; }}; "
+            + $"sqlite::sql {{ DROP TABLE \"school.{table}\"; {await made.TableSqlAsync($"school.{table}")}; }}";
+    }
 
     // Takes the foreign key of a sheet away, and gives it the columns of the other one.
     private static string ColumnsMade(string table, string name, string columns) =>

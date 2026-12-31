@@ -569,13 +569,10 @@ internal sealed class EntityChanges
                 )
             );
         }
-        else if (member.IsReference && _declared.Has(member.Name))
-        {
-            _changes.Unlink(line);
-        }
         else
         {
-            _changes.Add(BlockPosition.Keeping, line, _declared.Has(member.Name));
+            var isDeclared = _declared.Has(member.Name);
+            _changes.Keep(_places.OfKeeping(member, isDeclared), line, isDeclared);
         }
     }
 
@@ -597,7 +594,12 @@ internal sealed class EntityChanges
                 );
 
             var place = constraints.IsRemovedByName(constraint)
-                ? _places.Of(x => [constraints.NameWith(constraint, x)], isDeclared, losesOwnKey)
+                ? _places.Of(
+                    x => [constraints.NameWith(constraint, x)],
+                    isDeclared,
+                    isSql: constraint.Declaration?.Sql is not null,
+                    losesOwnKey
+                )
                 : RemovalPlace.OwnBlock;
 
             var name = NameAt(place, constraint.DatabaseName, constraints.NameOf(constraint));
@@ -658,6 +660,7 @@ internal sealed class EntityChanges
             var place = _places.Of(
                 x => index.Declarations.Select(y => NameWith(y, x)),
                 isDeclared,
+                isSql: index.Declarations.Any(x => x.Sql is not null),
                 mayChangeMeanwhile: index.Declarations.Any(IsNamedByColumnsThatChange)
             );
 

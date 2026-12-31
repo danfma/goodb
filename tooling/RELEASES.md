@@ -233,6 +233,20 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
 - A file that was written before stays as it is. One that is refused so is corrected by moving the statements between the
   external entity and the `declare`: above the external entity, or below the `declare` where they refer to it.
 
+### Migrations — what leaves an external entity does so before its key changes (#273)
+
+- `migration create` wrote `keep` after the external entity where a reference to it, or an entity with one, left in the
+  migration that changes its key. PostgreSQL refused it with `column "…" of relation "…" does not exist`, and on SQLite
+  Goodb refused it with `'…' is held by other columns than it was; write it with 'declare'`. It is now written before the
+  external entity.
+- Where the key only took another type, as `Long` for `Int`, the file was applied, and the kept column was taken for one of
+  the new type: a later `restore` left it as it was. It now widens the column.
+- A file that was written before stays as it is. One that is refused so is corrected by moving the `keep` above the external
+  entity, with what refers to an entity that is kept above that.
+- Two cases are written as before, and may be refused: an entity that comes back from being kept without the reference, and
+  an entity that leaves while an external entity, or a reference that changes its target, still refers to it. Write two
+  migrations: first what leaves, and then the key.
+
 ### Indexes — a part of a reference (096, #143)
 
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that

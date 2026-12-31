@@ -108,6 +108,137 @@ public sealed class CreateExternalEntityTests
             );
     }
 
+    // 273: keeping reads the columns from the key that the target has by then, also through the key of another entity.
+    [Test]
+    [Arguments(
+        "",
+        new[]
+        {
+            "alter entity Ticket {",
+            "external entity Seat {",
+            "declare {",
+            "  alter entity Row {",
+        }
+    )]
+    [Arguments(
+        "entity Ticket",
+        new[]
+        {
+            "keep entity Ticket",
+            "external entity Seat {",
+            "declare {",
+            "  alter entity Row {",
+        }
+    )]
+    public async Task What_leaves_stands_before_the_new_key_of_an_external_entity(
+        string gone,
+        string[] lines
+    )
+    {
+        const string row =
+            "entity Row { number: Int; seat: Seat; rules { primary(number, seat) } } ";
+
+        var first = Created(
+            [],
+            "module m; external entity Seat { code: Int @primary; hall: Int } "
+                + row
+                + "entity Ticket { id: Int @primary; row: Row }"
+        );
+
+        var second = Created(
+            [first],
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } "
+                + row
+                + (gone.Length > 0 ? "" : "entity Ticket { id: Int @primary }")
+        );
+
+        await Assert.That(Statements(second)).IsEquivalentTo(lines, CollectionOrdering.Matching);
+    }
+
+    // The key gains a part of an entity that is new too; until that is known, a reference to it looks as it was.
+    [Test]
+    public async Task What_leaves_stands_before_a_key_that_gains_a_reference_to_a_new_external_entity()
+    {
+        var first = Created(
+            [],
+            "module m; external entity Seat { code: Uuid @primary } "
+                + "entity Ticket { id: Int @primary; seat: Seat }"
+        );
+
+        var second = Created(
+            [first],
+            "module m; external entity Hall { id: Int @primary } "
+                + "external entity Seat { code: Uuid; hall: Hall; rules { primary(hall, code) } }"
+        );
+
+        await Assert
+            .That(Statements(second))
+            .IsEquivalentTo(
+                ["keep entity Ticket", "external entity Hall {", "external entity Seat {"],
+                CollectionOrdering.Matching
+            );
+    }
+
+    // The policy stays, and so does the reference that it reads: nothing leaves, and nothing has to go before it.
+    [Test]
+    public async Task What_a_policy_holds_does_not_leave_before_the_new_key_of_an_external_entity()
+    {
+        const string session = "module m; session tenant: Int; ";
+
+        var first = Created(
+            [],
+            session
+                + "external entity Seat { code: Int @primary } "
+                + "entity Ticket { id: Int @primary; seat: Seat; rules { "
+                + "check(\"seat_id > 0\", language: \"sql\", name: \"positive\"); "
+                + "postgres::policy(seat == session::tenant) } }"
+        );
+
+        var second = Created(
+            [first],
+            session
+                + "external entity Seat { code: Long @primary } entity Ticket { id: Int @primary }"
+        );
+
+        await Assert
+            .That(Statements(second))
+            .IsEquivalentTo(
+                ["external entity Seat {", "alter entity Ticket {"],
+                CollectionOrdering.Matching
+            );
+    }
+
+    // Nothing gives its columns another name or type, in this module or in another, so it stays where it was.
+    [Test]
+    [Arguments("", "")]
+    [Arguments("module other; ", "other.")]
+    public async Task What_leaves_an_external_entity_with_the_same_key_stays_after_it(
+        string module,
+        string prefix
+    )
+    {
+        const string seat = "external entity Seat { code: Int @primary";
+        const string own = "module m; ";
+        var ticket = $"entity Ticket {{ id: Int @primary; seat: {prefix}Seat }}";
+
+        string[] Files(string external, string entity) =>
+            module.Length > 0 ? [module + external, own + entity] : [own + external + " " + entity];
+
+        var first = Created([], Files(seat + " }", ticket));
+
+        var second = Created(
+            [first],
+            Files(seat + "; hall: Int }", "entity Ticket { id: Int @primary }")
+        );
+
+        await Assert
+            .That(Statements(second))
+            .IsEquivalentTo(
+                ["external entity Seat {", "alter entity Ticket {"],
+                CollectionOrdering.Matching
+            );
+    }
+
     // Its columns are those of the new key again, so a 'restore' of its own would do, were the other table not to change.
     [Test]
     public async Task A_kept_entity_comes_back_in_the_declare_that_follows_the_new_key_of_an_external_entity()
@@ -395,4 +526,11 @@ public sealed class CreateExternalEntityTests
         await Assert.That(text).Contains("name: String @unique(name: \"by_name\")");
         await Assert.That(text).DoesNotContain("todo");
     }
+
+    // The heads of the statements, without what is said in comments.
+    private static IEnumerable<string> Statements(string migration) =>
+        migration
+            .Split('\n')
+            .Select(x => x.Split("//")[0].TrimEnd())
+            .Where(x => x.Contains("entity") || x.StartsWith("declare", StringComparison.Ordinal));
 }

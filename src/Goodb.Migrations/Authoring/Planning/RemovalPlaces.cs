@@ -10,7 +10,7 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
-/// <summary>Where in the migration a removal stands.</summary>
+/// <summary>Where in the migration a removal stands, or what lets go of a reference.</summary>
 internal enum RemovalPlace
 {
     /// <summary>In the block of its entity, before the other changes of it.</summary>
@@ -24,12 +24,13 @@ internal enum RemovalPlace
 }
 
 /// <summary>
-/// Where the removals of one entity stand. A removal may say a derived name, which is made of the columns of the
-/// references: it stands before the first statement that gives them others.
+/// Where the removals of one entity stand. One may say a derived name, which is made of the columns of the references, and
+/// keeping a reference reads those columns: it stands before the first statement that gives them others.
 /// </summary>
 internal sealed class RemovalPlaces
 {
-    private readonly bool _isRestored;
+    private readonly EntityPair _pair;
+    private readonly EarlyDepartures _departures;
     private readonly ReferenceTargets _given;
     private readonly ReferenceTargets _afterExternals;
     private readonly ReferenceTargets _atDeclared;
@@ -42,18 +43,21 @@ internal sealed class RemovalPlaces
     /// Those that the <c>declare</c> changes before this one; all of them where it does not change this one.
     /// </param>
     /// <param name="declared">All those that it changes.</param>
+    /// <param name="departures">What leaves before the external entities are declared.</param>
     public RemovalPlaces(
         EntityPair pair,
         IReadOnlyList<EntityShape> externals,
         IReadOnlyList<EntityShape> declaredBefore,
-        IReadOnlyList<EntityShape> declared
+        IReadOnlyList<EntityShape> declared,
+        EarlyDepartures departures
     )
     {
-        _isRestored = pair.IsRestored;
+        _pair = pair;
+        _departures = departures;
         _given = pair.Source.Targets;
-        _afterExternals = After(pair, externals);
-        _atDeclared = After(pair, [.. externals, .. declaredBefore]);
-        _afterDeclare = After(pair, [.. externals, .. declared]);
+        _afterExternals = LaterTargets.Of(pair, externals);
+        _atDeclared = LaterTargets.Of(pair, [.. externals, .. declaredBefore]);
+        _afterDeclare = LaterTargets.Of(pair, [.. externals, .. declared]);
         _withoutOwnKey = WithoutKeyOf(pair);
     }
 
@@ -62,19 +66,27 @@ internal sealed class RemovalPlaces
     /// for what is found by a name of its own, or by its members.
     /// </param>
     /// <param name="isDeclared">Whether it has to do with what the <c>declare</c> changes, and else stands after it.</param>
+    /// <param name="isSql">Whether SQL says it, which does not tell what columns it reads (061).</param>
     /// <param name="losesOwnKey">Whether 'remove primary' stands before it in the block of the entity.</param>
     /// <param name="mayChangeMeanwhile">Whether a state between two statements may give it another name.</param>
     public RemovalPlace Of(
         Func<ReferenceTargets, IEnumerable<string?>> namesWith,
         bool isDeclared,
+        bool isSql,
         bool losesOwnKey = false,
         bool mayChangeMeanwhile = false
     )
     {
+        // No column goes before what may read it.
+        if (isSql && _departures.IsLeftBySomeOf(_pair))
+        {
+            return RemovalPlace.AheadOfExternals;
+        }
+
         var names = namesWith(_given).ToList();
 
         // A kept entity is not there to be altered until it is restored, which is after the external ones.
-        if (!_isRestored && !IsKnownAsWith(_afterExternals))
+        if (!_pair.IsRestored && !IsKnownAsWith(_afterExternals))
         {
             return RemovalPlace.AheadOfExternals;
         }
@@ -88,6 +100,14 @@ internal sealed class RemovalPlaces
 
         bool IsKnownAsWith(ReferenceTargets targets) => names.SequenceEqual(namesWith(targets));
     }
+
+    /// <summary>Where the 'keep' of a member stands, or its 'drop'.</summary>
+    /// <param name="member">The member.</param>
+    /// <param name="isDeclared">Whether only <c>declare</c> can say it.</param>
+    public RemovalPlace OfKeeping(MemberShape member, bool isDeclared) =>
+        _departures.Has(_pair, member.Name) ? RemovalPlace.AheadOfExternals
+        : isDeclared && member.IsReference ? RemovalPlace.AheadOfKeys
+        : RemovalPlace.OwnBlock;
 
     // A reference to the entity itself has no column of a key that 'remove primary' took away.
     private static ReferenceTargets WithoutKeyOf(EntityPair pair) =>
@@ -104,26 +124,4 @@ internal sealed class RemovalPlaces
                     : x
             ),
         ]);
-
-    // What the references reach once those entities are as the project declares them.
-    private static ReferenceTargets After(EntityPair pair, IReadOnlyList<EntityShape> changed)
-    {
-        if (changed.Count == 0)
-        {
-            return pair.Source.Targets;
-        }
-
-        var models = changed.ToDictionary(x => x.QualifiedName, x => x.Model);
-        var given = pair.Source.Targets.Entities;
-        var known = given.Select(NameOf).ToHashSet();
-
-        // A key that changed may refer to an entity that is new.
-        return ReferenceTargets.Of([
-            .. given.Select(x => models.GetValueOrDefault(NameOf(x), x)),
-            .. pair.Target.Targets.Entities.Where(x => !known.Contains(NameOf(x))),
-        ]);
-
-        QualifiedEntityName NameOf(EntityModel entity) =>
-            QualifiedEntityName.From(entity.Module ?? pair.Module, entity.Name);
-    }
 }
