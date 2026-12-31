@@ -1342,47 +1342,25 @@ public sealed class LineEndRulesTests
     [NotInParallel]
     public async Task Hostile_many_unclosed_parentheses_on_one_line_grow_linearly_and_recover_trailing_query()
     {
-        static (TimeSpan Elapsed, IReadOnlyList<string> Queries) Measure(int count)
+        static string Unclosed(int count)
         {
             var repeated = string.Concat(
                 Enumerable.Repeat("scalar S extending Int @min(1 ", count)
             );
 
-            var text =
-                $"module app\nentity E {{ id: Int @primary }}\n{repeated}\nquery after() {{ from e in E select e }}\n";
-
-            var started = System.Diagnostics.Stopwatch.StartNew();
-
-            var parsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
-                "schema/app.goql",
-                text,
-                Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
-            );
-
-            started.Stop();
-
-            return (started.Elapsed, [.. parsed.Queries.Select(x => x.Name)]);
+            return $"module app\nentity E {{ id: Int @primary }}\n{repeated}\nquery after() {{ from e in E select e }}\n";
         }
 
-        static (TimeSpan Median, IReadOnlyList<string> Queries) MeasureMedian(int count)
-        {
-            var samples = Enumerable.Range(0, 3).Select(_ => Measure(count)).ToList();
-            var median = samples.Select(x => x.Elapsed).OrderBy(x => x).ElementAt(1);
+        var small = Unclosed(4000);
+        var large = Unclosed(16000);
 
-            return (median, samples[0].Queries);
-        }
+        await Assert.That(QueriesOf(small)).IsEquivalentTo(["after"]);
+        await Assert.That(QueriesOf(large)).IsEquivalentTo(["after"]);
 
-        // Warm up JIT before comparing median growth of 4x input size (linear stays well below quadratic 16x).
-        _ = Measure(100);
-        var small = MeasureMedian(1000);
-        var large = MeasureMedian(4000);
+        // Four times the text: linear stays well below the 16 of a quadratic reading.
+        var growth = ReadingGrowth.Between(text => QueriesOf(text), small, large);
 
-        await Assert.That(small.Queries).IsEquivalentTo(["after"]);
-        await Assert.That(large.Queries).IsEquivalentTo(["after"]);
-
-        var ratio = large.Median.TotalMilliseconds / Math.Max(small.Median.TotalMilliseconds, 0.5);
-
-        await Assert.That(ratio).IsLessThan(12.0);
+        await Assert.That(growth).IsLessThan(12.0);
     }
 
     [Test]
@@ -1414,50 +1392,20 @@ public sealed class LineEndRulesTests
     [NotInParallel]
     public async Task Hostile_many_multiline_annotations_grow_linearly_and_recover_trailing_query()
     {
-        static (TimeSpan Elapsed, IReadOnlyList<string> Queries) Measure(int count, string line)
-        {
-            var repeated = string.Concat(Enumerable.Repeat(line, count));
-
-            var text =
-                $"module app\nentity E {{ id: Int @primary }}\nscalar S extending Int @min(1\n{repeated}query after() {{ from e in E select e }}\n";
-
-            var started = System.Diagnostics.Stopwatch.StartNew();
-
-            var parsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
-                "schema/app.goql",
-                text,
-                Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
-            );
-
-            started.Stop();
-
-            return (started.Elapsed, [.. parsed.Queries.Select(x => x.Name)]);
-        }
-
-        static (TimeSpan Median, IReadOnlyList<string> Queries) MeasureMedian(
-            int count,
-            string line
-        )
-        {
-            var samples = Enumerable.Range(0, 3).Select(_ => Measure(count, line)).ToList();
-            var median = samples.Select(x => x.Elapsed).OrderBy(x => x).ElementAt(1);
-
-            return (median, samples[0].Queries);
-        }
+        static string Annotated(int count, string line) =>
+            $"module app\nentity E {{ id: Int @primary }}\nscalar S extending Int @min(1\n{string.Concat(Enumerable.Repeat(line, count))}query after() {{ from e in E select e }}\n";
 
         foreach (var line in new[] { "@min(1\n", "@max(2)\n" })
         {
-            _ = Measure(100, line);
-            var small = MeasureMedian(1000, line);
-            var large = MeasureMedian(4000, line);
+            var small = Annotated(4000, line);
+            var large = Annotated(16000, line);
 
-            await Assert.That(small.Queries).IsEquivalentTo(["after"]);
-            await Assert.That(large.Queries).IsEquivalentTo(["after"]);
+            await Assert.That(QueriesOf(small)).IsEquivalentTo(["after"]);
+            await Assert.That(QueriesOf(large)).IsEquivalentTo(["after"]);
 
-            var ratio =
-                large.Median.TotalMilliseconds / Math.Max(small.Median.TotalMilliseconds, 0.5);
+            var growth = ReadingGrowth.Between(text => QueriesOf(text), small, large);
 
-            await Assert.That(ratio).IsLessThan(12.0);
+            await Assert.That(growth).IsLessThan(12.0);
         }
     }
 
@@ -1584,25 +1532,14 @@ public sealed class LineEndRulesTests
     [NotInParallel]
     public async Task Hostile_many_multiline_annotations_in_schema_parser_grow_linearly()
     {
-        static TimeSpan Measure(string source)
-        {
-            var started = System.Diagnostics.Stopwatch.StartNew();
-
-            _ = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+        static void Read(string source) =>
+            Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
                 "schema/app.goql",
                 source,
                 Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
                 Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
                 Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
             );
-
-            started.Stop();
-
-            return started.Elapsed;
-        }
-
-        static TimeSpan MeasureMedian(string source) =>
-            Enumerable.Range(0, 3).Select(_ => Measure(source)).OrderBy(x => x).ElementAt(1);
 
         static string MemberAnnotations(int count) =>
             $"module app\nentity E {{\n  id: Int @primary\n  x: Int\n{string.Concat(Enumerable.Repeat("  @max(2)\n", count))}  y: Int\n}}\n";
@@ -1612,15 +1549,22 @@ public sealed class LineEndRulesTests
 
         foreach (var build in new Func<int, string>[] { MemberAnnotations, UnclosedTypeSize })
         {
-            _ = Measure(build(100));
-            var small = MeasureMedian(build(1000));
-            var large = MeasureMedian(build(4000));
+            var growth = ReadingGrowth.Between(Read, build(4000), build(16000));
 
-            var ratio = large.TotalMilliseconds / Math.Max(small.TotalMilliseconds, 0.5);
-
-            await Assert.That(ratio).IsLessThan(12.0);
+            await Assert.That(growth).IsLessThan(12.0);
         }
     }
+
+    private static IReadOnlyList<string> QueriesOf(string text) =>
+        [
+            .. Goodb
+                .SourceGeneration.Parsing.UnitParser.Parse(
+                    "schema/app.goql",
+                    text,
+                    Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+                )
+                .Queries.Select(x => x.Name),
+        ];
 
     private static GeneratorDriverRunResult Run(string text) =>
         GeneratorTestHarness
