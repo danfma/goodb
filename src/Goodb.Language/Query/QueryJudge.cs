@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Query;
 internal sealed record JudgedQuery(QueryModel Query, CatalogEntity Root, PlannedQuery Plan);
 
 /// <summary>What the rules say of the queries of one file.</summary>
-/// <param name="Queries">Those that passed, in the order declared.</param>
+/// <param name="Queries">Those that passed: the ones over an entity, then the ones over several queries (098).</param>
 /// <param name="Diagnostics">What is wrong with the others.</param>
 /// <param name="ReachesLackingEntity">
 /// Whether a query reaches an entity that lacks members (035); it has no plan here and nothing is said of it.

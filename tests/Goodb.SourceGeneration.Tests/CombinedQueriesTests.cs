@@ -317,6 +317,17 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
             .That(DiagnosticIds($"query q() {{ from h in Holder {clauses} }}"))
             .IsNotEmpty();
 
+    // What reads it is not read either, so nobody but this check would say what is wrong with it.
+    [Test]
+    [Arguments("let a = (from p in Payment where p.nothing > 0 && count(a) > 0 select { p.id })")]
+    [Arguments(
+        "let a = (from p in Payment where p.nothing > 0 select { p.id }); let b = (from x in a select { x.id })"
+    )]
+    public async Task A_named_query_that_only_unread_ones_read_is_checked(string named) =>
+        await Assert
+            .That(DiagnosticIds($"query q() {{ {named}; from h in Holder select {{ h.id }} }}"))
+            .Contains("ORM011");
+
     // A name that the query it stands for has too leads nowhere.
     [Test]
     public async Task A_query_that_selects_its_own_name_is_refused() =>

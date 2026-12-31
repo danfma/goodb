@@ -185,24 +185,18 @@ internal sealed class QueryPlanner(PlanningContext context)
         return named;
     }
 
+    // A name that only unread ones read is as unread as they are. Each names those before it, so they are asked from the
+    // last one.
     private void CheckUnusedNames(UnitScope scope, CollectionPlanner collections)
     {
-        var used = query
-            .Body.Expressions.Concat(
-                query.NamedQueries.SelectMany(x =>
-                    x.Value.Children.SelectMany(y => y.DescendantsAndSelf())
-                )
-            )
-            .ToList();
+        var read = NamesIn(query.Body.Expressions);
 
-        foreach (var let in query.NamedQueries)
+        foreach (var let in query.NamedQueries.Reverse())
         {
-            var isUsed = used.Any(x =>
-                x is NameExpression name && name.Segments[0].Text == let.Name
-            );
-
-            if (isUsed)
+            if (read.Contains(let.Name))
             {
+                read.UnionWith(NamesIn(let.Value.DescendantsAndSelf()));
+
                 continue;
             }
 
@@ -214,6 +208,9 @@ internal sealed class QueryPlanner(PlanningContext context)
             scope.Joins = joins;
         }
     }
+
+    private static HashSet<string> NamesIn(IEnumerable<Expression> expressions) =>
+        [.. expressions.OfType<NameExpression>().Select(x => x.Segments[0].Text)];
 
     // Among no name but those of the queries: the row of the source is none of theirs.
     private CombinedRows? PlanSource(

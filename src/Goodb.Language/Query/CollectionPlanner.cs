@@ -654,7 +654,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                     DiagnosticDescriptors.UnknownQueryColumn,
                     field.Location,
                     field.Name,
-                    rows.Entity.Model.Name
+                    CombinedRow.NameOf(rows.Entity)
                 );
             }
         }
