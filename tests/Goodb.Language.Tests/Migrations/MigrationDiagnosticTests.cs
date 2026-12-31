@@ -11,6 +11,19 @@ namespace Goodb.Language.Tests.Migrations;
 // Every error is told with its file, line and column, and the next one too.
 public sealed class MigrationDiagnosticTests
 {
+    // Another file may have created a function of the same name, and 'std.' is right with it and without it (105).
+    [Test]
+    public async Task A_removed_form_is_told_with_the_function_of_the_language_and_no_other()
+    {
+        var file = Parse(
+            "update A a where a.x.Trim().ToLower() == \"b\" set { a.at = std::now() }"
+        );
+        var said = string.Join("\n", file.Diagnostics.Select(x => x.Message));
+
+        await Assert.That(said).Contains("write 'std.lower(std.trim(a.x))'");
+        await Assert.That(said).Contains("write 'std.now()'");
+    }
+
     [Test]
     [Arguments("{}", "ORM230(1,1)")]
     [Arguments("}", "ORM230(1,1)")]

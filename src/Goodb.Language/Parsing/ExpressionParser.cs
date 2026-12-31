@@ -98,6 +98,12 @@ internal sealed class ExpressionParser(
     /// </summary>
     public bool TakesUnknownModules { get; init; }
 
+    /// <summary>
+    /// Whether a migration is read, whose functions another file may have created: a removed form is told with
+    /// <c>std.</c>, which is right with them and without them (105).
+    /// </summary>
+    public bool IsOfAMigration { get; init; }
+
     /// <summary>Told of a type after <c>as</c> that is broken where it is declared, which is said there alone.</summary>
     public System.Action? OnBrokenType { get; init; }
 
@@ -1283,7 +1289,9 @@ internal sealed class ExpressionParser(
     }
 
     private string NameOf(LanguageFunction function) =>
-        TypeNames.Functions.Contains(function.Name) ? function.Qualified : function.Name;
+        IsOfAMigration || TypeNames.Functions.Contains(function.Name)
+            ? function.Qualified
+            : function.Name;
 
     // What binds less than 'in' does is written in parentheses before it.
     private static bool IsLooserThanIn(Expression expression) =>

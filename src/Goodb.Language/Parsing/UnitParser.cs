@@ -5909,6 +5909,7 @@ internal sealed partial class UnitParser
             ParseExistence = _filtered is not null && !_inQuery ? ParseExistence : null,
             TypeNames = _moduleNames,
             TakesUnknownModules = _isOfAMigration && _viewName is not null,
+            IsOfAMigration = _isOfAMigration,
             OnBrokenType = () => _isAbandoned = true,
             OnRemovedForm = () => _hasRemovedForms = true,
         };
