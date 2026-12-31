@@ -427,11 +427,12 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert.That(DiagnosticIds(Unit(65))).IsNotEmpty();
     }
 
-    // When a mutation takes queries one day, what such a source deletes or changes has to be run on both databases first.
+    // The refusal is that of any aggregate in a mutation. When one is taken there some day, what such a source deletes or
+    // changes has to be run on both databases first.
     [Test]
     [Arguments("delete Holder h", "", "DELETE FROM")]
     [Arguments("update Payment h", "set { h.amount = 0 }", "UPDATE ")]
-    public async Task A_mutation_takes_no_source_of_several_queries(
+    public async Task A_mutation_takes_no_aggregate_of_several_queries(
         string head,
         string tail,
         string sql
@@ -441,9 +442,11 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
             "from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id })";
 
         var plain = Generate($"mutation m() {{ {head} where h.id == 1 {tail} }}");
+
         var refused = Run(
             $"mutation m() {{ {head} where any({Source} where e.id == h.id) {tail} }}"
         );
+
         var generated = string.Join("\n", refused.GeneratedTrees.Select(x => x.ToString()));
 
         await Assert.That(DiagnosticIds($"query q() {{ {Source} select e }}")).IsEmpty();

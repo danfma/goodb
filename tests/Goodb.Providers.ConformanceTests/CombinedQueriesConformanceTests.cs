@@ -459,14 +459,14 @@ public sealed class CombinedQueriesConformanceTests
 
         await session.AddCombinedHolder(1, "ada");
 
-        await AddTimesAsync(
+        await AddPaymentAtAsync(
             session,
             1,
             at: new DateTime(2026, 3, 4, 2, 0, 0, DateTimeKind.Utc),
             local: bound.AddMicroseconds(1)
         );
 
-        await AddTimesAsync(
+        await AddPaymentAtAsync(
             session,
             2,
             at: new DateTime(2026, 3, 4, 5, 0, 0, DateTimeKind.Utc),
@@ -525,7 +525,7 @@ public sealed class CombinedQueriesConformanceTests
         return harness;
     }
 
-    private static async Task AddTimesAsync(
+    private static async Task AddPaymentAtAsync(
         ISession session,
         int id,
         DateTime at,
