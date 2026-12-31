@@ -150,7 +150,7 @@ internal static class UnitItems
         if (expected.VariesByRow)
         {
             return names
-                .Concat(FunctionItems.FunctionsOfAValue(subject))
+                .Concat(FunctionItems.FunctionsThatVaryByRow(subject))
                 .Concat(Aggregates(expected));
         }
 

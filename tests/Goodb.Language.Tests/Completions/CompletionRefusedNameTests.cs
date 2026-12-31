@@ -37,6 +37,23 @@ public sealed class CompletionRefusedNameTests
 
         """;
 
+    private const string Net = """
+
+        function net(total: Decimal, discount: Decimal?) { total - (discount ?? 0) }
+
+        function one() { 1 }
+
+        """;
+
+    private const string Other = """
+        module other
+
+        function half(total: Decimal) { total / 2 }
+
+        function two() { 2 }
+
+        """;
+
     private const string Grouped =
         "query q(least: Decimal) { from s in Sale group s by s.code, s.day into g ";
 
@@ -245,6 +262,67 @@ public sealed class CompletionRefusedNameTests
         await Assert.That(Errors(WithName(unit, item))).IsEmpty();
     }
 
+    // A function with a body may differ from row to row as one of the database does, where it takes a member (103).
+    [Test]
+    [Arguments("from s in Sale order by | select s", "net", "net(s.amount, s.amount)")]
+    [Arguments("from s in Sale order by s.id, | descending select s", "other.half", null)]
+    [Arguments(
+        "from s in Sale order by s.id pick 1 per | select s",
+        "net",
+        "net(s.amount, s.amount)"
+    )]
+    [Arguments("from s in Sale order by s.id pick 1 per s.code, | select s", "other.half", null)]
+    public async Task A_function_with_a_body_orders_and_picks_rows(
+        string body,
+        string name,
+        string? call
+    )
+    {
+        var unit = "query q() { " + body + " }";
+        var labels = Asked.Labels(Schema + Net + unit, Other);
+        var written = WithName(Schema + Net + unit, call ?? "other.half(s.amount)");
+
+        await Assert.That(labels).Contains(name);
+        await Assert.That(labels).DoesNotContain("one");
+        await Assert.That(labels).DoesNotContain("other.two");
+        await Assert.That(ErrorsOf(written, Other)).IsEmpty();
+    }
+
+    // One without parameters gives every row the same value.
+    [Test]
+    [Arguments("from s in Sale order by | select s", "one", "ORM065")]
+    [Arguments("from s in Sale order by | select s", "other.two", "ORM065")]
+    [Arguments("from s in Sale order by s.id pick 1 per | select s", "one", "ORM679")]
+    [Arguments("from s in Sale order by s.id pick 1 per | select s", "other.two", "ORM679")]
+    public async Task A_function_with_a_body_and_no_parameter_orders_and_picks_nothing(
+        string body,
+        string name,
+        string code
+    )
+    {
+        var unit = Schema + Net + "query q() { " + body + " }";
+
+        await Assert.That(Asked.Labels(unit, Other)).DoesNotContain(name);
+        await Assert
+            .That(ErrorsOf(WithName(unit, name + "()"), Other).Select(CodeOf))
+            .Contains(code);
+    }
+
+    // An index is computed by the database, which has no function with a body.
+    [Test]
+    public async Task An_index_is_offered_no_function_with_a_body()
+    {
+        var text = Entity("index(code, |)") + Net;
+        var labels = Asked.Labels(text, Other);
+
+        await Assert.That(labels).Contains("amount");
+        await Assert.That(labels).DoesNotContain("net");
+        await Assert.That(labels).DoesNotContain("other.half");
+        await Assert
+            .That(ErrorsOf(WithName(text, "net(amount, amount)"), Other).Select(CodeOf))
+            .Contains("ORM508");
+    }
+
     [Test]
     [Arguments("index(code, |)", "code", "ORM508")]
     [Arguments("index(|, code)", "code", "ORM508")]
@@ -413,10 +491,16 @@ public sealed class CompletionRefusedNameTests
 
     private static string CodeOf(string error) => error.Split(' ')[0];
 
-    private static List<string> ErrorsOf(string text) =>
+    private static List<string> ErrorsOf(string text, params string[] others) =>
         [
             .. ProjectCheck
-                .Run([new ProjectFile("/sample/a.goql", text)], RepositoryProjects.Settings)
+                .Run(
+                    [
+                        new ProjectFile("/sample/a.goql", text),
+                        .. others.Select((x, i) => new ProjectFile($"/sample/b{i}.goql", x)),
+                    ],
+                    RepositoryProjects.Settings
+                )
                 .Diagnostics.Where(x => x.IsError)
                 .Select(x => $"{x.Descriptor.Id} {x.Message}"),
         ];

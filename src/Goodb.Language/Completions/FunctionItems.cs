@@ -71,8 +71,27 @@ internal static class FunctionItems
     }
 
     /// <summary>
-    /// The functions that are called over a value, of its module and of the others: what an index may call over a member
-    /// (101), and what may differ from row to row.
+    /// The functions that may give each row a value of its own, those that are written in GoodbQL included (103).
+    /// </summary>
+    public static IEnumerable<Completion> FunctionsThatVaryByRow(CompletionSubject subject) =>
+        FunctionsOfAValue(subject)
+            .Concat(
+                subject
+                    .Entities.Functions.Written.InOrder.Where(x => x.Function.Parameters.Count > 0)
+                    .Select(x =>
+                        Called(
+                            x,
+                            x.Module == subject.Module
+                                ? x.Function.Name
+                                : x.Module + "." + x.Function.Name,
+                            subject
+                        )
+                    )
+            );
+
+    /// <summary>
+    /// The functions of the database that are called over a value, of its module and of the others: what an index may
+    /// call over a member (101).
     /// </summary>
     public static IEnumerable<Completion> FunctionsOfAValue(CompletionSubject subject)
     {
