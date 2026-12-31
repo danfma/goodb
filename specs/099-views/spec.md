@@ -171,7 +171,7 @@ view DailySales {
   what it holds is what its owner read, and everybody who may read it reads all of it. Over an `external view` or an
   `external entity` the build cannot know, and takes it. `apply` and a script ask the database before the view is made, by
   the names that it reads, so that no rows are read for nothing. They ask again at the end of **every** migration,
-  whatever its file has in it, with one statement for all the materialized views that the schema has before or after it:
+  whatever its file has in it, with one statement for all the materialized views that the schema had at any moment of it:
   each that is there is followed from its oid down to the tables. Row level security under one refuses the migration
   whole. An `adopt` reads no rows and is asked about at that end alone. One `without transaction` is asked after its last
   statement; its statements stay, and it is not recorded. `EnsureCreated` asks before it makes the view and of one that is

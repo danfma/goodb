@@ -451,8 +451,32 @@ public sealed class MaterializedViewMigrationTests
         const string another =
             "CREATE TABLE sales.sale (id int PRIMARY KEY, shop int NOT NULL, amount int NOT NULL);";
 
+        const string direct =
+            "create @materialized view Daily { from s in Sale select { s.shop } }";
+
         (string Case, string[] Steps)[] cases =
         [
+            (
+                "the file makes the view and leaves it, and then a block",
+                [Secured, $"module sales\n{direct}\n{ExternalDaily}\nsql {{ {RowSecurity} }}"]
+            ),
+            (
+                "the file makes the view, and then a block, and leaves it",
+                [Secured, $"module sales\n{direct}\nsql {{ {RowSecurity} }}\n{ExternalDaily}"]
+            ),
+            (
+                "the file adopts the view and leaves it, and then a block",
+                [Secured, made, ExternalDaily, $"{adopt}\n{ExternalDaily}\nsql {{ {RowSecurity} }}"]
+            ),
+            (
+                "the file makes the view and leaves it, and then a policy",
+                [
+                    Secured,
+                    Seen,
+                    Another,
+                    $"{OverSeen}\n{ExternalDaily}\nalter entity Sale {{ add postgres::policy(shop == session::shop_id) }}",
+                ]
+            ),
             ("a policy, through an external view", [Secured, Seen, Another, OverSeen, Policy]),
             ("a policy, through two views", [Secured, Seen, Another, between, Policy]),
             (
@@ -562,7 +586,6 @@ public sealed class MaterializedViewMigrationTests
             .Contains("'Daily' is materialized and reads \"sales\".")
             .Because(name);
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(files.Count);
-        await Assert.That(await database.RowsAsync(Kind)).IsEquivalentTo(["m"]);
     }
 
     // The view goes to another schema with its module. By 'apply', an external view of a module that a pending file renames

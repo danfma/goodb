@@ -28,9 +28,9 @@ internal sealed class ViewsInDatabase(
 
     private int _noted;
 
-    // The materialized ones that were there when the migration began, by the names that they have now. It may leave one to
-    // something else, which is asked about once more.
-    private IReadOnlyList<ResolvedView> _keptBefore = [];
+    // Every materialized one that was there at any moment of this migration, by the name that it has now. Nothing leaves it
+    // before the next one begins, so none that a statement drops, or leaves to something else, is forgotten.
+    private readonly List<ResolvedView> _keeping = [];
 
     /// <summary>A note lasts as long as the transaction of its migration.</summary>
     public void BeginMigration()
@@ -43,7 +43,8 @@ internal sealed class ViewsInDatabase(
             _made[i] = _made[i] with { Rows = RowsKept.BeforeTheMigration };
         }
 
-        _keptBefore = [.. _made.Select(x => x.View).Where(x => x.IsMaterialized)];
+        _keeping.Clear();
+        _made.ForEach(x => Keep(x.View));
     }
 
     /// <summary>Notes that what runs now may write what a view reads that this migration made.</summary>
@@ -63,17 +64,15 @@ internal sealed class ViewsInDatabase(
     {
         foreach (var rename in changes.OfType<RenameSchema>())
         {
-            _keptBefore =
-            [
-                .. _keptBefore.Select(x =>
-                    x.Name.Schema == rename.From
-                        ? x with
-                        {
-                            Name = x.Name with { Schema = rename.To },
-                        }
-                        : x
-                ),
-            ];
+            for (var i = 0; i < _keeping.Count; i++)
+            {
+                var name = _keeping[i].Name;
+
+                if (name.Schema == rename.From)
+                {
+                    _keeping[i] = _keeping[i] with { Name = name with { Schema = rename.To } };
+                }
+            }
         }
     }
 
@@ -100,15 +99,11 @@ internal sealed class ViewsInDatabase(
             }
         }
 
-        // One that is gone is passed over by the database.
-        IReadOnlyList<ResolvedView> asked =
-        [
-            .. _made
-                .Select(x => x.View)
-                .Where(x => x.IsMaterialized)
-                .Concat(_keptBefore)
-                .DistinctBy(x => x.Name),
-        ];
+        // As it is made now, where it is still of the migrations. One that is gone is passed over by the database.
+        var asked = _keeping
+            .Select(x => _made.Find(y => y.View.Name == x.Name)?.View ?? x)
+            .Where(x => x.IsMaterialized)
+            .ToList();
 
         return asked.Count == 0
             ? []
@@ -247,6 +242,7 @@ internal sealed class ViewsInDatabase(
             changes.AddRange(database.IndexesKept(view).Select(x => new CreateIndex(view.Name, x)));
 
             _made.Add(new MadeView(name, view) { Rows = RowsKept.Present });
+            Keep(view);
         }
 
         return changes;
@@ -282,6 +278,7 @@ internal sealed class ViewsInDatabase(
         }
 
         _made.Add(new MadeView(name, adopted));
+        Keep(adopted);
 
         var ordered = views.Select(MadeAs).OfType<MadeView>().ToList();
 
@@ -290,6 +287,14 @@ internal sealed class ViewsInDatabase(
         _made.AddRange([.. ordered, .. others]);
 
         return adopted;
+    }
+
+    private void Keep(ResolvedView view)
+    {
+        if (view.IsMaterialized && _keeping.All(x => x.Name != view.Name))
+        {
+            _keeping.Add(view);
+        }
     }
 
     // With those that read them, which go first.
