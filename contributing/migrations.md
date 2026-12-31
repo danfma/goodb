@@ -15,7 +15,9 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   (`RepositorySchemaReplayTests`).
 - Between two statements of a migration a reference may not fit its target, as when a shared part changes on both
   sides. It then keeps the columns that it had, and the foreign key that the database has stays, also through a
-  `declare`. A column or a key made of what the reference falls back to there would lose data.
+  `declare`. A column or a key made of what the reference falls back to there would lose data. A key of the columns that it
+  falls back to is not made either, also where those have the same names (#193): a person who writes the second side
+  knows only the keys of the schema.
 - Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
 
 ## A new change

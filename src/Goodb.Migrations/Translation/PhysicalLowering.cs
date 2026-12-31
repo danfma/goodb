@@ -89,7 +89,7 @@ internal static class PhysicalLowering
         return [.. tables.Select(x => WithoutUnreachableKeys(x, byId))];
     }
 
-    // The key of a reference that waits, to a target that is there, is one that borrows its columns. It stays only
+    // The key of a reference that waits, to a target that is there, is one that does not fit it yet. It stays only
     // while the table has its columns and the target has those that it names under a key or a 'unique'; else it goes
     // before them.
     private static PhysicalTable WithoutUnreachableKeys(
@@ -253,7 +253,12 @@ internal static class PhysicalLowering
             ? KeptColumns.TargetsOf(declaredHere, left, entity.KeptShared)
             : ReferenceTargets.Of(declaredHere);
 
-        var borrowed = BorrowedColumns(entity, model, asWritten, earlier, later, convention);
+        var waiting = ColumnsOfWaiting(entity, model, asWritten, earlier, later, convention);
+
+        // Under the same names they are those that it had, of the types that the key has now.
+        var borrowed = waiting
+            .Where(x => !NamesOf(x.Value).SequenceEqual(NamesOf(FallbackOf(x.Key))))
+            .ToDictionary(x => x.Key, x => x.Value);
 
         var referred =
             borrowed.Count == 0 ? asWritten : ReferenceTargets.OfKept(declaredHere, borrowed);
@@ -272,7 +277,7 @@ internal static class PhysicalLowering
             lowered,
             references,
             referred,
-            borrowing: borrowed.Keys,
+            waiting,
             convention
         );
 
@@ -321,12 +326,15 @@ internal static class PhysicalLowering
         return model.CollectionOwner is { } owner
             ? table.WithMember(CollectionTables.BackReferenceName(owner), "$owner")
             : table;
+
+        IReadOnlyList<ReferenceColumn> FallbackOf(string member) =>
+            asWritten.ColumnsOf(model, model.References.First(x => x.Name == member), convention);
     }
 
     // Between two statements of a migration a reference may not fit its target, as when a shared part changes on both
     // sides. The columns that it falls back to were never there: it has those that it had where it last fitted, or else
     // those that it takes where it next does, by the member. One that does not fit again is not between two statements.
-    private static Dictionary<string, IReadOnlyList<ReferenceColumn>> BorrowedColumns(
+    private static Dictionary<string, IReadOnlyList<ReferenceColumn>> ColumnsOfWaiting(
         StateEntity entity,
         EntityModel model,
         ReferenceTargets referred,
@@ -335,11 +343,11 @@ internal static class PhysicalLowering
         NamingConvention convention
     )
     {
-        var borrowed = new Dictionary<string, IReadOnlyList<ReferenceColumn>>();
+        var waiting = new Dictionary<string, IReadOnlyList<ReferenceColumn>>();
 
         if (entity.IsKept)
         {
-            return borrowed;
+            return waiting;
         }
 
         var unfit = EntityColumns.ToOne(model).Where(x => !Fits(model, x, referred, convention));
@@ -351,22 +359,13 @@ internal static class PhysicalLowering
                     .Select(x => FittingColumns(x, entity.Id, member, convention))
                     .FirstOrDefault(x => x is not null);
 
-            if (FirstFitting(later) is not { } next)
+            if (FirstFitting(later) is { } next)
             {
-                continue;
-            }
-
-            var columns = FirstFitting(earlier) ?? next;
-            var fallback = referred.ColumnsOf(model, member, convention);
-
-            // Under the same names they are those that it had, of the types that the key has now.
-            if (!NamesOf(fallback).SequenceEqual(NamesOf(columns)))
-            {
-                borrowed[member.Name] = columns;
+                waiting[member.Name] = FirstFitting(earlier) ?? next;
             }
         }
 
-        return borrowed;
+        return waiting;
     }
 
     private static IEnumerable<string> NamesOf(IReadOnlyList<ReferenceColumn> columns) =>
@@ -602,7 +601,7 @@ internal static class PhysicalLowering
         CreateTableStatement lowered,
         IReadOnlyList<StateReference> references,
         ReferenceTargets referred,
-        IEnumerable<string> borrowing,
+        Dictionary<string, IReadOnlyList<ReferenceColumn>> waiting,
         NamingConvention convention
     )
     {
@@ -627,9 +626,12 @@ internal static class PhysicalLowering
                 && HasWhatItRefersTo(model, member, referred, convention)
             )
             {
-                // The key of one that borrows columns waits too: a key that the database has stays as it is.
-                (isThere && !borrowing.Contains(member.Name) ? foreignKeys : awaited).Add(
-                    ForeignKeyOf(model, member, parts, there, convention)
+                // The key of one that does not fit yet waits too, over the columns that it had: one that the database
+                // has stays as it is, and none is made of what the reference falls back to.
+                var isWaiting = waiting.TryGetValue(member.Name, out var had);
+
+                (isThere && !isWaiting ? foreignKeys : awaited).Add(
+                    ForeignKeyOf(model, member, had ?? parts, there, convention)
                 );
             }
 

@@ -13,6 +13,15 @@
   same way. So is one that a migration cannot `remove`. After `alter entity A`, which has no `rules` block, the message
   says that a rule is changed by `add` and `remove`.
 
+### Migrations — a `declare` as the second side of a shared part finds the foreign key of the schema (#193)
+
+- On PostgreSQL, when a statement changed a shared part on the target and a `declare` changed it on the owner, and the
+  part was not in the primary key of the target, `apply` put a foreign key of one column (`enrollment_student_id_fkey`)
+  in place of the one of several before the SQL of the `declare` ran. SQL that dropped the key of the schema failed, and
+  the other key stayed in the database. The key of the schema now stays until the SQL runs. When the part takes another
+  type, `apply` drops the key before, as it did, and makes no other.
+- A database that such a migration ran on may still have that key of one column. Drop it by hand.
+
 ### Migrations — a shared part that changes on both sides is planned (#162)
 
 - A file that changes a shared part on the target and then on the owner was refused with `ORM243`, "`'student' is held

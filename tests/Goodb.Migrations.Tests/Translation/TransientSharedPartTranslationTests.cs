@@ -72,6 +72,26 @@ public sealed class TransientSharedPartTranslationTests
         }
     }
 
+    // The key of a single column, which the reference falls back to, is not of the schema on either side.
+    [Test]
+    [Arguments("sql { SELECT 1 }")]
+    [Arguments("declare { alter entity Tenant { add name: String? } } run { sql { SELECT 1 } }")]
+    public async Task No_key_of_the_fallback_is_made_between_the_two_sides(string between)
+    {
+        var change =
+            "module school\n"
+            + "alter entity Student { alter tenant: Region }\n"
+            + between
+            + "\nalter entity Enrollment { alter tenant: Region }";
+
+        var migration = PrepareLast(PostgreSqlMigrationDatabase.Instance, Beside, change);
+        var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
+
+        await Assert.That(migration.Unwritable).IsNull();
+        await Assert.That(sql).DoesNotContain("enrollment_student_id_fkey");
+        await Assert.That(sql).DoesNotContain("enrollment_tenant_id_student_id_fkey");
+    }
+
     // Under the same names, what the reference falls back to is left as it is, which a 'declare' after it takes as made.
     [Test]
     public async Task A_later_declare_changes_the_columns_of_the_reference_where_it_stands()

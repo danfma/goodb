@@ -1,3 +1,4 @@
+using System;
 using Goodb.Migrations.Applying;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -238,30 +239,95 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
+    // The keys over a column that takes another type go before the SQL of a person, and none comes in their place.
     [Test]
-    public async Task The_key_of_the_target_widens_between_the_two_sides()
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task PostgreSql_leaves_no_other_key_when_the_shared_part_takes_another_type(
+        string school
+    )
     {
-        const string Widened = """
+        const string Declared = """
             module school
             alter entity Student { alter tenant: Region }
-            alter entity Student { alter id: Long }
+            declare { alter entity Enrollment { alter tenant: Region } } run {
+              postgres::sql {
+                ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_tenant_id_fkey;
+                ALTER TABLE school.enrollment ALTER COLUMN tenant_id TYPE bigint;
+                ALTER TABLE school.enrollment
+                  ADD CONSTRAINT enrollment_tenant_id_fkey
+                    FOREIGN KEY (tenant_id) REFERENCES school.region (id),
+                  ADD CONSTRAINT enrollment_tenant_id_student_id_fkey
+                    FOREIGN KEY (tenant_id, student_id) REFERENCES school.student (tenant_id, id);
+              }
+            }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            school.Replace("Region { id: Int", "Region { id: Long", StringComparison.Ordinal),
+            Rows,
+            Declared
+        );
+    }
+
+    // The database cannot take away the 'unique' that a key refers to while it has that key.
+    [Test]
+    public async Task The_unique_of_the_target_goes_and_comes_back_between_the_two_sides()
+    {
+        const string Unique = """
+            module school
+            alter entity Student { alter tenant: Region }
+            alter entity Student { remove unique(tenant, id) }
+            sql { SELECT 1 }
+            alter entity Student { add unique(tenant, id) }
             alter entity Enrollment { alter tenant: Region }
             """;
 
         await AppliesOnPostgreSqlAsync(
             "SELECT id, tenant_id, student_id FROM school.enrollment",
             "10|1|7",
-            InTheKey,
+            Beside,
             Rows,
-            Widened
+            Unique
         );
 
         await AppliesOnSqliteAsync(
             "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
             "10|1|7",
-            InTheKey,
+            Beside,
             Rows,
-            Widened
+            Unique
+        );
+    }
+
+    [Test]
+    [Arguments(Beside, "Long @primary")]
+    [Arguments(InTheKey, "Long")]
+    public async Task The_key_of_the_target_widens_between_the_two_sides(string school, string id)
+    {
+        var widened = $$"""
+            module school
+            alter entity Student { alter tenant: Region }
+            alter entity Student { alter id: {{id}} }
+            alter entity Enrollment { alter tenant: Region }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            school,
+            Rows,
+            widened
+        );
+
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            school,
+            Rows,
+            widened
         );
     }
 
