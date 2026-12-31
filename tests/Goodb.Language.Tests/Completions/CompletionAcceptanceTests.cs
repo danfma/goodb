@@ -75,62 +75,9 @@ public sealed partial class CompletionAcceptanceTests
         "cannot be compared with a value of type",
     ];
 
-    private const string JsonValues =
-        "tests/Goodb.Providers.ConformanceTests/schema/json_values.goql";
-
-    private const string RosterMeetings =
-        "tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql";
-
     // Where each of KnownRefusals is, so that the same refusal at another place is seen: these hold, and not an
     // offset that a comment there says. Those of a line that is taken away go with it.
-    private static readonly KnownPlace[] KnownPlaces =
-    [
-        new(
-            JsonValues,
-            "as_decimal = e.payload[\"v\"] as Decimal",
-            "city",
-            "payload",
-            "required_city",
-            "total"
-        ),
-        new(
-            JsonValues,
-            "dollar = e.payload[\"$price\"] as Decimal",
-            "city",
-            "label",
-            "payload",
-            "required_city",
-            "total"
-        ),
-        new(
-            JsonValues,
-            "select e { id; total = e.payload[\"total\"] as Decimal }",
-            "city",
-            "label",
-            "payload",
-            "required_city"
-        ),
-        new(
-            JsonValues,
-            "total = doc[\"total\"] as Decimal ?? 0",
-            "label",
-            "payload",
-            "required_city"
-        ),
-        new(
-            JsonValues,
-            "select e { id; value = e.payload[\"v\"] as Decimal }",
-            "city",
-            "label",
-            "payload",
-            "required_city",
-            "total"
-        )
-        {
-            Times = 2,
-        },
-        new(RosterMeetings, "else update { o.note = note }", "id"),
-    ];
+    private static readonly KnownPlace[] KnownPlaces = [];
 
     [Test]
     public async Task What_is_offered_is_accepted()
