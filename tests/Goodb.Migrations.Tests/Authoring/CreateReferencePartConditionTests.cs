@@ -152,18 +152,18 @@ public class CreateReferencePartConditionTests
         string rule
     )
     {
-        string[] migrations =
-        [
+        var migrations = new[]
+        {
             $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ {rule} }} }}",
             "module school; keep entity Sheet",
             "module school; alter entity Enrollment { rename id to key }",
-        ];
+        };
 
-        string[] project =
-        [
+        var project = new[]
+        {
             $"module school; entity Enrollment {Keyed.Replace(" id:", " key:").Replace(", id)", ", key)")} "
                 + $"entity Sheet {{ {SheetMembers.Replace(", id)", ", key)")} rules {{ {rule.Replace("enrollment.id", "enrollment.key")} }} }}",
-        ];
+        };
 
         var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
 
@@ -190,13 +190,13 @@ public class CreateReferencePartConditionTests
     {
         var rekeyed = Keyed.Replace(", id)", ", number)");
 
-        string[] migrations =
-        [
+        var migrations = new[]
+        {
             $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ {rule} }} }}",
             "module school; keep entity Sheet",
             "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
                 + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }",
-        ];
+        };
 
         await Assert
             .That(Schemas.Created(migrations, $"module school; entity Enrollment {rekeyed}"))
@@ -204,11 +204,11 @@ public class CreateReferencePartConditionTests
 
         foreach (var next in new[] { "", rule.Replace("enrollment.id", "enrollment.number") })
         {
-            string[] project =
-            [
+            var project = new[]
+            {
                 $"module school; entity Enrollment {rekeyed} "
                     + $"entity Sheet {{ {SheetMembers.Replace(", id)", ", number)")} rules {{ index(seat, tenant_id, name: \"other\"); {next} }} }}",
-            ];
+            };
 
             var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
 

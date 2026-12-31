@@ -128,9 +128,11 @@ public sealed class ReferencePartConditionTests
         var taken = GeneratedOutput.Run(Remark(advised));
 
         await Assert.That(GeneratedOutput.Ids(refused)).Contains("ORM342");
+
         await Assert
             .That(GeneratedOutput.Messages(refused))
             .Contains(x => x.Contains($"'{advised}'"));
+
         await Assert.That(GeneratedOutput.Messages(taken)).IsEmpty();
 
         await Assert

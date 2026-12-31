@@ -62,7 +62,7 @@ public sealed class ReferencePartConditionMigrationConformanceTests
         string part
     )
     {
-        string[] texts = rename.Length == 0 ? [Created] : [Created, rename];
+        var texts = rename.Length == 0 ? new[] { Created } : new[] { Created, rename };
         var column = $"{reference}_{part}";
 
         var taken = "(1, 1, 'Class', 5), (2, 1, 'Break', NULL)";
@@ -108,7 +108,7 @@ public sealed class ReferencePartConditionMigrationConformanceTests
 
         var added = Authored([Bare], project);
         var removed = Authored([Bare, added], $"{Room} entity Seat {{ {Members}}}");
-        string[] texts = [Bare, added, removed];
+        var texts = new[] { Bare, added, removed };
 
         await Assert.That(added).Contains("room.id is not null");
         await Assert.That(Authored([Bare, added], project)).IsEmpty();
@@ -136,12 +136,12 @@ public sealed class ReferencePartConditionMigrationConformanceTests
     [Arguments("alter entity Room { rename id to code }")]
     public async Task A_kept_table_keeps_the_rules_over_a_part_that_changed(string change)
     {
-        string[] texts =
-        [
+        var texts = new[]
+        {
             Created.Replace("id: Int; rules { primary", "id: Int; number: Int; rules { primary"),
             "module school; keep entity Seat",
             "module school; " + change,
-        ];
+        };
 
         await using var database = await AppliedDatabase.CreateAsync();
         await AppliesAsync(database, texts);
