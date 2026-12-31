@@ -119,15 +119,15 @@ public sealed class StatementRefusalTests
     )]
     [Arguments(
         "alter entity Customer { remove unique(mail) }",
-        "(1,25): Customer has no '@unique(mail)'."
+        "(1,25): Customer has no 'unique(mail)'."
     )]
     [Arguments(
         "alter entity Customer { remove primary(mail) }",
-        "(1,25): Customer has no '@primary(mail)'."
+        "(1,25): Customer has no 'primary(mail)'."
     )]
     [Arguments(
         "alter entity Customer { remove check(name: \"x\") }",
-        "(1,25): Customer has no '@check' named \"x\"."
+        "(1,25): Customer has no 'check' named \"x\"."
     )]
     [Arguments(
         "alter entity Customer { remove @table }",

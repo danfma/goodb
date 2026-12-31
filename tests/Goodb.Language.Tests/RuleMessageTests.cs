@@ -203,6 +203,75 @@ public sealed class RuleMessageTests
         await Assert.That(afterAlter).Contains("not allowed in 'check'");
     }
 
+    [Test]
+    [Arguments("@primary(id) @primary(amount) entity E", "'primary' is written twice")]
+    [Arguments("@policy(name: \"p\") entity E", "Wrong arguments for 'policy'")]
+    [Arguments("entity E @primary(id) @primary(amount)", "'primary' is written twice")]
+    [Arguments("entity E @policy(name: \"p\")", "Wrong arguments for 'policy'")]
+    public async Task A_rule_left_outside_rules_is_named_once_it_is_read(
+        string declaration,
+        string expected
+    )
+    {
+        var messages = MessagesOf($"module d; {declaration} {{ id: Int; amount: Int; }}");
+
+        await Assert.That(string.Join("\n", messages)).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("alter entity A { add @policy(name: \"p\"); }", "Wrong arguments for 'policy'")]
+    [Arguments("alter entity A { remove @policy(name: \"p\"); }", "Wrong arguments for 'policy'")]
+    [Arguments(
+        "alter entity A { @check(count(amount) > 0, name: \"c\") add amount: Int; }",
+        "not allowed in 'check'"
+    )]
+    [Arguments(
+        "alter entity A { @check(count(amount) > 0, name: \"c\") remove check(name: \"d\"); }",
+        "not allowed in 'check'"
+    )]
+    [Arguments(
+        "declare { @check(count(amount) > 0, name: \"c\") create entity A { amount: Int; } }",
+        "not allowed in 'check'"
+    )]
+    [Arguments(
+        "alter entity A @check(amount > 0, name: \"c\");",
+        "'check' does not go after the name of 'alter entity A': a rule is changed by 'add' and 'remove'"
+    )]
+    [Arguments(
+        "create entity A @check(amount > 0, name: \"c\") { amount: Int; }",
+        "'check' goes in the 'rules' block of 'entity A'"
+    )]
+    [Arguments(
+        "alter entity A @max_length(3);",
+        "'@max_length' goes in the 'rules' block of 'entity A'"
+    )]
+    public async Task A_migration_names_a_rule_left_outside_its_place(string text, string expected)
+    {
+        var message = string.Join("\n", Parse(text).Diagnostics.Select(x => x.Message));
+
+        await Assert.That(message).Contains(expected);
+    }
+
+    [Test]
+    public async Task Sql_without_quotes_after_the_name_of_an_entity_shows_the_rules_form()
+    {
+        var messages = MessagesOf(
+            "module d; entity E @check(amount > 0, language: \"sql\", name: \"c\") { id: Int @primary; amount: Int; }"
+        );
+
+        await Assert
+            .That(string.Join("\n", messages))
+            .Contains("as in rules { check(\"length(code) = 11\"");
+    }
+
+    [Test]
+    public async Task A_member_annotation_written_twice_keeps_the_at()
+    {
+        var messages = MessagesOf("module d; entity E { id: Int @primary @primary; }");
+
+        await Assert.That(string.Join("\n", messages)).Contains("'@primary' is written twice");
+    }
+
     private static string InRules(string rule) =>
         $"module d\nentity E {{\n  id: Int @primary\n  code: String\n  amount: Int\n  rules {{\n    {rule}\n  }}\n}}";
 

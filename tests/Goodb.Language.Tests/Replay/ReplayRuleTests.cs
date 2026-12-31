@@ -245,7 +245,7 @@ public sealed class ReplayRuleTests
             "alter entity Item { remove unique(a) }"
         );
 
-        await Assert.That(said).StartsWith("ORM236 0002(1,21): Item has two '@unique(a)'");
+        await Assert.That(said).StartsWith("ORM236 0002(1,21): Item has two 'unique(a)'");
     }
 
     [Test]

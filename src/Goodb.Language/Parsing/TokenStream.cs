@@ -390,11 +390,7 @@ internal sealed class TokenStream
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
     /// <param name="readsSession">Whether the condition may read a value of the session.</param>
     /// <param name="readsNow">Whether 'std::now()' is read, for what refuses it by saying why (061, 063).</param>
-    public Expression? ReadCheck(
-        string checkedBy = "'@check'",
-        bool readsSession = false,
-        bool readsNow = false
-    )
+    public Expression? ReadCheck(string checkedBy, bool readsSession = false, bool readsNow = false)
     {
         var parser = new ExpressionParser(
             _filePath,

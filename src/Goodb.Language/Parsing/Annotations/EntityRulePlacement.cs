@@ -39,7 +39,7 @@ internal static class EntityRulePlacement
 
     /// <summary>The same of one that is read already, where no more than itself is known.</summary>
     public static string Quoted(Annotation annotation, string name) =>
-        annotation.IsRule ? $"'{name}'" : $"'@{name}'";
+        annotation.IsNamedAsRule ? $"'{name}'" : $"'@{name}'";
 
     /// <summary>
     /// What the annotations that start here stand for, by what follows them. <paramref name="isInChange"/> says that
@@ -506,7 +506,7 @@ internal static class EntityRulePlacement
                 );
             }
 
-            rules.Add(annotation with { IsRule = true });
+            rules.Add(annotation with { IsRule = true, IsNamedAsRule = true });
         }
 
         tokens.EndsItem(inBlock: true, startsNext: () => StartsRuleInBlock(tokens));

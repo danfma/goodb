@@ -90,7 +90,7 @@ internal sealed class ConstraintRemoval
 
         return Refuse(
             change.Location,
-            $"{_entity.Name} has no '@unique({string.Join(", ", members)})'"
+            $"{_entity.Name} has no 'unique({string.Join(", ", members)})'"
                 + (change.Name is null ? "." : $" named \"{change.Name}\".")
         );
     }
@@ -98,7 +98,7 @@ internal sealed class ConstraintRemoval
     private bool RefuseTwo(RemoveUnique change, List<string> members, List<string> names) =>
         Refuse(
             change.Location,
-            $"{_entity.Name} has two '@unique({string.Join(", ", members)})', \"{string.Join("\" and \"", names)}\"; "
+            $"{_entity.Name} has two 'unique({string.Join(", ", members)})', \"{string.Join("\" and \"", names)}\"; "
                 + "say which with 'name:'."
         );
 
@@ -116,7 +116,7 @@ internal sealed class ConstraintRemoval
         return RemoveMatching(
             Matches,
             change.Location,
-            $"{_entity.Name} has no '@primary({string.Join(", ", members)})'."
+            $"{_entity.Name} has no 'primary({string.Join(", ", members)})'."
         );
     }
 
@@ -127,7 +127,7 @@ internal sealed class ConstraintRemoval
                 && (change.Database is null || change.Database == constraint.Database)
                 && IsNamed(constraint, owner, change.Name),
             change.Location,
-            $"{_entity.Name} has no '@check' named \"{change.Name}\"."
+            $"{_entity.Name} has no 'check' named \"{change.Name}\"."
         );
 
     private bool Remove(RemoveTable change)

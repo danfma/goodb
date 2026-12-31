@@ -697,10 +697,12 @@ internal sealed class SchemaParser
 
         var brokenBefore = _brokenTypes.Count;
         var written = $"{kind.Noun()} {name}";
-        var afterName = AnnotationReader.ReadAfterName(_tokens, written);
+        var afterName = AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration);
         ExpectAtCursor("extending");
         var extends = ParseExtends();
-        afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
+        afterName.AddRange(
+            AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration)
+        );
         MemberNamesInAnnotations.Say(_tokens.Said, afterName, name, isOfEntity: true);
 
         var entityTarget = new AnnotationTarget(kind.Declaration(), name);

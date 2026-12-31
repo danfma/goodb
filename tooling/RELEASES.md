@@ -7,7 +7,11 @@
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,
   `'unique'` or `'policy'`, and no longer `'@check'`, `'@index'` or `'@policy'`. A member annotation keeps its `@`.
 - So do the syntax errors of a rule, a rule written twice and `ORM109`, whose example is now `policy(…)`.
-- `ORM501` for `@check` or `@index` left in front of an entity shows `rules { … }`, and after `add` the bare rule.
+- `ORM501` for `@check` or `@index` left in front of an entity or after its name shows `rules { … }`, and after `add`
+  the bare rule.
+- A rule that was left outside `rules`, before an entity, after its name or in a change of a migration, is named the
+  same way. So is one that a migration cannot `remove`. After `alter entity A`, which has no `rules` block, the message
+  says that a rule is changed by `add` and `remove`.
 
 ### Migrations — a shared part that changes on both sides is planned (#162)
 

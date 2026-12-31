@@ -38,7 +38,7 @@ internal sealed partial class MigrationParser
                 continue;
             }
 
-            var annotations = AnnotationReader.Read(_tokens);
+            var annotations = AnnotationReader.ReadInFront(_tokens, isInChange: true);
             RefuseDangling(annotations);
 
             if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)

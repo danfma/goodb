@@ -106,12 +106,12 @@ public sealed class AnnotationPlaceTests
     [Arguments(
         "@check(a > 0)",
         "abstract entity B @check(a > 0) { a: Int; } entity E extending B { id: Int @primary; }",
-        "'@check' goes in the 'rules' block of 'abstract entity B', not after its name"
+        "'check' goes in the 'rules' block of 'abstract entity B', not after its name"
     )]
     [Arguments(
         "@check(a > 0)",
         "trait T @check(a > 0) { a: Int; } entity E extending T { id: Int @primary; }",
-        "'@check' goes in the 'rules' block of 'trait T', not after its name"
+        "'check' goes in the 'rules' block of 'trait T', not after its name"
     )]
     public async Task Refuses_an_annotation_after_the_name_of_an_entity(
         string annotation,

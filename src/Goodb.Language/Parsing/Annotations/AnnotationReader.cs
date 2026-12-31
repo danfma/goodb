@@ -125,30 +125,46 @@ internal static class AnnotationReader
     /// </summary>
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="declaration">What they stand on, such as <c>entity User</c>.</param>
-    /// <param name="site">None for a record, which takes no rule.</param>
+    /// <param name="site">
+    /// <see cref="OldRuleSite.Change"/> after <c>alter entity</c>, which has no <c>rules</c> block, and
+    /// <see cref="OldRuleSite.None"/> for a record, which takes no rule.
+    /// </param>
     public static List<Annotation> ReadAfterName(
         TokenStream tokens,
         string declaration,
-        OldRuleSite site = OldRuleSite.Declaration
+        OldRuleSite site
     )
     {
         var annotations = ReadAt(tokens, site);
 
         foreach (var annotation in annotations)
         {
-            var message =
-                annotation.Name == AnnotationCatalog.Table
-                    ? $"'@{annotation.Name}' goes before '{declaration}', not after its name"
-                    : $"'@{annotation.Name}' goes in the 'rules' block of '{declaration}', not after its name";
-
             tokens.Report(
                 DiagnosticDescriptors.InvalidAnnotationOrTarget,
                 annotation.Location,
-                message
+                MisplacedAfterName(annotation, declaration, site)
             );
         }
 
         return annotations;
+    }
+
+    private static string MisplacedAfterName(
+        Annotation annotation,
+        string declaration,
+        OldRuleSite site
+    )
+    {
+        if (annotation.Name == AnnotationCatalog.Table)
+        {
+            return $"'@{annotation.Name}' goes before '{declaration}', not after its name";
+        }
+
+        var named = EntityRulePlacement.Quoted(annotation, annotation.Name);
+
+        return annotation.IsNamedAsRule && site == OldRuleSite.Change
+            ? $"{named} does not go after the name of 'alter {declaration}': a rule is changed by 'add' and 'remove'"
+            : $"{named} goes in the 'rules' block of '{declaration}', not after its name";
     }
 
     private static void Add(List<Annotation> annotations, Annotation? annotation)
@@ -400,6 +416,7 @@ internal static class AnnotationReader
         {
             Cursor = cursor,
             IsRule = isRule,
+            IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, string.Empty, isRule),
         };
     }
 
@@ -448,6 +465,7 @@ internal static class AnnotationReader
             )
             {
                 IsRule = isRule,
+                IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, name.Text, isRule),
                 HasRemovedTarget = hasRemovedTarget,
             };
         }
@@ -486,6 +504,7 @@ internal static class AnnotationReader
                 Cursor = body.Cursor,
                 ModuleWritten = body.ModuleWritten,
                 IsRule = isRule,
+                IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, name.Text, isRule),
                 Captured = captured,
                 HasRemovedTarget = body.HasRemovedTarget,
             };

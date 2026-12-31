@@ -319,7 +319,7 @@ internal sealed partial class MigrationParser
             $"{verb} entity {entity.Name}"
         );
 
-        var declared = ReadEntityAnnotations(annotations, entity);
+        var declared = ReadEntityAnnotations(annotations, entity, OldRuleSite.Declaration);
 
         if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
         {
@@ -590,14 +590,14 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var declared = ReadEntityAnnotations(annotations, entity);
+        var declared = ReadEntityAnnotations(annotations, entity, OldRuleSite.Change);
 
         foreach (var constraint in declared.Constraints)
         {
             _tokens.Report(
                 DiagnosticDescriptors.MigrationSyntaxError,
                 constraint.Location,
-                "only '@table' goes before 'alter entity'; '@primary', '@unique' and '@check' are changed by 'add' and "
+                "only '@table' goes before 'alter entity'; 'primary', 'unique' and 'check' are changed by 'add' and "
                     + "'remove'"
             );
         }
@@ -855,7 +855,7 @@ internal sealed partial class MigrationParser
 
     private StructuralStatement? ReadDeclaredChange()
     {
-        RefuseDangling(AnnotationReader.Read(_tokens));
+        RefuseDangling(AnnotationReader.ReadInFront(_tokens));
 
         switch (_tokens.Current.Kind == TokenKind.Identifier ? _tokens.Current.Text : null)
         {
@@ -1008,10 +1008,11 @@ internal sealed partial class MigrationParser
     // Those in front of 'entity', which is their place, and any after the name, which are refused and applied.
     private DeclaredAnnotations ReadEntityAnnotations(
         IReadOnlyList<Annotation> annotations,
-        DeclarationName entity
+        DeclarationName entity,
+        OldRuleSite site
     )
     {
-        var afterName = AnnotationReader.ReadAfterName(_tokens, $"entity {entity.Name}");
+        var afterName = AnnotationReader.ReadAfterName(_tokens, $"entity {entity.Name}", site);
 
         return DeclarationAnnotations.Read(
             _tokens,

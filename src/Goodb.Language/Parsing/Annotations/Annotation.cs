@@ -89,6 +89,12 @@ internal sealed record Annotation(
     public bool IsRule { get; init; }
 
     /// <summary>
+    /// Whether a message names this without <c>@</c>: a rule, or a rule of an entity that was left outside
+    /// <c>rules</c>, which only the place where it was read tells (085).
+    /// </summary>
+    public bool IsNamedAsRule { get; init; }
+
+    /// <summary>
     /// Expectations buffered while reading this annotation's parentheses, published only once its target is known.
     /// Always <see langword="null"/> during a build.
     /// </summary>
