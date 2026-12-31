@@ -31,14 +31,14 @@ public sealed class RefusedValuePathTests
         "at.date.year > 2000",
         "does not read the parts of a date or of a moment, such as 'at.date'"
     )]
-    [Arguments("day.hour > 2", "'hour' is no member of a Date")]
+    [Arguments("day.hour > 2", "'hour' is no member of the type Date")]
     [Arguments("clock.hour > 2", "GoodbQL reads no part of a Time")]
     [Arguments("name.Length > 2", "does not read 'Length' of a String")]
     [Arguments("data.Length > 2", "does not read 'Length' of a Bytes")]
-    [Arguments("name.size > 2", "'size' is no member of a String")]
+    [Arguments("name.size > 2", "'size' is no member of the type String")]
     [Arguments("doc.total > 2", "does not read inside a Json")]
     [Arguments("text.total > 2", "does not read inside a JsonText")]
-    [Arguments("n.value > 2", "'value' is no member of a Int")]
+    [Arguments("n.value > 2", "'value' is no member of the type Int")]
     [Arguments(
         "owner.id > 2",
         "relationship navigation is not allowed in a check expression; 'owner' alone"
@@ -117,7 +117,38 @@ public sealed class RefusedValuePathTests
         await Assert.That(result).DoesNotContain("::check(");
     }
 
-    private static string Run(string rule, string? databases = null)
+    // The 'where' of a 'matched by' is read as the condition of an index, and no SQL is picked by it.
+    [Test]
+    [Arguments("e.visits.count > 0", "relationship navigation is not allowed")]
+    [Arguments("e.tags.count > 0", "'tags' is a collection")]
+    [Arguments("e.at.year > 2000", "an index does not read the parts of a date or of a moment")]
+    public async Task The_condition_of_a_matched_by_says_what_it_does_not_read(
+        string condition,
+        string message
+    )
+    {
+        var result = Run(
+            "unique(n, where: n > 0)",
+            unit: $"mutation m(id: Int) {{ insert Event e matched by e.n where {condition} {{ e.id = id }} else discard }}"
+        );
+
+        await Assert.That(result).Contains("ORM509 ");
+        await Assert.That(result).Contains(message);
+        await Assert.That(result).DoesNotContain("is not defined");
+        await Assert.That(result).DoesNotContain("language:");
+    }
+
+    [Test]
+    public async Task The_advised_condition_of_an_index_builds()
+    {
+        var result = Run(
+            "postgres::index(n, where: \"extract(year from day) > 2000\", language: \"sql\", name: \"recent\")"
+        );
+
+        await Assert.That(result).IsEmpty();
+    }
+
+    private static string Run(string rule, string? databases = null, string unit = "")
     {
         var schema = $$"""
             module app
@@ -139,6 +170,7 @@ public sealed class RefusedValuePathTests
               tags: Set<String>(table: "tags")
               rules { {{rule}} }
             }
+            {{unit}}
             """;
 
         var options = new Dictionary<string, string>();

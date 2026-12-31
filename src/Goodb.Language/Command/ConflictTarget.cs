@@ -262,7 +262,8 @@ internal abstract record ConflictTarget
                 convention,
                 database,
                 diagnostics,
-                alias
+                alias,
+                entity
             );
 
             return condition is null ? null : new ExpressionCondition(condition);

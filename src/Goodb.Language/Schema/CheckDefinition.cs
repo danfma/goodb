@@ -314,23 +314,15 @@ internal static class CheckDefinition
                 entity
             );
 
-        // A reference of one column is the key that a path through it is most often written for.
-        private static string KeyOf(PropertyModel? reference) =>
-            reference is not null && !EntityColumns.IsSeveralColumns(reference)
-                ? $"; '{reference.Name}' alone is the key that the reference holds"
-                : "";
-
-        // A policy has no SQL of its own to fall back to, so it is told to compare the value.
+        // A policy has no SQL of its own to fall back to, so it is told to compare the value. The 'where' of a 'matched
+        // by', which names the row, picks no condition that is written in SQL: nothing is advised there.
         private string InsteadOfPart(PropertyModel member) =>
             IsPolicy ? $"; compare '{member.Name}' itself"
+            : Alias is not null ? ""
             : IsOfAnIndex
-                ? "; write the condition of 'where:' in SQL, with language: \"sql\" and a name:"
+                ? "; write the condition of 'where:' in SQL, with language: \"sql\" and a name:, which every database "
+                    + "that holds the index has to run"
             : BoundOfLength(member) + CheckInSql(member);
-
-        private static string BoundOfLength(PropertyModel member) =>
-            member.DslType is "String" or "Bytes"
-                ? "; bound it with @min_length or @max_length, or else"
-                : ";";
 
         private string CheckInSql(PropertyModel member)
         {
@@ -485,6 +477,17 @@ internal static class CheckDefinition
                 member?.Name ?? "a literal",
                 type
             );
+
+        // A reference of one column is the key that a path through it is most often written for.
+        private static string KeyOf(PropertyModel? reference) =>
+            reference is not null && !EntityColumns.IsSeveralColumns(reference)
+                ? $"; '{reference.Name}' alone is the key that the reference holds"
+                : "";
+
+        private static string BoundOfLength(PropertyModel member) =>
+            member.DslType is "String" or "Bytes"
+                ? "; bound it with @min_length or @max_length, or else"
+                : ";";
 
         // The translator has refused a date and time that is not of its type.
         private static SqlExpr Definition(LiteralExpression literal, GoodbType type)

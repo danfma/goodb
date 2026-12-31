@@ -44,6 +44,7 @@ public sealed class TypedCheckMigrationConformanceTests
           day: Date
           at: DateTime
           rules {
+            postgres::index(at, where: "extract(year from day) > 2000", language: "sql", name: "item_recent")
             postgres::check("extract(year from day) > 2000", language: "sql", name: "item_day")
             sqlite::check("day > '2000-12-31'", language: "sql", name: "item_day")
             postgres::check("extract(year from at at time zone 'UTC') > 2000", language: "sql", name: "item_at")
