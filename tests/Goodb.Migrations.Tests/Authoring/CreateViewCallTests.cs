@@ -1,4 +1,8 @@
 using System;
+using System.Linq;
+using Goodb.Migrations.Authoring;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Migrations.Files;
 using static Goodb.Migrations.Tests.Authoring.Schemas;
 
 namespace Goodb.Migrations.Tests.Authoring;
@@ -220,36 +224,46 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first, second], Sales(Distinct, Counted))).IsEmpty();
     }
 
-    // A replay reads the view with the function until that is dropped, which is for a person to write.
+    // A replay reads the view with the function until that is dropped, so that no file says what the schema says.
     [Test]
-    public async Task A_view_whose_distinct_is_a_call_no_more_says_what_to_write()
+    public async Task A_view_whose_distinct_is_a_call_no_more_is_refused()
     {
         var first = Created([], Sales(Distinct, Counted));
-        var second = Created([first], Sales(Counted));
 
-        await Assert.That(second).Contains("todo");
-        await Assert.That(second).DoesNotContain("\nalter view");
-        await Assert.That(second).Contains("drop the view, after those that read it");
-        await Assert.That(second).Contains("Else they are lost on PostgreSQL");
-        await Assert.That(second).Contains("write 'select distinct' without the parentheses");
-        await Assert.That(second).Contains("// create view Counted {");
-
-        const string written =
-            "module sales\ndrop view Counted\ndrop function distinct\ncreate " + Counted;
-
-        await Assert.That(Created([first, written], Sales(Counted))).IsEmpty();
+        await Refused(first, Sales(Counted), "Counted");
     }
 
-    // The way that the 'todo' names to keep the privileges of the view.
+    [Test]
+    public async Task A_new_view_that_would_call_the_former_function_is_refused() =>
+        await Refused(Called, Sales(Counted), "Counted");
+
+    [Test]
+    public async Task An_external_view_that_would_call_the_former_function_is_refused() =>
+        await Refused(Called + External, Sales(Counted), "Counted");
+
+    [Test]
+    public async Task A_view_under_another_is_refused_alone()
+    {
+        var first = Created([], Sales(Distinct, Counted));
+
+        await Refused(first, Sales(CountedMore, Big), "Counted");
+    }
+
+    [Test]
+    public async Task Each_view_that_would_call_the_former_function_is_refused() =>
+        await Refused(
+            Called,
+            Sales(Counted, Counted.Replace("view Counted", "view Again", StringComparison.Ordinal)),
+            "Again",
+            "Counted"
+        );
+
+    // The way that the message names, which keeps what the database holds of a view that it has.
     [Test]
     public async Task A_view_that_selects_distinct_without_parentheses_is_altered()
     {
         var first = Created([], Sales(Distinct, Counted));
-
-        var changed = Sales(
-            Counted.Replace("distinct(t.amount)", "distinct t.amount", StringComparison.Ordinal)
-        );
-
+        var changed = Sales(Unwrapped(Counted));
         var second = Created([first], changed);
 
         await Assert.That(second).Contains("\nalter view Counted");
@@ -261,70 +275,81 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first, dropped], changed)).IsEmpty();
     }
 
-    // A view that reads one that waits would be refused without it, and the file with the 'todo' never written.
     [Test]
-    public async Task A_new_view_over_a_changed_one_that_waits_waits_too()
+    [Arguments("", "create view Counted")]
+    [Arguments(External, "adopt view Counted")]
+    public async Task One_that_the_migrations_did_not_make_is_declared_without_parentheses(
+        string external,
+        string statement
+    )
     {
-        var first = Created([], Sales(Distinct, Counted));
-        var second = Created([first], Sales(CountedMore, Big));
+        var changed = Sales(Unwrapped(Counted));
+        var second = Created([Called + external], changed);
 
-        await Assert.That(second).Contains("drop the view, after those that read it");
-        await Assert.That(second).Contains("// Once what is left above is decided, write:");
-        await Assert.That(second).Contains("// create view Big {");
-        await Assert.That(second).DoesNotContain("\ncreate view Big");
+        await Assert.That(second).Contains("\n" + statement);
+        await Assert.That(second).DoesNotContain("todo");
 
-        var written =
-            "module sales\ndrop view Counted\ndrop function distinct\ncreate "
-            + CountedMore
-            + "create "
-            + Big;
-
-        await Assert.That(Created([first, written], Sales(CountedMore, Big))).IsEmpty();
+        var dropped = second + "\ndrop function distinct\n";
+        await Assert.That(Created([Called + external, dropped], changed)).IsEmpty();
     }
 
+    // What is beside the view is written as ever, once nothing is refused.
     [Test]
-    public async Task A_new_view_over_a_new_one_that_waits_waits_too()
+    public async Task A_member_leaves_beside_the_view_that_has_no_parentheses_any_more()
     {
-        var second = Created([Called], Sales(CountedMore, Big));
+        const string noted = "view Noted { from s in Sale select { s.id; s.note } }\n";
+        const string sale = "entity Sale { id: Int @primary; amount: Int; note: String }\n";
 
-        await Assert.That(second).Contains("// Once what is left above is decided, write:");
-        await Assert.That(second).Contains("// create view Big {");
-        await Assert.That(second).DoesNotContain("\ncreate view Big");
+        var first = Created([], "module sales\n" + Distinct + Counted + noted + sale);
 
-        var written =
-            "module sales\ndrop function distinct\ncreate " + CountedMore + "create " + Big;
+        string Schema(string counted) =>
+            Sales(counted, noted.Replace("s.note", "s.amount", StringComparison.Ordinal));
 
-        await Assert.That(Created([Called, written], Sales(CountedMore, Big))).IsEmpty();
+        await Refused(first, Schema(Counted), "Counted");
+
+        var changed = Schema(Unwrapped(Counted));
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("keep note");
+        await Assert.That(second).Contains("\nalter view Noted");
+
+        var dropped = second + "\ndrop function distinct\n";
+        await Assert.That(Created([first, dropped], changed)).IsEmpty();
     }
 
-    [Test]
-    public async Task A_new_view_whose_distinct_is_a_call_no_more_is_not_dropped()
+    private static string Unwrapped(string view) =>
+        view.Replace("distinct(t.amount)", "distinct t.amount", StringComparison.Ordinal);
+
+    private static async Task Refused(string migration, string schema, params string[] views)
     {
-        var second = Created([Called], Sales(Counted));
+        var proposal = MigrationProposal.Of(
+            [
+                new MigrationDirectoryFile("migrations/0001_init.goml", migration),
+                new MigrationDirectoryFile(
+                    "migrations/migrations.lock",
+                    $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(migration).Value} 1\n"
+                ),
+            ],
+            new MigrationRequest(Sources(schema))
+        );
 
-        await Assert.That(second).Contains("// Write 'drop function distinct', and then:");
-        await Assert.That(second).Contains("// create view Counted {");
-        await Assert.That(second).DoesNotContain("drop the view");
+        var errors = proposal.Diagnostics.Where(x => x.IsError).OrderBy(x => x.Message).ToList();
 
-        const string written = "module sales\ndrop function distinct\ncreate " + Counted;
+        await Assert.That(proposal.File).IsNull();
+        await Assert
+            .That(errors.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(views.Select(_ => "ORM688"));
 
-        await Assert.That(Created([Called, written], Sales(Counted))).IsEmpty();
-    }
+        foreach (var (error, view) in errors.Zip(views))
+        {
+            await Assert
+                .That(error.Message)
+                .IsEqualTo(
+                    $"View '{view}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema without the parentheses, 'select distinct x', and run 'goodb migration create' again"
+                );
 
-    [Test]
-    public async Task An_external_view_whose_distinct_is_a_call_no_more_is_adopted()
-    {
-        const string first = Called + External;
-        var second = Created([first], Sales(Counted));
-
-        await Assert.That(second).Contains("// Write 'drop function distinct', and then:");
-        await Assert.That(second).Contains("// adopt view Counted {");
-        await Assert.That(second).DoesNotContain("create view Counted");
-        await Assert.That(second).DoesNotContain("drop the view");
-
-        const string written = "module sales\ndrop function distinct\nadopt " + Counted;
-
-        await Assert.That(Created([first, written], Sales(Counted))).IsEmpty();
+            await Assert.That(error.Location?.FilePath).IsEqualTo("schema/f0.goql");
+        }
     }
 
     private static int Count(string text, string part) =>

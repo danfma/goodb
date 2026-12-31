@@ -880,10 +880,10 @@ One that views alone call is written, with the views that change.
 
 `select distinct (…)` in a view is the call of a `function distinct` where the module has one at that statement, as in the
 build, and distinct values elsewhere. So a schema that begins to declare it gets an `alter view`, though the text of the
-view is the same. For one that declares it no more `create` leaves a `todo`, and for the views after it: write
-`drop function distinct`, then `create view`, or `adopt view` for an external one. A view that the migrations made is
-dropped first, which loses its owner, privileges and comments on PostgreSQL; to keep them, write `select distinct`
-without the parentheses in the schema instead, run `create` for an `alter view`, and then drop the function.
+view is the same. For one that declares it no more while the migrations still have it, `create` writes no file and says
+so of the view (`ORM688`): write `select distinct x`, without the parentheses, and run `create` again. A view that the
+migrations made gets an `alter view`, which keeps its owner, privileges and comments, and `drop function distinct` can
+follow.
 
 The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
 that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows

@@ -4,12 +4,14 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -108,7 +110,11 @@ internal sealed class MigrationPlanner
             planner._blockage.UnmovedModules
         )
         {
-            Refused = [.. planner._changed.SelectMany(x => x.Changes.Refused)],
+            Refused =
+            [
+                .. planner._changed.SelectMany(x => x.Changes.Refused),
+                .. planner.ViewsThatWouldCall(),
+            ],
             MovedFunctions = planner._moved,
             HasDeclare = !planner._declare.IsEmpty,
         };
@@ -228,12 +234,9 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // After all that they may read.
+    // After all that they may read. While something is left to decide, what they read is not known to be there.
     private void WriteViews()
     {
-        // A view that waits for a person keeps those after it waiting too, which may read it.
-        var waits = ViewsAwaitDecision;
-
         foreach (var (view, lines) in _views.Declared)
         {
             if (_leaving.Any(x => IsTableUnder(view, x)))
@@ -249,23 +252,7 @@ internal sealed class MigrationPlanner
                     )
                 );
             }
-            else if (IsReadAsCallOfFormerFunction(view))
-            {
-                _migration.Add(
-                    view.Module,
-                    new ChangeLine(
-                        "todo",
-                        [
-                            $"'{view.Name}' selects distinct values, and 'distinct (' calls 'function distinct' while the migrations have it.",
-                            .. WaysOutOfTheCall(view),
-                            .. _views.DeclarationAnewOf(view),
-                        ]
-                    )
-                );
-
-                waits = true;
-            }
-            else if (!waits)
+            else if (_blockage.Entities.Count == 0)
             {
                 _migration.AddVerbatim(view.Module, lines);
             }
@@ -279,17 +266,18 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // What to do ahead of the statement of the view. Only a view that the migrations made is there to be dropped.
-    private IReadOnlyList<string> WaysOutOfTheCall(ViewShape view) =>
-        _views.IsMade(view)
-            ?
-            [
-                "To keep its owner, privileges and comments, write 'select distinct' without the parentheses in the schema and create this migration again: it gets an 'alter view', after which write 'drop function distinct'.",
-                "Else they are lost on PostgreSQL: drop the view, after those that read it, write 'drop function distinct', and then create it, and those again after it:",
-            ]
-            : ["Write 'drop function distinct', and then:"];
+    // A replay reads such a view with the function until that is dropped, so that no file says what the schema says.
+    private IEnumerable<DiagnosticInfo> ViewsThatWouldCall() =>
+        _views
+            .Declared.Where(x => IsReadAsCallOfFormerFunction(x.View))
+            .Select(x =>
+                ViewRules.Problem(
+                    x.View.Model.NameLocation,
+                    $"View '{x.View.Name}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema without the parentheses, 'select distinct x', and run 'goodb migration create' again"
+                )
+            );
 
-    // The schema has the function no more, and a replay reads the view with it until a person drops it.
+    // The schema has the function no more, and the migrations still have it.
     private bool IsReadAsCallOfFormerFunction(ViewShape view) =>
         view.HasDistinctBeforeParenthesis
         && HasDistinct(_replayed.FunctionsOf(view.Module))

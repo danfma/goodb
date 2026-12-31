@@ -30,7 +30,7 @@ yours. A query that is a source says `ORM687`, as before.
   and its own file was refused: `Unit 'V' calls 'f', which is not declared`.
 - `alter function` makes the views that call it again, and `drop function` is refused while one does.
 - `select distinct (…)` in the view of a migration is the call where the module declares a `function distinct`, as in the build.
-  Once the schema declares it no more, `create` leaves a `todo` that says what to write.
+  While the migrations have it and the schema does not, `create` refuses such a view (`ORM688`): write `select distinct x`.
 
 ### Language — a name that no record can have is `ORM115` in every `select`, and `into` takes it in all (#327)
 
