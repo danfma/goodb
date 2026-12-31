@@ -75,8 +75,6 @@ public sealed class GeneratedCodeAfterErrorsTests
         "query q() { from f in Free select { f.name; n = count(from h in Held select h) } }",
     ];
 
-    public static IEnumerable<string> EveryUnit() => Units;
-
     [Test]
     [MethodDataSource(nameof(EveryUnit))]
     public async Task A_unit_compiles_without_the_error(string unit)
@@ -210,6 +208,8 @@ public sealed class GeneratedCodeAfterErrorsTests
 
         await Assert.That(GeneratedCodeCompilation.Errors(files, string.Empty)).IsEmpty();
     }
+
+    public static IEnumerable<string> EveryUnit() => Units;
 
     private static IEnumerable<string> Told(string[] files) =>
         Run(InOneModule(files)).Diagnostics.Select(x => x.Id);
