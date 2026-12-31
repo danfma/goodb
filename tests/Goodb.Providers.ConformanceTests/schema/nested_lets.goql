@@ -1,0 +1,305 @@
+# Feature 103: a `let` of an inner query is computed once for each row of every loop around it.
+module nested_lets
+
+# Each call gives the next number, so equal numbers are one call. PostgreSQL is told that it is costly.
+function next_number(): Long = postgres::"nested_lets.next_number", sqlite::"calls_next_number"
+function next_after(value: Int): Long = postgres::"nested_lets.next_after", sqlite::"calls_next_after"
+function next_named(value: String): Long = postgres::"nested_lets.next_named", sqlite::"calls_next_named"
+function given(value: Long) { value == value ? value : value }
+
+entity Owner {
+  id: Int @primary
+  name: String
+  items: Set<Item>
+}
+
+entity Item {
+  id: Int @primary
+  owner: Owner
+}
+
+entity Spot {
+  line: Int
+  place: Int
+  rules { primary(line, place) }
+}
+
+mutation add_owner(id: Int, name: String) { insert Owner o { o.id = id; o.name = name } }
+mutation add_item(id: Int, owner: Int) { insert Item i { i.id = id; i.owner.id = owner } }
+mutation add_spot(line: Int, place: Int) { insert Spot s { s.line = line; s.place = place } }
+
+query apart() {
+  from o in Owner
+  select { o.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query apart_read_once() {
+  from o in Owner
+  select { o.id; rows = (from i in Item let n = next_number() select { i.id; n }) }
+}
+
+query apart_read_once_in_where() {
+  from o in Owner
+  select { o.id; rows = (from i in Item let n = next_number() where n > i.id - i.id + 5 select { i.id }) }
+}
+
+query of_the_owner() {
+  from o in Owner
+  select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query of_the_owner_read_once() {
+  from o in Owner
+  select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n }) }
+}
+
+query of_the_owner_of_pairs() {
+  from o in Owner
+  join s in Spot on s.line > o.id - 10
+  select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query of_the_owner_of_pairs_read_once() {
+  from o in Owner
+  join s in Spot on s.line > o.id - 10
+  select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n }) }
+}
+
+query compared() {
+  from o in Owner
+  select {
+    o.id
+    rows = (from i in Item where i.id > o.id - 10 let n = next_number() select { i.id; n; again = given(n) })
+  }
+}
+
+query of_the_inner_row() {
+  from o in Owner
+  select { o.id; rows = (from i in Item let n = next_after(i.id) select { i.id; n; again = given(n) }) }
+}
+
+query of_the_outer_row() {
+  from o in Owner
+  select { o.id; rows = (from i in Item let n = next_after(o.id) select { i.id; n; again = given(n) }) }
+}
+
+query of_a_reference_of_the_outer_row() {
+  from i in Item
+  select { i.id; rows = (from s in Spot let n = next_named(i.owner.name) select { s.line; n; again = given(n) }) }
+}
+
+query three_levels() {
+  from o in Owner
+  select {
+    o.id
+    spots = (
+      from s in Spot
+      select { s.line; n = sum(from i in Item let n = next_number() select n + n) }
+    )
+  }
+}
+
+query three_levels_of_the_middle() {
+  from o in Owner
+  select {
+    o.id
+    spots = (
+      from s in Spot
+      select { s.line; n = sum(from i in Item let n = next_after(s.line) select n + n) }
+    )
+  }
+}
+
+query three_levels_of_the_middle_alone() {
+  from o in Owner
+  select {
+    o.id
+    spots = (
+      from s in Spot
+      let n = next_number()
+      select { s.line; n; again = given(n); of_items = sum(from i in Item select n + i.id - i.id) }
+    )
+  }
+}
+
+query summed() {
+  from o in Owner
+  select { o.id; n = sum(from i in Item let n = next_number() select n + n) }
+}
+
+query summed_read_once() {
+  from o in Owner
+  select { o.id; n = sum(from i in Item let n = next_number() select n) }
+}
+
+query counted() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(from i in Item let n = next_number() where n > i.id - i.id + 5 && given(n) > i.id - i.id + 5 select i) }
+}
+
+query kept_by_least() {
+  from o in Owner
+  where min(from i in Item let n = next_number() select given(n) + n) > o.id - o.id + 10
+  select { o.id }
+}
+
+query ordered_by_least() {
+  from o in Owner
+  order by min(from i in Item let n = next_number() select n + n) descending
+  select { o.id }
+}
+
+query kept_by_any() {
+  from o in Owner
+  where any(from i in Item let n = next_number() where n > i.id - i.id + 5 && given(n) > i.id - i.id + 5 select i) == (o.id > 0)
+  select { o.id }
+}
+
+query kept_by_any_read_once() {
+  from o in Owner
+  where any(from i in Item let n = next_number() where n > i.id - i.id + 5 select i) == (o.id > 0)
+  select { o.id }
+}
+
+query kept_by_all() {
+  from o in Owner
+  where all(from i in Item let n = next_number() select n <= 5 && given(n) <= 5) == (o.id > 0)
+  select { o.id }
+}
+
+query after_a_group() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item
+      group i by owner = i.owner.id into g
+      order by g.owner
+      take 3
+      let n = next_number()
+      select { g.owner; n; again = given(n) }
+    )
+  }
+}
+
+query after_a_group_of_the_owner() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item
+      where i.owner.id == o.id
+      group i by i.id into g
+      let n = next_number()
+      select { g.id; n }
+    )
+  }
+}
+
+query after_a_page() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item order by i.id take 3
+      let n = next_number()
+      select { i.id; n; again = given(n) }
+    )
+  }
+}
+
+query after_a_pick() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from i in Item order by i.id pick 1 per i.owner.id
+      let n = next_number()
+      select { i.id; n; again = given(n) }
+    )
+  }
+}
+
+query outer_pairs() {
+  from o in Owner
+  join s in Spot on s.line > o.id - 10
+  select { o.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query outer_spots() {
+  from s in Spot
+  select { s.line; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query outer_groups() {
+  from i in Item
+  group i by owner = i.owner.id into g
+  select { g.owner; rows = (from x in Item let n = next_number() select { x.id; n; again = given(n) }) }
+}
+
+query outer_computed_groups() {
+  from i in Item
+  group i by half = i.id / 2 into g
+  select { g.half; rows = (from x in Item let n = next_number() select { x.id; n; again = given(n) }) }
+}
+
+query outer_page() {
+  from o in Owner order by o.id take 3
+  select { o.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query outer_pick() {
+  from o in Owner order by o.id pick 1 per o.name
+  select { o.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query outer_query() {
+  from x in (from o in Owner select { o.id; o.name })
+  select { x.id; rows = (from i in Item let n = next_number() select { i.id; n; again = given(n) }) }
+}
+
+query inner_query() {
+  from o in Owner
+  select {
+    o.id
+    rows = (
+      from x in (from i in Item let n = next_number() select { i.id; n = n; again = given(n) })
+      select { x.id; x.n; x.again }
+    )
+  }
+}
+
+query inner_query_read_once() {
+  from o in Owner
+  select { o.id; rows = (from x in (from i in Item let n = next_number() select { i.id; n = n }) select { x.id; x.n }) }
+}
+
+query named() {
+  from o in Owner
+  let items = (from i in Item let n = next_number() select { i.id; n; again = given(n) })
+  select { o.id; rows = items }
+}
+
+mutation rename_by_any() {
+  update Owner o
+  where any(from i in Item let n = next_number() where n > i.id - i.id + 5 && given(n) > i.id - i.id + 5 select i) == (o.id > 0)
+  set { o.name = "c" }
+}
+
+mutation remove_by_any() {
+  delete Spot s where any(from i in Item let n = next_number() where n > i.id - i.id + 5 select i) == (s.line > 0)
+}
+
+# The sum is of each pair, and is never one that is zero or less.
+query joined_by_sum() {
+  from o in Owner
+  join s in Spot on s.line > 0 && sum(from i in Item let n = next_number() select n + n) > o.id - o.id + 100
+  select { o.id; s.line }
+}
+
+query of_a_value_twice() {
+  from o in Owner
+  let n = sum(from i in Item let n = next_number() select n + n)
+  select { o.id; n; again = given(n) }
+}

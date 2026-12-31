@@ -59,6 +59,11 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
   that it saw before. This holds for every `let` of a query that calls a function of the database, whether a function with a
   body is called or not. What calls none is the same for every row, and is not tied. Two things are as they were before: a
   value that names a member is tied to nothing else, and a `let` after a `group` with no page is written where it is read.
+
+  A `let` of an inner query is once for each row of every loop around it, not of its own alone: it is tied to what tells the
+  rows of each of them apart as well, unless it names something of that row. So is one that is read once, where the inner
+  query does not choose its rows by the whole key of the row around, since a database computes such a query once and keeps what it
+  gave. After a `group` with no page there is no place to tie it, and it is `ORM703` there under the same condition.
 - **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. Nor
   is a `let` that only such arguments name. What it calls counts as called, as what an unused `let` calls does (FR-015).
   It is checked as one that is read more than once, whatever the statement reads: a `let` that it names stands for a value

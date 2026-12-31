@@ -63,11 +63,62 @@ internal sealed class ComputedValues(
             {
                 After = [.. stages.Current.Where],
                 PerRowOf = IsOneForAllRows(value) ? KeyOfTheRows() : [],
+                PerRowAround = [.. LoopsUnreadBy(value).SelectMany(x => x.Key).Distinct()],
             }
         );
 
         return value.AsColumn(alias, name);
     }
+
+    /// <summary>
+    /// Whether the value, written where it is read, would be the same one for several rows of a query around: it calls a
+    /// function of the database, and neither it nor what chooses the rows here says of which of those rows it is.
+    /// </summary>
+    public bool IsRepeatedAround(Operand value) =>
+        LoopsUnreadBy(value).Any(x => !stages.AreChosenBy(x.Key));
+
+    // As in the query itself, a value that names something of a row is tied to nothing else of it.
+    private IEnumerable<RowLoop> LoopsUnreadBy(Operand value) =>
+        SqlInspect.CallsDatabase(value.Sql)
+            ? scope.LoopsAround.Where(x => !RowsReadBy(value).Any(x.Has))
+            : [];
+
+    // Whose rows a value reads: a computed value and a row that a reference leads to are of the rows they are made from,
+    // which may be those of a query around alone, or none.
+    private HashSet<string> RowsReadBy(Operand value)
+    {
+        var rows = new HashSet<string>();
+        var seen = new HashSet<string>();
+        var left = new Stack<string>(SqlRewriter.Reads(value.Sql));
+
+        while (left.Count > 0)
+        {
+            var alias = left.Pop();
+
+            if (!seen.Add(alias))
+            {
+                continue;
+            }
+
+            if (Behind(alias) is not { } behind)
+            {
+                rows.Add(alias);
+
+                continue;
+            }
+
+            foreach (var read in behind)
+            {
+                left.Push(read);
+            }
+        }
+
+        return rows;
+    }
+
+    private IEnumerable<string>? Behind(string alias) =>
+        stages.Behind(alias)
+        ?? scope.LoopsAround.Select(x => x.Behind(alias)).FirstOrDefault(x => x is not null);
 
     private EquatableArray<ColumnExpr> KeyOfTheRows() =>
         stages.KeyOfTheRows(source is null ? [] : RowKey.Of(source, root!, context));
@@ -99,5 +150,5 @@ internal sealed class ComputedValues(
     private bool IsOneForAllRows(Operand value) =>
         root is not null
         && SqlInspect.CallsDatabase(value.Sql)
-        && SqlRewriter.Reads(value.Sql).All(x => x != root && !stages.Has(x));
+        && RowsReadBy(value).All(x => x != root && !stages.Has(x));
 }

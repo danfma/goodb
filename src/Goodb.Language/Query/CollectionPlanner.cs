@@ -100,6 +100,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             );
         }
 
+        scope.Loop = new RowLoop(stages, alias, entity, context);
+
         if (owned is not null)
         {
             stages.Current.Where.Add(owned.Correlation(alias));
@@ -170,6 +172,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var row = new RowSymbol(query.Alias, alias, combined.Row) { Declaration = query.Location };
         scope.Declare(row);
+        scope.Loop = new RowLoop(stages, alias, combined.Row, context);
         ReadClauses(query, stages, row, named ?? site, alias, combined.Row);
         scope.Joins = stages.Current.FilterJoins;
         Count++;

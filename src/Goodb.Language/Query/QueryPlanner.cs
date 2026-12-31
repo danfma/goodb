@@ -78,6 +78,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         };
 
         scope.Computed = new ComputedValues(scope, context, stages, query.Alias, root);
+        scope.Loop = new RowLoop(stages, query.Alias, root, context);
 
         // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
         // after 'skip' or 'take' seals the page before 'select', so include it here too.

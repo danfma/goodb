@@ -84,6 +84,7 @@ internal sealed class ExistenceQueries
     {
         _scope.Collections = _collections;
         _scope.Aggregates = _aggregates;
+        _scope.Loop = new RowLoop(new QueryStages(), _scope.Unit.Alias, _scope.Unit.Root, _context);
 
         try
         {
@@ -93,6 +94,7 @@ internal sealed class ExistenceQueries
         {
             _scope.Collections = null;
             _scope.Aggregates = null;
+            _scope.Loop = null;
         }
     }
 }

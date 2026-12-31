@@ -404,7 +404,19 @@ public sealed class WrittenFunctionTests
     )]
     [Arguments(
         "select { o.id; c = (from x in Customer let m = new_id() select { x.id; m; again = m }) }",
-        "WHERE (\"x\".\"id\" IS NULL OR TRUE)"
+        "WHERE (\"x\".\"id\" IS NULL OR TRUE) AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
+    )]
+    [Arguments(
+        "select { o.id; c = (from x in Customer let m = new_id() select { x.id; m }) }",
+        "WHERE (\"x\".\"id\" IS NULL OR TRUE) AND num_nulls(\"o\".\"id\") >= 0 OFFSET 0"
+    )]
+    [Arguments(
+        "join c in Customer on c.id == o.count select { o.id; n = count(from x in Ware let m = new_id() where pair(m) == (x.id > 0) select x) }",
+        "AND num_nulls(\"o\".\"id\") >= 0 AND num_nulls(\"c\".\"id\") >= 0 OFFSET 0"
+    )]
+    [Arguments(
+        "group o by o.name, o.count into g select { g.name; c = (from x in Customer let m = new_id() select { x.id; m; again = m }) }",
+        "AND num_nulls(\"o\".\"name\") >= 0 AND num_nulls(\"o\".\"count\") >= 0 OFFSET 0"
     )]
     public async Task A_let_that_calls_the_database_is_one_of_each_row(string clauses, string tie)
     {
@@ -419,6 +431,47 @@ public sealed class WrittenFunctionTests
     public async Task A_let_that_is_the_same_for_every_row_keeps_its_sql(string clauses)
     {
         await Assert.That(Sql(clauses)).DoesNotContain("OR TRUE");
+    }
+
+    // What the inner rows are chosen by, or the value itself, says already of which outer row it is.
+    [Test]
+    [Arguments("let m = std::now() select { x.id; m; again = m }")]
+    [Arguments("let m = x.name + \"!\" select { x.id; m; again = m }")]
+    [Arguments("let m = lower(o.name) select { x.id; m; again = m }")]
+    [Arguments("where x.id == o.id let m = new_id() select { x.id; m }")]
+    public async Task An_inner_let_that_is_of_one_outer_row_is_not_tied_to_it(string inner)
+    {
+        await Assert
+            .That(Sql($"select {{ o.id; c = (from x in Customer {inner}) }}"))
+            .DoesNotContain("num_nulls");
+    }
+
+    [Test]
+    [Arguments("", true)]
+    [Arguments("where x.id > o.count", true)]
+    [Arguments("where x.id == o.id", false)]
+    public async Task An_inner_let_after_a_group_that_nothing_ties_is_refused(
+        string where,
+        bool isRefused
+    )
+    {
+        var unit =
+            $"query q() {{ from o in Order select {{ o.id; c = (from x in Customer {where} group x by x.name into g let m = new_id() select {{ g.name; m }}) }} }}";
+
+        string[] expected = isRefused ? ["ORM703"] : [];
+        await Assert.That(Reported(unit)).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_let_after_a_group_of_the_main_query_is_as_it_was()
+    {
+        await Assert
+            .That(
+                Reported(
+                    "query q() { from o in Order group o by o.name into g let m = new_id() select { g.name; m; again = m } }"
+                )
+            )
+            .IsEmpty();
     }
 
     [Test]

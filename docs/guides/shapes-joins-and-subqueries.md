@@ -436,7 +436,9 @@ as is every form of this section in a `check`.
 `let name = value` names a value that every later clause, and the result, can read. A value read more than once is computed once
 for each row: `let id = new_id()`, which calls a function of the database and names nothing of the row, is another one in each row,
 and the same wherever the row reads it. After a `group` that no `take` or `skip` follows, a `let` is written where it is read, so
-`new_id()` would be another one at each place.
+`new_id()` would be another one at each place. In a query in parentheses, such a `let` is another one for each of its rows and for each
+row of the queries around it: ten customers with five rows each have fifty. After a `group` in parentheses that is `ORM703`, unless
+its `where` compares the whole key of the row around, as `where o.customer.id == c.id` does.
 `let` of a collection or of a query in parentheses names the query, which is read where it is used.
 
 <!-- example:define customer_orders goql

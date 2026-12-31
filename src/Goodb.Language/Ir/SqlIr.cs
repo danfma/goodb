@@ -986,6 +986,12 @@ internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : S
     /// PostgreSQL computes it once for all the rows that it finds no difference between.
     /// </summary>
     public EquatableArray<ColumnExpr> PerRowOf { get; init; } = [];
+
+    /// <summary>
+    /// The columns that tell apart the rows of the queries around, for a value of an inner one that may be another for each
+    /// (103): a database computes once the inner query that reads nothing of them.
+    /// </summary>
+    public EquatableArray<ColumnExpr> PerRowAround { get; init; } = [];
 }
 
 /// <summary>What a SELECT returns, in ordinal order.</summary>

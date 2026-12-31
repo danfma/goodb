@@ -119,6 +119,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// </summary>
     public ComputedValues? Computed { get; set; }
 
+    /// <summary>The rows of the query block that is read now, once its source is known; null where it has none.</summary>
+    public RowLoop? Loop { get; set; }
+
+    /// <summary>The rows of the query blocks around the one that is read now, from the outermost.</summary>
+    public ImmutableList<RowLoop> LoopsAround { get; private set; } = [];
+
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
@@ -321,6 +327,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         var outer = ScopeFrame.Capture(this);
         _takenAliases = new(_takenAliases);
         Joins = joins;
+        LoopsAround = Loop is null ? LoopsAround : LoopsAround.Add(Loop);
+        Loop = null;
         BlockDepth++;
         _openGroupedStage = null;
         _groupAggregateDepth = null;
@@ -337,7 +345,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         List<SqlJoin> joins,
         int blockDepth,
         Stage? openGroupedStage,
-        int? groupAggregateDepth
+        int? groupAggregateDepth,
+        RowLoop? loop,
+        ImmutableList<RowLoop> loopsAround
     )
     {
         var leftNestedBlock = BlockDepth != blockDepth;
@@ -351,6 +361,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return;
         }
 
+        Loop = loop;
+        LoopsAround = loopsAround;
         _openGroupedStage = openGroupedStage;
         _takenAliases = takenAliases;
 
@@ -2550,6 +2562,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         private readonly int _blockDepth;
         private readonly Stage? _openGroupedStage;
         private readonly int? _groupAggregateDepth;
+        private readonly RowLoop? _loop;
+        private readonly ImmutableList<RowLoop> _loopsAround;
 
         private ScopeFrame(
             UnitScope owner,
@@ -2559,7 +2573,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             List<SqlJoin> joins,
             int blockDepth,
             Stage? openGroupedStage,
-            int? groupAggregateDepth
+            int? groupAggregateDepth,
+            RowLoop? loop,
+            ImmutableList<RowLoop> loopsAround
         )
         {
             _owner = owner;
@@ -2570,6 +2586,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             _blockDepth = blockDepth;
             _openGroupedStage = openGroupedStage;
             _groupAggregateDepth = groupAggregateDepth;
+            _loop = loop;
+            _loopsAround = loopsAround;
         }
 
         internal void Restore(UnitScope scope)
@@ -2588,7 +2606,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 _joins,
                 _blockDepth,
                 _openGroupedStage,
-                _groupAggregateDepth
+                _groupAggregateDepth,
+                _loop,
+                _loopsAround
             );
         }
 
@@ -2601,7 +2621,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 scope.Joins,
                 scope.BlockDepth,
                 scope._openGroupedStage,
-                scope._groupAggregateDepth
+                scope._groupAggregateDepth,
+                scope.Loop,
+                scope.LoopsAround
             );
     }
 }

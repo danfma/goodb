@@ -207,6 +207,7 @@ internal sealed class SqlRewriter(
                 Value = Rewrite(x.Value, own),
                 After = [.. x.After.Select(y => Rewrite(y, own))],
                 PerRowOf = [.. x.PerRowOf.Select(y => (ColumnExpr)Rewrite(y, own))],
+                PerRowAround = [.. x.PerRowAround.Select(y => (ColumnExpr)Rewrite(y, own))],
             },
             _ => throw new NotSupportedException($"Unknown join: {join.GetType().Name}"),
         };

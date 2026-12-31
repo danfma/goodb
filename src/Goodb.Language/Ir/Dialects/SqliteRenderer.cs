@@ -910,7 +910,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             )
             .ToList();
 
-        var step = new SelectBlock(current.From, []) { Joins = [.. inStep], Where = [.. applied] };
+        var step = new SelectBlock(current.From, [])
+        {
+            Joins = [.. inStep],
+            Where = [.. applied, .. ReadsOfTheRowsAround(inStep)],
+        };
 
         var root = current.From.Alias!;
 
@@ -942,6 +946,17 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         return Lower(stepped);
     }
+
+    // Always true. A step that reads the rows around is made again for each of them. 'IS NULL' would not do: SQLite takes
+    // it away, with what it reads, where the column is NOT NULL. Any type does, since only the reading counts.
+    private static IEnumerable<SqlExpr> ReadsOfTheRowsAround(IEnumerable<SqlJoinClause> joins) =>
+        joins
+            .OfType<ComputeJoin>()
+            .SelectMany(x => x.PerRowAround)
+            .Distinct()
+            .Select(x => new NotTrueExpr(
+                new ComparisonExpr(x, ComparisonOperator.NotEqual, x, GoodbType.Int)
+            ));
 
     // The joins of the step, in their order and before the values they give it, and those that wait for one of the
     // values of the step, directly or through another that waits. 'Later' are the aliases of the latter.

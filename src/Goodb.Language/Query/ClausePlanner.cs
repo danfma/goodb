@@ -314,6 +314,11 @@ internal sealed class ClausePlanner(
 
         var value = count == 0 ? ReadUnjoined(() => LetValue(clause)) : ReadJoined(clause);
 
+        if (value is not null && isNamed && stages.Current.IsGrouped)
+        {
+            RefuseRepeated(clause, value);
+        }
+
         // One that nothing reads keeps no value, so that sealing a grouped stage never writes it.
         scope.Declare(
             clause.Name,
@@ -390,7 +395,24 @@ internal sealed class ClausePlanner(
         return scope.Collections?.ItemRow(item);
     }
 
-    // A value read once is written where it is read; one read twice is computed once.
+    // The groups of a query are made after all that is computed once for a row, so nothing says of which row around they
+    // are.
+    private void RefuseRepeated(LetClause clause, Operand value)
+    {
+        if (Computed.IsRepeatedAround(value))
+        {
+            scope.Report(
+                DiagnosticDescriptors.ArgumentNotHeld,
+                clause.Value.Location,
+                context.Query.Name,
+                clause.Name,
+                "for each row of the query around, after a 'group'"
+            );
+        }
+    }
+
+    // A value read once is written where it is read, unless that is once for several rows of a query around; one read
+    // twice is computed once.
     private Operand Held(LetClause clause, Operand value, int count)
     {
         if (IsWritten(clause, value, count))
@@ -399,7 +421,7 @@ internal sealed class ClausePlanner(
         }
 
         // Aggregates cannot appear in a FROM LATERAL join; inline post-group lets in the grouped SELECT block.
-        if (count < 2 || stages.Current.IsGrouped)
+        if (stages.Current.IsGrouped || count < 2 && !Computed.IsRepeatedAround(value))
         {
             return value with { Sql = new GroupExpr(value.Sql) };
         }
@@ -445,6 +467,9 @@ internal sealed class ClausePlanner(
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
         var errorsBefore = context.Errors;
+
+        // A query in the condition is computed for each pair of rows.
+        stages.Current.JoinedKeys.AddRange(RowKey.Of(entity, alias, context));
         var on = new PredicateTranslator(scope).Condition(clause.On);
 
         // Later clauses and the result may find no row.
@@ -473,7 +498,6 @@ internal sealed class ClausePlanner(
 
         stages.Current.Steps.AddRange(joins);
         stages.Current.MayRepeatRows = true;
-        stages.Current.JoinedKeys.AddRange(RowKey.Of(entity, alias, context));
 
         stages.Current.Steps.Add(
             new SqlJoin(

@@ -615,6 +615,18 @@ create entity C { id: Int @primary; label: String }
 create entity Holder { id: Int @primary; item: C }
 create @table("dot.ted") entity Dotted { id: Int @primary; label: String }
 
+create module nested_lets
+create entity Owner { id: Int @primary; name: String }
+create entity Item { id: Int @primary; owner: Owner }
+create entity Spot {
+  line: Int
+  place: Int
+
+  rules {
+    primary(line, place)
+  }
+}
+
 create module nesting
 
 # The condition of nesting.goql: the same comparison, five hundred times.

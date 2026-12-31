@@ -181,6 +181,56 @@ internal sealed class QueryStages
                 .Distinct(),
         ];
 
+    /// <summary>
+    /// The aliases that what has <paramref name="alias"/> is made from: a computed value, or a row that a reference leads
+    /// to. Null where it is a row of its own, or is not of any stage so far (103).
+    /// </summary>
+    public IEnumerable<string>? Behind(string alias) =>
+        All.Any(x => x.JoinedKeys.Any(key => key.Alias == alias))
+            ? null
+            : All.SelectMany(x => x.Steps).FirstOrDefault(x => AliasOf(x) == alias) switch
+            {
+                ComputeJoin x => SqlRewriter
+                    .Reads(x.Value)
+                    .Concat(x.PerRowOf.Concat(x.PerRowAround).Select(key => key.Alias!)),
+                SqlJoin x => SqlRewriter.Reads(x.On).Where(read => read != alias),
+                _ => null,
+            };
+
+    /// <summary>
+    /// Whether the rows so far are always chosen by all of these columns of a row around, so that nothing keeps them for
+    /// another row than that one (103). What a <c>when</c> may leave out, and a join that may add nothing, do not count.
+    /// </summary>
+    public bool AreChosenBy(EquatableArray<ColumnExpr> columns)
+    {
+        var read = new HashSet<(string? Alias, string Column)>();
+
+        var collector = new SqlRewriter(x =>
+        {
+            read.Add((x.Alias, x.Column));
+
+            return x;
+        });
+
+        var conditions = All.SelectMany(stage =>
+            stage
+                .Where.Where(x => x is not (ConditionalExpr or AnyOfExpr))
+                .Concat(
+                    stage
+                        .Steps.OfType<SqlJoin>()
+                        .Where(x => x.Kind == JoinKind.Inner)
+                        .Select(x => x.On)
+                )
+        );
+
+        foreach (var condition in conditions)
+        {
+            collector.Rewrite(condition);
+        }
+
+        return columns.All(x => read.Contains((x.Alias, x.Column)));
+    }
+
     public static string AliasOf(SqlJoinClause step) =>
         step is SqlJoin join ? join.Target.Alias! : ((ComputeJoin)step).Alias;
 
