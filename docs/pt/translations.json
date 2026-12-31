@@ -8,15 +8,15 @@
     "code": "df4336fbedf96a94992d2e2ea8a396d7b2f0620bafce32585dbbdeda832eed4a"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "5acb7d3dfb0865ca5db3e782ca6f2a79fcea6448d7c770e8a04a478d38577e78",
-    "code": "3fcd192fda283e969cadef134778afdc7335f0574bd6d4e4f2c16729d575c330"
+    "source": "24a77bab488c9cc62e4b69d305b04692b9a620f874f2b9a6384b5591b24b20c1",
+    "code": "fece5a6ef9a644bebec8c41c0aedd7024133786a1ffb3ae14b148900b6f2fd7e"
   },
   "guides/existing-databases.md": {
     "source": "43f2c8eb9e0b95a56f56ac3de9151c122e4c12b7e2703a6c17e9d12729074325",
     "code": "e0a1d8c679d95762257d9e3d89d7d649472251195f0cea61aa3166857e68b285"
   },
   "guides/goodbql-schema.md": {
-    "source": "de023009d510ddca1ef8421c7c5c432f9074a54aee531ecc1bae3872747860c9",
+    "source": "83573120f11348824577c07e06898628d94b350afc30e112b4ba0e7a1118f082",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/language-server-zed.md": {
@@ -28,12 +28,12 @@
     "code": "d8ef8e6d4e948fc9c51de95e103e5fe8a6c11b6a5586492b07ab8585d297f851"
   },
   "guides/multi-tenancy.md": {
-    "source": "38936b3feace8f660c53111a857047b37e4b33dddbbd552defefb880cccf162e",
+    "source": "6a708d05070e6fccef9e1c4e83283033bcfc8fb4c2f84dea03aae765e380ece0",
     "code": "989abb7495bef8860ce52e5935389864f90ddbbbd7427dd73922ee4c5f454bcd"
   },
   "guides/mutations.md": {
-    "source": "3364be62d8ffa20c71d417163685dc0d29b11d73be34abcd330a1e72e610ff47",
-    "code": "afa43c90b7c998e4aef987130a1fb5060694ecf9817afec75142bf1e870126c9"
+    "source": "cc4a335b893fb3ebaa40815c9a72c25798967f7e1f84d052046822f97d9fff09",
+    "code": "bbf4ea06d13848ed4b51b06e1a0e4e193a69fe3eccf578e3e17d368a2b5f0569"
   },
   "guides/naming-and-generated-code.md": {
     "source": "e70401ddafde8d9c751ff15f00e427f5aea82c5525c2459a1ae95c149c910091",
@@ -44,11 +44,11 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "343d1fcf7801dab1915f9d22baeb70bf41f88adeca5affa72ce1b422835ff778",
-    "code": "d05e3b0dd05748b435f5387500f33e89a8eb9c00bc37c1071344fc2855bc10ae"
+    "source": "efd1de80a959a02bc6453b47855fd9497ecc2fce00ac968114ade7e8a8982c6f",
+    "code": "9a2998b05862140d5dbfe4957d6e7306f59d1efd14ba0d9710683029f3d631d3"
   },
   "guides/references-and-collections.md": {
-    "source": "8e6a3b58e64c4746332cf9ff68eddc7be0c06869a0a642e870c3fe6f0b645060",
+    "source": "c49d6beae6cb35d696256de998554d767bf1a750dd8c5a82b3d042718b7985a9",
     "code": "f9947b8a0e4fcb20eb0cc3368d4e603425ef1964e27ef2763b078708c0e4fddc"
   },
   "guides/schema-basics.md": {
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "fd896aa2478115f9c0127c0b787651f0e205443ee869c01c9fd7396b6ef61940",
+    "source": "1597a589542d2bc0f3824b29f1480dffcc1447429d6a9303303aef9399fad951",
     "code": "588b56f709f2c4b09791241497a52397342973c52f21b2a7514ff7cd5eeb0165"
   },
   "guides/testing.md": {

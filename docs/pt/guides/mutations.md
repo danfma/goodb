@@ -67,6 +67,66 @@ mutation archive_posts_of(email: String) {
 }
 ```
 
+### Linhas com outras, e sem outras
+
+O `where` de um `update` e de um `delete` aceita `any` e `all` sobre uma query, com o significado que eles têm em uma
+query:
+
+<!-- example:goql
+entity Batch {
+  id: Uuid @primary;
+  owner_id: Uuid;
+  status: String;
+  digest: Digest?;
+}
+entity BatchItem {
+  id: Uuid @primary;
+  batch: Batch;
+}
+entity Digest {
+  id: Uuid @primary;
+  status: String;
+}
+-->
+```goql
+mutation cancel_empty(owner_id: Uuid) {
+  update Batch b
+  where b.owner_id == owner_id
+    && !any(from item in BatchItem where item.batch.id == b.id)
+  set { b.status = "Cancelled" }
+}
+
+mutation delete_unsent(owner_id: Uuid) {
+  delete Batch b
+  where b.owner_id == owner_id
+    && (b.digest is null || any(from g in Digest where g.id == b.digest.id && g.status == "Open"))
+}
+```
+
+É uma instrução só, com um `EXISTS` para cada query, e dá o número de linhas que gravou. `all` de nenhuma linha é
+verdadeiro, então `all(from item in BatchItem where item.batch.id == b.id select …)` também pega os batches sem itens.
+
+- **O que a query enxerga.** As policies e os valores de sessão das tabelas que ela lê valem nela, como em qualquer query.
+  Ela pode ler a tabela que é gravada, com outro nome, e nos dois bancos enxerga as linhas como estavam antes da
+  instrução: um `delete` das linhas que têm uma igual apaga as duas.
+- **Sem `when` dentro dela** (`ORM612`), e portanto sem `or where`: escreva `||`. Um filtro que é deixado de fora
+  gravaria mais linhas.
+- Só `any(from …)` e `all(from …)`, e só ali. Uma coleção pelo nome (`any(b.items)`), `count` e as outras agregações, e
+  qualquer uma delas em `set`, em um `insert` ou em um `if`, são `ORM612`. Dentro da query, tudo o que uma query entre
+  parênteses aceita é aceito, menos `when`.
+- Com `order by` e `take` de um `update`, as linhas são escolhidas entre as que passam pelo `where` inteiro.
+
+**Outra transação pode acrescentar um item nesse meio tempo.** No PostgreSQL, uma que faz commit entre o que o `any` lê e
+o fim da sua transação não é vista, e um batch com um item é cancelado. Onde isso importa, faça uma destas coisas:
+
+- Bloqueie o pai primeiro. Em uma transação, leia os batches com `for update`, e então execute a mutation. Um insert de um
+  item que se refere a um batch bloqueado espera o fim da sua transação. O lock precisa ser `for update`: os mais fracos
+  deixam esse insert passar.
+- Deixe uma constraint decidir. Para um `delete`, a chave estrangeira do item se recusa a deixá-lo sem o batch, a menos que
+  ela tenha `@when_deleted(delete)`, que apaga o item novo também.
+
+O SQLite tem um escritor por vez, então nada é gravado entre os dois.
+
 Nenhum parâmetro de uma mutation tem default (`ORM062`): um argumento esquecido ampliaria as linhas que ela altera, ou gravaria um valor que ninguém informou.
 
 Uma escrita que um banco de dados recusaria é um erro de build: um bloco `insert` ou `set` vazio (`ORM059`), um membro atribuído duas vezes (`ORM028`), uma função da biblioteca padrão que não seja `std::now()` (`ORM065`, onde quer que esteja escrita) e um `insert` que omite um membro ou uma referência obrigatória (`ORM026`). Obrigatório significa não marcado com `?` e não preenchido pelo schema. O build só conhece o que o schema declara, então escreva nele o que um banco já existente preenche: `@generated` para uma chave, `@default` para um valor.
@@ -568,3 +628,69 @@ Um binding guarda **um valor**, e o build verifica se o valor serve em cada memb
 `ORM044` recusa um valor de tipo diferente do membro; um valor nullable para um membro obrigatório; e, para uma referência, uma contagem de linhas afetadas ou a chave de uma entidade diferente daquela para a qual a referência aponta. Um binding não dá acesso a campos, então `a.id` não é um valor: escreva `returning x.id` no binding.
 
 Uma instrução posterior precisa do valor, por isso um `update` ou um `delete` com `returning` em um binding que não corresponde a nenhuma linha é um erro: o método lança `InvalidOperationException`, e o bloco em volta é desfeito. Sem um bloco, o que os comandos anteriores gravaram permanece; em uma transação da sessão, a transação não pode mais receber commit. A última instrução da mutation segue [Returning](#returning): sem uma linha ela dá `null`, e o que os bindings gravaram é mantido.
+
+## Fazendo o refresh de uma view materializada
+
+Uma [view `@materialized`](queries.md#views-que-guardam-as-suas-linhas-materialized) mostra as linhas do último `refresh`
+dela, que é uma instrução de uma mutation:
+
+```goql
+module sales
+
+entity Sale {
+  id: Uuid @primary
+  shop: Int
+  amount: Decimal
+}
+
+@materialized
+view ShopTotal {
+  from s in Sale
+  group s by s.shop into g
+  select { g.shop; total = sum(from s in g select s.amount) }
+
+  rules {
+    primary(shop)
+  }
+}
+
+mutation refresh_shop_totals() {
+  refresh ShopTotal
+}
+
+mutation refresh_beside_readers() {
+  refresh ShopTotal concurrently
+}
+
+mutation forget_sale(id: Uuid) {
+  atomic {
+    delete Sale s where s.id == id
+    refresh ShopTotal
+  }
+}
+```
+
+| | Quem lê a view nesse meio tempo | Outro `refresh` | Precisa de |
+| --- | --- | --- | --- |
+| `refresh View` | Espera, até a transação terminar (`ACCESS EXCLUSIVE`) | Espera | Nada |
+| `refresh View concurrently` | Lê as linhas anteriores (`EXCLUSIVE`) | Espera | Um `primary`, ou um `unique` sem `where:`, nas `rules` da view (`ORM697`) |
+
+- Ele enxerga o que as instruções anteriores gravaram, e o que sofre rollback traz de volta as linhas anteriores. O lock é
+  mantido até a transação terminar, então escreva o `refresh` por último.
+- **Ele não conta linhas.** Uma mutation sem mais nada retorna um `ValueTask` sem valor. Ao lado de outros comandos, ele
+  não acrescenta nada: o último comando que não é um `refresh` dá o resultado.
+- Um `refresh` conta como uma escrita para o [`ORM585`](#vários-comandos-e-atomic): um que falha deixa o que um round trip
+  anterior gravou.
+- **No SQLite nada é enviado**: a view sempre mostra as linhas atuais. A mutation funciona mesmo assim.
+- Uma migration não tem `refresh`: ela cria a view com as linhas.
+- `refresh` e `concurrently` são palavras só ali. Em todos os outros lugares, estão livres como nomes.
+
+**A role da aplicação** só pode fazer refresh de uma view da qual é dona. A partir do PostgreSQL 17, o dono pode
+permitir:
+
+```sql
+GRANT MAINTAIN ON "sales"."shop_total" TO app;
+```
+
+O Goodb não escreve nenhum `GRANT` assim. No PostgreSQL 15 e 16, o dono da view precisa executar o `refresh`, ou uma
+função sua com `SECURITY DEFINER` faz isso.

@@ -168,7 +168,7 @@ Uma tabela que pertence a outro projeto, ou que ninguém aqui altera, é uma
 [`external entity`](custom-types-and-database-features.md#entidades-externas): ela é mapeada como qualquer outra, o `EnsureCreated` e as migrations nunca
 a criam, alteram ou descartam, e `apply`, `status` e `baseline` conferem que as colunas declaradas estão lá
 ([`ORM436`](migrations.md#entidades-externas)). Uma view é uma
-[`external view`](../../guides/custom-types-and-database-features.md#external-views) (em inglês), que é lida e nunca gravada.
+[`external view`](custom-types-and-database-features.md#views-externas), que é lida e nunca gravada.
 
 ### Assumindo uma tabela com row level security
 

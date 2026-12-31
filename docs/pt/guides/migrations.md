@@ -300,7 +300,7 @@ drop view shop.LargeOrder
 
 ### Views materializadas
 
-Uma [view `@materialized`](../../guides/queries.md#views-that-keep-their-rows-materialized) (em inglês) tem a annotation e as `rules` dela
+Uma [view `@materialized`](queries.md#views-que-guardam-as-suas-linhas-materialized) tem a annotation e as `rules` dela
 também no arquivo:
 
 <!-- example:goml
@@ -355,7 +355,7 @@ alter @materialized view shop.StatusTotal {
 
 ### Views externas
 
-Uma migration declara uma [view externa](../../guides/custom-types-and-database-features.md#external-views) (em inglês) inteira, o que não executa
+Uma migration declara uma [view externa](custom-types-and-database-features.md#views-externas) inteira, o que não executa
 nada:
 
 <!-- example:goml

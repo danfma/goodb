@@ -1,6 +1,6 @@
 # Tipos em C# e recursos do banco
 
-Mapeamento de tipos do C# com `@csharp`, nomes do banco e de colunas, tipos de coluna do PostgreSQL, schemas exclusivos do PostgreSQL, entidades externas, funções do banco de dados e extensões do PostgreSQL.
+Mapeamento de tipos do C# com `@csharp`, nomes do banco e de colunas, tipos de coluna do PostgreSQL, schemas exclusivos do PostgreSQL, entidades e views externas, funções do banco de dados e extensões do PostgreSQL.
 
 ## Tipos próprios em C#
 
@@ -402,7 +402,44 @@ external entity Operator {
 - Ela não aceita `postgres::policy`, própria ou herdada (`ORM433`): row level security da tabela é do dono dela.
 - Ela não aceita índice, nem `@index` ou `@postgres::index` depois de um membro, nem `index` ou `postgres::index` em `rules`, próprios ou herdados (`ORM551`): o Goodb não cria nada na tabela dela. Ela aceita um `unique(…, where: …)` parcial em `rules`, que diz que a tabela tem esse índice unique: `matched by` pode nomeá-lo, e o `apply` não o procura.
 - Um projeto não pode declarar uma entidade de um mesmo nome das duas formas (`ORM432`).
+- Ela mapeia uma tabela. Para uma view do banco, escreva `external view`: `apply`, `status` e `baseline` recusam uma
+  `external entity` que seja uma (`ORM436`).
 - Veja [migrations](migrations.md#entidades-externas) para o que o `apply` procura no banco.
+
+### Views externas
+
+`external view` mapeia uma view que este projeto não cria. Ela declara as colunas que são lidas, e é lida como qualquer
+outra [view](queries.md#views):
+
+```goql
+module sales
+
+entity Shop {
+  id: Uuid @primary
+  name: String
+}
+
+@table("shop_revenue")
+external view ShopRevenue {
+  shop: Shop
+  total: Decimal @column("sum")
+}
+
+query shop_revenue_by_shop(shop: Uuid) {
+  from r in ShopRevenue where r.shop.id == shop select r
+}
+```
+
+- O `EnsureCreated` e as migrations nunca a criam, alteram ou removem. `apply`, `status` e `baseline`
+  [procuram por ela](migrations.md#views-externas). Uma view materializada do PostgreSQL também é uma, e quem a cria é
+  quem faz o refresh dela (`ORM697`).
+- Nunca se grava nela, e nada a referencia (`ORM689`).
+- Os membros dela aceitam `@column` e `@postgres::column_type`. Ela não tem chave, então não tem `GetAsync`, nem `rules`,
+  nem coleção de entidades, e não estende nada (`ORM688`).
+- **O Goodb não sabe o que ela lê.** Uma unit sobre ela não é comparada com os valores da sessão, e nenhuma role é
+  recusada por causa de uma policy de uma tabela por baixo dela. No PostgreSQL, as policies valem para quem lê só quando
+  a view que lê a tabela tem `security_invoker` e nenhuma no caminho é materializada; o `goodb migration status` avisa
+  das outras.
 
 ## Funções do banco de dados
 

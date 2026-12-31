@@ -854,9 +854,51 @@ query large_orders(least: Decimal) {
 - No PostgreSQL, toda view é criada `WITH (security_invoker = true)`, então as policies das tabelas sob ela valem para quem lê. Uma
   unit dessas precisa dos valores da sessão que precisaria sobre as tabelas, e a role precisa de `SELECT` na view e no que a
   view lê. Isso exige PostgreSQL 15: um servidor mais antigo é recusado antes de qualquer coisa ser criada (`ORM690`).
-- Uma view que outra coisa cria é uma [`external view`](../../guides/custom-types-and-database-features.md#external-views) (em inglês).
+- Uma view que outra coisa cria é uma [`external view`](custom-types-and-database-features.md#views-externas).
 - `EnsureCreated` cria as views depois das tabelas. As [migrations](migrations.md#views) as criam, e as criam de novo quando uma tabela
   que elas leem muda.
+
+### Views que guardam as suas linhas (`@materialized`)
+
+Uma view executa a query dela cada vez que é lida. Com `@materialized`, o PostgreSQL guarda as linhas, de modo que uma
+query que custa caro roda uma vez, e as mostra até que uma mutation diga
+[`refresh`](mutations.md#fazendo-o-refresh-de-uma-view-materializada):
+
+<!-- example:uses order -->
+```goql
+@materialized
+view CustomerTotal {
+  from o in Order
+  group o by o.customer into g
+  select { g.customer; total = sum(from o in g select o.total) }
+
+  rules {
+    primary(customer)
+    index(total desc)
+  }
+}
+
+query best_customers() {
+  from c in CustomerTotal order by c.total descending take 10 select c
+}
+
+mutation refresh_customer_totals() {
+  refresh CustomerTotal concurrently
+}
+```
+
+- **No SQLite ela é uma view comum**, cujas linhas são sempre as atuais, e o `refresh` não envia nada. Um programa que
+  precisa das linhas anteriores não as encontra lá: não leia uma para saber como as coisas eram.
+- `rules` vem depois da query, e aceita `primary`, `unique` e `index` sobre os membros da view. Elas não chamam nenhuma
+  função: dê um nome à chamada no `select`, e indexe aquele membro. São índices do PostgreSQL, e o SQLite não ganha
+  nenhum. Um `primary` não dá um tipo de chave nem `GetAsync`: leia a view com uma query. Duas linhas com uma mesma chave
+  fazem a migration ou o `refresh` falhar.
+- **Ela não tem policies.** O que ela guarda é o que o dono dela leu, e quem pode ler a view lê tudo. Por isso, uma que lê
+  uma entidade com policy é recusada, também através de outras views (`ORM688`), e o banco é perguntado sobre row level
+  security que o schema não declara antes de a view ser criada, no fim de cada migration, e quando o `EnsureCreated`
+  encontra a view lá (`ORM699`).
+- Ela não aceita `std::now()`, que seria o horário do último `refresh`.
+- Ela é criada com as linhas, o que leva tanto tempo quanto a query dela.
 
 ## Listas e streams explícitos (`stream query`)
 
