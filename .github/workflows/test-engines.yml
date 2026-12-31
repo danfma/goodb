@@ -1,0 +1,191 @@
+# Measures the suites that need PostgreSQL on other servers than that of CI (#212). It decides nothing: no job of ci.yml
+# waits for it, and a test that fails here is a number in its summary. The programs are in tooling/ci/engines.
+name: Test engines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_VERSIONS: |
+    10.0.x
+    11.0.x
+
+# At most five jobs at once, of the twenty that the account has.
+jobs:
+  engines:
+    # The engines in turns on one runner, since two runners differ by more than two engines may. The parts are shards of
+    # ci.yml; the second one of the migrations is not here.
+    name: engines, ${{ matrix.part.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: conformance-3, list: conformance-3 }
+          - { name: conformance-4, list: conformance-4 }
+          - { name: migrations-1, list: migrations-1 }
+          - { name: smaller, list: provider conformance-1 conformance-2 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The programs of third parties find no token in the folder.
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSIONS }}
+          # No cache: a program of a third party runs here, and what it left in the folder of the packages would be saved
+          # for the other workflows.
+
+      - name: Restore and build
+        run: |
+          dotnet restore Goodb.slnx
+          for project in Goodb.Providers.ConformanceTests Goodb.Provider.PostgreSql.Tests Goodb.Migrations.FunctionalTests; do
+            dotnet build "tests/$project/$project.csproj" -c Release --no-restore -v q
+          done
+          dotnet build tooling/ci/engines/measure.cs -v q
+          docker pull --quiet postgres:16-alpine
+
+      - name: Measure
+        run: |
+          for engine in container pgmem pgrust; do
+            tooling/ci/engines/run.sh "$engine" 1 "$RUNNER_TEMP/results" ${{ matrix.part.list }} \
+              || echo "::warning::$engine did not run"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.part.name }}
+          path: ${{ runner.temp }}/results
+          retention-days: 7
+
+  schema-template:
+    # The same comparison when no test creates the schema: each copies a database that has it (#219). After the engines, so
+    # that five jobs at most run at once.
+    needs: [ engines ]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSIONS }}
+          # No cache, as above.
+
+      - name: Measure
+        run: |
+          dotnet build tooling/ci/engines/measure.cs -v q
+          docker pull --quiet postgres:16-alpine
+          tooling/ci/engines/schema-template.sh "$RUNNER_TEMP/copied"
+          python3 -B tooling/ci/engines/summary.py --results "$RUNNER_TEMP/copied" --markdown "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schema-template
+          path: ${{ runner.temp }}/copied
+          retention-days: 7
+
+  unchanged:
+    # What no engine changes: the suites that open no database, and the lint check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      HEAD: |
+        | Command | Seconds | CPU s | Cores it used | Cores busy | Seconds over 90% | Seconds under 50% | Memory, MB | Exit |
+        | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The programs of third parties find no token in the folder.
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSIONS }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Restore and build
+        run: |
+          dotnet restore Goodb.slnx
+          dotnet build tests/Goodb.Language.Tests/Goodb.Language.Tests.csproj -c Release --no-restore -v q
+          dotnet build tests/Goodb.SourceGeneration.Tests/Goodb.SourceGeneration.Tests.csproj -c Release --no-restore -v q
+
+      - name: The suites of the language
+        run: |
+          out="$RUNNER_TEMP/unchanged/language"
+          printf '\n%s' "$HEAD" >> "$GITHUB_STEP_SUMMARY"
+          for project in Goodb.Language.Tests Goodb.SourceGeneration.Tests; do
+            tooling/ci/engines/timed.sh "$project" "$out" "./tests/$project/bin/Release/net11.0/$project" \
+              --no-progress --disable-logo --no-ansi --report-trx --report-trx-filename "$project.trx" \
+              --results-directory "$out" >> "$GITHUB_STEP_SUMMARY" || true
+          done
+          python3 -B tooling/ci/engines/classes.py "$out"/*.trx >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The parts of the lint check
+        run: |
+          out="$RUNNER_TEMP/unchanged/format"
+          printf '\n%s' "$HEAD" >> "$GITHUB_STEP_SUMMARY"
+          timed() { tooling/ci/engines/timed.sh "$1" "$out" "${@:2}" >> "$GITHUB_STEP_SUMMARY" || true; }
+          options=(Goodb.slnx --no-restore --verify-no-changes --severity warn -v diag)
+          timed 'build in Debug' dotnet build Goodb.slnx --no-restore
+          timed 'format, all' dotnet format "${options[@]}"
+          timed 'format, whitespace' dotnet format whitespace Goodb.slnx --no-restore --verify-no-changes -v diag
+          timed 'format, style' dotnet format style "${options[@]}"
+          timed 'format, analyzers' dotnet format analyzers "${options[@]}"
+
+      - name: The ten slowest classes, alone and profiled
+        run: tooling/ci/engines/profile.sh "$RUNNER_TEMP/unchanged/language" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The suites of the language with the server garbage collector
+        env:
+          DOTNET_gcServer: '1'
+        run: |
+          out="$RUNNER_TEMP/unchanged/server-gc"
+          printf '\n%s' "$HEAD" >> "$GITHUB_STEP_SUMMARY"
+          for project in Goodb.Language.Tests Goodb.SourceGeneration.Tests; do
+            tooling/ci/engines/timed.sh "$project, server GC" "$out" "./tests/$project/bin/Release/net11.0/$project" \
+              --no-progress --disable-logo --no-ansi >> "$GITHUB_STEP_SUMMARY" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unchanged
+          path: |
+            ${{ runner.temp }}/unchanged
+            !${{ runner.temp }}/unchanged/**/*.nettrace
+            !${{ runner.temp }}/unchanged/**/tools/**
+          retention-days: 7
+
+  summary:
+    needs: [ engines ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+
+      - run: python3 -B tooling/ci/engines/summary.py --results "$RUNNER_TEMP/results" --markdown "$GITHUB_STEP_SUMMARY"

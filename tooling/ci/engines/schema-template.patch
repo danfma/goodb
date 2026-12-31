@@ -1,0 +1,60 @@
+diff --git a/tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs b/tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs
+index 96614f32d..79e2c1a37 100644
+--- a/tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs
++++ b/tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs
+@@ -20,6 +20,19 @@ internal sealed class ProviderHarness : IAsyncDisposable
+     // The database or the server this harness made for PostgreSQL; null for SQLite.
+     private readonly IAsyncDisposable? _postgres;
+ 
++    private static readonly Lazy<Task<string>> Template = new(async () =>
++    {
++        var made = await PostgresDatabase.CreateAsync();
++        await GoodbPostgres.EnsureCreatedAsync(made.ConnectionString);
++
++        await using (var pooled = new NpgsqlConnection(made.ConnectionString))
++        {
++            NpgsqlConnection.ClearPool(pooled);
++        }
++
++        return new NpgsqlConnectionStringBuilder(made.ConnectionString).Database!;
++    });
++
+     private ProviderHarness(
+         ISessionFactory factory,
+         string connectionString,
+@@ -88,6 +101,13 @@ internal sealed class ProviderHarness : IAsyncDisposable
+ 
+     public static async Task<ProviderHarness> CreateAsync(string provider)
+     {
++        if (provider == "postgres" && Environment.GetEnvironmentVariable("GOODB_TRIAL_COPY") is { } options)
++        {
++            var copy = await PostgresDatabase.CopyAsync(await Template.Value, options);
++
++            return await SetUpPostgresAsync(copy, copy.ConnectionString, _ => Task.CompletedTask);
++        }
++
+         var harness = await CreateEmptyAsync(provider);
+ 
+         try
+diff --git a/tests/Goodb.Testing.PostgreSql/PostgresDatabase.cs b/tests/Goodb.Testing.PostgreSql/PostgresDatabase.cs
+index ce994e066..a4d3c1781 100644
+--- a/tests/Goodb.Testing.PostgreSql/PostgresDatabase.cs
++++ b/tests/Goodb.Testing.PostgreSql/PostgresDatabase.cs
+@@ -59,10 +59,15 @@ public sealed class PostgresDatabase : IAsyncDisposable
+         await PostgresServer.RunAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+     }
+ 
+-    public static async Task<PostgresDatabase> CreateAsync()
++    public static Task<PostgresDatabase> CreateAsync() => MakeAsync(PostgresServer.CreateDatabaseAsync);
++
++    public static Task<PostgresDatabase> CopyAsync(string template, string options) =>
++        MakeAsync(name => PostgresServer.RunAsync($"CREATE DATABASE {name} TEMPLATE {template} {options}"));
++
++    private static async Task<PostgresDatabase> MakeAsync(Func<string, Task> make)
+     {
+         var name = $"test_{Guid.NewGuid():N}";
+-        await PostgresServer.CreateDatabaseAsync(name);
++        await make(name);
+ 
+         var server = await PostgresServer.ConnectionStringAsync();
+ 
