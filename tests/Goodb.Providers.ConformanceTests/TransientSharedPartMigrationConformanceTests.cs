@@ -146,10 +146,11 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
-    // A person changes the reference itself: the SQL of the 'declare' drops its keys and adds them. With the shared
-    // part in the key of the target, the database still has the key of the reference when that SQL runs.
+    // A person changes the reference itself: the SQL of the 'declare' drops its keys and adds them.
     [Test]
-    public async Task A_declare_makes_the_second_side()
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task A_declare_makes_the_second_side(string school)
     {
         const string Declared = """
             module school
@@ -185,7 +186,7 @@ public sealed class TransientSharedPartMigrationConformanceTests
         await AppliesOnPostgreSqlAsync(
             "SELECT id, tenant_id, student_id FROM school.enrollment",
             "10|1|7",
-            InTheKey,
+            school,
             Rows,
             Declared
         );
@@ -193,7 +194,45 @@ public sealed class TransientSharedPartMigrationConformanceTests
         await AppliesOnSqliteAsync(
             "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
             "10|1|7",
-            InTheKey,
+            school,
+            Rows,
+            Declared
+        );
+    }
+
+    // The SQL of the 'declare' leaves the keys that it finds in the comment of the table. They are those of the schema,
+    // whose names a person knows, whatever the reference is between the two sides.
+    [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task PostgreSql_has_the_keys_of_the_schema_when_a_declare_makes_the_second_side(
+        string school
+    )
+    {
+        const string Declared = """
+            module school
+            alter entity Student { alter tenant: Region }
+            declare { alter entity Enrollment { alter tenant: Region } } run {
+              postgres::sql {
+                DO $$
+                BEGIN
+                  EXECUTE format('COMMENT ON TABLE school.enrollment IS %L', (
+                    SELECT string_agg(conname, ' ' ORDER BY conname)
+                    FROM pg_constraint
+                    WHERE conrelid = 'school.enrollment'::regclass AND contype = 'f'));
+                END $$;
+                ALTER TABLE school.enrollment
+                  DROP CONSTRAINT enrollment_tenant_id_fkey,
+                  ADD CONSTRAINT enrollment_tenant_id_fkey
+                    FOREIGN KEY (tenant_id) REFERENCES school.region (id);
+              }
+            }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT obj_description('school.enrollment'::regclass)",
+            "enrollment_tenant_id_fkey enrollment_tenant_id_student_id_fkey",
+            school,
             Rows,
             Declared
         );
