@@ -86,6 +86,14 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   is data only, as version 0.1.0. It does not color the SQL of `sql` blocks, nor blocks of code in Markdown or in
   the chat, and shows no errors, completion or hover.
 
+### Migrations — `--no-build` on a binary of an older version says so (#228)
+
+- After the packages of a project were updated and before it was built again, `goodb migration create` and `status` with
+  `--no-build` ended in a `TypeLoadException` about a member of the generated code. The tool now says with which version
+  the project was built, which one the tool has, and that it has to be built again.
+- When a type or a member is missing because a referenced project is the older one, the message names that project and
+  its version. Where the version is not known, it says that an older build may be the cause.
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

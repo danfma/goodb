@@ -29,6 +29,7 @@ internal static class ProjectSchema
         try
         {
             AbstractionsCompatibility.RequireSameRelease(built);
+            AbstractionsCompatibility.RequireBuiltWithSameRelease(built);
 
             var project = context.LoadFromAssemblyPath(built.AssemblyPath);
 
@@ -58,9 +59,11 @@ internal static class ProjectSchema
         {
             // What a module initializer throws comes wrapped.
             var cause = exception.GetBaseException();
+            var advice = AbstractionsCompatibility.AdviceFor(cause, built);
 
             throw new CommandFailedException(
                 $"The schema of '{built.Project.Name}' could not be loaded: {cause.GetType().Name}: {cause.Message}"
+                    + (advice is null ? "" : $"\n{advice}")
             );
         }
     }

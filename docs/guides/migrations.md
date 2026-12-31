@@ -162,6 +162,8 @@ goodb migration create --no-build
   `--framework` as that build, and remember that a schema changed after it is not seen. To run several `goodb` commands
   at once over one project, build the project once first and pass `--no-build` to each command so concurrent builds do
   not contend over the same output files.
+- After an update of the packages of Goodb, build the project again before you use `--no-build`. The tool refuses what an
+  earlier version built, and says which version that was.
 - A project with several target frameworks needs `--framework`.
 - When the build fails, the tool shows its errors and ends with the exit code of the build.
 
