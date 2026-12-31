@@ -459,14 +459,18 @@ public sealed class SharedWholeReferenceTests
                 ),
                 new TestAdditionalText(
                     "schema/bill.goql",
-                    "module app\n" + Targets + "entity Bill extending Billed { id: Uuid @primary }"
-                )
+                    "module app\nentity Bill extending Billed { id: Uuid @primary }"
+                ),
+                // Apart from the entity that is refused: who refers to a file with an error is left unread for that.
+                new TestAdditionalText("schema/targets.goql", "module app\n" + Targets)
             )
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 
-        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+        // By the names of the files: the snapshot has the text of every schema, read or not.
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.FilePath));
 
+        await Assert.That(generated).Contains("Agreement");
         await Assert.That(generated).DoesNotContain("Unrelated");
     }
 
