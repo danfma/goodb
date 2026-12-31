@@ -49,6 +49,12 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - On SQLite, the time is to be written in place of the whole `[NOT] DEFERRABLE [INITIALLY …]` of the clause, so that no
   `NOT` stays before it.
 
+### Language — a rule of the schema says what it does not read (#246)
+
+- A `check`, the `where:` of an index and a `policy` said "relationship navigation is not allowed" of every dotted name,
+  such as `at.year`. Now that is said of a relationship alone. A part of a date or of a moment, `Length` and what is inside a
+  `Json` are said to be what the rule does not read, with what to write; and a name that is no member is `ORM031`.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

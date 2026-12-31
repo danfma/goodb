@@ -51,7 +51,8 @@ internal static class PolicyRules
                 convention,
                 sessions,
                 database,
-                problems
+                problems,
+                entity
             );
         }
 

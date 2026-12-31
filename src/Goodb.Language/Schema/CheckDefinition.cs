@@ -42,7 +42,8 @@ internal static class CheckDefinition
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         TargetDatabase database,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        EntityModel? declaring = null
     )
     {
         if (constraint.Check is not { } expression)
@@ -53,6 +54,8 @@ internal static class CheckDefinition
         var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null)
         {
             IsNamedAsRule = constraint.IsNamedAsRule,
+            Declaring = declaring,
+            HeldBy = constraint.Database,
         };
 
         return IsCalling(expression, scope, "a check: a row is checked only when it is written")
@@ -71,7 +74,8 @@ internal static class CheckDefinition
         NamingConvention convention,
         TargetDatabase database,
         List<DiagnosticInfo> diagnostics,
-        string? alias = null
+        string? alias = null,
+        EntityModel? declaring = null
     )
     {
         if (index.Where is not { } expression)
@@ -84,6 +88,7 @@ internal static class CheckDefinition
             IsOfAnIndex = true,
             IsNamedAsRule = index.IsNamedAsRule,
             Alias = alias,
+            Declaring = declaring,
         };
 
         return IsCalling(
@@ -103,13 +108,15 @@ internal static class CheckDefinition
         NamingConvention convention,
         System.Func<SessionExpression, Operand?> sessions,
         TargetDatabase database,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        EntityModel? declaring = null
     )
     {
         // A policy is a rule wherever it was written.
         var scope = new Scope(entity, members, convention, database, diagnostics, sessions)
         {
             IsNamedAsRule = true,
+            Declaring = declaring,
         };
 
         return new PredicateTranslator(scope).Condition(policy.Condition);
@@ -155,6 +162,12 @@ internal static class CheckDefinition
 
         /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
         public string? Alias { get; init; }
+
+        /// <summary>The entity, where what is refused is reported: it says what its relationships are.</summary>
+        public EntityModel? Declaring { get; init; }
+
+        /// <summary>The one database that holds a check, or null where every one of the project does.</summary>
+        public DatabaseName? HeldBy { get; init; }
 
         private bool IsPolicy => sessions is not null;
 
@@ -226,10 +239,7 @@ internal static class CheckDefinition
 
             if (name.Segments.Count > 1)
             {
-                Invalid(
-                    name.Location,
-                    $"relationship navigation is not allowed in {Expression}" + InsteadOf(name)
-                );
+                Path(name);
 
                 return null;
             }
@@ -239,12 +249,7 @@ internal static class CheckDefinition
 
             if (member is null)
             {
-                Report(
-                    DiagnosticDescriptors.ConstraintUnknownMember,
-                    segment.Location,
-                    segment.Text,
-                    entity
-                );
+                Unknown(segment);
 
                 return null;
             }
@@ -268,12 +273,83 @@ internal static class CheckDefinition
             return new Operand(read, type, member) { Absence = Absence.If(member.IsNullable) };
         }
 
+        // What is refused of a path is said for what its first name is (#246).
+        private void Path(NameExpression path)
+        {
+            var first = path.Segments[0];
+            var member = MemberOf(first);
+
+            if (member is { StandsForReference: false })
+            {
+                Invalid(
+                    path.Location,
+                    RefusedValuePath.Of(member, path, JsonReadRefusal!, InsteadOfPart(member))
+                );
+            }
+            else if (Declaring?.Collections.Any(x => x.Name == first.Text) == true)
+            {
+                Invalid(
+                    path.Location,
+                    $"'{first.Text}' is a collection, which {JsonReadRefusal} does not read"
+                );
+            }
+            else if (member is null && Declaring?.References.Any(x => x.Name == first.Text) != true)
+            {
+                Unknown(first);
+            }
+            else
+            {
+                Invalid(
+                    path.Location,
+                    $"relationship navigation is not allowed in {Expression}" + KeyOf(member)
+                );
+            }
+        }
+
+        private void Unknown(NameSegment segment) =>
+            Report(
+                DiagnosticDescriptors.ConstraintUnknownMember,
+                segment.Location,
+                segment.Text,
+                entity
+            );
+
         // A reference of one column is the key that a path through it is most often written for.
-        private string InsteadOf(NameExpression path) =>
-            MemberOf(path.Segments[0]) is { StandsForReference: true } member
-            && !EntityColumns.IsSeveralColumns(member)
-                ? $"; '{member.Name}' alone is the key that the reference holds"
+        private static string KeyOf(PropertyModel? reference) =>
+            reference is not null && !EntityColumns.IsSeveralColumns(reference)
+                ? $"; '{reference.Name}' alone is the key that the reference holds"
                 : "";
+
+        // A policy has no SQL of its own to fall back to, so it is told to compare the value.
+        private string InsteadOfPart(PropertyModel member) =>
+            IsPolicy ? $"; compare '{member.Name}' itself"
+            : IsOfAnIndex
+                ? "; write the condition of 'where:' in SQL, with language: \"sql\" and a name:"
+            : BoundOfLength(member) + CheckInSql(member);
+
+        private static string BoundOfLength(PropertyModel member) =>
+            member.DslType is "String" or "Bytes"
+                ? "; bound it with @min_length or @max_length, or else"
+                : ";";
+
+        private string CheckInSql(PropertyModel member)
+        {
+            const string arguments = "(\"…\", language: \"sql\", name: \"…\")";
+            var rules = $" write SQL over the columns in the rules of '{entity}', as ";
+            var zone = member.DslType == "DateTime" ? ", naming the time zone in it" : "";
+
+            if (HeldBy == DatabaseName.Sqlite || database.IsSqliteAlone())
+            {
+                return rules + "sqlite::check" + arguments;
+            }
+
+            var postgres = rules + "postgres::check" + arguments + zone;
+
+            return HeldBy == DatabaseName.PostgreSql || IsForPostgreSqlAlone
+                ? postgres
+                : postgres
+                    + ", and sqlite::check with the SQL of SQLite, which takes every row without it";
+        }
 
         private PropertyModel? MemberOf(NameSegment segment) =>
             members.FirstOrDefault(x => x.Name == segment.Text);

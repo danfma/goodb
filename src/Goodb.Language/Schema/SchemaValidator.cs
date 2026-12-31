@@ -505,7 +505,7 @@ internal static class SchemaValidator
 
                 if (OfOneValue(c, entity) is null)
                 {
-                    CheckCondition(c, entity.Name, members, database, diagnostics);
+                    CheckCondition(c, entity, members, database, diagnostics);
                 }
             }
         }
@@ -557,7 +557,7 @@ internal static class SchemaValidator
                 }
             }
 
-            CheckCondition(c, entity.Name, members, database, diagnostics);
+            CheckCondition(c, entity, members, database, diagnostics);
         }
 
         return diagnostics;
@@ -649,18 +649,19 @@ internal static class SchemaValidator
 
     private static void CheckCondition(
         ConstraintModel constraint,
-        string entity,
+        EntityModel entity,
         IReadOnlyList<PropertyModel> members,
         TargetDatabase database,
         List<DiagnosticInfo> diagnostics
     ) =>
         CheckDefinition.Condition(
             constraint,
-            entity,
+            entity.Name,
             members,
             NamingConvention.SnakeCase,
             database,
-            diagnostics
+            diagnostics,
+            entity
         );
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>

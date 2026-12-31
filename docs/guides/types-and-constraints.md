@@ -149,7 +149,8 @@ accepted.
 A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
-number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. A text that does
+number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. Nor does a `check` read the parts of a date or
+of a moment (`at.year`), `Length`, or inside a `Json`: write those in [SQL](#checks-written-in-sql). A text that does
 not parse is a syntax error (`ORM001`, `ORM020`). A
 [schema that runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) computes more.
 

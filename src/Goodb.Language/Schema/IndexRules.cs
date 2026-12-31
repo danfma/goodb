@@ -60,7 +60,8 @@ internal static class IndexRules
                     members,
                     convention,
                     database,
-                    diagnostics
+                    diagnostics,
+                    declaring: entity
                 );
             }
         }

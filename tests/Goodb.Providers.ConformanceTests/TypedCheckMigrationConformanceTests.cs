@@ -36,6 +36,45 @@ public sealed class TypedCheckMigrationConformanceTests
         }
         """;
 
+    // What ORM132 advises for a check that reads a part of a date or of a moment (#246).
+    private const string Parts = """
+        module moved
+        entity Item {
+          id: Int @primary
+          day: Date
+          at: DateTime
+          rules {
+            postgres::check("extract(year from day) > 2000", language: "sql", name: "item_day")
+            sqlite::check("day > '2000-12-31'", language: "sql", name: "item_day")
+            postgres::check("extract(year from at at time zone 'UTC') > 2000", language: "sql", name: "item_at")
+          }
+        }
+        """;
+
+    [Test]
+    public async Task Checks_in_SQL_over_the_parts_of_a_date_and_of_a_moment_hold()
+    {
+        using var project = new AuthoredProject();
+        project.Create(Parts);
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(project);
+
+        await databases.TakesAsync(
+            "INSERT INTO ITEM VALUES (1, '2001-01-01', '2001-01-01 00:00:00+00')"
+        );
+
+        await databases.RefusesAsync(
+            "item_day",
+            "INSERT INTO ITEM VALUES (2, '2000-12-31', '2001-01-01 00:00:00+00')"
+        );
+
+        await databases.PostgreSqlAloneRefusesAsync(
+            "item_at",
+            "INSERT INTO ITEM VALUES (3, '2001-01-01', '2001-01-01 00:00:00+03')"
+        );
+    }
+
     [Test]
     public async Task A_type_of_the_user_changes_nothing_that_a_check_says()
     {

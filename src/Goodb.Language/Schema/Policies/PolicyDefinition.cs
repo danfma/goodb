@@ -155,7 +155,8 @@ internal static class PolicyDefinition
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions,
         TargetDatabase database,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        EntityModel? declaring = null
     )
     {
         if (!policy.IsOfRoles && !Reads(policy))
@@ -178,7 +179,8 @@ internal static class PolicyDefinition
             convention,
             value => Read(value, sessions, diagnostics),
             database,
-            diagnostics
+            diagnostics,
+            declaring
         );
     }
 

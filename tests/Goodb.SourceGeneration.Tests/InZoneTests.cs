@@ -169,12 +169,16 @@ public sealed class InZoneTests
     }
 
     [Test]
-    [Arguments("check(at.year > 2000)", "ORM132", "relationship navigation is not allowed")]
+    [Arguments(
+        "check(at.year > 2000)",
+        "ORM132",
+        "does not read the parts of a date or of a moment"
+    )]
     [Arguments("check(sold_at in zone \"UTC\" > at)", "ORM001", "'in zone' is not taken")]
     [Arguments(
         "postgres::policy(at.year > 2000 && session::tz != \"\")",
         "ORM358",
-        "relationship navigation is not allowed"
+        "does not read the parts of a date or of a moment"
     )]
     [Arguments(
         "postgres::policy(sold_at in zone \"UTC\" > at)",
