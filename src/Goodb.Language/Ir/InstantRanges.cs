@@ -176,7 +176,7 @@ internal sealed class InstantRanges
     /// <param name="from">The source.</param>
     /// <param name="joins">Its joins.</param>
     // A source that is no table hides the table around of the same name, as an inner query may repeat one that the
-    // query around joins later.
+    // query around joins later. No other alias repeats one that is visible, which the planner sees to.
     public static HashSet<string> RowAliases(
         IEnumerable<string> around,
         RowSource? from,
