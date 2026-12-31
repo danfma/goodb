@@ -394,6 +394,7 @@ public sealed partial class CompletionAcceptanceTests
                     && IsThere(x.Location.TextSpan.Start, word.Start, written)
                     && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
                     && !IsEmptyAggregate(x, item, word.Start)
+                    && !IsEmptyCallOfAnIndex(x, item, word.Start)
                 )
                 .Select(x => new Refusal(
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}",
@@ -532,6 +533,21 @@ public sealed partial class CompletionAcceptanceTests
 
         return said.Contains(diagnostic.Message);
     }
+
+    // As an empty aggregate: an index calls a function over a member (101), which is not written yet.
+    private static bool IsEmptyCallOfAnIndex(
+        DiagnosticInfo diagnostic,
+        Completion item,
+        int start
+    ) =>
+        diagnostic.Descriptor.Id == "ORM508"
+        && item.Kind == CompletionKind.Function
+        && diagnostic.Location?.TextSpan.Start == start
+        && diagnostic.Message.StartsWith(
+            $"'{item.Label}()' cannot be in an index of '",
+            StringComparison.Ordinal
+        )
+        && diagnostic.Message.Contains("it names no member", StringComparison.Ordinal);
 
     // Where a clause is put, what is wrong is that it comes out of order.
     private static bool IsAboutTheName(string code, string message, bool isClause) =>
