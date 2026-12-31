@@ -277,7 +277,7 @@ public sealed class RuleMessageTests
     [Arguments("chek(amount)", "Unknown annotation 'chek'; did you mean 'check'?")]
     [Arguments(
         "postgres::chek(amount)",
-        "Unknown annotation 'postgres::chek'; the annotations are 'check', 'index', 'policy', 'primary', 'unique'"
+        "Unknown annotation 'postgres::chek'; the annotations are 'check', 'index', 'no_overlap', 'policy', 'primary', 'unique'"
     )]
     [Arguments("max_lenght(3)", "did you mean '@max_length' after the type of a member?")]
     [Arguments(

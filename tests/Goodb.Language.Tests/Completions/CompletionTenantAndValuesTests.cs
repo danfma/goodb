@@ -76,7 +76,7 @@ public sealed class CompletionTenantAndValuesTests
         );
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
-        await Assert.That(prefixed).IsEquivalentTo(["policy", "check", "index"]);
+        await Assert.That(prefixed).IsEquivalentTo(["policy", "check", "index", "no_overlap"]);
         await Assert.That(sqlite).IsEquivalentTo(["check"]);
     }
 

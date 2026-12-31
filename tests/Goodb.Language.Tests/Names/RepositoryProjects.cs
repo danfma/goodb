@@ -47,8 +47,10 @@ internal static class RepositoryProjects
     public static string NameOf(string path) =>
         Path.GetRelativePath(Root, path).Replace(Path.DirectorySeparatorChar, '/');
 
+    // Nor what a project of both databases is refused (108), which the settings of these are.
     private static bool IsOutput(string path) =>
-        path.Split(Path.DirectorySeparatorChar).Any(x => x is "bin" or "obj" or "node_modules");
+        path.Split(Path.DirectorySeparatorChar)
+            .Any(x => x is "bin" or "obj" or "node_modules" or "refused_on_sqlite");
 
     // The folder of the project file, or for a file that no project builds, itself: an example stands alone.
     private static string ProjectOf(string path)

@@ -1,0 +1,136 @@
+# 108: periods that do not overlap, which a project that runs on SQLite too is refused. What reads the schemas of the
+# repository for both databases passes by this folder.
+module stays
+
+postgres::extension btree_gist
+
+entity Room {
+  id: Int @primary
+  name: String
+}
+
+entity Desk {
+  hall: Int
+  number: Int
+
+  rules {
+    primary(hall, number)
+  }
+}
+
+entity Booking {
+  id: Int @primary
+  room: Room?
+  starts: DateTime
+  ends: DateTime?
+  cancelled_at: DateTime?
+
+  rules {
+    check(starts < ends)
+    postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)
+  }
+}
+
+entity Shift {
+  id: Int @primary
+  desk: Desk?
+  begins: LocalDateTime
+  finishes: LocalDateTime
+
+  rules {
+    check(begins < finishes)
+    postgres::no_overlap(begins, finishes, per: desk)
+  }
+}
+
+# A period of days that may have no dates yet, over the whole table.
+entity Closing {
+  id: Int @primary
+  code: String @unique
+  first_day: Date?
+  open_again: Date?
+
+  rules {
+    check(open_again > first_day)
+    postgres::no_overlap(first_day, open_again, where: first_day is not null)
+  }
+}
+
+record BookingRow {
+  id: Int
+  room: Int?
+  starts: DateTime
+  ends: DateTime?
+}
+
+mutation add_room(id: Int, name: String) {
+  insert Room r { r.id = id; r.name = name }
+}
+
+mutation add_desk(hall: Int, number: Int) {
+  insert Desk d { d.hall = hall; d.number = number }
+}
+
+mutation book(id: Int, room: Int?, starts: DateTime, ends: DateTime?) {
+  insert Booking b { b.id = id; b.room.id = room; b.starts = starts; b.ends = ends }
+}
+
+mutation book_if_free(id: Int, room: Int?, starts: DateTime, ends: DateTime?) {
+  insert Booking b { b.id = id; b.room.id = room; b.starts = starts; b.ends = ends }
+  else discard
+  returning b
+}
+
+mutation book_those_free(rows: List<BookingRow>) {
+  insert Booking b from row in rows {
+    b.id = row.id
+    b.room.id = row.room
+    b.starts = row.starts
+    b.ends = row.ends
+  }
+  else discard
+  returning b.id
+}
+
+mutation cancel(id: Int, at: DateTime?) {
+  update Booking b where b.id == id set { b.cancelled_at = at }
+}
+
+mutation move_booking(id: Int, starts: DateTime, ends: DateTime) {
+  update Booking b where b.id == id set { b.starts = starts; b.ends = ends }
+}
+
+query lock_room(id: Int) {
+  from r in Room
+  where r.id == id
+  for update
+  select r
+}
+
+query booking_count() {
+  select { total = count(from b in Booking) }
+}
+
+mutation add_shift(id: Int, hall: Int?, number: Int?, begins: LocalDateTime, finishes: LocalDateTime) {
+  insert Shift s {
+    s.id = id
+    s.desk.hall = hall
+    s.desk.number = number
+    s.begins = begins
+    s.finishes = finishes
+  }
+}
+
+mutation close(id: Int, code: String, first_day: Date?, open_again: Date?) {
+  insert Closing c { c.id = id; c.code = code; c.first_day = first_day; c.open_again = open_again }
+}
+
+mutation close_or_move(id: Int, code: String, first_day: Date?, open_again: Date?) {
+  insert Closing c matched by c.code {
+    c.id = id
+    c.code = code
+    c.first_day = first_day
+    c.open_again = open_again
+  }
+  else update same
+}

@@ -56,6 +56,12 @@ internal static class AnnotationTelling
                 "index(member [desc], ... [, where: condition] [, name: \"...\"])",
                 "Declares an index on the entity's table. Use 'postgres::index' for PostgreSQL-only options such as 'using:' or 'include:'."
             ),
+            AnnotationCatalog.NoOverlap => (
+                "postgres::no_overlap(start, end [, per: member] [, where: condition] [, name: \"...\"])",
+                "Refuses a row whose period, from the start on and before the end, shares a moment with that of another row "
+                    + "that has the members of 'per:' alike: EXCLUDE USING gist, of PostgreSQL alone. It needs "
+                    + "'check(start < end)', and 'per:' needs 'postgres::extension btree_gist'."
+            ),
             AnnotationCatalog.Policy => (
                 "policy(condition [, name: \"...\"])",
                 "Declares a row-level security policy on the entity's table. Use 'postgres::policy' for PostgreSQL-only policies or options ('to:', 'for:', 'force:')."

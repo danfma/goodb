@@ -304,9 +304,11 @@ internal static class AnnotationArgumentExpectations
         {
             return argumentName switch
             {
-                AnnotationArguments.Include when AllowsEntityIndexOptions(annotation, target) =>
+                AnnotationArguments.Include
+                or AnnotationArguments.Per when AllowsEntityIndexOptions(annotation, target) =>
                     new ExpectedMemberName(entity) { Written = annotation.OtherMembers },
-                AnnotationArguments.Using => new ExpectedIndexAccessMethod(),
+                AnnotationArguments.Using when definition.Name != AnnotationCatalog.NoOverlap =>
+                    new ExpectedIndexAccessMethod(),
                 _ => new ExpectedWords([]),
             };
         }
@@ -408,7 +410,8 @@ internal static class AnnotationArgumentExpectations
                 || AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.DistinctNulls => AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.Using => annotation.Database is not null,
-            AnnotationArguments.Include => annotation.Database is not null
+            AnnotationArguments.Include or AnnotationArguments.Per => annotation.Database
+                is not null
                 && AllowsEntityIndexOptions(annotation, target),
             AnnotationCatalog.Roles => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Force),

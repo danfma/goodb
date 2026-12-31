@@ -17,6 +17,9 @@ internal static class RepositorySchemas
     /// <summary>A library that the tests use, so that its bindings are in the process beside those of this project.</summary>
     private const string LoadedBeside = "tests/Goodb.UserTypes.Persistence";
 
+    // Schemas that a project which runs on SQLite too is refused (108); their own project proves them.
+    private const string OfPostgreSqlAlone = "refused_on_sqlite";
+
     public static string Root { get; } = FindRoot();
 
     public static IReadOnlyList<string> Projects { get; } =
@@ -93,7 +96,12 @@ internal static class RepositorySchemas
         Directory
             .EnumerateFiles(Root, "*.goql", SearchOption.AllDirectories)
             .Select(x => Path.GetRelativePath(Root, x).Replace('\\', '/'))
-            .Where(x => !x.Split('/').Any(part => part is "bin" or "obj" || part.StartsWith('.')))
+            .Where(x =>
+                !x.Split('/')
+                    .Any(part =>
+                        part is "bin" or "obj" or OfPostgreSqlAlone || part.StartsWith('.')
+                    )
+            )
             .Order(StringComparer.Ordinal)
             .ToList();
 

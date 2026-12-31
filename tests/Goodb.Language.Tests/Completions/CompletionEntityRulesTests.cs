@@ -100,7 +100,7 @@ public sealed class CompletionEntityRulesTests
             "module shop\nentity Product { id: Int @primary; code: String; rules { sqlite::| } }"
         );
 
-        await Assert.That(pg).IsEquivalentTo(["policy", "check", "index"]);
+        await Assert.That(pg).IsEquivalentTo(["policy", "check", "index", "no_overlap"]);
         await Assert.That(sqlite).IsEquivalentTo(["check"]);
     }
 
