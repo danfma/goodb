@@ -793,6 +793,54 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await database.RowsAsync(Indexes)).IsEmpty();
     }
 
+    // The key of the target gets another member: the index is removed by the name that the database has for it, which its
+    // columns no longer give once the reference has the new ones (096).
+    [Test]
+    public async Task An_index_over_a_part_is_made_anew_as_the_key_of_the_target_changes()
+    {
+        const string index = "sheet_enrollment_id_seat_idx";
+
+        const string sheet =
+            "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment; "
+            + "rules { index(enrollment.code, seat) } }";
+
+        const string project =
+            "entity Enrollment { code: Int; tenant_id: Int; rules { primary(tenant_id, code) } } "
+            + sheet;
+
+        var first = Authored(
+            SchemaState.Empty,
+            "entity Enrollment { code: Int @primary; tenant_id: Int } " + sheet
+        );
+
+        var changed = Authored(Replayed(first), project);
+
+        var run =
+            $"postgres::sql {{ DROP INDEX school.{index}; "
+            + "ALTER TABLE school.sheet DROP CONSTRAINT sheet_enrollment_id_fkey; "
+            + "ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_pkey; "
+            + "ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_pkey PRIMARY KEY (tenant_id, code); "
+            + "ALTER TABLE school.sheet ADD COLUMN enrollment_tenant_id integer NOT NULL; "
+            + "ALTER TABLE school.sheet RENAME COLUMN enrollment_id TO enrollment_code; "
+            + ForeignKey("enrollment", "code")
+            + " CREATE INDEX sheet_enrollment_code_seat_idx ON school.sheet (enrollment_code, seat); }; "
+            + await MadeAgainOnSqliteAsync(index, project);
+
+        string[] texts = [first, changed.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Indexes))
+            .IsEquivalentTo(["sheet_enrollment_code_seat_idx (enrollment_code, seat)"]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That((await sqlite.RowsAsync(SqliteIndexes)).Count).IsEqualTo(1);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
     // Another column of the reference is of a 'declare', whose SQL a person writes; without one there is nothing to write.
     private static async Task<string> WithTheReferenceMadeAgainAsync(
         string migration,

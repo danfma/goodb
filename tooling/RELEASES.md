@@ -46,6 +46,8 @@
 - `create` wrote a file that does not replay (`ORM031`) where a reference stopped sharing a part that a `unique` names and
   the project has the `unique` over the member that holds it: it is removed and added now. And where the `unique` still
   names the part, `create` added the new one and then removed it, so that a second `create` had to add it again.
+- `create` wrote a file that does not replay where an index changed together with a key that gives its columns, as
+  `index(room, day)` to `index(room, day desc)`: `declare` now removes such an index before the key changes.
 
 ### Language — what a message advises about a rule can be written as it says (#198)
 

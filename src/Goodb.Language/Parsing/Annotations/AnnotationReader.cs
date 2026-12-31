@@ -961,7 +961,8 @@ internal static class AnnotationReader
             : null;
     }
 
-    // A member of a key or of an index, or 'reference.part' (040, 096). Further steps are read too, so that the whole name is refused.
+    // A member of a key or of an index, or 'reference.part' (040, 096). Further steps are read too, so that the whole
+    // name is refused.
     private static AnnotationArgument? ReadMember(TokenStream tokens, string? name)
     {
         var read = ReadValue(tokens, name);
