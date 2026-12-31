@@ -11,8 +11,8 @@ internal static class ModuleItems
         string module,
         IReadOnlyCollection<CompletionKind> taken,
         CompletionSubject subject,
-        ExpectedType? typeExpected = null,
-        bool isWritten = false
+        ExpectedType? typeExpected,
+        bool isWritten
     )
     {
         var declarations = subject.Files.Where(x => x.ModuleName == module).ToList();

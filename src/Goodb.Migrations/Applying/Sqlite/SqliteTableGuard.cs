@@ -14,7 +14,7 @@ internal static class SqliteTableGuard
     private const string Probe = "goodb_probe_table";
 
     // To SQLite a '$' and a character that is not ASCII go on with a name, but the byte order mark, which is a space. The
-    // ranges are made by 'char', so that the text of a script stays ASCII.
+    // ranges are made by 'char', so that they put no control character in the text of a script.
     private const string NoPartOfAName =
         "[^a-z0-9_$' || char(128, 45, 65278, 65280, 45, 1114111) || ']";
 
@@ -252,8 +252,8 @@ internal static class SqliteTableGuard
         );
 
     // Where the name stands with neither side of it going on.
-    private static string NamedAlone(string folded, string limit) =>
-        $"' ' || lower(sql) || ' ' GLOB '*{limit}{folded}{limit}*'";
+    private static string NamedAlone(string folded, string boundary) =>
+        $"' ' || lower(sql) || ' ' GLOB '*{boundary}{folded}{boundary}*'";
 
     private static string Described(SqliteColumnFacts column) =>
         string.Join(
