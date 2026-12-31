@@ -468,10 +468,10 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override DatabaseName Database => DatabaseName.PostgreSql;
 
-    // 'serial' and 'BY DEFAULT' take the words too.
     // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
     protected override string ViewOptions => " WITH (security_invoker = true)";
 
+    // 'serial' and 'BY DEFAULT' take the words too.
     protected override string Overriding => " OVERRIDING SYSTEM VALUE";
 
     protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>

@@ -519,7 +519,7 @@ public static partial class SalesQueries
         {
             __session.RequirePolicies([global::Shop.Sales.SaleBinding.Policed]);
             global::System.ArgumentOutOfRangeException.ThrowIfNegative(count, "count");
-            var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+            var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
                 __session.Dialect switch
                 {
                     global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
@@ -545,8 +545,9 @@ public static partial class SalesQueries
 ```
 
 The class and the unit are what the generator of `main` writes today for an `external entity` of these members, with
-what this feature adds, and the SQL of the view is that of its query there. #153 changes where the SQL stands and the
-name of `PreparedStatement`; what is written here follows it if it lands first.
+what this feature adds, and the SQL of the view is that of its query there. #153 has since renamed `PreparedStatement`
+to `SqlStatement`, as written here, and moved the SQL of a project with two databases to a class beside the unit, which
+this example does not show.
 
 ## The plan
 

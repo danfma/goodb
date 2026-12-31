@@ -16,7 +16,7 @@ src/
 ├── Goodb.Provider.Sqlite/     SQLite provider adapter
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
 ├── Goodb.Tool/                command-line tool surface
-├── Shared/                    source of the migrations and of a provider, compiled into both
+├── Shared/                    source that several projects compile
 └── StoredValues/              source of the stored form of values, compiled into both providers
 
 samples/
@@ -113,7 +113,8 @@ package has to publish what is only about how Goodb stores a value or asks a dat
 - `StoredValues`: the JSON of a collection of values (specs/037-value-collections) and the text of the values in it,
   compiled into both providers. Another provider that stores collections as JSON takes the folder in the same way.
 - `Shared/PostgreSql`: what the migrations and the provider both know of the database, such as the extensions and the
-  lock of a schema. `Shared/Sqlite` has the text of a decimal in a column.
+  lock of a schema. `Shared/Sqlite` has the text of a decimal in a column: of the projects of `src`, only the SQLite
+  provider compiles it, and the tests of the migrations do too.
 
 The data statements of migrations and the queries of views write their values as literals (`WrittenConstant`,
 `SqliteWrittenLiteral`). They are in `Goodb.Language`, which runs inside the compiler and cannot compile those files, so

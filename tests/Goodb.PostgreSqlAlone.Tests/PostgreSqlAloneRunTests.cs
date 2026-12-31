@@ -119,6 +119,7 @@ public sealed class PostgreSqlAloneRunTests
         await RefusesAsync(async () => await session.ParcelOverview());
         await RefusesAsync(async () => await CodesAsync(session));
         await RefusesAsync(async () => await session.GetAsync(new ParcelKey(1)));
+        await RefusesAsync(async () => await session.CodedParcels());
 
         // Not a single SQL statement was sent to SQLite for any of the refused calls above.
         await Assert.That(log.Statements).IsEqualTo(0);
