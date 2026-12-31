@@ -38,6 +38,20 @@ public sealed class CompletionJsonValueTests
         await Assert.That(list.Items.Select(x => x.Label)).Contains("as");
     }
 
+    // 'as' replaces the word that stands there, and a member would be a second item on the line (ORM655).
+    [Test]
+    [Arguments("e.payload[\"city\"] |")]
+    [Arguments("e.payload[\"city\"] |as Long")]
+    public async Task Offers_only_as_after_keyed_json_in_a_shape(string value)
+    {
+        var labels = Asked.Labels(
+            Header
+                + $"query q() {{\n  from e in Event\n  select e {{\n    id\n    city = {value}\n  }}\n}}"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["as"]);
+    }
+
     [Test]
     public async Task Does_not_offer_as_after_a_map_item()
     {

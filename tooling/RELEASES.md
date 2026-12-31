@@ -198,6 +198,12 @@
   those of the machine, so an image without `tzdata` has none.
 - **Editors:** the Tree-sitter and TextMate grammars, completion, hover and semantic tokens know the form.
 
+### Editors — completion offers no second item on the line of another (#150)
+
+- In a shape, a projection, `returning`, `insert` and `set`, completion offered the next member on the line of the one
+  before it with no `;` between them, which the build refuses with `ORM655`. It now offers there only what goes on with
+  that item, as `as` after `e.payload["v"]` or `into` after a nested object.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

@@ -5264,8 +5264,19 @@ internal sealed partial class UnitParser
             return;
         }
 
-        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile || IsAtCursor)
+        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
         {
+            return;
+        }
+
+        if (IsAtCursor)
+        {
+            // No item begins on the line of the one before it, so nothing but what goes on with that one is offered.
+            if (!ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
+            {
+                _cursor?.Takes(new ExpectedWords([]));
+            }
+
             return;
         }
 

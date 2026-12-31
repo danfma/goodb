@@ -81,7 +81,13 @@ public sealed class CompletionLaterSyntaxTests
         var ofCollection = InQuery("from b in Book select b { chapters: { heading } | title }");
         var deeper = InQuery("from c in Chapter select c { book: { writer: { name } | } }");
 
-        await Assert.That(ofReference).Contains("into").And.Contains("title");
+        // The next member needs a ';' or a new line (090), and 'into' follows '}' on its line.
+        var onNewLine = InQuery("from b in Book select b { writer: { name }\n | }");
+        var afterSemicolon = InQuery("from b in Book select b { writer: { name }; | }");
+
+        await Assert.That(ofReference).Contains("into").And.DoesNotContain("title");
+        await Assert.That(onNewLine).Contains("title");
+        await Assert.That(afterSemicolon).Contains("title").And.DoesNotContain("into");
         await Assert.That(ofCollection).Contains("into");
         await Assert.That(deeper).Contains("into");
     }

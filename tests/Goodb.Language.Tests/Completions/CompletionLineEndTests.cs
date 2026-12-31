@@ -127,6 +127,43 @@ public sealed class CompletionLineEndTests
         await Assert.That(afterCommand).Contains("insert").And.Contains("atomic");
     }
 
+    // ORM655 refuses a second item there, so only what goes on with the item is offered.
+    [Test]
+    [Arguments("query q() { from o in Order select o { total | } }")]
+    [Arguments("query q() { from o in Order select o { total no| } }")]
+    [Arguments("query q() { from o in Order select o { t = o.total | } }")]
+    [Arguments("query q() { from o in Order select o { buyer: name | } }")]
+    [Arguments("query q() { from o in Order select { o.total | } }")]
+    [Arguments("mutation m() { insert Order o { o.total = 1 | } }")]
+    [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = 1 | } }")]
+    [Arguments(
+        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id | } }"
+    )]
+    public async Task No_item_is_offered_on_the_line_of_another_without_a_semicolon(string unit)
+    {
+        var labels = Asked.Labels("module shop\n" + unit, Store);
+
+        await Assert.That(labels.Where(x => x is "o" or "note" or "o.note")).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("query q() { from o in Order select o { total; | } }", "note")]
+    [Arguments("query q() { from o in Order select o { t = o.total; | } }", "note")]
+    [Arguments("mutation m() { insert Order o { o.total = 1; | } }", "o.note")]
+    [Arguments(
+        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id; | } }",
+        "o.note"
+    )]
+    public async Task An_item_is_offered_on_the_line_of_another_after_a_semicolon(
+        string unit,
+        string item
+    )
+    {
+        var labels = Asked.Labels("module shop\n" + unit, Store);
+
+        await Assert.That(labels).Contains(item);
+    }
+
     [Test]
     [Arguments("o.total = p in [1\n    o.note = |")]
     [Arguments("o.total = p in [1,\n    o.note = |")]

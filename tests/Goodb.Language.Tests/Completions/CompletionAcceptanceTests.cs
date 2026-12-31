@@ -49,15 +49,7 @@ public sealed partial class CompletionAcceptanceTests
 
     // What is offered today and refused, one by one: an error of the completions, and not of this test. The one that
     // corrects it takes its lines away. They have no offset, which any change above them in the file would move.
-    private static readonly string[] KnownRefusals =
-    [
-        // json_values.goql, 'order by e.payload["v"] as Decimal': in place of the 'as', at offset 3379.
-        .. new[] { "city", "label", "payload", "required_city", "total" }.Select(x =>
-            $"ORM655 [Member {x}] tests/Goodb.Providers.ConformanceTests/schema/json_values.goql Two items on one line must be separated by ';' or a new line; put ';' between '{x}' and 'Decimal', or move 'Decimal' to the next line"
-        ),
-        // roster_meetings.goql, 'else update { o.note = note }': in place of the 'note' of 'o', at offset 5386.
-        "ORM592 [Member id] tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql Mutation 'save_offers_by_shelf' assigns 'id', a member of the primary key, in 'else update'",
-    ];
+    private static readonly string[] KnownRefusals = [];
 
     private static readonly string[] AboutHowItIsUsed =
     [
