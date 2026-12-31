@@ -10,10 +10,10 @@ module school
 session tenant_id: Uuid
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
@@ -41,10 +41,10 @@ module school;
 session tenant_id: Uuid;
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid @default(session.tenant_id);
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
   }
 }
 -->
@@ -58,7 +58,7 @@ entity Secret extending TenantOwned {   // its own tenant, and no higher than it
   level: Int
 
   rules {
-    postgres::policy(level <= session::clearance)
+    postgres::policy(level <= session.clearance)
   }
 }
 ```
@@ -95,12 +95,12 @@ O tenant pode encabeçar uma chave de vários membros e ainda assim ser deixado 
 <!-- example:uses tenant_session -->
 ```goql
 entity Operation {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Uuid
   name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     primary(tenant_id, id)
   }
 }
@@ -183,11 +183,11 @@ Onde a aplicação se conecta como dona das próprias tabelas (uma role com `NOS
 ```goql
 entity Venue {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
 ```
@@ -212,12 +212,12 @@ session tenant_id: Uuid
 
 entity Message {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
   sent: Bool
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     postgres::policy(true, to: "dispatcher", name: "dispatcher_all")
   }
 }
@@ -269,11 +269,11 @@ session tenant_id: Uuid
 
 entity Message {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
     postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
   }
@@ -344,7 +344,7 @@ entity Shelf {
   id: Uuid
 
   rules {
-    postgres::policy(shop == session::shop_id)
+    postgres::policy(shop == session.shop_id)
     primary(shop, id)
   }
 }

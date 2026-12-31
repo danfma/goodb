@@ -107,7 +107,7 @@ mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title
 
 query tagged(tag: String) {
   from p in Product
-  where p.tags.Contains(tag) && p.titles.ContainsKey("en")
+  where tag in p.tags && has_key(p.titles, "en")
   select p { id; tags; images = count(p.images) }
 }
 ```

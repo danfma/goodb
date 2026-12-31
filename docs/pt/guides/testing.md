@@ -95,14 +95,14 @@ entity Note {
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
 mutation add_note(id: Uuid, body: String) {
   insert Note n {
     n.id = id
-    n.tenant_id = session::tenant_id
+    n.tenant_id = session.tenant_id
     n.body = body
   }
 }

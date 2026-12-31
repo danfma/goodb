@@ -145,7 +145,7 @@ entity Lease {
 ```goql
 mutation touch_lease(id: Uuid, note: String?) {
   update Lease l where l.id == id
-  set { l.touched_at ??= std::now(); l.note ??= note ?? "none" }
+  set { l.touched_at ??= now(); l.note ??= note ?? "none" }
 }
 ```
 
@@ -206,7 +206,7 @@ Um parâmetro `Type?` é usado como um membro opcional: à esquerda de `??`, em 
 ```goql
 entity Order {
   id: Long @primary @generated
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   status: String @default("open")
   version: Int @concurrency
   total: Decimal

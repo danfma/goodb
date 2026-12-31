@@ -526,7 +526,7 @@ entity Invoice {
 mutation touch_invoice(id: Long) {
   update Invoice i
   where i.id == id
-  set { i.changed_at = std::now() }
+  set { i.changed_at = now() }
 }
 ```
 

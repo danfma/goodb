@@ -951,10 +951,10 @@ create session tenant_id: Uuid
 
 create entity Note {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 ```

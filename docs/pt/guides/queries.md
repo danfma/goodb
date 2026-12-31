@@ -277,14 +277,14 @@ entity Session {
 ```goql
 query expired_sessions() {
   from s in Session
-  where s.expires_at < std::now()
+  where s.expires_at < now()
   select s
 }
 
 mutation close_expired() {
   update Session s
-  where s.expires_at < std::now()
-  set { s.closed_at = std::now() }
+  where s.expires_at < now()
+  set { s.closed_at = now() }
 }
 ```
 
@@ -607,7 +607,7 @@ escrito em um [check e uma policy](types-and-constraints.md#check-constraints), 
 ```goql
 query posts_by_weight(bonus: Int) {
   from p in Post
-  order by p.author.name, p.title.Length * 2 + bonus descending, p.summary ?? p.title
+  order by p.author.name, length(p.title) * 2 + bonus descending, p.summary ?? p.title
   select p
 }
 ```

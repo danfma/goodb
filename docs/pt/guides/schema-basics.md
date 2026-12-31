@@ -215,7 +215,7 @@ Uma versão `Byte` para em 255, onde o update é um erro do banco de dados. Um `
 ```goql
 entity Order {
   id: Long @primary @generated
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   status: String @default("open")
   total: Decimal
 }

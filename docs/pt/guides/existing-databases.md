@@ -203,7 +203,7 @@ entity Brand {
 
   rules {
     primary(tenant_id, id)
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 ```
@@ -240,7 +240,7 @@ adopt @table("brand") entity Brand {
 }
 
 alter entity Brand {
-  add postgres::policy(tenant_id == session::tenant_id)
+  add postgres::policy(tenant_id == session.tenant_id)
 }
 ```
 
