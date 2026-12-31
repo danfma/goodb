@@ -1525,8 +1525,8 @@
       ]
     },
     "value-receiver": {
-      "comment": "A row has no methods, and 'Length' is taken for that of a text: what they are read of is a value.",
-      "match": "(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\??\\.\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*\\(|Length\\b))",
+      "comment": "A row has no methods: what stands before the name of a call is no row.",
+      "match": "(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\??\\.\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\()",
       "name": "variable.parameter.goodbql"
     },
     "data-statement": {

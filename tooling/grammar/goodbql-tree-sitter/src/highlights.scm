@@ -18,11 +18,8 @@
 (returning_clause (expression (identifier) @variable))
 (mutation_statement (order_by_clause (order_term (expression (identifier) @variable))))
 
-; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`tags.Contains(x)`,
-; `title.Trim()`). A row with a member called `Length` is read wrong.
+; A row has no methods: what stands before the name of a call (`billing.net(x)`) is no row.
 (call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
-((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
-  (#eq? @property "Length"))
 
 ; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use, and a
 ; name under more than eight operators is taken for a value. The queries of migrations repeat this block.

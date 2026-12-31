@@ -159,10 +159,10 @@ query search(statuses: List<String>, text: String? = null, offset: Int? = null) 
 }
 
 mutation publish(id: Long, title: String) {
-  with book = (insert Book b { b.title = title.Trim() })
+  with book = (insert Book b { b.title = trim(title) })
 #      ^ variable.other.constant
-#                                        ^ variable.parameter
-#                                              ^ entity.name.function
+#                                        ^ support.function.builtin
+#                                             ^ variable.parameter
   insert Order o { o.id = id; o.book = book }
 #                                      ^ variable.parameter
 }
@@ -178,11 +178,11 @@ query found_books(text: String, count: Int) {
 #                     ^ support.function.builtin
 #                                   ^ variable.parameter
 #                                                           ^ variable.parameter
-  select { total = count(found); size = text.Length }
+  select { total = count(found); size = length(text) }
 #                  ^ support.function.builtin
 #                        ^ variable.parameter
-#                                       ^ variable.parameter
-#                                            ^ variable.other.property
+#                                       ^ support.function.builtin
+#                                              ^ variable.parameter
 }
 
 function fold(value: String): String = sqlite::"fold";

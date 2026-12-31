@@ -11,8 +11,6 @@
 (expression (identifier) @variable.parameter @variable.special)
 (member_expression . (expression (identifier) @variable))
 (call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
-((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
-  (#eq? @property "Length"))
 (member_expression (expression) (identifier) @property)
 (qualified_identifier (identifier) (identifier) @property)
 (assignment (identifier) @property . ["=" "+=" "-=" "??="])
