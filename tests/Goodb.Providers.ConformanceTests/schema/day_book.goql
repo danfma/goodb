@@ -113,14 +113,14 @@ query refunds() { from r in Refund order by r.id select { r.id } }
 
 mutation set_zone(id: Int, zone: String) { update Sale s where s.id == id set { s.zone = zone } }
 
-query sales_of_zone_year(tz: String, year: optional Int) {
+query sales_of_zone_year(tz: String, year: Int? = null) {
   from s in Sale
   where (s.sold_at in zone tz).year == year when year
   order by s.id
   select { s.id }
 }
 
-query sales_of_session_year(year: optional Int) {
+query sales_of_session_year(year: Int? = null) {
   from s in Sale
   where (s.sold_at in zone session::tz).year == year when year
   order by s.id

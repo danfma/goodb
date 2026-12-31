@@ -66,12 +66,11 @@ public sealed class TextDiagnosticsTests
     [Test]
     [Arguments("order by 1", "takes a value of the row")]
     [Arguments("order by words", "takes a value of the row")]
-    [Arguments("order by a.title + extra", "has no 'when'")]
     [Arguments("order by a.tags", "collection")]
     public async Task A_key_that_cannot_sort_is_refused(string clause, string message)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(words: String, extra: optional String) {{ from a in Article {clause} select a }}"
+            $"query q(words: String, extra: String? = null) {{ from a in Article {clause} select a }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -79,14 +78,28 @@ public sealed class TextDiagnosticsTests
     }
 
     [Test]
-    public async Task A_selected_value_cannot_depend_on_an_optional_parameter()
+    public async Task A_key_made_of_a_parameter_that_may_be_left_out_sorts_as_a_missing_one()
     {
-        var diagnostics = UnitRun.Diagnostics(
-            "query q(extra: optional Int) { from a in Article select { n = a.words + extra } }"
-        );
+        const string unit =
+            "query q(extra: String?) { from a in Article order by a.title + extra select a }";
 
-        await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).Contains("has no 'when'");
+        var asked = UnitRun.Generated(unit);
+        var left = UnitRun.Generated(unit.Replace("String?", "String? = null"));
+
+        await Assert.That(left).Contains("ORDER BY");
+        await Assert
+            .That(left.Replace("extra = default", "extra").Replace("? = null", "?"))
+            .IsEqualTo(asked);
+    }
+
+    [Test]
+    public async Task A_selected_value_made_of_a_parameter_that_may_be_left_out_may_be_missing()
+    {
+        const string unit =
+            "query q(extra: Int? = null) { from a in Article select { n = a.words + extra } }";
+
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+        await Assert.That(UnitRun.Generated(unit)).Contains("int? N");
     }
 
     [Test]

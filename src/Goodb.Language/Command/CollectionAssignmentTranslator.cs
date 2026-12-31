@@ -230,7 +230,6 @@ internal sealed class CollectionAssignmentTranslator(
     {
         if (
             !parameter.IsList
-            && !parameter.IsOptional
             && !parameter.MayBeMissing
             && ValueFit.Holds(expected, parameter.DslType)
         )
@@ -265,7 +264,7 @@ internal sealed class CollectionAssignmentTranslator(
 
     // Collections do not convert into each other: the parameter is of the member's own kind and element.
     public bool IsOfThisCollection(QueryParameter parameter) =>
-        TypeOf(parameter) == collection.Name && !parameter.IsOptional;
+        TypeOf(parameter) == collection.Name && !parameter.MayBeMissing;
 
     private static string TypeOf(QueryParameter parameter) =>
         parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;

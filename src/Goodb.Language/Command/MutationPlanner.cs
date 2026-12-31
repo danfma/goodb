@@ -522,7 +522,6 @@ internal static class MutationPlanner
                     terminal.Name,
                     command.OrderBy,
                     scope,
-                    terminal.DeclaredParameters,
                     diagnostics
                 )
             );

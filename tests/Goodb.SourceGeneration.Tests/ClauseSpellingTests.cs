@@ -32,7 +32,7 @@ public sealed class ClauseSpellingTests
     [Arguments("query q() { from a in Article orderby a.words select a }")]
     [Arguments("query q() { from a in Article where a.words == 1 orderby a.words select a }")]
     [Arguments(
-        "query q(t: optional String) { from a in Article where a.title == t when t orderby a.words select a }"
+        "query q(t: String? = null) { from a in Article where a.title == t when t orderby a.words select a }"
     )]
     [Arguments("query q() { from a in Article order by a.words take 1 orderby a.words select a }")]
     [Arguments("query q() { from a in Article select a orderby a.words }")]

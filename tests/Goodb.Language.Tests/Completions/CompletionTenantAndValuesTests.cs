@@ -307,7 +307,7 @@ public sealed class CompletionTenantAndValuesTests
     {
         const string Unit =
             "entity Product { id: Int @primary }\nfunction next(v: Int): Int = postgres::;next($v);\n"
-            + "query q(size: Int, top: optional Int) { from p in Product ";
+            + "query q(size: Int, top: Int? = null) { from p in Product ";
 
         var skip = Asked.Labels(Tenant + Unit + "skip | select p }");
         var guard = Asked.Labels(Tenant + Unit + "take size when | select p }");

@@ -2,4 +2,4 @@ module app;
 
 entity P { id: Int @primary; first: String; author: Q?; }
 entity Q { id: Int @primary; name: String; }
-mutation m(id: Int, first: optional String) { delete P p where p.id == id }
+mutation m(id: Int, first: String? = null) { delete P p where p.id == id }

@@ -18,4 +18,4 @@ entity Article {
 
 entity Tag { id: Uuid @primary; label: String; article: Article; }
 
-query q(title: optional String, words: Int) { from a in Article where a.words == words select a }
+query q(title: String? = null, words: Int) { from a in Article where a.words == words select a }

@@ -20,8 +20,8 @@ public sealed class UnknownTypeParameterTests
     );
 
     [Test]
-    [Arguments("query q(a: optional Nope) { from u in User where u.name == a select u }")]
-    [Arguments("query q(a: optional Nope) { from u in User order by u.id take a select u }")]
+    [Arguments("query q(a: Nope? = null) { from u in User where u.name == a select u }")]
+    [Arguments("query q(a: Nope? = null) { from u in User order by u.id take a select u }")]
     public async Task An_optional_one_that_no_when_names_is_told(string unit)
     {
         var told = RulesOf(unit);
@@ -30,7 +30,7 @@ public sealed class UnknownTypeParameterTests
     }
 
     [Test]
-    [Arguments("query q(a: optional Nope) { from u in User where u.name == a when a select u }")]
+    [Arguments("query q(a: Nope? = null) { from u in User where u.name == a when a select u }")]
     [Arguments("query q(a: Nope) { from u in User where u.name == a select u }")]
     [Arguments("query q(a: List<Nope>) { from u in User where u.name in a select u }")]
     [Arguments("query q(name: Nope) { from u in User where u.name == name select u }")]

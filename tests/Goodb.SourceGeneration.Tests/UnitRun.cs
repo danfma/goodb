@@ -38,6 +38,10 @@ internal static class UnitRun
     public static string Generated(string units) =>
         string.Join("\n", Of(units).GeneratedTrees.Select(x => x.ToString()));
 
+    /// <summary>What C# says of the generated code.</summary>
+    public static IReadOnlyList<Diagnostic> CompileErrors(string units) =>
+        GeneratedCodeCompilation.Errors($"{Schema}\n\n{units}", string.Empty);
+
     public static string[] DiagnosticIds(string units) =>
         [.. Of(units).Diagnostics.Select(x => x.Id)];
 

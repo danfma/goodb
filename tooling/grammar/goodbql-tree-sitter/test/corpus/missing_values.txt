@@ -159,3 +159,62 @@ mutation fill(id: Uuid) {
             (identifier))
           (expression
             (string_literal)))))))
+
+==================
+What a parameter is when the caller leaves it out (100)
+==================
+
+query q(a: Int?, b: String? = null, c: Room? by (code) = null, d: Int = -5, e: String = "x", f: Bool = true) {
+  from r in Room
+  select r
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (null_literal))
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier)))
+        (reference_by_clause
+          (reference_by_part
+            (reference_by_name
+              (identifier))))
+        (null_literal))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (number_literal))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (string_literal))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (boolean_literal)))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

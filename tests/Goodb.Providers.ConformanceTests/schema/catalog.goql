@@ -93,7 +93,7 @@ stream query widgets_by_name(name: String) {
 
 # Optional parameters (dynamic fragment selection): each filter is included only when supplied; the
 # result type is identical for every combination.
-stream query search_widgets(minQuantity: optional Int, name: optional String) {
+stream query search_widgets(minQuantity: Int? = null, name: String? = null) {
   from w in Widget
   where w.quantity >= minQuantity when minQuantity
   where w.name == name when name
@@ -495,7 +495,7 @@ stream query memos_without(data: Json) {
   select m { id; batch: { name } }
 }
 
-stream query search_memos(data: optional Json) {
+stream query search_memos(data: Json? = null) {
   from m in Memo
   where m.data == data when data
   select m
@@ -621,7 +621,7 @@ stream query tickets_touching(value: Int) {
 }
 
 # Each clause applies only when the values its 'when' names were supplied (016, FR-012).
-stream query tickets_filtered(done: Bool, text: optional String, owner: optional String, low: optional Int, high: optional Int, flag: optional Bool) {
+stream query tickets_filtered(done: Bool, text: String? = null, owner: String? = null, low: Int? = null, high: Int? = null, flag: Bool? = null) {
   from t in Ticket
   where t.done == done
   where t.title == text || t.status == text when text
@@ -633,7 +633,7 @@ stream query tickets_filtered(done: Bool, text: optional String, owner: optional
 }
 
 # Nothing is fixed: the statement decides where the first condition starts.
-stream query tickets_any(status: optional String, priority: optional Int) {
+stream query tickets_any(status: String? = null, priority: Int? = null) {
   from t in Ticket
   where t.status == status when status
   where t.priority > priority || !(t.priority != priority) when priority
@@ -641,7 +641,17 @@ stream query tickets_any(status: optional String, priority: optional Int) {
   select t
 }
 
-stream query ticket_cards(owner: optional String, status: optional String) {
+# The caller always gives the first, null included, and may leave the others out (100).
+stream query tickets_from(status: String?, least: Int = 2, except: String = "it's \"done\"", done: Bool = false, size: Int? = 20) {
+  from t in Ticket
+  where t.status == status when status
+  where t.priority >= least && t.title != except && t.done == done
+  order by t.title
+  take size when size
+  select t
+}
+
+stream query ticket_cards(owner: String? = null, status: String? = null) {
   from t in Ticket
   where t.owner.name == owner when owner
   where t.status == status when status
@@ -649,14 +659,14 @@ stream query ticket_cards(owner: optional String, status: optional String) {
   select t { title; owner: { name } }
 }
 
-stream query ticket_owners(owner: optional String) {
+stream query ticket_owners(owner: String? = null) {
   from t in Ticket
   where t.owner.name == owner when owner
   order by t.title
   select { title = t.title; owner = t.owner.name }
 }
 
-stream query ticket_owner_dtos(owner: optional String) {
+stream query ticket_owner_dtos(owner: String? = null) {
   from t in Ticket
   where t.owner.name == owner when owner
   order by t.title
@@ -664,7 +674,7 @@ stream query ticket_owner_dtos(owner: optional String) {
 }
 
 # A collection next to a conditional filter through a relationship.
-stream query tagged_articles(writer: optional String, title: optional String) {
+stream query tagged_articles(writer: String? = null, title: String? = null) {
   from a in Article
   where a.writer.name == writer when writer
   where a.title == title when title
@@ -696,7 +706,7 @@ stream query tickets_after(offset: Int) {
   select t
 }
 
-stream query ticket_window(status: optional String, offset: optional Int, size: optional Int) {
+stream query ticket_window(status: String? = null, offset: Int? = null, size: Int? = null) {
   from t in Ticket
   where t.status == status when status
   order by t.title
@@ -706,7 +716,7 @@ stream query ticket_window(status: optional String, offset: optional Int, size: 
 }
 
 # A page of a shape with a collection, filtered through a relationship.
-stream query article_page(offset: Int, size: Int, writer: optional String) {
+stream query article_page(offset: Int, size: Int, writer: String? = null) {
   from a in Article
   where a.writer.name == writer when writer
   order by a.title descending
@@ -835,7 +845,7 @@ stream query samples_not_in_whole(values: List<Int>) {
   select s
 }
 
-stream query samples_maybe_in(values: optional List<Int>) {
+stream query samples_maybe_in(values: List<Int>? = null) {
   from s in Sample
   where s.whole in values when values
   order by s.whole

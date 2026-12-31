@@ -70,7 +70,8 @@ mutation archive_posts_of(email: String) {
 }
 ```
 
-A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
+No parameter of a mutation has a default (`ORM062`): an argument that is forgotten would widen the rows it changes, or write
+a value that nobody said.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
 twice (`ORM028`), a function of the standard library other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
@@ -127,8 +128,8 @@ mutation reopen(id: Uuid) {
 ```
 
 The C# parameter is `DateOnly?`, `string?` and so on, with no default: the caller always says it. It takes a value type or the
-key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). It is not
-`optional name: Type`, which leaves a filter out; writing both is an error.
+key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). A default,
+as in `last_day: Date? = null`, is only for a query (`ORM062`).
 
 `null` is also a branch of a `? :` that is itself the value assigned, in the same places, nested ones included. Its type is that
 of the member and of the other branch:
@@ -159,7 +160,7 @@ default: only leaving it out gives the default.
 A `Type?` parameter is used as an optional member is: on the left of `??`, in arithmetic and text, in a selected value, as an
 argument of a [function](advanced-units.md#functions-of-the-database) that takes a missing value, and in `is null` and `is not null`. While it
 may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Contains`, the key of `map[key]`), it is no condition of its own, and
-`skip` and `take` do not take it (`ORM065`). For a filter that is left out without a value, declare `optional` and write
+`skip` and `take` do not take it (`ORM065`). A filter of a query is left out without a value with
 [`when`](queries.md#optional-filters).
 
 ## Values The Schema Fills

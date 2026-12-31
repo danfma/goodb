@@ -92,7 +92,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         );
 
     /// <summary>The <c>when</c> parameters of the clause being translated.</summary>
-    public IReadOnlyList<string> Guards { get; set; } = [];
+    public IReadOnlyList<string> Guards { get; private set; } = [];
+
+    // The 'when' parameters around the bound of a page, which is bound for its own 'when' alone.
+    private IReadOnlyList<string> GuardsAround { get; set; } = [];
+
+    // The clause being translated that may have a 'when', or null outside of one.
+    private OmissibleClause? Clause { get; set; }
 
     public List<SqlJoin> Joins { get; set; } = [];
 
@@ -1333,11 +1339,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             ParameterExpression x
                 when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
-                    is { IsList: false, IsOptional: false } declared
-                    && declared.DslType == type.Name => unit.InputOfParameter(
-                x.Name,
-                readsValue: false
-            ),
+                    is { IsList: false } declared
+                    && declared.DslType == type.Name => InputOf(declared, type),
             LiteralExpression x when WrittenKey.IsOf(x, type) => ConstantInput.Written(
                 x.Text,
                 type
@@ -1853,6 +1856,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             null => null,
             { IsList: false } declared => Refuse(parameter, NotAList(declared)),
+            { MayBeMissing: true } when !IsGuarded(parameter.Name) => RefuseMissingList(parameter),
             var declared => Bound(declared),
         };
 
@@ -1874,7 +1878,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     private System.Func<ReferenceKeyPart, SqlInput> PartInput(QueryParameter declared) =>
-        part => unit.InputOfParameter(declared.Name, readsValue: declared.IsOptional, part);
+        part =>
+            unit.InputOfParameter(
+                declared.Name,
+                readsValue: declared.MayBeMissing && IsGuarded(declared.Name),
+                part,
+                isGuarded: IsGuarded(declared.Name)
+            );
 
     // The name was found when the parameters of the unit were typed.
     private Operand? KeyOf(QueryParameter declared)
@@ -2033,15 +2043,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private Operand Bound(QueryParameter declared)
     {
-        // An optional value type is only read under its 'when', where it has a value.
         var type = GoodbType.From(declared.DslType);
-        var isNullableValue = declared.IsOptional && !declared.IsList && !type.IsHeldByReference;
 
-        return Bind(
-            unit.InputOfParameter(declared.Name, readsValue: isNullableValue),
-            type,
-            declared.IsList
-        ) with
+        return Bind(InputOf(declared, type), type, declared.IsList) with
         {
             Input = declared.Name,
             Scalar = declared.Scalar,
@@ -2049,11 +2053,61 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         };
     }
 
-    private static Absence AbsenceOf(QueryParameter declared) =>
-        declared.MayBeMissing ? Absence.Of(declared.Name) : Absence.None;
+    // Under the 'when' that names it, one of a value type is there and is read as its value.
+    private ParameterInput InputOf(QueryParameter declared, GoodbType type)
+    {
+        var isGuarded = IsGuarded(declared.Name);
+
+        return unit.InputOfParameter(
+            declared.Name,
+            readsValue: declared.MayBeMissing
+                && isGuarded
+                && !declared.IsList
+                && !type.IsHeldByReference,
+            isGuarded: isGuarded
+        );
+    }
+
+    /// <summary>
+    /// Reads a clause under its <c>when</c>. One of a query inside another clause is part of that clause, and of its
+    /// <c>when</c>.
+    /// </summary>
+    public T Under<T>(OmissibleClause clause, System.Func<T> read)
+    {
+        var (guards, around) = (Guards, Clause);
+        Guards = [.. guards.Concat(clause.Guards).Distinct()];
+        Clause = clause;
+        var result = read();
+        Guards = guards;
+        Clause = around;
+
+        return result;
+    }
+
+    /// <summary>The parameter of the bound of a page, which is bound only for the <c>when</c> of that bound.</summary>
+    public Operand? BoundOfPage(ParameterExpression parameter, IReadOnlyList<string> guards)
+    {
+        var (own, around) = (Guards, GuardsAround);
+        Guards = guards;
+        GuardsAround = own;
+        var operand = Parameter(parameter);
+        Guards = own;
+        GuardsAround = around;
+
+        return operand;
+    }
+
+    /// <summary>Whether a <c>when</c> of the clause, or of one around it, names the parameter.</summary>
+    public bool IsGuarded(string parameter) =>
+        Guards.Contains(parameter) || GuardsAround.Contains(parameter);
+
+    private Absence AbsenceOf(QueryParameter declared) =>
+        declared.MayBeMissing && !IsGuarded(declared.Name)
+            ? Absence.Of(declared.Name)
+            : Absence.None;
 
     public override bool MayBeMissing(ParameterExpression parameter) =>
-        unit.MayBeMissing(parameter.Name);
+        unit.MayBeMissing(parameter.Name) && !IsGuarded(parameter.Name);
 
     public override bool RefusesMissing(Operand operand, LocationInfo location)
     {
@@ -2067,11 +2121,53 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return true;
     }
 
-    private void ReportMissing(string name, LocationInfo location) =>
-        Invalid(
+    private void ReportMissing(string name, LocationInfo location)
+    {
+        if (IsLeftToTheClause(name))
+        {
+            return;
+        }
+
+        // What was made of the value before the clause stays without one, whatever the clause says.
+        var filter = IsGuarded(name)
+            ? string.Empty
+            : $", or, for a filter of a query, write 'when {name}'";
+
+        InvalidWithoutWhen(
+            name,
             location,
-            $"'{name}' may be missing, and a missing value is neither compared nor searched for; give it one with "
-                + $"'??', or, for a filter of a query, declare it 'optional' and write 'when {name}'"
+            $"'{name}' may be missing, and a missing value is neither compared nor searched for; give it one with '??'{filter}"
+        );
+    }
+
+    private Operand? RefuseMissingList(ParameterExpression parameter)
+    {
+        if (!IsLeftToTheClause(parameter.Name))
+        {
+            InvalidWithoutWhen(
+                parameter.Name,
+                parameter.Location,
+                $"'{parameter.Name}' may be missing, and a missing list is not looked in; read it in a clause with 'when {parameter.Name}'"
+            );
+        }
+
+        return null;
+    }
+
+    // One that is null when left out is asked for by its clause as a whole, which shows what to write (ORM061).
+    private bool IsLeftToTheClause(string name) =>
+        !IsGuarded(name) && unit.IsNullByDefault(name) && Clause?.Needs(name) == true;
+
+    private void InvalidWithoutWhen(string name, LocationInfo location, string message) =>
+        Diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidOperand,
+                location,
+                new EquatableArray<string>([message])
+            )
+            {
+                MayWaitForWhen = Clause is not null && !IsGuarded(name),
+            }
         );
 
     public override void RequireListed(PropertyModel member, Expression value)
@@ -2549,17 +2645,23 @@ internal sealed record UnitContext(
     /// <summary>Whether the parameter of that name is declared <c>name: Type?</c> (052).</summary>
     public bool MayBeMissing(string name) => Parameters.Any(x => x.Name == name && x.MayBeMissing);
 
+    /// <summary>Whether the parameter of that name is declared <c>name: Type? = null</c> (100).</summary>
+    public bool IsNullByDefault(string name) =>
+        Parameters.Any(x => x.Name == name && x.IsNullWhenLeftOut);
+
     /// <summary>What a statement binds of a parameter, or of one part of the key that it holds.</summary>
     /// <param name="name">The parameter.</param>
-    /// <param name="readsValue">Whether it is optional and its clause has made sure that it holds a value.</param>
+    /// <param name="readsValue">Whether it is read as the value of a nullable value type, which is there.</param>
     /// <param name="part">The part of the key; null for a value.</param>
+    /// <param name="isGuarded">Whether a <c>when</c> has made sure that it is there.</param>
     public ParameterInput InputOfParameter(
         string name,
         bool readsValue,
-        ReferenceKeyPart? part = null
+        ReferenceKeyPart? part = null,
+        bool isGuarded = false
     )
     {
-        var mayBeMissing = MayBeMissing(name);
+        var mayBeMissing = MayBeMissing(name) && !isGuarded;
         var converted = part is null ? ConvertedParameter(name) : part.ConvertedWhere(mayBeMissing);
 
         return new ParameterInput(name, readsValue, converted, part)
@@ -2577,10 +2679,7 @@ internal sealed record UnitContext(
     // One of a type that there is not, which has its own error, is not among the parameters.
     private ConvertedValue? ConvertedParameter(string name) =>
         Parameters.FirstOrDefault(x => x.Name == name) is { } declared
-            ? ConvertedValue.Of(
-                declared.CSharp,
-                (declared.IsOptional || declared.MayBeMissing) && !declared.IsList
-            )
+            ? ConvertedValue.Of(declared.CSharp, declared.MayBeMissing && !declared.IsList)
             : null;
 
     // The statement of a binding returns its row or fails, so what it holds is null only where the member may be.

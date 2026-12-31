@@ -162,6 +162,7 @@ internal sealed partial class UnitParser
     // Only a query reads queries in parentheses.
     private bool _inQuery;
     private bool _withoutFrom;
+    private bool _isInMutation;
     private int _parentheses;
 
     // Whether the query in parentheses being read is written as the value of a member, whose rows 'into' builds (046).
@@ -1008,7 +1009,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var parameters = ParseParameters();
+        var parameters = ParseParameters(isOfQuery: true);
         Cover(_tokens[nameIndex], start);
         DeclareScope();
 
@@ -2215,11 +2216,9 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var declarationStart = _pos;
-        var parameters = ParseParameters();
+        var parameters = ParseParameters(isOfQuery: false);
         Cover(_tokens[start + 1], start);
         DeclareScope();
-        CheckNoOptional(declarationStart);
 
         // Removed 002 form: `command Name(...) = insert …;` (now also if a mutation used `=`).
         if (Current.Kind == TokenKind.Equals)
@@ -3169,19 +3168,6 @@ internal sealed partial class UnitParser
         _listParameterNames.UnionWith(_declared.Where(x => x.IsList).Select(x => x.Name));
     }
 
-    // No clause of a mutation can be left out, so an optional parameter would become required or widen the write.
-    private void CheckNoOptional(int declarationStart)
-    {
-        foreach (var parameter in _declared.Where(x => x.IsOptional))
-        {
-            var declaration = _tokens.Skip(declarationStart).First(x => x.Text == parameter.Name);
-
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.OptionalInMutation, declaration, parameter.Name)
-            );
-        }
-    }
-
     // Parameters and bindings are all declared in the scope of the generated method, where a name means one thing.
     private void RefuseRepeatedName(Token name, bool isParameter, bool isBinding)
     {
@@ -3198,9 +3184,10 @@ internal sealed partial class UnitParser
         }
     }
 
-    // parameters := name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
-    private List<QueryParameter> ParseParameters()
+    // parameters := name ':' type ['?'] ['=' default] (',' …)* ')' (FR-010, FR-022, FR-023, 100)
+    private List<QueryParameter> ParseParameters(bool isOfQuery)
     {
+        _isInMutation = !isOfQuery;
         var parameters = new List<QueryParameter>();
         var declarations = new List<Token>();
         _declared.Clear();
@@ -3228,7 +3215,7 @@ internal sealed partial class UnitParser
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
 
-            var parameter = ParseParameterType(declaration.Text);
+            var parameter = ParseParameterDeclaration(declaration, isOfQuery);
 
             if (parameter is null)
             {
@@ -3238,7 +3225,7 @@ internal sealed partial class UnitParser
 
             _said?.Introduce(declaration, NameKind.Parameter);
             _said?.Covers(declaration, declaration, _tokens[_pos - 1]);
-            _said?.Describe(declaration, parameter.TypeAsWritten);
+            _said?.Describe(declaration, parameter.DeclaredAs);
             _declared.Add(parameter);
             declarations.Add(declaration);
 
@@ -3279,38 +3266,8 @@ internal sealed partial class UnitParser
 
         if (Current.Kind == TokenKind.Question)
         {
-            if (parameter.IsOptional)
-            {
-                _diagnostics.Add(
-                    Located(DiagnosticDescriptors.SyntaxError, Current, BothSpellings(parameter))
-                );
-            }
-
-            // No collection of values is optional (037), and no function takes one that is missing.
-            if (
-                parameter.IsList
-                || parameter.RecordCollection is not null
-                || ValueCollectionType.Of(parameter.DslType) is not null
-            )
-            {
-                // One without a C# type was refused where its type was read, but for a collection of a 'record' (048).
-                if (parameter.ClrType.Length > 0 || parameter.Record is not null)
-                {
-                    Report(
-                        LocationOf(Current),
-                        DiagnosticDescriptors.OptionalValueCollection,
-                        name
-                    );
-                }
-
-                _pos++;
-            }
-            else
-            {
-                _pos++;
-
-                parameter = parameter with { MayBeMissing = true };
-            }
+            _pos++;
+            parameter = parameter with { MayBeMissing = true };
         }
 
         if (
@@ -3693,24 +3650,8 @@ internal sealed partial class UnitParser
         return false;
     }
 
-    // 'optional' and '?' say two things of a value that is not there.
-    private static string BothSpellings(QueryParameter parameter) =>
-        $"'{parameter.Name}' is 'optional', which leaves a filter out when there is no value, and '?', which says "
-        + "that the value may be missing; write one of them";
-
     private QueryParameter? ParseTypeOfParameter(string name)
     {
-        var isOptional = IsKeyword("optional");
-
-        if (isOptional)
-        {
-            _pos++;
-        }
-        else
-        {
-            ExpectAtCursor("optional");
-        }
-
         TakeTypeAtCursor(TypePlace.Parameter, IsFollowedByBy());
 
         if (Current.Kind != TokenKind.Identifier)
@@ -3729,14 +3670,7 @@ internal sealed partial class UnitParser
             _said?.Type(wholeToken);
             _pos++;
 
-            return ValueParameter(
-                name,
-                list.Name,
-                LocationOf(wholeToken),
-                isOptional,
-                isList: true,
-                wholeName
-            );
+            return ValueParameter(name, list.Name, LocationOf(wholeToken), isList: true, wholeName);
         }
 
         if (whole is AliasMeaning.OfCollection { Collection: var aliased })
@@ -3748,14 +3682,13 @@ internal sealed partial class UnitParser
             return CollectionParameter(
                 name,
                 aliased,
-                isOptional,
                 new CollectionPlaces(location, location, location)
             );
         }
 
         if (CollectionKindHere() is { } kind)
         {
-            return ParseCollectionParameter(name, kind, isOptional);
+            return ParseCollectionParameter(name, kind);
         }
 
         var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
@@ -3781,14 +3714,7 @@ internal sealed partial class UnitParser
         _pos++;
         RefuseSizeOfParameter(name);
 
-        var parameter = ValueParameter(
-            name,
-            dslType,
-            LocationOf(element),
-            isOptional,
-            isList,
-            written
-        );
+        var parameter = ValueParameter(name, dslType, LocationOf(element), isList, written);
 
         if (isList)
         {
@@ -3845,11 +3771,7 @@ internal sealed partial class UnitParser
             ? kind
             : null;
 
-    private QueryParameter? ParseCollectionParameter(
-        string name,
-        ReferenceKind kind,
-        bool isOptional
-    )
+    private QueryParameter? ParseCollectionParameter(string name, ReferenceKind kind)
     {
         var location = LocationOf(Current);
         _said?.Word(Current, NameKind.CollectionType);
@@ -3861,7 +3783,7 @@ internal sealed partial class UnitParser
         }
 
         var key = kind == ReferenceKind.Map ? ParseKeyType(name) : null;
-        var mayHoldRecords = MayHoldRecords(kind, isOptional);
+        var mayHoldRecords = MayHoldRecords(kind);
 
         CursorHere?.Takes(
             new ExpectedType(TypePlace.ParameterElement, []) { RefusesRecord = !mayHoldRecords }
@@ -3892,12 +3814,7 @@ internal sealed partial class UnitParser
         );
 
         return Expect(TokenKind.RightAngle, "'>' to close the collection type")
-            ? CollectionParameter(
-                name,
-                new TypeReference(element.Text, kind, key?.Text),
-                isOptional,
-                places
-            )
+            ? CollectionParameter(name, new TypeReference(element.Text, kind, key?.Text), places)
             : null;
     }
 
@@ -3933,7 +3850,6 @@ internal sealed partial class UnitParser
     private QueryParameter CollectionParameter(
         string name,
         TypeReference written,
-        bool isOptional,
         CollectionPlaces places
     )
     {
@@ -3958,7 +3874,7 @@ internal sealed partial class UnitParser
         // A List of a record is read with the lists of 'in'.
         if (
             _moduleNames.Records.Contains(type.Element)
-            && MayHoldRecords(type.Kind, isOptional)
+            && MayHoldRecords(type.Kind)
             && (type.Key is null || ValueCollectionType.KeyTypes.Contains(type.Key))
         )
         {
@@ -4004,10 +3920,6 @@ internal sealed partial class UnitParser
                 places.Element
             );
         }
-        else if (isOptional)
-        {
-            Report(places.Whole, DiagnosticDescriptors.OptionalValueCollection, name);
-        }
         else
         {
             return new QueryParameter(name, type.Name, type.ClrType);
@@ -4016,9 +3928,8 @@ internal sealed partial class UnitParser
         return new QueryParameter(name, type.Name, string.Empty);
     }
 
-    // A Bag of a record has no table, and no collection of one may be left out (048). A completion is told the same.
-    private static bool MayHoldRecords(ReferenceKind kind, bool isOptional) =>
-        kind != ReferenceKind.Bag && !isOptional;
+    // A Bag of a record has no table (048). A completion is told the same.
+    private static bool MayHoldRecords(ReferenceKind kind) => kind != ReferenceKind.Bag;
 
     private string TypeNamed(string written) =>
         ResolveOrAbandon(written) is AliasMeaning.OfType alias ? alias.Type : written;
@@ -4059,7 +3970,6 @@ internal sealed partial class UnitParser
         string name,
         string dslType,
         LocationInfo typeLocation,
-        bool isOptional,
         bool isList,
         string? written = null
     )
@@ -4075,7 +3985,7 @@ internal sealed partial class UnitParser
 
         if (ReportsAmbiguousType(dslType, name, typeLocation))
         {
-            return new QueryParameter(name, dslType, clrType, isOptional, isList);
+            return new QueryParameter(name, dslType, clrType, isList);
         }
 
         // The name of a record, which the rules of the unit give its C# record (048).
@@ -4094,13 +4004,13 @@ internal sealed partial class UnitParser
                 written is null || written == dslType ? string.Empty : $", written '{written}'"
             );
 
-            return new QueryParameter(name, dslType, string.Empty, isOptional, isList);
+            return new QueryParameter(name, dslType, string.Empty, isList);
         }
 
         // The name of an entity, which the rules of the unit look for.
         if (isRecord || isEntity)
         {
-            return new QueryParameter(name, dslType, clrType, isOptional, isList)
+            return new QueryParameter(name, dslType, clrType, isList)
             {
                 EntityTypeLocation = typeLocation,
                 Record = isRecord ? dslType : null,
@@ -4121,7 +4031,7 @@ internal sealed partial class UnitParser
             clrType = $"global::System.Collections.Generic.IReadOnlyList<{clrType}>";
         }
 
-        return new QueryParameter(name, dslType, clrType, isOptional, isList)
+        return new QueryParameter(name, dslType, clrType, isList)
         {
             CSharp = converted,
             Scalar = scalar?.Name,
@@ -4168,7 +4078,7 @@ internal sealed partial class UnitParser
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.
     private void CheckDeclarations(List<Token> declarations)
     {
-        var optionalSeen = false;
+        var defaultSeen = false;
 
         for (var i = 0; i < _declared.Count; i++)
         {
@@ -4179,18 +4089,18 @@ internal sealed partial class UnitParser
                 ReportName(declarations[i], parameter.Name, reason);
             }
 
-            if (optionalSeen && !parameter.IsOptional)
+            if (defaultSeen && parameter.Default is null)
             {
                 _diagnostics.Add(
                     Located(
-                        DiagnosticDescriptors.RequiredAfterOptional,
+                        DiagnosticDescriptors.RequiredAfterDefault,
                         declarations[i],
                         parameter.Name
                     )
                 );
             }
 
-            optionalSeen |= parameter.IsOptional;
+            defaultSeen |= parameter.Default is not null;
         }
     }
 
@@ -4222,10 +4132,10 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        // 'when' may go on, so no optional parameter of the clause is missing yet.
+        // 'when' may go on, so no parameter of the clause that may be missing is left out of it yet.
         if (guards.Count > 0 && Current.Kind == TokenKind.EndOfFile)
         {
-            _end = CutShortEnd.OptionalGuardMayFollow(first.Start);
+            _end = CutShortEnd.WhenMayFollow(first.Start);
         }
 
         filters.Add(
@@ -4282,7 +4192,7 @@ internal sealed partial class UnitParser
 
         if (Current.Kind == TokenKind.EndOfFile)
         {
-            _end = CutShortEnd.OptionalGuardMayFollow(location.TextSpan.Start);
+            _end = CutShortEnd.WhenMayFollow(location.TextSpan.Start);
         }
 
         return new PageBound(
@@ -4380,7 +4290,11 @@ internal sealed partial class UnitParser
                 new ExpectedValue(
                     new CursorScope(
                         [],
-                        [.. _cursor!.CurrentScope.Parameters.Where(p => p.IsOptional)],
+                        [
+                            .. _cursor!.CurrentScope.Parameters.Where(p =>
+                                p.MayBeMissing && !_isInMutation
+                            ),
+                        ],
                         []
                     ),
                     OpensQuery: false

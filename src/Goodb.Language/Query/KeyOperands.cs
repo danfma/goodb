@@ -8,23 +8,16 @@ namespace Goodb.SourceGeneration.Query;
 /// What may be a key that tells rows apart, in <c>group … by</c> (087) and in <c>pick … per</c> (094), reported as
 /// <paramref name="refusal"/>.
 /// </summary>
-internal sealed class KeyOperands(
-    UnitScope scope,
-    PlanningContext context,
-    DiagnosticDescriptor refusal
-)
+internal sealed class KeyOperands(UnitScope scope, DiagnosticDescriptor refusal)
 {
     /// <summary>Whether <paramref name="value"/> may tell rows apart; it is reported where it may not.</summary>
     public bool IsValid(
         Expression value,
         LocationInfo location,
-        string clause,
         string subject,
         System.Func<string, string> wholeRowAdvice
     )
     {
-        WhereClauses.RefuseOptional(value, clause, scope, context.Query.DeclaredParameters);
-
         if (scope.IsCollection(value) || scope.IsValueCollection(value))
         {
             scope.Report(refusal, location, $"{subject} cannot be a collection");

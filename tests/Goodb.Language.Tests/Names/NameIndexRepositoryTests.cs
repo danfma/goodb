@@ -25,7 +25,6 @@ public sealed class NameIndexRepositoryTests
         "mutation",
         "from",
         "in",
-        "optional",
         "where",
         "when",
         "let",

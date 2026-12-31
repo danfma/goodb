@@ -75,7 +75,7 @@ public sealed class ReferencesAcrossFeaturesTests
           select { short = title { text }; whole = title; codes = w.codes }
         }
 
-        query lines_page(label: String?, wanted: optional String, offset: optional Int) {
+        query lines_page(label: String?, wanted: String? = null, offset: Int? = null) {
           let fallback = label ?? "none"
           let matching = (from l in Line where l.code == wanted when wanted select l)
           select {
@@ -205,7 +205,7 @@ public sealed class ReferencesAcrossFeaturesTests
         await Assert
             .That(Asked("units.goql", "lines_page("))
             .IsEqualTo(
-                "units.goql: query [lines_page](label: String?, wanted: optional String, offset: optional Int) {"
+                "units.goql: query [lines_page](label: String?, wanted: String? = null, offset: Int? = null) {"
             );
 
         await Assert
@@ -224,10 +224,10 @@ public sealed class ReferencesAcrossFeaturesTests
             );
 
         await Assert
-            .That(Asked("units.goql", "offset: optional"))
+            .That(Asked("units.goql", "offset: Int?"))
             .IsEqualTo(
                 """
-                units.goql: query lines_page(label: String?, wanted: optional String, [offset]: optional Int) {
+                units.goql: query lines_page(label: String?, wanted: String? = null, [offset]: Int? = null) {
                 units.goql: items = (from l in Line where l.code == wanted when wanted order by l.id skip [offset] when offset take 10 select l { id; code })
                 units.goql: items = (from l in Line where l.code == wanted when wanted order by l.id skip offset when [offset] take 10 select l { id; code })
                 """

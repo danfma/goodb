@@ -40,7 +40,7 @@ internal abstract record LimitableInput(ConvertedValue? Converted) : SqlInput(Co
 /// <summary>A parameter of the unit.</summary>
 /// <param name="Name">The name it is declared with.</param>
 /// <param name="ReadsValue">
-/// Whether what is bound is the value that an optional parameter of a value type holds, which its clause has made sure of.
+/// Whether what is bound is the value that a parameter of a value type that may be missing holds, which its clause has made sure of.
 /// </param>
 /// <param name="Converted">What the value, or the part of it that is bound, is in C# where the user gives it a type.</param>
 /// <param name="Part">The property of the composite key it holds that is bound; null for a value.</param>
@@ -250,7 +250,7 @@ internal sealed record TimeConstant(long Ticks) : ConstantInput;
 /// <summary>A value the statement binds, and the parameters its clause depends on.</summary>
 /// <param name="Input">What is bound.</param>
 /// <param name="Type">The type it is bound as, which may be the member's and not the value's own.</param>
-/// <param name="Guards">The optional parameters that have to be there for the clause that binds it.</param>
+/// <param name="Guards">The parameters that have to be there for the clause that binds it.</param>
 /// <param name="IsList">Whether it is the values of a list.</param>
 internal sealed record SqlBind(
     SqlInput Input,

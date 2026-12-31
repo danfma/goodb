@@ -61,7 +61,7 @@ stream query dense(min: Int, max: Int) {
 }
 
 # Every clause and predicate form of 016.
-stream query search_notes(ids: List<Uuid>, text: optional String, offset: optional Int, size: Int) {
+stream query search_notes(ids: List<Uuid>, text: String? = null, offset: Int? = null, size: Int) {
   from n in Note
   where !(n.title is null) && n.title is not null
   where n.id in ids && n.version not in [1, -2, 3]
@@ -132,8 +132,15 @@ mutation keep_entry(id: Int) {
   else discard returning e
 }
 
+# What a parameter is when the caller leaves it out (100).
+query defaults(room: Room? by (code) = null, ids: List<Int>? = null, name: String = "a \"b\", c)", rate: Double = -1.5e3, done: Bool = false) {
+  from b in Book
+  where b.pages > 1 when ids
+  select b
+}
+
 # A parameter is written by its name alone, also when it is a word of the language.
-stream query words_as_names(from: Int, order: optional Int, by: Int, skip: Int, take: Int, ids: List<Int>) {
+stream query words_as_names(from: Int, order: Int? = null, by: Int, skip: Int, take: Int, ids: List<Int>) {
   from b in Book
   where b.pages >= from
   where b.id != order when order

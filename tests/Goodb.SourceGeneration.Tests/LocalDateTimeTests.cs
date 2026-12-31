@@ -30,7 +30,7 @@ public sealed class LocalDateTimeTests
     [Arguments("query q(at: DateTime) { from e in Event where e.local == at select e }")]
     [Arguments("query q(at: LocalDateTime) { from e in Event where e.instant < at select e }")]
     [Arguments(
-        "query q(at: optional DateTime) { from e in Event where e.local == at when at select e }"
+        "query q(at: DateTime? = null) { from e in Event where e.local == at when at select e }"
     )]
     [Arguments("query q(at: DateTime) { from e in Event where e.place.opens >= at select e }")]
     [Arguments("mutation m(at: DateTime) { delete Event e where e.local == at }")]
@@ -48,7 +48,7 @@ public sealed class LocalDateTimeTests
         "query q(at: List<LocalDateTime>) { from e in Event where e.instant not in at select e }"
     )]
     [Arguments(
-        "query q(at: optional DateTime) { from e in Event where e.place.opens == at when at select e }"
+        "query q(at: DateTime? = null) { from e in Event where e.place.opens == at when at select e }"
     )]
     [Arguments("query q() { from e in Event where e.local < e.instant select e }")]
     [Arguments("query q() { from e in Event select { at = e.id > 0 ? e.local : e.instant } }")]

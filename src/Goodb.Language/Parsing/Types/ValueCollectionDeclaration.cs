@@ -113,7 +113,7 @@ internal sealed class ValueCollectionDeclaration(
         if (isOptional)
         {
             tokens.Report(
-                DiagnosticDescriptors.OptionalValueCollection,
+                DiagnosticDescriptors.MissingValueCollection,
                 collection.NameLocation!,
                 name
             );
@@ -326,7 +326,7 @@ internal sealed class ValueCollectionDeclaration(
         if (isOptional)
         {
             tokens.Report(
-                DiagnosticDescriptors.OptionalValueCollection,
+                DiagnosticDescriptors.MissingValueCollection,
                 collection.NameLocation!,
                 name
             );

@@ -18,14 +18,14 @@ public sealed class SessionNameTests
         "query by_name(session: String) { from w in Widget where w.name == session select w }";
 
     private const string OptionalQuery =
-        "query search(session: optional String) { from w in Widget where w.name == session select w }";
+        "query search(session: String? = null) { from w in Widget where w.name == session select w }";
 
     private const string RequiredBesideOptional =
-        "query narrow(session: String, id: optional Int) { from w in Widget where w.name == session && w.id == id select w }";
+        "query narrow(session: String, id: Int? = null) { from w in Widget where w.name == session && w.id == id select w }";
 
     // The group's struct has a property called 'Session', and a 'when' reads the session from a local function.
     private const string PropertyNameBesideWhen =
-        "query search_within(@Session: Int, n: optional String) { from w in Widget where w.id == @Session where w.name == n when n select w }";
+        "query search_within(@Session: Int, n: String? = null) { from w in Widget where w.id == @Session where w.name == n when n select w }";
 
     private const string ShapedQuery =
         "query card(session: Int) { from p in Part where p.id == session select p { id; widget: { name } } }";

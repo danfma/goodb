@@ -87,7 +87,7 @@ entity Product {
 }
 -->
 ```goql
-query search(ids: List<Int>, page: Int, name: optional String) {
+query search(ids: List<Int>, page: Int, name: String? = null) {
   from p in Product
   where p.name == name when name
   where p.id in ids
@@ -121,12 +121,35 @@ The conditions of a schema `check` name members without an alias and have no par
 
 ## Parameters
 
-The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
+The generated method declares the parameters in the order of the unit, so every parameter without a default comes before those with one
 (`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot start with `__`
 (`ORM117`) or be declared twice (`ORM130`).
 
-`name: Type?` is a parameter whose value may be missing, written as a member is. See
-[writing a missing value](mutations.md#writing-a-missing-value).
+Two marks say two things. `?` says that the value may be missing, as in a member. `=` says what the parameter is when the caller
+leaves it out:
+
+<!-- example:uses user, post -->
+```goql
+query posts_with(status: String?, title: String? = null, size: Int = 20) {
+  from p in Post
+  where p.status == status when status
+  where p.title == title when title
+  order by p.id
+  take size
+  select p
+}
+```
+
+```csharp
+PostsWith(string? status, string? title = null, int size = 20, CancellationToken cancellationToken = default)
+```
+
+- `= null` needs the `?`. `Int? = 20` is allowed, and takes `null` too.
+- Any other default is a number, a text, `true` or `false`, of the type of the parameter. Dates, `Uuid`, `Json`, `Bytes`, the
+  key of an entity and a type of yours take only `null`. A value that C# cannot hold in that type is `ORM001`.
+- A list of values is missing only as `List<Int>? = null`, for a filter that is left out. No other collection of values is
+  (`ORM333`).
+- A parameter of a mutation has no default (`ORM062`). See [writing a missing value](mutations.md#writing-a-missing-value).
 
 ## Parameters Compared With Values
 
@@ -537,8 +560,8 @@ query posts_by_weight(bonus: Int) {
 }
 ```
 
-A member may be reached through references. An `optional` parameter cannot appear in `order by` or in `select`. A key that can be missing
-(an optional member, one behind an optional reference, or an expression with such an operand) follows the same rule. A missing value sorts as in C# `OrderBy` on every
+A member may be reached through references. A key that can be missing
+(an optional member, one behind an optional reference, a `Type?` parameter, or an expression with such an operand) follows the same rule. A missing value sorts as in C# `OrderBy` on every
 database: first when ascending, last when descending.
 
 PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
@@ -574,11 +597,11 @@ database depends on where it was created: the `-alpine` images, for one, order `
 
 ## Optional Filters
 
-A clause that depends on an `optional` parameter says so with `when`:
+A clause that depends on a parameter that may be missing says so with `when`:
 
 <!-- example:uses user, post -->
 ```goql
-query search_posts(status: String, author: optional String, title: optional String) {
+query search_posts(status: String, author: String? = null, title: String? = null) {
   from p in Post
   where p.status == status
   where p.author.email == author when author
@@ -587,10 +610,12 @@ query search_posts(status: String, author: optional String, title: optional Stri
 }
 ```
 
-The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
-several joined by `&&`. It asks whether the value was supplied: `when flag` on an `optional Bool` also applies for `false`.
+The clause is part of the command only when the value is not null, and then as a whole. `when` takes one `Type?` parameter, with a
+default or without, or several joined by `&&`; one that cannot be missing is `ORM069`. It asks whether there is a value: `when flag`
+on a `Bool?` also applies for `false`.
 
-An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`). The SQL is
+A `Type? = null` parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`),
+unless it is on the left of `??` or in `is null`. One without that default is `ORM065` where it is compared or searched for. The SQL is
 assembled from pieces fixed at build time.
 
 ## Paging
@@ -607,7 +632,7 @@ query user_page(offset: Int, size: Int) {
 ```
 
 `skip` and `take` accept an integer literal or parameter, and may take a `when` like `where` does. A negative literal is a build error
-(`ORM068`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
+(`ORM068`), also as the default of the parameter; a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
 a warning).
 
 In a result with collections or queries in parentheses, the page counts root rows and is chosen before the children are read, so

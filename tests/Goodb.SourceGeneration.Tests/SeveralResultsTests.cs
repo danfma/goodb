@@ -199,7 +199,7 @@ public sealed class SeveralResultsTests
     {
         var result = UnitRun.Of(
             """
-            query search(writer: Uuid, size: Int, done: optional Bool, offset: optional Int) {
+            query search(writer: Uuid, size: Int, done: Bool? = null, offset: Int? = null) {
               select {
                 items = (
                   from a in Article
@@ -244,7 +244,7 @@ public sealed class SeveralResultsTests
             entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session::tenant) } }
 
             group reports {
-              query summary(flag: optional Bool) {
+              query summary(flag: Bool? = null) {
                 select {
                   total = count(from s in Secret where s.owner == session::tenant)
                   has_any = any(from a in Article where a.done == flag when flag)
@@ -285,61 +285,19 @@ public sealed class SeveralResultsTests
         "ORM401"
     )]
     [Arguments(
-        "query q(p: optional String) { select count(from a in Article where a.title == p) }",
-        "ORM061"
-    )]
-    [Arguments("query q(p: optional Int) { select p }", "ORM065")]
-    [Arguments(
-        "query q(p: optional Int) { select count(from a in Article select a { id; n = a.words + p }) }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { select { items = (from a in Article select a { id; n = a.words + p }) } }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article where any(from a in Article where a.words == p && a.id == b.id) select b }",
+        "query q(p: String? = null) { select count(from a in Article where a.title == p) }",
         "ORM061"
     )]
     [Arguments(
-        "query q(p: optional Int) { select sum(from a in Article select a.words + p) }",
-        "ORM065"
-    )]
-    [Arguments("query q(p: optional String) { select max(from a in Article select p) }", "ORM065")]
-    [Arguments(
-        "query q(p: optional Int) { let all = (from a in Article select a.words + p); select min(all) }",
-        "ORM065"
+        "query q(p: Int? = null) { from b in Article where any(from a in Article where a.words == p && a.id == b.id) select b }",
+        "ORM061"
     )]
     [Arguments(
-        "query q(p: optional Int) { select count(from b in Article where sum(from a in Article select a.words + p) > b.words) }",
+        "query q(p: Int? = null) { from b in Article order by count(from a in Article where a.words == p), b.id select b }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id; n = sum(from a in Article select a.words + p) } }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article let n = max(from a in Article select a.words + p); select { id = b.id; n = n } }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article order by count(from a in Article where a.words == p), b.id select b }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { select count(from a in Article select distinct a.words + p) }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { select any(from a in Article select distinct a.words + p) }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id; n = count(from a in Article select distinct a.words + p) } }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article where count(from a in Article select distinct a.words + p) > b.words select b }",
+        "query q(p: Int? = null) { from b in Article where count(from a in Article select distinct a.words + p) > b.words select b }",
         "ORM061"
     )]
     [Arguments(
@@ -351,6 +309,44 @@ public sealed class SeveralResultsTests
         var ids = UnitRun.DiagnosticIds(unit);
 
         await Assert.That(ids).Contains(expected);
+    }
+
+    // What it is when the caller leaves it out changes nothing in the value: it may be missing, as any other 'T?'.
+    [Test]
+    [Arguments("query q(p: Int? = null) { select p }")]
+    [Arguments(
+        "query q(p: Int? = null) { select count(from a in Article select a { id; n = a.words + p }) }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { select { items = (from a in Article select a { id; n = a.words + p }) } }"
+    )]
+    [Arguments("query q(p: Int? = null) { select sum(from a in Article select a.words + p) }")]
+    [Arguments("query q(p: String? = null) { select max(from a in Article select p) }")]
+    [Arguments(
+        "query q(p: Int? = null) { let all = (from a in Article select a.words + p); select min(all) }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { select count(from b in Article where sum(from a in Article select a.words + p) > b.words) }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { from b in Article select { id = b.id; n = sum(from a in Article select a.words + p) } }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { from b in Article let n = max(from a in Article select a.words + p); select { id = b.id; n = n } }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { select count(from a in Article select distinct a.words + p) }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { select any(from a in Article select distinct a.words + p) }"
+    )]
+    [Arguments(
+        "query q(p: Int? = null) { from b in Article select { id = b.id; n = count(from a in Article select distinct a.words + p) } }"
+    )]
+    public async Task A_result_takes_a_parameter_that_may_be_left_out(string unit)
+    {
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+        await Assert.That(UnitRun.CompileErrors(unit)).IsEmpty();
     }
 
     [Test]
@@ -365,13 +361,13 @@ public sealed class SeveralResultsTests
     }
 
     [Test]
-    public async Task A_parameter_that_may_be_left_out_is_told_once_wherever_its_collection_is_read()
+    public async Task A_parameter_that_may_be_left_out_is_taken_wherever_its_collection_is_read()
     {
-        var told = UnitRun.DiagnosticIds(
-            "query q(p: optional Int) { let all = (from a in Article select a.words + p); select { n = count(all); least = min(all); items = all } }"
-        );
+        const string unit =
+            "query q(p: Int? = null) { let all = (from a in Article select a.words + p); select { n = count(all); least = min(all); items = all } }";
 
-        await Assert.That(told).IsEquivalentTo(["ORM065"]);
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+        await Assert.That(UnitRun.CompileErrors(unit)).IsEmpty();
     }
 
     [Test]

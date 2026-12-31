@@ -200,7 +200,7 @@ mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int,
   } returning s
 }
 
-stream query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
+stream query named_like_locals(sql: String? = null, i: Int? = null, p: Long? = null, cancellationToken: Uuid? = null) {
   from s in Sample
   where s.text == sql when sql
   where s.whole == i when i

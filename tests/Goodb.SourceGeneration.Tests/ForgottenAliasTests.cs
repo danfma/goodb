@@ -17,7 +17,7 @@ public sealed class ForgottenAliasTests
     [Arguments(
         "mutation m(id: Uuid, other: Uuid) { with d = (delete Article a where id == id); delete Tag t where t.id == other }"
     )]
-    [Arguments("query q(id: optional Uuid) { from a in Article where id == id when id select a }")]
+    [Arguments("query q(id: Uuid? = null) { from a in Article where id == id when id select a }")]
     [Arguments("mutation m(id: Uuid) { delete Article a where !(id != id) }")]
     [Arguments("mutation m(id: Uuid) { delete Article a where a.words == 1 || id == id }")]
     [Arguments("mutation m(id: Uuid) { delete Article a where a.id == id && (id) >= id }")]
@@ -99,7 +99,7 @@ public sealed class ForgottenAliasTests
     [Arguments(
         "mutation m(id: Uuid, words: Int) { delete Article a where a.id == id && (words in [1]) }"
     )]
-    [Arguments("query q(n: optional Int) { from a in Article where n > 0 when n select a }")]
+    [Arguments("query q(n: Int? = null) { from a in Article where n > 0 when n select a }")]
     [Arguments(
         "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id); delete Article a where d > 0 }"
     )]

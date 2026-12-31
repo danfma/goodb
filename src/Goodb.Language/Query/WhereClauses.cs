@@ -25,24 +25,25 @@ internal static class WhereClauses
         {
             var errorsBefore = scope.Errors;
 
-            // In a unit with 'from', the enclosing clause already checked every optional parameter in its tree
-            // and nested 'where' clauses cannot declare their own 'when' (UnitParser.AllowsWhenHere).
-            var guards =
-                isNested && !scope.Unit.WithoutFrom
-                    ? []
-                    : CheckGuards(
-                        clause.When,
-                        ParametersToCheck(clause.Condition, scope),
-                        "where " + clause.ConditionText,
-                        scope,
-                        parameters
-                    );
+            // In a unit with 'from', the enclosing clause asks for every parameter in its tree, and nested 'where'
+            // clauses cannot declare their own 'when' (UnitParser.AllowsWhenHere).
+            var isPartOfAnother = isNested && !scope.Unit.WithoutFrom;
+            var guards = isPartOfAnother ? [] : CheckGuards(clause.When, scope, parameters);
 
-            // A clause of a query inside another one's condition is part of that condition, and of its 'when'.
-            var around = scope.Guards;
-            scope.Guards = [.. around.Concat(guards).Distinct()];
-            var condition = translator.Condition(clause.Condition);
-            scope.Guards = around;
+            var condition = isPartOfAnother
+                ? translator.Condition(clause.Condition)
+                : Read(
+                    new OmissibleClause(
+                        "where " + clause.ConditionText,
+                        guards,
+                        [.. ParametersToCheck(clause.Condition, scope)],
+                        [.. ParametersToCheck(clause.Condition, scope, isValueNeeded: true)]
+                    ),
+                    clause.When,
+                    scope,
+                    parameters,
+                    () => translator.Condition(clause.Condition)
+                );
 
             // A condition that is wrong already is reported for what is wrong with it.
             if (scope.Errors == errorsBefore)
@@ -62,100 +63,101 @@ internal static class WhereClauses
     }
 
     /// <summary>
-    /// Checks a clause's <c>when</c> and returns the parameters it names. An omitted value must remove the clause,
-    /// so <c>when</c> has to name every optional parameter the clause uses (FR-013).
+    /// Checks a clause's <c>when</c> and returns the parameters it names. Each has to be one that may be missing, of a
+    /// query: a write has no clause that can be left out (100).
     /// </summary>
     public static List<string> CheckGuards(
         EquatableArray<ParameterExpression> when,
-        IEnumerable<ParameterExpression> used,
-        string clauseText,
         UnitScope scope,
-        IReadOnlyList<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters,
+        bool isOfQuery = true
     )
     {
         foreach (var guard in when)
         {
-            if (scope.Unit.Bindings.ContainsKey(guard.Name))
-            {
-                scope.Report(DiagnosticDescriptors.InvalidGuard, guard.Location, guard.Name);
-            }
-            else if (!parameters.Any(x => x.Name == guard.Name))
+            var declared = parameters.FirstOrDefault(x => x.Name == guard.Name);
+
+            if (declared is null && !scope.Unit.Bindings.ContainsKey(guard.Name))
             {
                 scope.ReportUnknown(guard.Name, guard.Location);
             }
-            else if (!parameters.Any(x => x.Name == guard.Name && x.IsOptional))
+            else if (declared is not { MayBeMissing: true } || !isOfQuery)
             {
                 scope.Report(DiagnosticDescriptors.InvalidGuard, guard.Location, guard.Name);
             }
         }
 
-        var guards = when.Select(x => x.Name).Distinct().ToList();
+        return when.Select(x => x.Name).Distinct().ToList();
+    }
 
-        var unguarded = used.Where(x => parameters.Any(p => p.Name == x.Name && p.IsOptional))
-            .Where(x => !guards.Contains(x.Name) && !IsGuardedAround(x.Name, scope))
-            .ToList();
+    /// <summary>
+    /// Reads a clause under its <c>when</c>, and then reports the parameters that are null when they are left out, whose
+    /// value the clause needs, and which its <c>when</c> does not name (FR-013).
+    /// </summary>
+    public static T Read<T>(
+        OmissibleClause clause,
+        EquatableArray<ParameterExpression> when,
+        UnitScope scope,
+        IReadOnlyList<QueryParameter> parameters,
+        System.Func<T> read
+    )
+    {
+        var result = scope.Under(
+            clause,
+            () =>
+            {
+                AskForOmitted(clause, scope, parameters);
+
+                return read();
+            }
+        );
 
         // A 'when' that names nothing was reported, and may be the one that is missing.
         var isUnknown = when.Any(x => parameters.All(p => p.Name != x.Name));
 
-        if (unguarded.Count > 0 && !isUnknown)
+        if (clause.Unguarded is { } unguarded && !isUnknown)
         {
-            var missing = unguarded.Select(x => x.Name).Distinct();
-            var required = string.Join(" && ", guards.Concat(missing));
-
             scope.Report(
-                DiagnosticDescriptors.OptionalWithoutGuard,
-                unguarded[0].Location,
-                unguarded[0].Name,
-                $"{clauseText} when {required}"
+                DiagnosticDescriptors.MissingWithoutWhen,
+                unguarded.Location,
+                unguarded.Name,
+                clause.Corrected
             );
         }
 
-        return guards;
+        return result;
     }
 
-    /// <summary>
-    /// Reports each optional parameter of <paramref name="expression"/>, a value that has no <c>when</c>, unless a
-    /// <c>when</c> around it names the parameter.
-    /// </summary>
-    public static void RefuseOptional(
-        Expression expression,
-        string clause,
+    // What a clause makes of a value that is not there may leave no trace: 'count' of nothing is a number. So one that is
+    // null when it is left out is asked for wherever nothing is said of its absence.
+    private static void AskForOmitted(
+        OmissibleClause clause,
         UnitScope scope,
-        IEnumerable<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters
     )
     {
-        foreach (var used in ParametersToCheck(expression, scope))
+        foreach (var omitted in parameters.Where(x => x.IsNullWhenLeftOut))
         {
-            if (
-                parameters.Any(x => x.Name == used.Name && x.IsOptional)
-                && !IsGuardedAround(used.Name, scope)
-                && !scope.IsInvalid(used.Location)
-            )
+            if (clause.IsValueNeeded(omitted.Name) && !scope.IsGuarded(omitted.Name))
             {
-                scope.Invalid(
-                    used.Location,
-                    $"'{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
-                );
+                clause.Needs(omitted.Name);
             }
         }
     }
-
-    // A 'when' around the parentheses holds for all in them.
-    private static bool IsGuardedAround(string parameter, UnitScope scope) =>
-        scope.Guards.Contains(parameter);
 
     // The clauses of a query in parentheses have a 'when' of their own where the unit has no 'from', and where the query
     // is the source of the unit or has a name before it (098); they are checked by themselves there. Elsewhere what holds
     // the parentheses is checked with all that they hold.
     private static IEnumerable<ParameterExpression> ParametersToCheck(
         Expression expression,
-        UnitScope scope
-    ) => OwnParameters(expression, scope.Unit.WithoutFrom);
+        UnitScope scope,
+        bool isValueNeeded = false
+    ) => OwnParameters(expression, scope.Unit.WithoutFrom, isValueNeeded);
 
     private static IEnumerable<ParameterExpression> OwnParameters(
         Expression expression,
-        bool ownsEveryQuery
+        bool ownsEveryQuery,
+        bool isValueNeeded
     )
     {
         if (expression is SubqueryExpression query && (ownsEveryQuery || query.OwnsGuards))
@@ -168,9 +170,17 @@ internal static class WhereClauses
             yield return parameter;
         }
 
-        foreach (var child in expression.Children)
+        // The left of '??' and what 'is null' asks for say what a missing value is.
+        var children = expression switch
         {
-            foreach (var nested in OwnParameters(child, ownsEveryQuery))
+            NullTestExpression when isValueNeeded => [],
+            CoalesceExpression x when isValueNeeded => [x.Right],
+            _ => expression.Children,
+        };
+
+        foreach (var child in children)
+        {
+            foreach (var nested in OwnParameters(child, ownsEveryQuery, isValueNeeded))
             {
                 yield return nested;
             }

@@ -28,7 +28,7 @@ public sealed class GroupEmitTests
             select p
           }
 
-          query search(name: optional String) {
+          query search(name: String? = null) {
             from p in Product
             where p.name == name when name
             select p

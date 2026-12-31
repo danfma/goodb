@@ -206,23 +206,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             OuterNames = outerNames,
             RootAlias = alias,
         }.Read(query.Clauses);
-
-        // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
-        // what holds the parentheses is checked with all that they hold (WhereClauses).
-        if (!(scope.Unit.WithoutFrom || ownsGuards) || !query.HasSelect)
-        {
-            return;
-        }
-
-        foreach (var selected in query.Select.Expressions)
-        {
-            WhereClauses.RefuseOptional(
-                selected,
-                "select",
-                scope,
-                context.Query.DeclaredParameters
-            );
-        }
     }
 
     // Resolves the collection source and any caller-block owner navigation joins before entering the nested block.
@@ -565,7 +548,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             call.Arguments.Count != 1
             || call.Arguments[0] is not ParameterExpression written
             || context.Query.DeclaredParameters.FirstOrDefault(x => x.Name == written.Name)
-                is not { IsList: false, IsOptional: false, MayBeMissing: false } parameter
+                is not { IsList: false, MayBeMissing: false } parameter
             || parameter.ClrType != $"global::{rows.Entity.Model.ItemRecord}"
         )
         {

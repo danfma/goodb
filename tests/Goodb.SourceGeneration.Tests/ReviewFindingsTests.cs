@@ -15,7 +15,7 @@ public sealed class ReviewFindingsTests
     public async Task A_prefixed_parameter_shows_its_corrected_spelling(string clauses)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(n: optional Int) {{ from a in Article {clauses} select a }}"
+            $"query q(n: Int? = null) {{ from a in Article {clauses} select a }}"
         );
 
         await Assert

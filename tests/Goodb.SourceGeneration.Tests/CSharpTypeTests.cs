@@ -49,7 +49,7 @@ public sealed class CSharpTypeTests
 
         stream query by_email(email: Email) { from u in User where u.email == email select u }
 
-        stream query by_optional(email: optional Email, level: optional Level, seen: optional Stamp, wall: optional Local) {
+        stream query by_optional(email: Email? = null, level: Level? = null, seen: Stamp? = null, wall: Local? = null) {
           from u in User
           where u.email == email when email
           where u.level == level when level
@@ -300,7 +300,7 @@ public sealed class CSharpTypeTests
     private const string Corners = """
         module app
 
-        stream query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
+        stream query maybe_notes(key: Ticket? = null) { from n in Note where n.ticket == key when key select n }
 
         mutation retag(id: UserId, emails: List<Email>) {
           update User u where u.id == id set { u.tags = emails } returning u
@@ -923,7 +923,7 @@ public sealed class CSharpTypeTests
     {
         var generated = Filled.Generated(
             Schema,
-            "stream query q(level: optional Level) { from u in User where u.level == level when level select u }"
+            "stream query q(level: Level? = null) { from u in User where u.level == level when level select u }"
         );
 
         await Assert

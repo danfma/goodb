@@ -32,7 +32,7 @@ public sealed class DeclaredTypeMessageTests
     [Arguments("query q(code: AccountCode) { # e.account == code # }", "AccountCode")]
     [Arguments("query q(code: AccountCode) { # code != e.account # }", "AccountCode")]
     [Arguments(
-        "query q(code: optional AccountCode) { # e.account == code when code # }",
+        "query q(code: AccountCode? = null) { # e.account == code when code # }",
         "AccountCode"
     )]
     [Arguments("query q(branch: Branch) { # e.account == branch # }", "Branch")]

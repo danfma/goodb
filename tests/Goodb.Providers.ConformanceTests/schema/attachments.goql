@@ -103,7 +103,7 @@ stream query attachments_without_content(content: Bytes) {
   from a in Attachment where a.content != content order by a.id ascending select a
 }
 
-stream query attachments_of_preview(preview: optional Bytes) {
+stream query attachments_of_preview(preview: Bytes? = null) {
   from a in Attachment where a.preview == preview when preview order by a.id ascending select a
 }
 

@@ -291,7 +291,7 @@ query by_slot(slot: Slot) {
 | shapes, `join`, `let`, `order by` (in the order of the key), `matched by`, collections | every column |
 
 **A parameter** whose type is an entity holds a key of it: `student: Student` is `StudentKey` in C#, `slot: Slot` is
-`SlotKey`, and `room: Room by (tenant_id, code)` is `RoomByTenantIdAndCode` (both `optional` and `?` work; `shared` is
+`SlotKey`, and `room: Room by (tenant_id, code)` is `RoomByTenantIdAndCode` (`?` and `= null` work as for a value; `shared` is
 refused on parameter and `record` keys with `ORM633`, as is `by (…)` on a non-entity or non-matching key). A name that
 several other modules declare takes its module, `venue: hall.Venue` (`ORM043`). A list of entities is refused (`ORM555`):
 a `List` parameter holds only value types and scalars, or [records](mutations.md#an-insert-from-a-list) in a mutation
@@ -725,7 +725,7 @@ PostgreSQL a `VOLATILE` function, which is the default of `CREATE FUNCTION`, tak
 
 <!-- example:uses customer_orders -->
 ```goql
-query orders_page(customer: Uuid, offset: Int, status: optional String) {
+query orders_page(customer: Uuid, offset: Int, status: String? = null) {
   let matching = (
     from o in Order
     where o.customer.id == customer

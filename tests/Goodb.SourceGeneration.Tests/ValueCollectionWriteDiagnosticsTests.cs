@@ -62,7 +62,7 @@ public sealed class ValueCollectionWriteDiagnosticsTests
     [Arguments("Bag<Json>", "ORM330")]
     [Arguments("Map<Decimal, String>", "ORM330")]
     [Arguments("Map<String, Double>", "ORM330")]
-    [Arguments("optional Set<String>", "ORM333")]
+    [Arguments("Set<String>? = null", "ORM333")]
     public async Task A_parameter_that_no_collection_is_of_is_refused(string type, string id)
     {
         var diagnostics = Filled.Diagnostics(

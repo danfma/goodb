@@ -143,7 +143,7 @@ stream query visits_after(at: LocalDateTime) {
   select v
 }
 
-stream query search_visits(at: optional LocalDateTime) {
+stream query search_visits(at: LocalDateTime? = null) {
   from v in Visit
   where v.at == at when at
   order by v.id ascending
@@ -207,7 +207,7 @@ stream query visits_not_in(at: List<LocalDateTime>) {
   select v
 }
 
-stream query visits_at_when(at: optional LocalDateTime, opens: optional LocalDateTime) {
+stream query visits_at_when(at: LocalDateTime? = null, opens: LocalDateTime? = null) {
   from v in Visit
   where v.at == at when at
   where v.shop.opens == opens when opens

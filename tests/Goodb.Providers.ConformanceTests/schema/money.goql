@@ -147,7 +147,7 @@ stream query not_priced(x: Decimal) {
   select p
 }
 
-stream query search_products(x: optional Decimal) {
+stream query search_products(x: Decimal? = null) {
   from p in Product
   where p.price > x when x
   order by p.price ascending
@@ -289,7 +289,7 @@ stream query priced_in_counts(values: List<Int>) {
   select p
 }
 
-stream query price_between(min: optional Decimal, max: optional Decimal) {
+stream query price_between(min: Decimal? = null, max: Decimal? = null) {
   from p in Product
   where p.price >= min when min
   where p.price <= max when max

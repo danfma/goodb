@@ -296,7 +296,7 @@ stream query bookings_by_room(room: Room by (tenant_id, code)) {
   }
 }
 
-stream query bookings_by_optional_room(room: optional Room by (tenant_id, code)) {
+stream query bookings_by_optional_room(room: Room? by (tenant_id, code) = null) {
   from b in Booking
   where b.room == room when room
   order by b.id

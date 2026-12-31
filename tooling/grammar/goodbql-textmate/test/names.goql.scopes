@@ -50,17 +50,18 @@ alias Notes = Map<String, Note>; scalar Code extending String;
 //                                                                       ^ variable.other.property
 //                                                                                   ^ variable.other.property
 //                                                                                                ^ variable.other.property
-query words(from: Int, order: optional Int, skip: Int, take: Int, ids: List<Int>) {
+query words(from: Int, order: Int? = null, skip: Int, take: Int, ids: List<Int>) {
 // <- keyword.control
 //    ^ entity.name.function
 //          ^ variable.parameter
 //                     ^ variable.parameter
-//                            ^ keyword.control
+//                            ^ storage.type
+//                                   ^ constant.language.null
 //                                          ^ variable.parameter
 //                                                     ^ variable.parameter
+//                                                           ^ storage.type
 //                                                                ^ variable.parameter
 //                                                                     ^ entity.name.type
-//                                                           ^ storage.type
   from group in Entry
 //^ keyword.control
 //     ^ variable.other

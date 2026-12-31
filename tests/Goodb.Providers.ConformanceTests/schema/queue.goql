@@ -109,7 +109,7 @@ stream query chore_with_steps_waiting(id: Int) {
   select c { id; taken_by; steps: { id; note } }
 }
 
-stream query chores_heavier(more_than: optional Int) {
+stream query chores_heavier(more_than: Int? = null) {
   from c in Chore
   where c.weight > more_than when more_than
   order by c.id

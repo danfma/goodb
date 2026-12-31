@@ -47,7 +47,7 @@ Host=db;Database=shop;Username=app;Max Auto Prepare=50;Auto Prepare Min Usages=5
 
 - `Max Auto Prepare` is how many statements a connection keeps prepared. It is `0`, which is off, unless you say it.
 - `Auto Prepare Min Usages` is how often a text is sent on a connection before it is prepared (5 unless you say it).
-- The text decides. A unit has one text, except one with `optional` parameters: it has one for each combination of those
+- The text decides. A unit has one text, except one with clauses under `when`: it has one for each combination of the values
   that are given, and each counts.
 - Behind a pooler in transaction mode, such as PgBouncer, a connection of Npgsql meets several connections of the
   server, and a prepared statement belongs to one of them. PgBouncer follows them from version 1.21 on, where its

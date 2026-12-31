@@ -18,7 +18,6 @@ internal static class RowSelectionClauses
         string unitName,
         IEnumerable<OrderTerm> terms,
         UnitScope scope,
-        IEnumerable<QueryParameter> declaredParameters,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -27,8 +26,6 @@ internal static class RowSelectionClauses
 
         foreach (var term in terms)
         {
-            WhereClauses.RefuseOptional(term.Key, "order by", scope, declaredParameters);
-
             if (translator.ReadWhole(term.Key) is not { } key)
             {
                 continue;
@@ -92,10 +89,7 @@ internal static class RowSelectionClauses
             return null;
         }
 
-        var around = scope.Guards;
-        scope.Guards = guards;
-        var operand = scope.Parameter(parameter);
-        scope.Guards = around;
+        var operand = scope.BoundOfPage(parameter, guards);
 
         if (operand?.Sql is not ParamExpr bind || scope.RefusesMissing(operand, parameter.Location))
         {
@@ -127,6 +121,21 @@ internal static class RowSelectionClauses
         if (nonNegative.All(x => x.Name != parameter.Name))
         {
             nonNegative.AddRange(parameters.Where(x => x.Name == parameter.Name));
+        }
+
+        // Every call that leaves it out would be refused.
+        if (
+            parameters.FirstOrDefault(x => x.Name == parameter.Name)?.Default is
+            { IsNegative: true, Literal: { } negative }
+        )
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.NegativePageBound,
+                    negative.Location,
+                    new EquatableArray<string>([keyword])
+                )
+            );
         }
 
         return new SqlLimit(true, bind.Index, 0, guards);

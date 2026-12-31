@@ -734,8 +734,13 @@
           "name": "variable.parameter.goodbql"
         },
         {
-          "match": "\\boptional\\b",
-          "name": "keyword.control.goodbql"
+          "include": "#string"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#number"
         },
         {
           "include": "#reference-by"
@@ -1496,7 +1501,7 @@
           "name": "support.function.builtin.goodbql"
         },
         {
-          "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|else|if|let|like|optional)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|else|if|let|like)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
           "name": "entity.name.function.goodbql"
         }
       ]

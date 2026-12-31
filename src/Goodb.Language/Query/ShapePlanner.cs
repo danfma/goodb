@@ -131,8 +131,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (scope.IsWholeItem(value))
         {
-            RefuseOptionalParameters(value);
-
             return WholeItem(value, columns);
         }
 
@@ -152,8 +150,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             return Collection(recordType, name, value, columns);
         }
-
-        RefuseOptionalParameters(value);
 
         if (scope.IsKey(value.Unwrapped))
         {
@@ -186,9 +182,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             )
         );
     }
-
-    private void RefuseOptionalParameters(Expression value) =>
-        WhereClauses.RefuseOptional(value, "select", scope, context.Query.DeclaredParameters);
 
     // A collection of values that an entity holds, by its path or by a 'let' of it.
     private (ResultType Type, ResultValue Read)? ReadValues(
@@ -448,8 +441,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             return null;
         }
-
-        RefuseOptionalParameters(value);
 
         if (ItemRow(value) is not { } row)
         {

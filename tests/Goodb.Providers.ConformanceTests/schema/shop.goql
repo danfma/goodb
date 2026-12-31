@@ -36,7 +36,7 @@ group products {
   }
 
   # Optional filters: the SQL is assembled when the unit runs.
-  stream query search(name: optional String, minStock: optional Int) {
+  stream query search(name: String? = null, minStock: Int? = null) {
     from p in Product
     where p.name == name when name
     where p.stock >= minStock when minStock

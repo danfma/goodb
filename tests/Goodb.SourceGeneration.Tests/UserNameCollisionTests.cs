@@ -36,7 +36,7 @@ public sealed class UserNameCollisionTests
               from a in A where a.name == {{name}} select a
             }
 
-            query chosen_text(other: Uuid, {{name}}: optional String) {
+            query chosen_text(other: Uuid, {{name}}: String? = null) {
               from a in A
               where a.name == {{name}} when {{name}}
               where a.key == other
@@ -44,7 +44,7 @@ public sealed class UserNameCollisionTests
               select a
             }
 
-            query chosen_value({{name}}: optional Int) {
+            query chosen_value({{name}}: Int? = null) {
               from a in A where a.id == {{name}} when {{name}} select a
             }
 
@@ -91,7 +91,7 @@ public sealed class UserNameCollisionTests
     public async Task A_parameter_is_bound_and_not_a_local_of_the_binder(string name)
     {
         var units = $$"""
-            query q({{name}}: optional String) { from a in A where a.name == {{name}} when {{name}} select a }
+            query q({{name}}: String? = null) { from a in A where a.name == {{name}} when {{name}} select a }
             mutation u({{name}}: Int) { delete A a where a.id == {{name}} }
             """;
 

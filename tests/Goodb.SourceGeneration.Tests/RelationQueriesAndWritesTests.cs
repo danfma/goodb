@@ -186,8 +186,8 @@ public sealed class RelationQueriesAndWritesTests
             }
 
             stream query by_optional_keys(
-              student: optional Student,
-              room: optional Room by (tenant_id, code)
+              student: Student? = null,
+              room: Room? by (tenant_id, code) = null
             ) {
               from b in Booking
               where b.student == student when student
@@ -357,7 +357,7 @@ public sealed class RelationQueriesAndWritesTests
     [Arguments("where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == code")]
     [Arguments(
         "where b.room.code == code when code\n  where b.optional_room == room",
-        "optional String"
+        "String? = null"
     )]
     public async Task A_shared_part_is_bare_where_the_own_parts_have_to_be_equal(
         string filter,
@@ -390,7 +390,7 @@ public sealed class RelationQueriesAndWritesTests
     )]
     [Arguments(
         "where b.optional_room.tenant_id == tenant\n  where b.optional_room.code == code when code",
-        "optional String"
+        "String? = null"
     )]
     public async Task A_shared_part_is_guarded_where_an_own_part_may_be_missing(
         string filter,
@@ -407,7 +407,7 @@ public sealed class RelationQueriesAndWritesTests
     public async Task A_shared_part_is_bare_in_a_when_that_compares_the_own_parts()
     {
         const string Unit = """
-            stream query q(room: optional Room by (tenant_id, code)) {
+            stream query q(room: Room? by (tenant_id, code) = null) {
               from b in Booking
               where b.optional_room == room when room
               select b

@@ -1,10 +1,11 @@
-query user_by_email(email: String, limit: optional Int) {
+query user_by_email(email: String, limit: Int? = null) {
 # <- keyword
 #     ^ function
 #                   ^ variable.special
 #                          ^ type.builtin
 #                                  ^ variable.special
-#                                         ^ keyword
+#                                         ^ type.builtin
+#                                                ^ constant.builtin
   from u in User
 # ^ keyword
 #      ^ variable
@@ -30,6 +31,18 @@ query user_by_email(email: String, limit: optional Int) {
 #                                 ^ keyword
 #                                      ^ type
 #                                          ^ type
+}
+
+query sized(name: String = "a, b", least: Int = -5, done: Bool = true) {
+#           ^ variable.special
+#                 ^ type.builtin
+#                          ^ string
+#                                  ^ variable.special
+#                                                ^ number
+#                                                   ^ variable.special
+#                                                                ^ constant.builtin.boolean
+  from b in Book
+  select b
 }
 
 group users {
@@ -120,7 +133,7 @@ mutation add_book(isbn: String, author: Long) {
 #           ^ variable
 }
 
-query search(statuses: List<String>, text: optional String, offset: optional Int) {
+query search(statuses: List<String>, text: String? = null, offset: Int? = null) {
   from b in Book
   where b.title.Contains(text) when text
 #         ^ property

@@ -93,7 +93,7 @@ stream query item_notes(name: String) {
   }
 }
 
-stream query item_names(min: optional Int) {
+stream query item_names(min: Int? = null) {
   from i in Item
   where i.quantity >= min when min
   select {
@@ -124,7 +124,7 @@ query cast_item(id: Uuid) {
 }
 
 # A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
-stream query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
+stream query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: Int? = null) {
   from i in Item
   where i.id in ids || i.name in names
   where i.quantity not in quantities
@@ -266,7 +266,7 @@ group items {
     select i
   }
 
-  stream query named(name: optional String) {
+  stream query named(name: String? = null) {
     from i in Item
     where i.name == name when name
     select i
@@ -571,7 +571,7 @@ mutation send_parcel(id: ParcelId, tracking: Tracking, speed: Speed) {
   insert Parcel p { p.id = id; p.tracking = tracking; p.speed = speed } returning p
 }
 
-stream query parcels(ids: List<ParcelId>, speed: optional Speed) {
+stream query parcels(ids: List<ParcelId>, speed: Speed? = null) {
   from p in Parcel
   where p.id in ids
   where p.speed == speed when speed
@@ -687,7 +687,7 @@ stream query crates_from(first: Int) {
 }
 
 # Feature 056: queries without 'from' returning a page with aggregates and a single count.
-query payment_page(order: Int, offset: Int, min_amount: optional Decimal) {
+query payment_page(order: Int, offset: Int, min_amount: Decimal? = null) {
   let matching = (
     from p in Payment
     where p.order.id == order

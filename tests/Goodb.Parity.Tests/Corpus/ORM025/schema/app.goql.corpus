@@ -18,4 +18,4 @@ entity Article {
 
 entity Tag { id: Uuid @primary; label: String; article: Article; }
 
-query q(t: String, n: optional Int) { from a in Article order by a.title take 1 skip 1 select a }
+query q(t: String, n: Int? = null) { from a in Article order by a.title take 1 skip 1 select a }

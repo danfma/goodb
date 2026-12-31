@@ -217,7 +217,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert
             .That(
                 DiagnosticIds(
-                    $"query q(d: optional Date) {{ let a = (from p in Payment where p.day == d when d select {{ p.id }}); {body} }}"
+                    $"query q(d: Date? = null) {{ let a = (from p in Payment where p.day == d when d select {{ p.id }}); {body} }}"
                 )
             )
             .IsEmpty();
@@ -380,7 +380,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert
             .That(
                 DiagnosticIds(
-                    "query q(d: optional Date) { from h in Holder select { h.id; n = count(from e in (from p in Payment where p.day == d select { p.id })) } }"
+                    "query q(d: Date? = null) { from h in Holder select { h.id; n = count(from e in (from p in Payment where p.day == d select { p.id })) } }"
                 )
             )
             .IsNotEmpty();

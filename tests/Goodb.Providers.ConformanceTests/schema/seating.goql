@@ -228,7 +228,7 @@ stream query tickets_not_of(seat: Seat) {
   select t { id }
 }
 
-stream query tickets_of_optional(seat: optional Seat) {
+stream query tickets_of_optional(seat: Seat? = null) {
   from t in Ticket
   where t.seat == seat when seat
   order by t.id

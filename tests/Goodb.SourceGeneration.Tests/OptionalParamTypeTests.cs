@@ -23,7 +23,7 @@ public sealed class OptionalParamTypeTests
     private const string Queries = """
         module catalog
 
-        query search_widgets(minQuantity: optional Int, name: optional String) {
+        query search_widgets(minQuantity: Int? = null, name: String? = null) {
           from w in Widget
           where w.quantity >= minQuantity when minQuantity
           where w.name == name when name

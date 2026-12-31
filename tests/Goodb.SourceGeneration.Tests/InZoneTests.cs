@@ -401,7 +401,7 @@ public sealed class InZoneTests
     )
     {
         var result = Run(
-            $"query read(tz: String, year: optional Int, month: optional Int) {{ from s in Sale {filters} select s }}"
+            $"query read(tz: String, year: Int? = null, month: Int? = null) {{ from s in Sale {filters} select s }}"
         );
 
         await Assert

@@ -326,19 +326,6 @@ internal sealed class AggregatePlanner(
             RootAlias = innerRows.Alias,
         }.Read(query.Clauses);
 
-        if (scope.Unit.WithoutFrom && query.HasSelect)
-        {
-            foreach (var selected in query.Select.Expressions)
-            {
-                WhereClauses.RefuseOptional(
-                    selected,
-                    "select",
-                    scope,
-                    context.Query.DeclaredParameters
-                );
-            }
-        }
-
         scope.Joins = innerRows.Stages.Current.FilterJoins;
     }
 

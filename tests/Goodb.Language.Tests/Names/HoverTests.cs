@@ -37,7 +37,7 @@ public sealed class HoverTests
         module shop
 
         // Finds one.
-        query by_email(email: String, limit: optional Int) {
+        query by_email(email: String, limit: Int? = null) {
             from c in Customer
             let address = c.email
             where address == email
@@ -194,7 +194,7 @@ public sealed class HoverTests
 
         await Assert
             .That(hover.Declaration)
-            .IsEqualTo("query by_email(email: String, limit: optional Int)");
+            .IsEqualTo("query by_email(email: String, limit: Int? = null)");
 
         await Assert.That(hover.Comment).IsEqualTo("Finds one.");
 
@@ -302,7 +302,7 @@ public sealed class HoverTests
                 select count(from o in Order where o.buyer.id == buyer)
             }
 
-            query orders_page(buyer: Uuid, offset: optional Int) {
+            query orders_page(buyer: Uuid, offset: Int? = null) {
                 let matching = (from o in Order where o.buyer.id == buyer select o)
                 select {
                     items = (from o in Order where o.buyer.id == buyer order by o.id skip offset when offset take 10 select o { id })
@@ -369,10 +369,26 @@ public sealed class HoverTests
     }
 
     [Test]
+    [Arguments("p: Int?", "Int?")]
+    [Arguments("p: Int = 20", "Int = 20")]
+    [Arguments("p: Int? = -1", "Int? = -1")]
+    [Arguments("p: Int = \"x\"", "Int")]
+    [Arguments("p: String = \"a \\\"b\\\"\"", "String = \"a \\\"b\\\"\"")]
+    [Arguments("p: List<Int>? = null", "List<Int>? = null")]
+    public async Task A_parameter_shows_what_it_is_when_left_out(string parameter, string type)
+    {
+        var units =
+            "module app\nentity Book { id: Int @primary }\n"
+            + $"query q({parameter}) {{ from b in Book select b }}";
+
+        await Assert.That(HoverOn(units, "p: ").Type).IsEqualTo(type);
+    }
+
+    [Test]
     public async Task A_parameter_a_let_and_a_with_show_their_type()
     {
         await Assert.That(HoverOn(Units, "address == email", 0, "email").Type).IsEqualTo("String");
-        await Assert.That(HoverOn(Units, "limit: ").Type).IsEqualTo("optional Int");
+        await Assert.That(HoverOn(Units, "limit: ").Type).IsEqualTo("Int? = null");
         await Assert.That(HoverOn(Units, "address = ").Type).IsEqualTo("String");
 
         await Assert

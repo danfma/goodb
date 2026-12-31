@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Language — a parameter says what it is when it is left out, and `optional` is gone (100, #252)
+
+**Breaking.** `?` says that the value of a parameter may be missing, and `=` what it is when the caller leaves it out.
+
+```goql
+# before
+query search(status: String, name: optional String, ids: optional List<Int>) { … }
+
+# after
+query search(status: String, name: String? = null, ids: List<Int>? = null, size: Int = 20) { … }
+```
+
+- `optional Type` is `ORM001`, which shows the line to write. The converter (`tooling/convert-annotations`) rewrites it in
+  `.goql` files, in C# strings and in Markdown. The C# and the SQL of what it rewrites do not change.
+- A default is `null`, which needs the `?`, or a number, a text, `true` or `false` of the type of the parameter. Other types
+  take only `null`.
+- `when` takes any `Type?` parameter of a query, also one that the caller always gives: `name: String?` with
+  `where p.name == name when name`. It was `ORM069`.
+- A `Type? = null` parameter may be selected, sorted by, and given to `??` and `is null`, as a `Type?` one. As `optional` it
+  was `ORM065` or `ORM061` there.
+- No parameter of a mutation has a default (`ORM062`), and those of a query that have none come first (`ORM063`).
+- The grammars read the default and no longer take `optional` as a word of the language. Hover shows the default, and
+  completion offers `= null` after the `?`, and `null`, `true` and `false` after the `=`.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

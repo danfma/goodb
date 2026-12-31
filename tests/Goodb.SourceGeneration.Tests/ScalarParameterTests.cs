@@ -27,7 +27,7 @@ public sealed class ScalarParameterTests
 
         stream query by_id(id: AccountId) { from a in Account where a.id == id select a }
 
-        stream query by_name(name: Title, rank: optional Rank) {
+        stream query by_name(name: Title, rank: Rank? = null) {
           from a in Account
           where a.name == name
           where a.rank == rank when rank

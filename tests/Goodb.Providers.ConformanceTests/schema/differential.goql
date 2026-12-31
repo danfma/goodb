@@ -15,7 +15,7 @@ mutation add_phrase(id: Int, text: String) {
 }
 
 # EndsWith in statements that are assembled at run time.
-stream query phrases_ending(whole: String, id: optional Int) {
+stream query phrases_ending(whole: String, id: Int? = null) {
   from p in Phrase
   where whole.EndsWith(p.text)
   where p.id == id when id
@@ -23,7 +23,7 @@ stream query phrases_ending(whole: String, id: optional Int) {
   select p
 }
 
-stream query phrases_ending_literal(id: optional Int) {
+stream query phrases_ending_literal(id: Int? = null) {
   from p in Phrase
   where "abc".EndsWith(p.text)
   where p.id == id when id
@@ -31,7 +31,7 @@ stream query phrases_ending_literal(id: optional Int) {
   select p
 }
 
-stream query phrases_with_suffix(whole: String, suffix: String, id: optional Int) {
+stream query phrases_with_suffix(whole: String, suffix: String, id: Int? = null) {
   from p in Phrase
   where p.id == id when id
   where p.id < 0 || whole.EndsWith(suffix)
@@ -39,7 +39,7 @@ stream query phrases_with_suffix(whole: String, suffix: String, id: optional Int
   select p
 }
 
-stream query phrase_endings(whole: String, count: optional Int) {
+stream query phrase_endings(whole: String, count: Int? = null) {
   from p in Phrase
   order by p.id
   take count when count
@@ -255,7 +255,7 @@ stream query tallies_outside(x: List<Decimal>) {
   select t
 }
 
-stream query tallies_of_optional(values: List<Decimal>, x: optional Decimal) {
+stream query tallies_of_optional(values: List<Decimal>, x: Decimal? = null) {
   from t in Tally
   where t.n == x when x
   where t.n in values

@@ -170,7 +170,7 @@ internal static class UnitWriter
         foreach (var bounded in nonNegative)
         {
             var name = MethodScope.Identifier(bounded.Name);
-            var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
+            var value = bounded.MayBeMissing ? name + ".GetValueOrDefault()" : name;
 
             writer.Line(
                 $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, {SymbolDisplay.FormatLiteral(bounded.Name, quote: true)});"

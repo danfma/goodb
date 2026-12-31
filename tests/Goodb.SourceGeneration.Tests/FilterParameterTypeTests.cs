@@ -37,7 +37,7 @@ public sealed class FilterParameterTypeTests
     [Arguments("query q(x: Double) { from a in A where a.price == x select a }")]
     [Arguments("query q(x: Float) { from a in A where a.price < x select a }")]
     [Arguments("query q(x: Decimal) { from a in A where a.ratio == x select a }")]
-    [Arguments("query q(x: optional String) { from a in A where a.n == x when x select a }")]
+    [Arguments("query q(x: String? = null) { from a in A where a.n == x when x select a }")]
     [Arguments("query q(x: Int) { from a in A where a.s > x select a }")]
     [Arguments("query q(x: Int) { from a in A where a.b != x select a }")]
     [Arguments("query q(x: String) { from a in A where a.u == x select a }")]

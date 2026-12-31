@@ -63,6 +63,43 @@ public sealed class ConditionalClauseConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task What_is_left_out_is_what_the_query_says(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null)))
+            .IsEqualTo("c-draft-owned,d-annotated,e-quoted,urgent");
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom("draft")))
+            .IsEqualTo("c-draft-owned");
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null, least: 0)))
+            .IsEqualTo(Open);
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null, except: "urgent")))
+            .IsEqualTo("c-draft-owned,d-annotated,e-quoted");
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null, done: true)))
+            .IsEqualTo("b-draft-done");
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null, size: 1)))
+            .IsEqualTo("c-draft-owned");
+
+        await Assert
+            .That(await TicketBoard.TitlesAsync(session.TicketsFrom(null, size: null)))
+            .IsEqualTo("c-draft-owned,d-annotated,e-quoted,urgent");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Shaped_and_composed_results_keep_their_fields(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

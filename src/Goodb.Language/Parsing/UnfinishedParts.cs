@@ -85,5 +85,5 @@ internal sealed record CutShortEnd(
     }
 
     /// <summary>What was written last where only its <c>when</c> may be to follow: it is no operand of anything.</summary>
-    public static CutShortEnd OptionalGuardMayFollow(int from) => new(from, int.MaxValue, null);
+    public static CutShortEnd WhenMayFollow(int from) => new(from, int.MaxValue, null);
 }

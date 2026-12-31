@@ -101,7 +101,7 @@ stream query stream_products_by_category(category: String) {
   select p
 }
 
-query list_products(size: Int, category: optional String, min_price: optional Decimal, text: optional String) {
+query list_products(size: Int, category: String? = null, min_price: Decimal? = null, text: String? = null) {
   from p in Product
   where p.category == category when category
   where p.price >= min_price when min_price

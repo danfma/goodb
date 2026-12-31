@@ -265,7 +265,7 @@ public sealed class ShapeEmitTests
             entity Author { id: Uuid @primary; name: String }
             entity Article { id: Uuid @primary; title: String; writer: Author }
 
-            query articles(value: optional String) { from a in Article where {{member}} == value {{select}} }
+            query articles(value: String? = null) { from a in Article where {{member}} == value {{select}} }
             """
         );
 

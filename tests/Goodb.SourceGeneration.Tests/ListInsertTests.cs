@@ -351,11 +351,11 @@ public sealed class ListInsertTests
 
     [Test]
     [Arguments(
-        "mutation m(one: optional NewStep) { insert Step s { s.label = one.label } }",
+        "mutation m(one: NewStep? = null) { insert Step s { s.label = one.label } }",
         "ORM062"
     )]
     [Arguments(
-        "mutation m(x: optional List<NewStep>) { insert Step s from row in x { s.label = row.label } }",
+        "mutation m(x: List<NewStep>? = null) { insert Step s from row in x { s.label = row.label } }",
         "ORM062"
     )]
     [Arguments("mutation m(x: Bag<NewStep>) { insert Step s { s.label = \"a\" } }", "ORM330")]

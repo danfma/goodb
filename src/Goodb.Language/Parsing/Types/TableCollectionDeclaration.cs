@@ -92,7 +92,7 @@ internal sealed class TableCollectionDeclaration(
         if (isOptional)
         {
             tokens.Report(
-                DiagnosticDescriptors.OptionalValueCollection,
+                DiagnosticDescriptors.MissingValueCollection,
                 collection.NameLocation!,
                 name
             );

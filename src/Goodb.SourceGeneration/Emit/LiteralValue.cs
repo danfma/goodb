@@ -21,7 +21,7 @@ internal static class LiteralValue
         {
             TextConstant x => SymbolDisplay.FormatLiteral(x.Text, quote: true),
             CharConstant x => SymbolDisplay.FormatLiteral(x.Value, quote: true),
-            NumberConstant x => Number(x.Text, type),
+            NumberConstant x => CSharpLiteral.Number(x.Text, type),
             BooleanConstant x => x.Value ? "true" : "false",
             UuidConstant x => $"new global::System.Guid(\"{x.Value:D}\")",
             InstantConstant x =>
@@ -32,17 +32,5 @@ internal static class LiteralValue
                 $"new global::System.DateOnly({date.Year.ToString(Invariant)}, {date.Month.ToString(Invariant)}, {date.Day.ToString(Invariant)})",
             TimeConstant x => $"new global::System.TimeOnly({x.Ticks.ToString(Invariant)}L)",
             _ => throw new NotSupportedException($"Unknown constant: {constant}"),
-        };
-
-    private static string Number(string text, GoodbType type) =>
-        type.Name switch
-        {
-            "Byte" => "(byte)" + text,
-            "Short" => "(short)" + text,
-            "Long" => text + "L",
-            "Float" => text + "f",
-            "Double" => text + "d",
-            "Decimal" => text + "m",
-            _ => text,
         };
 }

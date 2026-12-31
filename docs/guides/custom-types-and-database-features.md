@@ -90,7 +90,7 @@ class and for a struct, and null never reaches the converter. What a `with` bind
 that it returns is.
 
 A unit of any file of the module declares a parameter with the name of the scalar (or an alias of it), and it then has your
-type: `email: Email`, `email: optional Email`, `ids: List<Email>`. A list holds no null: one is refused when the statement
+type: `email: Email`, `email: Email? = null`, `ids: List<Email>`. A list holds no null: one is refused when the statement
 is bound. A parameter declared with the base, such as `email: String`, stays a `string` and is bound as it is.
 
 A session value declared with the scalar (`session tenant: TenantId`) has your type in the record that opens a session and

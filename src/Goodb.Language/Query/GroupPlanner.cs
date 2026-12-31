@@ -17,7 +17,6 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
 {
     private readonly KeyOperands _operands = new(
         scope,
-        context,
         DiagnosticDescriptors.InvalidGroupKeyOrRows
     );
 
@@ -147,7 +146,6 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 !_operands.IsValid(
                     member.Value,
                     member.Location,
-                    clause: "group",
                     subject: $"'{member.Name}' in 'group {{ … }}'",
                     wholeRowAdvice: alias =>
                         $"name its members in 'group {{ … }}' or write 'group {alias} by …'"
@@ -197,7 +195,6 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                 !_operands.IsValid(
                     key.Value,
                     key.Location,
-                    clause: "group by",
                     subject: $"grouping key '{key.Name}'",
                     wholeRowAdvice: _ => "name a member of it"
                 )

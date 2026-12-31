@@ -122,6 +122,6 @@ public sealed class PickTests
 
     private static string[] Diagnose(string clauses) =>
         UnitRun.Diagnostics(
-            $"query q(n: Int, t: String, o: optional Int) {{ from a in Article {clauses} select a }}"
+            $"query q(n: Int, t: String, o: Int? = null) {{ from a in Article {clauses} select a }}"
         );
 }

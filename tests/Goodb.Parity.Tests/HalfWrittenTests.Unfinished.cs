@@ -116,8 +116,15 @@ public sealed partial class HalfWrittenTests
     [Arguments("query q() { from u in User where u.name")]
     [Arguments("query q() { from u in User where u.id == 1 && u.name")]
     [Arguments("query q() { from u in User join i in Item on i.name")]
-    [Arguments("query q(id: optional Int) { from u in User where u.id == id")]
-    [Arguments("query q(n: optional Int) { from u in User order by u.id take n")]
+    [Arguments("query q(id: Int? = null) { from u in User where u.id == id")]
+    [Arguments("query q(n: Int? = null) { from u in User order by u.id take n")]
+    [Arguments("query q(id: Int?) { from u in User where u.id == id")]
+    [Arguments("query q(n: Int = 5) { from u in User order by u.id take n")]
+    [Arguments("query q(id: Int? = ) { from u in User where u.id == id when id select u }")]
+    [Arguments("query q(id: Int = ) { from u in User where u.id == id select u }")]
+    [Arguments("query q(id: Int =")]
+    [Arguments("query q(id: optional ) { from u in User where u.id == id when id select u }")]
+    [Arguments("query q(id: optional Int) { from u in User where u.id == id when id select u }")]
     [Arguments("query q(limit: Int) { from u in User where limit")]
     [Arguments("mutation m(id: Int) { delete User u where u.name")]
     [Arguments("query q(x: In")]
@@ -149,7 +156,7 @@ public sealed partial class HalfWrittenTests
     [Arguments("query q() { from u in User where u.name && u.id", "ORM065")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id } }", "ORM026")]
     [Arguments("query q() { from u in User where u.name select u }", "ORM065")]
-    [Arguments("query q(id: optional Int) { from u in User where u.id == id select u }", "ORM061")]
+    [Arguments("query q(id: Int? = null) { from u in User where u.id == id select u }", "ORM061")]
     public async Task What_is_wrong_with_the_part_that_is_there_is_still_told(
         string unit,
         string id

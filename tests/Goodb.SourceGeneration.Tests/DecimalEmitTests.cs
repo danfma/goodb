@@ -46,7 +46,7 @@ public sealed class DecimalEmitTests
     public async Task Optional_filter_and_order_name_the_collation_on_SQLite_only()
     {
         var result = Run(
-            "query q(price: optional Decimal) { from i in Item where i.price > price when price order by i.price ascending select i }"
+            "query q(price: Decimal? = null) { from i in Item where i.price > price when price order by i.price ascending select i }"
         );
 
         var generated = Generated(result);

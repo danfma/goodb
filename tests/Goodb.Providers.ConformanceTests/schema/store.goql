@@ -89,7 +89,7 @@ stream query latest_clock_of_orders() {
 }
 
 # The constant of a named collection is one parameter wherever the collection is read, also beside an optional filter.
-stream query counted_by_code(least: optional Int) {
+stream query counted_by_code(least: Int? = null) {
   from c in Customer
   let coded = (from o in c.orders where o.code == "A" select o)
   where any(coded)
@@ -376,7 +376,7 @@ stream query spent_on_priced(take: Int) {
 
 # Edges
 
-stream query guarded_after_a_query(least: optional Int, prefix: optional String) {
+stream query guarded_after_a_query(least: Int? = null, prefix: String? = null) {
   from c in Customer
   where any(c.orders) && c.id >= least when least
   where any(from o in c.orders where o.code == prefix) when prefix
@@ -384,7 +384,7 @@ stream query guarded_after_a_query(least: optional Int, prefix: optional String)
   select c
 }
 
-stream query guarded_after_a_nested_where(least: optional Int) {
+stream query guarded_after_a_nested_where(least: Int? = null) {
   from c in Customer
   where any(from o in c.orders where o.total > 0) && c.id >= least when least
   order by c.id
@@ -497,7 +497,7 @@ stream query aliases_that_differ_in_case(least: Int) {
 }
 
 # A parameter inside a collection, in a command that a 'when' composes.
-stream query above(least: Int, id: optional Int) {
+stream query above(least: Int, id: Int? = null) {
   from c in Customer
   where c.id >= id when id
   order by c.id
@@ -571,7 +571,7 @@ stream query values_that_differ_in_case() {
 }
 
 # Conditions with 'when' around a value computed once, and on either side of a page.
-stream query guarded_around_a_value(least: optional Int, most: optional Int) {
+stream query guarded_around_a_value(least: Int? = null, most: Int? = null) {
   from o in Order
   where o.quantity >= least when least
   let k = o.quantity * 3
@@ -580,7 +580,7 @@ stream query guarded_around_a_value(least: optional Int, most: optional Int) {
   select { id = o.id; k = k }
 }
 
-stream query guarded_after_a_fixed_condition(least: optional Int) {
+stream query guarded_after_a_fixed_condition(least: Int? = null) {
   from o in Order
   where o.quantity > 0
   let k = o.quantity * 3
@@ -590,7 +590,7 @@ stream query guarded_after_a_fixed_condition(least: optional Int) {
   select { id = o.id }
 }
 
-stream query guarded_around_a_page(least: optional Int, most: optional Int) {
+stream query guarded_around_a_page(least: Int? = null, most: Int? = null) {
   from o in Order
   where o.quantity >= least when least
   order by o.id
@@ -875,7 +875,7 @@ stream query distinct_order_values() {
 }
 
 # The text of this one is composed at run time, where a parameter has another number each time it is written.
-stream query distinct_scaled_quantities_from(factor: Int, least: optional Int) {
+stream query distinct_scaled_quantities_from(factor: Int, least: Int? = null) {
   from o in Order
   where o.quantity >= least when least
   order by o.quantity * factor descending

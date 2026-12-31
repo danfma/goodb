@@ -297,7 +297,7 @@ public sealed class SubqueryDiagnosticsTests
     {
         var diagnostics = UnitRun.Diagnostics(
             "entity Document { id: Uuid @primary; text: JsonText }\n"
-                + $"query q(p: optional String, top: optional Int) {{ {body} }}"
+                + $"query q(p: String? = null, top: Int? = null) {{ {body} }}"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

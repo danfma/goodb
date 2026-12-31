@@ -202,8 +202,6 @@ internal sealed class CombinedRowsPlanner(
             return null;
         }
 
-        WhereClauses.RefuseOptional(value, "select", scope, context.Query.DeclaredParameters);
-
         if (scope.IsKey(value.Unwrapped))
         {
             Refuse(

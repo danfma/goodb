@@ -85,7 +85,7 @@ stream query entries_to_file(account: AccountId) {
   select e
 }
 
-stream query entries_in_mailbox(mailbox: optional Address) {
+stream query entries_in_mailbox(mailbox: Address? = null) {
   from e in Entry
   where e.mailbox.id == mailbox when mailbox
   order by e.id

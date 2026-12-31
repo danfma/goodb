@@ -60,7 +60,7 @@ stream query users_of(ids: List<UserId>) { from u in User where u.id in ids orde
 
 stream query user_by_handle(handle: Handle) { from u in User where u.handle == handle select u }
 
-stream query users_by_handles(handles: List<Handle>, handle: optional Handle) {
+stream query users_by_handles(handles: List<Handle>, handle: Handle? = null) {
   from u in User
   where u.handle in handles
   where u.handle == handle when handle

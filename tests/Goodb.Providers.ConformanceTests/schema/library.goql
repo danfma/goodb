@@ -252,7 +252,7 @@ stream query page_by_editor_name(skip: Int, take: Int) {
   select b { id; notes: { id; body } }
 }
 
-stream query page_by_editor_name_descending(take: Int, author: optional String) {
+stream query page_by_editor_name_descending(take: Int, author: String? = null) {
   from b in Book
   where b.author.name == author when author
   order by b.editor.name descending, b.id
@@ -276,7 +276,7 @@ mutation drop_short(n: Int) {
 }
 
 # Values bound in the select list and in the keys of a statement assembled at run time.
-stream query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
+stream query ranked(weight: Int, bonus: Int, x: String? = null, take: Int? = null) {
   from b in Book
   where b.title.Contains(x) when x
   where b.pages > bonus - bonus
@@ -382,7 +382,7 @@ mutation reorder_book(order: Int, by: Int, from: Int) {
   returning b.pages
 }
 
-stream query books_from(from: Int, skip: Int, take: Int, order: optional Int) {
+stream query books_from(from: Int, skip: Int, take: Int, order: Int? = null) {
   from b in Book
   where b.pages >= from
   where b.id != order when order
@@ -419,7 +419,7 @@ mutation drop_all_or_one(all: Bool, id: Int) {
   delete Book b where all || b.id == id
 }
 
-stream query books_named(id: optional Int) {
+stream query books_named(id: Int? = null) {
   from b in Book
   where b.id == id when id
   order by b.id

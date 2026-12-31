@@ -25,7 +25,7 @@ public sealed class ReferenceComparisonTests
     [Arguments("query q(owner: User) { from b in Badge where b.owner == owner select b }")]
     [Arguments("query q(owner: User) { from b in Badge where owner != b.owner select b }")]
     [Arguments(
-        "query q(owner: optional User) { from b in Badge where b.holder == owner when owner select b }"
+        "query q(owner: User? = null) { from b in Badge where b.holder == owner when owner select b }"
     )]
     [Arguments("query q(owner: User) { from s in Stamp where s.badge.owner == owner select s }")]
     [Arguments("query q() { from b in Badge where b.owner == b.holder select b }")]

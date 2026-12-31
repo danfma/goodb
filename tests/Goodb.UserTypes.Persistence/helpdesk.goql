@@ -108,7 +108,7 @@ stream query members_in(emails: List<Email>, priorities: List<Priority>) {
   select { email = m.email }
 }
 
-stream query search(email: optional Email, priority: optional Priority, seen: optional Visit) {
+stream query search(email: Email? = null, priority: Priority? = null, seen: Visit? = null) {
   from m in Member
   where m.email == email when email
   where m.priority == priority when priority
@@ -190,7 +190,7 @@ stream query tickets_in_state(state: State) {
 
 stream query notes_of(key: Ticket) { from n in Note where n.ticket == key select n }
 
-stream query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
+stream query maybe_notes(key: Ticket? = null) { from n in Note where n.ticket == key when key select n }
 
 mutation set_aliases(id: MemberId, emails: List<Email>) {
   update Member m where m.id == id set { m.aliases = emails } returning m.aliases

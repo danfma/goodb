@@ -71,12 +71,5 @@ internal static class WriteFilter
         WhereClause clause,
         UnitScope scope,
         IReadOnlyList<QueryParameter> parameters
-    ) =>
-        WhereClauses.CheckGuards(
-            clause.When,
-            clause.Condition.DescendantsAndSelf().OfType<ParameterExpression>(),
-            "where " + clause.ConditionText,
-            scope,
-            parameters
-        );
+    ) => WhereClauses.CheckGuards(clause.When, scope, parameters, isOfQuery: false);
 }

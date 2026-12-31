@@ -89,7 +89,7 @@ public sealed class NameIndexTests
     {
         var names = Index(
             """
-            query book_page(owner: Uuid, title: optional String) {
+            query book_page(owner: Uuid, title: String? = null) {
               let matching = (from b in Book where b.owner.id == owner where b.title == title when title select b)
               select {
                 items = (from b in Book where b.owner.id == owner where b.title == title when title order by b.id take 10 select b { id; title })

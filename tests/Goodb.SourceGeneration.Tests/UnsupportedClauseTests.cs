@@ -35,15 +35,15 @@ public sealed class UnsupportedClauseTests
     [Arguments("update P p where p.id == id set { p.first = first }")]
     [Arguments("delete P p where p.id == id")]
     [Arguments("with n = (insert Q x { x.id = id; x.name = first }); delete P p where p.id == id")]
-    public async Task Optional_parameter_of_a_mutation_is_refused(string body)
+    public async Task A_default_of_a_parameter_of_a_mutation_is_refused(string body)
     {
-        var diagnostics = Diagnostics($"mutation m(id: Int, first: optional String) {{ {body} }}");
+        var diagnostics = Diagnostics($"mutation m(id: Int, first: String? = null) {{ {body} }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM062"]);
 
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
-            .Contains("cannot be optional in a mutation");
+            .Contains("cannot have a default in a mutation");
     }
 
     private static IReadOnlyList<Diagnostic> Diagnostics(string unit) =>

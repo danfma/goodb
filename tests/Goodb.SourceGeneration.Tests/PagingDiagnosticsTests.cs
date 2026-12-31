@@ -47,5 +47,5 @@ public sealed class PagingDiagnosticsTests
     private static string[] Diagnose(string clauses) => UnitRun.Diagnostics(Unit(clauses));
 
     private static string Unit(string clauses) =>
-        $"query q(t: String, n: optional Int) {{ from a in Article {clauses} select a }}";
+        $"query q(t: String, n: Int? = null) {{ from a in Article {clauses} select a }}";
 }

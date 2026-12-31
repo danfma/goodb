@@ -4,7 +4,7 @@
 // or name (038), in schemas and migrations; writes the database of a `sql` block before it (`postgres::sql {`);
 // rewrites `on conflict` to `matched by … else` (083); moves multi-member rules into `rules { … }` (085); rewrites
 // shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
-// to aggregate functions (087). The body of a `sql` block is never touched.
+// to aggregate functions (087); and writes `name: optional Type` of a query as `name: Type? = null` (100). The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -5188,6 +5188,96 @@ internal static class OneLengths
     private static bool EndsArgument(List<Token> tokens, int at) =>
         tokens[at].Is(")")
         || (tokens[at].Is(",") && at + 2 < tokens.Count && tokens[at + 2].Is(":"));
+}
+
+/// <summary>
+/// Writes <c>name: optional Type</c> of a query as <c>name: Type? = null</c> (100). A mutation, which never took the
+/// word, is left for a hand.
+/// </summary>
+internal static class OptionalParametersRewriter
+{
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var code = new GoqlCode(text);
+        var edits = new List<Edit>();
+        var isOfMutation = false;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.Word(i + 1) && code.Is(i + 2, "("))
+            {
+                isOfMutation = code.Is(i, "mutation") || (isOfMutation && !code.Is(i, "query"));
+            }
+
+            if (
+                code.Word(i - 2)
+                && code.Is(i - 1, ":")
+                && code.Is(i, "optional")
+                && code.Word(i + 1)
+                && !isOfMutation
+            )
+            {
+                edits.AddRange(OfParameter(code, i));
+            }
+        }
+
+        return edits;
+    }
+
+    private static IEnumerable<Edit> OfParameter(GoqlCode code, int optional)
+    {
+        var type = EndOfType(code, optional + 1);
+        var isMarked = code.Is(type + 1, "?");
+        var last = isMarked ? type + 1 : type;
+
+        if (code.Is(last + 1, "by") && code.Is(last + 2, "("))
+        {
+            last = code.ClosingOf(last + 2);
+        }
+
+        yield return new Edit(code[optional].Start, code[optional + 1].Start, string.Empty);
+
+        // Two edits of one place would have no order.
+        if (last == type)
+        {
+            yield return new Edit(code[type].End, code[type].End, "? = null");
+
+            yield break;
+        }
+
+        if (!isMarked)
+        {
+            yield return new Edit(code[type].End, code[type].End, "?");
+        }
+
+        yield return new Edit(code[last].End, code[last].End, " = null");
+    }
+
+    // The last token of 'Type', 'module.Type' or 'List<Type>'.
+    private static int EndOfType(GoqlCode code, int start)
+    {
+        var end = start;
+
+        while (code.Is(end + 1, ".") && code.Word(end + 2))
+        {
+            end += 2;
+        }
+
+        if (!code.Is(end + 1, "<"))
+        {
+            return end;
+        }
+
+        for (var i = end + 2; i < code.Count && !code.Is(i, ")"); i++)
+        {
+            if (code.Is(i, ">"))
+            {
+                return i;
+            }
+        }
+
+        return end;
+    }
 }
 
 /// <summary>
@@ -15682,10 +15772,15 @@ internal static class GoqlFile
             )
             : matched;
 
-        var ruled = Edit.Apply(
+        var defaulted = Edit.Apply(
             sized,
+            OptionalParametersRewriter.Edits(SqlBlocks.Blanked(sized), inline: false, notes)
+        );
+
+        var ruled = Edit.Apply(
+            defaulted,
             EntityRulesRewriter.Edits(
-                SqlBlocks.Blanked(sized),
+                SqlBlocks.Blanked(defaulted),
                 inline: false,
                 notes,
                 naming,
@@ -16027,8 +16122,15 @@ internal static class CSharpFile
 
         var sized = Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
 
-        var ruled = Apply(
+        var defaulted = Apply(
             sized,
+            notes,
+            OverBlanked(OptionalParametersRewriter.Edits),
+            saysUnread: false
+        );
+
+        var ruled = Apply(
+            defaulted,
             notes,
             OverBlanked((s, inline, found) => EntityRulesRewriter.Edits(s, inline, found, naming)),
             saysUnread: false

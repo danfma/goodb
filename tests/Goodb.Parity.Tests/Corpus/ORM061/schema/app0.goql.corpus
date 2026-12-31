@@ -2,4 +2,4 @@ module shop;
 
 entity Widget { id: Int @primary; name: String; }
 entity Part { id: Int @primary; widget: Widget; }
-query search(session: optional String) { from w in Widget where w.name == session select w }
+query search(session: String? = null) { from w in Widget where w.name == session select w }

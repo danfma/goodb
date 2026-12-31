@@ -223,7 +223,7 @@ query combined_numbers() {
   select e
 }
 
-query combined_filters(day: optional Date, kind: optional String) {
+query combined_filters(day: Date? = null, kind: String? = null) {
   from e in (
     from p in Payment
     where p.day >= day when day
@@ -239,7 +239,7 @@ query combined_filters(day: optional Date, kind: optional String) {
 }
 
 # The filter of a named query is its own, whichever way it is read.
-query combined_named_filter(day: optional Date) {
+query combined_named_filter(day: Date? = null) {
   let late = (from p in Payment where p.day >= day when day select { p.id; holder = p.holder.id })
   from h in Holder
   where any(from e in late also late where e.holder == h.id)

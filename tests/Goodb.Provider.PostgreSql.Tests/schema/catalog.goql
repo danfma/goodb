@@ -116,7 +116,7 @@ stream query widget_names(min: Int) {
 
 # Optional parameters (FR-012/FR-031): each filter is included only when its parameter is supplied;
 # the result type is the same for every combination.
-stream query search_widgets(minQuantity: optional Int, name: optional String) {
+stream query search_widgets(minQuantity: Int? = null, name: String? = null) {
   from w in Widget
   where w.quantity >= minQuantity when minQuantity
   where w.name == name when name

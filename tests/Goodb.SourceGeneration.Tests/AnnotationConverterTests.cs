@@ -36,6 +36,44 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    [Arguments("p: optional String", "p: String? = null")]
+    [Arguments("p: optional String?", "p: String? = null")]
+    [Arguments("p: optional  shop.Venue , n: Int", "p: shop.Venue? = null , n: Int")]
+    [Arguments("a: Int, p: optional List<Int>", "a: Int, p: List<Int>? = null")]
+    [Arguments("p: optional Seat by (row, code)", "p: Seat? by (row, code) = null")]
+    [Arguments("p: optional Seat? by (row, code)", "p: Seat? by (row, code) = null")]
+    [Arguments("p: optional Int, q: optional Int", "p: Int? = null, q: Int? = null")]
+    [Arguments("optional: Int, p: Int?", "optional: Int, p: Int?")]
+    public async Task Writes_an_optional_parameter_of_a_query_with_its_default(
+        string old,
+        string expected
+    )
+    {
+        const string rest = " {\n  from v in Venue\n  select v\n}\n";
+
+        var (_, schema) = Convert("units.goql", $"query q({old}){rest}");
+        var (_, again) = Convert("units.goql", schema);
+        var (_, code) = Convert("Tests.cs", $"var x = \"query q({old}) {{ select 1 }}\";");
+        var (_, guide) = Convert("guide.md", $"```goql\nquery q({old}){rest}```\n");
+
+        await Assert.That(schema).IsEqualTo($"query q({expected}){rest}");
+        await Assert.That(again).IsEqualTo(schema);
+        await Assert.That(code).IsEqualTo($"var x = \"query q({expected}) {{ select 1 }}\";");
+        await Assert.That(guide).IsEqualTo($"```goql\nquery q({expected}){rest}```\n");
+    }
+
+    [Test]
+    public async Task Leaves_an_optional_parameter_of_a_mutation_for_a_hand()
+    {
+        const string mutation =
+            "mutation m(id: Int, name: optional String) {\n  delete Venue v where v.id == id\n}\n";
+
+        var (_, converted) = Convert("units.goql", mutation);
+
+        await Assert.That(converted).IsEqualTo(mutation);
+    }
+
+    [Test]
     public async Task Keeps_the_length_of_a_migration_which_still_replays()
     {
         const string Recorded = "create entity A { a: String @length(8) }";

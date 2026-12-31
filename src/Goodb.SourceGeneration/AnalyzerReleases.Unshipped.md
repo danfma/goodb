@@ -47,9 +47,9 @@ ORM057  | GoodbQL | Error    | Two units of one name in a group
 ORM058  | GoodbQL | Error    | Value of another type than the member
 ORM059  | GoodbQL | Error    | Clause the unit cannot use
 ORM060  | GoodbQL | Error    | Name with a prefix
-ORM061  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
-ORM062  | GoodbQL | Error    | Optional parameter in a mutation
-ORM063  | GoodbQL | Error    | Required parameter after an optional one
+ORM061  | GoodbQL | Error    | Parameter that may be missing in a clause that does not depend on it
+ORM062  | GoodbQL | Error    | Default of a parameter in a mutation
+ORM063  | GoodbQL | Error    | Parameter without a default after one with a default
 ORM064  | GoodbQL | Error    | Unusable name
 ORM065  | GoodbQL | Error    | Invalid expression
 ORM066  | GoodbQL | Warning  | Case changed for ASCII letters only on SQLite
@@ -151,7 +151,7 @@ ORM324  | GoodbQL | Error    | Trait used as a type
 ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
 ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values
 ORM332  | GoodbQL | Error    | Annotation of one value over a collection
-ORM333  | GoodbQL | Error    | Optional collection of values
+ORM333  | GoodbQL | Error    | Collection of values that may be missing
 ORM340  | GoodbQL | Error    | Key that leads back to itself
 ORM341  | GoodbQL | Error    | One column name for several columns
 ORM342  | GoodbQL | Error    | Several columns where one value is expected

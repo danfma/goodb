@@ -118,7 +118,7 @@ stream query meetings_from(at: DateTime) {
   select m
 }
 
-stream query search_meetings(at: optional DateTime) {
+stream query search_meetings(at: DateTime? = null) {
   from m in Meeting
   where m.at == at when at
   order by m.id ascending

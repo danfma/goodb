@@ -18,10 +18,8 @@ internal static class UnitSignature
 
     public static string Of(QueryModel query, PlannedQuery plan, CatalogEntity? root)
     {
-        // The declared order (016 FR-022); optional value types become nullable and default to null.
-        var parameters = query.Parameters.Select(x =>
-            x.IsOptional ? $"{x.ClrType}? {Identifier(x.Name)} = default" : Declared(x)
-        );
+        // The declared order (016 FR-022), each with its default (100).
+        var parameters = query.Parameters.Select(x => Declared(x) + DefaultOf(x));
 
         var result = ResultType(query, plan, root);
 
@@ -120,7 +118,15 @@ internal static class UnitSignature
             ? "@" + name
             : name;
 
-    // A value that may be missing is still said by the caller, so it has no default.
+    private static string DefaultOf(QueryParameter parameter) =>
+        parameter.Default switch
+        {
+            null => string.Empty,
+            { Literal: { } literal } =>
+                $" = {CSharpLiteral.Of(literal.Text, GoodbType.From(parameter.DslType))}",
+            _ => " = default",
+        };
+
     private static string Declared(QueryParameter parameter) =>
         $"{parameter.ClrType}{(parameter.MayBeMissing ? "?" : "")} {Identifier(parameter.Name)}";
 

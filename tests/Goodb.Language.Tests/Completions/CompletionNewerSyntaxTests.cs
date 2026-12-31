@@ -247,11 +247,56 @@ public sealed class CompletionNewerSyntaxTests
 
     [Test]
     [Arguments("query q(sku: |) { from b in Book select b }")]
-    [Arguments("query q(sku: optional |) { from b in Book select b }")]
+    [Arguments("query q(name: String? = null, sku: |) { from b in Book select b }")]
     [Arguments("query q(skus: List<|>) { from b in Book select b }")]
     public async Task A_scalar_without_a_csharp_type_types_a_parameter(string unit)
     {
         await Assert.That(Asked.Labels(Shop + unit)).Contains("Sku");
+    }
+
+    [Test]
+    [Arguments("query q(p: Int? |) { from b in Book select b }", "= null")]
+    [Arguments("query q(p: Int? = |) { from b in Book select b }", "null")]
+    [Arguments("query q(p: Bool = |) { from b in Book select b }", "true,false")]
+    [Arguments("query q(p: Bool? = |) { from b in Book select b }", "null,true,false")]
+    [Arguments("query q(p: Int = |) { from b in Book select b }", "")]
+    [Arguments("query q(p: Int |) { from b in Book select b }", "")]
+    [Arguments("mutation m(p: Int? |) { delete Book b where b.id == 1 }", "")]
+    [Arguments("mutation m(p: Int? = |) { delete Book b where b.id == 1 }", "")]
+    public async Task A_parameter_is_offered_what_it_may_be_when_left_out(
+        string unit,
+        string expected
+    )
+    {
+        string[] defaults = ["= null", "null", "true", "false"];
+        var labels = Asked.Labels(Shop + unit);
+
+        await Assert
+            .That(labels.Where(defaults.Contains))
+            .IsEquivalentTo(expected.Split(',', StringSplitOptions.RemoveEmptyEntries));
+
+        await Assert.That(labels).DoesNotContain("optional");
+    }
+
+    [Test]
+    public async Task A_when_is_offered_every_parameter_that_may_be_missing()
+    {
+        var labels = Asked.Labels(
+            Shop
+                + "query q(id: Int, a: Int?, b: Int? = null, c: Int = 1, d: Int? = 2) { from b in Book where b.id == a when | select b }"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["a", "b", "d"]);
+    }
+
+    [Test]
+    public async Task A_when_of_a_mutation_is_offered_no_parameter()
+    {
+        var labels = Asked.Labels(
+            Shop + "mutation m(a: Int?) { delete Book b where b.id == 1 when | }"
+        );
+
+        await Assert.That(labels).DoesNotContain("a");
     }
 
     [Test]

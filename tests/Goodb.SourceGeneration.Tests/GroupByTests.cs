@@ -168,7 +168,7 @@ public sealed class GroupByTests
     public async Task Grouped_query_works_in_parentheses_stream_query_into_and_optional_when()
     {
         const string Units = """
-            stream query streamed_groups(status: optional String, min_orders: optional Int) {
+            stream query streamed_groups(status: String? = null, min_orders: Int? = null) {
               from o in Order
               where o.status == status when status
               group o by o.shop into g
@@ -484,7 +484,7 @@ public sealed class GroupByTests
         var diagnostics = Filled.Diagnostics(
             Schema,
             """
-            query q(status: optional String) {
+            query q(status: String? = null) {
               select {
                 shops = (
                   from o in Order
@@ -982,7 +982,7 @@ public sealed class GroupByTests
               select { g.shop; n = count(g) }
             }
 
-            query parameterized_key_conditional_having(divisor: Int, min_orders: optional Int) {
+            query parameterized_key_conditional_having(divisor: Int, min_orders: Int? = null) {
               from o in Order
               group o by bucket = o.id / divisor into g
               where count(g) >= min_orders when min_orders
@@ -1101,7 +1101,7 @@ public sealed class GroupByTests
 
     [Test]
     [Arguments(
-        "query q(threshold: optional Decimal) { from o in Order group o by o.shop into g order by g.shop take 2 where count(from x in g where x.total >= threshold) > 0 when threshold select { g.shop; n = count(g) } }"
+        "query q(threshold: Decimal? = null) { from o in Order group o by o.shop into g order by g.shop take 2 where count(from x in g where x.total >= threshold) > 0 when threshold select { g.shop; n = count(g) } }"
     )]
     [Arguments(
         "query q() { from o in Order group o by o.shop into g let rev = sum(from x in g select x.total); order by g.shop take 2 where count(from x in g where x.total > rev) > 0 select { g.shop; n = count(g) } }"
@@ -1124,7 +1124,7 @@ public sealed class GroupByTests
     public async Task Post_page_when_guard_outside_group_aggregate_compiles_cleanly()
     {
         const string Unit = """
-            query q(min_orders: optional Int) {
+            query q(min_orders: Int? = null) {
               from o in Order
               group o by o.shop into g
               order by g.shop
@@ -1482,7 +1482,7 @@ public sealed class GroupByTests
     public async Task Nested_query_group_aggregate_with_when_guarded_param_before_page_reports_ORM618()
     {
         const string RowlessScalarUnit = """
-            query bad_scalar(threshold: optional Decimal) {
+            query bad_scalar(threshold: Decimal? = null) {
               select {
                 groups = (
                   from o in Order
@@ -1498,7 +1498,7 @@ public sealed class GroupByTests
             """;
 
         const string RowlessExistsUnit = """
-            query bad_exists(threshold: optional Decimal) {
+            query bad_exists(threshold: Decimal? = null) {
               select {
                 groups = (
                   from o in Order
@@ -1514,7 +1514,7 @@ public sealed class GroupByTests
             """;
 
         const string FromCollectionNestedWhenUnit = """
-            query bad_from_collection(threshold: optional Decimal) {
+            query bad_from_collection(threshold: Decimal? = null) {
               from o in Order
               group o by shop = o.shop into g
               order by g.shop ascending
@@ -2181,7 +2181,7 @@ public sealed class GroupByTests
     public async Task Post_page_and_nested_group_aggregate_with_optional_list_in_reports_ORM618()
     {
         const string PostPageUnit = """
-            query bad_post_page(statuses: optional List<String>) {
+            query bad_post_page(statuses: List<String>? = null) {
               from o in Order
               group o by shop = o.shop into g
               order by g.shop ascending
@@ -2192,7 +2192,7 @@ public sealed class GroupByTests
             """;
 
         const string RowlessNestedUnit = """
-            query bad_nested(statuses: optional List<String>) {
+            query bad_nested(statuses: List<String>? = null) {
               select {
                 groups = (
                   from o in Order
@@ -2894,7 +2894,7 @@ public sealed class GroupByTests
             """;
 
         const string Unit = """
-            query guarded_map_nav_after_group(region_code: optional String) {
+            query guarded_map_nav_after_group(region_code: String? = null) {
               from c in Customer
               where any(
                 from o in Order
@@ -3122,7 +3122,7 @@ public sealed class GroupByTests
     public async Task When_guarded_decimal_aggregate_in_having_emits_guarded_hoist_for_sqlite_and_direct_having_for_postgres()
     {
         const string Unit = """
-            query guarded_having(status: optional String) {
+            query guarded_having(status: String? = null) {
               from o in Order
               group o by shop = o.shop into g
               where sum(from x in g where x.status == status select x.total) >= 10.0 when status

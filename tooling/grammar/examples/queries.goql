@@ -15,7 +15,7 @@ query book_page(id: Uuid) {
 }
 
 # Filters that are left out when the parameter is not given, and a page.
-query search(statuses: List<String>, size: Int, text: optional String, offset: optional Int) {
+query search(statuses: List<String>, size: Int, text: String? = null, offset: Int? = null) {
   from b in Book
   where b.title.Contains(text) when text
   where b.status in statuses && b.translator.id is null

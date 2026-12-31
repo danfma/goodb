@@ -35,7 +35,7 @@ public sealed class ParameterSyntaxTests
     [Arguments("query q(title: String) { from a in Article where a.title == @title select a }")]
     [Arguments("query q(title: String) { from a in Article where a.title in @title select a }")]
     [Arguments(
-        "query q(title: optional String) { from a in Article where a.title == title when @title select a }"
+        "query q(title: String? = null) { from a in Article where a.title == title when @title select a }"
     )]
     [Arguments("query q(title: Int) { from a in Article order by a.id take @title select a }")]
     [Arguments("mutation m(title: String) { delete Article a where a.title == @title }")]
@@ -67,7 +67,7 @@ public sealed class ParameterSyntaxTests
         "did you mean 'ids'?"
     )]
     [Arguments(
-        "query q(title: optional String) { from a in Article where a.title == title when titel select a }",
+        "query q(title: String? = null) { from a in Article where a.title == title when titel select a }",
         "'titel'",
         "did you mean 'title'?"
     )]
@@ -241,7 +241,7 @@ public sealed class ParameterSyntaxTests
               select a
             }
 
-            query optional_read({{word}}: optional Int) {
+            query optional_read({{word}}: Int? = null) {
               from a in Article
               where a.words == {{word}} when {{word}}
               order by a.id
@@ -315,7 +315,7 @@ public sealed class ParameterSyntaxTests
     public async Task An_optional_parameter_before_a_required_one_is_refused()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "query q(title: optional String, words: Int) { from a in Article where a.words == words select a }"
+            "query q(title: String? = null, words: Int) { from a in Article where a.words == words select a }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -336,7 +336,7 @@ public sealed class ParameterSyntaxTests
     public async Task A_mutation_takes_no_optional_parameter()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(title: optional String) { delete Article a where a.title == title }"
+            "mutation m(title: String? = null) { delete Article a where a.title == title }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);

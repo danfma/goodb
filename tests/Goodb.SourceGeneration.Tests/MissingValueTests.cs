@@ -120,24 +120,23 @@ public sealed class MissingValueTests
             .That(diagnostics[0])
             .Contains("'p' may be missing")
             .Or.Contains("'o' may be missing");
-        await Assert.That(diagnostics[0]).Contains("'optional'");
+        await Assert.That(diagnostics[0]).Contains("write 'when ");
     }
 
     [Test]
-    public async Task Optional_and_the_question_mark_are_two_things()
+    public async Task The_question_mark_and_what_leaves_it_out_are_two_things()
     {
-        var diagnostics = UnitRun.Diagnostics(
-            "query q(p: optional String?) { from a in Author where a.name == p when p select a }"
-        );
+        const string Unit =
+            "query q(p: String?) { from a in Author where a.name == p when p select a }";
 
+        var asked = UnitRun.Generated(Unit);
+        var left = UnitRun.Generated(Unit.Replace("String?", "String? = null"));
+
+        await Assert.That(asked).Contains("Q(string? p, ");
+        await Assert.That(left).Contains("Q(string? p = default, ");
         await Assert
-            .That(diagnostics)
-            .Contains(x =>
-                x.StartsWith(
-                    "ORM001 '?': GoodbQL syntax error: 'p' is 'optional'",
-                    StringComparison.Ordinal
-                )
-            );
+            .That(left.Replace("string? p = default", "string? p").Replace("? = null", "?"))
+            .IsEqualTo(asked);
     }
 
     [Test]
@@ -187,7 +186,7 @@ public sealed class MissingValueTests
     // What is wrong is the declaration, and is said once also where the parameter is used.
     [Test]
     [Arguments("query q(p: List<Int>?) { from a in Article where a.words in p select a }")]
-    [Arguments("query q(p: optional Set<String>?) { from a in Author select a }")]
+    [Arguments("query q(p: Set<String>? = null) { from a in Author select a }")]
     public async Task A_collection_that_may_be_missing_is_refused_once(string unit)
     {
         var diagnostics = UnitRun.Diagnostics(unit);

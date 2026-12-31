@@ -11,10 +11,10 @@ public sealed class UnknownTypeParameterTests
     )]
     [Arguments("query q(true: Nope) { from x in Article select x }", "ORM064 'true':")]
     [Arguments(
-        "query q(a: optional Nope, b: Int) { from x in Article where x.words == b select x }",
+        "query q(a: Nope? = null, b: Int) { from x in Article where x.words == b select x }",
         "ORM063 'b':"
     )]
-    [Arguments("mutation m(a: optional Nope) { delete Article x }", "ORM062 'a':")]
+    [Arguments("mutation m(a: Nope? = null) { delete Article x }", "ORM062 'a':")]
     public async Task A_rule_that_reads_no_type_is_told_with_the_unknown_type(
         string unit,
         string told
@@ -34,9 +34,7 @@ public sealed class UnknownTypeParameterTests
     [Test]
     [Arguments("query q(a: Nope) { from x in Article where x.title == a select x }")]
     [Arguments("query q(a: List<Nope>) { from x in Article where x.title in a select x }")]
-    [Arguments(
-        "query q(a: optional Nope) { from x in Article where x.title == a when a select x }"
-    )]
+    [Arguments("query q(a: Nope? = null) { from x in Article where x.title == a when a select x }")]
     [Arguments("query q(a: Nope) { from x in Article order by x.id take a select x }")]
     [Arguments("query q(title: Nope) { from x in Article where x.title == title select x }")]
     [Arguments("mutation m(a: Nope) { update Article x where x.id == x.id set { x.words = a } }")]

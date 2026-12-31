@@ -81,7 +81,6 @@
   "not"
   "null"
   "into"
-  "optional"
   ; 026: values, joins and distinct
   "let"
   "join"

@@ -110,7 +110,7 @@ public sealed class InZoneJudgedUnitsTests
     [Test]
     public async Task A_parameter_of_an_optional_filter_is_judged() =>
         await AssertJudged(
-            "query run(tz: optional String) { from s in Sale where (s.sold_at in zone tz).year == 1 when tz select s }",
+            "query run(tz: String? = null) { from s in Sale where (s.sold_at in zone tz).year == 1 when tz select s }",
             "tz",
             "tz"
         );
@@ -118,7 +118,7 @@ public sealed class InZoneJudgedUnitsTests
     [Test]
     public async Task A_value_of_the_session_in_an_optional_filter_is_judged() =>
         await AssertJudged(
-            "query run(year: optional Int) { from s in Sale where (s.sold_at in zone {Z}).year == year when year select s }",
+            "query run(year: Int? = null) { from s in Sale where (s.sold_at in zone {Z}).year == year when year select s }",
             "session::tz",
             "__appSessionValues.Tz"
         );

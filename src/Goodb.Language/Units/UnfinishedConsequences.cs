@@ -30,7 +30,7 @@ internal static class UnfinishedConsequences
         }
 
         // 'when' may follow the whole of it.
-        if (rule == DiagnosticDescriptors.OptionalWithoutGuard)
+        if (rule == DiagnosticDescriptors.MissingWithoutWhen || diagnostic.MayWaitForWhen)
         {
             return at >= end.From;
         }

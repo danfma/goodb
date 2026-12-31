@@ -67,7 +67,7 @@ query orders_summary_with_let(customer: Int, min_qty: Int) {
   }
 }
 
-query orders_search(customer: Int, size: Int, code: optional String, min_total: optional Decimal, offset: optional Int) {
+query orders_search(customer: Int, size: Int, code: String? = null, min_total: Decimal? = null, offset: Int? = null) {
   let filtered = (
     from o in Order
     where o.customer.id == customer
@@ -91,7 +91,7 @@ query orders_search(customer: Int, size: Int, code: optional String, min_total: 
   }
 }
 
-query orders_plain_optional(code: optional String) {
+query orders_plain_optional(code: String? = null) {
   select {
     ids = (
       from o in Order
@@ -122,7 +122,7 @@ group store_pages {
     }
   }
 
-  query filtered_summary(customer: Int, code: optional String) {
+  query filtered_summary(customer: Int, code: String? = null) {
     select {
       ids = (
         from o in Order
@@ -168,7 +168,7 @@ query unreadable_beside_count() {
 }
 
 # A page that may be left out, in a condition that may be left out.
-query orders_over_ranked(min_qty: optional Int, size: optional Int, code: optional String) {
+query orders_over_ranked(min_qty: Int? = null, size: Int? = null, code: String? = null) {
   select count(
     from o in Order
     where o.quantity >= min_qty

@@ -294,21 +294,21 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A mutation declares an optional parameter (016 FR-013).</summary>
-    public static readonly DiagnosticDescriptor OptionalInMutation = new(
+    /// <summary>A parameter of a mutation has a default (016 FR-013, 100).</summary>
+    public static readonly DiagnosticDescriptor DefaultInMutation = new(
         id: "ORM062",
-        title: "Optional parameter in a mutation",
-        messageFormat: "Parameter '{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
+        title: "Default of a parameter in a mutation",
+        messageFormat: "Parameter '{0}' cannot have a default in a mutation; an argument that is forgotten would widen the affected rows or write a different value",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>Parameters keep the declared order, so the optional ones come last (016 FR-022).</summary>
-    public static readonly DiagnosticDescriptor RequiredAfterOptional = new(
+    /// <summary>Parameters keep the declared order, so those with a default come last (016 FR-022, 100).</summary>
+    public static readonly DiagnosticDescriptor RequiredAfterDefault = new(
         id: "ORM063",
-        title: "Required parameter after an optional one",
-        messageFormat: "Parameter '{0}' is required, so it must be declared before every optional parameter",
+        title: "Parameter without a default after one with a default",
+        messageFormat: "Parameter '{0}' has no default, so it must be declared before every parameter that has one",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -324,11 +324,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An optional parameter is used where omitting it would not remove the clause (016 FR-013).</summary>
-    public static readonly DiagnosticDescriptor OptionalWithoutGuard = new(
+    /// <summary>A parameter that is null when left out is used where that would not remove the clause (016 FR-013, 100).</summary>
+    public static readonly DiagnosticDescriptor MissingWithoutWhen = new(
         id: "ORM061",
-        title: "Optional parameter in a clause that does not depend on it",
-        messageFormat: "Parameter '{0}' is optional, so the clause has to depend on it; write '{1}'",
+        title: "Parameter that may be missing in a clause that does not depend on it",
+        messageFormat: "Parameter '{0}' may be missing, so the clause has to depend on it; write '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -344,11 +344,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>when</c> names something that cannot be left out (016 FR-012).</summary>
+    /// <summary>A <c>when</c> names something that cannot be missing (016 FR-012, 100).</summary>
     public static readonly DiagnosticDescriptor InvalidGuard = new(
         id: "ORM069",
         title: "Invalid when",
-        messageFormat: "'when {0}' names something that is not an optional parameter of the unit",
+        messageFormat: "'when {0}' names something that is not a parameter of a query that may be missing, as 'name: String?' is",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1880,10 +1880,10 @@ internal static class DiagnosticDescriptors
     );
 
     /// <summary>An optional element or collection of values (037 FR-006).</summary>
-    public static readonly DiagnosticDescriptor OptionalValueCollection = new(
+    public static readonly DiagnosticDescriptor MissingValueCollection = new(
         id: "ORM333",
-        title: "Optional collection of values",
-        messageFormat: "'{0}' is a collection of values, and neither it nor its items are optional yet; an empty collection is how it holds none",
+        title: "Collection of values that may be missing",
+        messageFormat: "'{0}' is a collection of values, and neither it nor its items may be missing; an empty collection is how it holds none; only a query leaves a list out, declared as 'ids: List<Int>? = null'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3563,6 +3563,9 @@ internal sealed record DiagnosticInfo(
     /// project. What was read holds all the same where PostgreSQL never runs (095).
     /// </summary>
     public bool IsLimitOfPostgreSql { get; init; }
+
+    /// <summary>Whether a <c>when</c> after the clause would take it away, so that it may follow from an unfinished one (100).</summary>
+    public bool MayWaitForWhen { get; init; }
 
     /// <summary>What is added to the message where the text was read, such as how SQL is said to be SQL (061).</summary>
     public string? Note { get; init; }

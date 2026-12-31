@@ -376,12 +376,10 @@ internal sealed record ShapeNode(
 /// <param name="DslType">The GoodbQL type as written.</param>
 /// <param name="ClrType">The mapped CLR type, or empty when unknown.</param>
 /// <param name="IsList">Whether declared <c>List&lt;T&gt;</c>; the types are those of its values.</param>
-/// <param name="IsOptional">Whether declared <c>optional</c> (FR-012/FR-031): a filter on it is a conditional fragment.</param>
 internal sealed record QueryParameter(
     string Name,
     string DslType,
     string ClrType,
-    bool IsOptional = false,
     bool IsList = false
 )
 {
@@ -419,14 +417,26 @@ internal sealed record QueryParameter(
     public string? Scalar { get; init; }
 
     /// <summary>
-    /// Whether declared <c>name: Type?</c> (052): the caller always says it, and may say that the value is missing.
+    /// Whether declared <c>name: Type?</c> (052): the value may be missing. A clause of a query is left out then where
+    /// its <c>when</c> names the parameter.
     /// </summary>
     public bool MayBeMissing { get; init; }
 
-    /// <summary>The type as the declaration says it, for a message or a hover.</summary>
+    /// <summary>What it is when the caller leaves it out (100), or null where the caller always says it.</summary>
+    public ParameterDefault? Default { get; init; }
+
+    /// <summary>Whether it is null when the caller leaves it out.</summary>
+    public bool IsNullWhenLeftOut => Default is { IsNull: true };
+
+    /// <summary>The declaration after the name, for a hover: the type, and the default if there is one.</summary>
+    public string DeclaredAs =>
+        Default is { IsRefused: false } value
+            ? $"{TypeAsWritten} = {value.Written}"
+            : TypeAsWritten;
+
+    /// <summary>The type as the declaration says it, for a message.</summary>
     public string TypeAsWritten =>
-        (IsOptional ? "optional " : string.Empty)
-        + (IsList ? $"List<{Scalar ?? DslType}>" : Scalar ?? DslType)
+        (IsList ? $"List<{Scalar ?? DslType}>" : Scalar ?? DslType)
         + (MayBeMissing ? "?" : string.Empty)
         + (
             KeyParts.Count > 0

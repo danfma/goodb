@@ -397,7 +397,7 @@ query groups_by_nullable_zone() {
 }
 
 # Optional when filters on both sides of group (WHERE and HAVING).
-query optional_filtered_groups(status: optional String, min_revenue: optional Decimal) {
+query optional_filtered_groups(status: String? = null, min_revenue: Decimal? = null) {
   from s in Sale
   where s.status == status when status
   group s by shop = s.shop into g
@@ -682,7 +682,7 @@ query computed_decimal_doubled_groups() {
 }
 
 # Parameterized computed key combined with optional conditional HAVING.
-query parameterized_key_conditional_having(divisor: Int, min_orders: optional Int) {
+query parameterized_key_conditional_having(divisor: Int, min_orders: Int? = null) {
   from s in Sale
   group s by bucket = s.id / divisor into g
   where count(g) >= min_orders when min_orders
@@ -886,7 +886,7 @@ query grouped_having_subquery_wrappers(rate: Decimal) {
 }
 
 # Optional when-guarded Decimal aggregate in HAVING (hoisted with NULL guard on SQLite, direct HAVING on PostgreSQL).
-query optional_guarded_having_decimal(status: optional String) {
+query optional_guarded_having_decimal(status: String? = null) {
   from s in Sale
   group s by shop = s.shop into g
   where sum(from x in g where x.status == status select x.total) >= 10.0 when status
@@ -898,7 +898,7 @@ query optional_guarded_having_decimal(status: optional String) {
 }
 
 # Optional when-guarded fitted Decimal aggregate in HAVING (hoisted with NULL guard on both PostgreSQL and SQLite).
-query optional_guarded_having_fitted(status: optional String) {
+query optional_guarded_having_fitted(status: String? = null) {
   from s in Sale
   group s by shop = s.shop into g
   where sum(from x in g where x.status == status select x.total) / count(g) >= 10.0 when status

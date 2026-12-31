@@ -55,8 +55,9 @@ front end reaches the generator, the tool and the language server is in [the arc
   does not know the schema, where a member may be named `each`. Code that does calls
   `AggregateCallExpression.ReadBy`, which goes back to the path as it was written where that path is a collection itself.
 - `null` is a value only where one is assigned (`PredicateTranslator.Assigned`, `NullExpression`). `Type?` on a
-  parameter is a value that may be missing, and `optional` is a filter that is left out: they are not the same thing
-  ([052](../specs/052-missing-values/spec.md)).
+  parameter is a value that may be missing ([052](../specs/052-missing-values/spec.md)), and `= value` is what it is when the
+  caller leaves it out: they are not the same thing ([100](../specs/100-parameter-defaults/spec.md)). Only the signature
+  reads the default. A clause asks `MayBeMissing`, and `OmissibleClause` whether its `when` has to name the parameter.
 
 ## The model
 

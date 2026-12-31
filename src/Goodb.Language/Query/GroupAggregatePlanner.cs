@@ -645,7 +645,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             scope.Report(
                 DiagnosticDescriptors.UnsupportedGroupQueryClause,
                 location,
-                $"cannot use a 'when'-guarded optional parameter inside an aggregate over group '{group.Name}' {contextText}"
+                $"cannot use a parameter that 'when' names inside an aggregate over group '{group.Name}' {contextText}"
             );
 
             return false;

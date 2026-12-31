@@ -273,7 +273,6 @@ internal sealed class TableCollectionTranslator(
             && operands.Declared(value.Text) is { } parameter
             && parameter.ClrType == table.Record
             && !parameter.IsList
-            && !parameter.IsOptional
             && !parameter.MayBeMissing
         )
         {

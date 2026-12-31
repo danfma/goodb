@@ -39,12 +39,12 @@ public sealed class CompletionRowlessTests
 
         var insideSubqueryWhere = Asked.Labels(
             Schema
-                + "query q(flag: optional Bool) { select count(from o in Order where o.open == flag |) }"
+                + "query q(flag: Bool? = null) { select count(from o in Order where o.open == flag |) }"
         );
 
         var insideSubqueryTake = Asked.Labels(
             Schema
-                + "query q(top: optional Int) { select (from o in Order order by o.id take top | select o { id }) }"
+                + "query q(top: Int? = null) { select (from o in Order order by o.id take top | select o { id }) }"
         );
 
         var insideSingleSubquerySelect = Asked.Labels(

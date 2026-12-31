@@ -75,7 +75,7 @@ public sealed class RefusedValueCollectionTests
     [Arguments("Map<String, Double>", "Double")]
     [Arguments("Set<Double>", "Double")]
     [Arguments("Rates", "Rates")]
-    [Arguments("optional Set<String>", "Set")]
+    [Arguments("Set<String>? = null", "?")]
     public async Task The_place_of_a_parameter_is_the_type_that_is_wrong(string type, string place)
     {
         var text = $$"""

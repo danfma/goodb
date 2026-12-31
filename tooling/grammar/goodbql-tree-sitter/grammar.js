@@ -384,11 +384,19 @@ module.exports = grammar({
     parameter: $ => seq(
       field('name', $.identifier),
       ':',
-      optional('optional'),
       $.type_expression,
       // The value may be missing, as a member is written (052).
       optional('?'),
       optional($.reference_by_clause),
+      // What it is when the caller leaves it out (100).
+      optional(seq('=', field('default', $._parameter_default))),
+    ),
+
+    _parameter_default: $ => choice(
+      $.string_literal,
+      $.boolean_literal,
+      $.null_literal,
+      seq(optional('-'), $.number_literal),
     ),
 
     query_statement: $ => choice(

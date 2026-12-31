@@ -305,7 +305,7 @@ stream query quote_figures(id: Long) {
   }
 }
 
-stream query quotes_with_lines(customer: optional String) {
+stream query quotes_with_lines(customer: String? = null) {
   from q in Quote
   let many = count(q.lines)
   where many > 0

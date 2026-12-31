@@ -71,16 +71,6 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
             return false;
         }
 
-        foreach (var expression in query.Expressions)
-        {
-            WhereClauses.RefuseOptional(
-                expression,
-                "group",
-                scope,
-                context.Query.DeclaredParameters
-            );
-        }
-
         return true;
     }
 

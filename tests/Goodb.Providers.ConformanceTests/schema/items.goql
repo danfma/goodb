@@ -189,7 +189,7 @@ stream query wares_by_title(locale: String) {
   select w { id; heading = w.titles[locale] { text } }
 }
 
-stream query wares_maybe(text: String, locale: optional String) {
+stream query wares_maybe(text: String, locale: String? = null) {
   from w in Ware
   where w.titles[locale]?.text == text when locale
   order by w.id
@@ -234,6 +234,15 @@ stream query ware_asked(id: Int, text: String, key: String, address: String) {
     name = w.names[key]
     mail = w.maker.emails.Contains(address)
   }
+}
+
+# The key of a map is there under the 'when' that names it (100).
+stream query wares_named(key: String?, other: String? = null) {
+  from w in Ware
+  where w.names.ContainsKey(key) when key
+  where w.names[other] == "Chaise" when other
+  order by w.id
+  select { id = w.id }
 }
 
 stream query wares_writing(text: String) {
@@ -319,7 +328,7 @@ stream query wares_labelled_locked(least: Int) {
 }
 
 # Outer when-guarded map item navigation inside a nested grouped query runs in a private scalar SelectBlock.
-query guarded_when_map_nav_after_group(lang: optional String) {
+query guarded_when_map_nav_after_group(lang: String? = null) {
   from w in Ware
   where any(
     from t in WareTitle

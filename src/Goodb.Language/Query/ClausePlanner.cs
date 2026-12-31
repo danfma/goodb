@@ -114,13 +114,12 @@ internal sealed class ClausePlanner(
     // A reference is each part of its key, and none of them has a value where there is no reference.
     private IEnumerable<SqlGroupExpr> PickKey(Expression key)
     {
-        var operands = new KeyOperands(scope, context, DiagnosticDescriptors.InvalidPick);
+        var operands = new KeyOperands(scope, DiagnosticDescriptors.InvalidPick);
 
         if (
             !operands.IsValid(
                 key,
                 key.Location,
-                clause: "pick",
                 subject: "a key of 'pick'",
                 wholeRowAdvice: _ => "name a member of it"
             ) || new PredicateTranslator(scope).ReadWhole(key) is not { } value
@@ -152,12 +151,12 @@ internal sealed class ClausePlanner(
     {
         if (
             bound.Parameter is { } named
-            && context.Query.DeclaredParameters.Any(x => x.Name == named.Name && x.IsOptional)
+            && context.Query.DeclaredParameters.Any(x => x.Name == named.Name && x.MayBeMissing)
         )
         {
             InvalidPick(
                 named.Location,
-                $"'pick' always applies, and '{named.Name}' may be left out; declare it without 'optional'"
+                $"'pick' always applies, and '{named.Name}' may be missing; declare it without '?'"
             );
 
             return null;
@@ -219,7 +218,6 @@ internal sealed class ClausePlanner(
             context.Query.Name,
             clause.Terms,
             scope,
-            context.Query.DeclaredParameters,
             context.Diagnostics
         );
 
@@ -246,8 +244,6 @@ internal sealed class ClausePlanner(
     {
         var count = uses.TryGetValue(clause, out var found) ? found : 0;
         var readsRow = scope.ReadsAnyRow(clause.Value);
-
-        RefuseOptional(clause.Value, "let");
 
         if (
             (
@@ -411,7 +407,6 @@ internal sealed class ClausePlanner(
         var alias = context.Alias(clause.Alias, scope.Aliases);
         var row = new RowSymbol(clause.Alias, alias, entity) { Declaration = clause.Location };
         scope.Declare(row);
-        RefuseOptional(clause.On, "join");
 
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
@@ -482,22 +477,27 @@ internal sealed class ClausePlanner(
             ? named.Name
             : bound.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        var guards = WhereClauses.CheckGuards(
-            bound.When,
-            bound.Parameter is null ? [] : [bound.Parameter],
-            keyword + " " + written,
-            scope,
-            [.. context.Query.DeclaredParameters]
-        );
+        var declared = context.Query.DeclaredParameters.ToList();
+        var guards = WhereClauses.CheckGuards(bound.When, scope, declared);
 
-        return RowSelectionClauses.TranslateBound(
-            bound,
-            keyword,
+        var used = new[] { bound.Parameter }.OfType<ParameterExpression>().ToList();
+        var clause = new OmissibleClause(keyword + " " + written, guards, used, used);
+
+        return WhereClauses.Read(
+            clause,
+            bound.When,
             scope,
-            [.. context.Query.Parameters],
-            guards,
-            context.NonNegative,
-            context.Diagnostics
+            declared,
+            () =>
+                RowSelectionClauses.TranslateBound(
+                    bound,
+                    keyword,
+                    scope,
+                    [.. context.Query.Parameters],
+                    guards,
+                    context.NonNegative,
+                    context.Diagnostics
+                )
         );
     }
 
@@ -518,10 +518,6 @@ internal sealed class ClausePlanner(
             )
         );
     }
-
-    // There is no 'when' on these clauses, so none can depend on a value that may be omitted.
-    public void RefuseOptional(Expression expression, string clause) =>
-        WhereClauses.RefuseOptional(expression, clause, scope, context.Query.DeclaredParameters);
 
     // A column, a parameter or a constant, or the length of one, in however many parentheses.
     private static bool IsSingleTerm(SqlExpr sql) =>

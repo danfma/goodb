@@ -305,7 +305,7 @@ public sealed class ProjectDatabasesTests
             module app
             entity B { id: Int @primary; s: String @index }
             query all_b(s: String) { from b in B where b.s == s select b }
-            query some_b(s: optional String) { from b in B where b.s == s when s select b }
+            query some_b(s: String? = null) { from b in B where b.s == s when s select b }
             mutation add_b(id: Int, s: String) { insert B b { b.id = id; b.s = s } }
             """;
 
@@ -381,7 +381,7 @@ public sealed class ProjectDatabasesTests
             entity B { id: Int @primary; s: String @index; n: Decimal(10, 2); a: A; tags: Set<String>(table: "tags") }
             record Row { id: Int; s: String }
             entity C { id: Int @primary; s: String @unique }
-            query all_b(s: String, n: optional Decimal) { from b in B where b.s == s where b.n == n when n select b }
+            query all_b(s: String, n: Decimal? = null) { from b in B where b.s == s where b.n == n when n select b }
             mutation add_c(rows: List<Row>) {
               insert C c from r in rows { c.id = r.id; c.s = r.s } returning c order by r
             }

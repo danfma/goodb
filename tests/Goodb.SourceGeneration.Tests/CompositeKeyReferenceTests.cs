@@ -42,7 +42,7 @@ public sealed class CompositeKeyReferenceTests
     [Arguments("query q() { from u in U select u { id; k: { a; b } } }")]
     [Arguments("query q(n: Int) { from u in U where u.k.a == n select u }")]
     [Arguments("query q(k: K) { from u in U where u.k == k order by u.k select u }")]
-    [Arguments("query q(k: optional K) { from u in U where u.k == k when k select u }")]
+    [Arguments("query q(k: K? = null) { from u in U where u.k == k when k select u }")]
     [Arguments("query q() { from u in U where u.other is null || u.k != u.other select u }")]
     [Arguments("query q() { from k in K select k { a; us: { id } } }")]
     [Arguments("mutation m(k: K) { insert U u { u.id = 1; u.k = k; u.n = 1 } returning u }")]
@@ -292,7 +292,7 @@ public sealed class CompositeKeyReferenceTests
 
         const string Units =
             "mutation m(k: K) { update U u where u.id == 1 set { u.k = k; u.other = k } } "
-            + "query q(k: optional K) { from u in U where u.k == k when k select u }";
+            + "query q(k: K? = null) { from u in U where u.k == k when k select u }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();

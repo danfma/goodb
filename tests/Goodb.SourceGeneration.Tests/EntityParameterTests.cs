@@ -19,7 +19,7 @@ public sealed class EntityParameterTests
 
     [Test]
     [Arguments("query by_param(venue: Venue) { from v in a.Venue where v.row == 1 select v }")]
-    [Arguments("query by_param(venue: optional Venue) { from v in a.Venue select v }")]
+    [Arguments("query by_param(venue: Venue? = null) { from v in a.Venue select v }")]
     [Arguments("mutation m(venue: Venue) { delete a.Visit v where v.id == 1 }")]
     public async Task A_name_of_two_other_modules_says_to_write_the_module(string unit)
     {
