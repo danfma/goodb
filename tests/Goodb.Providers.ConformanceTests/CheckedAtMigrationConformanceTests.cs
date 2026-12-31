@@ -410,29 +410,37 @@ public sealed class CheckedAtMigrationConformanceTests
         "(tenant_id, room_id)",
         "ON DELETE SET NULL (room_id)",
         " ON DELETE SET NULL",
-        null
+        ""
     )]
     [Arguments(
         false,
         "(tenant_id, room_id)",
         "ON DELETE SET NULL (tenant_id)",
         "",
-        "ON DELETE SET NULL (tenant_id)"
+        " The new key no longer sets \"tenant_id\" to null, as that of the database does."
     )]
     [Arguments(
         false,
         "(tenant_id, room_id)",
         "ON DELETE SET NULL",
         " ON DELETE SET NULL",
-        "ON DELETE SET NULL (tenant_id, room_id)"
+        " The new key no longer sets \"tenant_id\" to null, as that of the database does."
     )]
-    [Arguments(true, "(room_id)", "ON DELETE SET NULL", " ON DELETE SET NULL (room_id)", null)]
+    [Arguments(
+        false,
+        "(tenant_id, room_id)",
+        "ON UPDATE CASCADE ON DELETE SET NULL",
+        " ON DELETE SET NULL",
+        " That would lose ON UPDATE CASCADE, which the foreign key of the database has: add to it what you want to keep."
+            + " The new key no longer sets \"tenant_id\" to null, as that of the database does."
+    )]
+    [Arguments(true, "(room_id)", "ON DELETE SET NULL", " ON DELETE SET NULL (room_id)", "")]
     public async Task The_remedy_of_PostgreSql_sets_to_null_only_columns_that_both_keys_have(
         bool isDeclaredOverBoth,
         string columns,
         string clause,
         string kept,
-        string? lost
+        string said
     )
     {
         var declared = Booking(isDeclaredOverBoth);
@@ -463,23 +471,18 @@ public sealed class CheckedAtMigrationConformanceTests
             .That(await database.RowsAsync(DefinitionOfKey))
             .IsEquivalentTo([$"{made}{kept}"]);
 
-        await Assert
-            .That(remedy[end..])
-            .IsEqualTo(
-                lost is null
-                    ? ""
-                    : $" That would lose {lost}, which the foreign key of the database has: add to it what you want to keep."
-            );
+        await Assert.That(remedy[end..]).IsEqualTo(said);
     }
 
     // SQLite sets every column of the key to null, so the rule goes only with a key that has no other column.
     [Test]
-    [Arguments(false, "(tenant_id, room_id)", " ON DELETE SET NULL")]
-    [Arguments(true, "(room_id)", "")]
+    [Arguments(false, "(tenant_id, room_id)", " ON DELETE SET NULL", "tenant_id")]
+    [Arguments(true, "(room_id)", "", "room_id")]
     public async Task The_remedy_of_Sqlite_sets_to_null_no_column_that_the_database_did_not(
         bool isDeclaredOverBoth,
         string columns,
-        string kept
+        string kept,
+        string noLongerSet
     )
     {
         var declared = Booking(isDeclaredOverBoth);
@@ -500,7 +503,9 @@ public sealed class CheckedAtMigrationConformanceTests
         await Assert
             .That(message)
             .Contains($"\"id\"){kept}, run PRAGMA")
-            .And.Contains($"would lose ON DELETE SET NULL {columns}");
+            .And.EndsWith(
+                $"after COMMIT. The new key no longer sets \"{noLongerSet}\" to null, as that of the database does."
+            );
     }
 
     [Test]

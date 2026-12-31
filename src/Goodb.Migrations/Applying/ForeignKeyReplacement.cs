@@ -11,17 +11,34 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 /// <param name="Definition">The key to make.</param>
 /// <param name="Lost">What the key of the database says and this one cannot, as the database writes it.</param>
-internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnlyList<string> Lost)
+/// <param name="NoLongerSetToNull">
+/// The columns that the key of the database sets to null and this one leaves as they are. No clause is advised for them:
+/// the new key may not have the column, or the database may not set some columns of a key alone.
+/// </param>
+internal sealed record ForeignKeyReplacement(
+    ForeignKeyDef Definition,
+    IReadOnlyList<string> Lost,
+    IReadOnlyList<string> NoLongerSetToNull
+)
 {
     /// <summary>What to run for it, and what that would lose.</summary>
     public string Remedy(TableRef table, FoundForeignKey found, IConstraintDialect dialect)
     {
         var remedy = dialect.FormatForeignKeyRemedy(table, Definition, found);
 
-        return Lost.Count == 0
-            ? remedy
-            : $"{remedy} That would lose {string.Join(" ", Lost)}, which the foreign key of the database has: add to it "
-                + "what you want to keep.";
+        var lost =
+            Lost.Count == 0
+                ? string.Empty
+                : $" That would lose {string.Join(" ", Lost)}, which the foreign key of the database has: add to it "
+                    + "what you want to keep.";
+
+        var noLongerSet =
+            NoLongerSetToNull.Count == 0
+                ? string.Empty
+                : $" The new key no longer sets {string.Join(", ", NoLongerSetToNull.Select(x => $"\"{x}\""))} to null, "
+                    + "as that of the database does.";
+
+        return remedy + lost + noLongerSet;
     }
 
     public static ForeignKeyReplacement Of(
@@ -44,7 +61,11 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
             CheckTime = time,
         };
 
-        return new ForeignKeyReplacement(definition, [.. LostOf(found, rule.Lost, time)]);
+        return new ForeignKeyReplacement(
+            definition,
+            [.. LostOf(found, rule.Lost, time)],
+            rule.NoLongerSetToNull
+        );
     }
 
     // In the order in which a database writes them.
@@ -128,24 +149,31 @@ internal sealed record ForeignKeyReplacement(ForeignKeyDef Definition, IReadOnly
             .ToList();
 
         var isOfAll = kept.Count == declared.Columns.Count;
-        var lost = ForeignKeyClauseText.OnDelete(DatabaseReferentialAction.SetNull, before);
 
         if (kept.Count == 0 || (!isOfAll && !dialect.SetsSomeColumnsToNull))
         {
-            return new ReplacementDeleteRule(ForeignKeyDeleteRule.None, [], lost);
+            return new ReplacementDeleteRule(ForeignKeyDeleteRule.None, [], Lost: null)
+            {
+                NoLongerSetToNull = before,
+            };
         }
 
-        return new ReplacementDeleteRule(
-            ForeignKeyDeleteRule.Null,
-            isOfAll ? [] : kept,
-            kept.Count == before.Count ? null : lost
-        );
+        var keptNames = kept.Select(dialect.NormalizeName).ToHashSet(dialect.NameComparer);
+
+        return new ReplacementDeleteRule(ForeignKeyDeleteRule.Null, isOfAll ? [] : kept, Lost: null)
+        {
+            NoLongerSetToNull = [.. before.Where(x => !keptNames.Contains(x))],
+        };
     }
 
-    /// <summary>The delete rule of the key that is made, and that of the database where it is not kept whole.</summary>
+    /// <summary>The delete rule of the key that is made, and that of the database where GoodbQL has no word for it.</summary>
     private sealed record ReplacementDeleteRule(
         ForeignKeyDeleteRule Rule,
         IReadOnlyList<string> SetNullColumns,
         string? Lost
-    );
+    )
+    {
+        /// <summary>The columns that the key of the database sets to null and the one that is made does not.</summary>
+        public IReadOnlyList<string> NoLongerSetToNull { get; init; } = [];
+    }
 }
