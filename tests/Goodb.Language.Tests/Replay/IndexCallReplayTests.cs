@@ -57,16 +57,35 @@ public sealed class IndexCallReplayTests
     [Test]
     public async Task A_renamed_module_is_renamed_in_the_call()
     {
-        var sql = Indexes(
-            Replayed.State(
-                Created,
-                "create module shop; create entity Sale { id: Int @primary; code: String; rules { index(app.lower(code)) } }",
-                "rename module app to base",
-                "module shop; alter entity Sale { remove index(name: \"sale_lower_code_idx\") }"
-            )
+        string[] renamed =
+        [
+            Created,
+            "create module shop; create entity Sale { id: Int @primary; code: String; rules { index(app.lower(code)) } }",
+            "rename module app to base",
+        ];
+
+        await Assert
+            .That(Indexes(Replayed.State(renamed)))
+            .Contains("(\"lower\"(CAST(\"code\" AS text)))");
+
+        // Only an index that calls the function by the new name of its module keeps it.
+        await Assert
+            .That(Replayed.Said([.. renamed, "module base; drop function lower"]))
+            .Contains("shop.Sale");
+    }
+
+    [Test]
+    public async Task A_function_that_the_index_of_a_kept_entity_calls_is_not_dropped()
+    {
+        var said = Replayed.Said(
+            Created,
+            Indexed,
+            "module app; keep entity User",
+            "module app; drop function lower"
         );
 
-        await Assert.That(sql).DoesNotContain("lower");
+        await Assert.That(said).Contains("ORM");
+        await Assert.That(said).Contains("index");
     }
 
     [Test]
