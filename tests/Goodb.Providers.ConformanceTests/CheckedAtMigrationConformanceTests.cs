@@ -548,11 +548,20 @@ public sealed class CheckedAtMigrationConformanceTests
         await Assert.That(await AdoptedAsync(putOff, ofTheDelete)).IsEqualTo("ORM249");
         await Assert.That(await AdoptedAsync($"{cascade} {putOff}", AtCommit)).IsEqualTo("ORM249");
 
+        // Nor does one that takes the time away say the rule.
+        await Assert
+            .That(await AdoptedAsync($"{cascade} {putOff}", BackToAtOnce, Declared))
+            .IsEqualTo("ORM249");
+
         // Each says all that it has.
         await Assert.That(await AdoptedAsync(putOff, AtCommit)).IsNull();
         await Assert.That(await AdoptedAsync(putOff, ofBoth)).IsNull();
         await Assert.That(await AdoptedAsync(cascade, ofBoth)).IsNull();
         await Assert.That(await AdoptedAsync($"{cascade} {putOff}", ofBoth)).IsNull();
+
+        await Assert
+            .That(await AdoptedAsync($"{cascade} {putOff}", ofTheDelete, Declared))
+            .IsNull();
     }
 
     [Test]
@@ -614,6 +623,50 @@ public sealed class CheckedAtMigrationConformanceTests
     }
 
     // The block leaves the checks at each statement until the end of the transaction, whatever came before it.
+    // The migrations do not know of the time of an adopted key: a block says it, or the schema does.
+    [Test]
+    public async Task PostgreSql_alters_no_table_after_rows_of_an_adopted_key_that_waits_unless_a_block_checks_them()
+    {
+        const string rows = """
+            module app
+            insert Team t { t.id = 1; t.name = "Reds" }
+            insert Player p { p.id = 10; p.team.id = 1 }
+
+            """;
+
+        const string alter = "alter entity Player { add number: Int? }";
+
+        await using var database = await AdoptedByPostgreSqlAsync(
+            "DEFERRABLE INITIALLY DEFERRED",
+            AtOnce
+        );
+
+        var applier = new MigrationApplier(database.DataSource, AppliedDatabase.ToolVersion);
+        var refused = await applier.ApplyAsync(PostgreSqlDirectory(AtOnce, rows + alter));
+
+        await Assert
+            .That(refused.Refusal?.Message)
+            .Contains("55006")
+            .And.Contains("pending trigger events");
+
+        await AppliesAsync(
+            database,
+            AtOnce,
+            $"{rows}postgres::sql {{ SET CONSTRAINTS ALL IMMEDIATE; }}\n{alter}"
+        );
+
+        await using var declared = await AdoptedByPostgreSqlAsync(
+            "DEFERRABLE INITIALLY DEFERRED",
+            AtOnce
+        );
+
+        await AppliesAsync(declared, AtOnce, AtCommit, rows + alter);
+
+        await Assert
+            .That(await declared.RowsAsync("SELECT id || ' ' || team_id FROM app.player"))
+            .IsEquivalentTo(["10 1"]);
+    }
+
     [Test]
     public async Task PostgreSql_writes_rows_that_need_each_other_after_a_block_that_had_them_checked()
     {
@@ -752,18 +805,22 @@ public sealed class CheckedAtMigrationConformanceTests
 
     // The code by which a migration refuses a database that was taken over with that clause, or null once it applied it
     // and 'status' finds nothing to say.
-    private static async Task<string?> AdoptedAsync(string clause, string migration)
+    private static async Task<string?> AdoptedAsync(
+        string clause,
+        string migration,
+        string adopted = AtOnce
+    )
     {
         await using var database = await AdoptedBySqliteAsync(clause);
-        await BaselineAsync(LanguageMigrations.SqliteDirectory([AtOnce]), database.DataSource);
-        var report = await database.ApplyAsync(AtOnce, migration);
+        await BaselineAsync(LanguageMigrations.SqliteDirectory([adopted]), database.DataSource);
+        var report = await database.ApplyAsync(adopted, migration);
 
         if (report.Refusal is { } refusal)
         {
             return refusal.Code;
         }
 
-        await AssertAgreesAsync(Sqlite, database.DataSource, AtOnce, migration);
+        await AssertAgreesAsync(Sqlite, database.DataSource, adopted, migration);
 
         return null;
     }

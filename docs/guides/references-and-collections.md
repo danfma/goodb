@@ -125,16 +125,17 @@ mutation found_team(team: Uuid, captain: Uuid) {
 }
 ```
 
-- **Where it goes.** Where `@when_deleted` does, in any order with it, on both databases. `commit` is its only word, and an
-  `external entity` does not take it (`ORM684`). It takes no database prefix and cannot be repeated (`ORM107`).
-- **With `@when_deleted`.** `delete` and `null` act at once, as without it. `restrict` is always checked at once, so the two
-  together are `ORM685`. Without `@when_deleted`, the delete of a row that is referred to is refused at the commit, unless
-  by then nothing refers to it.
+- **Where it goes.** Where `@when_deleted` does, in any order with it, on both databases. `commit` is its only word, and
+  an `external entity` does not take it (`ORM684`). It takes no database prefix and cannot be repeated (`ORM107`).
+- **With `@when_deleted`.** `delete` and `null` act at once, as without it. `restrict` is always checked at once, so the
+  two together are `ORM685`. Without `@when_deleted`, the delete of a row that is referred to is refused at the commit,
+  unless by then nothing refers to it.
 - **Where the failure comes.** At the commit: [what `CommitAsync` throws, and what is
-  left](sessions-and-transactions.md#a-commit-that-the-database-refuses). Without a transaction each statement is one, and
-  fails itself. So write rows that need each other in a [transaction](sessions-and-transactions.md#several-units-one-transaction)
-  or in an [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) block: two commands of a mutation without one are
-  not promised to be one transaction, and on SQLite they are two.
+  left](sessions-and-transactions.md#a-commit-that-the-database-refuses). Without a transaction each statement is one,
+  and fails itself. So write rows that need each other in a
+  [transaction](sessions-and-transactions.md#several-units-one-transaction) or in an
+  [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) block: two commands of a mutation without one are not
+  promised to be one transaction, and on SQLite they are two.
 - **A `unique` does not take it.** SQLite has no such thing, and PostgreSQL lets no `matched by` use one.
 
 A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
@@ -143,12 +144,13 @@ member of the target with `@primary`, or declare a value member instead. A refer
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
   Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Say it
   where that matters: `writer: User @index`, or [`@index(writer, …)`](types-and-constraints.md#indexes) in front of the entity.
-- **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are checked
-  by each statement, so where two rows need each other there are two ways. Give one of the two references
+- **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are
+  checked by each statement, so where two rows need each other there are two ways. Give one of the two references
   `@checked_at(commit)`: both may be required, and one transaction inserts first the row that has it and then the other,
-  or deletes them in the opposite order. Or make one of them optional (`Team?`): insert that row first without
-  it, then set it. Deleting them needs the same step the other way round. A row with a required reference to its own entity can
-  only be inserted referring to itself or to a row that is already there, unless the reference has `@checked_at(commit)`.
+  or deletes them in the opposite order. Or make one of them optional (`Team?`): insert that row first without it, then
+  set it. Deleting them needs the same step the other way round. A row with a required reference to its own entity can
+  only be inserted referring to itself or to a row that is already there, unless the reference has
+  `@checked_at(commit)`.
 - **SQLite.** The provider turns `foreign_keys` on for every connection it opens, and refuses a connection string with
   `Foreign Keys=False`. Other tools that write to the same file have to turn it on themselves.
 
@@ -171,8 +173,8 @@ WHERE child."writer_id" IS NOT NULL AND parent."id" IS NULL;
 
 Correct each row (point it to a row that exists, set it to `NULL` if the reference is optional, or delete it) and apply again.
 
-Changing `@checked_at` alone alters the key on PostgreSQL, which reads no row (`ALTER CONSTRAINT`), and rebuilds the table on
-SQLite. PostgreSQL then keeps an `ON DELETE` that only the database has.
+Changing `@checked_at` alone alters the key on PostgreSQL, which reads no row (`ALTER CONSTRAINT`), and rebuilds the
+table on SQLite. PostgreSQL then keeps an `ON DELETE` that only the database has.
 
 - **PostgreSQL locks.** Adding a foreign key (`ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY`) takes `SHARE ROW EXCLUSIVE` on
   both the referencing and referenced tables while PostgreSQL scans every row to validate the constraint, blocking concurrent
@@ -180,21 +182,23 @@ SQLite. PostgreSQL then keeps an `ON DELETE` that only the database has.
   writes until the migration transaction commits) and then validates the recreated foreign key in the same transaction. On a
   large busy table, use a `declare { … } run { postgres::sql { … } }` migration that adds the replacement constraint
   `NOT VALID`, runs `ALTER TABLE … VALIDATE CONSTRAINT` (which takes only `SHARE UPDATE EXCLUSIVE`), and drops the old key.
-- **SQLite.** Adding a new single-column reference with `@when_deleted` runs in place (`ADD COLUMN … REFERENCES … ON DELETE …`)
-  and can be scripted. Changing `@when_deleted` or `@checked_at` on an existing reference rebuilds the table (`apply` runs with
-  `PRAGMA foreign_keys = OFF`, preserving every child row; `script` refuses the rebuild with `ORM243`).
+- **SQLite.** Adding a new single-column reference with `@when_deleted` runs in place
+  (`ADD COLUMN … REFERENCES … ON DELETE …`) and can be scripted. Changing `@when_deleted` or `@checked_at` on an
+  existing reference rebuilds the table (`apply` runs with `PRAGMA foreign_keys = OFF`, preserving every child row;
+  `script` refuses the rebuild with `ORM243`).
 
-A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key that
-the schema has (or have a different `ON DELETE` rule or time of its check on a reference or collection table): `baseline` lists it, and no
-migration adds it later. When the database lacks any declared foreign key (with or without `@when_deleted`, collection
-tables included), `status` reports `Diverged` (`ORM645`); when an existing foreign key has a different `ON DELETE` rule,
-time of its check or referenced key than declared, `status` reports `Diverged` (`ORM598`). Both print the
-SQL statement (PostgreSQL `ALTER TABLE …`) or SQLite rebuild instructions (run `PRAGMA foreign_keys = OFF` before `BEGIN`,
-rebuild the table inside the transaction with the printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run
-`PRAGMA foreign_keys = ON` after `COMMIT`, because SQLite ignores `PRAGMA foreign_keys` inside a transaction) using the
-names of that database so you can add or replace the foreign key directly and bring `status` back to `UpToDate`. Where the
-schema declares no delete rule and the database already has one (such as `ON DELETE CASCADE` on an adopted database), or no
-`@checked_at(commit)` and the database has `DEFERRABLE INITIALLY DEFERRED`, `status` emits at most a remark and never fails.
+A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key
+that the schema has (or have a different `ON DELETE` rule or time of its check on a reference or collection table):
+`baseline` lists it, and no migration adds it later. When the database lacks any declared foreign key (with or without
+`@when_deleted`, collection tables included), `status` reports `Diverged` (`ORM645`); when an existing foreign key has a
+different `ON DELETE` rule, time of its check or referenced key than declared, `status` reports `Diverged` (`ORM598`).
+Both print the SQL statement (PostgreSQL `ALTER TABLE …`) or SQLite rebuild instructions (run
+`PRAGMA foreign_keys = OFF` before `BEGIN`, rebuild the table inside the transaction with the printed clause, run
+`PRAGMA foreign_key_check`, `COMMIT`, and run `PRAGMA foreign_keys = ON` after `COMMIT`, because SQLite ignores
+`PRAGMA foreign_keys` inside a transaction) using the names of that database so you can add or replace the foreign key
+directly and bring `status` back to `UpToDate`. Where the schema declares no delete rule and the database already has
+one (such as `ON DELETE CASCADE` on an adopted database), or no `@checked_at(commit)` and the database has
+`DEFERRABLE INITIALLY DEFERRED`, `status` emits at most a remark and never fails.
 
 ### References To A Composite Key
 

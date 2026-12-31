@@ -64,7 +64,8 @@
   with nothing kept, on SQLite too, which leaves it open by itself. Without a transaction the statement fails.
 - `create` writes the change of it as an `alter` of the member. PostgreSQL alters the key, reading no row, and SQLite
   rebuilds the table; no row is lost. `baseline` and `status` tell a key that lacks it (`ORM598`), and, as a remark, one that is
-  deferred where the schema does not say so. A migration that alters a table after it wrote rows has them checked first
+  deferred where the schema does not say so. What `ORM598` tells to run alters a key where only the time differs, and
+  says what a key that is made again would lose of the one of the database. A migration that alters a table after it wrote rows has them checked first
   on PostgreSQL (`SET CONSTRAINTS ALL IMMEDIATE`); a schema without the annotation gets no such statement.
 - Completion, hover and the grammars have it.
 

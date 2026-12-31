@@ -8,8 +8,8 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <summary>
 /// Looks in a SQLite database for the constraints and foreign keys of every live table using
 /// <c>PRAGMA table_info</c>, <c>PRAGMA index_list</c>, <c>PRAGMA foreign_key_list</c>, and the lexical
-/// <see cref="SqliteTableDefinition"/> reader for check constraint names and for when a foreign key is checked. A table that the database does not hold is left
-/// out of the comparison.
+/// <see cref="SqliteTableDefinition"/> reader for check constraint names and for when a foreign key is checked. A table
+/// that the database does not hold is left out of the comparison.
 /// </summary>
 internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLookup
 {

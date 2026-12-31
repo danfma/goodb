@@ -406,14 +406,17 @@ assign the member. A migration has no session: a `session::x` written in a state
 affected (not those of a cascade or a trigger). A migration `without transaction` holds none. When the database refuses
 one (`ORM251`), nothing of the migration is kept. SQLite checks the references of the rows before the commit, where
 PostgreSQL checks them at each statement, but for a reference with
-[`@checked_at(commit)`](references-and-collections.md#foreign-keys). PostgreSQL alters no table that still has rows to
-check, so in a migration of a schema with such a reference, a change of a table that a statement of the file makes after a data statement or a `sql` block has
-the rows checked first (`SET CONSTRAINTS ALL IMMEDIATE`): write rows that need each other with no such change between them.
-A
-data statement over a table with a [forced policy](multi-tenancy.md) has them checked too, its own rows and those that
-wait. Goodb does not know what a `sql` block does: begin one that alters a table after rows were written with
-`SET CONSTRAINTS ALL IMMEDIATE;`, or PostgreSQL refuses it (`pending trigger events`). `script` writes the same statements with their values in them; for SQLite, one
-that changes a collection needs the functions of the Goodb provider, which the `sqlite3` shell does not have.
+[`@checked_at(commit)`](references-and-collections.md#foreign-keys). `script` writes the same statements with their
+values in them; for SQLite, one that changes a collection needs the functions of the Goodb provider, which the `sqlite3`
+shell does not have.
+
+PostgreSQL alters no table that still has rows to check. So in a schema with `@checked_at(commit)`, a change of a table
+that comes after a data statement or a `sql` block has the rows checked first (`SET CONSTRAINTS ALL IMMEDIATE`): write
+rows that need each other with no such change between them. A data statement over a table with a
+[forced policy](multi-tenancy.md) has them checked too, its own rows and those that wait. Goodb does not know what a
+`sql` block does: begin one that alters a table after rows were written with `SET CONSTRAINTS ALL IMMEDIATE;`, or
+PostgreSQL refuses it (`pending trigger events`). The rows that data statements write after the block wait for the
+commit again.
 
 ## Applying
 

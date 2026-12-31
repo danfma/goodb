@@ -112,7 +112,7 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with
                 {
-                    CheckedAtCommit = CheckedAtCommitOf(tokens, annotation, target),
+                    CheckedAtCommitLocation = CheckedAtCommitLocationOf(tokens, annotation, target),
                 };
             }
             else if (definition.Name == AnnotationCatalog.ForeignKey)
@@ -185,7 +185,7 @@ internal static class DeclarationAnnotations
     }
 
     // Null once what is wrong with '@checked_at' is said (ORM684).
-    private static LocationInfo? CheckedAtCommitOf(
+    private static LocationInfo? CheckedAtCommitLocationOf(
         TokenStream tokens,
         Annotation annotation,
         AnnotationTarget target

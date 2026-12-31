@@ -316,20 +316,28 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   with what differs and the statement that makes it. `status` goes on saying it (`ORM574`) until the database has it. The
   condition of a partial index is compared too, and one that differs is listed with both
   ([what is](migrations.md#what-is-compared-of-an-index)); `status` goes on warning of it.
-- It **lists** too, without refusing, each foreign key whose `ON DELETE` rule, time of its check or referenced key differs from the schema
-  (together with the PostgreSQL `ALTER TABLE` statement using that database's existing constraint name, or SQLite
-  table-rebuild instructions: run `PRAGMA foreign_keys = OFF` before `BEGIN`, rebuild inside the transaction with the
-  printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run `PRAGMA foreign_keys = ON` after `COMMIT`) needed to
-  replace it. `status` reports that mismatch as `Diverged` (`ORM598`) with the same instructions until the database
-  matches (a foreign key that is missing altogether is reported as `ORM645` above). Where the schema declares no
-  `@when_deleted` rule and the existing database already has `ON DELETE CASCADE`, `ON DELETE SET NULL`, or
-  `ON DELETE RESTRICT`, `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)`,
-  `@when_deleted(null)`, or `@when_deleted(restrict)` to the schema later lets a migration adopt or replace the rule
-  cleanly on both PostgreSQL and SQLite without losing rows (an unrelated SQLite rebuild still refuses with `ORM249` so
-  no adopted rule is silently lost). The same holds for a key that is `DEFERRABLE INITIALLY DEFERRED` where the schema has
-  no `@checked_at(commit)`. On PostgreSQL, a migration that changes the time alone keeps such a rule, and one that
-  changes `@when_deleted` makes the key again as the schema declares it. One that is `DEFERRABLE INITIALLY IMMEDIATE` is checked by each statement, as one that is not
-  deferrable.
+- It **lists** too, without refusing, each foreign key whose `ON DELETE` rule, time of its check or referenced key
+  differs from the schema, with what to run. On PostgreSQL that is an `ALTER TABLE` statement with the name that the key
+  has in that database. On SQLite it is how to rebuild the table: run `PRAGMA foreign_keys = OFF` before `BEGIN`,
+  rebuild inside the transaction with the printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run
+  `PRAGMA foreign_keys = ON` after `COMMIT`. Where only the time differs, the key is altered and keeps all else that it
+  says. One that is made again keeps the `ON DELETE` rule and the time that the schema does not declare, and the message
+  says what else it would lose, as an `ON UPDATE`. `status` reports the mismatch as `Diverged` (`ORM598`) with the same
+  instructions until the database matches (a foreign key that is missing altogether is reported as `ORM645` above).
+- **What the database says of a foreign key and the schema does not** is at most a remark of `baseline` and `status`,
+  and never a failure: `ON DELETE CASCADE`, `SET NULL` or `RESTRICT` without `@when_deleted`, and
+  `DEFERRABLE INITIALLY DEFERRED` without `@checked_at(commit)`. (`DEFERRABLE INITIALLY IMMEDIATE` is checked by each
+  statement, as a key that is not deferrable.) A later migration may declare it, or replace it, and no row is lost:
+  - On PostgreSQL, one that changes the time alone keeps an `ON DELETE` rule that only the database has. One that
+    changes `@when_deleted` makes the key again as the schema declares it.
+  - On SQLite the table is rebuilt, and that is refused with `ORM249` where it would lose something that only the
+    database has and the migration does not replace. So `@when_deleted` cannot be added alone to a key that the database
+    defers, nor `@checked_at` added to, or taken from, one with an `ON DELETE` rule that the schema does not declare.
+    Declare both in the same migration, as `alter team: Team @when_deleted(delete) @checked_at(commit)`.
+- **Rows and then an `alter`, on PostgreSQL.** Where no entity of the schema has `@checked_at(commit)`, Goodb does not
+  know that a key of the database is deferred. A migration that writes rows of such a table with a data statement and
+  alters the table after it is then refused with `55006` (`pending trigger events`). Declare `@checked_at(commit)` on
+  the reference in an earlier migration, or write `postgres::sql { SET CONSTRAINTS ALL IMMEDIATE; }` between the two.
 - It **does not compare** types, nullability or defaults of the columns, the expression text of a check constraint, or
   extra constraints present only in the database.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
