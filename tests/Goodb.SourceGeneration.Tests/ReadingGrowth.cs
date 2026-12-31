@@ -33,18 +33,24 @@ internal static class ReadingGrowth
     // measured in the long reading and not in the short one. So none runs while the clock does.
     private static TimeSpan TimeOf(Action<string> read, string text)
     {
-        // Collects first, so that each reading starts from the same heap.
+        // Collects first, so that each reading starts from the same heap. Where the runtime cannot set the memory
+        // aside, the reading is timed with collections.
         GC.TryStartNoGCRegion(Allowance);
-        var started = Stopwatch.GetTimestamp();
-        read(text);
-        var elapsed = Stopwatch.GetElapsedTime(started);
 
-        // A reading that allocates more than the allowance, as a faulty one may, has left the region by itself.
-        if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+        try
         {
-            GC.EndNoGCRegion();
-        }
+            var started = Stopwatch.GetTimestamp();
+            read(text);
 
-        return elapsed;
+            return Stopwatch.GetElapsedTime(started);
+        }
+        finally
+        {
+            // A reading that allocates more than the allowance, as a faulty one may, has left the region by itself.
+            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+            {
+                GC.EndNoGCRegion();
+            }
+        }
     }
 }
