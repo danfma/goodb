@@ -92,13 +92,13 @@ internal static class HoverText
 
         var told = $"{noun} {columns} of {table}{type}";
 
-        var action = place.DeleteAction is { } deleteAction
-            ? $" ({Code(deleteAction, isMarkdown)})"
+        var clause = place.ForeignKeyClause is { } foreignKey
+            ? $" ({Code(foreignKey, isMarkdown)})"
             : string.Empty;
 
         return place.IsOfElements
-            ? $"Held by {Code(place.Owner, isMarkdown)}: {told}{action}"
-            : char.ToUpperInvariant(told[0]) + told[1..] + action;
+            ? $"Held by {Code(place.Owner, isMarkdown)}: {told}{clause}"
+            : char.ToUpperInvariant(told[0]) + told[1..] + clause;
     }
 
     // A span of code, whose fence is longer than any run of backticks in it.

@@ -316,7 +316,7 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   with what differs and the statement that makes it. `status` goes on saying it (`ORM574`) until the database has it. The
   condition of a partial index is compared too, and one that differs is listed with both
   ([what is](migrations.md#what-is-compared-of-an-index)); `status` goes on warning of it.
-- It **lists** too, without refusing, each foreign key whose `ON DELETE` rule or referenced key differs from the schema
+- It **lists** too, without refusing, each foreign key whose `ON DELETE` rule, time of its check or referenced key differs from the schema
   (together with the PostgreSQL `ALTER TABLE` statement using that database's existing constraint name, or SQLite
   table-rebuild instructions: run `PRAGMA foreign_keys = OFF` before `BEGIN`, rebuild inside the transaction with the
   printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run `PRAGMA foreign_keys = ON` after `COMMIT`) needed to
@@ -326,7 +326,10 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   `ON DELETE RESTRICT`, `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)`,
   `@when_deleted(null)`, or `@when_deleted(restrict)` to the schema later lets a migration adopt or replace the rule
   cleanly on both PostgreSQL and SQLite without losing rows (an unrelated SQLite rebuild still refuses with `ORM249` so
-  no adopted rule is silently lost).
+  no adopted rule is silently lost). The same holds for a key that is `DEFERRABLE INITIALLY DEFERRED` where the schema has
+  no `@checked_at(commit)`. On PostgreSQL, a migration that changes the time alone keeps such a rule, and one that
+  changes `@when_deleted` makes the key again as the schema declares it. One that is `DEFERRABLE INITIALLY IMMEDIATE` is checked by each statement, as one that is not
+  deferrable.
 - It **does not compare** types, nullability or defaults of the columns, the expression text of a check constraint, or
   extra constraints present only in the database.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.

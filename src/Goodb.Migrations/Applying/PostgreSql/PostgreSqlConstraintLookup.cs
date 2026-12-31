@@ -2,6 +2,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -23,7 +24,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         + "JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum), ''), "
         + "coalesce(k.confdeltype::text, ''), "
         + "CASE WHEN k.contype = 'f' THEN pg_catalog.pg_get_constraintdef(k.oid) ELSE '' END, "
-        + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL "
+        + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL, coalesce(k.condeferred, false) "
         + "FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(schema_name, table_name, ord) "
         + "LEFT JOIN pg_catalog.pg_namespace n "
         + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, current_schema()) "
@@ -97,7 +98,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                 reader.GetValue<string>(8),
                 reader.GetValue<string>(9),
                 reader.GetValue<string>(10),
-                reader.GetValue<bool>(11)
+                reader.GetValue<bool>(11),
+                reader.GetValue<bool>(12)
             ),
             cancellationToken
         );
@@ -166,7 +168,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         string DeleteRuleCode,
         string Definition,
         string CurrentSchema,
-        bool IsTableFound
+        bool IsTableFound,
+        bool IsDeferred
     );
 
     private sealed class TableAccumulator
@@ -208,6 +211,11 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                             PostgreSqlSetNullColumns.Parse(row.Definition),
                             row.IsValid
                         )
+                        {
+                            CheckTime = row.IsDeferred
+                                ? ForeignKeyCheckTime.Commit
+                                : ForeignKeyCheckTime.Statement,
+                        }
                     );
 
                     break;

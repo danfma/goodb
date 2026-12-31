@@ -177,6 +177,9 @@ internal sealed record MemberShape(
     /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084, 086).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
+    /// <summary>When the foreign key of a reference is checked, as <c>@checked_at</c> says (097).</summary>
+    public ForeignKeyCheckTime CheckTime { get; init; }
+
     /// <summary>The name that a reference gives its foreign key, or null for the derived one.</summary>
     public string? ForeignKeyName { get; init; }
 

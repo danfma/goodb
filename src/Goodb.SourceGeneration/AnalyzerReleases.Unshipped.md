@@ -273,7 +273,7 @@ ORM594  | GoodbQL | Error    | Invalid condition or fallback in 'else'
 ORM595  | GoodbQL | Error    | Invalid '@when_deleted' rule
 ORM596  | GoodbQL | Error    | '@when_deleted(null)' cannot null this reference
 ORM597  | GoodbQL | Error    | '@when_deleted(null)' with shared columns requires PostgreSQL alone
-ORM598  | GoodbQL | Error    | Foreign key delete rule of the database differs
+ORM598  | GoodbQL | Error    | Foreign key of the database differs
 ORM610  | GoodbQL | Error    | Invalid aggregate argument
 ORM611  | GoodbQL | Error    | Incompatible aggregate value type
 ORM612  | GoodbQL | Error    | Aggregate function not allowed here
@@ -326,3 +326,5 @@ ORM674  | GoodbQL | Error    | Reading a JSON value is not allowed here
 ORM675  | GoodbQL | Error    | 'as' only applies to a keyed 'Json' member
 ORM676  | GoodbQL | Error    | Writing inside a 'Json' document is not supported
 ORM679  | GoodbQL | Error    | Invalid 'pick'
+ORM684  | GoodbQL | Error    | Invalid '@checked_at'
+ORM685  | GoodbQL | Error    | '@checked_at(commit)' with '@when_deleted(restrict)'

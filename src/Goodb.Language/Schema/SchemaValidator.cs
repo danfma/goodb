@@ -131,6 +131,7 @@ internal static class SchemaValidator
                     DeleteRuleRules
                         .Problems(x, referred, convention, database)
                         .Concat(ForeignKeyNameRules.Problems(x, referred, convention))
+                        .Concat(CheckTimeRules.Problems(x))
             )
         );
 

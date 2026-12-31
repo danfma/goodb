@@ -17,6 +17,9 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
     private readonly DatabaseSchemas _schemas = new(convention);
     private readonly ForeignKeysInDatabase _foreignKeys = new();
 
+    public IReadOnlyList<TranslatedUnit> Complete(IReadOnlyList<TranslatedUnit> units) =>
+        ForeignKeyCheckSwitches.Between(units);
+
     public UnitChanges Change(
         ReplayUnit unit,
         IReadOnlyList<PhysicalTable> before,

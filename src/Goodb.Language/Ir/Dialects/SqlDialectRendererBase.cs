@@ -505,7 +505,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             QualifyTable(foreignKey.References),
             foreignKey.Columns.Select(x => Quote(x.Referenced))
         )
-        + DeleteRuleClause(foreignKey);
+        + DeleteRuleClause(foreignKey)
+        + CheckTimeClause(foreignKey.CheckTime);
+
+    /// <summary>What a foreign key says of when it is checked (097): nothing for the default of the databases.</summary>
+    public static string CheckTimeClause(ForeignKeyCheckTime time) =>
+        time == ForeignKeyCheckTime.Commit ? " DEFERRABLE INITIALLY DEFERRED" : string.Empty;
 
     protected virtual string DeleteRuleClause(ForeignKeyDef foreignKey) =>
         foreignKey.DeleteRule switch

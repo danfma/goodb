@@ -101,12 +101,19 @@ internal static class AnnotationArguments
             ? $"{NativeFunction.Now.Call} belongs to '@default' alone"
             : null;
 
+    // '@when_deleted' (ORM595), '@foreign_key' (ORM625) and '@checked_at' (ORM684) report any invalid shape of their
+    // arguments in DeclarationAnnotations.
+    private static bool ReadsItsOwnArguments(AnnotationDefinition definition) =>
+        definition.Name
+            is AnnotationCatalog.WhenDeleted
+                or AnnotationCatalog.ForeignKey
+                or AnnotationCatalog.CheckedAt;
+
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
         var accepted = NamedArgumentsOf(definition, annotation);
 
-        // '@when_deleted' (ORM595) and '@foreign_key' (ORM625) report any invalid argument shape in DeclarationAnnotations.
-        if (definition.Name is AnnotationCatalog.WhenDeleted or AnnotationCatalog.ForeignKey)
+        if (ReadsItsOwnArguments(definition))
         {
             return null;
         }
@@ -243,9 +250,8 @@ internal static class AnnotationArguments
             return null;
         }
 
-        if (definition.Name is AnnotationCatalog.WhenDeleted or AnnotationCatalog.ForeignKey)
+        if (ReadsItsOwnArguments(definition))
         {
-            // Every argument rule of these two is reported as ORM595 and ORM625 in DeclarationAnnotations.
             return null;
         }
 

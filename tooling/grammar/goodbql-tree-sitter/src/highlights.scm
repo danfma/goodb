@@ -146,6 +146,10 @@
 ((annotation name: (identifier) @attribute (argument_list (argument (expression (identifier) @keyword))))
   (#eq? @attribute "when_deleted")
   (#eq? @keyword "restrict"))
+; 097: `@checked_at(commit)`, likewise.
+((annotation name: (identifier) @attribute (argument_list (argument (expression (identifier) @keyword))))
+  (#eq? @attribute "checked_at")
+  (#eq? @keyword "commit"))
 ; 086: reference key clause `by (tenant_id shared with org_id, code)`
 (reference_by_name member: (identifier) @property)
 (reference_by_name subpart: (identifier) @property)

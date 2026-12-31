@@ -637,6 +637,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "name"),
             ("@postgres::index(|)", "name,using"),
             ("@when_deleted(|)", ""),
+            ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),
         ];
 
@@ -669,6 +670,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", ""),
             ("@postgres::index(|)", ""),
             ("@when_deleted(|)", ""),
+            ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),
         ];
 
@@ -701,6 +703,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "id,code,amount,tenant,account"),
             ("@postgres::index(|)", "id,code,amount,tenant,account"),
             ("@when_deleted(|)", ""),
+            ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),
         ];
 
@@ -733,6 +736,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "code,amount,tenant,account"),
             ("@postgres::index(|)", "code,amount,tenant,account"),
             ("@when_deleted(|)", ""),
+            ("@checked_at(|)", ""),
             ("@foreign_key(|)", ""),
         ];
 

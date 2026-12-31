@@ -381,7 +381,7 @@ internal sealed record CreateIndexStatement(TableRef Table, IndexDef Index, bool
 /// <summary>A column of a foreign key and the column of the key that it holds.</summary>
 internal sealed record ForeignKeyColumn(string Column, string Referenced);
 
-/// <summary>A foreign key, with its delete rule (024, 040, 048, 084).</summary>
+/// <summary>A foreign key, with its delete rule and when it is checked (024, 040, 048, 084, 097).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
     EquatableArray<ForeignKeyColumn> Columns,
@@ -390,6 +390,9 @@ internal sealed record ForeignKeyDef(
 {
     /// <summary>What the database does when the row referred to is deleted (048, 084).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
+
+    /// <summary>When the database checks it (097).</summary>
+    public ForeignKeyCheckTime CheckTime { get; init; }
 
     /// <summary>Whether the schema gives the name, so that two of one name are two keys and never one.</summary>
     public bool IsNameWritten { get; init; }

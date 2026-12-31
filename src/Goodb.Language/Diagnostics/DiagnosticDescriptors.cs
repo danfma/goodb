@@ -2922,10 +2922,10 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM598 — a foreign key delete rule of the database differs from the schema (084).</summary>
+    /// <summary>ORM598 — the delete rule, the key or the check time of a foreign key of the database differs from the schema (084, 097).</summary>
     public static readonly DiagnosticDescriptor ForeignKeyRuleDiffers = new(
         id: "ORM598",
-        title: "Foreign key delete rule of the database differs",
+        title: "Foreign key of the database differs",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -3437,6 +3437,26 @@ internal static class DiagnosticDescriptors
         id: "ORM676",
         title: "Writing inside a 'Json' document is not supported",
         messageFormat: "Writing a key inside a 'Json' document is not supported in this version; assign the whole '{0}' member instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM684 — invalid <c>@checked_at</c> argument or target (097).</summary>
+    public static readonly DiagnosticDescriptor InvalidCheckedAt = new(
+        id: "ORM684",
+        title: "Invalid '@checked_at'",
+        messageFormat: "'@checked_at' on '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM685 — <c>@checked_at(commit)</c> beside <c>@when_deleted(restrict)</c> (097).</summary>
+    public static readonly DiagnosticDescriptor CheckedAtCommitWithRestrict = new(
+        id: "ORM685",
+        title: "'@checked_at(commit)' with '@when_deleted(restrict)'",
+        messageFormat: "'{0}.{1}' has '@checked_at(commit)' and '@when_deleted(restrict)', and 'restrict' always refuses the delete at once; leave '@when_deleted' out to have the delete checked at the commit too, or leave '@checked_at(commit)' out",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

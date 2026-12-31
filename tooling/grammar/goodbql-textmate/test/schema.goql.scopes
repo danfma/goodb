@@ -129,4 +129,10 @@ entity Enrollment {
 #               ^ punctuation.definition.annotation
 #                ^ entity.name.function.decorator
 #                             ^ constant.language.null
+  coach: Person @checked_at(commit);
+# ^ variable.other.property
+#        ^ entity.name.type
+#               ^ punctuation.definition.annotation
+#                ^ entity.name.function.decorator
+#                           ^ keyword.control
 }

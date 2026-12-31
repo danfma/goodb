@@ -41,6 +41,9 @@ internal static class ConstraintCatalog
     public static string Drop(string table, string variable) =>
         $"EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', {PostgreSqlText.Literal(table)}, {variable});";
 
+    public static string Alter(string table, string variable, string options) =>
+        $"EXECUTE format('ALTER TABLE %s ALTER CONSTRAINT %I {options}', {PostgreSqlText.Literal(table)}, {variable});";
+
     public static string Rename(string table, string variable, string name) =>
         $"EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', {PostgreSqlText.Literal(table)}, {variable}, {PostgreSqlText.Literal(name)});";
 }

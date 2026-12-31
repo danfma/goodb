@@ -100,3 +100,32 @@ entity Booking {
         (argument_list
           (argument
             (null_literal)))))))
+
+==================
+The time of the check of a foreign key (097)
+==================
+
+entity Team {
+  captain: Player @when_deleted(delete) @checked_at(commit);
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))))

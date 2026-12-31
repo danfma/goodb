@@ -239,6 +239,13 @@ internal static class DeclarationText
                 );
             }
 
+            if (reference.CheckTime == ForeignKeyCheckTime.Commit)
+            {
+                referenceAnnotations.Add(
+                    $"@{AnnotationCatalog.CheckedAt}({CheckTimeWords.Commit})"
+                );
+            }
+
             referenceAnnotations.AddRange(
                 Written(
                     entity.Constraints.Where(x =>

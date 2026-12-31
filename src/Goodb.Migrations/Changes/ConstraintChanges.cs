@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Changes;
 
@@ -145,6 +146,27 @@ internal sealed class DropForeignKey : ConstraintChange
     }
 
     public ForeignKeyDef ForeignKey { get; }
+}
+
+/// <summary>
+/// Changes when a foreign key is checked, and nothing else of it (097): what a database that was taken over has there and
+/// no migration says, as an <c>ON DELETE</c>, stays.
+/// </summary>
+internal sealed class RetimeForeignKey : ConstraintChange
+{
+    public RetimeForeignKey(TableRef table, ForeignKeyDef foreignKey, ForeignKeyCheckTime time)
+        : base(table)
+    {
+        ArgumentNullException.ThrowIfNull(foreignKey);
+
+        ForeignKey = foreignKey;
+        Time = time;
+    }
+
+    /// <summary>The key as it is now.</summary>
+    public ForeignKeyDef ForeignKey { get; }
+
+    public ForeignKeyCheckTime Time { get; }
 }
 
 internal sealed class RenameForeignKey : ConstraintChange

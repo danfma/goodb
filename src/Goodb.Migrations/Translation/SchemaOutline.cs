@@ -101,8 +101,14 @@ internal static class SchemaOutline
                     ? $", on delete {key.Definition.DeleteRule}"
                     : "";
 
+            var checkedAt =
+                key.Definition.CheckTime == ForeignKeyCheckTime.Commit
+                    ? ", checked at the commit"
+                    : "";
+
             yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}"
-                + onDelete;
+                + onDelete
+                + checkedAt;
         }
 
         foreach (var index in table.Declared.Indexes)

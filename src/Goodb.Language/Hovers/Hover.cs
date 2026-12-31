@@ -29,8 +29,8 @@ internal sealed record Hover(
 /// <param name="IsOfElements">
 /// Whether they are in the table of the elements of a collection, which point back through them.
 /// </param>
-/// <param name="DeleteAction">
-/// The SQL <c>ON DELETE</c> clause when <c>@when_deleted</c> is declared on a reference (084), or null for default.
+/// <param name="ForeignKeyClause">
+/// The SQL of <c>@when_deleted</c> (084) and <c>@checked_at</c> (097) on a reference, or null where it has neither.
 /// </param>
 /// <param name="ColumnType">
 /// The type that a size or '@postgres::column_type' gives the column on PostgreSQL, or null for that of the values.
@@ -41,6 +41,6 @@ internal sealed record MemberPlace(
     string Table,
     IReadOnlyList<string> Columns,
     bool IsOfElements = false,
-    string? DeleteAction = null,
+    string? ForeignKeyClause = null,
     string? ColumnType = null
 );

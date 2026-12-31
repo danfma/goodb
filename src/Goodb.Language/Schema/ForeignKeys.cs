@@ -82,6 +82,7 @@ internal static class ForeignKeys
         )
         {
             DeleteRule = deleteRule,
+            CheckTime = reference.CheckTime,
             SetNullColumns = SetNullColumnsOf(deleteRule, columns),
             IsNameWritten = reference.ForeignKeyName is not null,
         };

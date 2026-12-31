@@ -129,6 +129,12 @@ create entity Enrollment {
 //            ^ punctuation.definition.annotation
 //             ^ entity.name.function.decorator
 //                          ^ constant.language.null
+  former: Lead? @checked_at(commit);
+//^ variable.other.property
+//        ^ entity.name.type
+//              ^ punctuation.definition.annotation
+//               ^ entity.name.function.decorator
+//                          ^ keyword.control
 }
 update Enrollment e where e.tenant_id == e.tenant_id set { e.tenant_id ??= "none" }
 //                                                           ^ variable.other.property

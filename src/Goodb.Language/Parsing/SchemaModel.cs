@@ -599,6 +599,12 @@ internal sealed record ReferenceModel(
     /// <summary>Where <c>@when_deleted(…)</c> is written, or null when using the default rule (084).</summary>
     public LocationInfo? DeleteRuleLocation { get; init; }
 
+    /// <summary>When the database checks the foreign key (097).</summary>
+    public ForeignKeyCheckTime CheckTime { get; init; }
+
+    /// <summary>Where <c>@checked_at(…)</c> is written, or null for the default time (097).</summary>
+    public LocationInfo? CheckTimeLocation { get; init; }
+
     /// <summary>The name that <c>@foreign_key(name: "…")</c> gives its foreign key; null for the derived one.</summary>
     public WrittenForeignKeyName? ForeignKeyName { get; init; }
 }

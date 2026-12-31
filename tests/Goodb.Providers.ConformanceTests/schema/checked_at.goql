@@ -1,0 +1,68 @@
+# Feature 097: @checked_at(commit), two entities that need each other.
+module checked_at
+
+# No unit reads it: a session that has it sends every statement in a batch of its own.
+session tenant: Int
+
+entity Team {
+  id: Int @primary
+  name: String
+  captain: Player @checked_at(commit)
+}
+
+entity Player {
+  id: Int @primary
+  team: Team
+}
+
+# The delete of what it refers to is checked at the commit too, or takes the row with it.
+entity Badge {
+  id: Int @primary
+  player: Player @checked_at(commit)
+  sponsor: Team? @when_deleted(null) @checked_at(commit)
+}
+
+mutation add_team(id: Int, name: String, captain: Int) {
+  insert Team t { t.id = id; t.name = name; t.captain.id = captain }
+}
+
+mutation add_team_returning(id: Int, name: String, captain: Int) {
+  insert Team t { t.id = id; t.name = name; t.captain.id = captain } returning t
+}
+
+mutation add_player(id: Int, team: Int) { insert Player p { p.id = id; p.team.id = team } }
+
+mutation add_badge(id: Int, player: Int, sponsor: Int?) {
+  insert Badge b { b.id = id; b.player.id = player; b.sponsor.id = sponsor }
+}
+
+mutation hand_badges(sponsor: Int) {
+  update Badge b where b.id > 0 set { b.sponsor.id = sponsor } returning b.id
+}
+
+mutation remove_player(id: Int) { delete Player p where p.id == id }
+mutation remove_team(id: Int) { delete Team t where t.id == id }
+mutation remove_badge(id: Int) { delete Badge b where b.id == id }
+
+mutation found_team(team: Int, name: String, captain: Int, player: Int) {
+  atomic {
+    insert Team t { t.id = team; t.name = name; t.captain.id = captain }
+    insert Player p { p.id = player; p.team.id = team }
+  }
+}
+
+mutation found_team_in_two_commands(team: Int, name: String, captain: Int, player: Int) {
+  insert Team t { t.id = team; t.name = name; t.captain.id = captain }
+  insert Player p { p.id = player; p.team.id = team }
+}
+
+mutation found_team_reading_back(team: Int, name: String, captain: Int, player: Int) {
+  atomic {
+    with made = (insert Team t { t.id = team; t.name = name; t.captain.id = captain } returning t.id)
+    insert Player p { p.id = player; p.team.id = made } returning p
+  }
+}
+
+query teams() { from t in Team order by t.id select t }
+query players() { from p in Player order by p.id select p }
+query badges() { from b in Badge order by b.id select b }

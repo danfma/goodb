@@ -327,6 +327,7 @@ internal sealed class SqliteAlterationPlanner
     private bool IsSame(ForeignKeyDef before, ForeignKeyDef after) =>
         SqliteRenderer.TableName(before.References) == SqliteRenderer.TableName(after.References)
         && before.DeleteRule == after.DeleteRule
+        && before.CheckTime == after.CheckTime
         && before
             .SetNullColumns.Select(x => _renamed.GetValueOrDefault(x, x))
             .SequenceEqual(after.SetNullColumns)

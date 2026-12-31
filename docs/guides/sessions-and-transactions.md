@@ -271,6 +271,23 @@ await transaction.CommitAsync();
   `transaction.Session.Todos.Create(…)` both run inside the transaction.
 - A query that [locks rows](shapes-joins-and-subqueries.md#row-locks) runs only inside a transaction, and holds them until it ends.
 
+### A Commit That The Database Refuses
+
+A foreign key with [`@checked_at(commit)`](references-and-collections.md#foreign-keys) is checked by the commit, so a commit
+may fail after every call went well. It is the same on both databases:
+
+- `CommitAsync` throws the exception of the driver, a `DbException`: `PostgresException` with `SqlState` `23503`, or
+  `SqliteException` with `SqliteExtendedErrorCode` 787 (`FOREIGN KEY constraint failed`, which does not say which key).
+- **The transaction has ended, and nothing of it is kept.** SQLite itself leaves it open after such a commit; Goodb rolls it
+  back, so that no lock stays. It cannot be corrected and committed again: a second `CommitAsync` throws
+  `InvalidOperationException`. The session stays usable. Begin another transaction and run the whole unit of work again.
+- An `atomic` block without a transaction fails the same way, from the call of the mutation. Inside a transaction of the
+  session, what the block left is checked by the commit of the transaction.
+- Without a transaction, the call that wrote the row throws, and nothing of its statement is kept. A call that gives rows
+  throws too, after the last one.
+- **A transaction of your application** is committed by you. On SQLite it is still open after a commit that fails: roll it
+  back, or write the row that lacks and commit again. PostgreSQL has rolled it back.
+
 ## Two Transactions At Once
 
 A session has one connection and so at most one active transaction. Open one session per transaction. Each transaction carries

@@ -19,6 +19,7 @@ internal enum SqliteRuleKind
 /// <param name="TargetColumns">The columns of <paramref name="TargetTable"/> a foreign key refers to, folded.</param>
 /// <param name="Expression">The condition of a check.</param>
 /// <param name="DeleteRule">The <c>ON DELETE</c> action of a foreign key (048, 084, 086).</param>
+/// <param name="CheckTime">When a foreign key is checked (097).</param>
 internal sealed record SqliteRule(
     SqliteRuleKind Kind,
     string? Name,
@@ -26,13 +27,21 @@ internal sealed record SqliteRule(
     string? TargetTable = null,
     IReadOnlyList<string>? TargetColumns = null,
     string? Expression = null,
-    ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None
+    ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None,
+    ForeignKeyCheckTime CheckTime = ForeignKeyCheckTime.Statement
 )
 {
     /// <summary>The words of the statement for it, where it may turn out not to be understood.</summary>
     public string Written { get; init; } = string.Empty;
 
-    /// <summary>The foreign key without its delete rule, to match an adopted key whose rule is now declared (084).</summary>
+    /// <summary>Whether a foreign key says more than the default of SQLite, which a rebuild has to keep (084, 097).</summary>
+    public bool HasOptions =>
+        DeleteRule != ForeignKeyDeleteRule.None || CheckTime != ForeignKeyCheckTime.Statement;
+
+    /// <summary>
+    /// The foreign key without its delete rule and its check time, to match an adopted key where one of the two is now
+    /// declared (084, 097).
+    /// </summary>
     public string ForeignKeyIdentity =>
         $"foreign key ({string.Join(",", Columns)}) to {TargetTable} ({string.Join(",", TargetColumns ?? [])})";
 
@@ -48,7 +57,12 @@ internal sealed record SqliteRule(
                     ForeignKeyDeleteRule.Null => " on delete set null",
                     ForeignKeyDeleteRule.Restrict => " on delete restrict",
                     _ => string.Empty,
-                },
+                }
+                + (
+                    CheckTime == ForeignKeyCheckTime.Commit
+                        ? " deferrable initially deferred"
+                        : string.Empty
+                ),
             _ => $"{Kind} ({string.Join(",", Columns)})",
         };
 }
@@ -98,9 +112,9 @@ internal sealed class SqliteTableDefinition
     public IReadOnlyList<string> Unknown => _unknown;
 
     /// <summary>
-    /// This table as compared with the one that the migrations declare: a key with an <c>ON DELETE</c> action is
-    /// understood only where the migrations have it (048, 084), or where the migration being applied declares a rule
-    /// for that key.
+    /// This table as compared with the one that the migrations declare: a key with an <c>ON DELETE</c> action, or
+    /// one that is checked at the commit, is understood only where the migrations have it (048, 084, 097), or where the
+    /// migration being applied declares that for the key.
     /// </summary>
     public SqliteTableDefinition Against(
         SqliteTableDefinition declared,
@@ -113,10 +127,7 @@ internal sealed class SqliteTableDefinition
 
         foreach (var rule in _rules)
         {
-            if (
-                rule.DeleteRule != ForeignKeyDeleteRule.None
-                && !transition.UnderstandsDeleteRule(rule)
-            )
+            if (rule.HasOptions && !transition.UnderstandsOptions(rule))
             {
                 undeclared.Add(rule.Written);
             }
@@ -231,7 +242,10 @@ internal sealed class SqliteTableDefinition
             return null;
         }
 
-        if (DeleteRuleOf(element) is not { } deleteRule)
+        if (
+            DeleteRuleOf(element) is not { } deleteRule
+            || CheckTimeOf(element) is not { } checkTime
+        )
         {
             return null;
         }
@@ -242,8 +256,27 @@ internal sealed class SqliteTableDefinition
             columns,
             TargetTable: table.ToString(),
             TargetColumns: referred,
-            DeleteRule: deleteRule
+            DeleteRule: deleteRule,
+            CheckTime: checkTime
         );
+    }
+
+    // SQLite puts off only what is written whole, DEFERRABLE INITIALLY DEFERRED: every other form is the default.
+    private static ForeignKeyCheckTime? CheckTimeOf(Cursor element)
+    {
+        var isNot = element.IsAt("not", "deferrable") && element.Take("not");
+
+        if (!element.Take("deferrable") || !element.Take("initially"))
+        {
+            return ForeignKeyCheckTime.Statement;
+        }
+
+        if (element.Take("deferred"))
+        {
+            return isNot ? ForeignKeyCheckTime.Statement : ForeignKeyCheckTime.Commit;
+        }
+
+        return element.Take("immediate") ? ForeignKeyCheckTime.Statement : null;
     }
 
     // Any other action (SET DEFAULT, ON UPDATE) returns null -> unknown.
@@ -374,7 +407,7 @@ internal sealed class SqliteTableDefinition
     }
 
     // The place of the parenthesis that closes the one at a place, or -1.
-    private static int Closing(List<SqliteToken> tokens, int open)
+    internal static int Closing(List<SqliteToken> tokens, int open)
     {
         var depth = 0;
 
@@ -393,7 +426,8 @@ internal sealed class SqliteTableDefinition
         return -1;
     }
 
-    private static IEnumerable<List<SqliteToken>> Elements(
+    // What the commas outside every parenthesis part.
+    internal static IEnumerable<List<SqliteToken>> Elements(
         List<SqliteToken> tokens,
         int from,
         int to
@@ -432,6 +466,9 @@ internal sealed class SqliteTableDefinition
         public SqliteToken? Peek => IsAtEnd ? null : tokens[_at];
 
         public string Text => string.Join(" ", tokens);
+
+        public bool IsAt(string word, string next) =>
+            _at + 1 < tokens.Count && tokens[_at].Is(word) && tokens[_at + 1].Is(next);
 
         public SqliteToken? Next() => IsAtEnd ? null : tokens[_at++];
 

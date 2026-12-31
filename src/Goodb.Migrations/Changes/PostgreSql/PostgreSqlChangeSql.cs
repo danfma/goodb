@@ -1,6 +1,7 @@
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
@@ -44,7 +45,9 @@ internal static class PostgreSqlChangeSql
             RenameConstraint x => [ConstraintSql.Rename(x, source)],
             AddForeignKey x => AddKey(x, source),
             DropForeignKey x => [ConstraintSql.Drop(x, source)],
+            RetimeForeignKey x => [ConstraintSql.Retime(x, source)],
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
+            ForeignKeyCheckChange x => [One(CheckForeignKeys(x.Time), source)],
             RunSql x => AsWritten(x, source),
             IndexChange x => [IndexSql.Of(x, source)],
             WriteRows x => Write(x, source),
@@ -52,6 +55,9 @@ internal static class PostgreSqlChangeSql
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
+
+    private static string CheckForeignKeys(ForeignKeyCheckTime time) =>
+        "SET CONSTRAINTS ALL " + (time == ForeignKeyCheckTime.Commit ? "DEFERRED" : "IMMEDIATE");
 
     private static ChangeSql Restate(RestatePolicy change, StatementSource source)
     {

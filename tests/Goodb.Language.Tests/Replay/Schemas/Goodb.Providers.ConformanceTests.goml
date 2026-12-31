@@ -2687,3 +2687,13 @@ create entity Bill {
   contract: Contract by (tenant_id shared, id)
   term: Term? by (tenant_id shared, contract shared, id)
 }
+
+create module checked_at
+create session tenant: Int
+create entity Team { id: Int @primary; name: String; captain: Player @checked_at(commit) }
+create entity Player { id: Int @primary; team: Team }
+create entity Badge {
+  id: Int @primary
+  player: Player @checked_at(commit)
+  sponsor: Team? @when_deleted(null) @checked_at(commit)
+}

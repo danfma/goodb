@@ -130,4 +130,10 @@ entity Enrollment {
 #               ^ attribute
 #                ^ attribute
 #                             ^ constant.builtin
+  coach: Person @checked_at(commit);
+# ^ property
+#        ^ type
+#               ^ attribute
+#                ^ attribute
+#                           ^ keyword
 }

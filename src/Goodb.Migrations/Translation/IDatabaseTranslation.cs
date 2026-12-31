@@ -63,6 +63,9 @@ internal interface IDatabaseTranslation
 /// <summary>What a database has while the statements of one replay are taken to it, one after another.</summary>
 internal interface IDatabaseEvolution
 {
+    /// <summary>The units of a whole migration, with what the database needs between their changes.</summary>
+    IReadOnlyList<TranslatedUnit> Complete(IReadOnlyList<TranslatedUnit> units) => units;
+
     /// <summary>
     /// The changes of a unit that changes the model, which takes the tables from <paramref name="before"/> to
     /// <paramref name="after"/>.

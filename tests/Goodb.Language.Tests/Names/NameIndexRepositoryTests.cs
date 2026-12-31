@@ -47,6 +47,7 @@ public sealed class NameIndexRepositoryTests
         "with",
         "shared",
         "restrict",
+        "commit",
         "insert",
         "update",
         "delete",

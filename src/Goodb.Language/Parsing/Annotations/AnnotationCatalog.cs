@@ -63,6 +63,7 @@ internal static class AnnotationCatalog
     public const string Unique = "unique";
     public const string WhenDeleted = "when_deleted";
     public const string ForeignKey = "foreign_key";
+    public const string CheckedAt = "checked_at";
 
     /// <summary>The argument of a policy that names the roles it is for (065).</summary>
     public const string Roles = "to";
@@ -134,6 +135,7 @@ internal static class AnnotationCatalog
         ),
         new(WhenDeleted, null, IsArgumentRequired: true),
         new(ForeignKey, null),
+        new(CheckedAt, null, IsArgumentRequired: true),
     ];
 
     public static IReadOnlyList<AnnotationDefinition> Definitions => All;

@@ -110,6 +110,7 @@ internal static class DerivedNames
 
     private static bool IsTheSame(ForeignKeyDef wanted, ForeignKeyDef now) =>
         wanted.DeleteRule == now.DeleteRule
+        && wanted.CheckTime == now.CheckTime
         && wanted.SetNullColumns.SequenceEqual(now.SetNullColumns)
         && wanted.References == now.References
         && wanted.Columns.SequenceEqual(now.Columns);

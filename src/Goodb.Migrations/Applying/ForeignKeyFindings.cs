@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying;
 
@@ -20,15 +21,19 @@ internal sealed record FoundForeignKey(
     DatabaseDeleteAction Action,
     IReadOnlyList<string> SetNullColumns,
     bool IsValid = true
-);
+)
+{
+    /// <summary>When the database checks it (097).</summary>
+    public ForeignKeyCheckTime CheckTime { get; init; }
+}
 
 /// <summary>What a database has of the foreign key delete rules of one table (084).</summary>
 /// <param name="Table">The table, as a message names it.</param>
 /// <param name="Mismatched">
-/// Foreign keys where the database has a different delete rule or references a different key (<c>ORM598</c>).
+/// Foreign keys where the database has a different delete rule or check time, or references a different key (<c>ORM598</c>).
 /// </param>
 /// <param name="Warnings">
-/// Foreign keys where the schema declares no delete rule and the database has a non-default one (remark only, never
+/// Foreign keys where the schema declares no delete rule or check time and the database has a non-default one (remark only, never
 /// a failure).
 /// </param>
 internal sealed record ForeignKeyFindings(

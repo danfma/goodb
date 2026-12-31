@@ -125,6 +125,13 @@ internal static class AnnotationArgumentExpectations
                 : new ExpectedWords([]);
         }
 
+        if (annotation.Name == AnnotationCatalog.CheckedAt)
+        {
+            return new ExpectedWords(
+                annotation.Arguments.Count == 0 ? [CheckTimeWords.Commit] : []
+            );
+        }
+
         if (
             annotation.Arguments
             is [.., { Name: { } argumentName, Kind: TokenKind.Cursor } cursorArgument]

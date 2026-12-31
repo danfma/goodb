@@ -34,6 +34,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>What <c>@when_deleted</c> says of a reference (084), or null.</summary>
     public DeclaredDeleteRule? DeleteRule { get; init; }
 
+    /// <summary>Where <c>@checked_at(commit)</c> stands on a reference (097), or null.</summary>
+    public LocationInfo? CheckedAtCommit { get; init; }
+
     /// <summary>What <c>@foreign_key(name: "…")</c> says of a reference, or null.</summary>
     public WrittenForeignKeyName? ForeignKeyName { get; init; }
 }

@@ -15,6 +15,12 @@ internal static class AnnotationTelling
                     + "when some foreign key columns are required shared members); restrict emits ON DELETE RESTRICT. "
                     + "Database-level actions bypass row-level security policies and do not increment @concurrency."
             ),
+            AnnotationCatalog.CheckedAt => (
+                "@checked_at(commit)",
+                "The foreign key is checked at the end of the transaction and not by each statement: "
+                    + "DEFERRABLE INITIALLY DEFERRED. The commit then fails, or the statement where no transaction "
+                    + "is open. Two rows that need each other can be written in one transaction."
+            ),
             AnnotationCatalog.ForeignKey => (
                 "@foreign_key(name: \"...\")",
                 "Names the foreign key of the reference, as it is written, in place of the derived "

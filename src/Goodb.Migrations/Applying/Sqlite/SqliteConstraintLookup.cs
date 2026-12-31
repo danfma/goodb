@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <summary>
 /// Looks in a SQLite database for the constraints and foreign keys of every live table using
 /// <c>PRAGMA table_info</c>, <c>PRAGMA index_list</c>, <c>PRAGMA foreign_key_list</c>, and the lexical
-/// <see cref="SqliteTableDefinition"/> reader for check constraint names. A table that the database does not hold is left
+/// <see cref="SqliteTableDefinition"/> reader for check constraint names and for when a foreign key is checked. A table that the database does not hold is left
 /// out of the comparison.
 /// </summary>
 internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLookup
@@ -80,7 +80,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
 
         var foreignKeys =
             table.ForeignKeys.Count > 0
-                ? await ReadForeignKeysAsync(name, cancellationToken).ConfigureAwait(false)
+                ? await ReadForeignKeysAsync(name, sql, cancellationToken).ConfigureAwait(false)
                 : [];
 
         return new FoundTableConstraints(primaryKey, uniques, checks, foreignKeys);
@@ -126,6 +126,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
 
     private async ValueTask<List<FoundForeignKey>> ReadForeignKeysAsync(
         string tableName,
+        string sql,
         CancellationToken cancellationToken
     )
     {
@@ -133,17 +134,29 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
             .ForeignKeysAsync(tableName, cancellationToken)
             .ConfigureAwait(false);
 
-        return
-        [
-            .. rows.GroupBy(x => x.Id)
-                .Select(group => new FoundForeignKey(
-                    Name: null,
-                    new TableRef(null, group.First().Target),
-                    [.. group.Select(x => new ForeignKeyColumn(x.From, x.To))],
-                    DeleteActionFromText(group.First().OnDelete),
-                    []
-                )),
-        ];
+        var checkTimes = SqliteForeignKeyCheckTimes.Read(sql);
+
+        return [.. rows.GroupBy(x => x.Id).Select(x => ForeignKeyOf([.. x], checkTimes))];
+    }
+
+    private static FoundForeignKey ForeignKeyOf(
+        IReadOnlyList<SqliteForeignKeyRow> rows,
+        SqliteForeignKeyCheckTimes checkTimes
+    )
+    {
+        var target = rows[0].Target;
+        var columns = rows.Select(x => new ForeignKeyColumn(x.From, x.To)).ToList();
+
+        return new FoundForeignKey(
+            Name: null,
+            new TableRef(null, target),
+            columns,
+            DeleteActionFromText(rows[0].OnDelete),
+            []
+        )
+        {
+            CheckTime = checkTimes.Of(target, columns),
+        };
     }
 
     private static List<FoundCheck> ChecksOf(string sql) =>

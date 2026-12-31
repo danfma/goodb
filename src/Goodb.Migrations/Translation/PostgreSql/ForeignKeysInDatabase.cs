@@ -58,6 +58,21 @@ internal sealed class ForeignKeysInDatabase
                 continue;
             }
 
+            if (
+                wanted is not null
+                && wanted.Definition.CheckTime != inDatabase.Definition.CheckTime
+            )
+            {
+                changes.Add(
+                    ChangePhase.DroppedForeignKeys,
+                    new RetimeForeignKey(
+                        before[key.Entity].Table,
+                        inDatabase.Definition,
+                        wanted.Definition.CheckTime
+                    )
+                );
+            }
+
             // A target that is between two modules leaves the key as it is.
             next[new(key.Entity, member)] =
                 wanted

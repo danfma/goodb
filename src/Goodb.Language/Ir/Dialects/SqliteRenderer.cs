@@ -314,11 +314,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public override string QualifyTable(TableRef table) => Quote(TableName(table));
 
     /// <summary>
-    /// Inline column-level <c>CONSTRAINT ... REFERENCES ... [ON DELETE ...]</c> for <c>ALTER TABLE ... ADD COLUMN</c>.
+    /// Inline column-level <c>CONSTRAINT ... REFERENCES ... [ON DELETE ...] [DEFERRABLE ...]</c> for <c>ALTER TABLE ... ADD COLUMN</c>.
     /// </summary>
     public string ColumnReferenceClause(ForeignKeyDef key) =>
         $" CONSTRAINT {Quote(key.Name)} REFERENCES {QualifyTable(key.References)} "
-        + $"({Quote(key.Columns[0].Referenced)}){DeleteRuleClause(key)}";
+        + $"({Quote(key.Columns[0].Referenced)}){DeleteRuleClause(key)}{CheckTimeClause(key.CheckTime)}";
 
     /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
     // A name from @table is the whole name. A module name holds no dot, so otherwise the first one always separates

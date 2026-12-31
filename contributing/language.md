@@ -73,7 +73,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
 - A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
   including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `ORM628`–`ORM631`;
-  removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`.
+  removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`,
+  and `@checked_at` takes `commit` ([097](../specs/097-checked-at/spec.md)).
   In units and records, every reference is a typed key: parameters and records accept `Entity` or `Entity by (parts)`
   (`KeyParameters`, `RecordReferenceRules`, `ORM633`), comparisons require matching key types (`ORM634`/`ORM635`),
   mutations write whole keys or own parts via `alias.ref.part = value` (`ReferenceAssignmentShape`, `ORM636`), and

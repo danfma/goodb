@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Documentation;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
@@ -163,7 +164,7 @@ internal static class Hovering
                                 table.Schema!,
                                 table.Name,
                                 [.. columns.Select(x => x.Column)],
-                                DeleteAction: DeleteActionOf(reference, columns)
+                                ForeignKeyClause: ForeignKeyClauseOf(reference, columns)
                             )
                         );
                     }
@@ -285,6 +286,20 @@ internal static class Hovering
                 Places: []
             )
             : null;
+    }
+
+    // What the foreign key says besides its columns and its target, or null for the defaults of the databases.
+    private static string? ForeignKeyClauseOf(
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var clause = (
+            DeleteActionOf(reference, columns)
+            + SqlDialectRendererBase.CheckTimeClause(reference.CheckTime)
+        ).Trim();
+
+        return clause.Length == 0 ? null : clause;
     }
 
     private static string? DeleteActionOf(

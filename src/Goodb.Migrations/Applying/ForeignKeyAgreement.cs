@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.Migrations.Applying;
 
 /// <summary>
-/// Compares the foreign keys declared for a table with the ones read from a database catalog (084).
+/// Compares the foreign keys declared for a table with the ones read from a database catalog (084, 097).
 /// </summary>
 internal static class ForeignKeyAgreement
 {
@@ -56,32 +56,26 @@ internal static class ForeignKeyAgreement
                 continue;
             }
 
-            if (definition.DeleteRule != ForeignKeyDeleteRule.None)
-            {
-                if (!RuleMatches(definition, matched, dialect))
-                {
-                    AddDeleteRuleMismatch(
-                        table.Table,
-                        tableLabel,
-                        definition,
-                        matched,
-                        cols,
-                        target,
-                        dialect,
-                        mismatched
-                    );
+            warnings.AddRange(
+                UndeclaredOptions(definition, matched)
+                    .Select(x =>
+                        $"{tableLabel} {KeyLabel(matched, cols, target)} has {x}, which the schema does not declare."
+                    )
+            );
 
-                    continue;
-                }
-            }
-            else if (matched.Action != DatabaseDeleteAction.NoAction)
+            if (OptionsMismatch(definition, matched, dialect) is { } mismatch)
             {
-                var actualClause = FormatAction(matched.Action, matched.SetNullColumns);
-
-                warnings.Add(
-                    $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
-                        + "which the schema does not declare."
+                mismatched.Add(
+                    $"{tableLabel} {KeyLabel(matched, cols, target)} has {mismatch.Actual}, "
+                        + $"and the schema declares {mismatch.Declared}. "
+                        + dialect.FormatForeignKeyRemedy(
+                            table.Table,
+                            WithUndeclaredOptions(definition, matched),
+                            matched
+                        )
                 );
+
+                continue;
             }
 
             if (NameRemark(table.Table, definition, matched, actual, dialect) is { } remark)
@@ -161,39 +155,99 @@ internal static class ForeignKeyAgreement
     {
         var referenced = FormatColumns(definition.Columns.Select(x => x.Referenced));
 
-        var ruleClause =
-            definition.DeleteRule != ForeignKeyDeleteRule.None
-                ? $" with {FormatAction(ActionOf(definition.DeleteRule), definition.SetNullColumns)}"
-                : string.Empty;
+        var declared = new List<string>();
+
+        if (definition.DeleteRule != ForeignKeyDeleteRule.None)
+        {
+            declared.Add(FormatAction(ActionOf(definition.DeleteRule), definition.SetNullColumns));
+        }
+
+        if (definition.CheckTime != ForeignKeyCheckTime.Statement)
+        {
+            declared.Add(FormatCheckTime(definition.CheckTime));
+        }
+
+        var optionsClause =
+            declared.Count > 0 ? $" with {string.Join(" ", declared)}" : string.Empty;
 
         return $"{tableLabel} has no foreign key over {cols} to {target} ({referenced})"
-            + $"{ruleClause} (declared as \"{definition.Name}\"). "
+            + $"{optionsClause} (declared as \"{definition.Name}\"). "
             + dialect.FormatForeignKeyRemedy(table, definition, null);
     }
 
-    private static void AddDeleteRuleMismatch(
-        TableRef table,
-        string tableLabel,
+    // What the key of the database has and the schema leaves to the default: a remark, as in a database that was taken over.
+    private static IEnumerable<string> UndeclaredOptions(
         ForeignKeyDef definition,
-        FoundForeignKey matched,
-        string cols,
-        string target,
-        IConstraintDialect dialect,
-        List<string> mismatched
+        FoundForeignKey matched
     )
     {
-        var expectedClause = FormatAction(
-            ActionOf(definition.DeleteRule),
-            definition.SetNullColumns
-        );
+        if (
+            definition.DeleteRule == ForeignKeyDeleteRule.None
+            && matched.Action != DatabaseDeleteAction.NoAction
+        )
+        {
+            yield return FormatAction(matched.Action, matched.SetNullColumns);
+        }
 
-        var actualClause = FormatAction(matched.Action, matched.SetNullColumns);
+        if (
+            definition.CheckTime == ForeignKeyCheckTime.Statement
+            && matched.CheckTime != ForeignKeyCheckTime.Statement
+        )
+        {
+            yield return FormatCheckTime(matched.CheckTime);
+        }
+    }
 
-        mismatched.Add(
-            $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
-                + $"and the schema declares {expectedClause}. "
-                + dialect.FormatForeignKeyRemedy(table, definition, matched)
-        );
+    // The key that is made again: what only the database says of it is no part of what differs, and is not to be lost.
+    private static ForeignKeyDef WithUndeclaredOptions(
+        ForeignKeyDef definition,
+        FoundForeignKey matched
+    ) =>
+        definition with
+        {
+            DeleteRule =
+                definition.DeleteRule == ForeignKeyDeleteRule.None
+                    ? RuleOf(matched.Action)
+                    : definition.DeleteRule,
+            SetNullColumns =
+                definition.DeleteRule == ForeignKeyDeleteRule.None
+                    ? new([.. matched.SetNullColumns])
+                    : definition.SetNullColumns,
+            CheckTime =
+                definition.CheckTime == ForeignKeyCheckTime.Statement
+                    ? matched.CheckTime
+                    : definition.CheckTime,
+        };
+
+    // What the schema declares and the key of the database has otherwise, or null.
+    private static (string Actual, string Declared)? OptionsMismatch(
+        ForeignKeyDef definition,
+        FoundForeignKey matched,
+        IConstraintDialect dialect
+    )
+    {
+        var actual = new List<string>();
+        var declared = new List<string>();
+
+        if (
+            definition.DeleteRule != ForeignKeyDeleteRule.None
+            && !RuleMatches(definition, matched, dialect)
+        )
+        {
+            actual.Add(FormatAction(matched.Action, matched.SetNullColumns));
+            declared.Add(FormatAction(ActionOf(definition.DeleteRule), definition.SetNullColumns));
+        }
+
+        if (
+            definition.CheckTime != ForeignKeyCheckTime.Statement
+            && definition.CheckTime != matched.CheckTime
+        )
+        {
+            actual.Add(FormatCheckTime(matched.CheckTime));
+            declared.Add(FormatCheckTime(definition.CheckTime));
+        }
+
+        return declared.Count == 0 ? null : (string.Join(" ", actual), string.Join(" ", declared));
     }
 
     private static void CompareReferencedKey(
@@ -315,7 +369,8 @@ internal static class ForeignKeyAgreement
             )
             .ToList();
 
-        return candidates.FirstOrDefault(x => RuleMatches(definition, x, dialect) && x.IsValid)
+        return candidates.FirstOrDefault(x => OptionsMatch(definition, x, dialect) && x.IsValid)
+            ?? candidates.FirstOrDefault(x => OptionsMatch(definition, x, dialect))
             ?? candidates.FirstOrDefault(x => RuleMatches(definition, x, dialect))
             ?? candidates.FirstOrDefault(x => x.IsValid)
             ?? candidates.FirstOrDefault();
@@ -343,6 +398,16 @@ internal static class ForeignKeyAgreement
             _ => DatabaseDeleteAction.NoAction,
         };
 
+    // SET DEFAULT has no word in GoodbQL.
+    private static ForeignKeyDeleteRule RuleOf(DatabaseDeleteAction action) =>
+        action switch
+        {
+            DatabaseDeleteAction.Cascade => ForeignKeyDeleteRule.Delete,
+            DatabaseDeleteAction.SetNull => ForeignKeyDeleteRule.Null,
+            DatabaseDeleteAction.Restrict => ForeignKeyDeleteRule.Restrict,
+            _ => ForeignKeyDeleteRule.None,
+        };
+
     private static string FormatAction(
         DatabaseDeleteAction action,
         IReadOnlyList<string> setNullColumns
@@ -357,6 +422,17 @@ internal static class ForeignKeyAgreement
             DatabaseDeleteAction.Restrict => "ON DELETE RESTRICT",
             _ => "ON DELETE NO ACTION",
         };
+
+    private static string FormatCheckTime(ForeignKeyCheckTime time) =>
+        time == ForeignKeyCheckTime.Commit
+            ? "DEFERRABLE INITIALLY DEFERRED"
+            : "INITIALLY IMMEDIATE";
+
+    private static bool OptionsMatch(
+        ForeignKeyDef expected,
+        FoundForeignKey actual,
+        IConstraintDialect dialect
+    ) => RuleMatches(expected, actual, dialect) && expected.CheckTime == actual.CheckTime;
 
     private static bool RuleMatches(
         ForeignKeyDef expected,

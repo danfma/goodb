@@ -99,7 +99,7 @@ internal sealed class MigrationTranslation
         PutOff(migration);
         Judge(migration, adopted, steps, before);
 
-        return migration.Result();
+        return migration.Result(_evolution);
     }
 
     // An adopted index is looked for before the migration runs, so the whole of it is judged.
@@ -513,8 +513,11 @@ internal sealed class MigrationTranslation
             Refuse(unit, problem);
         }
 
-        public TranslatedMigration Result() =>
-            new(file, _units, _problem, _skipped) { UnnamedCall = _unnamedCall };
+        public TranslatedMigration Result(IDatabaseEvolution evolution) =>
+            new(file, evolution.Complete(_units), _problem, _skipped)
+            {
+                UnnamedCall = _unnamedCall,
+            };
 
         private bool RunsHere(SqlBlock block)
         {

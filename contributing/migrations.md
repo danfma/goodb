@@ -44,6 +44,11 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - What the server has to have for an extension is looked at for all the pending migrations before the first one runs, so
   that none stays half way ([043](../specs/043-extensions/spec.md)).
 
+- PostgreSQL alters no table that has a check of a foreign key waiting for the commit (`55006`). `ForeignKeyCheckSwitches`
+  puts `SET CONSTRAINTS ALL IMMEDIATE` before a change that comes after rows, and `DEFERRED` before the rows that follow,
+  in a schema with `@checked_at(commit)` alone. A new kind of change that writes rows has to be one there
+  ([097](../specs/097-checked-at/spec.md)).
+
 ## Comparing with the catalog
 
 - `apply`, `status` and `baseline` say the same of a database that is not what the files say: `SchemaReview`, made of
@@ -56,6 +61,7 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - A foreign key is found by its columns and its target, and its name is what the next one gets. A name alone finds none:
   databases that were taken over have names that no schema says, and a schema may give a key the name of another one,
   which `DROP CONSTRAINT` would then take.
+- No pragma of SQLite says that a foreign key is deferred: `SqliteForeignKeyCheckTimes` reads it from the text of the table.
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
   [049](../specs/049-module-references/spec.md)).
 - `adopt` runs nothing and records what is there. An index is looked for before its migration (`AdoptedIndexCheck`), and

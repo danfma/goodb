@@ -414,6 +414,10 @@ internal sealed class MemberParser
             HasRemovedSharedForm = signature.HasRemovedSharedForm,
             DeleteRule = onReference.DeleteRule?.Rule ?? ForeignKeyDeleteRule.None,
             DeleteRuleLocation = onReference.DeleteRule?.Location,
+            CheckTime = onReference.CheckedAtCommit is null
+                ? ForeignKeyCheckTime.Statement
+                : ForeignKeyCheckTime.Commit,
+            CheckTimeLocation = onReference.CheckedAtCommit,
             ForeignKeyName = onReference.ForeignKeyName,
         };
 

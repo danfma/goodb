@@ -654,9 +654,9 @@ public sealed class HoverTests
 
         await Assert.That(restrictAnnotationHover.Comment).Contains("ON DELETE RESTRICT");
         await Assert.That(Told(roomHover.Places)).IsEqualTo("Stay shop.stay.room_code");
-        await Assert.That(roomHover.Places[0].DeleteAction).IsEqualTo("ON DELETE RESTRICT");
+        await Assert.That(roomHover.Places[0].ForeignKeyClause).IsEqualTo("ON DELETE RESTRICT");
         await Assert.That(Told(backupHover.Places)).IsEqualTo("Stay shop.stay.backup_code");
-        await Assert.That(backupHover.Places[0].DeleteAction).IsEqualTo("ON DELETE SET NULL");
+        await Assert.That(backupHover.Places[0].ForeignKeyClause).IsEqualTo("ON DELETE SET NULL");
     }
 
     [Test]
@@ -695,6 +695,37 @@ public sealed class HoverTests
         await Assert
             .That(HoverOn(unit, "pick size", inside: "size").Declaration!)
             .Contains("size: Int");
+    }
+
+    [Test]
+    public async Task The_time_of_a_foreign_key_is_told_with_its_delete_rule()
+    {
+        const string schema = """
+            module shop
+
+            entity Room {
+              id: Int @primary
+            }
+
+            entity Stay {
+              id: Int @primary
+              room: Room @checked_at(commit)
+              former: Room? @when_deleted(null) @checked_at(commit)
+            }
+            """;
+
+        var annotation = HoverOn(schema, "checked_at(commit)");
+
+        await Assert.That(annotation.Declaration).IsEqualTo("@checked_at(commit)");
+        await Assert.That(annotation.Comment).Contains("DEFERRABLE INITIALLY DEFERRED");
+
+        await Assert
+            .That(HoverOn(schema, "room: Room").Places[0].ForeignKeyClause)
+            .IsEqualTo("DEFERRABLE INITIALLY DEFERRED");
+
+        await Assert
+            .That(HoverOn(schema, "former: Room").Places[0].ForeignKeyClause)
+            .IsEqualTo("ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED");
     }
 
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>

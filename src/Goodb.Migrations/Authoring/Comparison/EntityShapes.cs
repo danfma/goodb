@@ -182,6 +182,7 @@ internal static class EntityShapes
             {
                 KeyParts = KeyPartsOf(reference),
                 DeleteRule = reference.DeleteRule,
+                CheckTime = reference.CheckTime,
                 ForeignKeyName = reference.ForeignKeyName?.Name.Value,
             });
 
@@ -240,6 +241,7 @@ internal static class EntityShapes
             KeyParts = KeyPartsOf(reference),
             OwnReferenced = new EquatableArray<string>([.. own.Select(x => x.Referenced)]),
             DeleteRule = reference?.DeleteRule ?? ForeignKeyDeleteRule.None,
+            CheckTime = reference?.CheckTime ?? ForeignKeyCheckTime.Statement,
             ForeignKeyName = reference?.ForeignKeyName?.Name.Value,
         };
     }

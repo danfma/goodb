@@ -151,6 +151,13 @@ internal static class AnnotationPlacement
                 : $"'@when_deleted' only applies to a reference to an entity, not value member '{target.Name}'";
         }
 
+        if (definition.Name == AnnotationCatalog.CheckedAt)
+        {
+            return isScalar
+                ? $"'@checked_at' means nothing on scalar '{target.Name}'; write it on a reference to an entity"
+                : $"'@checked_at' says when a foreign key is checked, so it only applies to a reference to an entity, not value member '{target.Name}'";
+        }
+
         if (isScalar && definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default)
         {
             return $"'@{definition.Name}' means nothing on scalar '{target.Name}'; write it after the type of a member";
@@ -172,15 +179,20 @@ internal static class AnnotationPlacement
             : null;
     }
 
-    // A to-one reference takes '@column', '@when_deleted', '@foreign_key', '@unique' (over all its columns) and
-    // '@index'.
+    // A to-one reference takes '@column', '@when_deleted', '@checked_at', '@foreign_key', '@unique' (over all its
+    // columns) and '@index'.
     private static string? OverReference(
         AnnotationDefinition definition,
         Annotation annotation,
         AnnotationTarget target
     )
     {
-        if (definition.Name is AnnotationCatalog.Column or AnnotationCatalog.WhenDeleted)
+        if (
+            definition.Name
+            is AnnotationCatalog.Column
+                or AnnotationCatalog.WhenDeleted
+                or AnnotationCatalog.CheckedAt
+        )
         {
             return null;
         }

@@ -108,6 +108,13 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { DeleteRule = DeleteRuleOf(tokens, annotation, target) };
             }
+            else if (definition.Name == AnnotationCatalog.CheckedAt)
+            {
+                declared = declared with
+                {
+                    CheckedAtCommit = CheckedAtCommitOf(tokens, annotation, target),
+                };
+            }
             else if (definition.Name == AnnotationCatalog.ForeignKey)
             {
                 declared = declared with
@@ -175,6 +182,32 @@ internal static class DeclarationAnnotations
         }
 
         return new DeclaredDeleteRule(rule, annotation.Location);
+    }
+
+    // Null once what is wrong with '@checked_at' is said (ORM684).
+    private static LocationInfo? CheckedAtCommitOf(
+        TokenStream tokens,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        if (
+            !annotation.EndsInComma
+            && annotation.Arguments
+                is [{ Name: null, Kind: TokenKind.Identifier, Value: CheckTimeWords.Commit }]
+        )
+        {
+            return annotation.Location;
+        }
+
+        tokens.Report(
+            DiagnosticDescriptors.InvalidCheckedAt,
+            annotation.Location,
+            target.Name,
+            "expected 'commit', as in '@checked_at(commit)'; leave the annotation out for a foreign key that each statement checks"
+        );
+
+        return null;
     }
 
     // Null once what is wrong with '@foreign_key' is said (ORM625).

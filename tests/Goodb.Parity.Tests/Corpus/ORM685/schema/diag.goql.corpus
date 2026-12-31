@@ -1,0 +1,8 @@
+module app;
+
+entity Lead { id: Int @primary; }
+
+entity Contract {
+  id: Int @primary;
+  lead: Lead @when_deleted(restrict) @checked_at(commit);
+}

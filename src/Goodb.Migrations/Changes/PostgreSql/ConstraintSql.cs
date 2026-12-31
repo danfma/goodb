@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using static Goodb.Migrations.Changes.PostgreSql.ConstraintCatalog;
 using static Goodb.PostgreSql.PostgreSqlText;
 
@@ -83,6 +84,25 @@ internal static class ConstraintSql
         return new ChangeSql(Block(body), source);
     }
 
+    public static ChangeSql Retime(RetimeForeignKey change, StatementSource source)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+
+        var options =
+            change.Time == ForeignKeyCheckTime.Commit
+                ? SqlDialectRendererBase.CheckTimeClause(change.Time).Trim()
+                : "NOT DEFERRABLE";
+
+        // Every key over the columns, as for a drop: one that was left would go on being checked at the other time.
+        var body =
+            "DECLARE target name; BEGIN "
+            + $"FOR target IN SELECT k.conname {Of(table, 'f')} AND {IsForeignKey(change.ForeignKey)} "
+            + $"LOOP {Alter(table, "target", options)} END LOOP; "
+            + $"IF NOT FOUND THEN {RaiseMissing(table, change.ForeignKey)} END IF; END";
+
+        return new ChangeSql(Block(body), source);
+    }
+
     public static ChangeSql Rename(RenameConstraint change, StatementSource source)
     {
         var table = Renderer.QualifyTable(change.Table);
@@ -114,12 +134,19 @@ internal static class ConstraintSql
     {
         var table = Renderer.QualifyTable(change.Table);
         var (from, to) = (change.ForeignKey.Name, change.Name);
-        var missing = $"{table} has no foreign key \"{from}\" over the columns of its reference";
 
         return "DECLARE found name; BEGIN "
             + Found(table, 'f', IsForeignKey(change.ForeignKey), from, to)
-            + $"IF found IS NULL THEN RAISE EXCEPTION USING ERRCODE = '42704', MESSAGE = {Literal(missing)}; END IF; "
+            + $"IF found IS NULL THEN {RaiseMissing(table, change.ForeignKey)} END IF; "
             + $"IF found <> {Literal(to)}::name THEN {ConstraintCatalog.Rename(table, "found", to)} END IF; END";
+    }
+
+    private static string RaiseMissing(string table, ForeignKeyDef key)
+    {
+        var missing =
+            $"{table} has no foreign key \"{key.Name}\" over the columns of its reference";
+
+        return $"RAISE EXCEPTION USING ERRCODE = '42704', MESSAGE = {Literal(missing)};";
     }
 
     // Renames the constraint of the kind that 'isIt' finds, the one of the old name before any other. Nothing is run when
