@@ -10,6 +10,22 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>What the tests rely on when the database of each is a copy of one where the schema was created.</summary>
 public sealed class PostgresTemplateTests
 {
+    // What DatabaseCatalog does not read, and a copy that lost it would let a test pass over.
+    private const string Access = """
+        SELECT 'table ' || c.oid::regclass || ' of ' || pg_get_userbyid(c.relowner) || ' to '
+               || coalesce(c.relacl::text, '-') || ' rls ' || c.relrowsecurity || ' ' || c.relforcerowsecurity
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relkind IN ('r', 'p', 'v', 'S') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+        UNION ALL
+        SELECT 'policy ' || p.polname || ' on ' || p.polrelid::regclass || ' ' || p.polcmd::text || ' '
+               || p.polpermissive || ' ' || p.polroles::regrole[]::text || ' '
+               || coalesce(pg_get_expr(p.polqual, p.polrelid), '-') || ' '
+               || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '-')
+          FROM pg_policy p
+        UNION ALL
+        SELECT 'extension ' || extname || ' ' || extversion FROM pg_extension
+        """;
+
     [Test]
     public async Task A_store_of_the_harness_has_the_catalog_of_EnsureCreated()
     {
@@ -17,12 +33,15 @@ public sealed class PostgresTemplateTests
         await GoodbPostgres.EnsureCreatedAsync(created.ConnectionString);
         await using var harness = await ProviderHarness.CreateAsync("postgres");
 
-        var expected = await DatabaseCatalog.OfPostgreSqlAsync(created.ConnectionString);
-        var actual = await DatabaseCatalog.OfPostgreSqlAsync(harness.ConnectionString);
+        var expected = await CatalogAsync(created.ConnectionString);
+        var actual = await CatalogAsync(harness.ConnectionString);
 
-        await Assert
-            .That(expected.Count(x => x.StartsWith("column ", StringComparison.Ordinal)))
-            .IsGreaterThan(0);
+        foreach (var kind in new[] { "column ", "table ", "policy ", "extension citext" })
+        {
+            await Assert
+                .That(expected.Any(x => x.StartsWith(kind, StringComparison.Ordinal)))
+                .IsTrue();
+        }
 
         await Assert.That(actual.Except(expected)).IsEmpty();
         await Assert.That(expected.Except(actual)).IsEmpty();
@@ -104,6 +123,22 @@ public sealed class PostgresTemplateTests
             .Throws<PostgresException>();
 
         await Assert.That(refusal!.SqlState).IsEqualTo(PostgresErrorCodes.InvalidCatalogName);
+    }
+
+    private static async Task<List<string>> CatalogAsync(string connectionString)
+    {
+        var lines = await DatabaseCatalog.OfPostgreSqlAsync(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(Access, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            lines.Add(reader.GetString(0));
+        }
+
+        return lines;
     }
 
     private static async Task ExecuteAsync(string connectionString, string sql)

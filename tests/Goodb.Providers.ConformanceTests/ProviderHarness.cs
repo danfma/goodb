@@ -11,8 +11,8 @@ namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
 /// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against a database
-/// of its own, a copy of one where the schema was created once (<see cref="PostgresTemplate"/>); SQLite runs against a fresh shared in-memory store (no Docker), where it is created. Either way the
-/// schema is there and an <see cref="ISessionFactory"/> with the generated units is returned. Each
+/// of its own, a copy of one where the schema was created once (<see cref="PostgresTemplate"/>); SQLite runs
+/// against a fresh shared in-memory store (no Docker), where it is created. Either way the schema is there and an <see cref="ISessionFactory"/> with the generated units is returned. Each
 /// instance is an isolated store; dispose tears it down.
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable

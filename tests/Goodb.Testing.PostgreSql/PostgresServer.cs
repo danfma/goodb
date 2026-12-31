@@ -55,9 +55,9 @@ public static class PostgresServer
         }
     }
 
-    // Every test has pools of its own, and they add up to more than the 100 connections of the default. Each creates the
-    // tables of a whole project in one transaction, which locks every one of them and its indexes, and those that run
-    // together do not fit into the 64 locks for each connection of the default ("out of shared memory").
+    // Every test has pools of its own, and they add up to more than the 100 connections of the default. A test that
+    // creates the schema, and a template, creates the tables of a whole project in one transaction, which locks every one
+    // of them and its indexes, and those that run together do not fit into the 64 locks for each connection of the default ("out of shared memory").
     private static async Task<PostgreSqlContainer> StartAsync()
     {
         var server = new PostgreSqlBuilder("postgres:16-alpine")
