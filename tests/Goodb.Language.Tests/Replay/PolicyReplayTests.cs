@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 
 namespace Goodb.Language.Tests.Replay;
 
@@ -53,6 +54,21 @@ public class PolicyReplayTests
         await Assert
             .That(removed.Modules.Single().Entities.Single().Policies.Single().HoldsEverywhere)
             .IsTrue();
+    }
+
+    // 215: ORM696 is of the sources. An applied migration is not written again, so the replay says
+    // nothing of it. Whether SQLite takes the migration is said when it is applied.
+    [Test]
+    public async Task A_policy_of_every_database_is_replayed_for_SQLite_alone()
+    {
+        var brought = Created.Replace("postgres::policy", "policy");
+
+        const string corrected =
+            "module app\nalter entity Note { remove policy(tenant_id == session::tenant_id) }";
+
+        var said = Replayed.Said(Replayed.Run(TargetDatabase.Sqlite, brought, corrected));
+
+        await Assert.That(said).IsEqualTo("");
     }
 
     // The SQL of each statement runs where it stands (065).

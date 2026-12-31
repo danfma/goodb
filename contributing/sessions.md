@@ -28,7 +28,8 @@ For who changes a session, a provider or what isolates rows. A mistake here show
   ([065](../specs/065-role-policies/spec.md)).
 - `to:` policies add rows to the others, since PostgreSQL joins them with `OR`. `RoleAdmission` is the one rule of who
   enters without values, for `Goodb.Core` and for the provider.
-- SQLite isolates nothing. It refuses `@policy`, and runs `@postgres::policy` without isolation. Do not write a test of
+- SQLite isolates nothing. It refuses `@policy` (in the build where the project is of SQLite alone, `ORM696`, and else when
+  the schema is applied), and runs `@postgres::policy` without isolation. Do not write a test of
   isolation for it, or a guide that promises any.
 - A table of the items of a collection has the policy of its owner (`OwnerRowExpr`,
   [048](../specs/048-collection-tables/spec.md)).

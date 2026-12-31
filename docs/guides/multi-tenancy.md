@@ -2,7 +2,7 @@
 
 **SQLite does not isolate tenants.** A schema with `postgres::policy` runs on SQLite, and every session there reads and
 writes the rows of every tenant. Only PostgreSQL holds a policy. If other databases must never run without it, write
-`policy`, which SQLite refuses.
+`policy`, which SQLite refuses: a project whose `GoodbDatabases` is `Sqlite` alone does not build with it (`ORM696`).
 
 ## The Schema
 
@@ -472,6 +472,9 @@ The `goodb migration` command writes and applies session values and policies:
 | `policy` | applying the schema, applying the migration that brings the policy and running a unit over it are refused, with an error that names `postgres::policy` |
 | `postgres::policy` | everything runs, **without the isolation** |
 | both | refused, as with `policy` |
+
+A project whose `GoodbDatabases` is `Sqlite` alone is told of a `policy` by the build (`ORM696`), where it is written. Such
+a project has no isolation by the database: compare the session value in the `where` of each unit.
 
 `session::name` works in units and in `@default`: the value of the session is bound as a parameter, and a session
 without values throws. A column has no default of the database for it.

@@ -57,8 +57,10 @@ public sealed class ParityTests
 
         var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
         {
-            // Only a project of SQLite alone is told that it cannot lock rows (059) or use skip locked.
-            Database = rule is "ORM494" or "ORM654" ? TargetDatabase.Sqlite : TargetDatabase.Every,
+            // Only a project of SQLite alone is told that it cannot lock rows (059), use skip locked or hold a policy.
+            Database = rule is "ORM494" or "ORM654" or "ORM696"
+                ? TargetDatabase.Sqlite
+                : TargetDatabase.Every,
 
             Accessibility =
                 rule == "ORM495" ? TypeAccessibility.Unrecognized : TypeAccessibility.Public,

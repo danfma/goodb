@@ -3546,6 +3546,17 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM696 — a <c>policy</c> of every database in a project of SQLite alone (041, 095).</summary>
+    public static readonly DiagnosticDescriptor PolicyThatSqliteCannotHold = new(
+        id: "ORM696",
+        title: "'policy' in a project of SQLite alone",
+        messageFormat: "'{0}' has a 'policy', which every database has to hold, and the project runs on SQLite alone (GoodbDatabases), which has no policies and refuses to run with it; "
+            + "take it out and compare the session value in the 'where' of each unit, or write 'postgres::policy' if every session on SQLite may read and write every row",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

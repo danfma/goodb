@@ -105,6 +105,78 @@ public sealed class ProjectDatabasesTests
         await Assert.That(Ids(Run(value, former: null, schema))).IsEqualTo(expected);
     }
 
+    // 215: SQLite holds no policy, so one that every database has to hold is an error at its place.
+    [Test]
+    [Arguments("Sqlite", "policy(t == session::t)", "ORM696")]
+    [Arguments("Sqlite", "postgres::policy(t == session::t)", "")]
+    [Arguments("Sqlite", "postgres::policy(t == session::t); policy(n == session::n)", "ORM696")]
+    [Arguments("Sqlite", "policy(t == session::t); policy(n == session::n)", "ORM696,ORM696")]
+    [Arguments("PostgreSql", "policy(t == session::t)", "")]
+    [Arguments("PostgreSql|Sqlite", "policy(t == session::t)", "")]
+    public async Task SQLite_alone_is_refused_a_policy_of_every_database(
+        string value,
+        string rules,
+        string expected
+    )
+    {
+        var schema =
+            "module app\nsession t: Uuid\nsession n: Int\n"
+            + $"entity A {{ id: Int @primary; t: Uuid; n: Int; rules {{ {rules} }} }}";
+
+        await Assert.That(Ids(Run(value, former: null, schema))).IsEqualTo(expected);
+    }
+
+    // What entities of several files inherit is told once, where it is written.
+    [Test]
+    [Arguments("trait")]
+    [Arguments("abstract entity")]
+    public async Task An_inherited_policy_is_refused_once_at_its_place(string kind)
+    {
+        var problems = Run(
+            "Sqlite",
+            former: null,
+            "module app\nentity A extending Owned { id: Int @primary }\nentity B extending Owned { id: Int @primary }",
+            "module app\nentity C extending Owned { id: Int @primary }",
+            $"module app\nsession t: Uuid\n{kind} Owned {{\n  t: Uuid\n  rules {{\n    policy(t == session::t)\n  }}\n}}"
+        );
+
+        var problem = problems.Single();
+
+        await Assert.That(problem.Id).IsEqualTo("ORM696");
+        await Assert.That(problem.Severity).IsEqualTo(DiagnosticSeverity.Error);
+        await Assert.That(problem.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(5);
+        await Assert.That(Text(problem)).Contains("'Owned' has a 'policy'");
+        await Assert.That(Text(problem)).Contains("'postgres::policy'");
+    }
+
+    // An entity that extends it tomorrow would have a policy that nothing holds.
+    [Test]
+    public async Task A_policy_of_a_trait_that_no_entity_extends_is_refused()
+    {
+        const string schema =
+            "module app\nsession t: Uuid\ntrait Owned { t: Uuid; rules { policy(t == session::t) } }";
+
+        await Assert.That(Ids(Run("Sqlite", former: null, schema))).IsEqualTo("ORM696");
+    }
+
+    // The items of a collection with a table have the policy of the owner, which is told once.
+    [Test]
+    public async Task The_table_of_a_collection_does_not_tell_the_policy_of_its_owner_again()
+    {
+        const string schema = """
+            module app
+            session t: Uuid
+            entity A {
+              id: Int @primary
+              t: Uuid
+              tags: Set<String>(table: "tags")
+              rules { policy(t == session::t) }
+            }
+            """;
+
+        await Assert.That(Ids(Run("Sqlite", former: null, schema))).IsEqualTo("ORM696");
+    }
+
     // SQLite has one set of names for its tables and indexes, and none for the constraints of a schema.
     [Test]
     [Arguments(

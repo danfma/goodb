@@ -27,6 +27,18 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   version 0.39.0. Hover shows the default, and completion offers `= null` after the `?`, and `null`, `true` and `false`
   after the `=`.
 
+### Break — a `policy` in a project of SQLite alone is an error of the build (#215)
+
+- With `<GoodbDatabases>Sqlite</GoodbDatabases>`, a `policy` that every database has to hold is `ORM696`, at the policy. It
+  built, and `EnsureCreatedAsync`, `goodb migration apply` and the units of the entity refused it later, since SQLite has
+  no policies.
+- **Who has to change something**: a project that referenced only the provider of SQLite, says `Sqlite` alone now, and has
+  such a `policy`. It no longer builds.
+- Take it out and compare the session value in the `where` of each unit, or write `postgres::policy`, with which every
+  session on SQLite reads and writes every row. Projects of both databases, and `postgres::policy`, are as before.
+- SQLite refuses a migration that brings the policy even when a later one removes it. If no database has applied it,
+  correct it there too and run `goodb migration lock`.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

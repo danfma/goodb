@@ -35,6 +35,9 @@ And `PreparedStatement` prepared nothing.
 - Still said with `Sqlite` alone, as rules of the language: two constraints of one table that are the same in 63 bytes,
   since a migration finds a constraint by them on either database; a key of more than 32 columns; and what is not well
   formed in a `postgres::policy`.
+- With `Sqlite` alone, a `policy` that every database has to hold is `ORM696`, where it is written (#215), also in a
+  `trait` that no entity extends yet: SQLite refuses to run with it. `postgres::policy` stays, and isolates nothing
+  there. It is said of the `.goql` files and not of migrations, which are not written again once they were applied.
 - The list may stand over several lines. The editor reads it from `Directory.Build.targets` too.
 
 ## 2. The generated code

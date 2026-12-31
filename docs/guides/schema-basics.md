@@ -376,7 +376,8 @@ The primary key and each unique constraint are the keys an [upsert](mutations.md
 
 `session tenant_id: Uuid` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front
 of an entity or a trait keeps each session to its own rows (`@postgres::policy` on PostgreSQL alone, without isolation on
-SQLite). See [multi-tenancy](multi-tenancy.md), with what a policy does not protect.
+SQLite; a project of SQLite alone does not build with `@policy`, `ORM696`).
+See [multi-tenancy](multi-tenancy.md), with what a policy does not protect.
 
 ## Current Sample
 
