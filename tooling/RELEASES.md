@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Editors — completion offers the rows alone after `group` (#301)
+
+- A `let`, and a row of an outer query, were offered there, and the build refused them (`ORM616`).
+
 ### Language — a `policy` over a `JsonText` is no longer told to compare it (#278)
 
 - `ORM358` of a path into a `JsonText` in a `policy` ended with "compare '…' itself", which is refused too.

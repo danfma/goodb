@@ -21,7 +21,7 @@ internal sealed partial class UnitParser
 
         _pos++; // 'group'
 
-        if (ParseGroupedRows() is not { } rows)
+        if (ParseGroupedRows(blockMark) is not { } rows)
         {
             return false;
         }
@@ -151,12 +151,17 @@ internal sealed partial class UnitParser
         return (alias, aliasLocation);
     }
 
-    private GroupedRows? ParseGroupedRows()
+    private GroupedRows? ParseGroupedRows(int blockMark)
     {
+        // Only a row of this block is grouped: no 'let', and no row of an outer query.
         CursorHere?.Takes(
             new ExpectedValue(
                 _cursor!.CurrentScope with
                 {
+                    Names =
+                    [
+                        .. _names.Snapshot().Skip(blockMark).Where(x => x.Origin == NameOrigin.Row),
+                    ],
                     Parameters = [],
                     Bindings = [],
                 },
