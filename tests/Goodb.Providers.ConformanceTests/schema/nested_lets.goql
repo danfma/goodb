@@ -145,7 +145,7 @@ query of_a_value_of_the_outermost_row() {
       from s in Spot
       let k = o.id + 1
       where k > 0
-      select { s.line; s.place; k; n = max(from i in Item let n = next_after(k) select n) }
+      select { s.line; s.place; k; n = max(from i in Item let n = next_after(k) select given(n)) }
     )
   }
 }

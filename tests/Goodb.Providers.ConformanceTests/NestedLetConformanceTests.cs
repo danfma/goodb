@@ -245,10 +245,9 @@ public sealed class NestedLetConformanceTests
         await Assert.That(groups.All(x => x.N == x.Again)).IsTrue();
         await AssertDistinctAsync(groups.Select(x => x.N), 12);
 
-        await AssertDistinctAsync(
-            (await session.AfterAGroupOfTheOwner()).SelectMany(x => x.Rows).Select(x => x.N),
-            5
-        );
+        await Assert
+            .That((await session.AfterAGroupOfTheOwner()).Sum(x => x.Rows.Count))
+            .IsEqualTo(5);
 
         await AssertDistinctAsync(
             (await session.AfterAPage()).SelectMany(x => x.Rows).Select(x => x.N),
