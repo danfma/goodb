@@ -232,10 +232,14 @@ function net(total: Decimal, discount: Decimal?) {
   computed once for each row, as on SQLite and as the same `let` gives when it is read once. That holds after a `join`, a
   page and a `group` with a page. The SQL of these queries changes; a `let` that calls no function of the database keeps its
   own.
-- **Correction, on both databases**: such a `let` of an inner query, as `(from o in Order let m = new_id() select { o.id; m })`
-  for each customer, had the same values for every customer, also where it is read once. It is another one for each row of both
-  loops now, also in an aggregate, `any` and `all`. After a `group` of the inner query nothing can tie it,
-  and its SQL is as it was.
+- **Correction, on both databases**: such a `let` of an inner query that is read twice or more, as
+  `(from o in Order let m = new_id() select { o.id; m; again = m })` for each customer, had the same values for every
+  customer. It is another one for each row of both loops now, also in an aggregate, `any` and `all`. After a `group` of the
+  inner query nothing can tie it, and its SQL is as it was.
+- A `let` that is read once is written where it is read, as before. So a function that gives a new value each time may give
+  the same one for several outer rows, or another one, and an index over the function serves the condition. One that is read
+  twice or more is computed once for each row, before any `? :`, `??`, `&&` or `||` that reads it is judged: a call that can
+  fail belongs inside the branch and not in the `let`.
 
 ### Indexes — the call of a function (101, #203)
 
