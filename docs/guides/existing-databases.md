@@ -322,8 +322,9 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   rebuild inside the transaction with the printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run
   `PRAGMA foreign_keys = ON` after `COMMIT`. Where only the time differs, the key is altered and keeps all else that it
   says. One that is made again keeps the `ON DELETE` rule and the time that the schema does not declare, and the message
-  says what else it would lose, as an `ON UPDATE`. `status` reports the mismatch as `Diverged` (`ORM598`) with the same
-  instructions until the database matches (a foreign key that is missing altogether is reported as `ORM645` above).
+  says what else it would lose, as an `ON UPDATE`, and which columns a delete no longer sets to null. `status` reports
+  the mismatch as `Diverged` (`ORM598`) with the same instructions until the database matches (a foreign key that is
+  missing altogether is reported as `ORM645` above).
 - **What the database says of a foreign key and the schema does not** is at most a remark of `baseline` and `status`,
   and never a failure: `ON DELETE CASCADE`, `SET NULL` or `RESTRICT` without `@when_deleted`, and
   `DEFERRABLE INITIALLY DEFERRED` without `@checked_at(commit)`. (`DEFERRABLE INITIALLY IMMEDIATE` is checked by each

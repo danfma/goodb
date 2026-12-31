@@ -39,6 +39,16 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - SQLite refuses a migration that brings the policy even when a later one removes it. If no database has applied it,
   correct it there too and run `goodb migration lock`.
 
+### Migrations — `ORM598` says more exactly what to do (#237)
+
+- A foreign key that is made again over other columns, where the one of the database has `ON DELETE SET NULL` and the
+  schema declares no `@when_deleted`: the message names the columns that are no longer set to null. It said that the whole
+  clause would be lost and to add it, with columns that the new key may not have.
+- On PostgreSQL, a key that is `NOT VALID` and is checked at another time than the schema says is told both at once:
+  `ALTER CONSTRAINT` in `ORM598`, and `VALIDATE CONSTRAINT` in the warning. The second came only after the first was done.
+- On SQLite, the time is to be written in place of the whole `[NOT] DEFERRABLE [INITIALLY …]` of the clause, so that no
+  `NOT` stays before it.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was
