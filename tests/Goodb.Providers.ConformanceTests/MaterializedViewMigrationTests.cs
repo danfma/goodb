@@ -248,6 +248,7 @@ public sealed class MaterializedViewMigrationTests
         await Assert
             .That(report.Refusal?.Message)
             .Contains("\"sales\".\"daily\" has rows that repeat (\"shop\")");
+
         await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
     }
 
@@ -272,9 +273,11 @@ public sealed class MaterializedViewMigrationTests
         var directory = Directory(Sales, Rows, Another, OverAnother);
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
         var script = MigrationScript
             .Write(directory.Sequence, "1", 4, allowDestructive: false)
             .Script!;
+
         var byPsql = await database.RunWithPsqlAsync(script);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM699");
@@ -283,13 +286,104 @@ public sealed class MaterializedViewMigrationTests
         await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
     }
 
+    // A person may give row security to a table of the project, of which the schema says nothing.
+    [Test]
+    public async Task One_over_a_table_that_got_row_security_by_hand_is_refused()
+    {
+        await using var database = await GivenAsync(byScript: false, Sales, Rows);
+        await database.ExecuteAsync(RowSecurity);
+        var directory = Directory(Sales, Rows, Daily);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        var script = MigrationScript
+            .Write(directory.Sequence, "1", 3, allowDestructive: false)
+            .Script!;
+
+        var byPsql = await database.RunWithPsqlAsync(script);
+
+        const string refused =
+            "'Daily' is materialized and reads \"sales\".\"sale\", and that table has row level security";
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM699");
+        await Assert.That(report.Refusal!.Message).Contains(refused);
+        await Assert.That(byPsql).Contains($"ORM699: {refused}");
+        await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
+    }
+
+    // What the same file writes after it made the view is in the view when it ends, and in one that reads that one.
+    [Test]
+    [Arguments("insert Sale s { s.id = 4; s.shop = 3; s.amount = 40 }", true)]
+    [Arguments("insert Sale s { s.id = 4; s.shop = 3; s.amount = 40 }", false)]
+    [Arguments("sql { INSERT INTO sales.sale (id, shop, amount) VALUES (4, 3, 40); }", true)]
+    [Arguments("sql { INSERT INTO sales.sale (id, shop, amount) VALUES (4, 3, 40); }", false)]
+    public async Task What_a_file_writes_after_it_is_in_its_rows(string written, bool byScript)
+    {
+        const string over =
+            "create @materialized view Best { from d in Daily where d.total > 26 select { d.shop } }";
+
+        await using var database = await GivenAsync(
+            byScript,
+            Sales,
+            Rows,
+            $"{Daily}\n{over}\n{written}"
+        );
+
+        await Assert.That(await database.RowsAsync(Total)).IsEquivalentTo(["1|25", "2|30", "3|40"]);
+
+        await Assert
+            .That(await database.RowsAsync("SELECT shop FROM sales.best ORDER BY 1"))
+            .IsEquivalentTo(["2", "3"]);
+    }
+
+    // A mutation says when one that was there is read again, and so does a migration that makes it again.
+    [Test]
+    public async Task What_a_later_file_writes_waits_for_a_refresh()
+    {
+        await using var database = await GivenAsync(
+            byScript: false,
+            Sales,
+            Rows,
+            Daily,
+            "module sales\ninsert Sale s { s.id = 4; s.shop = 3; s.amount = 40 }"
+        );
+
+        await Assert.That(await database.RowsAsync(Total)).IsEquivalentTo(["1|25", "2|30"]);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Its_rules_change_beside_a_view_that_is_adopted(bool byScript)
+    {
+        const string external = "external view sales.Seen { shop: Int }";
+        var altered =
+            $"module sales\nalter @materialized view Daily {{ {Query} rules {{ index(total) }} }}\nadopt view Seen {{ from s in Sale select {{ s.shop }} }}";
+
+        await using var database = await GivenAsync(byScript, Sales, Rows, Daily);
+
+        await database.ExecuteAsync(
+            "CREATE VIEW sales.seen WITH (security_invoker = true) AS SELECT s.shop FROM sales.sale s"
+        );
+
+        await GiveAsync(database, byScript, from: 4, [Sales, Rows, Daily, external, altered]);
+
+        await Assert.That(await database.RowsAsync(Indexes)).IsEquivalentTo(["daily_total_idx"]);
+
+        await Assert
+            .That((await StatusAsync(database, Sales, Rows, Daily, external, altered)).Divergences)
+            .IsEmpty();
+    }
+
     [Test]
     public async Task Status_says_that_a_table_under_it_has_row_security_since()
     {
         await using var database = await GivenAsync(byScript: false, Sales, Rows);
+
         await database.ExecuteAsync(
             "CREATE VIEW sales.seen AS SELECT shop, amount FROM sales.sale"
         );
+
         await GiveAsync(database, byScript: false, from: 3, [Sales, Rows, Another, OverAnother]);
         var before = await StatusAsync(database, Sales, Rows, Another, OverAnother);
         await database.ExecuteAsync(RowSecurity);
@@ -342,6 +436,7 @@ public sealed class MaterializedViewMigrationTests
             "module sales\nadopt @materialized view Daily { from s in Sale select { s.shop; total = s.amount } rules { primary(shop) } }";
 
         await using var database = await GivenAsync(byScript: false, Sales);
+
         await database.ExecuteAsync(
             "CREATE MATERIALIZED VIEW sales.daily AS SELECT s.shop, s.amount AS total FROM sales.sale s; "
                 + sql
@@ -377,6 +472,7 @@ public sealed class MaterializedViewMigrationTests
         ];
 
         await database.AppliesAsync(files);
+
         await database.ExecuteAsync(
             "INSERT INTO \"sales.sale\" (id, shop, amount) VALUES (1, 1, 5), (2, 1, 20)"
         );
@@ -389,12 +485,29 @@ public sealed class MaterializedViewMigrationTests
         await Assert
             .That(await database.RowsAsync("SELECT shop, total FROM \"sales.daily\""))
             .IsEquivalentTo(["1|25"]);
+
         await Assert
             .That(
                 await database.RowsAsync("SELECT type FROM sqlite_schema WHERE name LIKE '%daily%'")
             )
             .IsEquivalentTo(["view"]);
+
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    public async Task SQLite_is_told_to_make_a_view_as_its_script_does()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Sales, Daily);
+        await database.ExecuteAsync("DROP VIEW \"sales.daily\"");
+
+        var status = await new MigrationStatusReader(
+            SqliteDirectory(Sales, Daily).Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Divergences[0].Message).Contains("Run its 'CREATE VIEW'");
     }
 
     private static async Task<MigrationStatus> StatusAsync(

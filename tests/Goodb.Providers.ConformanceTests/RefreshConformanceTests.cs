@@ -40,6 +40,7 @@ public sealed class RefreshConformanceTests
 
         await Assert.That(former).IsEqualTo(before);
         await Assert.That(await ShownAsync(session)).IsEqualTo("1:20");
+
         await Assert
             .That((await session.TakingsGoodShops()).Select(x => x.Shop))
             .IsEquivalentTo([1]);

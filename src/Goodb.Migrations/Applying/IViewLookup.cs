@@ -56,4 +56,7 @@ internal interface IViewLookup
         TableRef view,
         CancellationToken cancellationToken
     );
+
+    /// <summary>The first words of the statement that makes the view there.</summary>
+    string CreationOf(ResolvedView view);
 }

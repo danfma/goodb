@@ -12,13 +12,15 @@ internal static class RowSecurityUnderView
     /// <summary>The code of the refusal, which <c>RAISE</c> starts its message with.</summary>
     public const string Code = "ORM699";
 
+    private const string Advice = "it would show the rows of every tenant; remove '@materialized'";
+
     /// <summary>
     /// A row for each table that has it, in order: its schema, its name, and what it is read through, which is empty for
     /// one that is read without anything external. A relation that is not there has none.
     /// </summary>
     public static string Question(
         IReadOnlyList<ExternalRead> reads,
-        IReadOnlyList<TableRef> ownReads
+        IReadOnlyCollection<TableRef> ownReads
     )
     {
         var roots = reads
@@ -45,23 +47,26 @@ internal static class RowSecurityUnderView
     /// <param name="table">The table, as PostgreSQL quotes it.</param>
     /// <param name="through">What it is read through, or empty.</param>
     public static string Message(string view, string table, string through) =>
-        through.Length == 0
-            ? $"'{view}' is materialized and reads {table}, and that table has row level security: {Advice}"
-            : $"'{view}' is materialized and reads {table} through '{through}', and that table has row level security: {Advice}";
+        Said(view, table, through.Length == 0 ? string.Empty : $" through '{through}'");
 
     /// <summary>The body of the block that fails with the first of them.</summary>
-    public static string Refusal(string view, IReadOnlyList<ExternalRead> reads)
+    public static string Refusal(
+        string view,
+        IReadOnlyList<ExternalRead> reads,
+        IReadOnlyCollection<TableRef> ownReads
+    )
     {
         // The places of 'format' stand where the message has the table and what it is read through.
-        var message = Message(Escaped(view), "\"%s\".\"%s\"", "%s");
+        var message = Said(Escaped(view), "\"%s\".\"%s\"", "%s");
 
         return " DECLARE held record; BEGIN "
-            + $"SELECT * INTO held FROM ({Question(reads, [])}) AS tables(schema_name, table_name, said) LIMIT 1; "
+            + $"SELECT * INTO held FROM ({Question(reads, ownReads)}) AS tables(schema_name, table_name, said) LIMIT 1; "
             + $"IF held.table_name IS NOT NULL THEN RAISE EXCEPTION USING MESSAGE = format({Literal($"{Code}: {message}")}, "
-            + "replace(held.schema_name, '\"', '\"\"'), replace(held.table_name, '\"', '\"\"'), held.said); END IF; END ";
+            + "replace(held.schema_name, '\"', '\"\"'), replace(held.table_name, '\"', '\"\"'), CASE held.said WHEN '' THEN '' ELSE ' through ''' || held.said || '''' END); END IF; END ";
     }
 
-    private const string Advice = "it would show the rows of every tenant; remove '@materialized'";
+    private static string Said(string view, string table, string way) =>
+        $"'{view}' is materialized and reads {table}{way}, and that table has row level security: {Advice}";
 
     private static string Escaped(string text) => text.Replace("%", "%%");
 

@@ -84,6 +84,11 @@ internal sealed class MigrationTranslation
                 );
 
                 Run(migration, units, i);
+
+                if (MayWriteRows(units[i].Steps[0]))
+                {
+                    _views.RowsMayChange();
+                }
             }
             else if (units[i].Statement is ExtensionStatement extension)
             {
@@ -140,6 +145,7 @@ internal sealed class MigrationTranslation
         if (steps.Count > 0)
         {
             migration.AddFollowing(_views.TakeTo(steps[^1].After), _tables);
+            migration.AddFollowing(_views.CatchUp(), _tables);
         }
 
         Judge(migration, adopted, steps, before);
@@ -300,6 +306,11 @@ internal sealed class MigrationTranslation
                 throw new NotSupportedException(unit.Statement.GetType().Name);
         }
     }
+
+    // The SQL of a person is not read, so it counts as what writes. After a 'declare' every view is made again.
+    private bool MayWriteRows(ReplayStep step) =>
+        step is DataStep
+        || step.Statement is SqlBlock sql && sql.Dialects.HasFlag(_database.Dialect);
 
     // A call that has no name here has no SQL to be written in, so the statement gives no change.
     private void Write(Translating migration, ReplayUnit unit, DataStep data)

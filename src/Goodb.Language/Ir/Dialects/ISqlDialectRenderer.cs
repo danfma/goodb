@@ -106,9 +106,16 @@ internal interface ISqlDialectRenderer
 
     /// <summary>
     /// The statement that fails where a table under what a materialized view reads has row level security (099,
-    /// <c>ORM699</c>); empty for a database that has none, and for a view that reads nothing external.
+    /// <c>ORM699</c>); empty for a database that has none.
     /// </summary>
-    string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads);
+    /// <param name="view">The view, as the project names it.</param>
+    /// <param name="reads">What it reads that something else makes.</param>
+    /// <param name="ownReads">What it reads itself, whose row security a person may have turned on.</param>
+    string RefuseRowSecurityUnder(
+        string view,
+        IReadOnlyList<ExternalRead> reads,
+        IReadOnlyCollection<TableRef> ownReads
+    );
 
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its

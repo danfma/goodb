@@ -69,3 +69,18 @@ internal sealed class MakeView(ResolvedView wanted, ViewNote? note) : DatabaseCh
 
     public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
 }
+
+/// <summary>
+/// Reads the rows of a materialized view again (099): of one that the same migration made before something that may have
+/// written what it reads.
+/// </summary>
+/// <param name="view">What the database calls it.</param>
+internal sealed class RefreshView(TableRef view) : DatabaseChange
+{
+    public TableRef View { get; } = view;
+
+    // As when it was made.
+    public override bool TouchesRows => true;
+
+    public override IEnumerable<string> Schemas => View.Schema is { } schema ? [schema] : [];
+}

@@ -71,6 +71,7 @@ public sealed class MaterializedViewTests
         );
 
         await Assert.That(said).HasSingleItem();
+
         await Assert
             .That(said[0])
             .StartsWith("ORM688")
@@ -110,6 +111,7 @@ public sealed class MaterializedViewTests
         );
 
         await Assert.That(said).HasSingleItem();
+
         await Assert
             .That(said[0])
             .IsEqualTo(
@@ -132,6 +134,7 @@ public sealed class MaterializedViewTests
         var said = UnitRun.Diagnostics(views);
 
         await Assert.That(said).HasSingleItem();
+
         await Assert
             .That(said[0])
             .StartsWith("ORM688 '")
@@ -163,15 +166,19 @@ public sealed class MaterializedViewTests
             .Contains(
                 "CREATE MATERIALIZED VIEW \"app\".\"read\" (\"title\", \"words\") AS SELECT "
             );
+
         await Assert
             .That(source)
             .Contains(
                 " WITH DATA; CREATE UNIQUE INDEX \"read_pkey\" ON \"app\".\"read\" (\"title\"); CREATE INDEX \"read_words_idx\" ON \"app\".\"read\" (\"words\" DESC"
             );
+
         await Assert.That(source).Contains("relkind = 'm'");
+
         await Assert
             .That(source)
             .Contains("CREATE VIEW \"app.read\" (\"title\", \"words\") AS SELECT ");
+
         await Assert.That(source).DoesNotContain("ReadKey");
     }
 

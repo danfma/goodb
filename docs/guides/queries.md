@@ -892,7 +892,7 @@ mutation refresh_customer_totals() {
   PostgreSQL, and SQLite gets none. A `primary` gives no key type and no `GetAsync`: read the view with a query. Two rows with one key
   make the migration or the `refresh` fail.
 - **It has no policies.** What it keeps is what its owner read, and who may read the view reads all of it. So one that reads an entity
-  with a policy is refused, through other views too (`ORM688`), and what an external table has is asked of the database before the view is
+  with a policy is refused, through other views too (`ORM688`), and the database is asked for row level security that the schema does not say before the view is
   made (`ORM699`).
 - It takes no `std::now()`, which would be the time of the last `refresh`.
 - It is made with its rows, which takes as long as its query does.

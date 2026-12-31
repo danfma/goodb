@@ -73,6 +73,9 @@ internal sealed class SqliteViewLookup(IDbSession session) : IViewLookup
     }
 
     /// <inheritdoc/>
+    public string CreationOf(ResolvedView view) => "CREATE VIEW";
+
+    /// <inheritdoc/>
     /// <remarks>SQLite has no policies, and keeps no rows of a view.</remarks>
     public ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
         ResolvedView view,

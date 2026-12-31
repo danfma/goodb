@@ -632,10 +632,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override bool KeepsRowsOfViews => true;
 
-    public override string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads) =>
-        reads.Count == 0
-            ? string.Empty
-            : "DO " + DollarQuote(RowSecurityUnderView.Refusal(view, reads));
+    public override string RefuseRowSecurityUnder(
+        string view,
+        IReadOnlyList<ExternalRead> reads,
+        IReadOnlyCollection<TableRef> ownReads
+    ) => "DO " + DollarQuote(RowSecurityUnderView.Refusal(view, reads, ownReads));
 
     public override string ViewExists(TableRef view, bool isMaterialized) =>
         $"SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass('{QualifyTable(view).Replace("'", "''")}') AND relkind = '{(isMaterialized ? 'm' : 'v')}'";

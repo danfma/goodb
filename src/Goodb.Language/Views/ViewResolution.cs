@@ -166,7 +166,7 @@ internal sealed class ViewResolution(
         );
 
         var name = EntityTables.Of(model, seen.DefaultSchema, naming);
-        IReadOnlyList<ResolvedView> readsViews = [.. _views.Where(x => tables.Contains(x.Name))];
+        var readsViews = _views.Where(x => tables.Contains(x.Name)).ToList();
 
         var resolved = new ResolvedView(
             model,

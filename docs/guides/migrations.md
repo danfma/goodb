@@ -324,7 +324,10 @@ alter @materialized view shop.StatusTotal {
 - An `alter view` that changes the `rules` alone makes and drops indexes, and the rows stay.
 - One that takes or leaves `@materialized` makes the view again.
 - An index that no migration made is lost with the view, so the migration stops when the view has to be made again: write it in `rules`, or drop it in a `sql` block before.
-- `apply` asks PostgreSQL whether an external table under it has row level security, and refuses it then (`ORM699`) before the view is made. A script asks
+- A data statement or a `sql` block that comes after it in the same file may write what it reads, so the file ends with a `REFRESH` of
+  it. A view that an older migration made is not read again: its rows wait for the next `refresh` of the application.
+- The keys hold for the rows that are there when it is made: write what corrects the rows before it.
+- `apply` asks PostgreSQL whether a table under it has row level security, and refuses it then (`ORM699`) before the view is made. A script asks
   the same, and `status` tells of one that got it later.
 
 ### External Views

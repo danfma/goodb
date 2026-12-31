@@ -95,8 +95,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A materialized view has no row level security, so nothing that has some may be under it (099). The build knows the policies of the
-  schema (`MaterializedViewRules`). What is external is asked of the catalog with the one question of `RowSecurityUnderView`: by
+  schema (`MaterializedViewRules`). What is external, or was turned on by hand, is asked of the catalog with the one question of `RowSecurityUnderView`: by
   `apply` and `EnsureCreated` in front of the `CREATE`, by a script in a `DO` block, and by `status` and `adopt`.
+- A materialized view is made at its place, as other views are, so what the same file writes after it is not in its rows:
+  `ViewsInDatabase.CatchUp` reads it again at the end.
 - PostgreSQL has the indexes of a view among the names of its schema, and no table of the model has them:
   `RelationNameRules.OfViews` compares them in a project, and `ReplayedSchemaRules.NamesTakenFrom` in a replay. Neither may run
   for who only completes a file, whose tables may not be ones yet.

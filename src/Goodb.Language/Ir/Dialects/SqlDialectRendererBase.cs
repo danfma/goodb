@@ -108,7 +108,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract string ViewExists(TableRef view, bool isMaterialized);
 
-    public abstract string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads);
+    public abstract string RefuseRowSecurityUnder(
+        string view,
+        IReadOnlyList<ExternalRead> reads,
+        IReadOnlyCollection<TableRef> ownReads
+    );
 
     public abstract string ParameterCast(string dslType);
 

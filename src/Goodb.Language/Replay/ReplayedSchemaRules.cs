@@ -73,12 +73,15 @@ internal sealed class ReplayedSchemaRules
     /// </summary>
     public IReadOnlyList<DiagnosticInfo> NamesTakenFrom(IReadOnlyList<ResolvedView> views)
     {
+        if (views.All(x => x.Indexes.Count == 0))
+        {
+            return [];
+        }
+
         // An entity has the owners from zero on. The views are gathered again for each migration.
         static int OwnerOf(int view) => -1 - view;
 
-        var problems = views
-            .SelectMany((x, i) => x.Indexes.Count == 0 ? [] : _names.AddView(OwnerOf(i), x))
-            .ToList();
+        var problems = views.SelectMany((x, i) => _names.AddView(OwnerOf(i), x)).ToList();
 
         for (var i = 0; i < views.Count; i++)
         {

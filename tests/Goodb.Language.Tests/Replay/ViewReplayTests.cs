@@ -139,6 +139,7 @@ public class ViewReplayTests
     [Test]
     [Arguments("index(amount, name: \"shop\")", "shop")]
     [Arguments("index(amount, name: \"kept\")", "kept")]
+    [Arguments("index(amount, name: \"paid_sale\")", "paid_sale")]
     [Arguments("index(amount, name: \"free\")", "")]
     public async Task An_index_of_a_view_with_the_name_of_another_thing_is_refused(
         string rule,

@@ -33,6 +33,47 @@ internal sealed class ViewsInDatabase(
     {
         _notes.Clear();
         _noted = 0;
+
+        for (var i = 0; i < _made.Count; i++)
+        {
+            _made[i] = _made[i] with { Rows = RowsKept.BeforeTheMigration };
+        }
+    }
+
+    /// <summary>Notes that what runs now may write what a view reads that this migration made.</summary>
+    public void RowsMayChange()
+    {
+        for (var i = 0; i < _made.Count; i++)
+        {
+            if (_made[i].Rows == RowsKept.Present)
+            {
+                _made[i] = _made[i] with { Rows = RowsKept.Former };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads again, at the end of a migration, the views whose rows are from before something that it wrote after them. One
+    /// that no migration makes again here waits for the application, as after any other write.
+    /// </summary>
+    public IReadOnlyList<DatabaseChange> CatchUp()
+    {
+        var behind = new List<TableRef>();
+
+        // Each after those that it reads.
+        foreach (var made in _made.Where(x => x.View.IsMaterialized))
+        {
+            var isBehind =
+                made.Rows == RowsKept.Former
+                || made.Rows == RowsKept.Present && behind.Any(made.View.Reaches);
+
+            if (isBehind)
+            {
+                behind.Add(made.View.Name);
+            }
+        }
+
+        return [.. behind.Select(x => new RefreshView(x))];
     }
 
     /// <summary>Drops the views that stand in the way of the changes of a unit.</summary>
@@ -166,7 +207,7 @@ internal sealed class ViewsInDatabase(
 
             changes.AddRange(database.IndexesKept(view).Select(x => new CreateIndex(view.Name, x)));
 
-            _made.Add(new MadeView(name, view));
+            _made.Add(new MadeView(name, view) { Rows = RowsKept.Present });
         }
 
         return changes;
@@ -285,12 +326,27 @@ internal sealed class ViewsInDatabase(
         return database.Written(view) == database.Written(made.View)
             ? made with
             {
-                View = view,
+                // Its indexes are no part of the text, and are still those that were made.
+                View = view with
+                {
+                    Indexes = made.View.Indexes,
+                },
             }
             : made;
     }
 
+    // What the rows of a materialized view are, to the migration that is translated.
+    private enum RowsKept
+    {
+        BeforeTheMigration,
+        Present,
+        Former,
+    }
+
     // The name is the one that it has now, and the view as it was made. One that a statement drops is
     // forgotten: nothing of it comes back.
-    private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false);
+    private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false)
+    {
+        public RowsKept Rows { get; init; } = RowsKept.BeforeTheMigration;
+    }
 }

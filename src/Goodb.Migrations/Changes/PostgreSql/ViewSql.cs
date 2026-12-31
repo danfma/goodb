@@ -1,5 +1,6 @@
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Views;
 
@@ -31,10 +32,10 @@ internal static class ViewSql
     {
         var view = change.Wanted;
 
-        if (view.IsMaterialized && view.ExternalReads.Count > 0)
+        if (view.IsMaterialized)
         {
             yield return new RefuseRowSecuritySql(
-                Renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads),
+                Renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads, view.Tables),
                 source
             );
         }
@@ -49,6 +50,9 @@ internal static class ViewSql
             );
         }
     }
+
+    public static ChangeSql Of(RefreshView change, StatementSource source) =>
+        new(Renderer.Render(new RefreshStatement(change.View, IsConcurrent: false)), source);
 
     private static string KindOf(ResolvedView view) =>
         view.IsMaterialized ? "MATERIALIZED VIEW" : "VIEW";

@@ -46,7 +46,7 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
             {
                 differing.Add(
                     $"The view {found.Name} is not there, which {MakerOf(source, applied, view)} made. "
-                        + $"Run its '{CreationOf(view)}', which 'goodb migration script' writes."
+                        + $"Run its '{catalog.CreationOf(view)}', which 'goodb migration script' writes."
                 );
             }
 
@@ -75,10 +75,6 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
             There = there,
         };
     }
-
-    /// <summary>The first words of the statement that makes the view on PostgreSQL.</summary>
-    public static string CreationOf(ResolvedView view) =>
-        view.IsMaterialized ? "CREATE MATERIALIZED VIEW" : "CREATE VIEW";
 
     // The first of them after which there is a view of that name.
     private static string MakerOf(

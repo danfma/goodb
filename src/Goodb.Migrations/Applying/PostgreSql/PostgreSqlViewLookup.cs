@@ -85,7 +85,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         if (lacking.Count > 0)
         {
             differences.Add(
-                $"The view {name} lacks the columns {string.Join(", ", lacking)}. Drop it, and run the '{ViewReview.CreationOf(view)}' that "
+                $"The view {name} lacks the columns {string.Join(", ", lacking)}. Drop it, and run the '{CreationOf(view)}' that "
                     + "'goodb migration script' writes."
             );
         }
@@ -151,6 +151,10 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     }
 
     /// <inheritdoc/>
+    public string CreationOf(ResolvedView view) =>
+        view.IsMaterialized ? "CREATE MATERIALIZED VIEW" : "CREATE VIEW";
+
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
         ResolvedView view,
         CancellationToken cancellationToken
@@ -162,7 +166,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         }
 
         var statement = new SqlStatement(
-            RowSecurityUnderView.Question(view.ExternalReads, [.. view.Tables])
+            RowSecurityUnderView.Question(view.ExternalReads, view.Tables)
         );
 
         var rows = session.QueryAsync(
@@ -315,7 +319,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
                 $"The query of the view {name} was not compared with that of the migrations: {reason}",
             ViewQueries.Compared { AreSame: false } =>
                 $"The view {name} has another query than the one that the migrations made. Drop it, and run the "
-                    + $"'{ViewReview.CreationOf(view)}' that 'goodb migration script' writes.",
+                    + $"'{CreationOf(view)}' that 'goodb migration script' writes.",
             _ => null,
         };
 

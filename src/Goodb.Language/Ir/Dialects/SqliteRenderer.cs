@@ -368,8 +368,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite finds a view by its name in any case.
     public override bool KeepsRowsOfViews => false;
 
-    public override string RefuseRowSecurityUnder(string view, IReadOnlyList<ExternalRead> reads) =>
-        string.Empty;
+    public override string RefuseRowSecurityUnder(
+        string view,
+        IReadOnlyList<ExternalRead> reads,
+        IReadOnlyCollection<TableRef> ownReads
+    ) => string.Empty;
 
     public override string ViewExists(TableRef view, bool isMaterialized) =>
         $"SELECT 1 FROM main.sqlite_schema WHERE type = 'view' AND name = '{TableName(view).Replace("'", "''")}' COLLATE NOCASE";

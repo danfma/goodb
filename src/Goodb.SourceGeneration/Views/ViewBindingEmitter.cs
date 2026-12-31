@@ -88,7 +88,7 @@ internal static class ViewBindingEmitter
         [
             schema,
             view.IsMaterialized
-                ? renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads)
+                ? renderer.RefuseRowSecurityUnder(view.Model.Name, view.ExternalReads, view.Tables)
                 : string.Empty,
             renderer.CreateView(
                 view.Name,

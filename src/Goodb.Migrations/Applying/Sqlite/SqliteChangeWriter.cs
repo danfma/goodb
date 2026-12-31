@@ -70,7 +70,7 @@ internal sealed class SqliteChangeWriter : IChangeWriter
                     source
                 ),
             ],
-            DropStated or StatedIndex or StatedView => [],
+            DropStated or StatedIndex or StatedView or RefreshView => [],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
 
