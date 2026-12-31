@@ -15,9 +15,15 @@ internal sealed partial class AggregatePlanner
     // The call to plan, or null after reporting why its 'each' is refused.
     private AggregateCallExpression? WithEachRead(AggregateCallExpression call)
     {
-        if (call.EachPath is not { } path)
+        // The parser says so only where the word is written.
+        if (call.Each is not { } written)
         {
-            return TryRefuseEach(call) ? null : call;
+            return call;
+        }
+
+        if (written.Path is not { } path)
+        {
+            return TryRefuseEach(call, written.Text) ? null : call;
         }
 
         // A member may be named 'each', and lead to a collection of values.
@@ -28,12 +34,9 @@ internal sealed partial class AggregatePlanner
             return null;
         }
 
-        if (scope.IsCollection(path))
-        {
-            return call with { Argument = path, EachPath = null };
-        }
+        var read = call.ReadBy(scope.IsCollection);
 
-        return TryAcceptShortForm(call, path) ? call : null;
+        return read.Each is null || TryAcceptShortForm(call, path) ? read : null;
     }
 
     private void ReportOnValueCollection(AggregateCallExpression call) =>
@@ -94,14 +97,8 @@ internal sealed partial class AggregatePlanner
         return true;
     }
 
-    private bool TryRefuseEach(AggregateCallExpression call)
+    private bool TryRefuseEach(AggregateCallExpression call, string text)
     {
-        // The parser keeps the text only where the word is written.
-        if (call.ArgumentText is not { } text)
-        {
-            return false;
-        }
-
         if (EachOfRow(call.Argument.Unwrapped) is { } ofRow)
         {
             ReportNoCollection(call, ofRow, each: 1);

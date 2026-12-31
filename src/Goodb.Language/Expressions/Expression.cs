@@ -541,14 +541,21 @@ internal sealed record AggregateCallExpression(
 {
     public string Name => AggregateFunctions.NameOf(Kind);
 
-    /// <summary>
-    /// The path written as <c>collection.each.member</c>, of which <see cref="Argument"/> is the query; null for any other
-    /// argument.
-    /// </summary>
-    public NameExpression? EachPath { get; init; }
+    /// <summary>What was written of an argument that has the word <c>each</c>; null for any other argument.</summary>
+    public EachArgument? Each { get; init; }
 
-    /// <summary>The text of an argument that has the word <c>each</c> and is no short form, for what is said of it.</summary>
-    public string? ArgumentText { get; init; }
+    /// <summary>
+    /// The call as the schema has it. A member may be named <c>each</c>: where <paramref name="isCollection"/> says that
+    /// the path is a collection itself, it is the argument, and not the query that the parser read in it.
+    /// </summary>
+    public AggregateCallExpression ReadBy(System.Func<NameExpression, bool> isCollection) =>
+        Each?.Path is { } path && isCollection(path)
+            ? this with
+            {
+                Argument = path,
+                Each = null,
+            }
+            : this;
 
     public override IEnumerable<Expression> Children => [Argument];
 
@@ -560,6 +567,13 @@ internal sealed record AggregateCallExpression(
             Argument = map(Argument),
         };
 }
+
+/// <summary>An argument of an aggregate function that has the word <c>each</c>, as it was written (087).</summary>
+/// <param name="Text">The text, for what is said of it.</param>
+/// <param name="Path">
+/// The path of <c>collection.each.member</c>, whose query is then the argument; null where it is anything else.
+/// </param>
+internal sealed record EachArgument(string Text, NameExpression? Path);
 
 /// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>
 internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)

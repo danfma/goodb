@@ -1349,26 +1349,28 @@ internal sealed class ExpressionParser(
         }
 
         var location = TokenLocation.Between(filePath, nameToken, close);
+        var text = TextWithEach(start, Position - 1);
 
         if (
-            AggregateFunctions.ShapeOf(kind).AcceptsEach
+            text is not null
+            && AggregateFunctions.ShapeOf(kind).AcceptsEach
             && argument.Unwrapped is NameExpression path
             && EachForm.QueryOf(path, names, parameterNames) is { } query
         )
         {
-            return ParsedEach(nameToken, path, query, kind, location);
+            return ParsedEach(nameToken, new EachArgument(text, path), query, kind, location);
         }
 
         return new AggregateCallExpression(kind, argument, location)
         {
-            ArgumentText = TextWithEach(start, Position - 1),
+            Each = text is null ? null : new EachArgument(text, Path: null),
         };
     }
 
     // 087: 'sum(c.orders.each.total)', which is refused where its query is.
     private Expression? ParsedEach(
         Token nameToken,
-        NameExpression path,
+        EachArgument each,
         SubqueryExpression query,
         AggregateKind kind,
         LocationInfo location
@@ -1379,9 +1381,10 @@ internal sealed class ExpressionParser(
             return RefuseAggregateQuery(nameToken);
         }
 
-        said?.Use(path.Segments[0].Text, path.Segments[0].Location, names);
+        var root = query.Query.SourceSegments[0];
+        said?.Use(root.Text, root.Location, names);
 
-        return new AggregateCallExpression(kind, query, location) { EachPath = path };
+        return new AggregateCallExpression(kind, query, location) { Each = each };
     }
 
     private string? TextWithEach(int start, int end)
