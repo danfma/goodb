@@ -212,7 +212,9 @@ internal static class AnnotationArgumentExpectations
                 && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
             IsOfIndex = !isInCondition && definition?.Name == AnnotationCatalog.Index,
             TakesCall =
-                !isInCondition && target is { IsEntity: true } && TakesCallAsMember(annotation),
+                !isInCondition
+                && target is { IsEntity: true, IsOfAView: false }
+                && TakesCallAsMember(annotation),
             IsInCondition = isInCondition,
             ReadsParts = isInCondition && definition?.Name != AnnotationCatalog.Policy,
         };

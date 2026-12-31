@@ -22,16 +22,23 @@ internal static class MaterializedViewRules
     public static IReadOnlyList<DiagnosticInfo> ProblemsOfRules(
         EntityModel view,
         ProjectEntities project
-    ) =>
-        [
-            .. IndexRules.Problems(
-                view,
-                project.Targets,
-                project.Settings.Naming,
-                project.Settings.Database
-            ),
-            .. OptionalMembersOfKey(view),
-        ];
+    )
+    {
+        var calls = CallsInIndexes(view).ToList();
+
+        return calls.Count > 0
+            ? calls
+            :
+            [
+                .. IndexRules.Problems(
+                    view,
+                    project.Targets,
+                    project.Settings.Naming,
+                    project.Settings.Database
+                ),
+                .. OptionalMembersOfKey(view),
+            ];
+    }
 
     /// <summary>Whether the query of a view reads the time itself.</summary>
     public static bool ReadsClock(QueryModel query) => ClockOf(query) is not null;
@@ -70,6 +77,18 @@ internal static class MaterializedViewRules
             .Body.Expressions.OfType<FunctionExpression>()
             .FirstOrDefault(x =>
                 x.Library == NativeFunction.Now.Library && x.Name == NativeFunction.Now.Name
+            );
+
+    // The migrations follow the functions that the tables call (101), and not those of a view. Its query may call one.
+    private static IEnumerable<DiagnosticInfo> CallsInIndexes(EntityModel view) =>
+        view
+            .Indexes.SelectMany(x => x.Members)
+            .Where(x => x.Call is not null)
+            .Select(x =>
+                ViewRules.Problem(
+                    x.Location,
+                    $"The 'rules' of '{view.Name}' call '{x.Name}', and those of a materialized view name its members alone; give the call a name in its 'select', and index that member"
+                )
             );
 
     // An index holds two rows without the member, and a key does not.

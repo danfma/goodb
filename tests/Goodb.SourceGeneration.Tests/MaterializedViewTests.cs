@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -194,6 +195,73 @@ public sealed class MaterializedViewTests
 
         await Assert.That(source).Contains("relrowsecurity");
         await Assert.That(source).Contains("ORM699");
+    }
+
+    // The migrations follow no function that the index of a view calls (101).
+    [Test]
+    [Arguments("index")]
+    [Arguments("unique")]
+    public async Task Its_rules_call_no_function(string rule)
+    {
+        var said = UnitRun.Diagnostics(
+            "function lower(value: String): String = \"lower\"; entity Note { id: Int @primary; title: String } "
+                + $"@materialized view Read {{ from n in Note select {{ n.title }} rules {{ {rule}(lower(title)) }} }}"
+        );
+
+        await Assert.That(said).HasSingleItem();
+
+        await Assert
+            .That(said[0])
+            .IsEqualTo(
+                "ORM688 'lower': The 'rules' of 'Read' call 'lower(title)', and those of a materialized view name its members alone; give the call a name in its 'select', and index that member"
+            );
+    }
+
+    [Test]
+    public async Task What_its_query_calls_is_indexed_by_its_member()
+    {
+        const string views =
+            "function lower(value: String): String = \"lower\"; entity Note { id: Int @primary; title: String } "
+            + "@materialized view Read { from n in Note select { low = lower(n.title) } rules { index(low) } }";
+
+        await Assert.That(UnitRun.Diagnostics(views)).IsEmpty();
+        await Assert.That(UnitRun.Generated(views)).Contains("CREATE INDEX \"read_low_idx\"");
+    }
+
+    // A name means what its own module declares, a view too, before an entity of another module.
+    [Test]
+    [Arguments("Open", 0)]
+    [Arguments("store.Sale", 1)]
+    public async Task The_policy_is_that_of_what_the_name_means(string read, int refusals)
+    {
+        const string store = """
+            module store
+            session shop: Int
+            entity Open { id: Int @primary }
+            entity Sale { id: Int @primary; shop: Int; rules { postgres::policy(shop == session::shop) } }
+            entity Kept { id: Int @primary }
+            """;
+
+        var app = $$"""
+            module app
+            view Sale { from x in {{read}} select { x.id } }
+            @materialized view Kept { from s in Sale select { s.id } }
+            mutation again() { refresh Kept }
+            """;
+
+        var said = GeneratorTestHarness
+            .CreateUntrackedDriver([
+                new TestAdditionalText("schema/store.goql", store),
+                new TestAdditionalText("schema/app.goql", app),
+            ])
+            .RunGenerators(CSharpCompilation.Create("Named"))
+            .GetRunResult()
+            .Diagnostics.Select(x => x.Id)
+            .ToList();
+
+        await Assert
+            .That(string.Join(", ", said))
+            .IsEqualTo(string.Join(", ", Enumerable.Repeat("ORM688", refusals)));
     }
 
     [Test]

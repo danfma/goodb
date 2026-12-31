@@ -938,6 +938,23 @@ public sealed class OneNameForTwoThingsTests
             "UsersGroupBinding"
         ),
         new(
+            "a materialized view and a group",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                @materialized view UsersGroup { from u in User select { u.name } rules { primary(name) } }
+                group users { query all() { from u in User select u } }
+                mutation again() { refresh UsersGroup }
+                mutation both() { delete User u where u.id == 1; refresh UsersGroup }
+                query kept() { from x in UsersGroup select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """
+        ),
+        new(
             "a view and the class of the groups",
             ["ORM054"],
             [

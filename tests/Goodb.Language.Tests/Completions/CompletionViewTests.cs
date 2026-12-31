@@ -197,6 +197,21 @@ public sealed class CompletionViewTests
     }
 
     [Test]
+    public async Task Its_rules_offer_no_function()
+    {
+        const string function = "function lower(value: String): String = \"lower\"\n";
+
+        await Assert
+            .That(
+                Asked.Labels(
+                    $"{Sales}{function}@materialized view Kept {{ from s in Sale select {{ s.id }} rules {{ index(|) }} }}"
+                )
+            )
+            .Contains("id")
+            .And.DoesNotContain("lower");
+    }
+
+    [Test]
     public async Task Its_rules_offer_a_key_and_indexes_over_its_members()
     {
         const string kept =
