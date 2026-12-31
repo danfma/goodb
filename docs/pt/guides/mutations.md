@@ -158,7 +158,7 @@ entity Order {
 | `@generated` | O banco de dados, no insert | Só com `overwrite`, em um `insert` |
 | `@default(value)` | O Goodb, no SQL de um `insert` que o omite | Sim, com uma atribuição simples |
 | `@concurrency` | O Goodb: 0 no insert, `+ 1` em cada `update` | Só com `overwrite`, em um `insert`; é lido e comparado em qualquer lugar |
-| [o `index` de uma `List`](../../guides/references-and-collections.md#list-with-an-index) | A instrução de um `insert` que o omite: a próxima posição do dono | Sim, com uma atribuição simples |
+| [o `index` de uma `List`](references-and-collections.md#list-com-um-index) | A instrução de um `insert` que o omite: a próxima posição do dono | Sim, com uma atribuição simples |
 
 Um `@default(session::name)` é um default desses, também em um membro de uma [chave de vários membros](../../guides/multi-tenancy.md#the-tenant-in-the-key): o `insert` continua retornando a chave inteira.
 
@@ -387,7 +387,7 @@ mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
 }
 ```
 
-`NewShift` é um `sealed partial record` do C# (`public`, ou como `GoodbAccessibility` disser), e `shift: NewShift` recebe um. `shift.member` é escrito em qualquer lugar onde um parâmetro do tipo daquele membro possa estar. Um membro que guarda uma referência a uma entidade com chave composta é essa chave (`venue: VenueKey`), e é escrito inteiro. O record em si não é um valor (`ORM441`), um membro que ele não tem é `ORM444`, e uma query só recebe um record como faz uma [coleção de records](../../guides/references-and-collections.md#collections-with-a-table-of-their-own).
+`NewShift` é um `sealed partial record` do C# (`public`, ou como `GoodbAccessibility` disser), e `shift: NewShift` recebe um. `shift.member` é escrito em qualquer lugar onde um parâmetro do tipo daquele membro possa estar. Um membro que guarda uma referência a uma entidade com chave composta é essa chave (`venue: VenueKey`), e é escrito inteiro. O record em si não é um valor (`ORM441`), um membro que ele não tem é `ORM444`, e uma query só recebe um record como faz uma [coleção de records](references-and-collections.md#coleções-com-tabela-própria).
 
 ## Um insert a partir de uma lista
 

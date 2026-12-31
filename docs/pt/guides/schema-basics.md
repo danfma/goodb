@@ -194,7 +194,7 @@ entity Account {
 }
 ```
 
-O membro primário é a identidade da entidade. Uma entidade tem uma chave primária. Uma chave de um único membro também pode ser declarada na entidade, `@primary(code)`, com o mesmo significado. Uma chave de vários membros é declarada ali, `@primary(order, line)`; veja [chaves compostas](../../guides/references-and-collections.md#references-to-a-composite-key). Uma segunda chave primária é um erro de build (`ORM036`).
+O membro primário é a identidade da entidade. Uma entidade tem uma chave primária. Uma chave de um único membro também pode ser declarada na entidade, `@primary(code)`, com o mesmo significado. Uma chave de vários membros é declarada ali, `@primary(order, line)`; veja [chaves compostas](references-and-collections.md#referências-a-uma-chave-composta). Uma segunda chave primária é um erro de build (`ORM036`).
 
 Um membro `@concurrency` é um número que não é opcional nem faz parte da chave (`ORM030`, `ORM157`). O Goodb grava 0 no insert e soma 1 em cada `update` da entidade, na mesma instrução, por isso nenhum comando o atribui (`ORM158`). O Goodb não acrescenta uma condição: a mutation diz qual versão espera, e um resultado de zero linhas, ou `null` com `returning`, significa que outra pessoa alterou a linha antes.
 
@@ -223,7 +223,7 @@ entity Order {
 
 `@generated` vai em um membro `Short`, `Int` ou `Long` que seja sozinho a chave primária. A coluna é `GENERATED ALWAYS AS IDENTITY` no PostgreSQL e `INTEGER PRIMARY KEY AUTOINCREMENT` no SQLite. Sobre uma tabela que já existe, uma coluna `serial` e os dois tipos de identity funcionam, inclusive com `overwrite`. Uma migration cria uma coluna dessas junto com uma tabela nova; para um membro que ganha ou perde `@generated` em uma tabela existente, o `create` escreve um `declare` com um `todo`, e você escreve o SQL. Uma chave `Uuid`, uma coluna computada e um valor vindo de um trigger não são suportados.
 
-`@default(value)` recebe um literal do tipo do membro, verificado como os valores de `@min` e `@one_of`, `std::now()` para um `DateTime`, ou uma [função do banco de dados](#um-default-dado-por-uma-função). O membro do [`index`](../../guides/references-and-collections.md#list-with-an-index) de uma `List` também é preenchido, com a próxima posição. O insert grava o valor, então ele vale mesmo sobre uma tabela sem o default; o DDL e as migrations também o colocam na coluna, de modo que um membro obrigatório com default pode ser adicionado a uma tabela que já tem linhas. Em um default JSON, cada aspa é escrita como `\"`: `@default("{\"a\": \"b\"}")`.
+`@default(value)` recebe um literal do tipo do membro, verificado como os valores de `@min` e `@one_of`, `std::now()` para um `DateTime`, ou uma [função do banco de dados](#um-default-dado-por-uma-função). O membro do [`index`](references-and-collections.md#list-com-um-index) de uma `List` também é preenchido, com a próxima posição. O insert grava o valor, então ele vale mesmo sobre uma tabela sem o default; o DDL e as migrations também o colocam na coluna, de modo que um membro obrigatório com default pode ser adicionado a uma tabela que já tem linhas. Em um default JSON, cada aspa é escrita como `\"`: `@default("{\"a\": \"b\"}")`.
 
 Uma chave não tem default, com duas exceções. Um membro de uma chave de **vários** membros pode receber um [valor de sessão](../../guides/multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`, e o único membro de uma chave pode receber uma [função](#um-default-dado-por-uma-função), já que cada linha ganha outro valor. Um literal ou `std::now()` em uma chave, um valor de sessão em uma chave de um membro só e uma função em uma parte de uma chave de vários são `ORM156`. Uma referência não aceita `@default`.
 
@@ -262,7 +262,7 @@ Em outro módulo, `entity Menu extending platform.Identified { name: String }` �
 - Um `insert` que omite o membro chama a função na própria instrução, uma vez por linha, e retorna o valor gravado; um binding `with` o guarda. Atribua o membro para gravar o seu próprio valor: não é preciso `overwrite`, já que o membro não é `@generated`.
 - A coluna tem a chamada como `DEFAULT`, então uma linha inserida por outro programa também recebe um valor.
 - Um `matched by` sobre uma chave que é um membro desses, que o insert não atribui, não consegue encontrar nenhuma linha (`ORM526`). Sobre um membro `@unique` ele é aceito: uma função como o usuário da sessão dá o mesmo valor a várias linhas.
-- Uma [parte compartilhada](../../guides/references-and-collections.md#references-that-share-members-of-the-owner) de uma chave preenchida por uma função é comparada chamando a função de novo, por isso uma função que dá um valor diferente a cada vez não pode preenchê-la: atribua o valor.
+- Uma [parte compartilhada](references-and-collections.md#referências-que-compartilham-membros-do-dono) de uma chave preenchida por uma função é comparada chamando a função de novo, por isso uma função que dá um valor diferente a cada vez não pode preenchê-la: atribua o valor.
 
 No SQLite, a função é uma que a aplicação registra em cada conexão (`ConfigureConnection` de `SqliteOptions`), ou uma do próprio SQLite. A coluna tem o default, portanto:
 
