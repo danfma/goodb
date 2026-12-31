@@ -61,17 +61,21 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
   are as they were before: a value that names a member is tied to nothing else, and a `let` after a `group` with no page is
   written where it is read.
 
-  A `let` that is read once is written where it is read, in every query, as it was before this feature. It may then be
-  computed again, or give the same, for another outer row: nobody can read two values of it. So a function that gives a new
-  value each time may give the same one for several outer rows, or another one, and an index over the function serves the
-  condition that reads it.
+  A `let` that is read once is written where it is read, in every query, as it was before this feature. A read in an
+  aggregate, in a query in parentheses, or in the `order by` before a `skip`, `take` or `pick` counts as two. One that is
+  read once may be computed again, or give the same, for another outer row: nobody can read two values of it. So a
+  function that gives a new value each time may give the same one for several outer rows, or another one, and an index
+  over the function serves the condition that reads it.
 
   A `let` that is read twice or more is computed once for each row, before any `? :`, `??`, `&&` or `||` that reads it is
-  judged: a call that can fail belongs inside the branch and not in the `let`. In an inner query it is once for each row of
-  every loop around it, not of its own alone: it is tied to what tells the rows of each of them apart as well, unless it
-  names a member of that outer row. After a `group` with no page there is no place to tie it: it is written where it is
-  read, as before, and may be the same for several rows around. That is no error, since the function may always give the
-  same, as `lower` does, and Goodb cannot know. `ORM703` is only for the arguments of these functions.
+  judged: a call that can fail belongs inside the branch and not in the `let`. In an inner query, only one that names no
+  row, as `new_id()` or `lower("X")`, is once for each row of every loop around it, not of its own alone: it is tied to
+  what tells the rows of each of them apart as well. One that names a row, of its own query or of one around it, is tied
+  to nothing more, so that the database may compute once what reads none of the rows around: a function that gives a new
+  value each time may then give the same one for several outer rows. After a `group` that no page follows there is no
+  place to tie a value: it is written where it is read, as before, and may be the same for several rows around. That is no
+  error, since the function may always give the same, as `lower` does, and Goodb cannot know. `ORM703` is only for the
+  arguments of these functions.
 - **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. Nor
   is a `let` that only such arguments name. What it calls counts as called, as what an unused `let` calls does (FR-015).
   It is checked as one that is read more than once, whatever the statement reads: a `let` that it names stands for a value

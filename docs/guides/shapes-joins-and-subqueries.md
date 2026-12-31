@@ -435,20 +435,28 @@ as is every form of this section in a `check`.
 
 `let name = value` names a value that every later clause, and the result, can read. A value that is read once is written
 where it is read. A value that is read twice or more is computed once for each row: `let id = new_id()`, which calls a
-function of the database and names nothing of the row, is another one in each row, and the same wherever the row reads it.
-A read in an aggregate or in a query in parentheses counts as two, and so does an argument that the body of a function
-reads twice.
+function of the database and names no row, is another one in each row, and the same wherever the row reads it. A read in
+an aggregate, in a query in parentheses, or in the `order by` before a `skip`, `take` or `pick` counts as two, and so does
+an argument that the body of a function reads twice.
 
 A value that is computed once is computed before any `? :`, `??`, `&&` or `||` that reads it is judged. So a call that can
 fail, as the square root of a number that may be negative, belongs inside the branch and not in the `let`. After a `group`
-that no `take` or `skip` follows, a `let` is written where it is read, so `new_id()` would be another one at each place.
+with no `skip`, `take` or `pick` between it and the `let`, a `let` is written where it is read, so `new_id()` would be
+another one at each place.
 
-In a query in parentheses, a `let` that is read twice or more is another one for each of its rows and for each row of the
-queries around it: ten customers with five rows each have fifty. One that is read once is written where it is read. So a
-function that gives a new value each time may give the same one for several outer rows, or another one, and an index over
-the function serves the condition. Such a function may also repeat between outer rows where the `let` follows a `group` in
-the parentheses, as in `(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, where it names a
-member of the outer row, and where it is called with no `let`.
+This has a cost where the value calls a function of the database and names no row, as `let t = lower(text)` does for a
+parameter `text`. `where o.name == t || o.note == t` cannot search the index of `name`. And a query in parentheses that
+reads nothing of the outer row runs again for each outer row, and not once. Write `lower(text)` in the condition itself,
+or pass the value ready as a parameter.
+
+In a query in parentheses, a `let` that is read twice or more, calls a function of the database and names no row is another
+one for each of its rows and for each row of the queries around it: ten customers with five rows each have fifty. One that
+names a row, of that query or of one around it, is not tied to the other rows. So a function that gives a new value each
+time may give the same one for several outer rows, or another one. The same holds for a `let` that is read once, and there
+an index over the function serves the condition. Such a function may also repeat between outer rows where the `let`
+follows a `group` in the parentheses with no `skip`, `take` or `pick` between them, as in
+`(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, and where it is called with no `let`.
+
 
 `let` of a collection or of a query in parentheses names the query, which is read where it is used.
 

@@ -232,14 +232,20 @@ function net(total: Decimal, discount: Decimal?) {
   computed once for each row, as on SQLite and as the same `let` gives when it is read once. That holds after a `join`, a
   page and a `group` with a page. The SQL of these queries changes; a `let` that calls no function of the database keeps its
   own.
-- **Correction, on both databases**: such a `let` of an inner query that is read twice or more, as
+- **Correction, on both databases**: such a `let` of an inner query that is read twice or more and names no row, as
   `(from o in Order let m = new_id() select { o.id; m; again = m })` for each customer, had the same values for every
   customer. It is another one for each row of both loops now, also in an aggregate, `any` and `all`. After a `group` of the
-  inner query nothing can tie it, and its SQL is as it was.
-- A `let` that is read once is written where it is read, as before. So a function that gives a new value each time may give
-  the same one for several outer rows, or another one, and an index over the function serves the condition. One that is read
-  twice or more is computed once for each row, before any `? :`, `??`, `&&` or `||` that reads it is judged: a call that can
-  fail belongs inside the branch and not in the `let`.
+  inner query that no `skip`, `take` or `pick` follows, nothing can tie it, and its SQL is as it was. So is the SQL of a
+  `let` that names a row, of its query or of one around it: a function that gives a new value each time may give the same
+  one for several outer rows.
+- A `let` that is read once is written where it is read, as before, and an index over its function serves the condition.
+  One that is read twice or more is computed once for each row, before any `? :`, `??`, `&&` or `||` that reads it is
+  judged: a call that can fail belongs inside the branch and not in the `let`. A read in an aggregate, in a query in
+  parentheses, or in the `order by` before a `skip`, `take` or `pick` counts as two.
+- **What this costs**: a `let` that is read twice or more, calls a function of the database and names no row is computed
+  once for each row. So with `let t = lower(text)`, `where o.name == t || o.note == t` can no longer search the index of
+  `name`, and in a query in parentheses, a query that was computed once runs again for each outer row. Write `lower(text)`
+  in the condition itself, or pass the value ready as a parameter.
 
 ### Indexes — the call of a function (101, #203)
 
