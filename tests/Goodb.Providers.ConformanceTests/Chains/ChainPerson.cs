@@ -204,7 +204,7 @@ internal static partial class ChainPerson
         {
             var now = PhysicalLowering.TablesOf(
                 steps[filled].After,
-                steps.Skip(filled + 1).Select(x => x.After),
+                NearbyState.LeftBy(steps.Skip(filled + 1)),
                 read.Convention,
                 earlier: []
             );

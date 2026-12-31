@@ -31,6 +31,12 @@ internal sealed class MemberOrigins
 
     public IReadOnlyList<(int Entity, string Name)> RemovedIndexes => _removedIndexes;
 
+    /// <summary>The members that have another name than they had, each by the one that it has, with the one it had.</summary>
+    public IEnumerable<(MemberKey Member, string Was)> Renamed =>
+        _origins
+            .Where(x => x.Value is not null && x.Value != x.Key.Member)
+            .Select(x => (x.Key, x.Value!));
+
     public static MemberOrigins Of(ReplayUnit unit) => Of(unit.Steps);
 
     public static MemberOrigins Of(IEnumerable<ReplayStep> steps)

@@ -151,7 +151,8 @@ internal sealed class ForeignKeysInDatabase
         }
     }
 
-    // It stays as the database holds it, so that a later statement drops it under the name that it has there.
+    // It stays as the database holds it, so that a later statement drops it under the name that it has there. Where the
+    // SQL gave its columns other names, it is taken as what the schema says, as every other key is.
     private void KeepAwaited(
         PhysicalTable table,
         Dictionary<MemberKey, PhysicalForeignKey> had,
@@ -171,10 +172,12 @@ internal sealed class ForeignKeysInDatabase
                     Member = key.Member,
                     SharedMembers = key.SharedMembers,
                     TargetMembers = key.TargetMembers,
-                    Definition = inDatabase.Definition with
-                    {
-                        References = key.Definition.References,
-                    },
+                    Definition = inDatabase.Definition.Columns.SequenceEqual(key.Definition.Columns)
+                        ? inDatabase.Definition with
+                        {
+                            References = key.Definition.References,
+                        }
+                        : key.Definition,
                 };
             }
         }

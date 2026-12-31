@@ -72,6 +72,39 @@ public sealed class TransientSharedPartTranslationTests
         }
     }
 
+    // The database keeps the key of the reference until the second side, under the names that its columns have by then.
+    [Test]
+    [Arguments("alter entity Enrollment { rename student to pupil }")]
+    [Arguments("alter entity Student { rename id to number }")]
+    [Arguments(
+        "alter entity Student { rename id to aside; rename tenant to id; rename aside to tenant }"
+    )]
+    [Arguments("rename entity Student to Pupil")]
+    public async Task A_rename_between_the_two_sides_keeps_the_key_of_the_reference(string rename)
+    {
+        var change =
+            "module school\n"
+            + "alter entity Student { alter tenant: Region }\n"
+            + rename
+            + "\nsql { SELECT 1 }\n"
+            + "alter entity Enrollment { alter tenant: Region }";
+
+        foreach (var database in Databases)
+        {
+            var migration = PrepareLast(database, InTheKey, change);
+            var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
+
+            await Assert.That(migration.Unwritable).IsNull();
+            await Assert.That(migration.Drops).IsEmpty();
+            await Assert.That(sql).DoesNotContain("DROP COLUMN");
+            await Assert.That(sql).DoesNotContain("ADD COLUMN");
+
+            await Assert
+                .That(sql)
+                .DoesNotContain("DROP CONSTRAINT \"enrollment_tenant_id_student_id_fkey\"");
+        }
+    }
+
     // The key of a single column, which the reference falls back to, is not of the schema on either side.
     [Test]
     [Arguments("sql { SELECT 1 }")]

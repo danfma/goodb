@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Goodb.Migrations.Applying;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -333,60 +334,210 @@ public sealed class TransientSharedPartMigrationConformanceTests
 
     // The reference is the same one under another name of itself, of its target or of a part of the key.
     [Test]
-    [MatrixDataSource]
+    [MethodDataSource(nameof(Renames))]
     public async Task A_rename_between_the_two_sides_leaves_the_reference_as_it_is(
-        [Matrix(Beside, InTheKey)] string school,
-        [Matrix("", "sql { SELECT 1 }")] string sql,
-        [Matrix(
-            "alter entity Enrollment { rename student to pupil }",
-            "alter entity Enrollment { rename tenant to area }",
-            "alter entity Student { rename tenant to area }",
-            "alter entity Student { rename id to number }",
-            "alter entity Student { rename id to number; rename tenant to id }",
-            "alter entity Region { rename id to number }",
-            "alter entity Tenant { rename id to number }",
-            "rename entity Student to Pupil",
-            "rename entity Enrollment to Registration",
-            "rename module school to college"
-        )]
-            string rename
+        SharedPartRename rename
     )
     {
-        var owner = rename.EndsWith("Registration", StringComparison.Ordinal)
-            ? "Registration"
-            : "Enrollment";
+        foreach (var school in new[] { Beside, InTheKey })
+        {
+            var noted = school
+                .Replace("Student {", "Student { note: Int?;", StringComparison.Ordinal)
+                .Replace("Enrollment {", "Enrollment { note: Int?;", StringComparison.Ordinal);
 
-        var shared = rename.Contains("Enrollment { rename tenant", StringComparison.Ordinal)
-            ? "area"
-            : "tenant";
+            foreach (var sql in new[] { "", "sql { SELECT 1 }" })
+            {
+                var change = $$"""
+                    create module other
+                    module school
+                    alter entity school.Student { alter tenant: Region }
+                    {{sql}}
+                    {{rename.Statements}}
+                    {{sql}}
+                    {{rename.SecondSide}}
+                    """;
 
-        var schema = rename.EndsWith("college", StringComparison.Ordinal) ? "college" : "school";
-        var table = owner.ToLowerInvariant();
+                await AppliesOnPostgreSqlAsync(
+                    $"SELECT {rename.Columns} FROM {rename.Table}",
+                    "10|1|7",
+                    noted,
+                    Rows,
+                    change
+                );
 
-        var change = $$"""
+                await AppliesOnSqliteAsync(
+                    $"SELECT {rename.Columns} FROM \"{rename.Table}\"",
+                    "10|1|7",
+                    noted,
+                    Rows,
+                    change
+                );
+            }
+        }
+    }
+
+    public static IEnumerable<Func<SharedPartRename>> Renames()
+    {
+        yield return () =>
+            new("alter entity Enrollment { rename student to pupil }")
+            {
+                Columns = "id, tenant_id, pupil_id",
+            };
+
+        yield return () =>
+            new("alter entity Enrollment { rename tenant to area }")
+            {
+                SecondSide = "alter entity Enrollment { alter area: Region }",
+                Columns = "id, area_id, student_id",
+            };
+
+        yield return () => new("alter entity Student { rename tenant to area }");
+        yield return () =>
+            new("alter entity Student { rename id to number }")
+            {
+                Columns = "id, tenant_id, student_number",
+            };
+
+        // Members that exchange their names, and one that takes the name of another that goes or comes.
+        yield return () =>
+            new(
+                "alter entity Student { rename id to aside; rename tenant to id; rename aside to tenant }"
+            )
+            {
+                Columns = "id, tenant_id, student_tenant",
+            };
+
+        yield return () =>
+            new("alter entity Student { rename id to number; add id: Int = 3 }")
+            {
+                Columns = "id, tenant_id, student_number",
+            };
+
+        yield return () =>
+            new("alter entity Student { rename note to remark; rename id to note }")
+            {
+                Columns = "id, tenant_id, student_note",
+            };
+
+        yield return () =>
+            new("alter entity Enrollment { rename student to pupil; add student: Int = 3 }")
+            {
+                Columns = "id, tenant_id, pupil_id",
+            };
+
+        // What the references that are the shared part refer to.
+        yield return () => new("alter entity Region { rename id to number }");
+
+        yield return () => new("alter entity Tenant { rename id to number }");
+
+        yield return () => new("rename entity Student to Pupil");
+        yield return () => new("rename entity school.Student to other.Pupil");
+        yield return () =>
+            new("rename entity Enrollment to Registration")
+            {
+                SecondSide = "alter entity Registration { alter tenant: Region }",
+                Table = "school.registration",
+            };
+
+        yield return () =>
+            new("rename module school to college")
+            {
+                SecondSide = "alter entity college.Enrollment { alter tenant: college.Region }",
+                Table = "college.enrollment",
+            };
+
+        yield return () =>
+            new(
+                """
+                alter entity Enrollment { rename student to pupil }
+                alter entity Student { rename id to number }
+                rename entity Student to Pupil
+                alter entity Enrollment { rename pupil to learner }
+                """
+            )
+            {
+                Columns = "id, tenant_id, learner_number",
+            };
+    }
+
+    // The SQL of a person renames the key too, which is there under the name that it had.
+    [Test]
+    public async Task A_declare_renames_the_reference_between_the_two_sides()
+    {
+        const string Declared = """
             module school
             alter entity Student { alter tenant: Region }
-            {{sql}}
-            {{rename}}
-            {{sql}}
-            alter entity {{schema}}.{{owner}} { alter {{shared}}: {{schema}}.Region }
+            declare { alter entity Enrollment { rename student to pupil } } run {
+              postgres::sql {
+                ALTER TABLE school.enrollment RENAME COLUMN student_id TO pupil_id;
+                ALTER TABLE school.enrollment
+                  RENAME CONSTRAINT enrollment_tenant_id_student_id_fkey TO enrollment_tenant_id_pupil_id_fkey;
+              }
+              sqlite::sql { ALTER TABLE "school.enrollment" RENAME COLUMN student_id TO pupil_id }
+            }
+            alter entity Enrollment { alter tenant: Region }
             """;
 
         await AppliesOnPostgreSqlAsync(
-            $"SELECT * FROM {schema}.{table}",
+            "SELECT id, tenant_id, pupil_id FROM school.enrollment",
             "10|1|7",
-            school,
+            InTheKey,
             Rows,
-            change
+            Declared
         );
 
         await AppliesOnSqliteAsync(
-            $"SELECT * FROM \"{schema}.{table}\"",
+            "SELECT id, tenant_id, pupil_id FROM \"school.enrollment\"",
             "10|1|7",
-            school,
+            InTheKey,
             Rows,
-            change
+            Declared
         );
+    }
+
+    // A name that another member leaves by a 'drop' is not that of the member that had it.
+    [Test]
+    [Arguments("alter entity Student { drop note; rename id to note }", "student_note")]
+    [Arguments("alter entity Enrollment { drop note; rename student to note }", "note_id")]
+    public async Task A_rename_to_a_dropped_name_between_the_two_sides_leaves_the_reference_as_it_is(
+        string rename,
+        string column
+    )
+    {
+        foreach (var school in new[] { Beside, InTheKey })
+        {
+            var noted = school
+                .Replace("Student {", "Student { note: Int?;", StringComparison.Ordinal)
+                .Replace("Enrollment {", "Enrollment { note: Int?;", StringComparison.Ordinal);
+
+            var directory = Directory(
+                noted,
+                Rows,
+                $$"""
+                module school
+                alter entity Student { alter tenant: Region }
+                {{rename}}
+                alter entity Enrollment { alter tenant: Region }
+                """
+            );
+
+            await using var database = await AppliedDatabase.CreateAsync();
+
+            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+                directory,
+                allowDestructive: true
+            );
+
+            await Assert.That(report.Refusal?.Message).IsNull();
+
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        $"SELECT id, tenant_id, {column} FROM school.enrollment"
+                    )
+                )
+                .IsEquivalentTo(["10|1|7"]);
+        }
     }
 
     [Test]
@@ -446,4 +597,17 @@ public sealed class TransientSharedPartMigrationConformanceTests
         await Assert.That(await database.DifferenceAsync(texts)).IsEmpty();
         await Assert.That(await database.RowsAsync(query)).IsEquivalentTo([row]);
     }
+}
+
+/// <summary>What is renamed between the two sides of a shared part, and what the rest is called after it.</summary>
+/// <param name="Statements">The statements between the two sides.</param>
+public sealed record SharedPartRename(string Statements)
+{
+    public string SecondSide { get; init; } = "alter entity Enrollment { alter tenant: Region }";
+
+    public string Columns { get; init; } = "id, tenant_id, student_id";
+
+    public string Table { get; init; } = "school.enrollment";
+
+    public override string ToString() => Statements;
 }

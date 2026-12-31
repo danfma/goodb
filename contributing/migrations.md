@@ -18,6 +18,8 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   `declare`. A column or a key made of what the reference falls back to there would lose data. A key of the columns that it
   falls back to is not made either, also where those have the same names (#193): a person who writes the second side
   knows only the keys of the schema.
+  The other states are read under the names that the members have in this one (`NearbyState`, `MemberOrigins`), so that
+  a rename between the two sides does not hide the reference.
 - Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
 
 ## A new change

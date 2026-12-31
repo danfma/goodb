@@ -23,9 +23,9 @@ internal static class PhysicalLowering
     /// <param name="earlier">The states before it in its migration, the latest first.</param>
     public static IReadOnlyList<PhysicalTable> TablesOf(
         SchemaState state,
-        IEnumerable<SchemaState> later,
+        IEnumerable<NearbyState> later,
         NamingConvention convention,
-        IEnumerable<SchemaState> earlier
+        IEnumerable<NearbyState> earlier
     ) => TablesOf(state, later, earlier, convention, areExternal: false);
 
     /// <summary>
@@ -60,14 +60,14 @@ internal static class PhysicalLowering
     // The table of an external entity is there for what refers to it, and nothing is done to it (049).
     private static IReadOnlyList<PhysicalTable> TablesOf(
         SchemaState state,
-        IEnumerable<SchemaState> later,
-        IEnumerable<SchemaState> earlier,
+        IEnumerable<NearbyState> later,
+        IEnumerable<NearbyState> earlier,
         NamingConvention convention,
         bool areExternal
     )
     {
         var now = EntitiesOf(state, convention).ToList();
-        var targets = new Targets(now, state.Targets, later, convention);
+        var targets = new Targets(now, state.Targets, later.Select(x => x.State), convention);
         var kept = state.Columns.ToLookup(x => (x.Module, x.Entity));
 
         var tables = now.Where(x => x.Model.IsExternal == areExternal)
@@ -239,8 +239,8 @@ internal static class PhysicalLowering
         StateEntity entity,
         Targets targets,
         IEnumerable<KeptColumn> keptColumns,
-        IEnumerable<SchemaState> earlier,
-        IEnumerable<SchemaState> later,
+        IEnumerable<NearbyState> earlier,
+        IEnumerable<NearbyState> later,
         NamingConvention convention,
         TargetDatabase database
     )
@@ -253,7 +253,15 @@ internal static class PhysicalLowering
             ? KeptColumns.TargetsOf(declaredHere, left, entity.KeptShared)
             : ReferenceTargets.Of(declaredHere);
 
-        var waiting = ColumnsOfWaiting(entity, model, asWritten, earlier, later, convention);
+        var waiting = ColumnsOfWaiting(
+            entity,
+            model,
+            references,
+            asWritten,
+            earlier,
+            later,
+            convention
+        );
 
         // Under the same names they are those that it had, of the types that the key has now.
         var borrowed = waiting
@@ -337,9 +345,10 @@ internal static class PhysicalLowering
     private static Dictionary<string, IReadOnlyList<ReferenceColumn>> ColumnsOfWaiting(
         StateEntity entity,
         EntityModel model,
+        IReadOnlyList<StateReference> references,
         ReferenceTargets referred,
-        IEnumerable<SchemaState> earlier,
-        IEnumerable<SchemaState> later,
+        IEnumerable<NearbyState> earlier,
+        IEnumerable<NearbyState> later,
         NamingConvention convention
     )
     {
@@ -350,18 +359,26 @@ internal static class PhysicalLowering
             return waiting;
         }
 
-        var unfit = EntityColumns.ToOne(model).Where(x => !Fits(model, x, referred, convention));
+        var unfit = references.Where(x => !Fits(model, x.Member, referred, convention));
 
-        foreach (var member in unfit)
+        foreach (var reference in unfit)
         {
-            IReadOnlyList<ReferenceColumn>? FirstFitting(IEnumerable<SchemaState> states) =>
+            var member = reference.Member;
+
+            // Each state is read under the names that its members have in this one.
+            IReadOnlyList<ReferenceColumn>? FirstFitting(
+                IEnumerable<NearbyState> states,
+                Func<NearbyState, IEnumerable<MemberRename>> renames
+            ) =>
                 states
-                    .Select(x => FittingColumns(x, entity.Id, member, convention))
+                    .Select(x =>
+                        FittingColumns(x.State, renames(x), entity.Id, reference, convention)
+                    )
                     .FirstOrDefault(x => x is not null);
 
-            if (FirstFitting(later) is { } next)
+            if (FirstFitting(later, RenamesBack) is { } next)
             {
-                waiting[member.Name] = FirstFitting(earlier) ?? next;
+                waiting[member.Name] = FirstFitting(earlier, Renames) ?? next;
             }
         }
 
@@ -371,15 +388,31 @@ internal static class PhysicalLowering
     private static IEnumerable<string> NamesOf(IReadOnlyList<ReferenceColumn> columns) =>
         columns.Own().Select(x => x.Column);
 
-    // Those of the reference in that state, when it is written there as here and fits; else null.
+    private static IEnumerable<MemberRename> Renames(NearbyState earlier) =>
+        MemberOrigins
+            .Of(earlier.Between)
+            .Renamed.Select(x => new MemberRename(x.Member.Entity, x.Was, x.Member.Member));
+
+    private static IEnumerable<MemberRename> RenamesBack(NearbyState later) =>
+        MemberOrigins
+            .Of(later.Between)
+            .Renamed.Select(x => new MemberRename(x.Member.Entity, x.Member.Member, x.Was));
+
+    // Those of the reference in that state, when it is the same there as here and fits; else null.
     private static IReadOnlyList<ReferenceColumn>? FittingColumns(
         SchemaState state,
+        IEnumerable<MemberRename> renames,
         int entityId,
-        ReferenceModel written,
+        StateReference written,
         NamingConvention convention
     )
     {
-        var now = EntitiesOf(state, convention).ToList();
+        var (now, bound) = UnderOtherNames(
+            [.. EntitiesOf(state, convention)],
+            state.Targets,
+            renames,
+            convention
+        );
 
         if (now.FirstOrDefault(x => x.Id == entityId && !x.IsKept) is not { } entity)
         {
@@ -387,17 +420,13 @@ internal static class PhysicalLowering
         }
 
         var model = Complete(entity.Model);
-        var targets = new Targets(now, state.Targets, [], convention);
+        var targets = new Targets(now, bound, [], convention);
         var references = ReferencesOf(entity, model, targets);
         var referred = ReferenceTargets.Of(DeclaredWith(model, references, targets, convention));
 
         // Against the stand-in for a target that the state does not have, nothing says what its columns are.
         var member = references
-            .FirstOrDefault(x =>
-                x.Target is not null
-                && x.Member.Name == written.Name
-                && IsWrittenAs(x.Member, written)
-            )
+            .FirstOrDefault(x => x.Target is not null && IsTheSame(x, written))
             ?.Member;
 
         return member is not null && Fits(model, member, referred, convention)
@@ -412,12 +441,92 @@ internal static class PhysicalLowering
         NamingConvention convention
     ) => referred.SharedProblemOf(model, member, convention) is not { HoldsColumns: false };
 
-    private static bool IsWrittenAs(ReferenceModel member, ReferenceModel written) =>
-        member.TargetEntity == written.TargetEntity
-        && member.TargetModule == written.TargetModule
-        && member
-            .KeyParts.Select(x => x.Written)
-            .SequenceEqual(written.KeyParts.Select(x => x.Written));
+    // The target is told by what it is, whatever it is called in either state.
+    private static bool IsTheSame(StateReference reference, StateReference written) =>
+        reference.Member.Name == written.Member.Name
+        && reference.Target?.Entity.Id == written.Target?.Entity.Id
+        && reference
+            .Member.KeyParts.Select(x => x.Written)
+            .SequenceEqual(written.Member.KeyParts.Select(x => x.Written));
+
+    // The entities of a state as if their members had always had the names of another one, and what their references
+    // mean by those names. A kept entity stays as it was kept.
+    private static (List<StateEntity>, IReadOnlyList<ReferenceTarget>) UnderOtherNames(
+        List<StateEntity> entities,
+        IReadOnlyList<ReferenceTarget> bound,
+        IEnumerable<MemberRename> renames,
+        NamingConvention convention
+    )
+    {
+        var byEntity = renames.ToLookup(x => x.Entity);
+
+        var inOrder = entities
+            .Where(x => !x.IsKept && byEntity.Contains(x.Id))
+            .ToDictionary(x => x.Id, x => InOrder(x.Model, [.. byEntity[x.Id]]));
+
+        if (inOrder.Count == 0)
+        {
+            return (entities, bound);
+        }
+
+        var targets = new Targets(entities, bound, [], convention);
+
+        var renamed = entities.Select(x =>
+            x.IsKept ? x : x with { Model = OwnRenamed(x, PartsRenamed(x)) }
+        );
+
+        var ids = entities.Where(x => !x.IsKept).ToDictionary(x => x.Name, x => x.Id);
+
+        var bindings = bound.Select(x =>
+            ids.TryGetValue(x.Owner, out var id)
+                ? x with
+                {
+                    Member = RenamesOf(id)
+                        .Aggregate(x.Member, (name, y) => name == y.From ? y.To : name),
+                }
+                : x
+        );
+
+        return ([.. renamed], [.. bindings]);
+
+        IReadOnlyList<MemberRename> RenamesOf(int entity) => inOrder.GetValueOrDefault(entity, []);
+
+        EntityModel OwnRenamed(StateEntity entity, EntityModel model) =>
+            RenamesOf(entity.Id).Aggregate(model, (x, y) => x.Renamed(y.From, y.To));
+
+        // Before the members of the entity itself, while its references have the names that they are found by.
+        EntityModel PartsRenamed(StateEntity entity) =>
+            entity.Model.References.Aggregate(
+                entity.Model,
+                (model, reference) =>
+                    targets.Of(entity.Name, reference) is { Entity.Id: var target }
+                        ? RenamesOf(target)
+                            .Aggregate(
+                                model,
+                                (x, y) => x.WithPartRenamed(reference.Name, y.From, y.To)
+                            )
+                        : model
+            );
+    }
+
+    // The renames one after the other, as members may exchange their names: each goes by a name that no member can have.
+    // So does one that is in the way, which the other state does not have.
+    private static IReadOnlyList<MemberRename> InOrder(
+        EntityModel model,
+        IReadOnlyList<MemberRename> renames
+    )
+    {
+        var leaving = renames.Select(x => x.From).ToHashSet();
+
+        return
+        [
+            .. renames
+                .Where(x => !leaving.Contains(x.To) && model.Has(x.To))
+                .Select(x => x with { From = x.To, To = $"$gone_{x.To}" }),
+            .. renames.Select(x => x with { To = $"${x.From}" }),
+            .. renames.Select(x => x with { From = $"${x.From}" }),
+        ];
+    }
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
     private static Dictionary<string, (string Part, EquatableArray<MemberKey> Path)> PartsOf(
@@ -816,6 +925,8 @@ internal static class PhysicalLowering
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
         });
+
+    private sealed record MemberRename(int Entity, string From, string To);
 
     private sealed record StateReference(
         ReferenceModel Member,

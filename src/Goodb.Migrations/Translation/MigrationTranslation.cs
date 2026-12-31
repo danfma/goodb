@@ -192,9 +192,9 @@ internal sealed class MigrationTranslation
     private IReadOnlyList<PhysicalTable> TablesAfter(List<ReplayUnit> units, int at) =>
         PhysicalLowering.TablesOf(
             units[at].After,
-            units.Skip(at + 1).SelectMany(x => x.Steps).Select(x => x.After),
+            NearbyState.LeftBy(units.Skip(at + 1).SelectMany(x => x.Steps)),
             _convention,
-            units.Take(at + 1).Reverse().Select(x => x.Before)
+            NearbyState.FoundBy([.. units.Take(at + 1)])
         );
 
     private static bool CanBeJoined(ReplayUnit unit) =>

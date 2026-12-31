@@ -13,6 +13,13 @@
   and a rule after `alter entity A` is refused once.
 - A rule before an entity whose parenthesis is never closed is named without `@`.
 
+### Migrations — a rename between the two sides of a shared part is planned (#191)
+
+- A file that changes a shared part on the target, renames the reference, its target or a part of the key, and then
+  changes the shared part on the owner was refused with `ORM243`, "`'student' is held by other columns than it was`",
+  where the part was in the primary key of the target. The reference is now followed through the renames, and its columns
+  keep their values.
+
 ### Language — messages about a rule name it as it is written (#133)
 
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,

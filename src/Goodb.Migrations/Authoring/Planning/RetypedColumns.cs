@@ -38,23 +38,22 @@ internal static class RetypedColumns
         }
 
         var declare = ofPlan[at];
-        var later = ofPlan.Skip(at + 1).Select(x => x.After).ToList();
 
-        // A reference that does not fit keeps the columns that it had, so the states before are read, the latest first.
-        var earlier = ofPlan.Take(at).Reverse().Select(x => x.Before).ToList();
+        // A reference that does not fit keeps the columns that it had, so the states before are read too.
+        var earlier = ofPlan.Take(at).Select(x => new ReplayUnit(x)).ToList();
 
         var before = PhysicalLowering.TablesOf(
             declare.Before,
-            [declare.After, .. later],
+            NearbyState.LeftBy(ofPlan.Skip(at)),
             convention,
-            earlier
+            NearbyState.FoundBy(earlier)
         );
 
         var after = PhysicalLowering.TablesOf(
             declare.After,
-            later,
+            NearbyState.LeftBy(ofPlan.Skip(at + 1)),
             convention,
-            [declare.Before, .. earlier]
+            NearbyState.FoundBy([.. earlier, new ReplayUnit(declare)])
         );
 
         var origins = MemberOrigins.Of(new ReplayUnit(declare));

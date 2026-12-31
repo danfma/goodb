@@ -36,7 +36,12 @@ public sealed class BetweenMovesTests
         var between = replay.Steps.First(x => x.File.Path.Contains("0002")).After;
 
         var order = PhysicalLowering
-            .TablesOf(between, [replay.Final], NamingConvention.SnakeCase, earlier: [])
+            .TablesOf(
+                between,
+                [new NearbyState(replay.Final, [])],
+                NamingConvention.SnakeCase,
+                earlier: []
+            )
             .Single(x => x.Declared.Table.Name == "order");
 
         var key = order.ForeignKeys.Single().Definition;
