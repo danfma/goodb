@@ -24,7 +24,7 @@ Para usar o Goodb em uma aplicação:
 - Altere um banco de dados com [migrations](../guides/migrations.md) (em inglês).
 - [Teste contra um PostgreSQL real](guides/testing.md), um banco por teste.
 - Avance com [tipos em C# e recursos do banco](guides/custom-types-and-database-features.md) e [grupos, coleções, funções e SQL](guides/advanced-units.md).
-- Mapeie um schema sobre um [banco de dados existente](../guides/existing-databases.md) (em inglês).
+- Mapeie um schema sobre um [banco de dados existente](guides/existing-databases.md).
 - Veja os diagnósticos enquanto escreve, com o [language server no Zed](guides/language-server-zed.md).
 
 Referência:

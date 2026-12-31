@@ -245,7 +245,7 @@ outra parte, o membro que ela compartilha (`p.slot.shelf.buffet.id`, para o qual
 O que é lido da linha é o que a linha contém, possa o alvo ser lido ou não. Onde um join deixaria uma linha de fora,
 ler só a chave a mantém:
 
-- em um banco que não tem chave estrangeira para a referência ([baseline](../../guides/existing-databases.md#migrations-the-baseline) (em inglês)), uma linha
+- em um banco que não tem chave estrangeira para a referência ([baseline](existing-databases.md#migrations-o-baseline)), uma linha
   que aponta para linha nenhuma;
 - uma linha que aponta para uma que uma [policy](multi-tenancy.md) do alvo esconde. A policy da entidade da linha
   vale como sempre, mas a policy do alvo não filtra as linhas que o referenciam. Para manter apenas as linhas cujo alvo a

@@ -362,7 +362,7 @@ O comando `goodb migration` escreve e aplica valores de sessão e policies:
 - O `apply` altera uma tabela e a policy dela em uma única transação, então nenhuma outra conexão vê uma sem a outra.
 - `apply` (depois de rodar), `status` e `baseline` consultam no PostgreSQL as policies e o `relforcerowsecurity` das tabelas que as migrations aplicadas dão. Uma tabela sem a sua policy ou sem o `FORCE ROW LEVEL SECURITY` declarado é um warning do `apply` e do `baseline`, e `Diverged` no `status` (`ORM554`), que então termina com 1 (assim como `status --strict`). Uma tabela com um `FORCE` que o schema não declara não é tocada nem removida, e é informada como uma observação de aviso. O `mark` não verifica nada. Uma tabela dessas é recusada no primeiro uso da entidade. Uma policy escrita à mão que lê uma coluna que uma migration remove ou muda de tipo faz o `apply` falhar com o erro do PostgreSQL: o Goodb remove policies apenas pelos nomes das do schema.
 - Os três também citam cada outra policy permissiva de uma tabela dessas, com as suas roles: o PostgreSQL as une com `OR`.
-- O `create` cria a policy de uma tabela que é adotada, e não apenas a menciona: [assumindo uma tabela com row level security](../../guides/existing-databases.md#taking-over-a-table-that-has-row-level-security) (em inglês).
+- O `create` cria a policy de uma tabela que é adotada, e não apenas a menciona: [assumindo uma tabela com row level security](existing-databases.md#assumindo-uma-tabela-com-row-level-security).
 
 ## SQLite
 

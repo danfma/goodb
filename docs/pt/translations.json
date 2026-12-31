@@ -11,6 +11,10 @@
     "source": "5acb7d3dfb0865ca5db3e782ca6f2a79fcea6448d7c770e8a04a478d38577e78",
     "code": "3fcd192fda283e969cadef134778afdc7335f0574bd6d4e4f2c16729d575c330"
   },
+  "guides/existing-databases.md": {
+    "source": "224c308ecfa514e25870d6870a99f827d670bad64f55bc52e39104f6c8742d4c",
+    "code": "e0a1d8c679d95762257d9e3d89d7d649472251195f0cea61aa3166857e68b285"
+  },
   "guides/goodbql-schema.md": {
     "source": "de023009d510ddca1ef8421c7c5c432f9074a54aee531ecc1bae3872747860c9",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"

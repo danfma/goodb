@@ -179,7 +179,7 @@ Um `unique` ou um `check` no bloco `rules` de uma entidade cita uma referência 
 
 No PostgreSQL, a tabela fica no schema do módulo: `"app"."user"`, ou `"app"."recent_posts"`. No SQLite, `@table("…")` é o nome inteiro da tabela: `"recent_posts"`.
 
-O schema também pode ser nomeado, como escrito: `module sales @schema("public");` para as tabelas do módulo, e `@table("tb_customers", schema: "legacy")` para uma tabela. O namespace C# continua vindo do nome do módulo. Veja [bancos existentes](../../guides/existing-databases.md#schemas) (em inglês). Para uma tabela que muda de schema, o `migration create` escreve um `alter` da entidade, que move a tabela com as suas linhas.
+O schema também pode ser nomeado, como escrito: `module sales @schema("public");` para as tabelas do módulo, e `@table("tb_customers", schema: "legacy")` para uma tabela. O namespace C# continua vindo do nome do módulo. Veja [bancos existentes](existing-databases.md#schemas). Para uma tabela que muda de schema, o `migration create` escreve um `alter` da entidade, que move a tabela com as suas linhas.
 
 ### Nomes de tabela no SQLite
 
@@ -206,7 +206,7 @@ Acrescentar `@table("…")` com o nome que uma entidade já tinha não muda nada
 
 ## Ordem das colunas
 
-Uma instrução cita toda coluna que lê ou grava; nenhuma diz `*`. A ordem é a do schema, seja qual for a ordem que a tabela do banco tenha, então uma tabela pode guardar as colunas em qualquer ordem e conter colunas que o schema não declara (veja [bancos existentes](../../guides/existing-databases.md) (em inglês)). Uma entidade inteira (`select p`, `returning p`) é:
+Uma instrução cita toda coluna que lê ou grava; nenhuma diz `*`. A ordem é a do schema, seja qual for a ordem que a tabela do banco tenha, então uma tabela pode guardar as colunas em qualquer ordem e conter colunas que o schema não declara (veja [bancos existentes](existing-databases.md)). Uma entidade inteira (`select p`, `returning p`) é:
 
 1. os membros de valor, na ordem de declaração;
 2. depois, uma coluna para cada referência simples, na ordem de declaração (`<reference>_id`, ou o que `@column("…")` disser). Uma coleção não tem nenhuma.
