@@ -323,18 +323,13 @@ internal sealed class QueryPlanner(PlanningContext context)
         {
             return GeneratedName.Check(
                 type,
-                query.ProjectionFields.Select(x => SelectedMembers.Declared(x, root, "the query"))
+                query.ProjectionFields.Select(x => SelectedMembers.Listed(x, root))
             );
         }
 
         return GeneratedName.Check(
             type,
-            query.Composition!.Members.Select(x => new DeclaredMember(
-                x.Name,
-                Naming.ToPascalCase(x.Name),
-                x.Location,
-                "write another name before '='"
-            ))
+            query.Composition!.Members.Select(x => SelectedMembers.Selected(x.Name, x.Location))
         );
     }
 

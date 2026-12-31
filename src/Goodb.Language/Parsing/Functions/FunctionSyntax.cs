@@ -653,16 +653,13 @@ internal sealed class FunctionSyntax
                 $"'{schemaless.Value}' has no schemas; write the name alone"
             );
         }
-        else
+        // The name of an unknown database is of no database, and ORM380 has said so.
+        else if (prefix is null || database is not null)
         {
             var target = new FunctionTarget(database, name);
             targets.Add(target);
 
-            // The name of an unknown database is of no database, and ORM380 has said so.
-            var isOfUnknownDatabase = prefix is not null && database is null;
-            var syntaxForm = isOfUnknownDatabase ? null : SyntaxFormProblem(target);
-
-            if ((name.LimitOfPostgreSql ?? syntaxForm) is { } refusal)
+            if ((name.LimitOfPostgreSql ?? SyntaxFormProblem(target)) is { } refusal)
             {
                 _tokens.ReportLimitOfPostgreSql(
                     DiagnosticDescriptors.InvalidFunctionDeclaration,

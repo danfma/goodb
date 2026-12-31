@@ -21,6 +21,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     private readonly List<string> _lists = [];
     private readonly HashSet<LocationInfo> _plannedQueries = [];
     private readonly HashSet<LocationInfo> _refusedQueries = [];
+    private readonly HashSet<LocationInfo> _refusedShapes = [];
 
     private NamingConvention Convention => context.Convention;
 
@@ -435,6 +436,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     )
     {
         var value = node.Value!;
+
+        // The query that has it may be planned for each member that reads a 'let', and what refuses the shape is said once.
+        if (_refusedShapes.Contains(value.Location))
+        {
+            return null;
+        }
+
         scope.Joins = joins;
 
         if (!scope.IsWholeItem(value))
@@ -462,7 +470,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             context.Names
         ).Validate(node.Children, row.Entity, type, node.Into, isElement: true);
 
-        if (!isValid || PresenceOf(row, value.Location, columns) is not { } isAbsent)
+        if (!isValid)
+        {
+            context.IsUnreadable = true;
+            _refusedShapes.Add(value.Location);
+
+            return null;
+        }
+
+        if (PresenceOf(row, value.Location, columns) is not { } isAbsent)
         {
             context.IsUnreadable = true;
 
@@ -662,10 +678,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     {
         var isOfAnEntity = query.Select.Composition is null && !row.IsOfQueries;
 
-        var advice = isOfAnEntity
-            ? "list it once, or write another name before '='"
-            : "write another name before '='";
-
         var problems = GeneratedName
             .Check(
                 new GeneratedType(
@@ -675,15 +687,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 {
                     IsOfTheUser = !built.IsRecord,
                 },
-                members.Select(x => new DeclaredMember(
-                    x.Name,
-                    Naming.ToPascalCase(x.Name),
-                    x.Location,
-                    advice
+                members.Select(x =>
+                    SelectedMembers.Selected(x.Name, x.Location) with
+                    {
+                        IsOfAnEntity = isOfAnEntity,
+                    }
                 )
-                {
-                    IsOfAnEntity = isOfAnEntity,
-                })
             )
             .ToList();
 

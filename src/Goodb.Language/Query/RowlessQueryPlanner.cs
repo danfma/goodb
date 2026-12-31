@@ -133,12 +133,7 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
         context.Diagnostics.AddRange(
             GeneratedName.Check(
                 type,
-                members.Select(x => new DeclaredMember(
-                    x.Name,
-                    Naming.ToPascalCase(x.Name),
-                    x.Location,
-                    "write another name before '='"
-                ))
+                members.Select(x => SelectedMembers.Selected(x.Name, x.Location))
             )
         );
     }

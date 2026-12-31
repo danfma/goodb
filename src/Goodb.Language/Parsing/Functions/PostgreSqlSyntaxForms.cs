@@ -95,9 +95,13 @@ internal static class PostgreSqlSyntaxForms
 
         var instead = replacement is null ? string.Empty : $"write {replacement}; ";
 
+        var ofSqlite = AlsoOfSqlite.Contains(name.Name)
+            ? "one of SQLite"
+            : "one that the application registers with SQLite";
+
         var forSqlite =
-            target.Database is null && name.Schema is null && AlsoOfSqlite.Contains(name.Name)
-                ? $", and one of SQLite as 'sqlite::\"{name.Name}\"'"
+            target.Database is null && name.Schema is null
+                ? $", and {ofSqlite} as 'sqlite::\"{name.Name}\"'"
                 : string.Empty;
 
         return $"'{name.Name}' is syntax of PostgreSQL, which has no function of that name; {instead}"

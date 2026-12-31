@@ -117,6 +117,34 @@ public sealed class PostgreSqlSyntaxFormConformanceTests
             .IsEquivalentTo(PostgreSqlSyntaxForms.NamesOfSqlite);
     }
 
+    // ORM370 offers 'sqlite::"…"' for the other ones as what the application registers.
+    [Test]
+    public async Task SQLite_calls_a_function_of_the_application_by_each_of_the_other_names()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var called = new List<string>();
+
+        string[] registered =
+        [
+            .. PostgreSqlSyntaxForms.Names.Except(PostgreSqlSyntaxForms.NamesOfSqlite),
+        ];
+
+        foreach (var name in registered)
+        {
+            connection.CreateFunction(name, (string value) => value + name, isDeterministic: true);
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT \"{name}\"('the ')";
+
+            if (await command.ExecuteScalarAsync() is string given && given == $"the {name}")
+            {
+                called.Add(name);
+            }
+        }
+
+        await Assert.That(called).IsEquivalentTo(registered);
+    }
+
     // As the guide says: an index takes no '??', and a function of the database that does it serves.
     [Test]
     public async Task An_index_over_the_first_value_calls_a_function_of_the_database()

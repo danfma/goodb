@@ -76,9 +76,6 @@ internal sealed class ReturningValidator(CommandModel command, CatalogEntity roo
             $"a result member of mutation '{command.Name}'"
         );
 
-        return GeneratedName.Check(
-            type,
-            returning.Members.Select(x => SelectedMembers.Declared(x, root, "the mutation"))
-        );
+        return GeneratedName.Check(type, returning.Members.Select(SelectedMembers.Returned));
     }
 }

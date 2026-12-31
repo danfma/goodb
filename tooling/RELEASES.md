@@ -93,6 +93,13 @@
 query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
 yours. A query that is a source says `ORM687`, as before.
 
+### Language — what an error of a name says to write (#347)
+
+- `ORM028`, two members of one name in a `select`, says "list it once, or write another name before '='". `ORM115`, a name that no record
+  can have, says only what helps there: another name before `=`, or another name for the query or the mutation where its record has that name.
+- `ORM115` is said once for the shape of an item of a `Map`, also where a `let` names its query and two members read it.
+- A name of a function for a database that does not exist, as `mysql::"coalesce", sqlite::"coalesce"`, is `ORM380` alone, without `ORM370`.
+
 ### Migrations — a view may call a function (#311)
 
 - `migration create` writes the `create function` that a `view` calls, plain or `@materialized`, before the view. It wrote the view alone,
@@ -126,6 +133,7 @@ names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, 
   worked through the `search_path`. Write the schema: `"public.trim"`, and in a project of both databases
   `postgres::"public.trim", sqlite::"trim"`.
 - `sqlite::"coalesce"`, a name with a schema of yours, and a project of SQLite alone stay as they were.
+- The error names `sqlite::"greatest"` too, for a name that SQLite does not have and the application registers (#347).
 - A migration that already declares such a name is still read.
 
 ### Editors — completion in the `select` of a query that is a source offers what it takes (#309)

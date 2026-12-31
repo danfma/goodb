@@ -20,6 +20,9 @@ internal sealed record DeclaredMember(
     /// and not here. The row of a query that is a source is no entity, and neither is a value that a unit names.
     /// </summary>
     public bool IsOfAnEntity { get; init; }
+
+    /// <summary>What to do when another member has the name, where that is not <see cref="Advice"/>.</summary>
+    public string? AdviceWhenRepeated { get; init; }
 }
 
 /// <summary>A type the generator writes.</summary>
@@ -128,7 +131,7 @@ internal static class GeneratedName
                     first,
                     member.Authored,
                     member.CSharpName,
-                    member.Advice
+                    member.AdviceWhenRepeated ?? member.Advice
                 );
             }
             else

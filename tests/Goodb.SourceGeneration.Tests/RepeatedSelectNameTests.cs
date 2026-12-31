@@ -144,7 +144,13 @@ public sealed class RepeatedSelectNameTests
 
         var message = diagnostics[0].GetMessage(CultureInfo.InvariantCulture);
         await Assert.That(message).Contains($"'{second}'");
-        await Assert.That(message).Contains("write another name before '='").Or.Contains("once");
+        await Assert.That(message).Contains("write another name before '='");
+
+        if (id == "ORM028")
+        {
+            await Assert.That(message).Contains("list it once, or");
+        }
+
         await Assert.That(LineOf(diagnostics[0])).IsEqualTo(LastLineOf(goql));
     }
 
@@ -167,6 +173,33 @@ public sealed class RepeatedSelectNameTests
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM028"]);
         await Assert.That(LineOf(diagnostics[0])).IsEqualTo(LastLineOf(goql));
+    }
+
+    // A reference with a shape takes no '=', and neither does what a mutation returns.
+    [Test]
+    [Arguments(
+        "query q() { from o in Order select o { id; id } }",
+        "; list it once, or write another name before '='"
+    )]
+    [Arguments(
+        "query q() { from o in Order select o { id; id = o.total } }",
+        "; list it once, or write another name before '='"
+    )]
+    [Arguments(
+        "query q() { from o in Order select o { customer: { id }; customer: { name } } }",
+        "; select it once"
+    )]
+    [Arguments(
+        "mutation m() { delete Order o where o.id == 1 returning { o.id; o.id } }",
+        "; list it once"
+    )]
+    public async Task Repeated_name_says_what_can_be_written_there(string unit, string advice)
+    {
+        var message = Diagnostics($"{Schema}\n{unit}")
+            .Single()
+            .GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).EndsWith(advice);
     }
 
     [Test]

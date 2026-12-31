@@ -596,7 +596,8 @@ that gives one to PostgreSQL, without a schema or in `pg_catalog`, is `ORM370`, 
 `extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` and `xmlexists` are functions too, called with
 commas and no words: `position` is `"position"(text, part)`. A function of your own may have any name, with its schema:
 `postgres::"public.coalesce"`. SQLite has functions of some of these names, so `sqlite::"coalesce"` is taken, and so is
-`"coalesce"` in a project of SQLite alone. A migration that was written before still reads such a name.
+`"coalesce"` in a project of SQLite alone. For one that SQLite does not have, as `sqlite::"greatest"`, your program
+[registers the function](#on-sqlite). A migration that was written before still reads such a name.
 
 A function with a body in braces is no function of the database: it is
 [written in GoodbQL](advanced-units.md#functions-with-a-body), and the database never has it.

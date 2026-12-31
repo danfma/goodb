@@ -75,6 +75,10 @@ public sealed class NamesNoRecordCanHaveTests
             "query q() { from c in Customer select { c.id; item = c.by_id[1] { id; $owned } } }",
             "q_result_item"
         ),
+        (
+            "query q() { let list = (from c in Customer select { c.id; item = c.by_id[1] { id; $owned } }); select { a = list; b = list } }",
+            "q_result_a_item"
+        ),
         ("view V { from o in Order select { $named } }", null),
         ("view V { from o in Order select o { id; $named } }", null),
         ("view V { from e in $source select { $listed } }", null),
@@ -216,6 +220,7 @@ public sealed class NamesNoRecordCanHaveTests
         var message = Diagnostics(Schema + unit).Single().GetMessage(CultureInfo.InvariantCulture);
 
         await Assert.That(message).Contains("write another name before '='");
+        await Assert.That(message).DoesNotContain("once");
     }
 
     [Test]

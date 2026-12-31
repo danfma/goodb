@@ -122,22 +122,21 @@ public sealed class FunctionCallTests
         await Assert.That(Messages(result).Contains("sqlite::\"coalesce\"")).IsEqualTo(isSaid);
     }
 
-    // An application may register any other one, but SQLite has no function of its own to offer.
     [Test]
-    [Arguments("trim", true)]
-    [Arguments("nullif", true)]
-    [Arguments("current_date", true)]
-    [Arguments("greatest", false)]
-    [Arguments("cast", false)]
-    [Arguments("user", false)]
-    public async Task The_name_of_SQLite_is_said_only_for_a_function_of_SQLite(
-        string name,
-        bool isSaid
-    )
+    [Arguments("trim", "and one of SQLite as 'sqlite::\"trim\"'")]
+    [Arguments("nullif", "and one of SQLite as 'sqlite::\"nullif\"'")]
+    [Arguments("current_date", "and one of SQLite as 'sqlite::\"current_date\"'")]
+    [Arguments(
+        "greatest",
+        "and one that the application registers with SQLite as 'sqlite::\"greatest\"'"
+    )]
+    [Arguments("cast", "and one that the application registers with SQLite as 'sqlite::\"cast\"'")]
+    [Arguments("user", "and one that the application registers with SQLite as 'sqlite::\"user\"'")]
+    public async Task The_name_of_SQLite_says_whether_SQLite_has_it(string name, string said)
     {
         var result = Run($"function f(x: String): String = \"{name}\"");
 
-        await Assert.That(Messages(result).Contains($"sqlite::\"{name}\"")).IsEqualTo(isSaid);
+        await Assert.That(Messages(result)).Contains(said);
     }
 
     [Test]
@@ -169,6 +168,22 @@ public sealed class FunctionCallTests
         var result = Run("function f(x: String?, y: String): String = mysql::\"coalesce\"");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
+    }
+
+    // What a name has to be, and how many a function has, is asked of the databases that exist (#347).
+    [Test]
+    [Arguments("mysql::\"coalesce\", sqlite::\"coalesce\"")]
+    [Arguments("sqlite::\"a\", mysql::\"a\"")]
+    [Arguments("mysql::\"a\", \"b\"")]
+    [Arguments("mysql::\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    public async Task A_database_that_does_not_exist_is_all_that_is_said(string target)
+    {
+        var result = Run(
+            $"function f(x: String?, y: String): String = {target}\nquery q() {{ select f(\"a\", \"b\") }}"
+        );
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
+        await Assert.That(result.Results.Single().Exception).IsNull();
     }
 
     [Test]
