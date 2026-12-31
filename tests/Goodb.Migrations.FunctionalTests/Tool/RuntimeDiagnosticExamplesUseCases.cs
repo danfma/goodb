@@ -896,6 +896,31 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
     }
 
     [Test]
+    public async Task ORM699_row_level_security_under_a_materialized_view()
+    {
+        var doc = RuntimeDiagnosticExampleFile.Load("ORM699");
+        using var solution = new UserSolution();
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        await database.ExecuteAsync(doc.ExampleSql[0]);
+
+        solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
+        WriteInitialLock(solution);
+
+        var failed = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "apply",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await AssertDiagnosticOutputAsync(failed, doc);
+
+        solution.Write("migrations/0001_init.goml", doc.FixFile("migrations/0001_init.goml"));
+        await LockAndRequireApplyAsync(solution, database);
+    }
+
+    [Test]
     public async Task ORM691_view_lacking()
     {
         var doc = RuntimeDiagnosticExampleFile.Load("ORM691");

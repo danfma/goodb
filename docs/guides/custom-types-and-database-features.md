@@ -544,7 +544,8 @@ query shop_revenue_by_shop(shop: Uuid) {
 ```
 
 - `EnsureCreated` and the migrations never make, change or drop it. `apply`, `status` and `baseline`
-  [look for it](migrations.md#external-views). A materialized view of PostgreSQL is one too.
+  [look for it](migrations.md#external-views). A materialized view of PostgreSQL is one too, and what makes it
+  refreshes it (`ORM697`).
 - It is never written to, and nothing refers to it (`ORM689`).
 - Its members take `@column` and `@postgres::column_type`. It has no key, so no `GetAsync`, no `rules`, no collection of entities, and it extends
   nothing (`ORM688`).

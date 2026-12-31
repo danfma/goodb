@@ -761,3 +761,67 @@ A later statement needs the value, so an `update` or a `delete` with `returning`
 the method throws `InvalidOperationException`, and the block around it is undone. Without a block, what the commands before
 it wrote stays; in a transaction of the session, the transaction can no longer be committed. The last statement of the
 mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
+
+## Refreshing A Materialized View
+
+A [`@materialized` view](queries.md#views-that-keep-their-rows-materialized) shows the rows of its last `refresh`, which is a statement
+of a mutation:
+
+```goql
+module sales
+
+entity Sale {
+  id: Uuid @primary
+  shop: Int
+  amount: Decimal
+}
+
+@materialized
+view ShopTotal {
+  from s in Sale
+  group s by s.shop into g
+  select { g.shop; total = sum(from s in g select s.amount) }
+
+  rules {
+    primary(shop)
+  }
+}
+
+mutation refresh_shop_totals() {
+  refresh ShopTotal
+}
+
+mutation refresh_beside_readers() {
+  refresh ShopTotal concurrently
+}
+
+mutation forget_sale(id: Uuid) {
+  atomic {
+    delete Sale s where s.id == id
+    refresh ShopTotal
+  }
+}
+```
+
+| | Who reads the view meanwhile | Another `refresh` | Needs |
+| --- | --- | --- | --- |
+| `refresh View` | Waits, until the transaction ends (`ACCESS EXCLUSIVE`) | Waits | Nothing |
+| `refresh View concurrently` | Reads the former rows (`EXCLUSIVE`) | Waits | A `primary`, or a `unique` without `where:`, in the `rules` of the view (`ORM697`) |
+
+- It sees what the statements before it wrote, and what is rolled back brings the former rows back. The lock is held until the
+  transaction ends, so write `refresh` last.
+- **It counts no rows.** A mutation with nothing else returns a `ValueTask` without a value. Beside other commands it adds nothing: the last command that
+  is no `refresh` gives the result.
+- A `refresh` counts as a write for [`ORM585`](#several-commands-and-atomic): one that fails leaves what an earlier round trip wrote.
+- **On SQLite nothing is sent**: the view always shows the present rows. The mutation works all the same.
+- A migration has no `refresh`: it makes the view with its rows.
+- `refresh` and `concurrently` are words only there. They are free as names everywhere else.
+
+**The role of the application** may refresh only a view that it owns. From PostgreSQL 17 on, the owner can let it:
+
+```sql
+GRANT MAINTAIN ON "sales"."shop_total" TO app;
+```
+
+Goodb writes no such `GRANT`. On PostgreSQL 15 and 16 the owner of the view has to run the `refresh`, or a function of yours with
+`SECURITY DEFINER` does.

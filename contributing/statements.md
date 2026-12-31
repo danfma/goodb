@@ -44,6 +44,11 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
   them before the first (`SqliteRenderer.RenderDuplicateTargetCheck`).
 - A query without `from` that gives no row, or several, throws ([056](../specs/056-several-results/spec.md)).
 
+- A `refresh` (099) gives nothing. The one that gives the result of the mutation is the last command that is none
+  (`PlannedMutation.Terminal`), and the refreshes after it are `Following`. `SentRefresh` leaves it out of the batch on a database
+  that keeps no rows of a view.
+- The driver counts -1 rows for a statement that PostgreSQL counts none of, which `ChangedRows` makes 0.
+
 ## A new kind of statement
 
 `StatementCommands` says which commands (`select`, `insert`, …) a statement runs on each table with a policy. What it

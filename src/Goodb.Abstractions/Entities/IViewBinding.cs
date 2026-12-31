@@ -10,7 +10,8 @@ public interface IViewBinding
     IReadOnlyList<IViewBinding> ReadsViews { get; }
 
     /// <summary>
-    /// The DDL that creates the view, for a database that does not have it.
+    /// The DDL that creates the view, for a database that does not have it. That of one that keeps its rows ends with its
+    /// indexes, and may begin with what refuses it over a table with row level security.
     /// </summary>
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The DDL.</returns>

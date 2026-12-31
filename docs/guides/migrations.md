@@ -288,6 +288,45 @@ drop view shop.LargeOrder
 - A view that no migration made is yours, one that is declared `external view` too. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
   make it again after.
 
+### Materialized Views
+
+A [`@materialized` view](queries.md#views-that-keep-their-rows-materialized) has the annotation and its `rules` in the file too:
+
+<!-- example:goml
+create module shop;
+create entity Order { id: Int @primary; total: Decimal; status: String };
+-->
+```goml
+create @materialized view shop.StatusTotal {
+  from o in Order
+  group o by o.status into g
+  select { g.status; total = sum(from o in g select o.total) }
+
+  rules {
+    primary(status)
+    index(total desc)
+  }
+}
+
+alter @materialized view shop.StatusTotal {
+  from o in Order
+  group o by o.status into g
+  select { g.status; total = sum(from o in g select o.total) }
+
+  rules {
+    primary(status)
+  }
+}
+```
+
+- PostgreSQL makes it with its rows and then its indexes. When a table that it reads changes, it is made again, which runs its query
+  again. SQLite makes a plain view.
+- An `alter view` that changes the `rules` alone makes and drops indexes, and the rows stay.
+- One that takes or leaves `@materialized` makes the view again.
+- An index that no migration made is lost with the view, so the migration stops when the view has to be made again: write it in `rules`, or drop it in a `sql` block before.
+- `apply` asks PostgreSQL whether an external table under it has row level security, and refuses it then (`ORM699`) before the view is made. A script asks
+  the same, and `status` tells of one that got it later.
+
 ### External Views
 
 A migration declares an [external view](custom-types-and-database-features.md#external-views) whole, which runs nothing:

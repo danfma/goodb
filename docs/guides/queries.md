@@ -858,6 +858,45 @@ query large_orders(least: Decimal) {
 - `EnsureCreated` makes the views after the tables. [Migrations](migrations.md#views) make them, and make them again when a table
   that they read changes.
 
+### Views That Keep Their Rows (`@materialized`)
+
+A view runs its query each time that it is read. With `@materialized` PostgreSQL keeps the rows, so that a query that costs much
+runs once, and shows them until a mutation says [`refresh`](mutations.md#refreshing-a-materialized-view):
+
+<!-- example:uses order -->
+```goql
+@materialized
+view CustomerTotal {
+  from o in Order
+  group o by o.customer into g
+  select { g.customer; total = sum(from o in g select o.total) }
+
+  rules {
+    primary(customer)
+    index(total desc)
+  }
+}
+
+query best_customers() {
+  from c in CustomerTotal order by c.total descending take 10 select c
+}
+
+mutation refresh_customer_totals() {
+  refresh CustomerTotal concurrently
+}
+```
+
+- **On SQLite it is a plain view**, whose rows are always the present ones, and `refresh` sends nothing. A program that needs the
+  former rows does not find them there: do not read one to know how things were.
+- `rules` comes after the query, and takes `primary`, `unique` and `index` over the members of the view. They are indexes of
+  PostgreSQL, and SQLite gets none. A `primary` gives no key type and no `GetAsync`: read the view with a query. Two rows with one key
+  make the migration or the `refresh` fail.
+- **It has no policies.** What it keeps is what its owner read, and who may read the view reads all of it. So one that reads an entity
+  with a policy is refused, through other views too (`ORM688`), and what an external table has is asked of the database before the view is
+  made (`ORM699`).
+- It takes no `std::now()`, which would be the time of the last `refresh`.
+- It is made with its rows, which takes as long as its query does.
+
 ## Lists And Explicit Streams (`stream query`)
 
 A `query` with `from` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning

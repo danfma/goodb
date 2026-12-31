@@ -94,6 +94,12 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   `IsExternalView`, among the entities of its module and not among its `Views`, which are those with a query (099).
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
+- A materialized view has no row level security, so nothing that has some may be under it (099). The build knows the policies of the
+  schema (`MaterializedViewRules`). What is external is asked of the catalog with the one question of `RowSecurityUnderView`: by
+  `apply` and `EnsureCreated` in front of the `CREATE`, by a script in a `DO` block, and by `status` and `adopt`.
+- PostgreSQL has the indexes of a view among the names of its schema, and no table of the model has them:
+  `RelationNameRules.OfViews` compares them in a project, and `ReplayedSchemaRules.NamesTakenFrom` in a replay. Neither may run
+  for who only completes a file, whose tables may not be ones yet.
 - `adopt` runs nothing and records what is there. An index and a view are looked for before their migration
   (`AdoptedIndexCheck`, `AdoptedViewCheck`), and
   `AdoptionRules` refuses to adopt one over other columns ([063](../specs/063-indexes/spec.md)).
