@@ -6,6 +6,7 @@ using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -168,8 +169,19 @@ internal sealed class ConstraintChanges
             )
             .ToList();
 
-    /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
-    public string RemovalOf(ComparedConstraint constraint)
+    /// <summary>Whether <c>remove</c> has to say its name, since what it is over does not tell it.</summary>
+    public bool IsRemovedByName(ComparedConstraint constraint) =>
+        constraint.Role switch
+        {
+            ConstraintRole.PrimaryKey => false,
+            ConstraintRole.Unique => HasTwin(constraint),
+            _ => true,
+        };
+
+    /// <summary>What <c>remove</c> names it by.</summary>
+    /// <param name="constraint">The constraint.</param>
+    /// <param name="name">The name that it has where the removal stands.</param>
+    public string RemovalOf(ComparedConstraint constraint, string name)
     {
         // As it is declared: 'reference.part' is told by the names, not by the columns.
         var members = string.Join(
@@ -182,10 +194,10 @@ internal sealed class ConstraintChanges
         return constraint.Role switch
         {
             ConstraintRole.PrimaryKey => $"primary({members})",
-            ConstraintRole.Unique => HasTwin(constraint)
-                ? $"unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
+            ConstraintRole.Unique => IsRemovedByName(constraint)
+                ? $"unique({members}, name: {GoodbqlText.Quoted(name)})"
                 : $"unique({members})",
-            _ => $"{CheckOf(constraint)}(name: {GoodbqlText.Quoted(NameOf(constraint))})",
+            _ => $"{CheckOf(constraint)}(name: {GoodbqlText.Quoted(name)})",
         };
     }
 
@@ -195,13 +207,16 @@ internal sealed class ConstraintChanges
             ? DeclarationText.RuleNameOf(declaration)
             : "check";
 
-    // A derived name follows the table, which is renamed before the block.
-    private string NameOf(ComparedConstraint constraint)
+    /// <summary>The name that it has once the table has the one that the project gives it.</summary>
+    public string NameOf(ComparedConstraint constraint) =>
+        _pair.Source.HasTableOf(_pair.Target)
+            ? constraint.DatabaseName
+            : NameWith(constraint, _pair.Source.Targets);
+
+    /// <summary>The same, where the references of the entity reach <paramref name="targets"/>.</summary>
+    public string NameWith(ComparedConstraint constraint, ReferenceTargets targets)
     {
-        if (
-            constraint.Declaration is not { SqlName: null } declaration
-            || _pair.Source.HasTableOf(_pair.Target)
-        )
+        if (constraint.Declaration is not { SqlName: null } declaration)
         {
             return constraint.DatabaseName;
         }
@@ -214,7 +229,7 @@ internal sealed class ConstraintChanges
 
         var owner = renamed.Properties.FirstOrDefault(x => x.Constraints.Contains(declaration));
 
-        return renamed.NameOf(declaration, owner, _pair.Source.Targets, _convention);
+        return renamed.NameOf(declaration, owner, targets, _convention);
     }
 
     private bool HasTwin(ComparedConstraint constraint) =>

@@ -714,6 +714,62 @@ public class CreateKeyPartTests
         }
     }
 
+    // Two 'unique' that may be taken for each other are removed by their names, which are of the columns of the key (247).
+    [Test]
+    [Arguments(
+        "tenant_id: Int; code: Int; rules { primary(tenant_id, code) }",
+        "tenant_id: Int; code: Int @primary",
+        "unique(room.code, day); unique(room.tenant_id, day)",
+        ""
+    )]
+    [Arguments(
+        "tenant_id: Int; code: Int; rules { primary(tenant_id, code) }",
+        "tenant_id: Int; code: Int @primary",
+        "unique(room.code, day); unique(room.tenant_id, day)",
+        "unique(room.code, day)"
+    )]
+    [Arguments(
+        "tenant_id: Int; code: Int; rules { primary(tenant_id, code) }",
+        "tenant_id: Int; code: Int @primary",
+        "unique(room.code, day); unique(room.tenant_id, day); unique(room, day)",
+        "unique(room, day)"
+    )]
+    [Arguments(
+        "tenant_id: Int; code: Int @primary",
+        "tenant_id: Int; code: Int; rules { primary(tenant_id, code) }",
+        "unique(room, day); unique(room.code, day, name: \"twin\")",
+        ""
+    )]
+    [Arguments(
+        "tenant_id: Int; code: Int; rules { primary(tenant_id, code) }",
+        "tenant_id: Int; code: Int; rules { primary(code, tenant_id) }",
+        "unique(room, day); unique(room, day, name: \"twin\")",
+        "unique(room, day, name: \"twin\")"
+    )]
+    public async Task A_unique_with_a_twin_is_removed_before_the_key_that_gives_its_columns_changes(
+        string key,
+        string nextKey,
+        string before,
+        string after
+    )
+    {
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            string School(string room, string rules)
+            {
+                var target = $"entity Room {{ {room} }} ";
+
+                var referring =
+                    "entity Booking { id: Int @primary; day: Int; room: Room; "
+                    + (rules.Length == 0 ? "} " : $"rules {{ {rules} }} }} ");
+
+                return "module school; " + (isRoomFirst ? target + referring : referring + target);
+            }
+
+            await Assert.That(Problem(School(key, before), School(nextKey, after))).IsNull();
+        }
+    }
+
     // The key of the target of the target changes, and with it the columns of both references (096).
     [Test]
     [Arguments("index(room.site, day)", "index(room.site, day)")]

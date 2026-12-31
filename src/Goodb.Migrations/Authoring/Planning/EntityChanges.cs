@@ -23,6 +23,7 @@ internal sealed class EntityChanges
 
     private readonly EntityPair _pair;
     private readonly DeclaredMembers _declared;
+    private readonly RemovalPlaces _places;
     private readonly SchemaShape _project;
     private readonly NamingConvention _convention;
     private readonly BlockChanges _changes = new();
@@ -31,6 +32,7 @@ internal sealed class EntityChanges
     private EntityChanges(
         EntityPair pair,
         DeclaredMembers declared,
+        RemovalPlaces places,
         SchemaShape project,
         NamingConvention convention
     )
@@ -38,6 +40,7 @@ internal sealed class EntityChanges
         _convention = convention;
         _pair = pair;
         _declared = declared;
+        _places = places;
         _project = project;
         _policies = PolicyLines.Between(pair.Source.Model, pair.Target.Model);
     }
@@ -49,11 +52,12 @@ internal sealed class EntityChanges
     public static BlockChanges Of(
         EntityPair pair,
         DeclaredMembers declared,
+        RemovalPlaces places,
         SchemaShape project,
         NamingConvention convention
     )
     {
-        var changes = new EntityChanges(pair, declared, project, convention);
+        var changes = new EntityChanges(pair, declared, places, project, convention);
         changes.Plan();
 
         return changes._changes;
@@ -583,14 +587,23 @@ internal sealed class EntityChanges
     {
         foreach (var constraint in constraints.Removed)
         {
-            _changes.Add(
-                BlockPosition.Removal,
-                new ChangeLine($"remove {constraints.RemovalOf(constraint)}"),
-                // What a 'declare' adds under this name would go with it, were it removed afterwards.
+            // What a 'declare' adds under this name would go with it, were it removed afterwards.
+            var isDeclared =
                 _declared.Touches(constraint)
-                    || constraints.Added.Any(x =>
-                        x.DatabaseName == constraint.DatabaseName && _declared.Touches(x)
-                    )
+                || constraints.Added.Any(x =>
+                    x.DatabaseName == constraint.DatabaseName && _declared.Touches(x)
+                );
+
+            var place = constraints.IsRemovedByName(constraint)
+                ? _places.Of(x => [constraints.NameWith(constraint, x)], isDeclared)
+                : RemovalPlace.OwnBlock;
+
+            _changes.Remove(
+                place,
+                new ChangeLine(
+                    $"remove {constraints.RemovalOf(constraint, constraints.NameOf(constraint))}"
+                ),
+                isDeclared
             );
         }
 
@@ -636,20 +649,21 @@ internal sealed class EntityChanges
                 continue;
             }
 
-            var line = new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}");
-
             var isDeclared =
                 index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
                 || declaredNames.Contains(index.DatabaseName);
 
-            if (isDeclared && index.Declarations.Any(IsNamedByColumnsThatChange))
-            {
-                _changes.RemoveAhead(line);
-            }
-            else
-            {
-                _changes.Add(BlockPosition.Removal, line, isDeclared);
-            }
+            var place = _places.Of(
+                x => index.Declarations.Select(y => NameWith(y, x)),
+                isDeclared,
+                index.Declarations.Any(IsNamedByColumnsThatChange)
+            );
+
+            _changes.Remove(
+                place,
+                new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}"),
+                isDeclared
+            );
         }
 
         foreach (var index in _pair.Difference.NewIndexes)
@@ -689,13 +703,11 @@ internal sealed class EntityChanges
     private string NameOf(ComparedIndex index) =>
         index.Declaration.SqlName is not null || Source.HasTableOf(Target)
             ? index.DatabaseName
-            : IndexDefinitions.NameOf(
-                Source.Model,
-                index.Declaration,
-                Target.Table.Name,
-                Source.Targets,
-                _convention
-            ) ?? index.DatabaseName;
+            : NameWith(index.Declaration, Source.Targets) ?? index.DatabaseName;
+
+    // The same of one declaration, where the references of the entity reach those targets.
+    private string? NameWith(IndexModel index, ReferenceTargets targets) =>
+        IndexDefinitions.NameOf(Source.Model, index, Target.Table.Name, targets, _convention);
 
     // What the table held rows to already, under any name, and what is looser than it, cannot fail.
     private bool CanFail(ComparedConstraint constraint) =>

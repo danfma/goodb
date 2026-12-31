@@ -25,7 +25,8 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   after each change and not only where a file ends: one file may make the index and take the part away.
 - In a `declare`, a change of a key may give other names to what is named after the columns of a reference to it, also
   between two statements, where a part leaves. `create` writes the removal of such an index before every block that
-  changes a key (`BlockChanges.Ahead`).
+  changes a key, and of a `unique` that is removed by its name where a block before its own would change that name.
+  `RemovalPlaces` decides it for both, by what the name is once the statements before it have run.
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on
   the names. Before `create` takes one for the other it asks what the old names are of in the project
   (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).

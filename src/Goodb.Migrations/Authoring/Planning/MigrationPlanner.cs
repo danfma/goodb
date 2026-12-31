@@ -103,6 +103,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteModules();
+        PlanChanges();
         WriteExternals();
 
         // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
@@ -124,13 +125,6 @@ internal sealed class MigrationPlanner
             Create(entity);
         }
 
-        foreach (var pair in Writable)
-        {
-            _changed.Add(
-                (pair, EntityChanges.Of(pair, _keys.DeclaredIn(pair), _project, _convention))
-            );
-        }
-
         var needed = NeededByDeclare(created, waiting);
         WriteDeclare([.. created.Where(x => needed.Contains(x.QualifiedName))]);
 
@@ -148,6 +142,24 @@ internal sealed class MigrationPlanner
         WriteBlocked();
         WriteCompletions();
         WriteKept();
+    }
+
+    private void PlanChanges()
+    {
+        var pairs = Writable.Select(x => (Pair: x, Declared: _keys.DeclaredIn(x))).ToList();
+
+        var declared = pairs
+            .Where(x => x.Declared.Members.Count > 0)
+            .Select(x => x.Pair.Target)
+            .ToList();
+
+        foreach (var (pair, members) in pairs)
+        {
+            var before = declared.TakeWhile(x => x.QualifiedName != pair.QualifiedName).ToList();
+            var places = new RemovalPlaces(pair, before);
+
+            _changed.Add((pair, EntityChanges.Of(pair, members, places, _project, _convention)));
+        }
     }
 
     private void WriteModules()

@@ -22,7 +22,7 @@ internal sealed class BlockChanges
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _written = [];
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _declared = [];
     private readonly List<ChangeLine> _completions = [];
-    private readonly List<ChangeLine> _removedAhead = [];
+    private readonly List<ChangeLine> _aheadOfKeys = [];
     private readonly List<ChangeLine> _unlinked = [];
     private readonly List<IReadOnlyList<string>> _undecided = [];
     private readonly List<DiagnosticInfo> _refused = [];
@@ -32,10 +32,10 @@ internal sealed class BlockChanges
     public IReadOnlyList<ChangeLine> Declared => InOrder(_declared);
 
     /// <summary>
-    /// What <c>declare</c> says before any change of a key: the indexes whose names the change would give other columns,
-    /// and the references that it lets go of, since keeping one reads the key of its target.
+    /// What <c>declare</c> says before any change of a key: what is removed by a name that the change would give other
+    /// columns, and the references that it lets go of, since keeping one reads the key of its target.
     /// </summary>
-    public IReadOnlyList<ChangeLine> Ahead => [.. _removedAhead, .. _unlinked];
+    public IReadOnlyList<ChangeLine> Ahead => [.. _aheadOfKeys, .. _unlinked];
 
     /// <summary>What finishes a change once a person has filled the rows that exist.</summary>
     public IReadOnlyList<ChangeLine> Completions => _completions;
@@ -79,7 +79,18 @@ internal sealed class BlockChanges
 
     public void Unlink(ChangeLine line) => _unlinked.Add(line);
 
-    public void RemoveAhead(ChangeLine line) => _removedAhead.Add(line);
+    public void Remove(RemovalPlace place, ChangeLine line, bool isDeclared)
+    {
+        switch (place)
+        {
+            case RemovalPlace.AheadOfKeys:
+                _aheadOfKeys.Add(line);
+                break;
+            default:
+                Add(BlockPosition.Removal, line, isDeclared);
+                break;
+        }
+    }
 
     public void Complete(ChangeLine line, bool needsFill)
     {

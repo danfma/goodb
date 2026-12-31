@@ -125,6 +125,12 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   cannot hold the name that each of them has.
 - SQLite renames no constraint, and its message is as it was.
 
+### Migrations — a `unique` is removed before the key that gives it its name changes (#247)
+
+- Where two `unique` of an entity are over the same references, `migration create` removes each by its name, which is made
+  of the columns of the key. When the same migration changed that key in a block before, the file was refused with
+  `Booking has no 'unique(room.code, day)' named "booking_room_code_day_key"`. The removal now stands first in the `declare`.
+
 ### Indexes — a part of a reference (096, #143)
 
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that
