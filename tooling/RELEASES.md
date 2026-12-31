@@ -4,8 +4,8 @@
 
 ### `select distinct` before a parenthesis (#291)
 
-`select distinct (s.code ?? "")` selects the distinct values of the expression. It was read as the call of a function
-`distinct` (`ORM372`). Where a schema declares `function distinct`, `distinct(…)` is still the call of it, and no program
+`count(from s in Staff select distinct (s.code ?? ""))` counts the distinct values of the expression. In a query in
+parentheses, `distinct (` was read as the call of a function `distinct` (`ORM372`). Where a schema declares `function distinct`, `distinct(…)` is still the call of it, and no program
 that built changes.
 
 ### Editors — completion offers a reference where a member is selected

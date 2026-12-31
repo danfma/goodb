@@ -176,6 +176,19 @@ public sealed class AggregateFunctionTests
     }
 
     [Test]
+    public async Task A_query_without_from_tells_the_word_distinct_from_the_declared_function()
+    {
+        const string Function =
+            "\nfunction distinct(value: Int): Int = postgres::\"abs\", sqlite::\"abs\";\n";
+        const string Units = "query q() { select distinct(1) }";
+
+        var refused = Filled.Diagnostics(Schema, Units);
+
+        await Assert.That(refused[0]).Contains("'distinct' belongs to a query with 'from'");
+        await Assert.That(Filled.Diagnostics(Schema + Function, Units)).IsEmpty();
+    }
+
+    [Test]
     [Arguments("count")]
     [Arguments("any")]
     [Arguments("all")]
