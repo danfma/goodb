@@ -249,8 +249,6 @@ internal sealed class ViewsInDatabase(
 
     private static string NameOf(string module, string view) => $"{module}.{view}";
 
-    // The name is the one that it has now, and the view as it was made. One that a statement drops is
-    // forgotten: nothing of it comes back.
     // One whose text is the same is what the migration says of it, and another one is still what was made.
     private MadeView? MadeAs(ResolvedView view)
     {
@@ -267,5 +265,7 @@ internal sealed class ViewsInDatabase(
             : made;
     }
 
+    // The name is the one that it has now, and the view as it was made. One that a statement drops is
+    // forgotten: nothing of it comes back.
     private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false);
 }
