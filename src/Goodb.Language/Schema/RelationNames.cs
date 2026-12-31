@@ -196,7 +196,7 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         // A key written twice is told as that, also where a key to other things has its name: naming it corrects
         // nothing (091).
         var twice = others.FirstOrDefault(relation.IsSameKeyTwice);
-        var first = twice ?? others.FirstOrDefault();
+        var first = twice ?? others.FirstOrDefault(x => !IsLeftToThePairs(relation, x));
 
         foreach (var key in keys)
         {
@@ -219,30 +219,68 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
 
         if (first is not null)
         {
-            yield return new DiagnosticInfo(
-                DescriptorFor(relation, first, isSameKeyTwice: twice is not null),
-                relation.Entity?.NameLocation,
-                new EquatableArray<string>([relation.Name, first.Description, relation.Description])
-            );
+            yield return ProblemOf(relation, first);
         }
     }
 
-    private DiagnosticDescriptor DescriptorFor(Relation named, Relation other, bool isSameKeyTwice)
+    private DiagnosticInfo ProblemOf(Relation named, Relation other)
     {
-        if (isSameKeyTwice)
+        if (named.IsSameKeyTwice(other))
         {
-            return DiagnosticDescriptors.RepeatedForeignKey;
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.RepeatedForeignKey,
+                named.Reference?.NameLocation ?? named.Entity?.NameLocation,
+                new EquatableArray<string>([
+                    named.Name,
+                    named.Description,
+                    other.Reference!.Name,
+                    named.Reference!.Name,
+                ])
+            );
         }
 
-        // Keys over other columns whose names merely read alike are told as any two things, and so are two whose
-        // names are both written: they have '@foreign_key' already.
-        return
-            runsOnPostgreSql
-            && !(named.IsWritten && other.IsWritten)
-            && named.ForeignKeyColumns is { } over
-            && over == other.ForeignKeyColumns
-            ? DiagnosticDescriptors.RepeatedForeignKeyName
-            : DiagnosticDescriptors.RepeatedRelationName;
+        if (AreKeysOfOneDerivedName(named, other))
+        {
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.RepeatedForeignKeyName,
+                named.Reference?.NameLocation ?? named.Entity?.NameLocation,
+                new EquatableArray<string>([
+                    named.Name,
+                    other.DescriptionByReference,
+                    named.DescriptionByReference,
+                    OneToName(named, other),
+                ])
+            );
+        }
+
+        return new DiagnosticInfo(
+            DiagnosticDescriptors.RepeatedRelationName,
+            named.Entity?.NameLocation,
+            new EquatableArray<string>([named.Name, other.Description, named.Description])
+        );
+    }
+
+    // Keys over other columns whose names merely read alike are told as any two things, and so are two whose names
+    // are both written: they have '@foreign_key' already.
+    private bool AreKeysOfOneDerivedName(Relation named, Relation other) =>
+        runsOnPostgreSql
+        && !(named.IsWritten && other.IsWritten)
+        && named.ForeignKeyColumns is { } over
+        && over == other.ForeignKeyColumns;
+
+    // A name on a key that is written twice is ORM625. With one such key on each side there is none to name, and
+    // each is told as a key written twice.
+    private bool IsLeftToThePairs(Relation named, Relation other) =>
+        named.HasTwin && other.HasTwin && AreKeysOfOneDerivedName(named, other);
+
+    private static string OneToName(Relation named, Relation other)
+    {
+        if (named.HasTwin)
+        {
+            return $"'{other.Reference!.Name}'";
+        }
+
+        return other.HasTwin ? $"'{named.Reference!.Name}'" : "one of them";
     }
 
     // Tables first, so that a constraint named like a table is the one reported.
@@ -329,12 +367,35 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
             };
         }
 
-        var foreignKeys = table.ForeignKeys ?? [];
+        foreach (var relation in ForeignKeysOf(owner, entity, table, ownTable))
+        {
+            yield return relation;
+        }
+    }
 
+    private List<Relation> ForeignKeysOf(
+        int owner,
+        EntityModel entity,
+        CreateTableStatement table,
+        string ownTable
+    )
+    {
         // A column that two members hold is ORM013: until it is corrected, the keys of its table are not told apart.
         var countsEach = runsOnPostgreSql && HasEachColumnOnce(table);
 
-        foreach (var key in foreignKeys)
+        // The table has one key for each of these references, in their order (ForeignKeys.Of).
+        var keys = (table.ForeignKeys ?? [])
+            .Zip(EntityColumns.ToOne(entity), (key, reference) => Of(key, reference))
+            .ToList();
+
+        return
+        [
+            .. keys.Select(
+                (x, i) => x with { HasTwin = keys.Where((_, j) => i != j).Any(x.IsSameKeyTwice) }
+            ),
+        ];
+
+        Relation Of(ForeignKeyDef key, ReferenceModel reference)
         {
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
@@ -348,13 +409,21 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 ? $"foreign key {ownTable} {columns} to {key.References.Schema}.{key.References.Name} {string.Join(",", key.Columns.Select(x => x.Referenced))}"
                 : $"foreign key {ownTable} {columns}{target}";
 
-            yield return Of(
+            var overColumns = $"over '{columns}' to '{key.References.Name}'";
+
+            return new Relation(
+                owner,
                 key.Name,
                 definition,
-                $"the foreign key of '{entity.Name}' over '{columns}' to '{key.References.Name}'",
-                RelationScope.Table
-            ) with
+                $"the foreign key of '{entity.Name}' {overColumns}",
+                RelationScope.Table,
+                entity,
+                table.Table
+            )
             {
+                Reference = reference,
+                DescriptionByReference =
+                    $"the foreign key of '{entity.Name}.{reference.Name}' {overColumns}",
                 IsWritten = key.IsNameWritten,
                 ForeignKeyColumns = columns,
                 IsCountedKey = countsEach,
@@ -418,6 +487,15 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         public DatabaseName? Database { get; init; }
 
         public bool IsIndex { get; init; }
+
+        /// <summary>The reference that a foreign key is of, and null for anything else.</summary>
+        public ReferenceModel? Reference { get; init; }
+
+        /// <summary>A foreign key as the one of its reference, and what anything else is described as.</summary>
+        public string DescriptionByReference { get; init; } = Description;
+
+        /// <summary>Whether another reference of the entity is the same foreign key (<see cref="IsSameKeyTwice"/>).</summary>
+        public bool HasTwin { get; init; }
 
         /// <summary>The columns of a foreign key, and null for anything else.</summary>
         public string? ForeignKeyColumns { get; init; }

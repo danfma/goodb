@@ -1553,6 +1553,138 @@ public sealed class ReferenceByKeyTests
             );
     }
 
+    // The two are told by their names, at the second one.
+    [Test]
+    [Arguments("a: Student by (id shared with n); b: Student by (serial shared with n)")]
+    [Arguments("a: Student by (id shared with n); b: Teacher by (id shared with n)")]
+    public async Task Two_foreign_keys_of_one_name_are_told_by_their_references(string references)
+    {
+        var schema = OneColumnForTwoReferences(references);
+
+        var error = ErrorsOf(Run(schema)).Single();
+        var message = error.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("'Booking.a'");
+        await Assert.That(message).Contains("'Booking.b'");
+        await Assert.That(message).Contains("name one of them with '@foreign_key(name:");
+        await Assert.That(PlaceOf(error)).IsEqualTo(PlaceOfMember(schema, "b: "));
+    }
+
+    [Test]
+    [Arguments(
+        "n: Int; a: Student by (id shared with n); b: Student by (id shared with n)",
+        "booking_n_fkey"
+    )]
+    // The order that each 'by (…)' has does not hide the pair.
+    [Arguments(
+        "t: Int; c: Int; a: Room by (tenant shared with t, code shared with c); b: Room by (code shared with c, tenant shared with t)",
+        "booking_t_c_fkey"
+    )]
+    public async Task One_foreign_key_written_twice_is_told_by_its_references(
+        string members,
+        string name
+    )
+    {
+        var schema = $$"""
+            module app
+
+            entity Student { id: Int @primary }
+            entity Room { tenant: Int; code: Int; rules { primary(tenant, code) } }
+            entity Booking { id: Int @primary; {{members}} }
+            """;
+
+        var error = ErrorsOf(Run(schema)).Single();
+        var message = error.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(error.Id).IsEqualTo("ORM032");
+        await Assert.That(message).StartsWith($"'{name}' would name ");
+        await Assert.That(message).Contains("for 'a' and for 'b'");
+        await Assert.That(message).Contains("remove one of the two references");
+        await Assert.That(PlaceOf(error)).IsEqualTo(PlaceOfMember(schema, "b: "));
+    }
+
+    // A name on 'a' or on 'b' would be ORM625, so the one to name is the reference that has no twin.
+    [Test]
+    [Arguments("x: Teacher by (id shared with n); {0}; {1}", "a: ")]
+    [Arguments("{0}; x: Teacher by (id shared with n); {1}", "x: ")]
+    [Arguments("{0}; {1}; x: Teacher by (id shared with n)", "x: ")]
+    public async Task A_reference_that_has_a_twin_is_not_advised_to_write_a_name(
+        string references,
+        string place
+    )
+    {
+        var schema = OneColumnForTwoReferences(
+            references
+                .Replace("{0}", "a: Student by (id shared with n)")
+                .Replace("{1}", "b: Student by (id shared with n)")
+        );
+
+        var errors = ErrorsOf(Run(schema));
+        await Assert.That(errors.Select(x => x.Id)).IsEquivalentTo(["ORM032", "ORM032"]);
+
+        var naming = errors.Single(x => PlaceOf(x) == PlaceOfMember(schema, place));
+        var twice = errors.Single(x => PlaceOf(x) == PlaceOfMember(schema, "b: "));
+
+        await Assert
+            .That(naming.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("name 'x' with '@foreign_key(name:");
+
+        await Assert
+            .That(twice.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("for 'a' and for 'b'");
+
+        var named = schema.Replace(
+            "x: Teacher by (id shared with n)",
+            "x: Teacher by (id shared with n) @foreign_key(name: \"booking_teacher\")"
+        );
+
+        // What it says to write corrects it, and leaves the pair alone.
+        await Assert
+            .That(ErrorsOf(Run(named)).Select(PlaceOf))
+            .IsEquivalentTo([PlaceOfMember(named, "b: ")]);
+    }
+
+    // No name can be written on any of the four, so only the pairs are told.
+    [Test]
+    public async Task Two_pairs_over_the_same_columns_are_told_as_two_pairs()
+    {
+        var schema = OneColumnForTwoReferences(
+            "x: Teacher by (id shared with n); y: Teacher by (id shared with n); "
+                + "a: Student by (id shared with n); b: Student by (id shared with n)"
+        );
+
+        var errors = ErrorsOf(Run(schema));
+
+        await Assert
+            .That(errors.Select(PlaceOf))
+            .IsEquivalentTo([PlaceOfMember(schema, "y: "), PlaceOfMember(schema, "b: ")]);
+
+        await Assert
+            .That(errors.Any(x => x.GetMessage(CultureInfo.InvariantCulture).Contains("@foreign")))
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task Two_references_of_a_trait_are_told_where_the_trait_declares_the_second()
+    {
+        const string schema = """
+            module app
+
+            entity Student { id: Int @primary }
+            trait Attended { n: Int; a: Student by (id shared with n); b: Student by (id shared with n) }
+            entity Booking extending Attended { id: Int @primary }
+            """;
+
+        var error = ErrorsOf(Run(schema)).Single();
+
+        await Assert.That(error.Id).IsEqualTo("ORM032");
+        await Assert.That(PlaceOf(error)).IsEqualTo(PlaceOfMember(schema, "b: "));
+
+        await Assert
+            .That(error.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("the foreign key of 'Booking'");
+    }
+
     [Test]
     public async Task A_project_of_SQLite_alone_keeps_one_foreign_key_written_twice()
     {
@@ -1644,6 +1776,11 @@ public sealed class ReferenceByKeyTests
 
         return driver.RunGenerators(compilation).GetRunResult();
     }
+
+    private static int PlaceOf(Diagnostic error) => error.Location.SourceSpan.Start;
+
+    private static int PlaceOfMember(string schema, string member) =>
+        schema.IndexOf($" {member}", StringComparison.Ordinal) + 1;
 
     private static IReadOnlyList<Diagnostic> ErrorsOf(GeneratorDriverRunResult result) =>
         [.. result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)];

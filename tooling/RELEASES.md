@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — `ORM032` of two foreign keys names the two references (#197)
+
+- The message about two references that derive one foreign key name, or that are one foreign key twice, names both
+  members and stands at the second one, no longer at the name of the entity. In a migration it stays at the statement.
+- A reference that is one foreign key with another is no longer told to write `@foreign_key`, which `ORM625` refuses.
+  When a third one over the same columns refers to something else, the message says to name that one.
+
 ### Language — what a message advises about a rule can be written as it says (#198)
 
 - A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in

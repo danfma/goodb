@@ -24,6 +24,8 @@ public sealed class ForeignKeyNameReplayTests
         var said = Replayed.Said(Replayed.Run(TargetDatabase.PostgreSql, History));
 
         await Assert.That(said).StartsWith("ORM032 0001(");
+        await Assert.That(said).Contains("'Booking.a'");
+        await Assert.That(said).Contains("'Booking.b'");
     }
 
     // SQLite takes both, so a history that was applied there stays readable.
@@ -41,6 +43,7 @@ public sealed class ForeignKeyNameReplayTests
         var said = Replayed.Said(Replayed.Run(TargetDatabase.PostgreSql, OneKeyTwice));
 
         await Assert.That(said).StartsWith("ORM032 0001(");
+        await Assert.That(said).Contains("for 'a' and for 'b'");
     }
 
     [Test]
