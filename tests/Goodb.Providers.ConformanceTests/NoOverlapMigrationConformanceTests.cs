@@ -313,6 +313,51 @@ public sealed class NoOverlapMigrationConformanceTests
     }
 
     [Test]
+    public async Task A_condition_in_SQL_leaves_rows_out_and_is_compared()
+    {
+        const string rule =
+            "postgres::no_overlap(starts, ends, per: room, where: \"note IS NULL OR note = 'x'\", language: \"sql\", "
+            + "name: \"one\")";
+
+        var added = $"module hotel; alter entity Stay {{ add {rule} }}";
+        var adopted = $"module hotel; alter entity Stay {{ adopt {rule} }}";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, Bare, added);
+
+        await Assert
+            .That((await database.RowsAsync(Rules)).Single())
+            .Contains("WHERE (((note IS NULL) OR (note = 'x'::text)))");
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(database, Bare, added)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+
+        const string twice =
+            "INSERT INTO hotel.room VALUES (1);"
+            + "INSERT INTO hotel.stay (id, room_id, code, starts, ends, note) VALUES "
+            + "(1, 1, 'a', '2026-01-01 00:00Z', '2026-01-03 00:00Z', {0}), "
+            + "(2, 1, 'a', '2026-01-02 00:00Z', '2026-01-04 00:00Z', {0});";
+
+        await Assert
+            .That(async () => await database.ExecuteAsync(twice.Replace("{0}", "'x'")))
+            .Throws<Npgsql.PostgresException>()
+            .WithMessageContaining("23P01");
+
+        await database.ExecuteAsync(twice.Replace("{0}", "'out'"));
+
+        await using var other = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(other, Bare);
+
+        await other.ExecuteAsync(
+            "ALTER TABLE hotel.stay ADD CONSTRAINT one EXCLUDE USING gist (room_id WITH =, tstzrange(starts, ends) WITH &&) "
+                + "WHERE (note IS NULL OR note = 'x')"
+        );
+
+        await AppliesAsync(other, Bare, adopted);
+    }
+
+    [Test]
     public async Task Script_says_that_nothing_compared_an_adopted_one()
     {
         var notes = Directory(Bare, Adopted).Sequence.Migrations[1].ScriptNotes;

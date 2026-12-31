@@ -292,6 +292,24 @@ public sealed class NoOverlapTests
     }
 
     [Test]
+    [Arguments("DateTime", "tstzrange")]
+    [Arguments("LocalDateTime", "tsrange")]
+    [Arguments("Date", "daterange")]
+    public async Task A_scalar_over_a_type_of_a_period_is_of_one(string type, string range)
+    {
+        var schema =
+            $"module app\nscalar Moment extending {type}\n"
+            + "entity T { id: Int @primary; starts: Moment; ends: Moment?\n"
+            + "rules { check(starts < ends); postgres::no_overlap(starts, ends) } }";
+
+        await Assert.That(Reported(schema)).IsEmpty();
+
+        await Assert
+            .That(Generated(schema))
+            .Contains($"EXCLUDE USING gist ({range}(\"starts\", \"ends\") WITH &&)");
+    }
+
+    [Test]
     public async Task An_external_entity_takes_none()
     {
         var reported = Reported(
