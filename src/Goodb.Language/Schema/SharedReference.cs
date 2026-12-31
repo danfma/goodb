@@ -199,7 +199,7 @@ internal sealed class SharedReference<TEntity>(
 
         if (PartName.PartOf(item.Part) is not null)
         {
-            return ResolveDottedPart(owner, referred, referredModel, item, isAllShared, held, own);
+            return ResolveDottedPart(owner, referred, item, isAllShared, held, own);
         }
 
         if (referredModel.Properties.FirstOrDefault(x => x.Name == item.Part) is { } property)
@@ -229,48 +229,17 @@ internal sealed class SharedReference<TEntity>(
     private SharedProblem? ResolveDottedPart(
         TEntity owner,
         TEntity referred,
-        EntityModel referredModel,
         ReferenceByPart item,
         bool isAllShared,
         Dictionary<string, ReferenceColumn> held,
         Dictionary<string, KeyColumn> own
     )
     {
-        var memberName = PartName.MemberOf(item.Part);
+        var (part, problem) = ReadDottedPart(referred, item);
 
-        var partReference = EntityColumns
-            .ToOne(referredModel)
-            .FirstOrDefault(x => x.Name == memberName);
-
-        if (partReference is null)
+        if (part is not { Columns: var named, Reference: var partReference })
         {
-            return ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part);
-        }
-
-        var next = target(referred, partReference);
-
-        if (next is null || !partReference.IsRequired)
-        {
-            return UnusablePart(item, "it belongs to an optional or unresolved reference");
-        }
-
-        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
-        {
-            return UnfitOrUnusableCircular(item);
-        }
-
-        var resolved = resolution.ColumnsOf(referred, partReference, next);
-
-        if (resolved.Problem is { IsCircular: true })
-        {
-            return UnfitOrUnusableCircular(item);
-        }
-
-        var named = PartName.Named(item.Part, resolved.Columns).ToList();
-
-        if (named.Count == 0)
-        {
-            return ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part);
+            return problem;
         }
 
         foreach (var column in named)
@@ -299,7 +268,7 @@ internal sealed class SharedReference<TEntity>(
                     targetColumn.ColumnType,
                     targetColumn.Size,
                     targetColumn.CSharp,
-                    new EquatableArray<string>([memberName, .. targetColumn.Path])
+                    new EquatableArray<string>([partReference.Name, .. targetColumn.Path])
                 ),
                 item,
                 isAllShared,
@@ -310,6 +279,50 @@ internal sealed class SharedReference<TEntity>(
         RecordOwnColumns(partReference.Name, named, own);
 
         return null;
+    }
+
+    // What 'ref.part' names in the target, or why no reference can hold it: what is resolved and what is advised read it
+    // here alone, so that no message offers what the schema refuses.
+    private (DottedPart? Part, SharedProblem? Problem) ReadDottedPart(
+        TEntity referred,
+        ReferenceByPart item
+    )
+    {
+        var memberName = PartName.MemberOf(item.Part);
+
+        var reference = EntityColumns
+            .ToOne(model(referred))
+            .FirstOrDefault(x => x.Name == memberName);
+
+        if (reference is null)
+        {
+            return (null, ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part));
+        }
+
+        var next = target(referred, reference);
+
+        if (next is null || !reference.IsRequired)
+        {
+            return (null, UnusablePart(item, "it belongs to an optional or unresolved reference"));
+        }
+
+        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
+        {
+            return (null, UnfitOrUnusableCircular(item));
+        }
+
+        var resolved = resolution.ColumnsOf(referred, reference, next);
+
+        if (resolved.Problem is { IsCircular: true })
+        {
+            return (null, UnfitOrUnusableCircular(item));
+        }
+
+        var columns = PartName.Named(item.Part, resolved.Columns).ToList();
+
+        return columns.Count == 0
+            ? (null, ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part))
+            : (new DottedPart(reference, next, columns), null);
     }
 
     // A part of a reference shared in a way that the language does not have, which the parser refused (#144).
@@ -365,39 +378,11 @@ internal sealed class SharedReference<TEntity>(
         ReferenceByPart item
     )
     {
-        if (PartName.PartOf(item.Part) is null)
-        {
-            return null;
-        }
-
-        var memberName = PartName.MemberOf(item.Part);
-
-        var partReference = EntityColumns
-            .ToOne(model(referred))
-            .FirstOrDefault(x => x.Name == memberName);
-
-        var next = partReference is null ? null : target(referred, partReference);
-
         if (
-            partReference is null
-            || next is null
-            || !partReference.IsRequired
-            || resolution.KeyOf(next).Problem == KeyProblem.Cycle
+            PartName.PartOf(item.Part) is null
+            || ReadDottedPart(referred, item).Part
+                is not { Reference: var partReference, Target: var next, Columns: var named }
         )
-        {
-            return null;
-        }
-
-        var columns = resolution.ColumnsOf(referred, partReference, next);
-
-        if (columns.Problem is { IsCircular: true })
-        {
-            return null;
-        }
-
-        var named = PartName.Named(item.Part, columns.Columns).ToList();
-
-        if (named.Count == 0)
         {
             return null;
         }
@@ -408,9 +393,7 @@ internal sealed class SharedReference<TEntity>(
             .ToList();
 
         var forms = others
-            .Select(x =>
-                WholeForm(owner, reference, referred, partReference, next, item, x, memberName)
-            )
+            .Select(x => WholeForm(owner, reference, referred, partReference, next, item, x))
             .OfType<(string Written, string MarkChange)>()
             .ToList();
 
@@ -422,7 +405,7 @@ internal sealed class SharedReference<TEntity>(
             var written = string.Join(" or ", offered.Select(x => x.Written));
 
             return new SharingWay(
-                $"'{item.Part}' is not shared by itself: write {written}, which shares the whole of '{memberName}'{offered[0].MarkChange}",
+                $"'{item.Part}' is not shared by itself: write {written}, which shares the whole of '{partReference.Name}'{offered[0].MarkChange}",
                 IsWhole: true
             );
         }
@@ -440,8 +423,7 @@ internal sealed class SharedReference<TEntity>(
         ReferenceModel part,
         TEntity next,
         ReferenceByPart item,
-        ReferenceModel holder,
-        string memberName
+        ReferenceModel holder
     )
     {
         var (held, own) = OtherParts(owner, reference, referred, item);
@@ -457,9 +439,9 @@ internal sealed class SharedReference<TEntity>(
         }
 
         var written =
-            holder.Name == memberName
-                ? $"'{memberName} shared'"
-                : $"'{memberName} shared with {holder.Name}'";
+            holder.Name == part.Name
+                ? $"'{part.Name} shared'"
+                : $"'{part.Name} shared with {holder.Name}'";
 
         return (written, MarkChange(reference, item, held.Values.Any(x => x.HolderIsNullable)));
     }
@@ -1184,6 +1166,13 @@ internal sealed class SharedReference<TEntity>(
             item.SharedLocation ?? item.Location,
             new EquatableArray<string>([item.Part, item.SharedWith ?? item.Part, why])
         );
+
+    // The reference of the target that a part with a dot is of, the entity after it, and the columns that the part is.
+    private sealed record DottedPart(
+        ReferenceModel Reference,
+        TEntity Target,
+        IReadOnlyList<ReferenceColumn> Columns
+    );
 
     private readonly record struct SharingWay(string Said, bool IsWhole);
 
