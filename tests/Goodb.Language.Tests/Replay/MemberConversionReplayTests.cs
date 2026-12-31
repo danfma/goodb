@@ -258,6 +258,7 @@ public sealed class MemberConversionReplayTests
         "remove unique(owner.id, day, name: \"one\")",
         ""
     )]
+    [Arguments("unique(owner.id, day)", "remove constraint \"booking_owner.id_day_key\"", "")]
     [Arguments("index(owner.id, day)", "remove index(name: \"booking_owner_id_day_idx\")", "")]
     [Arguments(
         "index(owner.id, day)",
@@ -346,6 +347,31 @@ public sealed class MemberConversionReplayTests
                     Booking(members, "", "") + desk,
                     Altering(changes + "add note: String?; drop note")
                 )
+            );
+    }
+
+    [Test]
+    public async Task Two_rules_of_one_former_name_are_told_apart_by_theirs()
+    {
+        const string members = "id: Int @primary; day: Int; ";
+
+        var before = Booking(
+            members + "owner: Room",
+            "unique(owner.id, day, name: \"one\"); unique(owner.id, day, name: \"two\")",
+            ""
+        );
+
+        var both = Altering("alter owner: Int; remove unique(owner.id, day)");
+        var one = Altering("alter owner: Int; remove unique(owner.id, day, name: \"one\")");
+
+        await Assert
+            .That(Replayed.Said(before, both))
+            .Contains("two 'unique(owner.id, day)', \"one\" and \"two\"; say which with 'name:'");
+
+        await Assert
+            .That(Rules(before, one))
+            .IsEqualTo(
+                Rules(Booking(members + "owner: Int", "unique(owner, day, name: \"two\")", ""))
             );
     }
 

@@ -66,6 +66,18 @@ internal sealed class ConstraintRemoval
             return true;
         }
 
+        var formerNames = _migration
+            .FormerRulesOf(_entity)
+            .Constraints(Model, x => Matches(x, owner: null))
+            .Select(x => Model.NameOf(x, owner: null, Targets, Database.Convention))
+            .Distinct(System.StringComparer.Ordinal)
+            .ToList();
+
+        if (formerNames.Count > 1)
+        {
+            return RefuseTwo(change, members, formerNames);
+        }
+
         if (WithoutFormer(x => Matches(x, owner: null)) is { } left)
         {
             Replace(left, change.Location);
@@ -200,6 +212,11 @@ internal sealed class ConstraintRemoval
         if (matched.Count > 0)
         {
             Replace(Model.WithoutConstraints(Matches), change.Location);
+        }
+
+        if (WithoutFormer(x => Matches(x, owner: null)) is { } left)
+        {
+            Replace(left, change.Location);
         }
 
         return true;

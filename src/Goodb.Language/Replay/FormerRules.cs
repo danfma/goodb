@@ -50,6 +50,15 @@ internal sealed class FormerRules
         _indexes = [.. _indexes.Select((x, i) => x with { Was = former.Indexes[i] })];
     }
 
+    /// <summary>Those of the constraints that the entity still has, as they were, that were such.</summary>
+    public IEnumerable<ConstraintModel> Constraints(
+        EntityModel entity,
+        Func<ConstraintModel, bool> wasSuch
+    ) =>
+        _constraints
+            .Where(x => PlaceOf(entity.Constraints, x.Now) >= 0 && wasSuch(x.Was))
+            .Select(x => x.Was);
+
     /// <summary>The entity without the constraints that were such; null where it has none of them.</summary>
     public EntityModel? WithoutConstraints(EntityModel entity, Func<ConstraintModel, bool> wasSuch)
     {
