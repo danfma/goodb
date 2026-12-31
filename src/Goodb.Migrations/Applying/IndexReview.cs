@@ -8,9 +8,18 @@ namespace Goodb.Migrations.Applying;
 /// Compares the indexes of the schema with those that a database has, and says what differs and what makes it right:
 /// the same words for <c>baseline</c>, <c>apply</c> and <c>status</c> (063).
 /// </summary>
-internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyList<string> Warnings)
+/// <param name="Differing">The indexes that are missing or are others (<c>ORM574</c>).</param>
+/// <param name="DifferingRules">The rules of periods that are (108), which are constraints (<c>ORM645</c>).</param>
+/// <param name="Warnings">What differs or was not compared, and is no divergence.</param>
+internal sealed record IndexReview(
+    IReadOnlyList<string> Differing,
+    IReadOnlyList<string> DifferingRules,
+    IReadOnlyList<string> Warnings
+)
 {
-    public IReadOnlyList<string> Notes => [.. Differing, .. Warnings];
+    public static IndexReview Empty { get; } = new([], [], []);
+
+    public IReadOnlyList<string> Notes => [.. Differing, .. DifferingRules, .. Warnings];
 
     /// <param name="catalog">The indexes of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
@@ -31,6 +40,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
     {
         var translation = source.Sequence.Database.Translation;
         var differing = new List<string>();
+        var differingRules = new List<string>();
         var warnings = new List<string>();
 
         var declared = tables
@@ -44,13 +54,21 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
 
         foreach (var (table, index) in declared)
         {
+            var isRule = index.Period is not null;
+
             var found = await catalog
-                .LookForAsync(table, index, cancellationToken, compareConditions)
+                .LookForAsync(table, index, cancellationToken, compareConditions || isRule)
                 .ConfigureAwait(false);
+
+            if (isRule)
+            {
+                found = found.WithConditionAsDifference();
+            }
 
             if (found.Differences.Count > 0)
             {
-                differing.Add(Said(found, translation.Written(table, index)!));
+                var divergences = isRule ? differingRules : differing;
+                divergences.Add(Said(found, translation.Written(table, index)!));
             }
             else
             {
@@ -66,7 +84,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
             }
         }
 
-        return new IndexReview(differing, warnings);
+        return new IndexReview(differing, differingRules, warnings);
     }
 
     private static string Said(IndexFindings found, string statement) =>

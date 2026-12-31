@@ -27,7 +27,7 @@ internal sealed record SchemaReview(
         new(
             new TableReview([], []),
             new PolicyReview([], []),
-            new IndexReview([], []),
+            IndexReview.Empty,
             ForeignKeyReview.Empty,
             ConstraintReview.Empty,
             ViewReview.Empty

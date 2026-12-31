@@ -312,6 +312,16 @@ public sealed class NoOverlapMigrationConformanceTests
         "ALTER TABLE hotel.stay ADD CONSTRAINT one EXCLUDE USING gist (tstzrange(starts, ends) WITH &&) WHERE (note IS NULL);",
         "it is over (tstzrange(starts, ends) WITH &&)"
     )]
+    [Arguments(
+        "ALTER TABLE hotel.stay ADD CONSTRAINT one EXCLUDE USING gist (room_id WITH =, code WITH =, "
+            + "tstzrange(starts, ends) WITH &&) WHERE (note IS NOT NULL);",
+        "its condition is (note IS NOT NULL), and the declared one is (note IS NULL)"
+    )]
+    [Arguments(
+        "ALTER TABLE hotel.stay ADD CONSTRAINT one EXCLUDE USING gist (room_id WITH =, code WITH =, "
+            + "tstzrange(starts, ends) WITH &&) WHERE (note IS NULL) DEFERRABLE;",
+        "it is deferrable"
+    )]
     public async Task Status_says_what_differs_and_the_SQL_that_makes_it(
         string instead,
         string said
@@ -327,6 +337,10 @@ public sealed class NoOverlapMigrationConformanceTests
 
         await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(message).Contains(said);
+
+        await Assert
+            .That(string.Join(", ", status.Divergences.Select(x => x.Code)))
+            .IsEqualTo("ORM645");
 
         const string statement =
             "ALTER TABLE \"hotel\".\"stay\" ADD CONSTRAINT \"one\" EXCLUDE USING gist (\"room_id\" WITH =, "

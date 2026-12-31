@@ -235,11 +235,17 @@ internal sealed class MigrationStatusReader(
                 )
                 : null;
 
+        string[] otherConstraints =
+        [
+            .. review.Constraints.Missing,
+            .. review.Indexes.DifferingRules,
+        ];
+
         var lackingConstraints =
-            review.Constraints.Missing.Count > 0
+            otherConstraints.Length > 0
                 ? MigrationRefusal.Of(
                     DiagnosticDescriptors.ConstraintLacking,
-                    string.Join('\n', review.Constraints.Missing)
+                    string.Join('\n', otherConstraints)
                 )
                 : null;
 

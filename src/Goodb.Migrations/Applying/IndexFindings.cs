@@ -51,6 +51,20 @@ internal sealed record IndexFindings(string Table, string Index)
             ),
         };
 
+    /// <summary>The same findings, where another condition makes it another rule, as it does of one of periods (108).</summary>
+    public IndexFindings WithConditionAsDifference() =>
+        Condition is IndexConditionComparison.Differs(var actual, var declared)
+            ? this with
+            {
+                Condition = null,
+                Differences =
+                [
+                    .. Differences,
+                    $"its condition is {actual}, and the declared one is {declared}",
+                ],
+            }
+            : this;
+
     public static IndexFindings Missing(string table, string index) =>
         new(table, index) { IsNameTaken = false, Differences = ["there is no such index"] };
 }
