@@ -103,6 +103,61 @@ public sealed class LanguageFunctionTests
         await Assert.That(written).Contains("goodb_contains(\"tags\", COALESCE(\"nick\"");
     }
 
+    // What a comparison writes without parentheses of its own keeps those around it: '=' binds more than 'AND'.
+    [Test]
+    [Arguments("(p.pages > 1 && p.pages < 9)", " = (\"p\".\"pages\" > ")]
+    [Arguments("(!(p.pages > 1))", " = (NOT (")]
+    [Arguments("(p.nick is null)", " = (\"p\".\"nick\" IS NULL)")]
+    [Arguments("(p.done ?? true)", " = COALESCE(")]
+    [Arguments("(p.pages > 1 ? true : false)", " = CASE ")]
+    public async Task What_is_sought_in_a_table_is_one_value(string sought, string sql)
+    {
+        const string schema = """
+            module app
+            entity Product {
+              id: Long @primary; pages: Int; done: Bool?; nick: String?
+              flags: Set<Bool>(table: "product_flags")
+            }
+            """;
+
+        var written = Filled.Generated(
+            schema,
+            $"query q() {{ from p in Product where {sought} in p.flags select p {{ id }} }}"
+        );
+
+        await Assert.That(written).Contains(sql);
+    }
+
+    [Test]
+    [Arguments("length(i.name) is null")]
+    [Arguments("length(p.main.name) is null")]
+    [Arguments("length(p.titles[\"en\"]?.name) is not null")]
+    public async Task The_length_of_what_may_be_missing_is_tested_for_null(string condition)
+    {
+        const string schema = """
+            module app
+            entity Item { id: Long @primary; name: String?; product: Product }
+            entity Title { product: Product; code: String; name: String?; rules { primary(product, code) } }
+            entity Product {
+              id: Long @primary
+              main: Item?
+              items: Set<Item>
+              titles: Map<String, Title>(key: code)
+            }
+            """;
+
+        var where = condition.Contains("i.")
+            ? $"any(from i in p.items where {condition})"
+            : condition;
+
+        var diagnostics = Filled.Diagnostics(
+            schema,
+            $"query q() {{ from p in Product where {where} select p {{ id }} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     [Test]
     [Arguments("std.today() > a.created", "'std.today' does not exist")]
     [Arguments("has_key(a.title, words)", "asks a Map, not a String")]

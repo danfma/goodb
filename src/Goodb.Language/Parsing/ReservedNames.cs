@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Expressions;
+
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>The names a unit may not use.</summary>
@@ -11,5 +13,7 @@ internal static class ReservedNames
     /// and <c>pg</c> is kept for a module of the language (105).
     /// </summary>
     public static string? OfLanguage(string name) =>
-        name is "std" or "session" or "pg" ? $"'{name}.' starts a name of the language" : null;
+        name is LanguageFunctions.Library or SessionExpression.Library or "pg"
+            ? $"'{name}.' starts a name of the language"
+            : null;
 }

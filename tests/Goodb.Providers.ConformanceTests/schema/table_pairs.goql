@@ -202,3 +202,21 @@ query grouped_table_contains_navigated_sought() {
     )
   }
 }
+
+# A condition that is looked for in a table is one value of the comparison (105).
+entity Dial {
+  id: Int @primary
+  level: Int
+  states: Set<Bool>(table: "dial_states")
+}
+
+mutation add_dial(id: Int, level: Int, states: Set<Bool>) {
+  insert Dial d { d.id = id; d.level = level; d.states = states }
+}
+
+stream query dials_in_range() {
+  from d in Dial
+  where (d.level > 1 && d.level < 9) in d.states
+  order by d.id
+  select { id = d.id }
+}

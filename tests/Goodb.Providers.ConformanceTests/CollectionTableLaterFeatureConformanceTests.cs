@@ -100,6 +100,23 @@ public sealed class CollectionTableLaterFeatureConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_condition_is_looked_for_in_a_table_as_one_value(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddDial(1, 5, new HashSet<bool> { true });
+        await session.AddDial(2, 20, new HashSet<bool> { false });
+        await session.AddDial(3, 5, new HashSet<bool> { false });
+
+        var found = await session.DialsInRange().ToListAsync();
+
+        await Assert.That(found.Select(x => x.Id)).IsEquivalentTo([1, 2]);
+    }
+
+    [Test]
     public async Task A_lock_holds_the_owner_of_the_collections_that_are_read_with_it()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");

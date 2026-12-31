@@ -831,6 +831,7 @@ create
 entity Drawer { id: Int @primary; cabinet: Cabinet; label: String; things: Set<String>(table: "drawer_things"); rules { unique(cabinet, label) } }
 create entity Binder { id: Long @primary @generated; name: String; tags: Set<String>(table: "binder_tags"); steps: List<String>(table: "binder_steps") }
 create entity Basket { id: Long @primary @generated; tags: Set<String>(table: "basket_tags") }
+create entity Dial { id: Int @primary; level: Int; states: Set<Bool>(table: "dial_states") }
 create module tally
 
 create entity Tally {

@@ -55,6 +55,9 @@ internal sealed class ExpressionParser(
 
     private readonly int _start = position;
 
+    // What each removed form that was read is written as now (105), by its tokens, for the one written around it.
+    private readonly List<(int Start, int End, string Text)> _newTexts = [];
+
     // A query in parentheses is read by the parser of units, which starts another of these: what nests is counted
     // from the parser around it.
     private int _nesting = nesting;
@@ -73,9 +76,6 @@ internal sealed class ExpressionParser(
 
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
-
-    // What each removed form that was read is written as now (105), by its tokens, for the one written around it.
-    private readonly List<(int Start, int End, string Text)> _newTexts = [];
 
     // Whether a query was refused where none may be: what is around it is read on, and the expression is none.
     private bool _hasRefusedQuery;
@@ -385,8 +385,10 @@ internal sealed class ExpressionParser(
             return Fail(start, "'in' takes a list, or a member that is a collection of values");
         }
 
-        // The parentheses that 'in' asks for are of the text, and none of the SQL.
-        var written = IsLooserThanIn(sought.Unwrapped) ? sought.Unwrapped : sought;
+        // The parentheses that 'in' asks for are none of the SQL where that is one value without them.
+        var written = sought.Unwrapped is CoalesceExpression or ChoiceExpression
+            ? sought.Unwrapped
+            : sought;
 
         var contains = new CallExpression(
             collection,
