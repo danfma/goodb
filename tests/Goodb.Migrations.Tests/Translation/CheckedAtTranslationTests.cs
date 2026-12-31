@@ -115,6 +115,25 @@ public sealed class CheckedAtTranslationTests
     }
 
     [Test]
+    public async Task PostgreSql_sets_no_time_for_a_block_of_Sqlite()
+    {
+        const string blocks = """
+            module app
+            insert Team t { t.id = 1 }
+            alter entity Player { add name: String? }
+            sqlite::sql { SELECT 1; }
+            alter entity Player { add nickname: String? }
+            """;
+
+        await Assert
+            .That(StepsOf(StatementsOf(AtCommit, blocks)))
+            .IsEquivalentTo(
+                ["INSERT", AllAtOnce, "ALTER", "ALTER"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
+    }
+
+    [Test]
     public async Task A_schema_without_such_a_key_has_no_statement_more()
     {
         var statements = StatementsOf(AtOnce, Rows);

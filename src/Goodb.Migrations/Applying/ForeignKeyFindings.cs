@@ -26,7 +26,10 @@ internal sealed record FoundForeignKey(
     /// <summary>When the database checks it (097).</summary>
     public ForeignKeyCheckTime CheckTime { get; init; }
 
-    /// <summary>Whether a transaction may change when it is checked, whatever <see cref="CheckTime"/> is.</summary>
+    /// <summary>
+    /// Whether a transaction may change when it is checked, whatever <see cref="CheckTime"/> is. Read from PostgreSQL alone:
+    /// in SQLite <c>PRAGMA defer_foreign_keys</c> does it for every key, so a clause that says it has nothing to lose.
+    /// </summary>
     public bool IsDeferrable { get; init; }
 
     /// <summary>The <c>ON UPDATE</c> action, which GoodbQL has no word for.</summary>
