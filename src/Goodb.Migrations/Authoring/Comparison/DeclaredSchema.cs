@@ -70,18 +70,10 @@ internal sealed record DeclaredSchema(
         TargetDatabase target
     ) =>
         files
-            .SelectMany(x => SchemaReader.ProblemsOf(x, convention))
+            .SelectMany(x => SchemaReader.ProblemsOf(x, convention, target))
             // The build reads the units of each file too, which says what a schema does not: that it names no module.
             .Concat(UnitProblems(sources))
-            // The tool does not know the providers of the project, so only its setting says that PostgreSQL runs.
-            .Concat(
-                EntityDeclarations.ClashesInTheDatabase(
-                    files,
-                    convention,
-                    target,
-                    runsOnPostgreSql: target.IsPostgreSqlAlone()
-                )
-            )
+            .Concat(EntityDeclarations.ClashesInTheDatabase(files, convention, target))
             .Distinct();
 
     private static IEnumerable<DiagnosticInfo> UnitProblems(

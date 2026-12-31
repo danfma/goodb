@@ -513,7 +513,9 @@ public sealed class PostgreSqlAloneConformanceTests
             public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value)
             {
                 value =
-                    key == $"build_property.{TargetDatabases.PropertyName}" ? "PostgreSql" : null;
+                    key == $"build_property.{TargetDatabases.HandedOverPropertyName}"
+                        ? "PostgreSql"
+                        : null;
 
                 return value is not null;
             }

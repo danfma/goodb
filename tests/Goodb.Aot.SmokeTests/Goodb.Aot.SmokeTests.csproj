@@ -11,6 +11,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The AOT gate (T088): any trimming/AOT warning (IL2xxx/IL3xxx) fails the publish (SC-001). -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
   </PropertyGroup>
 
   <!-- The driver of the tests; the provider alone brings the lowest one it takes. -->

@@ -16,6 +16,16 @@ public static class Repository
     public static string GeneratorAssembly { get; } =
         Assembly("Goodb.SourceGeneration", "netstandard2.0");
 
+    /// <summary>What the packages give to the build of a project.</summary>
+    public static string GeneratorTargets { get; } =
+        Path.Combine(
+            Root,
+            "src",
+            "Goodb.SourceGeneration",
+            "build",
+            "Goodb.SourceGeneration.targets"
+        );
+
     public static string Source(string project) =>
         Path.Combine(Root, "src", project, project + ".csproj");
 

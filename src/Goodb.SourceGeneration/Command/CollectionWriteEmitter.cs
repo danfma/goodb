@@ -132,7 +132,8 @@ internal sealed class CollectionWriteEmitter(
                 "    ",
                 UnitWriter.SessionName + ".Dialect",
                 statement.Statement,
-                ","
+                ",",
+                isAdmitted: true
             );
 
             writer.Line("    __writer =>").Line("    {");

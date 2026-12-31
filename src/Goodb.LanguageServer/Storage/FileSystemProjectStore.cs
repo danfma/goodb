@@ -57,6 +57,17 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             StringComparison.OrdinalIgnoreCase
         );
 
+        // The build reads the shared targets after the project file, so what they say of the databases wins (095).
+        var withTargets = BuildProperties.Of(
+            TextsOf(sharedProperties, project, targets).Select(BuildProperties.OutsideTargets),
+            projectName
+        );
+
+        var databases = TargetDatabases.Parse(
+            withTargets.ValueOf(TargetDatabases.PropertyName),
+            withTargets.ValueOf(TargetDatabases.FormerPropertyName)
+        );
+
         SayLimits(folder, projectFiles, takesDefaultItems);
 
         return new ProjectBuild(
@@ -74,13 +85,25 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
                 properties.ValueOf(TypeAccessibilities.PropertyName)
             ),
 
-            Database = TargetDatabases.Parse(properties.ValueOf(TargetDatabases.PropertyName)),
+            Database = databases.Database,
 
-            // A file that cannot be read may say otherwise.
-            RunsOnSqliteAlone =
-                !(sharedProperties.IsUnreadable || project.IsUnreadable || targets.IsUnreadable)
-                && ProviderReferences.NameSqliteAlone(TextsOf(sharedProperties, project, targets)),
+            // Only the build knows a value that depends on something else, or is in a file that is not read here.
+            DatabasesProblem =
+                databases.Problem == DatabasesProblem.Missing
+                && MaySayElsewhere(sharedProperties, project, targets)
+                    ? DatabasesProblem.None
+                    : databases.Problem,
         };
+    }
+
+    private static bool MaySayElsewhere(params SavedFile[] files)
+    {
+        var texts = TextsOf(files);
+
+        // A former name that only the build knows is its to tell, not a project that says none.
+        return files.Any(x => x.IsUnreadable)
+            || BuildProperties.AreSilentOn(texts, TargetDatabases.PropertyName)
+            || BuildProperties.AreSilentOn(texts, TargetDatabases.FormerPropertyName);
     }
 
     public bool IsFolder(string path) => Directory.Exists(path);

@@ -12,32 +12,7 @@ namespace Goodb.SourceGeneration.Tests;
 // Feature 077: a project that says it runs on PostgreSQL alone.
 public sealed class PostgreSqlAloneTests
 {
-    private const string Property = "build_property.GoodbDatabase";
-
-    [Test]
-    [Arguments("PostgreSql")]
-    [Arguments("postgresql")]
-    [Arguments(" POSTGRESQL ")]
-    [Arguments("")]
-    public async Task The_value_is_read_ignoring_case(string value)
-    {
-        var diagnostics = Diagnostics(value, "module app\nentity A { id: Int @primary }");
-
-        await Assert.That(diagnostics).IsEmpty();
-    }
-
-    [Test]
-    [Arguments("Sqlite")]
-    [Arguments("postgres")]
-    [Arguments("Both")]
-    public async Task Another_value_is_refused_with_the_one_there_is(string value)
-    {
-        var diagnostics = Diagnostics(value, "module app\nentity A { id: Int @primary }");
-
-        await Assert.That(diagnostics).Count().IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM564 ");
-        await Assert.That(diagnostics[0]).Contains("PostgreSql");
-    }
+    private const string Property = TestOptionsProvider.Databases;
 
     [Test]
     public async Task Two_modules_with_one_table_name_are_two_tables()
@@ -273,7 +248,7 @@ public sealed class PostgreSqlAloneTests
                     found.Add($"{project}: {source.FilePath}");
                 }
 
-                guarded += text.Contains("GoodbDatabase", StringComparison.Ordinal) ? 1 : 0;
+                guarded += text.Contains("GoodbDatabases", StringComparison.Ordinal) ? 1 : 0;
             }
         }
 
@@ -297,7 +272,7 @@ public sealed class PostgreSqlAloneTests
             .GeneratedTrees.Select(x => x.ToString())
             .Single(x => x.Contains("CreateSchemaSql", StringComparison.Ordinal));
 
-        await Assert.That(binding).Contains("GoodbDatabase");
+        await Assert.That(binding).Contains("GoodbDatabases");
     }
 
     [Test]
@@ -424,7 +399,7 @@ public sealed class PostgreSqlAloneTests
         var start = generated.IndexOf($" {method}(", StringComparison.Ordinal);
         await Assert.That(start).IsGreaterThan(-1).Because(method);
 
-        var refusal = generated.IndexOf("GoodbDatabase", start, StringComparison.Ordinal);
+        var refusal = generated.IndexOf("GoodbDatabases", start, StringComparison.Ordinal);
         var call = generated.IndexOf(action, start, StringComparison.Ordinal);
 
         await Assert.That(refusal).IsGreaterThan(start).Because(method);

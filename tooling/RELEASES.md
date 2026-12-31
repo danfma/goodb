@@ -84,6 +84,32 @@
   where the part was in the primary key of the target. The reference is now followed through the renames, and its columns
   keep their values.
 
+### Break — a project says its databases in `GoodbDatabases` (095)
+
+- A project with `.goql` files writes `<GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>`, or one of the two, in its
+  `.csproj`. Without it the build stops with `ORM680`, which shows the line to paste. For what a project had until now
+  without the property, write both.
+- `GoodbDatabase` (077) is `ORM681`: write `<GoodbDatabases>PostgreSql</GoodbDatabases>` in its place.
+- `Sqlite` alone is a value too. `goodb migration` over PostgreSQL is then refused, and `ORM116` is not told. `ORM032`
+  compares the names of SQLite, so two tables may each have a constraint of one name.
+- A project of `Sqlite` alone is not told the limits of PostgreSQL either: columns that differ after 63 bytes
+  (`ORM013`), longer names of functions (`ORM370`), foreign keys (`ORM625`), extensions (`ORM386`) and roles (`ORM520`),
+  the names of policies (`ORM359`, `ORM522`), a `JsonText` in an index (`ORM508`), and a module or a table in the schema
+  `goodb` (`ORM236`).
+- In a project of one database, `goodb migration create` names `sql` blocks alone, with no prefix, in a `declare` and in
+  what it says of an adopted policy. For SQLite alone it says nothing of an adopted policy.
+- The value may stand over several lines, and `;` may be written `%3B`, in the editor too. `goodb-language-server` reads
+  it from `Directory.Build.targets` too.
+- `goodb migration rebase` and `lock` read the property of the project in the current folder too, as the other commands
+  do. Without a project, a command for a SQLite database takes the migrations as those of SQLite alone where only a
+  limit of PostgreSQL is in the way.
+- What a project of SQLite alone is told of row locks (`ORM494`, `ORM654`) and of a write in parts (`ORM585`) goes by the
+  property, and no more by the providers that it references.
+- With one database the SQL of a unit is a constant, without a choice at run time. With both, the SQL of each is in a
+  file of its own beside the one of the methods (`AppQueries.app.PostgreSql.g.cs`), for bindings too.
+- The build, `goodb` and `goodb-language-server` read the property alike. Applied migrations replay to the same text and
+  the same `migrations.lock`.
+
 ### Break — `PreparedStatement` is called `SqlStatement` (095)
 
 - `Goodb.Abstractions.Querying.PreparedStatement` is `SqlStatement`, with the same members. It holds a text and its
@@ -167,8 +193,8 @@
 ### Two foreign keys over the same columns that refer to other things are `ORM032` (#178)
 
 - **Break.** Two references that are over the same columns and refer to other things derive one foreign key name,
-  which PostgreSQL refuses when the table is created. The build now says so, unless the project references the
-  provider of SQLite and not that of PostgreSQL and does not set `GoodbDatabase` to `PostgreSql`. Name one of the keys
+  which PostgreSQL refuses when the table is created. The build and `goodb migration` now say so, unless
+  `GoodbDatabases` is `Sqlite` alone. Name one of the keys
   with `@foreign_key(name: "…")`, or keep one of the two references.
 
 ### Migrations — `status` and `apply` ask PostgreSQL for the columns of a table in one query (#184)

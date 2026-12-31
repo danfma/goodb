@@ -1,5 +1,5 @@
 using System.Linq;
-using System.Text;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 
@@ -9,12 +9,18 @@ namespace Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 /// </summary>
 internal readonly record struct DatabaseIdentifier
 {
-    // PostgreSQL cuts a longer identifier without an error, which would name something else.
-    private const int MaxBytes = 63;
-
     private DatabaseIdentifier(string value) => Value = value;
 
     public string Value { get; }
+
+    /// <summary>
+    /// What PostgreSQL would not keep of the name, or null: it cuts a longer identifier without an error, which would
+    /// name something else.
+    /// </summary>
+    public string? LimitOfPostgreSql =>
+        ConstraintNames.Fits(Value)
+            ? null
+            : $"the name is longer than {ConstraintNames.NameBytes} bytes";
 
     /// <summary>The identifier that <paramref name="text"/> is, or null with what is wrong with it.</summary>
     public static DatabaseIdentifier? Read(string text, out string? problem)
@@ -22,8 +28,6 @@ internal readonly record struct DatabaseIdentifier
         problem =
             string.IsNullOrWhiteSpace(text) ? "the name is empty"
             : text.Any(BreaksALine) ? "the name has a control character"
-            : Encoding.UTF8.GetByteCount(text) > MaxBytes
-                ? $"the name is longer than {MaxBytes} bytes"
             : null;
 
         return problem is null ? new DatabaseIdentifier(text) : null;

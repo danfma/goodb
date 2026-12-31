@@ -205,3 +205,8 @@ var statement = new global::Goodb.Abstractions.Querying.SqlStatement(
 ```
 
 The raw string syntax changes the generated C# literal form, not the SQL value.
+
+A project of [one database](custom-types-and-database-features.md#the-databases-of-a-project) has the SQL in the method
+that runs it, as above. In a project of both, the file of the methods has none: `AppQueries.app.g.cs` takes each text from
+`AppQueries.app.PostgreSql.g.cs` or `AppQueries.app.Sqlite.g.cs`, by the database of the session. The same holds for
+mutations and for the classes that create the tables.

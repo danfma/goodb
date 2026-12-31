@@ -1253,7 +1253,8 @@ public sealed class TypedEntityKeyTests
             .Create(
                 generators: [new GoodbGenerator().AsSourceGenerator()],
                 additionalTexts: texts,
-                parseOptions: parseOptions
+                parseOptions: parseOptions,
+                optionsProvider: new TestOptionsProvider([])
             )
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
 

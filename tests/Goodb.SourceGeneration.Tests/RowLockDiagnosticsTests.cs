@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -107,28 +108,30 @@ public sealed class RowLockDiagnosticsTests
     [Arguments("for key share")]
     public async Task A_project_of_SQLite_alone_cannot_lock(string clause)
     {
-        var ids = IdsReferencing(
-            $"query q() {{ from a in Article {clause} select a }}",
-            "Goodb.Provider.Sqlite"
-        );
+        var ids = IdsOn("Sqlite", $"query q() {{ from a in Article {clause} select a }}");
 
         await Assert.That(ids).IsEquivalentTo(["ORM494"]);
     }
 
     [Test]
-    [Arguments("Goodb.Provider.PostgreSql", "Goodb.Provider.Sqlite")]
-    [Arguments("Goodb.Provider.PostgreSql")]
-    [Arguments]
-    public async Task A_project_that_may_run_on_PostgreSQL_can_lock(params string[] providers)
+    [Arguments("PostgreSql|Sqlite")]
+    [Arguments("PostgreSql")]
+    public async Task A_project_that_runs_on_PostgreSQL_can_lock_whatever_it_references(
+        string databases
+    )
     {
-        var ids = IdsReferencing("query q() { from a in Article for update select a }", providers);
+        var ids = IdsOn(
+            databases,
+            "query q() { from a in Article for update select a }",
+            "Goodb.Provider.Sqlite"
+        );
 
         await Assert.That(ids).IsEmpty();
     }
 
-    // The references of a project change without its files: the units are judged again.
+    // The databases of a project change without its files: the units are judged again.
     [Test]
-    public async Task A_reference_that_is_added_is_seen_on_the_next_run()
+    public async Task A_database_that_is_taken_away_is_seen_on_the_next_run()
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText(
@@ -138,14 +141,14 @@ public sealed class RowLockDiagnosticsTests
             )
         );
 
-        var alone = CSharpCompilation.Create("Tests");
+        var compilation = CSharpCompilation.Create("Tests");
+        var first = driver.RunGenerators(compilation);
 
-        var withSqlite = alone.AddReferences(
-            CSharpCompilation.Create("Goodb.Provider.Sqlite").ToMetadataReference()
-        );
-
-        var first = driver.RunGenerators(alone);
-        var second = first.RunGenerators(withSqlite);
+        var second = first
+            .WithUpdatedAnalyzerConfigOptions(
+                new TestOptionsProvider(new() { [TestOptionsProvider.Databases] = "Sqlite" })
+            )
+            .RunGenerators(compilation);
 
         await Assert.That(first.GetRunResult().Diagnostics).IsEmpty();
 
@@ -172,7 +175,7 @@ public sealed class RowLockDiagnosticsTests
 
     private static string[] Diagnose(string body) => UnitRun.Diagnostics($"query q() {{ {body} }}");
 
-    private static string[] IdsReferencing(string unit, params string[] assemblies)
+    private static string[] IdsOn(string databases, string unit, params string[] assemblies)
     {
         var references = assemblies.Select(x =>
             (MetadataReference)CSharpCompilation.Create(x).ToMetadataReference()
@@ -182,6 +185,7 @@ public sealed class RowLockDiagnosticsTests
         [
             .. GeneratorTestHarness
                 .CreateDriver(
+                    new Dictionary<string, string> { [TestOptionsProvider.Databases] = databases },
                     new TestAdditionalText(
                         "schema/app.goql",
                         "module app\nentity Article { id: Uuid @primary }\n" + unit

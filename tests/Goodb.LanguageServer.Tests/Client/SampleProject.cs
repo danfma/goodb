@@ -9,7 +9,10 @@ internal sealed class SampleProject : IDisposable
 
         if (hasProjectFile)
         {
-            Save("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            Save(
+                "Shop.csproj",
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+            );
         }
     }
 

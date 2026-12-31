@@ -93,11 +93,10 @@ public sealed class PolicyEmitTests
         var errors = result.Results.SelectMany(x => x.Diagnostics).Select(x => x.ToString());
 
         return result
-                .Results.SelectMany(x => x.GeneratedSources)
-                .Where(x => x.HintName.Contains(file))
-                .Select(x => x.SourceText.ToString())
-                .FirstOrDefault()
-            ?? string.Join("\n", errors);
+            .Results.SelectMany(x => x.GeneratedSources)
+            .Any(x => x.HintName.Contains(file))
+            ? result.WithSql(file)
+            : string.Join("\n", errors);
     }
 
     private static string Method(string source, string name)

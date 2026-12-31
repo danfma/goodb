@@ -251,7 +251,7 @@ ORM551  | GoodbQL | Error    | Index on an external entity
 ORM552  | GoodbQL | Error    | Collection with a table under a policy of one command
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
-ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
+ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabases
 ORM568  | GoodbQL | Error    | Size that is not one
 ORM569  | GoodbQL | Error    | Size where none is taken
 ORM570  | GoodbQL | Error    | Rule that the size makes useless or impossible
@@ -330,6 +330,8 @@ ORM676  | GoodbQL | Error    | Writing inside a 'Json' document is not supported
 ORM677  | GoodbQL | Error    | Unknown time zone
 ORM678  | GoodbQL | Error    | Member of a DateTime without a time zone
 ORM679  | GoodbQL | Error    | Invalid 'pick'
+ORM680  | GoodbQL | Error    | Project that does not say its databases
+ORM681  | GoodbQL | Error    | GoodbDatabase is called GoodbDatabases
 ORM684  | GoodbQL | Error    | Invalid '@checked_at'
 ORM685  | GoodbQL | Error    | '@checked_at(commit)' with '@when_deleted(restrict)'
 ORM686  | GoodbQL | Error    | The queries of a source do not have the same members

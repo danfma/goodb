@@ -42,10 +42,12 @@ internal sealed record ReplayedDirectory(
     /// <param name="files">The migrations and the lock, in any order.</param>
     /// <param name="project">The convention of the project, for who has one: the lock has to say the same.</param>
     /// <param name="target">The databases that the project says (077); null for who has no project.</param>
+    /// <param name="isForSqlite">Without one, whether what is asked is for SQLite (095).</param>
     public static ReplayedDirectory Read(
         IEnumerable<MigrationDirectoryFile> files,
         NamingConvention? project = null,
-        TargetDatabase? target = null
+        TargetDatabase? target = null,
+        bool isForSqlite = false
     )
     {
         var set = MigrationSet.Read(files);
@@ -78,7 +80,7 @@ internal sealed record ReplayedDirectory(
         // A project says where its files run; without one, the files do.
         var (replay, held) = target is { } said
             ? (MigrationReplay.Run(read, convention, said), said)
-            : MigrationReplay.RunWhereverItHolds(read, convention);
+            : MigrationReplay.RunWhereverItHolds(read, convention, isForSqlite);
 
         return new ReplayedDirectory(
             set,

@@ -19,7 +19,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class ReferenceByKeyTests
 {
-    private static readonly string[] SqliteAlone = ["Goodb.Provider.Sqlite"];
+    private static readonly string[] SqliteProvider = ["Goodb.Provider.Sqlite"];
 
     private const string Rooms = """
         entity Room {
@@ -1478,17 +1478,19 @@ public sealed class ReferenceByKeyTests
     }
 
     [Test]
-    [Arguments("Goodb.Provider.PostgreSql")]
-    [Arguments("Goodb.Provider.PostgreSql", "Goodb.Provider.Sqlite")]
-    public async Task A_project_that_may_run_on_PostgreSQL_has_one_foreign_key_of_a_name(
-        params string[] providers
+    [Arguments("PostgreSql")]
+    [Arguments("PostgreSql|Sqlite")]
+    public async Task A_project_that_runs_on_PostgreSQL_has_one_foreign_key_of_a_name(
+        string databases
     )
     {
         var result = Run(
             OneColumnForTwoReferences(
                 "a: Student by (id shared with n); b: Teacher by (id shared with n)"
             ),
-            providers: providers
+            database: databases,
+            // The packages say nothing of where a schema runs (095).
+            providers: SqliteProvider
         );
 
         await Assert.That(ErrorsOf(result).Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
@@ -1501,7 +1503,7 @@ public sealed class ReferenceByKeyTests
             OneColumnForTwoReferences(
                 "a: Student by (id shared with n); b: Teacher by (id shared with n)"
             ),
-            providers: SqliteAlone
+            database: "Sqlite"
         );
 
         await Assert.That(ErrorsOf(result)).IsEmpty();
@@ -1728,7 +1730,7 @@ public sealed class ReferenceByKeyTests
             OneColumnForTwoReferences(
                 "a: Student by (id shared with n); b: Student by (id shared with n)"
             ),
-            providers: SqliteAlone
+            database: "Sqlite"
         );
 
         await Assert.That(ErrorsOf(result)).IsEmpty();
@@ -1796,13 +1798,13 @@ public sealed class ReferenceByKeyTests
 
         if (database is not null)
         {
-            values["build_property.GoodbDatabase"] = database;
+            values[TestOptionsProvider.Databases] = database;
         }
 
         var driver = CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
             additionalTexts: [new TestAdditionalText("schema/app.goql", schema)],
-            optionsProvider: new Options(values)
+            optionsProvider: new TestOptionsProvider(values)
         );
 
         var compilation = CSharpCompilation.Create(
@@ -1823,25 +1825,4 @@ public sealed class ReferenceByKeyTests
 
     private static string AllSources(GeneratorDriverRunResult result) =>
         string.Join("\n", result.Results[0].GeneratedSources.Select(x => x.SourceText.ToString()));
-
-    private sealed class Options(IReadOnlyDictionary<string, string> global)
-        : AnalyzerConfigOptionsProvider
-    {
-        private readonly Map _global = new(global);
-
-        public override AnalyzerConfigOptions GlobalOptions => _global;
-
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Map.Empty;
-
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Map.Empty;
-
-        private sealed class Map(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
-        {
-            public static Map Empty { get; } =
-                new(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-
-            public override bool TryGetValue(string key, out string value) =>
-                values.TryGetValue(key, out value!);
-        }
-    }
 }

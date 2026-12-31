@@ -253,7 +253,7 @@ public sealed class DocumentationExamplesTests
     public async Task Property_directive_forwards_build_properties_to_the_generator()
     {
         const string markdown = """
-            <!-- example:property GoodbDatabase=PostgreSql -->
+            <!-- example:property GoodbDatabases=PostgreSql -->
             ```goql
             module app;
 

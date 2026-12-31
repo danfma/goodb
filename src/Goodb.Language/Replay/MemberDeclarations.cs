@@ -83,12 +83,13 @@ internal static class MemberDeclarations
         this EntityModel entity,
         IReadOnlyList<string> columns,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         foreach (var (member, column) in entity.OwnColumnsByMember(targets, convention))
         {
-            if (columns.Any(x => IsSameName(x, column)))
+            if (columns.Any(x => IsSameColumn(x, column, database)))
             {
                 return (member, column);
             }
@@ -97,6 +98,17 @@ internal static class MemberDeclarations
         return (null, null);
     }
 
+    /// <summary>Whether two columns of a table are one on a database of the project.</summary>
+    public static bool IsSameColumn(string one, string other, TargetDatabase database) =>
+        SqliteNameComparer.Instance.Equals(
+            ConstraintNames.AsKept(one, database),
+            ConstraintNames.AsKept(other, database)
+        );
+
+    /// <summary>
+    /// Whether two constraints of a table are one: a migration finds one by what PostgreSQL keeps of its name, on
+    /// either database.
+    /// </summary>
     public static bool IsSameName(string one, string other) =>
         SqliteNameComparer.Instance.Equals(
             ConstraintNames.AsStored(one),

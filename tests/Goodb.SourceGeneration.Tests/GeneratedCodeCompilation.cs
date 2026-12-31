@@ -78,7 +78,7 @@ internal static class GeneratedCodeCompilation
                 generators: [new GoodbGenerator().AsSourceGenerator()],
                 additionalTexts: files,
                 parseOptions: parseOptions,
-                optionsProvider: properties
+                optionsProvider: properties ?? new TestOptionsProvider([])
             )
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
 

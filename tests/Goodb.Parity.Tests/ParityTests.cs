@@ -35,8 +35,8 @@ public sealed class ParityTests
         "ORM665",
     ];
 
-    // 060 and 077: of a property of the project, which no file is the place of.
-    private static readonly string[] RulesOfTheSettings = ["ORM495", "ORM564"];
+    // 060, 077 and 095: of a property of the project, which no file is the place of.
+    private static readonly string[] RulesOfTheSettings = ["ORM495", "ORM564", "ORM680", "ORM681"];
 
     // Not '.goql', so that what reads every schema of the repository does not take these for schemas of it.
     private const string Suffix = ".corpus";
@@ -57,13 +57,19 @@ public sealed class ParityTests
 
         var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
         {
-            // Only a project of the SQLite provider alone is told that it cannot lock rows (059) or use skip locked.
-            RunsOnSqliteAlone = rule is "ORM494" or "ORM654",
+            // Only a project of SQLite alone is told that it cannot lock rows (059) or use skip locked.
+            Database = rule is "ORM494" or "ORM654" ? TargetDatabase.Sqlite : TargetDatabase.Every,
 
             Accessibility =
                 rule == "ORM495" ? TypeAccessibility.Unrecognized : TypeAccessibility.Public,
 
-            Database = rule == "ORM564" ? TargetDatabase.Unrecognized : TargetDatabase.Every,
+            DatabasesProblem = rule switch
+            {
+                "ORM564" => DatabasesProblem.Unrecognized,
+                "ORM680" => DatabasesProblem.Missing,
+                "ORM681" => DatabasesProblem.Renamed,
+                _ => DatabasesProblem.None,
+            },
         };
 
         var library = Reports.OfTheLibrary(files, settings);
@@ -106,7 +112,7 @@ public sealed class ParityTests
 
         var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
         {
-            RunsOnSqliteAlone = true,
+            Database = TargetDatabase.Sqlite,
         };
 
         await Assert

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -44,9 +45,17 @@ internal static class HistorySchemaRule
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         ChangeStatement? first,
-        IReadOnlyList<DiagnosticInfo> diagnostics
+        IReadOnlyList<DiagnosticInfo> diagnostics,
+        TargetDatabase target
     )
     {
+        // SQLite has no schemas: the history is the table 'goodb_migration_history' there, which no table of a schema
+        // 'goodb' is named like (095).
+        if (target.IsSqliteAlone())
+        {
+            return [];
+        }
+
         // A 'todo;' stops no statement from doing what it says, so it does not stop this rule.
         if (first is null || diagnostics.Any(x => x.IsErrorBesidesTodo))
         {

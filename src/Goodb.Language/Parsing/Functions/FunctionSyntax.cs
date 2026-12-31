@@ -522,6 +522,16 @@ internal sealed class FunctionSyntax
         else
         {
             targets.Add(new FunctionTarget(database, name));
+
+            if (name.LimitOfPostgreSql is { } limit)
+            {
+                _tokens.ReportLimitOfPostgreSql(
+                    DiagnosticDescriptors.InvalidFunctionDeclaration,
+                    _tokens.LocationOf(text),
+                    _function,
+                    limit
+                );
+            }
         }
 
         return true;

@@ -8,14 +8,13 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
-/// <summary>A value an assembled statement binds at one of its placeholders, under one dialect or under all.</summary>
-internal sealed record BoundHere(SqlBind Bind, string? Dialect, IReadOnlyList<string> Guards);
+/// <summary>A value that a composed statement binds at one of its placeholders, and when.</summary>
+internal sealed record BoundHere(SqlBind Bind, EquatableArray<string> Guards);
 
 /// <summary>Writes the generated <c>SqlStatement</c> of a unit.</summary>
 internal static class SqlStatementWriter
 {
     private const string Statement = "global::Goodb.Abstractions.Querying.SqlStatement";
-    private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
 
     /// <summary>
     /// Writes <c>var {variable} = new SqlStatement(…)</c>. A statement whose text does not depend on the
@@ -64,7 +63,16 @@ internal static class SqlStatementWriter
     )
     {
         writer.Line($"var {variable} = new {Statement}(");
-        DialectSwitch.WriteStatementArg(writer, "    ", session + ".Dialect", statement, ",");
+
+        DialectSwitch.WriteStatementArg(
+            writer,
+            "    ",
+            session + ".Dialect",
+            statement,
+            ",",
+            isAdmitted: true
+        );
+
         writer.Line("    __writer =>").Line("    {");
 
         for (var i = 0; i < binds.Count; i++)
@@ -86,89 +94,138 @@ internal static class SqlStatementWriter
         string initializer
     )
     {
+        if (writer.Renderers is [var only])
+        {
+            var fragments = only.Compose(statement, placeholders: false);
+            var values = WriteText(writer, only, fragments, binds, ValueCondition);
+
+            WriteValues(writer, variable, "__sql.ToString()", values, session, initializer);
+
+            return;
+        }
+
+        WriteComposedApart(writer, variable, statement, binds, session, initializer);
+    }
+
+    // Each database composes its text in its own file, told which optional parameters have a value.
+    private static void WriteComposedApart(
+        SourceWriter writer,
+        string variable,
+        SqlStatement statement,
+        IReadOnlyList<SqlBind> binds,
+        string session,
+        string initializer
+    )
+    {
+        var texts = writer.Texts!;
+
         var dialects = writer
             .Renderers.Select(x =>
-                (Renderer: x, Fragments: x.Compose(statement, placeholders: false))
-            )
+            {
+                var fragments = x.Compose(statement, placeholders: false);
+                var body = new SourceWriter();
+                var values = WriteText(body, x, fragments, binds, FlagCondition);
+
+                return (Renderer: x, Fragments: fragments, Values: values);
+            })
             .ToList();
 
-        var values = new List<BoundHere>();
+        var guards = dialects
+            .SelectMany(x => x.Fragments)
+            .SelectMany(x => x.Guards.Concat(x.OtherwiseGuards))
+            .Distinct()
+            .ToList();
 
+        var name = texts.AddComposed(
+            writer.Unit,
+            [.. guards.Select(MethodScope.Identifier)],
+            (body, renderer) =>
+            {
+                WriteText(
+                    body,
+                    renderer,
+                    dialects.Single(x => x.Renderer == renderer).Fragments,
+                    binds,
+                    FlagCondition
+                );
+
+                body.Line("return __sql.ToString();");
+            }
+        );
+
+        var chosen = texts.Of(session + ".Dialect");
+        var text = $"{chosen}.{name}({string.Join(", ", guards.Select(x => ValueCondition([x])))})";
+        var first = dialects[0].Values;
+
+        if (dialects.All(x => x.Values.SequenceEqual(first)))
+        {
+            WriteValues(writer, variable, text, first, session, initializer);
+
+            return;
+        }
+
+        // A database may write an operand twice, or its operands in another order, and binds them as its text has them.
+        var distinct = dialects.SelectMany(x => x.Values).Distinct().ToList();
+
+        var order = texts.AddOrder(
+            writer.Unit,
+            renderer =>
+                dialects.Single(x => x.Renderer == renderer).Values.Select(x => distinct.IndexOf(x))
+        );
+
+        writer.Open($"var {variable} = new {Statement}({text}, __writer =>");
+        writer.Line("var __i = 0;");
+        writer.Open($"foreach (var __value in {chosen}.{order})");
+        writer.Open("switch (__value)");
+
+        for (var i = 0; i < distinct.Count; i++)
+        {
+            writer.Line($"case {i}: {WriteOf(distinct[i], session)} break;");
+        }
+
+        writer.Close().Close();
+        writer.CloseWith($"}}){initializer};");
+    }
+
+    // Writes the lines that leave the text in '__sql', and gives the values of its placeholders.
+    private static List<BoundHere> WriteText(
+        SourceWriter writer,
+        ISqlDialectRenderer renderer,
+        IReadOnlyList<SqlFragment> fragments,
+        IReadOnlyList<SqlBind> binds,
+        Func<IReadOnlyList<string>, string> condition
+    )
+    {
         writer.Line("var __sql = new global::System.Text.StringBuilder();");
         writer.Line("var __p = 0;");
-        WritePlaceholderLocal(writer, session);
+        writer.Line($"static string __Ph(int n) => {DynamicPlaceholder.Of(renderer, "n")};");
 
-        var depths = dialects
-            .SelectMany(x => x.Fragments)
+        var depths = fragments
             .Where(f => f.ConditionKeyword)
             .Select(f => f.ConditionDepth)
             .Distinct()
-            .OrderBy(d => d)
-            .ToList();
+            .OrderBy(d => d);
 
         foreach (var depth in depths)
         {
             writer.Line($"var {KeywordLocal(depth)} = \" WHERE \";");
         }
 
-        // A dialect may have its pieces elsewhere, as where it computes values in a step of their own. Then the
-        // command of each is composed apart.
-        if (dialects.All(x => Shape(x.Fragments).SequenceEqual(Shape(dialects[0].Fragments))))
-        {
-            values.AddRange(WritePieces(writer, dialects, binds, session));
-        }
-        else
-        {
-            for (var i = 0; i < dialects.Count; i++)
-            {
-                var dialect = dialects[i].Renderer.EnumMember;
-
-                writer.Open(
-                    $"{(i == 0 ? "if" : "else if")} ({session}.Dialect == {DialectId}.{dialect})"
-                );
-
-                var bound = WritePieces(writer, [dialects[i]], binds, session);
-                values.AddRange(bound.Select(x => x with { Dialect = dialect }));
-                writer.Close();
-            }
-        }
-
-        WriteValues(writer, variable, values, session, initializer);
+        return WritePieces(writer, fragments, binds, condition);
     }
 
-    // What decides which pieces are written, and when.
-    private static IEnumerable<(string, bool, bool, bool, int, string, ConditionClause)> Shape(
-        IReadOnlyList<SqlFragment> fragments
-    ) =>
-        fragments.Select(x =>
-            (
-                string.Join(",", x.Guards),
-                x.ConditionKeyword,
-                x.StartsConditions,
-                x.Otherwise.Length > 0,
-                x.ConditionDepth,
-                string.Join(",", x.OtherwiseGuards),
-                x.Clause
-            )
-        );
-
-    // Writes the pieces of dialects that have them in the same places.
     private static List<BoundHere> WritePieces(
         SourceWriter writer,
-        List<(ISqlDialectRenderer Renderer, IReadOnlyList<SqlFragment> Fragments)> dialects,
+        IReadOnlyList<SqlFragment> fragments,
         IReadOnlyList<SqlBind> binds,
-        string session
+        Func<IReadOnlyList<string>, string> condition
     )
     {
-        var shape = dialects[0].Fragments;
         var values = new List<BoundHere>();
         var conditions = new Dictionary<int, int>();
 
-        for (var i = 0; i < shape.Count; i++)
+        foreach (var fragment in fragments)
         {
-            var index = i;
-            var fragment = shape[i];
-            var text = dialects.Select(x => (x.Renderer, x.Fragments[index].Text)).ToList();
             var guarded = fragment.Guards.Count > 0;
             var keyword = KeywordLocal(fragment.ConditionDepth);
 
@@ -192,7 +249,7 @@ internal static class SqlStatementWriter
 
             if (guarded)
             {
-                writer.Open($"if ({Condition(fragment.Guards)})");
+                writer.Open($"if ({condition(fragment.Guards)})");
 
                 if (fragment.ConditionKeyword)
                 {
@@ -201,7 +258,17 @@ internal static class SqlStatementWriter
                 }
             }
 
-            values.AddRange(WriteFragment(writer, text, binds, fragment.Guards, session));
+            WritePiece(writer, fragment.Text);
+
+            values.AddRange(
+                Placeholders(fragment.Text)
+                    .Select(x => new BoundHere(
+                        binds[x - 1],
+                        new EquatableArray<string>([
+                            .. SqlFragment.MergeGuards(fragment.Guards, binds[x - 1].Guards),
+                        ])
+                    ))
+            );
 
             if (!guarded)
             {
@@ -210,19 +277,15 @@ internal static class SqlStatementWriter
 
             writer.Close();
 
-            if (dialects.Any(x => x.Fragments[index].Otherwise.Length > 0))
+            if (fragment.Otherwise.Length > 0)
             {
-                var otherwise = dialects
-                    .Select(x => (x.Renderer, x.Fragments[index].Otherwise))
-                    .ToList();
-
                 writer.Open(
                     fragment.OtherwiseGuards.Count > 0
-                        ? $"else if ({Condition(fragment.OtherwiseGuards)})"
+                        ? $"else if ({condition(fragment.OtherwiseGuards)})"
                         : "else"
                 );
 
-                WriteText(writer, otherwise, session);
+                WritePiece(writer, fragment.Otherwise);
                 writer.Close();
             }
         }
@@ -235,93 +298,34 @@ internal static class SqlStatementWriter
             ? "__keyword"
             : "__keyword" + depth.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // A dialect may write an operand twice, or its operands in another order. Where their placeholders differ, the
-    // text and the values of each dialect are written apart, so that the values are bound as that text has them.
-    private static List<BoundHere> WriteFragment(
-        SourceWriter writer,
-        List<(ISqlDialectRenderer Renderer, string Text)> dialects,
-        IReadOnlyList<SqlBind> binds,
-        IReadOnlyList<string> fragmentGuards,
-        string session
-    )
-    {
-        var numbers = dialects.Select(x => Placeholders(x.Text)).ToList();
-
-        if (numbers.All(x => x.SequenceEqual(numbers[0])))
-        {
-            WriteText(writer, dialects, session);
-
-            return
-            [
-                .. numbers[0]
-                    .Select(x => new BoundHere(
-                        binds[x - 1],
-                        Dialect: null,
-                        SqlFragment.MergeGuards(fragmentGuards, binds[x - 1].Guards)
-                    )),
-            ];
-        }
-
-        var values = new List<BoundHere>();
-
-        for (var i = 0; i < dialects.Count; i++)
-        {
-            var dialect = dialects[i].Renderer.EnumMember;
-
-            writer.Open(
-                $"{(i == 0 ? "if" : "else if")} ({session}.Dialect == {DialectId}.{dialect})"
-            );
-
-            WriteText(writer, [dialects[i]], session);
-            writer.Close();
-
-            values.AddRange(
-                numbers[i]
-                    .Select(x => new BoundHere(
-                        binds[x - 1],
-                        dialect,
-                        SqlFragment.MergeGuards(fragmentGuards, binds[x - 1].Guards)
-                    ))
-            );
-        }
-
-        return values;
-    }
-
     private static void WriteValues(
         SourceWriter writer,
         string variable,
+        string text,
         IReadOnlyList<BoundHere> values,
         string session,
         string initializer
     )
     {
-        writer.Open($"var {variable} = new {Statement}(__sql.ToString(), __writer =>");
+        writer.Open($"var {variable} = new {Statement}({text}, __writer =>");
         writer.Line("var __i = 0;");
 
-        foreach (var (bind, dialect, guards) in values)
+        foreach (var value in values)
         {
-            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind, session)});";
-            var conditions = new List<string>();
-
-            if (dialect is not null)
-            {
-                conditions.Add($"{session}.Dialect == {DialectId}.{dialect}");
-            }
-
-            if (guards.Count > 0)
-            {
-                conditions.Add(Condition(guards));
-            }
-
-            writer.Line(
-                conditions.Count > 0
-                    ? $"if ({string.Join(" && ", conditions)}) {{ {write} }}"
-                    : write
-            );
+            writer.Line(WriteOf(value, session));
         }
 
         writer.CloseWith($"}}){initializer};");
+    }
+
+    private static string WriteOf(BoundHere value, string session)
+    {
+        var write =
+            $"__writer.{Method(value.Bind)}(++__i, {BoundExpression.Of(value.Bind, session)});";
+
+        return value.Guards.Count > 0
+            ? $"if ({ValueCondition(value.Guards)}) {{ {write} }}"
+            : write;
     }
 
     /// <summary>
@@ -387,74 +391,30 @@ internal static class SqlStatementWriter
                 .Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)),
         ];
 
-    // Appends the text of each dialect, numbering the placeholders at run time. The dialects given bind alike.
-    private static void WriteText(
-        SourceWriter writer,
-        List<(ISqlDialectRenderer Renderer, string Text)> dialects,
-        string session
-    )
+    // Appends a text, numbering its placeholders at run time.
+    private static void WritePiece(SourceWriter writer, string text)
     {
-        var split = dialects
-            .Select(x => (x.Renderer, Pieces: x.Text.Split(SqlDialectRendererBase.Marker)))
-            .ToList();
+        var pieces = text.Split(SqlDialectRendererBase.Marker);
 
         // Text and bind numbers alternate between the markers.
-        for (var i = 0; i < split[0].Pieces.Length; i++)
+        for (var i = 0; i < pieces.Length; i++)
         {
             if (i % 2 == 1)
             {
                 writer.Line("__sql.Append(__Ph(++__p));");
-                continue;
             }
-
-            var index = i;
-            var pieces = split.Select(x => (x.Renderer, Text: x.Pieces[index])).ToList();
-
-            if (pieces.All(x => x.Text.Length == 0))
+            else if (pieces[i].Length > 0)
             {
-                continue;
+                writer.Line($"__sql.Append({Literal(pieces[i])});");
             }
-
-            if (pieces.All(x => x.Text == pieces[0].Text))
-            {
-                writer.Line($"__sql.Append({Literal(pieces[0].Text)});");
-                continue;
-            }
-
-            writer.Line($"__sql.Append({session}.Dialect switch");
-            writer.Line("{");
-
-            foreach (var (renderer, text) in pieces)
-            {
-                writer.Line($"    {DialectId}.{renderer.EnumMember} => {Literal(text)},");
-            }
-
-            writer.Line(Unsupported(writer, session));
-            writer.Line("});");
         }
     }
 
-    private static void WritePlaceholderLocal(SourceWriter writer, string session)
-    {
-        writer.Line($"string __Ph(int n) => {session}.Dialect switch");
-        writer.Line("{");
-
-        foreach (var renderer in writer.Renderers)
-        {
-            writer.Line(
-                $"    {DialectId}.{renderer.EnumMember} => {DynamicPlaceholder.Of(renderer, "n")},"
-            );
-        }
-
-        writer.Line(Unsupported(writer, session));
-        writer.Line("};");
-    }
-
-    internal static string Condition(IReadOnlyList<string> guards) =>
+    internal static string ValueCondition(IReadOnlyList<string> guards) =>
         string.Join(" && ", guards.Select(x => MethodScope.Identifier(x) + " != null"));
 
-    private static string Unsupported(SourceWriter writer, string session) =>
-        "    " + DialectSwitch.DefaultArm(writer, session + ".Dialect");
+    private static string FlagCondition(IReadOnlyList<string> guards) =>
+        string.Join(" && ", guards.Select(MethodScope.Identifier));
 
     private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 

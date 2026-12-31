@@ -51,8 +51,8 @@ public sealed class SchemaEmitTests
     {
         var generated = RunAndConcat(out var count);
 
-        // Two sources per entity: the partial class + its materializer.
-        await Assert.That(count).IsEqualTo(4);
+        // Five sources per entity: the partial class, its binding, and the SQL of the binding with that of each database.
+        await Assert.That(count).IsEqualTo(10);
         await Assert.That(generated).Contains("public partial class User");
         await Assert.That(generated).Contains("public partial class Post");
         await Assert

@@ -4,6 +4,7 @@
     <TargetFramework>$(TestFramework)</TargetFramework>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
   </PropertyGroup>
 
   <ItemGroup>

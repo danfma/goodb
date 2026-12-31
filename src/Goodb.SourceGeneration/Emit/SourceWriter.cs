@@ -11,8 +11,14 @@ internal sealed class SourceWriter
     private int _indent;
     private int _locals;
 
+    /// <summary>Where the SQL goes that is written here; none in what has no SQL.</summary>
+    public SqlTexts? Texts { get; init; }
+
+    /// <summary>What the texts of <see cref="Texts"/> are named for: the unit, or what a binding does.</summary>
+    public string Unit { get; set; } = "";
+
     /// <summary>The databases that the SQL written here is for (077).</summary>
-    public TargetDatabase Database { get; init; }
+    public TargetDatabase Database => Texts?.Database ?? TargetDatabase.Every;
 
     /// <summary>One renderer for each of these databases.</summary>
     public IReadOnlyList<ISqlDialectRenderer> Renderers => DialectRenderers.Of(Database);

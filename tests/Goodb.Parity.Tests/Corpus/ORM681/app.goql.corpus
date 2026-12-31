@@ -1,0 +1,7 @@
+module app;
+
+entity Job {
+  id: Int @primary;
+}
+
+query jobs() { from j in Job select j }

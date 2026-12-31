@@ -30,7 +30,7 @@ public sealed class CheckedAtTests
         await Assert.That(ErrorsOf(result)).IsEmpty();
 
         await Assert
-            .That(BindingOf(result, "TeamBinding"))
+            .That(result.WithSql(".Team.Binding"))
             .Contains(
                 $"FOREIGN KEY (\"captain_id\") REFERENCES \"app\".\"player\" (\"id\") {Clause}"
             )
@@ -38,7 +38,7 @@ public sealed class CheckedAtTests
                 $"FOREIGN KEY (\"captain_id\") REFERENCES \"app.player\" (\"id\") {Clause}"
             );
 
-        await Assert.That(BindingOf(result, "PlayerBinding")).DoesNotContain("DEFERRABLE");
+        await Assert.That(result.WithSql(".Player.Binding")).DoesNotContain("DEFERRABLE");
     }
 
     [Test]
@@ -63,7 +63,7 @@ public sealed class CheckedAtTests
         await Assert.That(ErrorsOf(result)).IsEmpty();
 
         await Assert
-            .That(BindingOf(result, "StayBinding"))
+            .That(result.WithSql(".Stay.Binding"))
             .Contains($"(\"tenant_id\", \"code\") ON DELETE CASCADE {Clause}")
             .And.Contains(
                 $"CONSTRAINT \"of_lead\" FOREIGN KEY (\"lead_id\") REFERENCES \"app\".\"lead\" (\"id\") ON DELETE SET NULL {Clause}"
@@ -88,7 +88,7 @@ public sealed class CheckedAtTests
         await Assert.That(ErrorsOf(result)).IsEmpty();
 
         await Assert
-            .That(BindingOf(result, "ContractBinding"))
+            .That(result.WithSql(".Contract.Binding"))
             .Contains($"REFERENCES \"app\".\"account\" (\"id\") {Clause}")
             .And.Contains($"REFERENCES \"app\".\"lead\" (\"id\") {Clause}");
     }
@@ -224,9 +224,8 @@ public sealed class CheckedAtTests
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
-        var driver = CSharpGeneratorDriver.Create(
-            generators: [new GoodbGenerator().AsSourceGenerator()],
-            additionalTexts: [new TestAdditionalText("/app/schema.goql", schema)]
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("/app/schema.goql", schema)
         );
 
         return driver.RunGenerators(compilation).GetRunResult();
@@ -234,9 +233,4 @@ public sealed class CheckedAtTests
 
     private static IReadOnlyList<Diagnostic> ErrorsOf(GeneratorDriverRunResult result) =>
         [.. result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)];
-
-    private static string BindingOf(GeneratorDriverRunResult result, string className) =>
-        result
-            .GeneratedTrees.Select(x => x.ToString())
-            .Single(x => x.Contains($"class {className}"));
 }

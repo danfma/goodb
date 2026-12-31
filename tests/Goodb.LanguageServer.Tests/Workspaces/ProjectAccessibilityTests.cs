@@ -25,6 +25,7 @@ public sealed class ProjectAccessibilityTests
             $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
+                <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
                 <GoodbAccessibility>{value}</GoodbAccessibility>
               </PropertyGroup>
             </Project>

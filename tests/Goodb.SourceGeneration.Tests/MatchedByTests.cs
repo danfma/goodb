@@ -561,11 +561,7 @@ public sealed class MatchedByTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
-        var generated = result
-            .GeneratedTrees.Single(x =>
-                x.FilePath.EndsWith(".commands.g.cs", System.StringComparison.Ordinal)
-            )
-            .ToString();
+        var generated = result.WithSql(".commands.g.cs");
 
         await Assert.That(generated).Contains("DuplicateKeyInList = rows.Count > 1");
         await Assert.That(generated).Contains("goodb-duplicate-key|shop.Doc|id|rows|");
@@ -598,11 +594,7 @@ public sealed class MatchedByTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
-        var generated = result
-            .GeneratedTrees.Single(x =>
-                x.FilePath.EndsWith(".commands.g.cs", System.StringComparison.Ordinal)
-            )
-            .ToString();
+        var generated = result.WithSql(".commands.g.cs");
 
         await Assert.That(generated).Contains("DuplicateKeyInList = rows.Count > 1");
 
@@ -1188,12 +1180,7 @@ public sealed class MatchedByTests
                 .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}"),
         ];
 
-    private static string Generated(string unit) =>
-        Driver(unit)
-            .GeneratedTrees.Single(x =>
-                x.FilePath.EndsWith(".commands.g.cs", System.StringComparison.Ordinal)
-            )
-            .ToString();
+    private static string Generated(string unit) => Driver(unit).WithSql(".commands.g.cs");
 
     private static GeneratorDriverRunResult Driver(string unit) => RunRaw($"{Schema}\n{unit}");
 

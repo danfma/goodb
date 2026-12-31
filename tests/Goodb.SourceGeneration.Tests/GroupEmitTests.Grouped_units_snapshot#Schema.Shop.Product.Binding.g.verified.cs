@@ -14,32 +14,10 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
     public string Schema => "shop";
 
     public string CreateSchemaSql(global::Goodb.Abstractions.Providers.DialectId dialect) =>
-        dialect switch
-        {
-            global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                """
-                CREATE SCHEMA IF NOT EXISTS "shop"
-                """,
-            global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                """
-                
-                """,
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
-        };
+        __Product_Binding_Sql.Of(dialect).CreateSchemaSql;
 
     public string CreateTableSql(global::Goodb.Abstractions.Providers.DialectId dialect) =>
-        dialect switch
-        {
-            global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                """
-                CREATE TABLE IF NOT EXISTS "shop"."product" ("id" integer NOT NULL PRIMARY KEY, "name" text NOT NULL)
-                """,
-            global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                """
-                CREATE TABLE IF NOT EXISTS "shop.product" ("id" INTEGER NOT NULL PRIMARY KEY, "name" TEXT NOT NULL)
-                """,
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
-        };
+        __Product_Binding_Sql.Of(dialect).CreateTableSql;
 
     public string AddForeignKeysSql(global::Goodb.Abstractions.Providers.DialectId dialect) => "";
 
@@ -63,18 +41,7 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
     internal global::Goodb.Abstractions.Querying.SqlStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Schema.Shop.ProductKey key)
     {
         return new global::Goodb.Abstractions.Querying.SqlStatement(
-            dialect switch
-            {
-                global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                    """
-                    SELECT "id", "name" FROM "shop"."product" WHERE "id" = $1
-                    """,
-                global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                    """
-                    SELECT "id", "name" FROM "shop.product" WHERE "id" = @p1
-                    """,
-                _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
-            },
+            __Product_Binding_Sql.Of(dialect).SelectByKeySql,
             writer => writer.Write(1, key.Id));
     }
 }

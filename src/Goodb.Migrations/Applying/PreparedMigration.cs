@@ -73,7 +73,9 @@ internal sealed class PreparedMigration
     /// <summary>What it deletes, with its data.</summary>
     public IReadOnlyList<string> Drops { get; }
 
-    /// <summary>The database schemas that its changes name, each with the statement that names it.</summary>
+    /// <summary>
+    /// The database schemas that its changes name, each with the statement that names it; none where there are none.
+    /// </summary>
     public IReadOnlyList<(string Schema, StatementSource Source)> Schemas { get; }
 
     /// <summary>The SQL as the history keeps it.</summary>
@@ -85,6 +87,17 @@ internal sealed class PreparedMigration
     /// <summary>Whether its script has the statements of that policy, to run or in comments.</summary>
     public bool Gives(TableRef table, string policy) => Policies.Contains((table, policy));
 
+    /// <param name="file">The name of the file.</param>
+    /// <param name="hash">The hash of the file.</param>
+    /// <param name="changes">Its changes, in order.</param>
+    /// <param name="writer">What writes them for the database.</param>
+    /// <param name="withoutTransaction">Whether it starts with <c>without transaction</c>.</param>
+    /// <param name="unwritable">Why there is no SQL for it, or null.</param>
+    /// <param name="notes">What is said when it runs.</param>
+    /// <param name="unnamedCall">That a call in it has no name for this database, or null.</param>
+    /// <param name="hasSchemas">
+    /// False for a project of SQLite alone on SQLite, where a schema is a part of the name of a table (095).
+    /// </param>
     /// <exception cref="ArgumentException">
     /// Without a transaction, a change that is not a <c>sql</c> block of one statement (<c>ORM247</c>).
     /// </exception>
@@ -96,7 +109,8 @@ internal sealed class PreparedMigration
         bool withoutTransaction = false,
         MigrationRefusal? unwritable = null,
         IReadOnlyList<string>? notes = null,
-        MigrationRefusal? unnamedCall = null
+        MigrationRefusal? unnamedCall = null,
+        bool hasSchemas = true
     )
     {
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
@@ -124,7 +138,9 @@ internal sealed class PreparedMigration
             statements,
             !withoutTransaction,
             [.. changes.Select(x => x.Change.Deletes).OfType<string>()],
-            [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]
+            hasSchemas
+                ? [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]
+                : []
         )
         {
             Unwritable = unwritable,

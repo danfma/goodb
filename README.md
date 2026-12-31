@@ -51,6 +51,12 @@ dotnet add package Goodb.Provider.Sqlite --prerelease
 
 Each provider brings `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively. A class library that holds only `.goql` schemas can reference `Goodb.Abstractions` and `Goodb.SourceGeneration` instead.
 
+Say which databases the schema runs on, in a `<PropertyGroup>` of the project that has the `.goql` files:
+
+```xml
+<GoodbDatabases>PostgreSql</GoodbDatabases>   <!-- or Sqlite, or PostgreSql;Sqlite -->
+```
+
 Install the `goodb` command-line tool for `.goml` migrations:
 
 ```sh

@@ -36,7 +36,7 @@ internal sealed record ProjectBuild(
     /// <summary>The file with what the projects below its folder share; the nearest one above counts.</summary>
     public const string SharedPropertiesFileName = "Directory.Build.props";
 
-    /// <summary>The same for what is read after the project file, of which only the references are looked at.</summary>
+    /// <summary>The same for what is read after the project file, which may say a property that is not read here.</summary>
     public const string SharedTargetsFileName = "Directory.Build.targets";
 
     /// <summary>The extension of a file with entities and units.</summary>
@@ -44,14 +44,14 @@ internal sealed record ProjectBuild(
 
     private const string MigrationsFolder = "migrations";
 
-    /// <summary>Whether the project references the provider of SQLite and not that of PostgreSQL (059).</summary>
-    public bool RunsOnSqliteAlone { get; init; }
-
     /// <summary>Who sees the generated types (060).</summary>
     public TypeAccessibility Accessibility { get; init; }
 
     /// <summary>Where the schema has to run (077).</summary>
     public TargetDatabase Database { get; init; }
+
+    /// <summary>What is wrong with how the project says it (095).</summary>
+    public DatabasesProblem DatabasesProblem { get; init; }
 
     /// <summary>The path of the file with what is shared and read after the project file, when there is one above.</summary>
     public string? SharedTargetsFile { get; init; }
@@ -60,9 +60,9 @@ internal sealed record ProjectBuild(
     public ProjectSettings Settings =>
         new(RootNamespace, Folder.Path, Naming, Links: default)
         {
-            RunsOnSqliteAlone = RunsOnSqliteAlone,
             Accessibility = Accessibility,
             Database = Database,
+            DatabasesProblem = DatabasesProblem,
         };
 
     /// <summary>

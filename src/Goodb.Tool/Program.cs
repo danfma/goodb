@@ -39,7 +39,7 @@ var app = ConsoleApp.Create();
 app.UseFilter<ReportFailures>();
 app.Add("migration create", AuthoringCommands.CreateAsync);
 app.Add("migration rebase", AuthoringCommands.RebaseAsync);
-app.Add("migration lock", AuthoringCommands.Lock);
+app.Add("migration lock", AuthoringCommands.LockAsync);
 app.Add("migration apply", DeploymentCommands.ApplyAsync);
 app.Add("migration script", DeploymentCommands.ScriptAsync);
 app.Add("migration status", HistoryCommands.StatusAsync);

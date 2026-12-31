@@ -410,7 +410,9 @@ internal static class EntityStatements
 
         foreach (var (member, column) in columns)
         {
-            var holder = seen.FirstOrDefault(x => MemberDeclarations.IsSameName(x.Column, column));
+            var holder = seen.FirstOrDefault(x =>
+                MemberDeclarations.IsSameColumn(x.Column, column, migration.Database.Target)
+            );
 
             if (holder.Member is not null)
             {

@@ -93,10 +93,7 @@ public sealed class ReferenceColumnDiagnosticsTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
-        var binding = result
-            .Results[0]
-            .GeneratedSources.Single(x => x.HintName.Contains("B.Binding"))
-            .SourceText.ToString();
+        var binding = result.WithSql("B.Binding");
 
         await Assert.That(binding).Contains("\"owner\"");
     }

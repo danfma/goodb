@@ -234,9 +234,22 @@ internal static class DeclarationAnnotations
 
         var text = TextLiteral.DecodeSchema(argument.Value);
 
-        return DatabaseIdentifier.Read(text, out var problem) is { } name
-            ? new WrittenForeignKeyName(name, annotation.Location)
-            : RefuseForeignKeyName(tokens, annotation, target, problem!);
+        if (DatabaseIdentifier.Read(text, out var problem) is not { } name)
+        {
+            return RefuseForeignKeyName(tokens, annotation, target, problem!);
+        }
+
+        if (name.LimitOfPostgreSql is { } limit)
+        {
+            tokens.ReportLimitOfPostgreSql(
+                DiagnosticDescriptors.InvalidForeignKeyName,
+                annotation.Location,
+                target.Name,
+                limit
+            );
+        }
+
+        return new WrittenForeignKeyName(name, annotation.Location);
     }
 
     private static WrittenForeignKeyName? RefuseForeignKeyName(
@@ -512,6 +525,15 @@ internal static class DeclarationAnnotations
             else
             {
                 roles.Add(role);
+
+                if (role.LimitOfPostgreSql is { } limit)
+                {
+                    tokens.ReportLimitOfPostgreSql(
+                        DiagnosticDescriptors.InvalidPolicyRole,
+                        annotation.Location,
+                        limit
+                    );
+                }
             }
         }
 

@@ -41,7 +41,7 @@ query posts_with_author() {
 A single reference is a foreign key on both databases, named `{table}_{column}_fkey` (with one `_{column}` for each column
 of a composite key), such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
 and ends in a hash). `@foreign_key(name: "…")` after the type, or after `by (…)`, gives it another name, used exactly as it is
-written: `writer: Author @foreign_key(name: "fk_article_writer")`. The name, of 63 bytes at most, is all that it takes (`ORM625`): the columns and
+written: `writer: Author @foreign_key(name: "fk_article_writer")`. The name, of 63 bytes at most unless the project is of SQLite alone, is all that it takes (`ORM625`): the columns and
 the target are those of the reference. It is refused on a value or a collection (`ORM626`) and in an `external entity`
 (`ORM627`), and two constraints of one table may not have one name (`ORM032`). The column has the type of the key. Without `@when_deleted`, a write that refers to a row that does
 not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`).
@@ -81,7 +81,7 @@ entity Contract {
   - `@when_deleted(restrict)` emits `ON DELETE RESTRICT` on both PostgreSQL and SQLite with no restriction.
   - `@when_deleted(null)` emits `ON DELETE SET NULL ("lead_id")` (PostgreSQL 15+), clearing only the reference's own columns
     (or, when every part is shared, the optional shared owner columns) while keeping required shared owner columns intact.
-    Because SQLite has no column-scoped `SET NULL`, it is `ORM597` unless the project sets `<GoodbDatabase>PostgreSql</GoodbDatabase>`
+    Because SQLite has no column-scoped `SET NULL`, it is `ORM597` unless the project sets `<GoodbDatabases>PostgreSql</GoodbDatabases>`
     (plain `ON DELETE SET NULL` works on both databases when every column of the foreign key is cleared).
 - **What the database does by itself.** Cascade and set-null actions are executed by the database engine, outside Goodb's
   generated queries and mutations:

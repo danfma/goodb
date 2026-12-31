@@ -22,12 +22,14 @@ internal static class RebasePlanner
     public static RebasePlan Plan(
         IReadOnlyList<PlacedMigration> order,
         OwnLock own,
-        NamingConvention convention
+        NamingConvention convention,
+        bool isForSqlite
     )
     {
         var (replay, _) = MigrationReplay.RunWhereverItHolds(
             [.. order.Select(x => ReadMigration.Of(x.File, isAdded: !x.IsRecorded).File)],
-            convention
+            convention,
+            isForSqlite
         );
 
         var broken = replay.Diagnostics.Where(x => x.IsErrorBesidesTodo).ToList();

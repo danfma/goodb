@@ -501,6 +501,19 @@ internal sealed class TokenStream
             new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args))
         );
 
+    /// <summary>Says a limit of PostgreSQL alone, which leaves what was read as it is.</summary>
+    public void ReportLimitOfPostgreSql(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args))
+            {
+                IsLimitOfPostgreSql = true,
+            }
+        );
+
     public static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
 }

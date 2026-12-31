@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Rebasing;
 using Goodb.Migrations.Authoring.Rebasing.Git;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.Tool.CommandLine;
 using Goodb.Tool.CompiledSchema;
@@ -18,6 +19,8 @@ namespace Goodb.Tool.Authoring;
 /// <summary>The commands that write the files of the migrations: <c>create</c>, <c>rebase</c> and <c>lock</c>.</summary>
 internal static class AuthoringCommands
 {
+    private const string LimitsAreTold = "the limits of PostgreSQL are told";
+
     /// <summary>Write the next migration with what changed in the schema of the project.</summary>
     /// <param name="name">-n, The name of the migration, of a-z, 0-9 and '_'.</param>
     /// <param name="empty">Write a file to be filled by hand.</param>
@@ -78,7 +81,17 @@ internal static class AuthoringCommands
         }
 
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
-        var rebase = new MigrationRebase(folder.ForWriting());
+
+        var declared = await DeclaredDatabases.AtHandAsync(
+            ProjectRequest.OfCurrentFolder,
+            LimitsAreTold,
+            cancellationToken
+        );
+
+        var rebase = new MigrationRebase(
+            folder.ForWriting(),
+            isForSqlite: declared is TargetDatabase.Sqlite
+        );
 
         var result = move is null
             ? await rebase.OntoAsync(
@@ -95,11 +108,22 @@ internal static class AuthoringCommands
 
     /// <summary>Rewrite the hashes of the lock that are stale, and add the migrations after its last one.</summary>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
-    public static int Lock(string? migrationsDir = null)
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static async Task<int> LockAsync(
+        string? migrationsDir = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ProblemPresenter.CommandsCarry(new GivenOptions(null, migrationsDir));
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
-        var result = new LockRefresh(folder.ForWriting()).Run();
+
+        var declared = await DeclaredDatabases.AtHandAsync(
+            ProjectRequest.OfCurrentFolder,
+            LimitsAreTold,
+            cancellationToken
+        );
+
+        var result = new LockRefresh(folder.ForWriting(), declared ?? TargetDatabase.Every).Run();
 
         ProblemPresenter.Show(result.Diagnostics);
 

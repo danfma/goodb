@@ -102,7 +102,7 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
     }
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
-    private static bool IsSqlite(string connection)
+    internal static bool IsSqlite(string connection)
     {
         if (IsPostgreSqlUri(connection))
         {

@@ -23,8 +23,15 @@ internal sealed class MigrationRebase
         + "the lines of the lock in that order, then run rebase again.";
 
     private readonly AuthoredDirectory _directory;
+    private readonly bool _isForSqlite;
 
-    public MigrationRebase(AuthoredDirectory directory) => _directory = directory;
+    /// <param name="directory">The directory of the migrations.</param>
+    /// <param name="isForSqlite">Whether the project is of SQLite alone (095).</param>
+    public MigrationRebase(AuthoredDirectory directory, bool isForSqlite = false)
+    {
+        _directory = directory;
+        _isForSqlite = isForSqlite;
+    }
 
     /// <summary>
     /// Puts what <paramref name="other"/> does not list after what it does. A branch without a lock to read refuses.
@@ -102,7 +109,7 @@ internal sealed class MigrationRebase
         var theirs = other.Entries.Select(x => Listed(byName[x.Name], x, own));
         var order = theirs.Concat(mine.Select(x => OfMine(x, own))).ToList();
 
-        return RebasePlanner.Plan(order, own, other.Convention);
+        return RebasePlanner.Plan(order, own, other.Convention, _isForSqlite);
     }
 
     /// <summary>What <see cref="Move"/> would do, without doing it.</summary>
@@ -157,7 +164,7 @@ internal sealed class MigrationRebase
                 : OfMine(x, own)
         );
 
-        return RebasePlanner.Plan([.. staying, OfMine(moved, own)], own, written);
+        return RebasePlanner.Plan([.. staying, OfMine(moved, own)], own, written, _isForSqlite);
     }
 
     /// <summary>Makes one change of a plan.</summary>

@@ -23,7 +23,7 @@ internal static class ListInsertEmitter
     public static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
-        TargetDatabase database,
+        SqlTexts texts,
         out RecordDeclaration? projection
     )
     {
@@ -34,7 +34,7 @@ internal static class ListInsertEmitter
 
         projection = result.Projection;
 
-        var w = MutationMethods.Open(mutation, database);
+        var w = MutationMethods.Open(mutation, texts);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.Emit(w, mutation);
         EmitItemGuards(w, step);
@@ -362,6 +362,26 @@ internal static class ListInsertEmitter
                 materializer,
                 suffix,
                 local,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            return;
+        }
+
+        if (w.Database.IsSqliteAlone())
+        {
+            WriteOrderedSqlite(
+                w,
+                rows,
+                step,
+                insert,
+                result,
+                materializer,
+                suffix,
+                local,
+                ownsTransaction,
                 cancellationToken,
                 policed,
                 readsValues

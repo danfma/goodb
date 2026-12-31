@@ -19,7 +19,7 @@ internal static class EntityDeclarations
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
     ) =>
-        ClashesInTheDatabase(schemas, settings.Naming, settings.Database, settings.RunsOnPostgreSql)
+        ClashesInTheDatabase(schemas, settings.Naming, settings.Database)
             .Concat(SharingAType(schemas, settings))
             .Concat(RecordsOfSeveralNamespaces(schemas, settings))
             .Concat(RecordsNamedAsAnEntity(schemas, settings))
@@ -28,20 +28,18 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
-    /// them: what a migration has to know. <c>runsOnPostgreSql</c> is
-    /// <see cref="ProjectSettings.RunsOnPostgreSql"/>.
+    /// them: what a migration has to know.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ClashesInTheDatabase(
         IReadOnlyList<SchemaModel> schemas,
         NamingConvention convention,
-        TargetDatabase database,
-        bool runsOnPostgreSql
+        TargetDatabase database
     ) =>
         Repeated(schemas)
             .Concat(DisagreeingOnSchema(schemas))
             .Concat(SharingATable(schemas, convention, database))
             .Concat(DifferingInCaseAlone(schemas, convention, database))
-            .Concat(RelationNameRules.Problems(schemas, convention, database, runsOnPostgreSql))
+            .Concat(RelationNameRules.Problems(schemas, convention, database))
             .Concat(ProjectExtensions.Clashes(schemas));
 
     /// <summary>
@@ -113,6 +111,7 @@ internal static class EntityDeclarations
 
         // Those that clash on SQLite too are told once.
         var onPostgreSqlAlone = tables
+            .Where(_ => !database.IsSqliteAlone())
             .GroupBy(x => TableKeys.OnPostgreSql(x.Table))
             .Where(x => x.Count() > 1)
             .Where(x => !onSqlite.Any(clash => !x.Except(clash).Any()));

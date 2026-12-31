@@ -220,7 +220,7 @@ public sealed class ReferencesTests
             """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <GoodbDatabase>PostgreSql</GoodbDatabase>
+                <GoodbDatabases>PostgreSql</GoodbDatabases>
               </PropertyGroup>
             </Project>
             """

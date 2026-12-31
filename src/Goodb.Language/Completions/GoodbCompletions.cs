@@ -145,6 +145,7 @@ internal static class GoodbCompletions
             question.Path,
             question.Text,
             question.Settings.Naming,
+            question.Settings.Database,
             names,
             shared.ImportsOf(NamingAll(current, declarations), names.Module),
             said: null,

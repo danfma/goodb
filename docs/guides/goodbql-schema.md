@@ -11,6 +11,7 @@ const anchors = {
   "a-default-that-a-function-gives": "schema-basics",
   "a-key-names-every-column-it-has": "references-and-collections",
   "a-schema-that-runs-on-postgresql-alone": "custom-types-and-database-features",
+  "the-databases-of-a-project": "custom-types-and-database-features",
   "a-uuid-of-version-7": "schema-basics",
   "annotations": "types-and-constraints",
   "assigned-values": "types-and-constraints",

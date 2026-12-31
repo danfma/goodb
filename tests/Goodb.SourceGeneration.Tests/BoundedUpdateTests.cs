@@ -308,9 +308,9 @@ public sealed class BoundedUpdateTests
                 }
                 """;
 
-        var sqliteOnly = IdsReferencing(source, "Goodb.Provider.Sqlite");
-        var both = IdsReferencing(source, "Goodb.Provider.PostgreSql", "Goodb.Provider.Sqlite");
-        var postgresOnly = IdsReferencing(source, "Goodb.Provider.PostgreSql");
+        var sqliteOnly = IdsOn("Sqlite", source);
+        var both = IdsOn("PostgreSql|Sqlite", source);
+        var postgresOnly = IdsOn("PostgreSql", source);
 
         await Assert.That(sqliteOnly).IsEquivalentTo(["ORM654"]);
         await Assert.That(both).IsEmpty();
@@ -333,7 +333,7 @@ public sealed class BoundedUpdateTests
                 }
                 """;
 
-        var sqliteOnly = IdsReferencing(source, "Goodb.Provider.Sqlite");
+        var sqliteOnly = IdsOn("Sqlite", source);
 
         await Assert.That(sqliteOnly).IsEmpty();
     }
@@ -568,7 +568,7 @@ public sealed class BoundedUpdateTests
 
         var (_, collectionDiags) = Generate(withCollection);
         var (_, keylessDiags) = Generate(withKeyless);
-        var sqliteIds = IdsReferencing(withSkipLocked, "Goodb.Provider.Sqlite");
+        var sqliteIds = IdsOn("Sqlite", withSkipLocked);
 
         await Assert.That(collectionDiags.Select(x => x.Id)).IsEquivalentTo(["ORM652"]);
 
@@ -602,33 +602,19 @@ public sealed class BoundedUpdateTests
         return (generated, result.Diagnostics);
     }
 
-    private static List<string> IdsReferencing(string source, params string[] assemblies)
+    private static List<string> IdsOn(string databases, string source)
     {
-        var references = new List<MetadataReference>
-        {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-        };
-
-        foreach (var assembly in assemblies)
-        {
-            references.Add(
-                CSharpCompilation
-                    .Create(
-                        assembly,
-                        options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                    )
-                    .ToMetadataReference()
-            );
-        }
-
         var compilation = CSharpCompilation.Create(
             "TestApp",
-            references: references,
+            references: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
         var driver = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
+            .CreateDriver(
+                new Dictionary<string, string> { [TestOptionsProvider.Databases] = databases },
+                new TestAdditionalText("schema/app.goql", source)
+            )
             .RunGenerators(compilation);
 
         return driver.GetRunResult().Results[0].Diagnostics.Select(x => x.Id).ToList();

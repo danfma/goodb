@@ -11,8 +11,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.Migrations.Authoring.Planning;
 
 /// <summary>
-/// The warning of a reference that comes back, with the query of each database that lists the rows that refer to one
-/// that is gone.
+/// The warning of a reference that comes back, with the query of each database of the project that lists the rows that
+/// refer to one that is gone.
 /// </summary>
 internal static class OrphanQuery
 {
@@ -40,6 +40,13 @@ internal static class OrphanQuery
 
         var named = string.Join(", ", pairs.Select(x => $"\"{x.Column}\""));
 
+        var onPostgreSql = child.Database.IsSqliteAlone()
+            ? Array.Empty<string>()
+            : new[]
+            {
+                "PostgreSQL: " + Query(PostgreSqlRenderer.Instance, child.Table, parent.Table),
+            };
+
         var onSqlite = child.SqliteTable is null
             ? Array.Empty<string>()
             : new[] { "SQLite:     " + Query(SqliteRenderer.Instance, child.Table, parent.Table) };
@@ -48,7 +55,7 @@ internal static class OrphanQuery
         [
             $"The foreign key of {named} comes back: rows may refer to a {parent.Name} that is gone. "
                 + "Find them with",
-            "PostgreSQL: " + Query(PostgreSqlRenderer.Instance, child.Table, parent.Table),
+            .. onPostgreSql,
             .. onSqlite,
         ];
 

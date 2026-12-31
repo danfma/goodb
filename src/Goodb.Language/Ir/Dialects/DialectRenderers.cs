@@ -23,7 +23,17 @@ internal static class DialectRenderers
         PostgreSqlRenderer.Instance,
     ];
 
+    private static readonly IReadOnlyList<ISqlDialectRenderer> SqliteAlone =
+    [
+        SqliteRenderer.Instance,
+    ];
+
     /// <summary>The renderers of the databases that a project says its schema runs on (077).</summary>
     public static IReadOnlyList<ISqlDialectRenderer> Of(TargetDatabase database) =>
-        database.IsPostgreSqlAlone() ? PostgreSqlAlone : All;
+        database switch
+        {
+            TargetDatabase.PostgreSql => PostgreSqlAlone,
+            TargetDatabase.Sqlite => SqliteAlone,
+            _ => All,
+        };
 }

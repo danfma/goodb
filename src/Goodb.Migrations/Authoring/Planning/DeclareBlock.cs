@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -56,7 +57,12 @@ internal sealed class DeclareBlock
 
     /// <param name="migration">The migration that takes the block.</param>
     /// <param name="retyped">The columns that the SQL of the person gives another type, one to a line.</param>
-    public void WriteTo(MigrationText migration, IReadOnlyList<string> retyped)
+    /// <param name="target">The databases of the project: with one of them, a <c>sql</c> block says all (095).</param>
+    public void WriteTo(
+        MigrationText migration,
+        IReadOnlyList<string> retyped,
+        TargetDatabase target
+    )
     {
         if (IsEmpty)
         {
@@ -65,9 +71,12 @@ internal sealed class DeclareBlock
 
         var module = _statements[0].Entity.Module;
 
+        var blocks =
+            target == TargetDatabase.Every ? "`sql`, `postgres::sql` or `sqlite::sql`" : "`sql`";
+
         var lines = new List<string>
         {
-            "# create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`",
+            $"# create cannot write this change. Replace `todo` by {blocks} blocks, or leave `run {{}}`",
             "# if every database already has it (see `migration mark`).",
         };
 

@@ -39,18 +39,16 @@ internal sealed class MigrationsFolder
 
     public AuthoredDirectory ForWriting() => new(Path);
 
-    /// <summary>The migrations and the lock, read; what is wrong with them is said.</summary>
-    /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
-    public ReadableDirectory Read() => ReadWithProblems().Directory;
-
     /// <summary>
     /// The migrations and the lock, read; what is wrong with them is said, and whether anything was.
     /// </summary>
+    /// <param name="target">The databases that the project says, which the files are held to.</param>
+    /// <param name="isForSqlite">Without them, whether what is asked is for SQLite (095).</param>
     /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
-    public FolderReading ReadWithProblems(TargetDatabase? target = null)
+    public FolderReading ReadWithProblems(TargetDatabase? target = null, bool isForSqlite = false)
     {
         var hasEarlier = WarnOfEarlierMigrations();
-        var reading = ReadableDirectory.Read(Path, target);
+        var reading = ReadableDirectory.Read(Path, target, isForSqlite);
         ProblemPresenter.Show(reading.Diagnostics);
 
         var directory =

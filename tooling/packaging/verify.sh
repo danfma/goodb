@@ -170,6 +170,7 @@ project() {
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
     ${4:-}
   </PropertyGroup>
   <ItemGroup>

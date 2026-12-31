@@ -60,7 +60,7 @@ public static class SchemaInitializer
         }
     }
 
-    // A binding of a schema that runs on PostgreSQL alone (GoodbDatabase) throws for another database when it is asked
+    // A binding of a schema that runs on one database alone (GoodbDatabases) throws for another database when it is asked
     // for its SQL. Asked here, it does so before any statement runs.
     private static void RefuseBindingsWithoutSql(
         IReadOnlyCollection<IEntityBinding> bindings,

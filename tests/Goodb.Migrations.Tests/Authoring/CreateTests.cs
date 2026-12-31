@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
 using static Goodb.Migrations.Tests.Authoring.Schemas;
 
 namespace Goodb.Migrations.Tests.Authoring;
@@ -263,6 +264,104 @@ public class CreateTests
 
                 """
             );
+    }
+
+    // 095: a project of one database is given the query of that database alone.
+    [Test]
+    [Arguments("Sqlite", "// SQLite: ", "// PostgreSQL: ")]
+    [Arguments("PostgreSql", "// PostgreSQL: ", "// SQLite: ")]
+    public async Task Kept_reference_back_has_the_query_of_the_one_database(
+        string database,
+        string given,
+        string other
+    )
+    {
+        var text = CreatedFor(
+            Enum.Parse<TargetDatabase>(database),
+            [
+                "create module app; create entity Order { id: Int @primary; coupon: Coupon? }; create entity Coupon { id: Int @primary }",
+                "module app; alter entity Order { keep coupon }",
+            ],
+            "module app; entity Order { id: Int @primary; coupon: Coupon? } entity Coupon { id: Int @primary }"
+        );
+
+        await Assert.That(text).Contains(given);
+        await Assert.That(text).DoesNotContain(other);
+    }
+
+    // 095: what 'A' keeps holds no name of 'B' where only its own table counts.
+    [Test]
+    [Arguments("module m; entity B { id: Int @primary; code: String @unique(name: \"uq\") }")]
+    [Arguments(
+        "module m; entity A { id: Int @primary } entity B { id: Int @primary; code: String @unique(name: \"uq\") }"
+    )]
+    public async Task A_project_of_SQLite_alone_is_not_blocked_by_a_name_of_another_table(
+        string project
+    )
+    {
+        var text = CreatedFor(
+            TargetDatabase.Sqlite,
+            [
+                "create module m; "
+                    + "create entity A { id: Int @primary; code: String @unique(name: \"uq\") }; "
+                    + "create entity B { id: Int @primary; code: String @unique(name: \"uq\") }",
+            ],
+            project
+        );
+
+        await Assert.That(text).DoesNotContain("todo");
+    }
+
+    // The column that 'A' keeps still has its 'unique', in the table where another one asks for the name.
+    [Test]
+    public async Task A_project_of_SQLite_alone_is_blocked_by_a_name_that_its_table_keeps()
+    {
+        var text = CreatedFor(
+            TargetDatabase.Sqlite,
+            [
+                "create module m; create entity A { id: Int @primary; code: String @unique(name: \"uq\") }",
+            ],
+            "module m; entity A { id: Int @primary; other: String? @unique(name: \"uq\") }"
+        );
+
+        await Assert.That(text).Contains("todo");
+    }
+
+    // 095: the 63 bytes that PostgreSQL keeps of a column are none of SQLite.
+    [Test]
+    public async Task A_project_of_SQLite_alone_adds_a_column_that_differs_past_63_bytes()
+    {
+        const string start = "n23456789012345678901234567890123456789012345678901234567890123";
+
+        var text = CreatedFor(
+            TargetDatabase.Sqlite,
+            [
+                $"create module m; create entity A {{ id: Int @primary; one: Int? @column(\"{start}a\") }}",
+            ],
+            $"module m; entity A {{ id: Int @primary; two: Int? @column(\"{start}b\") }}"
+        );
+
+        await Assert.That(text).DoesNotContain("takes the column");
+        await Assert.That(text).DoesNotContain("todo");
+    }
+
+    // 095: a project of one database writes 'sql' alone.
+    [Test]
+    [Arguments("Every", "Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks,")]
+    [Arguments("PostgreSql", "Replace `todo` by `sql` blocks,")]
+    [Arguments("Sqlite", "Replace `todo` by `sql` blocks,")]
+    public async Task A_declare_names_the_blocks_that_the_project_can_write(
+        string database,
+        string said
+    )
+    {
+        var text = CreatedFor(
+            Enum.Parse<TargetDatabase>(database),
+            [.. From("note: String?;"), "module m; alter entity Item { keep note }"],
+            Head + "note: Int?; }"
+        );
+
+        await Assert.That(text).Contains(said);
     }
 
     [Test]

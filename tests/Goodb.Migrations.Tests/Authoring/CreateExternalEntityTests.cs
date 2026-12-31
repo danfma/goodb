@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Emit;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -110,6 +111,32 @@ public sealed class CreateExternalEntityTests
             );
 
         await Assert.That(Created([first, second], managed)).Contains("alter entity Operator {");
+    }
+
+    // 095: SQLite alone has no policy to tell of, and a project of one database writes 'sql'.
+    [Test]
+    [Arguments("PostgreSql", true)]
+    [Arguments("Sqlite", false)]
+    public async Task What_is_said_of_an_adopted_policy_is_of_the_one_database(
+        string database,
+        bool isTold
+    )
+    {
+        const string managed =
+            "module m; session operator_id: Int; entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id) } }";
+
+        var target = Enum.Parse<TargetDatabase>(database);
+        var first = CreatedFor(
+            target,
+            [],
+            "module m; session operator_id: Int; external entity A { id: Int @primary }"
+        );
+        var second = CreatedFor(target, [first], managed);
+
+        await Assert.That(second).Contains("add postgres::policy(id == session::operator_id)");
+        await Assert.That(second).DoesNotContain("postgres::sql");
+        await Assert.That(second.Contains("PostgreSQL joins")).IsEqualTo(isTold);
+        await Assert.That(second.Contains("block: sql { DROP POLICY")).IsEqualTo(isTold);
     }
 
     [Test]

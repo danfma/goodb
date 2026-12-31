@@ -57,7 +57,7 @@ public sealed class UserSolution : IDisposable
     /// build of the suite left.
     /// </param>
     /// <param name="accessibility">The value of <c>GoodbAccessibility</c>.</param>
-    /// <param name="database">The value of <c>GoodbDatabase</c>; null to leave the property out.</param>
+    /// <param name="database">The value of <c>GoodbDatabases</c>; null to leave the property out.</param>
     public void AddProject(
         string name,
         string? schema,
@@ -66,14 +66,14 @@ public sealed class UserSolution : IDisposable
         IReadOnlyList<string>? references = null,
         string? abstractions = null,
         string? accessibility = null,
-        string? database = null
+        string? database = "PostgreSql;Sqlite"
     )
     {
         var projects = (references ?? []).Select(x => $"../{x}/{x}.csproj");
 
         var databaseLine = database is null
             ? string.Empty
-            : $"\n    <GoodbDatabase>{database}</GoodbDatabase>";
+            : $"\n    <GoodbDatabases>{database}</GoodbDatabases>";
 
         var abstractionsLine = abstractions is null
             ? $"<Reference Include=\"{Repository.AbstractionsAssembly}\" />"
@@ -89,12 +89,9 @@ public sealed class UserSolution : IDisposable
                 <Nullable>enable</Nullable>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <GoodbAccessibility>{accessibility}</GoodbAccessibility>{databaseLine}
+                <EnableDefaultGoodbItems Condition="'$(EnableDefaultGoodbItems)' == ''">false</EnableDefaultGoodbItems>
               </PropertyGroup>
               <ItemGroup>
-                <CompilerVisibleProperty Include="RootNamespace" />
-                <CompilerVisibleProperty Include="ProjectDir" />
-                <CompilerVisibleProperty Include="GoodbAccessibility" />
-                <CompilerVisibleProperty Include="GoodbDatabase" />
                 <AdditionalFiles Include="schema/*.goql" />
               </ItemGroup>
               <ItemGroup>
@@ -103,6 +100,7 @@ public sealed class UserSolution : IDisposable
             {string.Concat(
                 projects.Select(x => $"    <ProjectReference Include=\"{x}\" />\n")
             )}  </ItemGroup>
+              <Import Project="{Repository.GeneratorTargets}" />
             </Project>
             """
         );

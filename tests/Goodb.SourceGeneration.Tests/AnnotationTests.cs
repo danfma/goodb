@@ -75,12 +75,7 @@ public sealed class AnnotationTests
     [Arguments("InvoiceLine", "PRIMARY KEY (\"invoice_id\", \"position\")")]
     public async Task The_example_says_this(string entity, string sql)
     {
-        var binding = Run(Example)
-            .Results[0]
-            .GeneratedSources.Single(x =>
-                x.HintName.EndsWith($".{entity}.Binding.g.cs", System.StringComparison.Ordinal)
-            )
-            .SourceText.ToString();
+        var binding = Run(Example).WithSql($".{entity}.Binding.g.cs");
 
         await Assert.That(binding).Contains(sql);
     }
@@ -245,12 +240,7 @@ public sealed class AnnotationTests
             """
         );
 
-        var binding = result
-            .Results[0]
-            .GeneratedSources.Single(x =>
-                x.HintName.EndsWith(".E.Binding.g.cs", System.StringComparison.Ordinal)
-            )
-            .SourceText.ToString();
+        var binding = result.WithSql(".E.Binding.g.cs");
 
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(binding).Contains("length(\"cd\") <= 3");

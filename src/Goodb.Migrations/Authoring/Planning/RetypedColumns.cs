@@ -98,7 +98,7 @@ internal static class RetypedColumns
                 )
             );
 
-        return [.. postgreSql, .. sqlite];
+        return target.IsSqliteAlone() ? [.. sqlite] : [.. postgreSql, .. sqlite];
     }
 
     // A reference that goes between a key of one column and of several has no pair by the part that it holds, though a

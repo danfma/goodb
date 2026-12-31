@@ -46,7 +46,7 @@ internal sealed class ReadableDirectory
 
     public NamingConvention Convention { get; }
 
-    /// <summary>PostgreSQL alone when only it can hold what the files declare (077).</summary>
+    /// <summary>One database alone when only it can hold what the files declare (077, 095).</summary>
     public TargetDatabase Target { get; }
 
     /// <summary>The replay of the files in their order.</summary>
@@ -60,15 +60,19 @@ internal sealed class ReadableDirectory
         MigrationReplay.Run([.. order.Select(x => x.File)], Convention, Target);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
-    public static DirectoryReading Read(string directory, TargetDatabase? target = null) =>
-        From(new MigrationDirectory(directory).Read(), target);
+    public static DirectoryReading Read(
+        string directory,
+        TargetDatabase? target = null,
+        bool isForSqlite = false
+    ) => From(new MigrationDirectory(directory).Read(), target, isForSqlite);
 
     public static DirectoryReading From(
         IReadOnlyList<MigrationDirectoryFile> given,
-        TargetDatabase? target = null
+        TargetDatabase? target = null,
+        bool isForSqlite = false
     )
     {
-        var replayed = ReplayedDirectory.Read(given, target: target);
+        var replayed = ReplayedDirectory.Read(given, target: target, isForSqlite: isForSqlite);
 
         return replayed.Diagnostics.Any(x => x.IsErrorBesidesTodo)
             ? new DirectoryReading(null, replayed.Diagnostics)

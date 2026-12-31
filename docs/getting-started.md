@@ -37,6 +37,14 @@ dotnet new console
 dotnet add package Goodb.Provider.Sqlite --prerelease
 ```
 
+Then say in the project which databases its schema runs on, in a `<PropertyGroup>` of `HelloGoodb.csproj`:
+
+```xml
+<GoodbDatabases>Sqlite</GoodbDatabases>
+```
+
+It is required where a project has `.goql` files (`ORM680`): `PostgreSql`, `Sqlite`, or both as `PostgreSql;Sqlite`.
+
 Each provider brings `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively. Every `.goql` file in the project is compiled automatically into C# types, session extension methods, and build-time SQL.
 
 ## 2. Write A `.goql` File
@@ -137,6 +145,12 @@ dotnet remove package Goodb.Provider.Sqlite
 dotnet add package Goodb.Provider.PostgreSql --prerelease
 ```
 
+Say the new database in `HelloGoodb.csproj`, without which PostgreSQL is refused (`PostgreSql;Sqlite` keeps both):
+
+```xml
+<GoodbDatabases>PostgreSql</GoodbDatabases>
+```
+
 It needs a PostgreSQL server with an empty database, which `goodb` does not create:
 
 ```sql
@@ -162,7 +176,7 @@ await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
 ## Project Options
 
 - **Schemas in a class library**: a library that holds only `.goql` files needs no database driver — add `Goodb.Abstractions` and `Goodb.SourceGeneration` there, and add the provider package in the application. Set `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` to list `.goql` files manually in `<AdditionalFiles>` ([naming and generated code](guides/naming-and-generated-code.md)).
-- **PostgreSQL-only schemas**: set `<GoodbDatabase>PostgreSql</GoodbDatabase>` to lift the checks that exist only for SQLite ([a schema that runs on PostgreSQL alone](guides/custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone)).
+- **The databases of a schema**: `<GoodbDatabases>` lists them, `PostgreSql;Sqlite` for both. With one, the checks that exist only for the other are lifted ([the databases of a project](guides/custom-types-and-database-features.md#the-databases-of-a-project)).
 - **Keeping `goodb` in sync**: the `Goodb.Tool` version must match the Goodb packages referenced by your project; update it alongside package upgrades with `dotnet tool update --global Goodb.Tool --prerelease` ([migrations](guides/migrations.md)).
 
 ## Where To Go Next

@@ -48,14 +48,13 @@ internal static class DeploymentCommands
     {
         ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         await using var target = DatabaseTarget.Required(connection);
-        var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+        var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
         var request = new ProjectRequest(project, noBuild, configuration, framework);
 
-        await SqliteAdmission.RequireAsync(
+        var (directory, _) = await DatabaseAdmission.ReadAsync(
             target.Database,
-            directory,
+            folder,
             request,
-            said: null,
             cancellationToken
         );
 
@@ -166,13 +165,12 @@ internal static class DeploymentCommands
     {
         ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         var database = DatabaseOf(provider);
-        var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+        var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
 
-        await SqliteAdmission.RequireAsync(
+        var (directory, _) = await DatabaseAdmission.ReadAsync(
             database,
-            directory,
+            folder,
             ProjectRequest.OfCurrentFolder,
-            said: null,
             cancellationToken
         );
 

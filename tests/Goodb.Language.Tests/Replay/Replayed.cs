@@ -14,15 +14,14 @@ internal static class Replayed
         Run(TargetDatabase.Every, migrations);
 
     public static ReplayResult Run(TargetDatabase database, params string[] migrations) =>
-        MigrationReplay.Run(
-            [
-                .. migrations.Select(
-                    (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
-                ),
-            ],
-            NamingConvention.SnakeCase,
-            database
-        );
+        MigrationReplay.Run(Files(migrations), NamingConvention.SnakeCase, database);
+
+    public static MigrationFile[] Files(params string[] migrations) =>
+        [
+            .. migrations.Select(
+                (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
+            ),
+        ];
 
     /// <summary>A replay that has to be without errors.</summary>
     public static SchemaState State(params string[] migrations)

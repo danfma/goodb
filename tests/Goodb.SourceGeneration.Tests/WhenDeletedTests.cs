@@ -545,7 +545,7 @@ public sealed class WhenDeletedTests
 
         if (database is not null)
         {
-            options["build_property.GoodbDatabase"] = database;
+            options[TestOptionsProvider.Databases] = database;
         }
 
         var driver = CSharpGeneratorDriver.Create(
@@ -567,27 +567,5 @@ public sealed class WhenDeletedTests
         [.. result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)];
 
     private static string BindingOf(GeneratorDriverRunResult result, string className) =>
-        result
-            .GeneratedTrees.Select(x => x.ToString())
-            .Single(x => x.Contains($"class {className}"));
-
-    private sealed class TestOptionsProvider(IReadOnlyDictionary<string, string> global)
-        : AnalyzerConfigOptionsProvider
-    {
-        private readonly AnalyzerConfigOptions _global = new Map(global);
-
-        public override AnalyzerConfigOptions GlobalOptions => _global;
-
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Map.Empty;
-
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Map.Empty;
-
-        private sealed class Map(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
-        {
-            public static readonly Map Empty = new(new Dictionary<string, string>());
-
-            public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) =>
-                values.TryGetValue(key, out value);
-        }
-    }
+        result.WithSql($".{className[..^"Binding".Length]}.Binding");
 }

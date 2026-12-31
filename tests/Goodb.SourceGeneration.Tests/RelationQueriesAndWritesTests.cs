@@ -123,8 +123,16 @@ public sealed class RelationQueriesAndWritesTests
         await Assert.That(ErrorsOf(result)).IsEmpty();
         await Assert.That(CompileErrors(Schema + Units)).IsEmpty();
 
-        var queries = QueriesSource(result);
-        var noJoinEnd = queries.IndexOf("NonKeyMembers(", StringComparison.Ordinal);
+        var generated = QueriesSource(result);
+
+        var queries = generated[
+            generated.IndexOf("_SqlPostgreSql :", StringComparison.Ordinal)..generated.IndexOf(
+                "_SqlSqlite :",
+                StringComparison.Ordinal
+            )
+        ];
+
+        var noJoinEnd = queries.IndexOf("NonKeyMembersSql", StringComparison.Ordinal);
         var noJoinMethod = queries[..noJoinEnd];
         var joinMethod = queries[noJoinEnd..];
 

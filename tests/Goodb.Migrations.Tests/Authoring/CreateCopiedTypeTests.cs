@@ -208,6 +208,17 @@ public class CreateCopiedTypeTests
         await Assert.That(text).DoesNotContain("#   sqlite:");
     }
 
+    [Test]
+    public async Task A_project_of_SQLite_alone_is_told_nothing_of_PostgreSQL()
+    {
+        const string Head = "module app; entity Item { id: Int @primary; a: String";
+
+        var text = CreatedFor(TargetDatabase.Sqlite, [Created([], Head + " }")], Head + "(8) }");
+
+        await Assert.That(text).Contains("#   sqlite: ");
+        await Assert.That(text).DoesNotContain("#   postgres:");
+    }
+
     // What 'create' writes itself takes its copies along, and asks nothing of a person.
     [Test]
     public async Task A_change_that_is_written_names_nothing()

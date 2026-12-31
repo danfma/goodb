@@ -13,7 +13,9 @@ namespace Goodb.SourceGeneration.Schema;
 /// constraint counts in the names of its table, and tables, unique constraints and primary keys also share the names
 /// of their schema. A database refuses the second one, or <c>IF NOT EXISTS</c> leaves it out without a word. Names are
 /// compared as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas are
-/// compared exactly. SQLite has none: an index there shares one set of names with every table and index of the database. What is added under one owner can be taken out again.
+/// compared exactly. SQLite has one set of names for every table and index of the database. A project of SQLite alone
+/// has that set, of whole names, and the names of the constraints of each table (095). What is added under one owner can
+/// be taken out again.
 /// </summary>
 /// <param name="database">Where the schema has to run (077).</param>
 /// <param name="runsOnPostgreSql">
@@ -76,7 +78,9 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 RelationScope.Schema,
                 NameCoverage.Table,
                 $"the table of the kept '{entity}'",
-                database: null
+                database: null,
+                // Without names of a schema, only the set of SQLite says that the table still has its name.
+                sqliteName: database.IsSqliteAlone() ? SqliteRenderer.TableName(table) : null
             )
         );
 
@@ -160,25 +164,30 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         RelationScope scope,
         NameCoverage coverage,
         string description,
-        DatabaseName? database
+        DatabaseName? database,
+        string? sqliteName = null
     )
     {
         var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
         var relation = new Relation(owner, name, definition, description, scope, null, table);
 
-        return [.. Take(relation with { Database = database })];
+        return [.. Take(relation with { Database = database, SqliteName = sqliteName })];
     }
 
     private IEnumerable<DiagnosticInfo> Take(Relation named)
     {
-        // SQLite has no names to say anything of in a schema that never runs there (077).
-        var relation = database.IsPostgreSqlAlone()
-            ? named with
+        // SQLite has no names to say anything of in a schema that never runs there (077), and PostgreSQL none in one
+        // that runs on SQLite alone (095).
+        var relation = database switch
+        {
+            TargetDatabase.PostgreSql => named with
             {
                 SqliteName = null,
                 IsOnPostgreSqlAlone = true,
-            }
-            : named;
+            },
+            TargetDatabase.Sqlite => named with { IsOnSqliteAlone = true },
+            _ => named,
+        };
 
         var keys = relation.Keys().ToList();
 
@@ -281,7 +290,8 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         var description = $"a constraint of '{entity.Name}'";
 
         // Entities of one name may be in two modules that share a database schema, so a definition names the table.
-        var ownTable = $"{table.Table.Schema}.{ConstraintNames.AsStored(name)}";
+        var storedName = ConstraintNames.AsKept(name, database);
+        var ownTable = $"{table.Table.Schema}.{storedName}";
 
         Relation Of(string relationName, string definition, string said, RelationScope scope) =>
             new(owner, relationName, definition, said, scope, entity, table.Table);
@@ -513,20 +523,25 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
 
         public bool IsOnPostgreSqlAlone { get; init; }
 
+        public bool IsOnSqliteAlone { get; init; }
+
         // What the name has to be alone in.
         public IEnumerable<NameKey> Keys()
         {
-            var schema = ConstraintNames.AsStored(Table.Schema!);
-            var stored = ConstraintNames.AsStored(Name);
+            var schema = Kept(Table.Schema!);
 
-            if (Scope.HasFlag(RelationScope.Schema))
+            // A 'postgres::index' of a project of SQLite alone is in no set of SQLite; its name is still its own.
+            var hasSchemaNames = !IsOnSqliteAlone || (IsIndex && SqliteName is null);
+
+            if (Scope.HasFlag(RelationScope.Schema) && hasSchemaNames)
             {
-                yield return new NameKey(schema, Table: null, stored);
+                yield return new NameKey(schema, Table: null, Kept(Name));
             }
 
+            // Goodb tells the constraints of a table by name, as far as PostgreSQL keeps one, on either database.
             if (Scope.HasFlag(RelationScope.Table))
             {
-                yield return new NameKey(schema, ConstraintNames.AsStored(Table.Name), stored);
+                yield return new NameKey(schema, Kept(Table.Name), ConstraintNames.AsStored(Name));
             }
 
             if (SqliteName is { } onSqlite)
@@ -570,11 +585,11 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 ) || IsNamedLikeTheTableOf(other);
 
         private bool IsNamedLikeTheTableOf(Relation other) =>
-            ConstraintNames.AsStored(Table.Schema!) == ConstraintNames.AsStored(other.Table.Schema!)
-            && SqliteNameComparer.Instance.Equals(
-                ConstraintNames.AsStored(Table.Name),
-                ConstraintNames.AsStored(other.Table.Name)
-            );
+            Kept(Table.Schema!) == Kept(other.Table.Schema!)
+            && SqliteNameComparer.Instance.Equals(Kept(Table.Name), Kept(other.Table.Name));
+
+        // What the databases of the project keep of a name: SQLite keeps the whole of it.
+        private string Kept(string name) => IsOnSqliteAlone ? name : ConstraintNames.AsStored(name);
 
         // Two tables whose names differ in case are two on PostgreSQL alone, and what is derived from their names
         // differs in case too. One name that both write is still one name of their schema.

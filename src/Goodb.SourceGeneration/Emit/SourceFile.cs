@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -34,6 +35,47 @@ internal readonly record struct SourceFile
     /// </summary>
     public string HintName(EquatableArray<string> shared) =>
         shared.Contains(Key) ? $"{_stem}.{StableHash.Of(_origin)}.g.cs" : _stem + ".g.cs";
+
+    /// <summary>The file that goes beside this one with a part of its SQL (095).</summary>
+    public SourceFile With(string part) => new($"{_stem}.{part}", $"{part}:{_origin}");
+
+    /// <summary>
+    /// The class of the SQL that this file asks for, whose name is as much its own as the one of the file.
+    /// </summary>
+    public string SqlTypeName(string @namespace, EquatableArray<string> shared)
+    {
+        var name = new StringBuilder("__");
+        var own = _stem.Substring(@namespace.Length + 1);
+
+        foreach (var value in own)
+        {
+            name.Append(
+                char.IsLetterOrDigit(value) ? value.ToString()
+                : value == '.' ? "_"
+                : value == '_' ? "__"
+                : "_x" + ((int)value).ToString("X4", CultureInfo.InvariantCulture)
+            );
+        }
+
+        if (!IsToldApart(own))
+        {
+            name.Append('_').Append(StableHash.Of(own));
+        }
+
+        if (shared.Contains(Key))
+        {
+            name.Append('_').Append(StableHash.Of(_origin));
+        }
+
+        return name.Append("_Sql").ToString();
+    }
+
+    // Written with underscores alone, 'a._b' and 'a_.b' are one name, as are 'a..b' and 'a_b'.
+    private static bool IsToldApart(string stem) =>
+        stem.All(x => char.IsLetterOrDigit(x) || x is '.' or '_')
+        && !stem.Contains("..")
+        && !stem.Contains("._")
+        && !stem.Contains("_.");
 
     public static SourceFile Entity(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}", "entity:" + schemaPath);

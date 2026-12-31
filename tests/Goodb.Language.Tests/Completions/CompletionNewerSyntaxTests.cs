@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
@@ -170,7 +171,7 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     public async Task A_project_of_sqlite_alone_is_offered_no_row_lock()
     {
-        var settings = RepositoryProjects.Settings with { RunsOnSqliteAlone = true };
+        var settings = RepositoryProjects.Settings with { Database = TargetDatabase.Sqlite };
         const string Body = "query q() { from b in Book | }";
         var labels = Asked.At(Shop + Body, settings).Items.Select(x => x.Label).ToList();
 

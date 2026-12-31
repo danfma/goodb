@@ -1399,13 +1399,19 @@ public sealed class CSharpTypeTests
     private static string ChecksOf(string method) =>
         method[..method.IndexOf("JoinOrBeginTransactionAsync", System.StringComparison.Ordinal)];
 
-    private static string Generated(string schema, string containing) =>
-        GeneratorTestHarness
+    private static string Generated(string schema, string containing)
+    {
+        var result = GeneratorTestHarness
             .CreateDriver([new TestAdditionalText("schema/app.goql", schema)])
             .RunGenerators(CSharpCompilation.Create("Tests"))
-            .GetRunResult()
-            .GeneratedTrees.Select(x => x.ToString())
-            .First(x => x.Contains(containing));
+            .GetRunResult();
+
+        var file = result
+            .Results[0]
+            .GeneratedSources.First(x => x.SourceText.ToString().Contains(containing));
+
+        return result.WithSql(file.HintName);
+    }
 
     private static string[] Ids(params string[] files) =>
         [.. Run(files).Diagnostics.Select(x => x.Id)];

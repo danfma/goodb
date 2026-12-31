@@ -94,12 +94,7 @@ public sealed class TypedKeyFeatureTests
     private static int Count(string source, string text) => source.Split(text).Length - 1;
 
     // The file of the queries alone: the bindings of the entities convert and select too.
-    private static string Source(string unit) =>
-        Run(unit)
-            .GeneratedTrees.Single(x =>
-                x.FilePath.Contains("Queries.", System.StringComparison.Ordinal)
-            )
-            .ToString();
+    private static string Source(string unit) => Run(unit).WithSql("Queries.");
 
     private static GeneratorDriverRunResult Run(string unit) =>
         GeneratorTestHarness

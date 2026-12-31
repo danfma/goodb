@@ -11,18 +11,7 @@ public static partial class ShopQueries
         public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> AllNamed(string name, global::System.Threading.CancellationToken cancellationToken = default)
         {
             var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
-                __session.Dialect switch
-                {
-                    global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                        """
-                        SELECT "id", "name" FROM "shop"."product" WHERE "name" = $1
-                        """,
-                    global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                        """
-                        SELECT "id", "name" FROM "shop.product" WHERE "name" = @p1
-                        """,
-                    _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
-                },
+                __ShopQueries_shop_Sql.Of(__session.Dialect).AllNamedSql,
                 __writer =>
                 {
                     __writer.Write(1, name);
@@ -38,18 +27,7 @@ public readonly partial struct ProductsGroup
     public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> ById(int id, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
-            __session.Dialect switch
-            {
-                global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                    """
-                    SELECT "id", "name" FROM "shop"."product" WHERE "id" = $1
-                    """,
-                global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                    """
-                    SELECT "id", "name" FROM "shop.product" WHERE "id" = @p1
-                    """,
-                _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
-            },
+            __ShopQueries_shop_Sql.Of(__session.Dialect).ByIdSql,
             __writer =>
             {
                 __writer.Write(1, id);
@@ -60,29 +38,7 @@ public readonly partial struct ProductsGroup
     public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> Search(string? name = default, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __session = this.Session;
-        var __sql = new global::System.Text.StringBuilder();
-        var __p = 0;
-        string __Ph(int n) => __session.Dialect switch
-        {
-            global::Goodb.Abstractions.Providers.DialectId.PostgreSql => "$" + n.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
-            global::Goodb.Abstractions.Providers.DialectId.Sqlite => "@p" + n.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
-        };
-        var __keyword = " WHERE ";
-        __sql.Append(__session.Dialect switch
-        {
-            global::Goodb.Abstractions.Providers.DialectId.PostgreSql => "SELECT \"id\", \"name\" FROM \"shop\".\"product\"",
-            global::Goodb.Abstractions.Providers.DialectId.Sqlite => "SELECT \"id\", \"name\" FROM \"shop.product\"",
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
-        });
-        if (name != null)
-        {
-            __sql.Append(__keyword);
-            __keyword = " AND ";
-            __sql.Append("\"name\" = ");
-            __sql.Append(__Ph(++__p));
-        }
-        var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(__sql.ToString(), __writer =>
+        var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(__ShopQueries_shop_Sql.Of(__session.Dialect).SearchSql(name != null), __writer =>
         {
             var __i = 0;
             if (name != null) { __writer.Write(++__i, name); }

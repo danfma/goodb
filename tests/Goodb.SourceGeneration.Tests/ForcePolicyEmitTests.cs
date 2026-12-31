@@ -50,9 +50,8 @@ public sealed class ForcePolicyEmitTests
             .That(result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error))
             .IsEmpty();
 
-        var trees = result.GeneratedTrees.Select(x => x.ToString()).ToList();
-        var forced = trees.Single(x => x.Contains("class ForcedVenueBinding"));
-        var plain = trees.Single(x => x.Contains("class PlainVenueBinding"));
+        var forced = result.WithSql(".ForcedVenue.Binding");
+        var plain = result.WithSql(".PlainVenue.Binding");
 
         await Assert
             .That(forced)

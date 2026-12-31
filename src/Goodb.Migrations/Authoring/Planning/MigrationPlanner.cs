@@ -313,7 +313,7 @@ internal sealed class MigrationPlanner
                 _migration.AddBlock(
                     entity.Module,
                     $"alter entity {entity.Name}",
-                    AdoptedPolicies.LinesOf(entity.Model)
+                    AdoptedPolicies.LinesOf(entity.Model, _replayed.Target)
                 );
             }
         }
@@ -568,7 +568,7 @@ internal sealed class MigrationPlanner
             _declare.Alter(pair.QualifiedName, changes.Declared);
         }
 
-        _declare.WriteTo(_migration, _retyped);
+        _declare.WriteTo(_migration, _retyped, _replayed.Target);
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.

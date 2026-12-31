@@ -59,7 +59,7 @@ internal static class SessionRules
         [
             .. unknown,
             .. PolicyRules.Problems(entity, targets, convention, sessions, database),
-            .. PolicyRules.NameClashes(entity, convention),
+            .. database.IsSqliteAlone() ? [] : PolicyRules.NameClashes(entity, convention),
         ];
     }
 }

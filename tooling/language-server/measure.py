@@ -265,14 +265,14 @@ def conformance(folder):
         if relative.parts[0] not in ("bin", "obj"):
             (folder / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, folder / relative)
-    (folder / f"{CONFORMANCE.name}.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />')
+    (folder / f"{CONFORMANCE.name}.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>')
     return sorted(folder.rglob("*.goql"))
 
 
 def many_entities(folder, count):
     entities = "".join(f"entity Thing{n} {{\n  id: Uuid @primary;\n  name: String;\n}}\n" for n in range(count))
     unit = "query one(id: Uuid) {\n  from t in Thing5\n  where t.id == id\n  select t\n}\n"
-    (folder / "Things.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />')
+    (folder / "Things.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>')
     path = folder / "things.goql"
     path.write_text(f"module things;\n\n{entities}\n{unit}")
     return path

@@ -35,6 +35,35 @@ internal static class GeneratedOutput
                 .Select(x => $"{x.HintName}\n{WithoutCarriedFiles(x.SourceText.ToString())}")
         );
 
+    /// <summary>
+    /// The one generated file whose name has <paramref name="part"/>, followed by the files with its SQL for each of
+    /// several databases (095).
+    /// </summary>
+    public static string WithSql(this GeneratorDriverRunResult result, string part)
+    {
+        var sources = result.Results.Single().GeneratedSources;
+
+        var file = sources.Single(x =>
+            !HasSqlAlone(x.HintName) && x.HintName.Contains(part, StringComparison.Ordinal)
+        );
+
+        var stem = file.HintName[..^"g.cs".Length];
+
+        return string.Concat(
+            sources
+                .Where(x =>
+                    HasSqlAlone(x.HintName) && x.HintName.StartsWith(stem, StringComparison.Ordinal)
+                )
+                .Prepend(file)
+                .Select(x => x.SourceText.ToString())
+        );
+    }
+
+    private static bool HasSqlAlone(string name) =>
+        name.EndsWith(".Sql.g.cs", StringComparison.Ordinal)
+        || name.EndsWith(".PostgreSql.g.cs", StringComparison.Ordinal)
+        || name.EndsWith(".Sqlite.g.cs", StringComparison.Ordinal);
+
     private static string WithoutCarriedFiles(string source)
     {
         var start = source.IndexOf("            Sources = new", StringComparison.Ordinal);

@@ -6,13 +6,26 @@
     <CompilerVisibleProperty Include="GoodbNamingConvention" />
     <!-- public, the default, or internal: who sees the generated types (specs/060). -->
     <CompilerVisibleProperty Include="GoodbAccessibility" />
-    <!-- PostgreSql: the schema never runs on SQLite (specs/077). -->
+    <!-- The databases of the schema (specs/095), and the name that the property had, which is an error now. -->
+    <CompilerVisibleProperty Include="_GoodbDatabases" />
     <CompilerVisibleProperty Include="GoodbDatabase" />
     <!-- false: the build says nothing of the migrations and the lock (specs/031). -->
     <CompilerVisibleProperty Include="GoodbMigrationChecks" />
     <!-- Where a file from outside of the project folder belongs, for its namespace. -->
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />
   </ItemGroup>
+
+  <!-- The compiler reads its settings line by line, from a file where ';' and '#' start a comment, so 'PostgreSql;Sqlite',
+       or a list over two lines, would come to the generator as 'PostgreSql'. ';' stands as '|', line breaks and tabs as
+       spaces, and '#' as a character that no name has, so that the value is refused. In a target, after whatever sets the
+       property. -->
+  <Target Name="_GoodbHandDatabasesOver" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun">
+    <PropertyGroup>
+      <_GoodbDatabases>$(GoodbDatabases.Replace(';', '|').Replace('%0D', ' ').Replace('%0A', ' ').Replace('%09', ' ').Replace('#', '?'))</_GoodbDatabases>
+      <!-- The former name is only there to be told: on one line, or the generator would not see it. -->
+      <GoodbDatabase>$(GoodbDatabase.Replace(';', '|').Replace('%0D', ' ').Replace('%0A', ' ').Trim())</GoodbDatabase>
+    </PropertyGroup>
+  </Target>
 
   <PropertyGroup Condition="'$(EnableDefaultGoodbItems)' == ''">
     <EnableDefaultGoodbItems>$(EnableDefaultItems)</EnableDefaultGoodbItems>

@@ -129,9 +129,7 @@ public sealed class DiagnosingTests
 
         project.Save(
             "Shop.csproj",
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>"
-                + "<PackageReference Include=\"Goodb.Provider.Sqlite\" />"
-                + "</ItemGroup></Project>"
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>Sqlite</GoodbDatabases></PropertyGroup></Project>"
         );
 
         await using var session = await EditorSession.Open(project);

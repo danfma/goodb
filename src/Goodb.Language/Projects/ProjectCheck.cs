@@ -93,7 +93,7 @@ internal static class ProjectCheck
 
         List<DiagnosticInfo> diagnostics =
         [
-            .. settings.Problems(),
+            .. settings.Problems(hasSources: files.Count > 0),
             .. EntityDeclarations.Clashes(schemas, settings),
             .. files.SelectMany(x => x.LineEnds),
             .. files.SelectMany(x => x.Units.Diagnostics),
@@ -101,7 +101,7 @@ internal static class ProjectCheck
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                return SchemaReader.ProblemsOf(x, settings.Naming);
+                return SchemaReader.ProblemsOf(x, settings.Naming, settings.Database);
             }),
             .. ProblemsOfNames(files, declared, settings),
             .. FunctionNameRules.Problems(
@@ -212,6 +212,7 @@ internal static class ProjectCheck
                             x.Path,
                             x.Text,
                             settings.Naming,
+                            settings.Database,
                             module,
                             shared.ImportsOf(declarations[i], module.Module),
                             said

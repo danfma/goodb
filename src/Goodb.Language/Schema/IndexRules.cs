@@ -44,7 +44,7 @@ internal static class IndexRules
             }
 
             var before = diagnostics.Count;
-            diagnostics.AddRange(MemberProblems(entity, index, members, columns));
+            diagnostics.AddRange(MemberProblems(entity, index, members, columns, database));
 
             // What is said of the options would be said of members that cannot be there.
             if (diagnostics.Count == before)
@@ -72,14 +72,15 @@ internal static class IndexRules
         EntityModel entity,
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
-        Dictionary<string, IReadOnlyList<string>> columns
+        Dictionary<string, IReadOnlyList<string>> columns,
+        TargetDatabase database
     )
     {
         // What the key brings is known once its own problems are read, which come first.
         var keyColumns = new Dictionary<string, string>(System.StringComparer.Ordinal);
 
-        return KeyProblems(entity, index, members, columns, keyColumns)
-            .Concat(IncludeProblems(entity, index, members, columns, keyColumns));
+        return KeyProblems(entity, index, members, columns, keyColumns, database)
+            .Concat(IncludeProblems(entity, index, members, columns, keyColumns, database));
     }
 
     /// <summary>The problems of the members of the key, which leave each column in <paramref name="keyColumns"/>.</summary>
@@ -88,14 +89,15 @@ internal static class IndexRules
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
-        Dictionary<string, string> keyColumns
+        Dictionary<string, string> keyColumns,
+        TargetDatabase database
     )
     {
         var keyNames = new HashSet<string>(System.StringComparer.Ordinal);
 
         foreach (var member in index.Members)
         {
-            if (ProblemOfMember(entity, member, members, columns) is { } problem)
+            if (ProblemOfMember(entity, member, members, columns, database) is { } problem)
             {
                 yield return problem;
 
@@ -128,7 +130,8 @@ internal static class IndexRules
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
-        Dictionary<string, string> keyColumns
+        Dictionary<string, string> keyColumns,
+        TargetDatabase database
     )
     {
         var includeNames = new HashSet<string>(System.StringComparer.Ordinal);
@@ -147,7 +150,7 @@ internal static class IndexRules
                 continue;
             }
 
-            if (ProblemOfMember(entity, member, members, columns) is { } problem)
+            if (ProblemOfMember(entity, member, members, columns, database) is { } problem)
             {
                 yield return problem;
 
@@ -191,7 +194,8 @@ internal static class IndexRules
         EntityModel entity,
         IndexMember member,
         IReadOnlyList<PropertyModel> members,
-        Dictionary<string, IReadOnlyList<string>> columns
+        Dictionary<string, IReadOnlyList<string>> columns,
+        TargetDatabase database
     )
     {
         if (entity.Collections.Any(x => x.Name == member.Name))
@@ -222,7 +226,7 @@ internal static class IndexRules
                 );
         }
 
-        return property.DslType == "JsonText"
+        return property.DslType == "JsonText" && !database.IsSqliteAlone()
             ? Unusable(entity, member, "PostgreSQL cannot order or compare a JsonText")
             : null;
     }

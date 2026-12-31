@@ -66,7 +66,11 @@ internal static class SchemaValidator
             )
         );
 
-        diagnostics.AddRange(PolicyRules.NameClashes(entities, convention));
+        // A policy has a name on PostgreSQL alone (095).
+        if (!database.IsSqliteAlone())
+        {
+            diagnostics.AddRange(PolicyRules.NameClashes(entities, convention));
+        }
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(

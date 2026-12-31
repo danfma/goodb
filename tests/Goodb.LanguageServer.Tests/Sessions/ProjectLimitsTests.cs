@@ -18,7 +18,7 @@ public sealed class ProjectLimitsTests
 
         project.Save(
             "Shop.csproj",
-            $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><{property}>false</{property}></PropertyGroup></Project>"
+            $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql</GoodbDatabases><{property}>false</{property}></PropertyGroup></Project>"
         );
 
         project.Save("wrong.goql", Samples.Broken);
@@ -42,7 +42,7 @@ public sealed class ProjectLimitsTests
 
         project.Save(
             "Shop.csproj",
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><EnableDefaultItems>false</EnableDefaultItems>"
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql</GoodbDatabases><EnableDefaultItems>false</EnableDefaultItems>"
                 + "<EnableDefaultGoodbItems>true</EnableDefaultGoodbItems></PropertyGroup></Project>"
         );
 
@@ -57,7 +57,10 @@ public sealed class ProjectLimitsTests
     public async Task Of_several_project_files_the_one_that_counts_is_said_once()
     {
         var project = new SampleProject();
-        project.Save("Another.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        project.Save(
+            "Another.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+        );
         project.Save("schema.goql", Samples.Schema);
         await using var session = await EditorSession.Open(project);
         await session.OpenDocument("units.goql", Samples.Unit);

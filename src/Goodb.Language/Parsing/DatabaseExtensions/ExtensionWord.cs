@@ -90,6 +90,15 @@ internal static class ExtensionWord
                 problem!
             );
         }
+        else if (name.Value.LimitOfPostgreSql is { } limit)
+        {
+            tokens.ReportLimitOfPostgreSql(
+                DiagnosticDescriptors.InvalidExtensionDeclaration,
+                location,
+                text,
+                limit
+            );
+        }
 
         if (database is null)
         {
@@ -122,6 +131,16 @@ internal static class ExtensionWord
 
         if (DatabaseIdentifier.Read(written, out var problem) is { } schema)
         {
+            if (schema.LimitOfPostgreSql is { } limit)
+            {
+                tokens.ReportLimitOfPostgreSql(
+                    DiagnosticDescriptors.InvalidExtensionDeclaration,
+                    annotations[0].Location,
+                    extension,
+                    "in '@schema', " + limit
+                );
+            }
+
             return schema;
         }
 

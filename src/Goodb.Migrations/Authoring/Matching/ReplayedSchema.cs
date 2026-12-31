@@ -26,6 +26,9 @@ internal sealed class ReplayedSchema(
         target
     );
 
+    /// <summary>The databases of the project (077).</summary>
+    public TargetDatabase Target => target;
+
     public SchemaShape Live { get; } = SchemaShape.Of(state.Modules, convention, target);
 
     public IReadOnlyList<KeptEntity> KeptEntities => state.Entities;

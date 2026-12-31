@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -257,9 +258,9 @@ public sealed class PartialWriteWarningTests
             """;
 
         await Assert.That(Run(Unit).Diagnostics).IsEmpty();
-        await Assert.That(Run(Unit, "Goodb.Provider.PostgreSql").Diagnostics).IsEmpty();
+        await Assert.That(Run(Unit, "PostgreSql").Diagnostics).IsEmpty();
 
-        var sqlite = Run(Unit, "Goodb.Provider.Sqlite").Diagnostics;
+        var sqlite = Run(Unit, "Sqlite").Diagnostics;
 
         await Assert.That(sqlite.Select(x => x.Id)).IsEquivalentTo(["ORM585"]);
     }
@@ -275,11 +276,9 @@ public sealed class PartialWriteWarningTests
             """;
 
         await Assert.That(Run(Unit).Diagnostics).IsEmpty();
-        await Assert.That(Run(Unit, "Goodb.Provider.PostgreSql").Diagnostics).IsEmpty();
+        await Assert.That(Run(Unit, "PostgreSql").Diagnostics).IsEmpty();
 
-        await Assert
-            .That(Run(Unit, "Goodb.Provider.PostgreSql", "Goodb.Provider.Sqlite").Diagnostics)
-            .IsEmpty();
+        await Assert.That(Run(Unit, "PostgreSql|Sqlite").Diagnostics).IsEmpty();
     }
 
     [Test]
@@ -292,7 +291,7 @@ public sealed class PartialWriteWarningTests
             }
             """;
 
-        var diagnostics = Run(Unit, "Goodb.Provider.Sqlite").Diagnostics;
+        var diagnostics = Run(Unit, "Sqlite").Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM585"]);
 
@@ -317,7 +316,7 @@ public sealed class PartialWriteWarningTests
             """;
 
         await Assert.That(Run(unit).Diagnostics).IsEmpty();
-        await Assert.That(Run(unit, "Goodb.Provider.Sqlite").Diagnostics).IsEmpty();
+        await Assert.That(Run(unit, "Sqlite").Diagnostics).IsEmpty();
     }
 
     [Test]
@@ -350,7 +349,7 @@ public sealed class PartialWriteWarningTests
             """;
 
         await Assert.That(Run(Units).Diagnostics).IsEmpty();
-        await Assert.That(Run(Units, "Goodb.Provider.Sqlite").Diagnostics).IsEmpty();
+        await Assert.That(Run(Units, "Sqlite").Diagnostics).IsEmpty();
     }
 
     [Test]
@@ -377,11 +376,11 @@ public sealed class PartialWriteWarningTests
             """;
 
         await Assert.That(Run(Units).Diagnostics).IsEmpty();
-        await Assert.That(Run(Units, "Goodb.Provider.Sqlite").Diagnostics).IsEmpty();
+        await Assert.That(Run(Units, "Sqlite").Diagnostics).IsEmpty();
     }
 
     [Test]
-    public async Task Adding_a_SQLite_provider_reference_is_seen_on_the_next_incremental_run()
+    public async Task Taking_PostgreSQL_away_is_seen_on_the_next_incremental_run()
     {
         const string Unit = """
             mutation create_pair(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
@@ -394,14 +393,14 @@ public sealed class PartialWriteWarningTests
             new TestAdditionalText("schema/app.goql", $"{Schema}\n\n{Unit}")
         );
 
-        var alone = CSharpCompilation.Create("Tests");
+        var compilation = CSharpCompilation.Create("Tests");
+        var first = driver.RunGenerators(compilation);
 
-        var withSqlite = alone.AddReferences(
-            CSharpCompilation.Create("Goodb.Provider.Sqlite").ToMetadataReference()
-        );
-
-        var first = driver.RunGenerators(alone);
-        var second = first.RunGenerators(withSqlite);
+        var second = first
+            .WithUpdatedAnalyzerConfigOptions(
+                new TestOptionsProvider(new() { [TestOptionsProvider.Databases] = "Sqlite" })
+            )
+            .RunGenerators(compilation);
 
         await Assert.That(first.GetRunResult().Diagnostics).IsEmpty();
 
@@ -410,14 +409,15 @@ public sealed class PartialWriteWarningTests
             .IsEquivalentTo(["ORM585"]);
     }
 
-    private static GeneratorDriverRunResult Run(string units, params string[] providers)
-    {
-        var references = providers.Select(x => CSharpCompilation.Create(x).ToMetadataReference());
-        var compilation = CSharpCompilation.Create("Tests", references: references);
-
-        return GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", $"{Schema}\n\n{units}"))
-            .RunGenerators(compilation)
+    private static GeneratorDriverRunResult Run(
+        string units,
+        string databases = "PostgreSql|Sqlite"
+    ) =>
+        GeneratorTestHarness
+            .CreateDriver(
+                new Dictionary<string, string> { [TestOptionsProvider.Databases] = databases },
+                new TestAdditionalText("schema/app.goql", $"{Schema}\n\n{units}")
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
-    }
 }

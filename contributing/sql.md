@@ -17,7 +17,7 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   constraints in databases that nobody migrated.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of
   SQLite, and no error about it ([077](../specs/077-postgres-only/spec.md)).
-- The database of a project is what `GoodbDatabase` says (`TargetDatabase`), and never what packages it has.
+- The database of a project is what `GoodbDatabases` says (`TargetDatabase`), and never what packages it has.
 - Every query is a `SelectBlock` over a table or over another block. Clauses apply in the order they are written, and
   one that cannot go in the present block seals it (`BlockSealer`, [026](../specs/026-let-and-subqueries/spec.md)).
 - `pick n per key` closes the present block, as a page does. The block numbers its rows (`RowNumberExpr` with `PartitionBy`) and

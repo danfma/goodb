@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -10,7 +12,8 @@ namespace Goodb.Migrations.Authoring.Planning.Blocking;
 /// <summary>
 /// A kept table and a kept column hold the names of their keys and 'unique's in their database schema, which nothing
 /// else of the schema may then take. The names of the checks of a table matter in that table alone, and those of an
-/// external table are of another project (049).
+/// external table are of another project (049). SQLite alone has no names of constraints in a schema: those count in
+/// their table, and the indexes have a set of their own, of whole names (095).
 /// </summary>
 internal static class HeldNameRule
 {
@@ -25,11 +28,10 @@ internal static class HeldNameRule
 
         foreach (var entity in free)
         {
-            foreach (var (name, members) in WantedNames(entity))
+            foreach (var (name, members, kind) in WantedNames(entity))
             {
                 var holder = held.FirstOrDefault(x =>
-                    MemberDeclarations.IsSameName(x.Schema, entity.Table.Schema!)
-                    && MemberDeclarations.IsSameName(x.Name, name)
+                    Takes(x, entity, name, kind)
                     && !(x.Entity == entity.QualifiedName && members.Contains(x.Member))
                 );
 
@@ -45,16 +47,43 @@ internal static class HeldNameRule
         }
     }
 
+    // Whether what is held leaves no room for a name that the entity wants.
+    private static bool Takes(HeldName held, EntityShape entity, string name, HeldKind wanted)
+    {
+        var isInSchema = MemberDeclarations.IsSameName(held.Schema, entity.Table.Schema!);
+
+        if (!entity.Database.IsSqliteAlone())
+        {
+            return isInSchema && MemberDeclarations.IsSameName(held.Name, name);
+        }
+
+        return held.Kind == wanted
+            && (
+                wanted == HeldKind.Index
+                    ? isInSchema && SqliteNameComparer.Instance.Equals(held.Name, name)
+                    : held.Entity == entity.QualifiedName
+                        && MemberDeclarations.IsSameName(held.Name, name)
+            );
+    }
+
     // Those that the entity takes in its database schema, each with the members that it is over.
-    private static IEnumerable<(string Name, IReadOnlyList<string?> Members)> WantedNames(
-        EntityShape entity
-    ) =>
+    private static IEnumerable<(
+        string Name,
+        IReadOnlyList<string?> Members,
+        HeldKind Kind
+    )> WantedNames(EntityShape entity) =>
         entity
             .Constraints.Where(IsIndex)
-            .Select(x => (x.DatabaseName, (IReadOnlyList<string?>)[.. x.Members]))
+            .Select(x =>
+                (x.DatabaseName, (IReadOnlyList<string?>)[.. x.Members], HeldKind.Constraint)
+            )
             .Concat(
                 entity.Indexes.Select(x =>
-                    (x.DatabaseName, (IReadOnlyList<string?>)[.. x.Declaration.NamedMembers])
+                    (
+                        x.DatabaseName,
+                        (IReadOnlyList<string?>)[.. x.Declaration.NamedMembers],
+                        HeldKind.Index
+                    )
                 )
             );
 

@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
@@ -67,7 +68,7 @@ public sealed class CompletionBoundedUpdateTests
             + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count | }";
 
         var allDatabases = Asked.Labels(Body);
-        var sqliteSettings = RepositoryProjects.Settings with { RunsOnSqliteAlone = true };
+        var sqliteSettings = RepositoryProjects.Settings with { Database = TargetDatabase.Sqlite };
         var sqliteOnly = Asked.At(Body, sqliteSettings).Items.Select(x => x.Label).ToList();
 
         await Assert.That(allDatabases).Contains("skip locked");

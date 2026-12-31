@@ -326,7 +326,7 @@ public sealed class SizedTypeEmitTests
 
         var result = GeneratorTestHarness
             .CreateUntrackedDriver(
-                new Dictionary<string, string> { ["build_property.GoodbDatabase"] = "PostgreSql" },
+                new Dictionary<string, string> { [TestOptionsProvider.Databases] = "PostgreSql" },
                 new TestAdditionalText("schema/app.goql", Source)
             )
             .RunGenerators(CSharpCompilation.Create("SizedPostgreSqlAlone"))

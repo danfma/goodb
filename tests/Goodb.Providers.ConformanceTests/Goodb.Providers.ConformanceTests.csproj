@@ -12,6 +12,7 @@
     <NoWarn>$(NoWarn);ORM345</NoWarn>
     <!-- Several mutations here test the behaviour outside of one 'atomic' block (070). -->
     <NoWarn>$(NoWarn);ORM585</NoWarn>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
   </PropertyGroup>
 
   <ItemGroup>

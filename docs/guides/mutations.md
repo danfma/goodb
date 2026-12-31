@@ -650,8 +650,8 @@ mutation try_reserve(id: Uuid) {
   of that name is read as before.
 - **`ORM585` (warning):** a mutation with more than one write command that are not all in one `atomic` block warns when
   they cannot be sent in one round trip on PostgreSQL (for example because a later command needs a `@generated` or
-  `@default(f())` key from an earlier `with`), or for any multi-command write mutation in a project that references the
-  SQLite provider alone. The warning names the first command that would stay and appears even if the caller always opens a
+  `@default(f())` key from an earlier `with`), or for any multi-command write mutation in a project whose
+  `GoodbDatabases` is `Sqlite` alone. The warning names the first command that would stay and appears even if the caller always opens a
   transaction, since the build cannot see it; wrap the commands in `atomic { … }` (which costs nothing inside a transaction
   of the session), or leave it on purpose with `<NoWarn>$(NoWarn);ORM585</NoWarn>` in the project file. A single command
   never warns, even when Goodb makes several statements of it, nor does a mutation containing `atomic(mode: "checkpoint")`

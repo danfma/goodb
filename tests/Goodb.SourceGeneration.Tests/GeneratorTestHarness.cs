@@ -17,6 +17,7 @@ internal static class GeneratorTestHarness
         CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
             additionalTexts: additionalTexts,
+            optionsProvider: new TestOptionsProvider([]),
             driverOptions: new GeneratorDriverOptions(
                 IncrementalGeneratorOutputKind.None,
                 trackIncrementalGeneratorSteps: true
@@ -28,7 +29,8 @@ internal static class GeneratorTestHarness
     public static GeneratorDriver CreateUntrackedDriver(params AdditionalText[] additionalTexts) =>
         CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
-            additionalTexts: additionalTexts
+            additionalTexts: additionalTexts,
+            optionsProvider: new TestOptionsProvider([])
         );
 
     // The same for a run over many files with global build properties.
@@ -75,8 +77,13 @@ internal sealed class TestOptionsProvider(
     >? files = null
 ) : Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptionsProvider
 {
+    /// <summary>The list of databases, as the build hands it over: with '|' between them.</summary>
+    public const string Databases = "build_property._GoodbDatabases";
+
+    private const string FormerDatabase = "build_property.GoodbDatabase";
+
     public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GlobalOptions { get; } =
-        new TestOptions(global);
+        new TestOptions(WithDatabases(global));
 
     public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GetOptions(
         SyntaxTree tree
@@ -88,6 +95,14 @@ internal sealed class TestOptionsProvider(
         files?.GetValueOrDefault(textFile.Path) is { } metadata
             ? new TestOptions(metadata)
             : TestOptions.Empty;
+
+    // Every project has to say its databases (095). A test that says none is of one that runs on both.
+    private static System.Collections.Generic.Dictionary<string, string> WithDatabases(
+        System.Collections.Generic.Dictionary<string, string> said
+    ) =>
+        said.ContainsKey(Databases) || said.ContainsKey(FormerDatabase)
+            ? said
+            : new(said, said.Comparer) { [Databases] = "PostgreSql|Sqlite" };
 }
 
 internal sealed class TestOptions(System.Collections.Generic.Dictionary<string, string> values)

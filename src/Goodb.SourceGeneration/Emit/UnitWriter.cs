@@ -101,13 +101,13 @@ internal static class UnitWriter
         IReadOnlyList<UnavailableOn> unavailable
     )
     {
-        if (writer.Database.IsPostgreSqlAlone())
+        if (writer.Renderers is [var only])
         {
             WriteRefusal(
                 writer,
                 "!=",
-                PostgreSqlRenderer.Instance.EnumMember,
-                "Goodb: this unit is of a schema that runs on PostgreSQL alone (GoodbDatabase)."
+                only.EnumMember,
+                $"Goodb: this unit is of a schema that runs on {TargetDatabases.NameOf(only)} alone (GoodbDatabases)."
             );
         }
 

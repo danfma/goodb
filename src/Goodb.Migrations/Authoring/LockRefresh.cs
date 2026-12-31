@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -14,7 +15,15 @@ internal sealed class LockRefresh
 {
     private readonly AuthoredDirectory _directory;
 
-    public LockRefresh(AuthoredDirectory directory) => _directory = directory;
+    private readonly TargetDatabase _said;
+
+    /// <param name="directory">The directory of the migrations.</param>
+    /// <param name="said">The databases of the project; without one, those of every one (095).</param>
+    public LockRefresh(AuthoredDirectory directory, TargetDatabase said = TargetDatabase.Every)
+    {
+        _directory = directory;
+        _said = said;
+    }
 
     public AuthoringResult Run()
     {
@@ -30,7 +39,7 @@ internal sealed class LockRefresh
                 .Added.SelectMany(x =>
                     MigrationParser.Parse(x.Path, x.Text, isAdded: true).Diagnostics
                 )
-                .Where(x => x.IsError)
+                .Where(x => x.IsError && x.IsToldFor(_said))
         );
 
         if (errors.Count > 0 || set.Lock is not { } read)

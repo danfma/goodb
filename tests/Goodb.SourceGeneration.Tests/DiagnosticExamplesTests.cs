@@ -255,8 +255,7 @@ public sealed partial class DiagnosticExamplesTests
                 ? new[] { CSharpSyntaxTree.ParseText(csharp) }
                 : Array.Empty<SyntaxTree>();
 
-        var references = BuildProviderReferences(settings);
-        var compilation = CSharpCompilation.Create("DiagnosticExample", trees, references);
+        var compilation = CSharpCompilation.Create("DiagnosticExample", trees);
 
         var diagnostics = GeneratorTestHarness
             .CreateUntrackedDriver(properties, files)
@@ -415,27 +414,18 @@ public sealed partial class DiagnosticExamplesTests
         return (exampleSettings, fixSettings);
     }
 
-    private static MetadataReference[] BuildProviderReferences(Dictionary<string, string> settings)
-    {
-        if (!settings.TryGetValue("providers", out var raw) || string.IsNullOrWhiteSpace(raw))
-        {
-            return [];
-        }
-
-        return
-        [
-            .. raw.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
-                .Select(name => CSharpCompilation.Create(name).ToMetadataReference()),
-        ];
-    }
-
     private static Dictionary<string, string> BuildProperties(Dictionary<string, string> settings)
     {
         var properties = new Dictionary<string, string>(StringComparer.Ordinal);
 
         if (settings.TryGetValue("database", out var database))
         {
-            properties["build_property.GoodbDatabase"] = database;
+            properties[TestOptionsProvider.Databases] = database.Trim('"');
+        }
+
+        if (settings.TryGetValue("former_database", out var former))
+        {
+            properties["build_property.GoodbDatabase"] = former;
         }
 
         if (settings.TryGetValue("naming", out var naming))

@@ -190,16 +190,16 @@ test('escapes raw angle brackets outside inline code in fallback explanations', 
       variants: [
         {
           title: 'Requires PostgreSQL alone',
-          messageFormat: 'Set <GoodbDatabase>PostgreSql</GoodbDatabase>',
+          messageFormat: 'Set <GoodbDatabases>PostgreSql</GoodbDatabases>',
           description: null,
-          summary: 'Set <GoodbDatabase>PostgreSql</GoodbDatabase> when using `List<T>`.',
+          summary: 'Set <GoodbDatabases>PostgreSql</GoodbDatabases> when using `List<T>`.',
         },
       ],
     },
     null,
   );
 
-  assert.match(page, /Set &lt;GoodbDatabase&gt;PostgreSql&lt;\/GoodbDatabase&gt; when using `List<T>`\./);
+  assert.match(page, /Set &lt;GoodbDatabases&gt;PostgreSql&lt;\/GoodbDatabases&gt; when using `List<T>`\./);
 });
 
 test('escapes raw angle brackets outside inline code in titles', () => {

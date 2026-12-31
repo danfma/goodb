@@ -33,7 +33,8 @@ internal static class DeclarationRules
                 ColumnNameRules.Problems(
                     [entity],
                     ReferenceTargets.Of([entity, .. targets]),
-                    convention
+                    convention,
+                    database
                 )
             )
             .ToList();
@@ -81,7 +82,8 @@ internal static class DeclarationRules
         EntityModel entity,
         PropertyModel member,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database
     )
     {
         var staying = member with
@@ -102,8 +104,7 @@ internal static class DeclarationRules
             Indexes = new EquatableArray<IndexModel>([]),
         };
 
-        // Neither has a check, so no database says anything of them alone.
-        return ProblemsOf(alone, [], convention, sessions, TargetDatabase.Every);
+        return ProblemsOf(alone, [], convention, sessions, database);
     }
 
     /// <summary>
@@ -113,9 +114,15 @@ internal static class DeclarationRules
     public static List<DiagnosticInfo> ProblemsOfKept(
         EntityModel entity,
         ReferenceModel member,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
+        if (database.IsSqliteAlone())
+        {
+            return [];
+        }
+
         var alone = entity with
         {
             Properties = new EquatableArray<PropertyModel>([]),

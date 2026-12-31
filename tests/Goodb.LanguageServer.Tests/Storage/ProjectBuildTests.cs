@@ -12,8 +12,6 @@ namespace Goodb.LanguageServer.Tests.Storage;
 // the root namespace are those that `dotnet msbuild -getProperty` shows for each SDK.
 public sealed class ProjectBuildTests : IDisposable
 {
-    private const string Sqlite = "<PackageReference Include=\"Goodb.Provider.Sqlite\" />";
-
     private readonly SampleProject _project = new(hasProjectFile: false);
     private readonly ToldDiagnostics _log = new();
 
@@ -128,162 +126,39 @@ public sealed class ProjectBuildTests : IDisposable
         await Assert.That(store.Lists(_project.PathOf("gone/sim.goql"))).IsFalse();
     }
 
+    // A schema may live in a project with no provider, and tests bring another one (095).
     [Test]
-    [Arguments("", "<PackageReference Include=\"Goodb.Provider.Sqlite\" />", true)]
-    [Arguments(
-        "",
-        "<ProjectReference Include=\"..\\Goodb.Provider.Sqlite\\Goodb.Provider.Sqlite.csproj\" />",
-        true
-    )]
-    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" />", "", true)]
-    [Arguments(
-        "<PackageReference Include=\"Goodb.Provider.PostgreSql\" />",
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" />",
-        false
-    )]
-    [Arguments("", "<PackageReference Include=\"Goodb.Provider.PostgreSql\" />", false)]
-    [Arguments("", "<!-- <PackageReference Include=\"Goodb.Provider.Sqlite\" /> -->", false)]
-    [Arguments("", "", false)]
-    [Arguments(
-        "",
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><PackageReference Include=\"Goodb.Spatial.PostgreSql\" />",
-        false
-    )]
-    [Arguments(
-        "",
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><ProjectReference Include=\"../Data/Data.csproj\" />",
-        false
-    )]
-    [Arguments(
-        "",
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" Condition=\"'$(Lite)' == 'true'\" />",
-        false
-    )]
-    [Arguments(
-        "",
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /></ItemGroup><Import Project=\"more.props\" /><ItemGroup>",
-        false
-    )]
-    public async Task A_project_of_SQLite_alone_is_told_from_its_references(
-        string shared,
-        string own,
+    [Arguments("Sqlite", "Goodb.Provider.PostgreSql", true)]
+    [Arguments("PostgreSql;Sqlite", "Goodb.Provider.Sqlite", false)]
+    [Arguments("PostgreSql", "Goodb.Provider.Sqlite", false)]
+    public async Task A_project_of_SQLite_alone_is_told_by_what_it_says_and_not_by_its_packages(
+        string databases,
+        string package,
         bool isSqliteAlone
     )
     {
         _project.Save(
             "Directory.Build.props",
-            $"<Project><ItemGroup>{shared}</ItemGroup></Project>"
+            ItemsOf($"<PackageReference Include=\"{package}\" />")
         );
 
-        _project.Save("Shop.csproj", $"<Project><ItemGroup>{own}</ItemGroup></Project>");
+        _project.Save("Shop.csproj", PropertiesOf($"<GoodbDatabases>{databases}</GoodbDatabases>"));
 
         await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
-    }
-
-    // What the files say in another way may change what is referenced, so nothing is taken from it.
-    [Test]
-    [Arguments("<Reference Include=\"Goodb.Provider.PostgreSql\" />")]
-    [Arguments("<PackageReference Include=\"Npgsql;Goodb.Provider.PostgreSql\" />")]
-    [Arguments("<PackageReference Include=\"$(Database)\" />")]
-    [Arguments("<ProjectReference Include=\"@(Provider)\" />")]
-    [Arguments(
-        "<PackageReference Condition=\"$(Count) > 0\" Include=\"Goodb.Provider.PostgreSql\" />"
-    )]
-    [Arguments("<PackageReference Remove=\"Goodb.Provider.Sqlite\" />")]
-    [Arguments("<PackageReference Update=\"Goodb.Provider.Sqlite\" ExcludeAssets=\"compile\" />")]
-    [Arguments(
-        "<Reference Include=\"Data\"><HintPath>lib/Goodb.Provider.PostgreSql.dll</HintPath></Reference>"
-    )]
-    [Arguments("<Reference Include=\"Data\" HintPath=\"lib/Goodb.Provider.PostgreSql.dll\" />")]
-    [Arguments(
-        "<Reference Include=\"Data\"><HintPath Condition=\"'$(Ci)' == ''\">lib/Goodb.Provider.PostgreSql.dll</HintPath></Reference>"
-    )]
-    [Arguments(
-        "</ItemGroup><ItemDefinitionGroup><PackageReference><ExcludeAssets>compile</ExcludeAssets></PackageReference></ItemDefinitionGroup><ItemGroup>"
-    )]
-    [Arguments("</ItemGroup><Sdk Name=\"Company.Sdk\" /><ItemGroup>")]
-    public async Task A_reference_beside_that_of_SQLite_that_is_not_plain_leaves_it_open(
-        string other
-    )
-    {
-        _project.Save("Directory.Build.props", ItemsOf(Sqlite));
-        _project.Save("Shop.csproj", ItemsOf(other));
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
-    }
-
-    [Test]
-    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" ExcludeAssets=\"compile\" />")]
-    [Arguments(
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\"><ExcludeAssets>compile</ExcludeAssets></PackageReference>"
-    )]
-    [Arguments(
-        "</ItemGroup><Target Name=\"Add\" Condition=\"false\"><ItemGroup><PackageReference Include=\"Goodb.Provider.Sqlite\" /></ItemGroup></Target><ItemGroup>"
-    )]
-    public async Task A_reference_to_SQLite_that_is_not_plain_is_none(string reference)
-    {
-        _project.Save("Shop.csproj", ItemsOf(reference));
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
-    }
-
-    [Test]
-    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" Version=\"1.0.0\" />")]
-    [Arguments(
-        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><PackageReference Include=\"xunit\" PrivateAssets=\"all\" />"
-    )]
-    public async Task What_says_nothing_of_a_provider_changes_nothing(string references)
-    {
-        _project.Save("Shop.csproj", ItemsOf(references, " Sdk=\"Microsoft.NET.Sdk.Web\""));
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsTrue();
-    }
-
-    [Test]
-    public async Task An_SDK_that_is_not_of_NET_leaves_the_provider_open()
-    {
-        _project.Save("Shop.csproj", ItemsOf(Sqlite, " Sdk=\"Company.Goodb.Sdk/1.0.0\""));
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
-    }
-
-    [Test]
-    [Arguments("Directory.Build.props")]
-    [Arguments("Directory.Build.targets")]
-    public async Task A_file_that_cannot_be_read_leaves_the_provider_open(string name)
-    {
-        // Only there can the permission to read be taken away.
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        _project.Save("Shop.csproj", ItemsOf(Sqlite));
-        _project.Save(name, "<Project />");
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsTrue();
-
-        File.SetUnixFileMode(_project.PathOf(name), UnixFileMode.None);
-
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
     }
 
     // The build imports it by its name, after the project file.
     [Test]
-    [Arguments("<PackageReference Include=\"Goodb.Provider.PostgreSql\" />", false)]
-    [Arguments("<PackageReference Remove=\"Goodb.Provider.Sqlite\" />", false)]
-    [Arguments("<Compile Remove=\"old/**\" />", true)]
-    public async Task The_shared_targets_are_read_for_references(string items, bool isSqliteAlone)
+    public async Task The_shared_targets_are_of_the_project()
     {
-        _project.Save("Shop.csproj", ItemsOf(Sqlite));
-        _project.Save("Directory.Build.targets", ItemsOf(items));
+        _project.Save("Shop.csproj", "<Project />");
+        _project.Save("Directory.Build.targets", "<Project />");
 
-        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
         await Assert.That(Build().IsSetBy(_project.PathOf("Directory.Build.targets"))).IsTrue();
     }
 
-    private static string ItemsOf(string items, string sdk = "") =>
-        $"<Project{sdk}><ItemGroup>{items}</ItemGroup></Project>";
+    private static string ItemsOf(string items) =>
+        $"<Project><ItemGroup>{items}</ItemGroup></Project>";
 
     private static string PropertiesOf(string properties) =>
         $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>";

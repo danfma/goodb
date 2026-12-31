@@ -2762,11 +2762,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM564 — a value of 'GoodbDatabase' that there is not (077).</summary>
+    /// <summary>ORM564 — a value of 'GoodbDatabases' that there is not (077, 095).</summary>
     public static readonly DiagnosticDescriptor UnrecognizedDatabase = new(
         id: "ORM564",
-        title: "Unknown value of GoodbDatabase",
-        messageFormat: "GoodbDatabase is not 'PostgreSql', the one value it takes; write it, or remove the property for a schema that runs on both databases",
+        title: "Unknown value of GoodbDatabases",
+        messageFormat: "GoodbDatabases names a database that there is not; it takes 'PostgreSql', 'Sqlite', or both as 'PostgreSql;Sqlite'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM680 — a project with GoodbQL files that does not say its databases (095).</summary>
+    public static readonly DiagnosticDescriptor MissingDatabases = new(
+        id: "ORM680",
+        title: "Project that does not say its databases",
+        messageFormat: "The project has GoodbQL files and does not say the databases that they run on; add <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases> to a PropertyGroup of the project, or name only the one that it uses",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM681 — <c>GoodbDatabase</c>, the name that the property had (077, 095).</summary>
+    public static readonly DiagnosticDescriptor RenamedDatabaseProperty = new(
+        id: "ORM681",
+        title: "GoodbDatabase is called GoodbDatabases",
+        messageFormat: "GoodbDatabase is called GoodbDatabases, and is a list; write <GoodbDatabases>{0}</GoodbDatabases> in its place",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2912,11 +2932,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM597 — <c>@when_deleted(null)</c> on a reference with shared parts without <c>GoodbDatabase=PostgreSql</c> (077, 084).</summary>
+    /// <summary>ORM597 — <c>@when_deleted(null)</c> on a reference with shared parts without <c>GoodbDatabases=PostgreSql</c> (077, 084).</summary>
     public static readonly DiagnosticDescriptor SharedWhenDeletedNullOnSqlite = new(
         id: "ORM597",
         title: "'@when_deleted(null)' with shared columns requires PostgreSQL alone",
-        messageFormat: "'@when_deleted(null)' on '{0}.{1}', which shares columns with '{0}', emits 'ON DELETE SET NULL ({2})' on PostgreSQL 15+ and has no form on SQLite; set <GoodbDatabase>PostgreSql</GoodbDatabase> if the project runs on PostgreSQL alone",
+        messageFormat: "'@when_deleted(null)' on '{0}.{1}', which shares columns with '{0}', emits 'ON DELETE SET NULL ({2})' on PostgreSQL 15+ and has no form on SQLite; set <GoodbDatabases>PostgreSql</GoodbDatabases> if the project runs on PostgreSQL alone",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3538,6 +3558,12 @@ internal sealed record DiagnosticInfo(
     EquatableArray<string> MessageArgs
 )
 {
+    /// <summary>
+    /// Whether it is said of a limit that PostgreSQL alone has, by a parser, which does not know the databases of the
+    /// project. What was read holds all the same where PostgreSQL never runs (095).
+    /// </summary>
+    public bool IsLimitOfPostgreSql { get; init; }
+
     /// <summary>What is added to the message where the text was read, such as how SQL is said to be SQL (061).</summary>
     public string? Note { get; init; }
 
@@ -3557,6 +3583,10 @@ internal sealed record DiagnosticInfo(
         || Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax
         || Descriptor == DiagnosticDescriptors.MissingItemSeparator
         || Descriptor == DiagnosticDescriptors.CommaBetweenItems;
+
+    /// <summary>Whether a project of these databases is told it.</summary>
+    public bool IsToldFor(TargetDatabase database) =>
+        !(IsLimitOfPostgreSql && database.IsSqliteAlone());
 
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 

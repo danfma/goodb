@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
+  </PropertyGroup>
+
   <!-- NativeAot and not PublishAot on the command line: a global PublishAot reaches the netstandard2.0 generator. -->
   <PropertyGroup Condition="'$(NativeAot)' == 'true'">
     <PublishAot>true</PublishAot>

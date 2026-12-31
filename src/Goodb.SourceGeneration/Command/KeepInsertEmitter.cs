@@ -25,7 +25,7 @@ internal static class KeepInsertEmitter
     public static string EmitPlain(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
-        TargetDatabase database,
+        SqlTexts texts,
         out RecordDeclaration? projection
     )
     {
@@ -36,7 +36,7 @@ internal static class KeepInsertEmitter
 
         projection = result.Projection;
 
-        var w = MutationMethods.Open(mutation, database);
+        var w = MutationMethods.Open(mutation, texts);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
@@ -251,7 +251,12 @@ internal static class KeepInsertEmitter
         var tx = MethodScope.Transaction + "_command" + suffix;
         var disposal = MethodScope.Disposal + "_command" + suffix;
 
-        w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
+        var isChosen = !w.Database.IsSqliteAlone();
+
+        if (isChosen)
+        {
+            w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
+        }
 
         w.Line(
             $"var {tx} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
@@ -267,6 +272,12 @@ internal static class KeepInsertEmitter
 
         MissingRowWriter.Write(w, missingCondition, missingMessage);
         w.Line($"await {tx}.CommitAsync({cancellationToken}).ConfigureAwait(false);");
+
+        if (!isChosen)
+        {
+            return;
+        }
+
         w.Close();
         w.Open("else");
 

@@ -212,7 +212,9 @@ A constraint takes the name given with `name: "…"` in its annotation. Otherwis
 63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
 between them. A name given with `name:` is used as written, so two that are the same in their first 63 bytes are one name
 and a build error (`ORM032`). The same holds for two columns of an entity, the key of a reference (`owner_id`) among them,
-and for two tables of a module (`ORM013`).
+and for two tables of a module (`ORM013`). A project of
+[SQLite alone](custom-types-and-database-features.md#a-schema-that-runs-on-sqlite-alone) tells columns and tables apart
+by the whole name.
 
 Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. One that repeats
 another is left out. When they say different things it is a build error (`ORM032`), and one of them needs a `name:`.
@@ -255,7 +257,8 @@ entity Ticket {
   After the type of a member, it indexes that member alone and names none. An `abstract entity` and a `trait` give their
   indexes to who extends them, each over its own table.
 - A reference stands for its columns. A collection of values is one column and may be a member; a collection of entities
-  and a `JsonText` may not (`ORM508`), and neither may a member named twice.
+  and a `JsonText`, which PostgreSQL does not order, may not (`ORM508`), and neither may a member named twice. A project of
+  SQLite alone may index a `JsonText`.
 - `reference.part` is the column that the reference holds for one part of its target and no other, as in
   [a key](references-and-collections.md#a-key-names-every-column-it-has): `index(room.id, day)`, and
   `unique(tenant_id, room.id, day, where: cancelled_at is null)`. `include:` takes whole members alone (`ORM510`).
@@ -626,7 +629,7 @@ entity Company extending Party {
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
 | `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
-| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one. Two references whose keys are over the same columns and refer to other things derive one foreign key name, which PostgreSQL refuses and SQLite takes: the build reports it unless the project references `Goodb.Provider.Sqlite` and not `Goodb.Provider.PostgreSql` and does not set `GoodbDatabase` to `PostgreSql`. The same holds for two references that are one foreign key twice, with the same target, key of it and columns: remove one, or give each its own columns |
+| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one. Two references whose keys are over the same columns and refer to other things derive one foreign key name, which PostgreSQL refuses and SQLite takes: it is reported unless `GoodbDatabases` is `Sqlite` alone. The same holds for two references that are one foreign key twice, with the same target, key of it and columns: remove one, or give each its own columns |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |

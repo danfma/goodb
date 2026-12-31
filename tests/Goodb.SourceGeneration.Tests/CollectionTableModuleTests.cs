@@ -73,9 +73,10 @@ public sealed class CollectionTableModuleTests
             ),
         ];
 
+        // The one class that has its SQL for a database, as the class that creates the table asks for it.
         var created = Filled
             .GeneratedOf(files)
-            .Single(x => x.Contains("class Crate_marksTableBinding", StringComparison.Ordinal));
+            .Single(x => x.Contains("marks_Table_SqlPostgreSql :", StringComparison.Ordinal));
 
         await Assert.That(Compiled(files)).IsEmpty();
         await Assert.That(created).Contains("colour");

@@ -61,7 +61,8 @@ internal static class PolicyRules
             .Select(x => x.First())
             .ToList();
 
-        if (names.Count > 1 && !entity.IsTemplate)
+        // A policy has a name on PostgreSQL alone (095).
+        if (names.Count > 1 && !entity.IsTemplate && !database.IsSqliteAlone())
         {
             problems.Add(
                 new DiagnosticInfo(

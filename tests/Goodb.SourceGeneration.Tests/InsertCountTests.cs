@@ -372,5 +372,5 @@ public sealed class InsertCountTests
     }
 
     private static string CommandsTree(Microsoft.CodeAnalysis.GeneratorDriverRunResult result) =>
-        result.GeneratedTrees.Single(x => x.FilePath.Contains("Commands.")).ToString();
+        result.WithSql("Commands.");
 }

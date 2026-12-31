@@ -74,8 +74,6 @@ public sealed class OperandWrittenOnceTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
-        return result
-            .GeneratedTrees.Single(x => x.FilePath.Contains("Queries", StringComparison.Ordinal))
-            .Length;
+        return result.WithSql("Queries").Length;
     }
 }

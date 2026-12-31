@@ -9,6 +9,7 @@
     <IsAotCompatible>false</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>
   </PropertyGroup>
 
   <ItemGroup>

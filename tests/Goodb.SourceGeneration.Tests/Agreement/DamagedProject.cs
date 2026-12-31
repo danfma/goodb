@@ -42,12 +42,12 @@ internal sealed partial class DamagedProject
         }
 
         var convention = isVerbatim
-            ? "<PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup>"
+            ? "<GoodbNamingConvention>verbatim</GoodbNamingConvention>"
             : string.Empty;
 
         Save(
             Path.Combine(folder, "Project.csproj"),
-            $"<Project Sdk=\"Microsoft.NET.Sdk\">{convention}</Project>"
+            $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>{convention}</PropertyGroup></Project>"
         );
 
         AddMigrations(folder);

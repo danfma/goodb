@@ -37,6 +37,13 @@ A program that queries the database references a provider instead, such as `Good
 `Goodb.Provider.Sqlite`, which brings `Goodb.Abstractions` and `Goodb.SourceGeneration` transitively
 ([getting started](../getting-started.md)). Migrations do not need a provider package in the project.
 
+Say which database the schema runs on, in a `<PropertyGroup>` of `Planner.csproj`
+([what it takes](custom-types-and-database-features.md#the-databases-of-a-project)):
+
+```xml
+<GoodbDatabases>PostgreSql</GoodbDatabases>
+```
+
 Write `schema/planner.goql`:
 
 ```goql

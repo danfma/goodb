@@ -4,28 +4,34 @@ using Goodb.SourceGeneration.Emit;
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
-/// Emits the per-dialect SQL variant <c>switch</c> into generated code (005 D3): one arm per registered
-/// <see cref="ISqlDialectRenderer"/>, each a non-interpolated raw string literal, selected at runtime by the
-/// session's (or a passed) <c>DialectId</c>. Selection is a branch over compile-time-constant strings — never
-/// runtime SQL compilation.
+/// Writes the SQL of a statement into generated code, fixed at build time: a constant where the project has one database,
+/// and otherwise the member of <see cref="SqlTexts"/> that has the text of each (095).
 /// </summary>
 internal static class DialectSwitch
 {
     private const string DialectIdType = "global::Goodb.Abstractions.Providers.DialectId";
 
-    /// <summary>Emits a switch whose value is the rendered <paramref name="statement"/> per dialect.</summary>
+    /// <summary>Writes an expression that gives the rendered <paramref name="statement"/>.</summary>
     public static void WriteStatementArg(
         SourceWriter writer,
         string indent,
         string subject,
         SqlStatement statement,
-        string trailing
-    ) => WriteSwitchArg(writer, indent, subject, r => r.Render(statement), trailing);
+        string trailing,
+        bool isAdmitted = false
+    ) =>
+        WriteSwitchArg(
+            writer,
+            indent,
+            subject,
+            r => r.Render(statement),
+            trailing,
+            isAdmitted: isAdmitted
+        );
 
     /// <summary>
-    /// Emits a <c>{subject} switch { DialectId.X => "...", … _ => throw }{trailing}</c> expression, each arm's
-    /// SQL produced by <paramref name="render"/> for that dialect. Lines are written through the
-    /// <see cref="SourceWriter"/> so its block indentation composes with the supplied <paramref name="indent"/>.
+    /// Writes an expression that gives the SQL of the database of <paramref name="subject"/>, made by
+    /// <paramref name="render"/>, and refuses one that the project does not have.
     /// </summary>
     public static void WriteSwitchArg(
         SourceWriter writer,
@@ -33,60 +39,56 @@ internal static class DialectSwitch
         string subject,
         Func<ISqlDialectRenderer, string> render,
         string trailing,
-        string lead = ""
+        string lead = "",
+        bool isAdmitted = false
     )
     {
-        writer.Line(indent + lead + subject + " switch");
-        writer.Line(indent + "{");
-
-        var armIndent = indent + "    ";
-        var sqlIndent = armIndent + "    ";
-
-        foreach (var renderer in writer.Renderers)
+        if (writer.Renderers is [var only])
         {
-            var sql = render(renderer);
-            var fence = new string('"', RawFence(sql));
-            writer.Line(armIndent + DialectIdType + "." + renderer.EnumMember + " =>");
-            writer.Line(sqlIndent + fence);
-            writer.Content(sqlIndent, sql);
-            writer.Line(sqlIndent + fence + ",");
+            WriteOnly(writer, indent, subject, only, render(only), trailing, lead, isAdmitted);
+
+            return;
         }
 
-        writer.Line(armIndent + DefaultArm(writer, subject));
-        writer.Line(indent + "}" + trailing);
+        var texts = writer.Texts!;
+        var text = texts.AddText(writer.Unit, render);
+        writer.Line($"{indent}{lead}{texts.Of(subject)}.{text}{trailing}");
     }
 
     /// <summary>The arm of a switch over dialects that refuses a database without SQL.</summary>
-    public static string DefaultArm(SourceWriter writer, string subject)
-    {
-        var message = writer.Database.IsPostgreSqlAlone()
-            ? "Goodb: the schema runs on PostgreSQL alone (GoodbDatabase), and has no SQL for "
-            : "Goodb: no SQL variant for dialect ";
+    public static string DefaultArm(string subject) =>
+        $"_ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + {subject} + \".\"),";
 
-        return $"_ => throw new global::System.NotSupportedException(\"{message}\" + {subject} + \".\"),";
-    }
+    /// <summary>
+    /// What stands in front of the SQL of a project of one database: another database is refused, and the SQL itself
+    /// is a constant (095).
+    /// </summary>
+    /// <param name="only">The renderer of the one database.</param>
+    /// <param name="subject">The expression that gives the database asked for.</param>
+    public static string RefusalOfAnother(ISqlDialectRenderer only, string subject) =>
+        $"{subject} != {DialectIdType}.{only.EnumMember} "
+        + "? throw new global::System.NotSupportedException("
+        + $"\"Goodb: the schema runs on {TargetDatabases.NameOf(only)} alone (GoodbDatabases), and has no SQL for \" + {subject} + \".\") :";
 
-    // The raw-string fence must be longer than the longest run of '"' in the content; never shorter than 3.
-    private static int RawFence(string content)
+    private static void WriteOnly(
+        SourceWriter writer,
+        string indent,
+        string subject,
+        ISqlDialectRenderer only,
+        string sql,
+        string trailing,
+        string lead,
+        bool isAdmitted
+    )
     {
-        var max = 0;
-        var current = 0;
-        foreach (var c in content)
+        // A unit has refused every other database before its first statement.
+        var before = lead + (isAdmitted ? "" : RefusalOfAnother(only, subject));
+
+        if (before.Length > 0)
         {
-            if (c == '"')
-            {
-                current++;
-                if (current > max)
-                {
-                    max = current;
-                }
-            }
-            else
-            {
-                current = 0;
-            }
+            writer.Line(indent + before);
         }
 
-        return Math.Max(3, max + 1);
+        writer.RawArg(indent, sql, trailing);
     }
 }

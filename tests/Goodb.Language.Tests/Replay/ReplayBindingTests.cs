@@ -1,5 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -402,6 +404,22 @@ public sealed class ReplayBindingTests
         var said = Replayed.Said(TwoColumns, migration);
 
         await Assert.That(said).StartsWith($"{code} 0002(");
+    }
+
+    // 095: 'xmin' is a column of the system on PostgreSQL alone.
+    [Test]
+    [Arguments("alter entity E { add xmin: Int? }\nkeep entity E")]
+    [Arguments("alter entity E { add xmin: Int?; keep xmin }")]
+    [Arguments("alter entity E { add o: E? @column(\"xmin\"); keep o }")]
+    public async Task What_only_SQLite_holds_is_kept_there(string migration)
+    {
+        var (result, target) = MigrationReplay.RunWhereverItHolds(
+            Replayed.Files(TwoColumns, migration),
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(Replayed.Said(result)).IsEmpty();
+        await Assert.That(target).IsEqualTo(TargetDatabase.Sqlite);
     }
 
     [Test]

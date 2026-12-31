@@ -1,17 +1,22 @@
-using System.Text;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>The name of a role of PostgreSQL that a policy can be for (065).</summary>
 internal readonly record struct RoleName
 {
-    // PostgreSQL cuts a longer name, which would be that of another role.
-    private const int NameBytes = 63;
-
     private RoleName(string value) => Value = value;
 
     public string Value { get; }
+
+    /// <summary>
+    /// What PostgreSQL would not keep of the name, or null: it cuts a longer one, which would be that of another role.
+    /// </summary>
+    public string? LimitOfPostgreSql =>
+        ConstraintNames.Fits(Value)
+            ? null
+            : $"the role '{Value}' is longer than the {ConstraintNames.NameBytes} bytes that PostgreSQL keeps of a name";
 
     /// <summary>The role that <paramref name="name"/> names, or <paramref name="fault"/> says why it is none.</summary>
     public static bool TryFrom(string name, out RoleName role, out string fault)
@@ -31,11 +36,6 @@ internal readonly record struct RoleName
         {
             return "'to:' takes the name of a role as a text, as in to: \"dispatcher\", or several, as in "
                 + "to: (\"relay\", \"dispatcher\"), without control characters";
-        }
-
-        if (Encoding.UTF8.GetByteCount(name) > NameBytes)
-        {
-            return $"the role '{name}' is longer than the {NameBytes} bytes that PostgreSQL keeps of a name";
         }
 
         return name is "public" or "none"

@@ -3086,7 +3086,7 @@ public sealed class GroupByTests
         var havingSql = QueriesPart(Filled.Generated(Schema, HavingDecimalUnit));
 
         // PostgreSQL keeps a direct HAVING clause with no derived wrapper, whereas SQLite seals for Decimal isolation.
-        var havingSplit = havingSql.IndexOf("DialectId.Sqlite", System.StringComparison.Ordinal);
+        var havingSplit = havingSql.IndexOf("_SqlSqlite :", System.StringComparison.Ordinal);
 
         var havingPg = havingSql.Substring(0, havingSplit);
         var havingSqlite = havingSql.Substring(havingSplit);
@@ -3104,7 +3104,7 @@ public sealed class GroupByTests
         var fittedSql = QueriesPart(Filled.Generated(Schema, FittedSelectUnit));
 
         // PostgreSQL seals for FitExpr (__value), whereas SQLite keeps a direct grouped SELECT with no derived wrapper.
-        var fittedSplit = fittedSql.IndexOf("DialectId.Sqlite", System.StringComparison.Ordinal);
+        var fittedSplit = fittedSql.IndexOf("_SqlSqlite :", System.StringComparison.Ordinal);
 
         var fittedPg = fittedSql.Substring(0, fittedSplit);
         var fittedSqlite = fittedSql.Substring(fittedSplit);

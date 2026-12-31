@@ -56,7 +56,7 @@ def fail(message: str) -> None:
 try:
     project = work / "project"
     project.mkdir()
-    (project / "Smoke.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />\n', encoding="utf-8")
+    (project / "Smoke.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>\n', encoding="utf-8")
     app = project / "app.goql"
     source = "module app;\n\nentity User {\n  id: Int @primary;\n  boss: Nobody;\n}\n"
     app.write_text(source, encoding="utf-8")
@@ -235,7 +235,7 @@ fail() {
 }
 
 mkdir "$work/project"
-echo '<Project Sdk="Microsoft.NET.Sdk" />' >"$work/project/Smoke.csproj"
+echo '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>' >"$work/project/Smoke.csproj"
 uri=file://$work/project/app.goql
 printf 'module app;\n\nentity User {\n  id: Int @primary;\n  boss: Nobody;\n}\n' >"$work/project/app.goql"
 

@@ -809,7 +809,7 @@ After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each a
   the place that it had. The rows are chosen under the table's row-level security policies (requiring both `SELECT` and
   `UPDATE`), and `@concurrency` members increment as in any `update`.
 - **SQLite.** `take` (with or without `order by`) works in one statement. `skip locked` throws `NotSupportedException` on a
-  SQLite session before anything is sent, and is a build error (`ORM654`) only in a project referencing the SQLite provider alone.
+  SQLite session before anything is sent, and is a build error (`ORM654`) only where `GoodbDatabases` is `Sqlite` alone.
 - **Not with** `matched by … else insert` (`ORM651`), an assignment to a collection with `table:` (`ORM652`), or an entity
   without a primary key (`ORM653`). Inside a `with` binding, a bounded `update` without `returning` binds its `Int` count; with
   `returning` it returns a list and cannot be bound (`ORM045`).
@@ -878,9 +878,8 @@ await transaction.CommitAsync();
 - The role needs the `UPDATE` privilege, and with row level security the rows must also pass the policies of `update`; the
   others are not returned. `for share` and `for key share` ask the same.
 
-**SQLite** has no row lock: the method throws `NotSupportedException` there. A project that references the SQLite provider and
-not the PostgreSQL one does not build (`ORM494`). The build reads only the references, so a project with both providers, or
-with neither, builds.
+**SQLite** has no row lock: the method throws `NotSupportedException` there. A project whose `GoodbDatabases` is
+`Sqlite` alone does not build (`ORM494`). The packages that it references do not count.
 
 **Not with** `select distinct`, `group`, an aggregate (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (PostgreSQL would
 also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation

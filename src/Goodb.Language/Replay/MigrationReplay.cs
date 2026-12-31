@@ -26,13 +26,33 @@ internal sealed record ReplayResult(
 /// </summary>
 internal static class MigrationReplay
 {
+    // What says a limit that PostgreSQL alone has. A statement that does not fit says more than that, which SQLite
+    // refuses too.
+    private static readonly HashSet<DiagnosticDescriptor> LimitsOfPostgreSql =
+    [
+        DiagnosticDescriptors.NameCollision,
+        DiagnosticDescriptors.StatementDoesNotFit,
+        DiagnosticDescriptors.InvalidFunctionDeclaration,
+        DiagnosticDescriptors.InvalidExtensionDeclaration,
+        DiagnosticDescriptors.InvalidForeignKeyName,
+        DiagnosticDescriptors.InvalidPolicyRole,
+        DiagnosticDescriptors.TwoPolicyNames,
+        DiagnosticDescriptors.TwoPoliciesOfOneName,
+        DiagnosticDescriptors.UnindexableMember,
+    ];
+
     /// <summary>
     /// The replay of files of which no project says where they run (077): as for every database, and what only
-    /// PostgreSQL can hold as for it alone. With errors either way, they are told as for every database.
+    /// one of them can hold as for it alone. With errors either way, they are told as for every database. What is over a
+    /// limit of PostgreSQL proves nothing of SQLite, and is refused unless SQLite is known to be all there is (095).
     /// </summary>
+    /// <param name="files">The migrations.</param>
+    /// <param name="convention">How names are made.</param>
+    /// <param name="isForSqlite">Whether a command is for SQLite, and no project says another database.</param>
     public static (ReplayResult Result, TargetDatabase Target) RunWhereverItHolds(
         IReadOnlyList<MigrationFile> files,
-        NamingConvention convention
+        NamingConvention convention,
+        bool isForSqlite = false
     )
     {
         var every = Run(files, convention);
@@ -42,11 +62,24 @@ internal static class MigrationReplay
             return (every, TargetDatabase.Every);
         }
 
-        var alone = Run(files, convention, TargetDatabase.PostgreSql);
+        var isOverALimit =
+            !isForSqlite && every.Diagnostics.Any(x => LimitsOfPostgreSql.Contains(x.Descriptor));
 
-        return alone.Diagnostics.Any(x => x.IsErrorBesidesTodo)
-            ? (every, TargetDatabase.Every)
-            : (alone, TargetDatabase.PostgreSql);
+        TargetDatabase[] ones = isOverALimit
+            ? [TargetDatabase.PostgreSql]
+            : [TargetDatabase.PostgreSql, TargetDatabase.Sqlite];
+
+        foreach (var target in ones)
+        {
+            var alone = Run(files, convention, target);
+
+            if (!alone.Diagnostics.Any(x => x.IsErrorBesidesTodo))
+            {
+                return (alone, target);
+            }
+        }
+
+        return (every, TargetDatabase.Every);
     }
 
     /// <summary>
@@ -59,6 +92,8 @@ internal static class MigrationReplay
         TargetDatabase target = TargetDatabase.Every
     )
     {
+        files = [.. files.Select(x => x.For(target))];
+
         if (!files.All(x => x.IsValid))
         {
             return new ReplayResult(
@@ -129,7 +164,7 @@ internal static class MigrationReplay
         }
 
         // Applied here, so that no caller of a replay has to remember it.
-        diagnostics.AddRange(HistorySchemaRule.Problems(usesTheHistory, diagnostics));
+        diagnostics.AddRange(HistorySchemaRule.Problems(usesTheHistory, diagnostics, target));
 
         return new ReplayResult(state, steps, diagnostics);
     }

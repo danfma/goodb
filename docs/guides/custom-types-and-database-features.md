@@ -422,20 +422,26 @@ Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392
 that does not keep the values of the member (a collection of values of such a `scalar` too), `ORM394` a member that says
 another type than its `scalar`.
 
-## A Schema That Runs On PostgreSQL Alone
+## The Databases Of A Project
 
-Some rules exist because a schema has to run on SQLite too. A project that never opens SQLite can say so:
+A project with `.goql` files says which databases its schema runs on:
 
 ```xml
 <PropertyGroup>
-  <GoodbDatabase>PostgreSql</GoodbDatabase>   <!-- the one value, ignoring case -->
+  <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>   <!-- or one of the two; case is ignored -->
 </PropertyGroup>
 ```
 
-Another value is `ORM564`. It is read by the build, `goodb-language-server` and `goodb`. It is never taken from the
-packages the project refers to: without the property the schema runs on both.
+Without it the build stops with `ORM680`, which shows the line to paste. Another value is `ORM564`, and
+`GoodbDatabase`, the former name, is `ORM681`. The build, `goodb-language-server` and `goodb` read it alike. It is never
+taken from the packages the project refers to. A project without `.goql` files needs none.
 
-With it:
+With one database, the SQL of a unit is a constant of its method, and a session of the other database is refused. With
+both, the SQL of each is in a generated file of its own.
+
+## A Schema That Runs On PostgreSQL Alone
+
+With `PostgreSql` as the one value:
 
 - Two entities that are one table on SQLite alone are two tables, so `ORM013` is not told of them: two modules with the
   same `@table("…")` name, or names that differ only in the schema. Two modules may then give an index one name too.
@@ -444,15 +450,44 @@ With it:
   stay refused (`ORM132`): C# and PostgreSQL do not compute them alike.
 - `ORM066` of `ToLower()` and `ToUpper()` is not told.
 - The generated code has no SQL of SQLite. A SQLite session refuses each unit and `GetAsync` of such a schema, and
-  `GoodbSqlite.EnsureCreatedAsync` refuses the whole schema before any statement, each naming `GoodbDatabase`.
+  `GoodbSqlite.EnsureCreatedAsync` refuses the whole schema before any statement, each naming `GoodbDatabases`.
 - `goodb migration apply`, `status`, `baseline`, `mark` and `script` refuse SQLite, when the project says so or when the
   migrations declare what only PostgreSQL holds. `create` asks for nothing of SQLite.
 - A project this one refers to keeps its own setting. An application of both kinds opens a SQLite session and runs the
   units of the libraries that hold there; those of this project throw, and `EnsureCreatedAsync` refuses as above. An
   application whose migrations hold the tables of a library of PostgreSQL alone says the property too.
 
-The migrations written before the property replay to the same text and `migrations.lock`. Taking the property away brings
-the errors back, in the schema and in the migrations.
+The migrations written before the property replay to the same text and `migrations.lock`. Adding `Sqlite` brings the
+errors back, in the schema and in the migrations.
+
+## A Schema That Runs On SQLite Alone
+
+With `Sqlite` as the one value, a column may have the name of a system column of PostgreSQL (`ORM116` is not told), and
+two tables that only PostgreSQL would take for one are two. The names that `ORM032` compares are those of SQLite: one set
+for tables and indexes, compared whole, and the constraints of each table. So two tables may each have a `unique` of one
+name, and an index may have the name of a constraint. The generated code has no SQL of PostgreSQL, whose sessions are
+refused, and so are the `goodb migration` commands over PostgreSQL.
+
+The limits of PostgreSQL are not told either:
+
+- The 63 bytes that it keeps of a name: two columns of one entity may differ after them (`ORM013`), and the names of a
+  database function (`ORM370`), a foreign key (`ORM625`), an extension (`ORM386`) and a role (`ORM520`) may be longer.
+- What it asks of the names of policies (`ORM359`, `ORM522`). SQLite has none.
+- A `JsonText` member may be in an index (`ORM508`).
+- A module or a table may be in the database schema `goodb`. The history of migrations is the table
+  `goodb_migration_history` on SQLite.
+
+Adding `PostgreSql` later brings these errors back, in the schema and in the migrations. The `goodb` command reads the
+databases from the project in the current folder. Without one, it takes a command for a SQLite database as one of SQLite
+alone, and every other command tells the limits.
+
+These are rules of the language, and hold for every project:
+
+- Two constraints of one table differ in the first 63 bytes of their names (`ORM032`): a migration finds a constraint
+  by them on either database. A generated name is cut there with a hash, so that it is the same everywhere.
+- A key has 32 columns at most (`ORM165`).
+- What is written for PostgreSQL has to be well formed: `to:` names a role, and never `"public"` or `"none"` (`ORM520`),
+  and an entity with a policy for a role has one for every role too (`ORM521`).
 
 ## External Entities
 

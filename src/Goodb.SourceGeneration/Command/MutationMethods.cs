@@ -8,8 +8,12 @@ namespace Goodb.SourceGeneration.Command;
 /// <summary>What the method of a mutation is made of, with a <c>with</c> block or without.</summary>
 internal static class MutationMethods
 {
-    internal static SourceWriter Open(PlannedMutation mutation, TargetDatabase database) =>
-        new SourceWriter { Database = database }.Open(UnitSignature.Of(mutation));
+    internal static SourceWriter Open(PlannedMutation mutation, SqlTexts texts) =>
+        new SourceWriter
+        {
+            Texts = texts,
+            Unit = Naming.ToPascalCase(mutation.Terminal.Command.Name),
+        }.Open(UnitSignature.Of(mutation));
 
     internal static void Require(
         SourceWriter w,

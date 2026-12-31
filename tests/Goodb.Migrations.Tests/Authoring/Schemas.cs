@@ -19,7 +19,10 @@ internal static class Schemas
     public static DeclaredSchema Project(params string[] files) =>
         DeclaredSchema.Read(Sources(files), NamingConvention.SnakeCase);
 
-    public static SchemaState Replayed(params string[] migrations)
+    public static SchemaState Replayed(params string[] migrations) =>
+        ReplayedFor(TargetDatabase.Every, migrations);
+
+    private static SchemaState ReplayedFor(TargetDatabase target, params string[] migrations)
     {
         var result = MigrationReplay.Run(
             [
@@ -27,7 +30,8 @@ internal static class Schemas
                     (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
                 ),
             ],
-            NamingConvention.SnakeCase
+            NamingConvention.SnakeCase,
+            target
         );
 
         return result.Diagnostics.Count == 0
@@ -38,9 +42,17 @@ internal static class Schemas
     }
 
     /// <summary>The text that <c>create</c> gives, checked to replay over the migrations.</summary>
-    public static string Created(IEnumerable<string> migrations, params string[] files)
+    public static string Created(IEnumerable<string> migrations, params string[] files) =>
+        CreatedFor(TargetDatabase.Every, migrations, files);
+
+    /// <summary><see cref="Created"/> for a project of the databases of <paramref name="target"/>.</summary>
+    public static string CreatedFor(
+        TargetDatabase target,
+        IEnumerable<string> migrations,
+        params string[] files
+    )
     {
-        var project = Project(files);
+        var project = DeclaredSchema.Read(Sources(files), NamingConvention.SnakeCase, target);
 
         if (project.HasErrors)
         {
@@ -52,7 +64,7 @@ internal static class Schemas
         var before = migrations.ToList();
 
         // What 'create' would refuse is no history to plan over.
-        var given = Replayed([.. before]);
+        var given = ReplayedFor(target, [.. before]);
 
         var text = ClosedPlan
             .Of(
@@ -62,9 +74,10 @@ internal static class Schemas
                     ),
                 ],
                 given,
-                SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
+                SchemaShape.Of(project.Modules, NamingConvention.SnakeCase, target),
                 NamingConvention.SnakeCase,
-                project.Extensions
+                project.Extensions,
+                target
             )
             .Text;
 
@@ -78,7 +91,8 @@ internal static class Schemas
                                 MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", x)
                         ),
                 ],
-                NamingConvention.SnakeCase
+                NamingConvention.SnakeCase,
+                target
             )
             .Diagnostics.Where(x => x.Descriptor.Id != "ORM237")
             .Select(x => x.Message)

@@ -28,7 +28,7 @@ internal static class Reports
                 additionalTexts: [.. files.Select(x => new Given(x.Path, x.Text))],
                 optionsProvider: new Settings(settings)
             )
-            .RunGenerators(CompilationOf(settings))
+            .RunGenerators(CSharpCompilation.Create("Parity"))
             .GetRunResult()
             .Results[0];
 
@@ -53,15 +53,6 @@ internal static class Reports
             })
         );
     }
-
-    // The generator tells a project of SQLite alone by the providers that it references.
-    private static CSharpCompilation CompilationOf(ProjectSettings settings) =>
-        CSharpCompilation.Create(
-            "Parity",
-            references: settings.RunsOnSqliteAlone
-                ? [CSharpCompilation.Create("Goodb.Provider.Sqlite").ToMetadataReference()]
-                : []
-        );
 
     public static IReadOnlyList<string> OfTheLibrary(
         IReadOnlyList<(string Path, string Text)> files,
@@ -169,10 +160,17 @@ internal static class Reports
                     ),
                     [$"build_property.{TypeAccessibilities.PropertyName}"] =
                         settings.Accessibility.ToString(),
-                    [$"build_property.{TargetDatabases.PropertyName}"] =
-                        settings.Database == TargetDatabase.Every
-                            ? ""
-                            : settings.Database.ToString(),
+                    [$"build_property.{TargetDatabases.HandedOverPropertyName}"] =
+                        settings.DatabasesProblem switch
+                        {
+                            DatabasesProblem.Missing or DatabasesProblem.Renamed => "",
+                            DatabasesProblem.Unrecognized => "MySql",
+                            _ => TargetDatabases.Written(settings.Database).Replace(';', '|'),
+                        },
+                    [$"build_property.{TargetDatabases.FormerPropertyName}"] =
+                        settings.DatabasesProblem == DatabasesProblem.Renamed
+                            ? TargetDatabases.Written(settings.Database)
+                            : null,
                 }
             );
 

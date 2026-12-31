@@ -835,12 +835,14 @@ internal sealed class EntityAlteration
                 Model,
                 property,
                 Database.Convention,
-                _entity.Module.SessionValues
+                _entity.Module.SessionValues,
+                Database.Target
             )
             : DeclarationRules.ProblemsOfKept(
                 Model,
                 Model.References.First(x => x.Name == name),
-                Database.Convention
+                Database.Convention,
+                Database.Target
             );
 
     private bool Drop(DropMember change)
@@ -1023,7 +1025,8 @@ internal sealed class EntityAlteration
         var (holder, column) = model.HolderOf(
             columns,
             Database.References.TargetsOf(_entity, model),
-            Database.Convention
+            Database.Convention,
+            Database.Target
         );
 
         if (holder is null)
@@ -1052,7 +1055,9 @@ internal sealed class EntityAlteration
             .Select(x =>
                 (
                     x.Kept,
-                    Column: columns.FirstOrDefault(y => MemberDeclarations.IsSameName(x.Column, y))
+                    Column: columns.FirstOrDefault(y =>
+                        MemberDeclarations.IsSameColumn(x.Column, y, Database.Target)
+                    )
                 )
             )
             .FirstOrDefault(x => x.Column is not null);

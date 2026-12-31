@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Tests.Authoring;
@@ -175,6 +176,35 @@ public class LockRefreshTests
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM248");
         await Assert.That(directory.Text("migrations.lock")).IsEqualTo(text);
+    }
+
+    // 095: a name that PostgreSQL would cut is refused unless the project is of SQLite alone.
+    [Test]
+    [Arguments("Every", "ORM370")]
+    [Arguments("PostgreSql", "ORM370")]
+    [Arguments("Sqlite", "")]
+    public async Task A_limit_of_PostgreSQL_is_told_by_the_databases_of_the_project(
+        string database,
+        string expected
+    )
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goml", "create module m;\n");
+        directory.Put("migrations.lock", $"goodb-migrations 1 naming=snake_case\none {Stale} 1\n");
+
+        directory.Put(
+            "0002_two.goml",
+            $"module m;\ncreate function far(x: Int): Int = \"{new string('n', 64)}\";\n"
+        );
+
+        var result = new LockRefresh(
+            new AuthoredDirectory(directory.Migrations),
+            Enum.Parse<TargetDatabase>(database)
+        ).Run();
+
+        var said = string.Join(',', result.Diagnostics.Select(x => x.Descriptor.Id));
+
+        await Assert.That(said).IsEqualTo(expected);
     }
 
     private static AuthoringResult Rewrite(TemporaryDirectory directory) =>

@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -22,6 +23,17 @@ internal sealed record MigrationFile(
 {
     /// <summary>Whether nothing is wrong with the file, so that it can be replayed.</summary>
     public bool IsValid => Diagnostics.Count == 0;
+
+    /// <summary>The file with what a project of these databases is told of it (095).</summary>
+    public MigrationFile For(TargetDatabase database) =>
+        Diagnostics.All(x => x.IsToldFor(database))
+            ? this
+            : this with
+            {
+                Diagnostics = new EquatableArray<DiagnosticInfo>([
+                    .. Diagnostics.Where(x => x.IsToldFor(database)),
+                ]),
+            };
 }
 
 /// <summary>The databases a <c>sql</c> block is for.</summary>

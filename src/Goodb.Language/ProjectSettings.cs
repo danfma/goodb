@@ -21,14 +21,8 @@ internal readonly record struct ProjectSettings(
     EquatableArray<FileLink> Links
 )
 {
-    /// <summary>
-    /// Whether the project references the provider of SQLite and not that of PostgreSQL, so that its units can run on
-    /// SQLite alone (059). A project that references neither may be run on either.
-    /// </summary>
-    public bool RunsOnSqliteAlone { get; init; }
-
-    /// <summary>Whether PostgreSQL may create the tables: the project says so, or its providers do not deny it.</summary>
-    public bool RunsOnPostgreSql => Database.IsPostgreSqlAlone() || !RunsOnSqliteAlone;
+    /// <summary>Whether its units run on SQLite alone, which has no row lock and runs each command on its own (059).</summary>
+    public bool RunsOnSqliteAlone => Database.IsSqliteAlone();
 
     /// <summary>Who sees the generated types (060).</summary>
     public TypeAccessibility Accessibility { get; init; }
@@ -36,8 +30,12 @@ internal readonly record struct ProjectSettings(
     /// <summary>Where the schema has to run (077).</summary>
     public TargetDatabase Database { get; init; }
 
+    /// <summary>What is wrong with how the project says its databases (095).</summary>
+    public DatabasesProblem DatabasesProblem { get; init; }
+
     /// <summary>What is wrong with the settings themselves, which no file of the project is the place of.</summary>
-    public IEnumerable<DiagnosticInfo> Problems()
+    /// <param name="hasSources">Whether the project has <c>.goql</c> files, for which it has to say its databases.</param>
+    public IEnumerable<DiagnosticInfo> Problems(bool hasSources)
     {
         if (Accessibility == TypeAccessibility.Unrecognized)
         {
@@ -48,13 +46,32 @@ internal readonly record struct ProjectSettings(
             );
         }
 
-        if (Database == TargetDatabase.Unrecognized)
+        switch (DatabasesProblem)
         {
-            yield return new DiagnosticInfo(
-                DiagnosticDescriptors.UnrecognizedDatabase,
-                null,
-                default
-            );
+            case DatabasesProblem.Unrecognized:
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.UnrecognizedDatabase,
+                    null,
+                    default
+                );
+
+                break;
+            case DatabasesProblem.Renamed:
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.RenamedDatabaseProperty,
+                    null,
+                    new EquatableArray<string>([TargetDatabases.Written(Database)])
+                );
+
+                break;
+            case DatabasesProblem.Missing when hasSources:
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.MissingDatabases,
+                    null,
+                    default
+                );
+
+                break;
         }
     }
 

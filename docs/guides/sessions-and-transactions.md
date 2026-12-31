@@ -231,7 +231,7 @@ itself when such a batch fails is a promise of the language.
 
 When a mutation writes in more than one command, not all in one `atomic` block, and those commands cannot travel in one round
 trip on PostgreSQL (for example because a later command needs a `@generated` or `@default(f())` key bound by `with`), or in
-any multi-command mutation of a project that references the SQLite provider alone, the build and `goodb-language-server` warn
+any multi-command mutation of a project whose `GoodbDatabases` is `Sqlite` alone, the build and `goodb-language-server` warn
 with **`ORM585`**, naming the first command that would stay. A single command never warns, even when Goodb makes several
 statements of it, nor does a mutation containing `atomic(mode: "checkpoint")` (which already refuses running outside a
 transaction). The build cannot see a transaction opened by the caller, so the warning still appears if you always call the

@@ -29,7 +29,15 @@ internal sealed class FileAlone
         var file = FileDeclarations.Read(path, text);
         _names = WithModulesItWrites(ProjectNames.Resolve([file]).Of(path), file);
         _said = new ParserNames(Index, path, file.ModuleName);
-        SchemaReader.ReadBesideUnits(path, text, convention, _names, FileImports.None, _said);
+        SchemaReader.ReadBesideUnits(
+            path,
+            text,
+            convention,
+            TargetDatabase.Every,
+            _names,
+            FileImports.None,
+            _said
+        );
     }
 
     /// <summary>The names of the file and what declares each.</summary>

@@ -79,9 +79,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     );
 
                     provider.GlobalOptions.TryGetValue(
-                        $"build_property.{TargetDatabases.PropertyName}",
-                        out var database
+                        $"build_property.{TargetDatabases.HandedOverPropertyName}",
+                        out var databases
                     );
+
+                    provider.GlobalOptions.TryGetValue(
+                        $"build_property.{TargetDatabases.FormerPropertyName}",
+                        out var formerDatabase
+                    );
+
+                    var said = TargetDatabases.Parse(databases, formerDatabase);
 
                     return new ProjectSettings(
                         rootNamespace,
@@ -91,28 +98,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                     {
                         Accessibility = TypeAccessibilities.Parse(accessibility),
-                        Database = TargetDatabases.Parse(database),
+                        Database = said.Database,
+                        DatabasesProblem = said.Problem,
                     };
                 }
             )
-            .Combine(
-                context.CompilationProvider.Select(
-                    // A build cannot know where a unit will run; the providers that the project references say
-                    // where it can (059).
-                    static (x, _) =>
-                        ReferencedProviders.AreSqliteAlone(
-                            x.ReferencedAssemblyNames.Select(y => y.Name)
-                        )
-                )
-            )
-            .Select(static (pair, _) => pair.Left with { RunsOnSqliteAlone = pair.Right })
             .WithTrackingName(TrackingNames.Config);
 
         context.RegisterSourceOutput(
-            config,
-            static (productionContext, settings) =>
+            config.Combine(goqlTexts.Collect().Select(static (x, _) => x.Length > 0)),
+            static (productionContext, pair) =>
             {
-                foreach (var diagnostic in settings.Problems())
+                foreach (var diagnostic in pair.Left.Problems(hasSources: pair.Right))
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
@@ -210,13 +207,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     );
                 }
             )
-            .Combine(config.Select(static (x, _) => x.Naming))
+            .Combine(config.Select(static (x, _) => (x.Naming, x.Database)))
             .Select(
                 static (pair, _) =>
                     SchemaReader.ReadBesideUnits(
                         pair.Left.Named.File.Path,
                         pair.Left.Named.File.Text,
-                        pair.Right,
+                        pair.Right.Naming,
+                        pair.Right.Database,
                         pair.Left.Named.Names,
                         pair.Left.Imports
                     )
@@ -318,7 +316,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var ((((schema, generatorConfig), shared), clashing), skippedKeys) = pair;
 
-                foreach (var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming))
+                foreach (
+                    var diagnostic in SchemaReader.ProblemsOf(
+                        schema,
+                        generatorConfig.Naming,
+                        generatorConfig.Database
+                    )
+                )
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
@@ -390,17 +394,26 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             table += "." + StableHash.Of(table);
                         }
 
-                        productionContext.AddSource(
-                            SourceFile
-                                .CollectionTable(@namespace, table, schema.FilePath)
-                                .HintName(shared),
-                            CollectionTableBindingEmitter.Emit(
-                                @namespace,
-                                entity,
-                                createTable,
-                                policed,
-                                generatorConfig.Database
-                            )
+                        var tableFile = SourceFile.CollectionTable(
+                            @namespace,
+                            table,
+                            schema.FilePath
+                        );
+
+                        AddWithSql(
+                            productionContext,
+                            tableFile,
+                            @namespace,
+                            shared,
+                            generatorConfig,
+                            texts =>
+                                CollectionTableBindingEmitter.Emit(
+                                    @namespace,
+                                    entity,
+                                    createTable,
+                                    policed,
+                                    texts
+                                )
                         );
 
                         continue;
@@ -446,23 +459,26 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    productionContext.AddSource(
-                        SourceFile
-                            .Binding(@namespace, entity.Name, schema.FilePath)
-                            .HintName(shared),
-                        EntityBindingEmitter.Emit(
-                            @namespace,
-                            entity,
-                            createTable,
-                            targets,
-                            generatorConfig.Naming,
-                            policed,
-                            generatorConfig.Database,
-                            generatorConfig.Accessibility,
-                            schema.ModuleName,
-                            hasKeyType,
-                            hasKeyExtensions
-                        )
+                    AddWithSql(
+                        productionContext,
+                        SourceFile.Binding(@namespace, entity.Name, schema.FilePath),
+                        @namespace,
+                        shared,
+                        generatorConfig,
+                        texts =>
+                            EntityBindingEmitter.Emit(
+                                @namespace,
+                                entity,
+                                createTable,
+                                targets,
+                                generatorConfig.Naming,
+                                policed,
+                                texts,
+                                generatorConfig.Accessibility,
+                                schema.ModuleName,
+                                hasKeyType,
+                                hasKeyExtensions
+                            )
                     );
                 }
             }
@@ -580,26 +596,23 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
-                var source = QueryEmitter.Emit(
+                AddWithSql(
+                    productionContext,
+                    SourceFile.Queries(@namespace, queryFile.ModuleName, queryFile.FilePath),
                     @namespace,
-                    queryFile.ModuleName,
-                    judged,
-                    generatorConfig.Naming,
-                    projectEntities.Policed,
-                    generatorConfig.Accessibility,
-                    generatorConfig.Database
+                    shared,
+                    generatorConfig,
+                    texts =>
+                        QueryEmitter.Emit(
+                            @namespace,
+                            queryFile.ModuleName,
+                            judged,
+                            generatorConfig.Naming,
+                            projectEntities.Policed,
+                            generatorConfig.Accessibility,
+                            texts
+                        )
                 );
-
-                if (source is not null)
-                {
-                    var file = SourceFile.Queries(
-                        @namespace,
-                        queryFile.ModuleName,
-                        queryFile.FilePath
-                    );
-
-                    productionContext.AddSource(file.HintName(shared), source);
-                }
             }
         );
 
@@ -693,27 +706,49 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
-                var source = CommandEmitter.Emit(
+                AddWithSql(
+                    productionContext,
+                    SourceFile.Commands(@namespace, commandFile.ModuleName, commandFile.FilePath),
                     @namespace,
-                    commandFile.ModuleName,
-                    judged.Mutations,
-                    projectEntities.Policed,
-                    generatorConfig.Accessibility,
-                    generatorConfig.Database
+                    shared,
+                    generatorConfig,
+                    texts =>
+                        CommandEmitter.Emit(
+                            @namespace,
+                            commandFile.ModuleName,
+                            judged.Mutations,
+                            projectEntities.Policed,
+                            generatorConfig.Accessibility,
+                            texts
+                        )
                 );
-
-                if (source is not null)
-                {
-                    var file = SourceFile.Commands(
-                        @namespace,
-                        commandFile.ModuleName,
-                        commandFile.FilePath
-                    );
-
-                    productionContext.AddSource(file.HintName(shared), source);
-                }
             }
         );
+    }
+
+    // Writes a file and, beside it, the SQL that it asks for of each of several databases (095).
+    private static void AddWithSql(
+        SourceProductionContext context,
+        SourceFile file,
+        string @namespace,
+        EquatableArray<string> shared,
+        ProjectSettings config,
+        Func<SqlTexts, string?> emit
+    )
+    {
+        var texts = new SqlTexts(file.SqlTypeName(@namespace, shared), config.Database);
+
+        if (emit(texts) is not { } source)
+        {
+            return;
+        }
+
+        context.AddSource(file.HintName(shared), source);
+
+        foreach (var (part, sql) in texts.Files(@namespace))
+        {
+            context.AddSource(file.With(part).HintName(shared), sql);
+        }
     }
 
     // The queries of a file are written as one class, so nothing is taken of them where one reaches an entity that
@@ -786,7 +821,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .OfType<SessionRecord>()
             .Select(x => SourceFile.SessionValues(x.NamespaceIn(config), x));
 
-        return SourceFile.SharedStems(units.Concat(types).Concat(sessionRecords));
+        var written = units.Concat(types).Concat(sessionRecords).ToList();
+
+        return SourceFile.SharedStems([
+            .. written,
+            .. written.SelectMany(x => SqlTexts.Parts.Select(x.With)),
+        ]);
     }
 
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so

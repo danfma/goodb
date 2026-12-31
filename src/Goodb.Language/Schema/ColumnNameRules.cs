@@ -17,13 +17,16 @@ internal static class ColumnNameRules
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<EntityModel> entities,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     ) =>
         InheritedProblems.ToldOnce(
             CollectionTables.Beside(entities.Where(x => !x.IsTemplate)),
             x =>
-                FindColumnCollisions(x, targets, convention)
-                    .Concat(FindSystemColumns(x, targets, convention))
+                FindColumnCollisions(x, targets, convention, database)
+                    .Concat(
+                        database.IsSqliteAlone() ? [] : FindSystemColumns(x, targets, convention)
+                    )
         );
 
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
@@ -58,12 +61,14 @@ internal static class ColumnNameRules
 
     /// <summary>
     /// Finds column name collisions within an entity: two members, values or to-one references, that come to one
-    /// column, ignoring the case of ASCII letters as SQLite does (FR-057, 027). Reported as ORM013.
+    /// column, ignoring the case of ASCII letters as SQLite does (FR-057, 027), and what PostgreSQL would cut of a
+    /// name where it may run (095). Reported as ORM013.
     /// </summary>
     private static IEnumerable<DiagnosticInfo> FindColumnCollisions(
         EntityModel entity,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         var values = entity.Properties.Select(x =>
@@ -90,7 +95,9 @@ internal static class ColumnNameRules
 
         foreach (var (member, column, location) in members)
         {
-            if (seen.TryGetValue(ConstraintNames.AsStored(column), out var firstMember))
+            var kept = ConstraintNames.AsKept(column, database);
+
+            if (seen.TryGetValue(kept, out var firstMember))
             {
                 yield return new DiagnosticInfo(
                     DiagnosticDescriptors.NameCollision,
@@ -100,7 +107,7 @@ internal static class ColumnNameRules
             }
             else
             {
-                seen[ConstraintNames.AsStored(column)] = member;
+                seen[kept] = member;
             }
         }
     }

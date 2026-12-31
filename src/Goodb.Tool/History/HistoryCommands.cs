@@ -81,7 +81,6 @@ internal static class HistoryCommands
             historySchema,
             sources,
             built?.Database,
-            request,
             cancellationToken
         );
 
@@ -225,13 +224,12 @@ internal static class HistoryCommands
         CancellationToken cancellationToken
     )
     {
-        var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+        var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
 
-        await SqliteAdmission.RequireAsync(
+        var (directory, _) = await DatabaseAdmission.ReadAsync(
             target.Database,
-            directory,
+            folder,
             ProjectRequest.OfCurrentFolder,
-            said: null,
             cancellationToken
         );
 
@@ -252,18 +250,19 @@ internal static class HistoryCommands
         string? historySchema,
         IReadOnlyList<SchemaSource>? sources,
         TargetDatabase? said,
-        ProjectRequest request,
         CancellationToken cancellationToken
     )
     {
-        var replayTarget =
-            said is { } value && value.IsPostgreSqlAlone() ? value : (TargetDatabase?)null;
+        var replayTarget = said is TargetDatabase.PostgreSql or TargetDatabase.Sqlite ? said : null;
 
-        var read = folder.ReadWithProblems(replayTarget);
+        var given = DatabaseTarget.ConnectionOf(connection);
+        var isForSqlite =
+            said is null && given is { Length: > 0 } && DatabaseTarget.IsSqlite(given);
+        var read = folder.ReadWithProblems(replayTarget, isForSqlite);
         var schema = HistoryLocation.Of(historySchema);
 
         // What is said of the files alone is the same for every database.
-        if (DatabaseTarget.ConnectionOf(connection) is not { Length: > 0 } given)
+        if (given is not { Length: > 0 })
         {
             var ofFiles = await new MigrationStatusReader(
                 read.Directory,
@@ -280,13 +279,7 @@ internal static class HistoryCommands
         var (opened, missing) = DatabaseTarget.ForReading(given);
         await using var target = opened;
 
-        await SqliteAdmission.RequireAsync(
-            target.Database,
-            read.Directory,
-            request,
-            said,
-            cancellationToken
-        );
+        DatabaseAdmission.Require(target.Database, read.Directory, said);
 
         if (missing is not null)
         {

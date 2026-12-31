@@ -20,7 +20,7 @@ namespace Goodb.PostgreSqlAlone.Tests;
 /// </summary>
 public sealed class PostgreSqlAloneRunTests
 {
-    private const string Property = "GoodbDatabase";
+    private const string Property = "GoodbDatabases";
 
     [Test]
     public async Task On_PostgreSQL_one_session_runs_both()

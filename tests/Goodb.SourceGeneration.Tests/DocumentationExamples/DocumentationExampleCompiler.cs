@@ -157,7 +157,7 @@ internal static partial class DocumentationExampleCompiler
             generators: [new GoodbGenerator().AsSourceGenerator()],
             additionalTexts: files,
             parseOptions: parseOptions,
-            optionsProvider: properties.Count > 0 ? new TestOptionsProvider(properties) : null
+            optionsProvider: new TestOptionsProvider(properties)
         );
 
         driver.RunGeneratorsAndUpdateCompilation(
@@ -225,7 +225,7 @@ internal static partial class DocumentationExampleCompiler
         {
             var fullKey = key.StartsWith("build_property.", StringComparison.Ordinal)
                 ? key
-                : $"build_property.{key}";
+                : $"build_property.{(key == "GoodbDatabases" ? "_" : "")}{key}";
 
             result[fullKey] = value;
         }

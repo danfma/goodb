@@ -1,5 +1,5 @@
 using System.Linq;
-using System.Text;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
 
@@ -9,9 +9,6 @@ namespace Goodb.SourceGeneration.Parsing.Functions;
 /// </summary>
 internal readonly record struct DatabaseFunctionName
 {
-    // PostgreSQL cuts a longer identifier without an error, which would call another function.
-    private const int MaxBytes = 63;
-
     private DatabaseFunctionName(string? schema, string name)
     {
         Schema = schema;
@@ -22,6 +19,15 @@ internal readonly record struct DatabaseFunctionName
 
     public string Name { get; }
 
+    /// <summary>
+    /// What PostgreSQL would not keep of the name, or null: it cuts a longer identifier without an error, which would
+    /// call another function.
+    /// </summary>
+    public string? LimitOfPostgreSql =>
+        ConstraintNames.Fits(Name) && (Schema is null || ConstraintNames.Fits(Schema))
+            ? null
+            : $"a part of the name is longer than {ConstraintNames.NameBytes} bytes";
+
     /// <summary>The name that <paramref name="text"/> is, or null with what is wrong with it.</summary>
     public static DatabaseFunctionName? Read(string text, out string? problem)
     {
@@ -31,8 +37,6 @@ internal readonly record struct DatabaseFunctionName
             parts.Length > 2 ? "the name is 'name' or 'schema.name'"
             : parts.Any(x => x.Length == 0) ? "a part of the name is empty"
             : text.Any(BreaksALine) ? "the name has a control character"
-            : parts.Any(x => Encoding.UTF8.GetByteCount(x) > MaxBytes)
-                ? $"a part of the name is longer than {MaxBytes} bytes"
             : null;
 
         return problem is not null ? null

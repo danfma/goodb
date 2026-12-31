@@ -18,7 +18,7 @@ dotnet run --project tests/Goodb.Language.Tests -- --treenode-filter "/*/*/Foldi
 | That build and editor agree | `tests/Goodb.Parity.Tests`, `tests/Goodb.LanguageServer.Tests` |
 | What a statement does, on both databases | `tests/Goodb.Providers.ConformanceTests` |
 | What only PostgreSQL does | `tests/Goodb.Provider.PostgreSql.Tests` |
-| A project with `GoodbDatabase` | `tests/Goodb.PostgreSqlAlone.Tests` |
+| A project of one database (`GoodbDatabases`) | `tests/Goodb.PostgreSqlAlone.Tests` |
 | Planning and files of migrations | `tests/Goodb.Migrations.Tests` |
 | A migration that runs, the tool | `tests/Goodb.Migrations.FunctionalTests` |
 | A feature as an application uses it | `tests/Goodb.FunctionalTests` |

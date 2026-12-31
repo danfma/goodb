@@ -52,7 +52,10 @@ public sealed class OutsideTheFolderTests
     {
         var project = new SampleProject(hasProjectFile: false);
         project.Save("Directory.Build.props", "<Project />");
-        project.Save("shop/Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        project.Save(
+            "shop/Shop.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+        );
         project.Save("shop/migrations/0001_tidy.goml", "nothing of a migration");
         await using var session = await EditorSession.Open(project, root: "shop");
         await session.OpenDocument("shop/schema.goql", Samples.Schema);
@@ -113,7 +116,10 @@ public sealed class OutsideTheFolderTests
     {
         var project = new SampleProject(hasProjectFile: false);
         project.Save(name, "<Project />");
-        project.Save("shop/Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        project.Save(
+            "shop/Shop.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+        );
 
         await using var session = await EditorSession.Open(
             project,

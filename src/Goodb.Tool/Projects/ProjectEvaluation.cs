@@ -47,15 +47,15 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
     }
 
     /// <summary>The databases that the project says its schema runs on (077), which needs no build.</summary>
-    public async Task<TargetDatabase> DatabaseAsync(CancellationToken cancellationToken)
+    public async Task<SaidDatabases> DatabaseAsync(CancellationToken cancellationToken)
     {
         // With one property alone MSBuild answers its value as it is, and not as JSON.
         using var answer = await QueryAsync(
-            [$"-getProperty:{TargetDatabases.PropertyName},TargetFramework"],
+            [$"-getProperty:{TargetDatabases.PropertyName},{TargetDatabases.FormerPropertyName}"],
             cancellationToken
         );
 
-        return TargetDatabases.Parse(Property(answer, TargetDatabases.PropertyName));
+        return DatabasesIn(answer);
     }
 
     /// <summary>Where the assembly of the project and those it runs with are, whether they are there or not.</summary>
@@ -67,7 +67,7 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
                 "-target:ResolveAssemblyReferences",
                 "-property:BuildProjectReferences=false",
                 "-property:CopyLocalLockFileAssemblies=true",
-                $"-getProperty:TargetPath,{TargetDatabases.PropertyName}",
+                $"-getProperty:TargetPath,{TargetDatabases.PropertyName},{TargetDatabases.FormerPropertyName}",
                 "-getItem:ReferenceCopyLocalPaths",
             ],
             cancellationToken
@@ -85,9 +85,15 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
             project,
             Property(answer, "TargetPath"),
             dependencies,
-            TargetDatabases.Parse(Property(answer, TargetDatabases.PropertyName))
+            DatabasesIn(answer).Database
         );
     }
+
+    private static SaidDatabases DatabasesIn(JsonDocument answer) =>
+        TargetDatabases.Parse(
+            Property(answer, TargetDatabases.PropertyName),
+            Property(answer, TargetDatabases.FormerPropertyName)
+        );
 
     private async Task<JsonDocument> QueryAsync(
         IReadOnlyList<string> queries,

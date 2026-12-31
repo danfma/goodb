@@ -23,37 +23,43 @@ public sealed class DeclaredForeignKeyNameTests
         """;
 
     [Test]
-    public async Task The_schema_of_PostgreSQL_alone_is_refused()
+    [Arguments("PostgreSql")]
+    [Arguments("PostgreSql;Sqlite")]
+    public async Task A_schema_that_runs_on_PostgreSQL_is_refused(string databases)
     {
-        var ids = Ids(TargetDatabase.PostgreSql);
+        var ids = Ids(databases);
 
         await Assert.That(ids).IsEquivalentTo(["ORM032"]);
     }
 
-    // The tool does not know the providers, and SQLite alone takes both.
+    // SQLite takes both.
     [Test]
-    public async Task The_schema_of_both_databases_is_left_to_the_build()
+    [Arguments(Schema)]
+    [Arguments(OneKeyTwice)]
+    public async Task The_schema_of_SQLite_alone_is_not(string schema)
     {
-        var ids = Ids(TargetDatabase.Every);
+        var ids = Ids("Sqlite", schema);
 
         await Assert.That(ids).IsEmpty();
     }
 
     [Test]
-    public async Task One_key_twice_in_the_schema_of_PostgreSQL_alone_is_refused()
+    [Arguments("PostgreSql")]
+    [Arguments("PostgreSql;Sqlite")]
+    public async Task One_key_twice_in_a_schema_that_runs_on_PostgreSQL_is_refused(string databases)
     {
-        var ids = Ids(TargetDatabase.PostgreSql, OneKeyTwice);
+        var ids = Ids(databases, OneKeyTwice);
 
         await Assert.That(ids).IsEquivalentTo(["ORM032"]);
     }
 
-    private static List<string> Ids(TargetDatabase target, string schema = Schema) =>
+    private static List<string> Ids(string databases, string schema = Schema) =>
         [
             .. DeclaredSchema
                 .Read(
                     [new SchemaSource("schema/app.goql", schema, "snake_case")],
                     NamingConvention.SnakeCase,
-                    target
+                    TargetDatabases.Parse(databases, former: null).Database
                 )
                 .Diagnostics.Select(x => x.Descriptor.Id),
         ];

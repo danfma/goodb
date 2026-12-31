@@ -253,7 +253,12 @@ internal sealed class SchemaLinker
             && (
                 file.LeavesMembersOut
                 || ColumnNameRules
-                    .Problems(file.Entities, ReferenceTargets.Of(file.Reachable), convention)
+                    .Problems(
+                        file.Entities,
+                        ReferenceTargets.Of(file.Reachable),
+                        convention,
+                        database
+                    )
                     .Any()
             );
 

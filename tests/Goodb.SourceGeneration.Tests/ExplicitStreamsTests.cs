@@ -336,5 +336,5 @@ public sealed class ExplicitStreamsTests
     }
 
     private static string QueriesTree(Microsoft.CodeAnalysis.GeneratorDriverRunResult result) =>
-        result.GeneratedTrees.Single(x => x.FilePath.Contains("Queries.")).ToString();
+        result.WithSql("Queries.");
 }

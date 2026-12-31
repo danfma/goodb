@@ -1,7 +1,9 @@
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Applying;
@@ -141,7 +143,10 @@ internal sealed class PreparedDirectory : IMigrationSource
                     Translation.SkippedNote($"{read.FileName.FileName}({x})")
                 ),
             ],
-            unnamedCall: Undecided is null ? NoSqlFor(read, translated.UnnamedCall) : null
+            unnamedCall: Undecided is null ? NoSqlFor(read, translated.UnnamedCall) : null,
+            hasSchemas: !(
+                Directory.Target.IsSqliteAlone() && Translation.Database == DatabaseName.Sqlite
+            )
         );
 
     private static MigrationRefusal? NoSqlFor(ReadMigration read, string? problem) =>

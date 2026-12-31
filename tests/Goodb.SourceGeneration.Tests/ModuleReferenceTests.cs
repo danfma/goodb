@@ -325,11 +325,7 @@ public sealed class ModuleReferenceTests
     private static string Generated(params string[] files) =>
         string.Join("\n", Run(files).GeneratedTrees.Select(x => x.ToString()));
 
-    private static string Source(string file, string type) =>
-        Run(file)
-            .Results[0]
-            .GeneratedSources.Single(x => x.HintName.Contains(type))
-            .SourceText.ToString();
+    private static string Source(string file, string type) => Run(file).WithSql(type);
 
     private static GeneratorDriverRunResult Run(params string[] files) =>
         GeneratorTestHarness

@@ -57,6 +57,7 @@ internal static class SchemaReader
                             x.File.Path,
                             x.File.Text,
                             convention,
+                            database,
                             module,
                             declared.ImportsOf(x.Declarations, module.Module)
                         );
@@ -86,7 +87,8 @@ internal static class SchemaReader
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ProblemsOf(
         SchemaModel schema,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     ) =>
         schema.IsValid
             ? schema
@@ -94,7 +96,8 @@ internal static class SchemaReader
                     ColumnNameRules.Problems(
                         schema.Entities,
                         ReferenceTargets.Of(schema.Reachable),
-                        convention
+                        convention,
+                        database
                     )
                 )
                 // Said here, as a function of another file of the module is known once every file is read (066).
@@ -124,6 +127,7 @@ internal static class SchemaReader
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
     /// <param name="convention">The naming convention of the project.</param>
+    /// <param name="database">The databases of the project, which decide what is told of the text (095).</param>
     /// <param name="names">What the file takes from its module.</param>
     /// <param name="imports">What the file takes from the declarations of other files.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
@@ -132,6 +136,7 @@ internal static class SchemaReader
         string filePath,
         string text,
         NamingConvention convention,
+        TargetDatabase database,
         FileNames names,
         FileImports imports,
         ParserNames? said = null,
@@ -153,7 +158,10 @@ internal static class SchemaReader
             parse.ModuleName,
             filePath,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. parse.Diagnostics, .. names.Problems]),
+            new EquatableArray<DiagnosticInfo>([
+                .. parse.Diagnostics.Where(x => x.IsToldFor(database)),
+                .. names.Problems,
+            ]),
             parse.ModuleSchema
         )
         {

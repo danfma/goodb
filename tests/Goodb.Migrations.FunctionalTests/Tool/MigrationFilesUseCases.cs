@@ -40,17 +40,10 @@ public sealed class MigrationFilesUseCases
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
 
-        var targets = Path.Combine(
-            Repository.Root,
-            "src",
-            "Goodb.SourceGeneration",
-            "build",
-            "Goodb.SourceGeneration.targets"
-        );
-
+        // As a project that uses the packages, whose build takes the migrations by itself.
         solution.Write(
-            "Directory.Build.targets",
-            $"""<Project><Import Project="{targets}" /></Project>"""
+            "Directory.Build.props",
+            "<Project><PropertyGroup><EnableDefaultGoodbItems>true</EnableDefaultGoodbItems></PropertyGroup></Project>"
         );
 
         var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");

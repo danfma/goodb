@@ -113,7 +113,10 @@ public sealed class DiskTests
     public async Task A_web_project_passes_over_the_packages_of_node()
     {
         var project = new SampleProject();
-        project.Save("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
+        project.Save(
+            "Shop.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+        );
         project.Save("node_modules/package/wrong.goql", Samples.Broken);
         await using var session = await EditorSession.Open(project);
 
@@ -133,7 +136,10 @@ public sealed class DiskTests
         await session.OpenDocument("units.goql", "module other\n");
         var library = await session.Told();
 
-        project.Save("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
+        project.Save(
+            "Shop.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases></PropertyGroup></Project>"
+        );
         session.Tell(Changed, "Shop.csproj");
 
         await Assert.That(library["node_modules/wrong.goql"]).IsEqualTo("ORM002");

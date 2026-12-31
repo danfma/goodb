@@ -9,18 +9,7 @@ public readonly partial struct ProductsGroup
     public async global::System.Threading.Tasks.ValueTask<int> Rename(int id, string name, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
-            __session.Dialect switch
-            {
-                global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
-                    """
-                    UPDATE "shop"."product" SET "name" = $1 WHERE "id" = $2
-                    """,
-                global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
-                    """
-                    UPDATE "shop.product" SET "name" = @p1 WHERE "id" = @p2
-                    """,
-                _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
-            },
+            __ShopCommands_shop_commands_Sql.Of(__session.Dialect).RenameSql,
             __writer =>
             {
                 __writer.Write(1, name);

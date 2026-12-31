@@ -15,9 +15,12 @@ internal static class TableKeys
             yield return "sqlite\0" + SqliteNameComparer.Fold(SqliteRenderer.TableName(table));
         }
 
-        var (schema, name) = OnPostgreSql(table);
+        if (!database.IsSqliteAlone())
+        {
+            var (schema, name) = OnPostgreSql(table);
 
-        yield return "postgres\0" + schema + "\0" + name;
+            yield return "postgres\0" + schema + "\0" + name;
+        }
     }
 
     /// <summary>On PostgreSQL, a table is its schema and its name, as far as PostgreSQL keeps them.</summary>

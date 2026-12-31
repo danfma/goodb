@@ -12,10 +12,16 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ConstraintNames
 {
     // PostgreSQL cuts a longer name, so two that differ only past this would be one name.
-    private const int NameBytes = 63;
+    public const int NameBytes = 63;
 
     /// <summary>What PostgreSQL keeps of a name: two names that keep the same are one name.</summary>
     public static string AsStored(string name) => Start(name, NameBytes);
+
+    /// <summary>
+    /// What tells a name apart from another on the databases of a project: SQLite keeps the whole of it (095).
+    /// </summary>
+    public static string AsKept(string name, TargetDatabase database) =>
+        database.IsSqliteAlone() ? name : AsStored(name);
 
     /// <summary>Whether PostgreSQL keeps the whole of a name.</summary>
     public static bool Fits(string name) => Encoding.UTF8.GetByteCount(name) <= NameBytes;
