@@ -143,4 +143,101 @@ public class CreateExternalViewTests
             .Contains("create module reports")
             .And.Contains("external view Total");
     }
+
+    // 260: an external entity that another refers to, with another key, is declared right before the 'declare'. One
+    // that is an external view now is declared as that, after what refers to it has let go of it.
+    [Test]
+    [Arguments("")]
+    [Arguments("view Held { from t in Ticket select { t.seat_code } } ")]
+    public async Task An_external_entity_with_another_key_is_an_external_view_in_the_same_file(
+        string view
+    )
+    {
+        const string before =
+            "module m; external entity Seat { code: Int @primary; hall: Int } "
+            + "entity Ticket { id: Int @primary; seat: Seat }";
+
+        var after =
+            "module m; external view Seat { code: Int; hall: Int } "
+            + "entity Ticket { id: Int @primary; seat_code: Int? } "
+            + view;
+
+        var first = Schemas.Created([], before);
+        var second = Schemas.Created([first], after);
+
+        await Assert.That(second).Contains("external view Seat {");
+        await Assert.That(second).DoesNotContain("drop entity Seat");
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_view_reads_a_reference_to_an_external_entity_that_takes_another_key()
+    {
+        const string read =
+            "entity Ticket { id: Int @primary; seat: Seat } "
+            + "view Held { from t in Ticket select { t.id; t.seat } }";
+
+        const string before =
+            "module m; external entity Seat { code: Int @primary; hall: Int } " + read;
+
+        const string after =
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } "
+            + read;
+
+        var first = Schemas.Created([], before);
+        var second = Schemas.Created([first], after).Replace("  todo", "");
+
+        await Assert.That(second).Contains("external entity Seat {").And.Contains("declare {");
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_view_reads_an_external_entity_that_takes_another_key()
+    {
+        const string read = "view Halls { from s in Seat select { s.hall } }";
+
+        const string before =
+            "module m; external entity Seat { code: Int @primary; hall: Int } " + read;
+
+        const string after =
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } "
+            + read;
+
+        var first = Schemas.Created([], before);
+        var second = Schemas.Created([first], after);
+
+        await Assert.That(second).Contains("external entity Seat {");
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    // 260 and 099 in one file: a key that the 'declare' follows, beside an external view where an entity was.
+    [Test]
+    public async Task A_new_key_and_an_external_view_that_takes_a_place_are_one_file()
+    {
+        const string rest =
+            "entity Ticket { id: Int @primary; seat: Seat } "
+            + "view Held { from t in Ticket select { t.id; t.seat } } "
+            + "view Sums { from r in Revenue select { r.total } }";
+
+        const string before =
+            "module m; external entity Seat { code: Int @primary; hall: Int } "
+            + "external entity Revenue { id: Int @primary; total: Int } "
+            + rest;
+
+        const string after =
+            "module m; external entity Seat { code: Int; hall: Int; rules { primary(hall, code) } } "
+            + "external view Revenue { total: Int } "
+            + rest;
+
+        var first = Schemas.Created([], before);
+        var second = Schemas.Created([first], after).Replace("  todo", "");
+
+        await Assert
+            .That(second)
+            .Contains("external view Revenue {")
+            .And.Contains("external entity Seat {")
+            .And.DoesNotContain("drop entity Revenue");
+
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
 }

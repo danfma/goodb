@@ -1256,6 +1256,208 @@ public sealed class OneNameForTwoThingsTests
             """,
             "Twos"
         ),
+        new(
+            "an external view and a group",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                external view UsersGroup { name: String }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                query v() { from x in UsersGroup select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            """,
+            "UsersGroupBinding"
+        ),
+        new(
+            "an external view and a result",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                external view SomeResult { name: String }
+                query all() { from u in User select u }
+                query some() { from u in User select { u.name } }
+                query v() { from x in SomeResult select x }
+                """,
+            ],
+            """
+            _ = session.Some();
+            """,
+            "SomeResultBinding"
+        ),
+        new(
+            "an external view and the key type of an entity",
+            ["ORM343"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                entity Pair { a: Int; b: Int; rules { primary(a, b) } }
+                external view PairKey { name: String }
+                query p() { from x in Pair select x }
+                query v() { from x in PairKey select x }
+                """,
+            ],
+            """
+            _ = session.P();
+            _ = new PairKey(1, 2);
+            """,
+            "PairKeyBinding"
+        ),
+        new(
+            "an external view and the type of an alternate key",
+            ["ORM632"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                entity A { id: Int @primary; b_key: String @unique }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                external view AByBKey { name: String }
+                query y() { from q in Y select { q.one } }
+                query v() { from x in AByBKey select x }
+                """,
+            ],
+            """
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "AByBKeyBinding"
+        ),
+        new(
+            "an external view and a record",
+            ["ORM131"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                external view A { name: String }
+                query v() { from x in A select x }
+                """,
+                """
+                record A { n: Int }
+                query c() { from u in User select u }
+                """,
+            ],
+            """
+            _ = session.V();
+            _ = session.C();
+            """
+        ),
+        new(
+            "an external view and a view of two modules in one namespace",
+            ["ORM131"],
+            [
+                """
+                module app_x
+                external view A { name: String }
+                query a() { from x in A select x }
+                """,
+                """
+                module appX @schema("second")
+                entity C { id: Int @primary; m: Int }
+                view A { from x in C select { x.m } }
+                query c() { from x in C select x }
+                query v() { from x in A select x }
+                """,
+            ],
+            """
+            _ = global::Schema.AppX.AppXQueries.A(session);
+            _ = global::Schema.AppX.AppXQueries.C(session);
+            """
+        ),
+        new(
+            "a view and an external view of two modules in one namespace",
+            ["ORM131"],
+            [
+                """
+                module app_x
+                entity B { id: Int @primary; n: Int }
+                view A { from x in B select { x.n } }
+                query a() { from x in A select x }
+                """,
+                """
+                module appX @schema("second")
+                entity C { id: Int @primary; m: Int }
+                external view A { name: String }
+                query c() { from x in C select x }
+                query v() { from x in A select x }
+                """,
+            ],
+            """
+            _ = global::Schema.AppX.AppXQueries.A(session);
+            _ = global::Schema.AppX.AppXQueries.C(session);
+            """
+        ),
+        new(
+            "an external view and an entity of two modules in one namespace",
+            ["ORM131"],
+            [
+                """
+                module app_x
+                entity A { id: Int @primary; n: Int }
+                query a() { from x in A select x }
+                """,
+                """
+                module appX @schema("second")
+                entity B { id: Int @primary; n: Int }
+                external view A { name: String }
+                query b() { from x in B select x }
+                query v() { from x in A select x }
+                """,
+            ],
+            """
+            _ = global::Schema.AppX.AppXQueries.A(session);
+            _ = global::Schema.AppX.AppXQueries.B(session);
+            """
+        ),
+        new(
+            "an external view that gives way, and what reads it",
+            ["ORM054"],
+            [
+                """
+                entity User { id: Int @primary; name: String }
+                external view UsersGroup { name: String }
+                group users {
+                  query all() { from u in User select u }
+                  query some() { from u in User select { u.name } }
+                }
+                view Brief { from x in UsersGroup select { x.name } }
+                view Sound { from u in User select { u.id } }
+                query b() { from x in Brief select x }
+                query e() { from x in UsersGroup select x }
+                query s() { from x in Sound select x }
+                """,
+            ],
+            """
+            _ = session.Users.All();
+            _ = session.S();
+            """,
+            "Brief"
+        ),
+        new(
+            "keys of two types and an external view that holds the later one",
+            ["ORM632"],
+            [
+                """
+                entity A { id: Int @primary; b_key: String @unique }
+                entity AByB { id: Int @primary; n: Int }
+                external view Held { two: AByB }
+                entity Y { id: Int @primary; one: A by (b_key) }
+                query y() { from q in Y select { q.one } }
+                query h() { from x in Held select x }
+                """,
+            ],
+            """
+            _ = session.Y();
+            _ = new AByBKey("b");
+            """,
+            "Held"
+        ),
     ];
 
     [Test]
