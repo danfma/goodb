@@ -210,7 +210,7 @@ public sealed class InstantRangeTests
               from h in Shop
               let n = count(from s in Sale
                             let z = tz ?? "UTC"
-                            where s.name != z && count(from p in Sale where (p.sold_at in zone z).date == day) > 0)
+                            where s.name != z && s.id != count(from p in Sale where (p.sold_at in zone z).date == day))
               join s in Sale on s.shop.id == h.id
               select { h.id; s.name; n }
             }
