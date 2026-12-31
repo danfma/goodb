@@ -1,5 +1,7 @@
 module app
 
+session member: Int
+
 entity Sale {
   id: Int @primary
   amount: Decimal
@@ -25,4 +27,45 @@ view Second {
 query all_large() {
   from l in Large
   select l
+}
+
+entity Held {
+  id: Int @primary
+  owner: Int
+  at: DateTime
+
+  rules {
+    postgres::policy(owner == session::member)
+  }
+}
+
+view Under {
+  from h in Held
+  select { h.id; h.at }
+}
+
+@materialized
+view Kept {
+  from u in Under
+  select { u.id }
+}
+
+@materialized
+view Timed {
+  from s in Sale
+  where s.id > 0
+  select { s.id; now = std::now() }
+
+  rules {
+    postgres::policy(id == 1)
+  }
+}
+
+view Unkept {
+  from s in Sale
+  select { s.id }
+
+  rules {
+    primary(id)
+  }
 }

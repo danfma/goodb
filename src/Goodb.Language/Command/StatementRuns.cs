@@ -7,7 +7,11 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>A statement of a mutation, and the name of its <c>with</c> binding, if it has one.</summary>
-internal sealed record RunStep(string? Binding, PlannedCommand Step);
+internal sealed record RunStep(string? Binding, PlannedCommand Step)
+{
+    /// <summary>Whether the mutation gives what this statement gives.</summary>
+    public bool IsTerminal { get; init; }
+}
 
 /// <summary>
 /// Cuts the statements of a mutation into runs, each of which can travel in one batch (053): no statement of a run
@@ -29,10 +33,12 @@ internal static class StatementRuns
 
         var steps = mutation
             .Preceding.Select(x => new RunStep(x.Binding, x.Step))
-            .Append(new RunStep(null, mutation.Terminal));
+            .Append(new RunStep(null, mutation.Terminal) { IsTerminal = true })
+            .Concat(mutation.Following.Select(x => new RunStep(null, x)));
 
-        foreach (var (binding, planned) in steps)
+        foreach (var written in steps)
         {
+            var (binding, planned) = written;
             var step = values.Replace(planned);
 
             // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
@@ -57,7 +63,7 @@ internal static class StatementRuns
                 produced.Clear();
             }
 
-            runs[runs.Count - 1].Add(new RunStep(binding, step));
+            runs[runs.Count - 1].Add(written with { Step = step });
 
             // What follows a binding that may give no row must not run without it.
             mayStop = isByItself || binding is not null && step.MayReturnNoRow;

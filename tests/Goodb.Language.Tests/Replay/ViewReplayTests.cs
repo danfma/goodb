@@ -135,6 +135,31 @@ public class ViewReplayTests
         await Assert.That(told).Contains("which has a policy");
     }
 
+    // PostgreSQL has the indexes of a view among the names of its schema.
+    [Test]
+    [Arguments("index(amount, name: \"shop\")", "shop")]
+    [Arguments("index(amount, name: \"kept\")", "kept")]
+    [Arguments("index(amount, name: \"free\")", "")]
+    public async Task An_index_of_a_view_with_the_name_of_another_thing_is_refused(
+        string rule,
+        string taken
+    )
+    {
+        var told = Replayed.Said(
+            Created,
+            $"module sales\ncreate @materialized view Kept {{ from p in PaidSale select {{ p.amount }} rules {{ {rule} }} }}"
+        );
+
+        if (taken.Length == 0)
+        {
+            await Assert.That(told).IsEmpty();
+
+            return;
+        }
+
+        await Assert.That(told).Contains("ORM032 0002").And.Contains($"'{taken}'");
+    }
+
     [Test]
     [Arguments("create view V")]
     [Arguments("create view V {")]

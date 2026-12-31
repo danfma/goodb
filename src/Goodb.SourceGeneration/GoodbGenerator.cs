@@ -587,6 +587,25 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     ProjectEntities.Of(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
             );
 
+        context.RegisterSourceOutput(
+            entities.Combine(declaredSchemas),
+            static (productionContext, pair) =>
+            {
+                var (projectEntities, allSchemas) = pair;
+
+                var clashes = RelationNameRules.OfViews(
+                    projectEntities.Views.Views,
+                    EntityDeclarations.FirstOfEach(allSchemas),
+                    projectEntities.Settings
+                );
+
+                foreach (var diagnostic in clashes)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
         // What is wrong with the views, which the entities of the project say as they give them their members (099).
         context.RegisterSourceOutput(
             entities.Combine(sharedNames).Combine(clashingNames),

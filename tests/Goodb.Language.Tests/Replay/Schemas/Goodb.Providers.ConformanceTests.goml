@@ -2931,3 +2931,25 @@ create entity WardEntry {
     postgres::policy(tenant_id == session::tenant_id, force: true)
   }
 }
+
+// A view that keeps its rows (099).
+create module takings
+
+create entity Taking { id: Int @primary; shop: Int; amount: Int }
+
+create @materialized view ShopTaking {
+  from t in Taking
+  group t by t.shop into g
+  select { g.shop; total = sum(from t in g select t.amount) }
+
+  rules {
+    primary(shop)
+    index(total desc)
+  }
+}
+
+create view GoodShop {
+  from s in ShopTaking
+  where s.total > 10
+  select { s.shop }
+}

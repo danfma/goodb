@@ -18,8 +18,14 @@ internal static class ReplayedViewRules
     /// <summary>Reports the views of <paramref name="state"/> that do not fit (<c>ORM236</c>).</summary>
     /// <param name="migration">The migration, whose statements were all applied.</param>
     /// <param name="state">The schema that it leaves.</param>
+    /// <param name="rules">What knows the names that the tables have.</param>
     /// <param name="last">Its last statement, where a view of an older migration is told of.</param>
-    public static void Check(ReplayedMigration migration, SchemaState state, ChangeStatement last)
+    public static void Check(
+        ReplayedMigration migration,
+        SchemaState state,
+        ReplayedSchemaRules rules,
+        ChangeStatement last
+    )
     {
         if (!migration.Database.Modules.Any(x => x.Views.Count > 0))
         {
@@ -48,6 +54,16 @@ internal static class ReplayedViewRules
                 last.Location,
                 $"View '{view}' and '{other}' have one name in the database; give one of them another '@table'."
             );
+        }
+
+        if (migration.IsRefused)
+        {
+            return;
+        }
+
+        foreach (var problem in rules.NamesTakenFrom(project.Views.Views))
+        {
+            migration.Report(problem with { Location = last.Location });
         }
     }
 

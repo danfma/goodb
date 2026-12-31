@@ -342,5 +342,6 @@ ORM690  | GoodbQL | Error    | Server that is older than a view needs
 ORM691  | GoodbQL | Error    | View that the database lacks or has otherwise
 ORM692  | GoodbQL | Error    | Argument of the call of an index that is no member and no literal
 ORM696  | GoodbQL | Error    | 'policy' in a project of SQLite alone
+ORM697  | GoodbQL | Error    | Invalid refresh
 ORM698  | GoodbQL | Error    | 'or where' where no filter is left out
 ORM699  | GoodbQL | Error    | Materialized view over a table with row level security

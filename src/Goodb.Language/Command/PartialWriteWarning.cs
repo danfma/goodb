@@ -18,7 +18,8 @@ internal static class PartialWriteWarning
     /// <summary>The warning for <paramref name="mutation"/>, or null when it cannot stay half written.</summary>
     public static DiagnosticInfo? Of(PlannedMutation mutation, bool runsOnSqliteAlone)
     {
-        var writes = mutation.Statements.Where(x => Writes(x.Command)).ToList();
+        // SQLite is sent no 'refresh' (099), so none can fail there.
+        var writes = mutation.Statements.Where(x => !runsOnSqliteAlone || !x.IsRefresh).ToList();
 
         if (writes.Count < 2 || AllInOneBlock(writes) || mutation.RequiresTransaction)
         {
@@ -48,18 +49,17 @@ internal static class PartialWriteWarning
         return block is not null && writes.All(x => x.Command.Block == block);
     }
 
-    private static bool Writes(CommandModel command) =>
-        command.Kind is CommandKind.Insert or CommandKind.Update or CommandKind.Delete;
-
     private static string NameOf(CommandModel command)
     {
         var verb = command.Kind switch
         {
             CommandKind.Insert => "insert",
             CommandKind.Update => "update",
+            CommandKind.Refresh => "refresh",
             _ => "delete",
         };
 
-        return $"{verb} {command.RootEntity} {command.Alias}";
+        // A 'refresh' names no row.
+        return $"{verb} {command.RootEntity} {command.Alias}".TrimEnd();
     }
 }

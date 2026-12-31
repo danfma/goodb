@@ -328,6 +328,14 @@ internal static class UnitItems
             return queries;
         }
 
+        if (expected.IsRefreshed)
+        {
+            return subject
+                .Entities.VisibleFrom(subject.Module)
+                .Where(x => x.Model.View is { IsMaterialized: true })
+                .Select(x => TypeItems.Of(x, subject));
+        }
+
         var entities = subject
             .Entities.VisibleFrom(subject.Module)
             .Where(x => !expected.IsWritten || !x.Model.IsView)

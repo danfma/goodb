@@ -81,6 +81,7 @@ internal static class CommandEmitter
         // 048: a collection with a table takes statements of its own.
         if (
             mutation.Preceding.Count > 0
+            || mutation.Following.Count > 0
             || mutation.Terminal.Command.Block is not null
             || mutation.Terminal.Collections.Count > 0
         )
@@ -90,6 +91,11 @@ internal static class CommandEmitter
 
         var step = mutation.Terminal;
         projection = null;
+
+        if (step.IsRefresh)
+        {
+            return EmitRefreshMethod(mutation, policed, texts);
+        }
 
         if (step.Command.Rows is not null)
         {
@@ -221,6 +227,39 @@ internal static class CommandEmitter
                 $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {UnitSignature.CancellationToken(command)}).ConfigureAwait(false);"
             )
             .Close();
+
+        return w.ToString().TrimEnd('\n');
+    }
+
+    // A 'refresh' alone gives nothing: PostgreSQL counts no row of it (099).
+    private static string EmitRefreshMethod(
+        PlannedMutation mutation,
+        IReadOnlyList<PolicedEntity> policed,
+        SqlTexts texts
+    )
+    {
+        var step = mutation.Terminal;
+        var w = MutationMethods.Open(mutation, texts);
+        UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+
+        if (!SentRefresh.IsEver(w))
+        {
+            SentRefresh.WriteNothing(w);
+        }
+
+        SentRefresh.Write(
+            w,
+            () =>
+            {
+                EmitStatement(w, step.Statement, step.Binds, policed);
+
+                w.Line(
+                    $"await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {UnitSignature.CancellationToken(step.Command)}).ConfigureAwait(false);"
+                );
+            }
+        );
+
+        w.Close();
 
         return w.ToString().TrimEnd('\n');
     }

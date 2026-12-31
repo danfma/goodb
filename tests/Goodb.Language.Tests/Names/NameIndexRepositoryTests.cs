@@ -54,6 +54,8 @@ public sealed class NameIndexRepositoryTests
         "insert",
         "update",
         "delete",
+        "refresh",
+        "concurrently",
         "set",
         "returning",
         "overwrite",

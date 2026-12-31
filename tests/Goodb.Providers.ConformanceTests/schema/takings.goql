@@ -1,0 +1,85 @@
+# Feature 099: a view that keeps its rows on PostgreSQL, and what reads it again.
+module takings
+
+entity Taking {
+  id: Int @primary
+  shop: Int
+  amount: Int
+}
+
+record NewTaking {
+  id: Int
+  shop: Int
+  amount: Int
+}
+
+@materialized
+view ShopTaking {
+  from t in Taking
+  group t by t.shop into g
+  select { g.shop; total = sum(from t in g select t.amount) }
+
+  rules {
+    primary(shop)
+    index(total desc)
+  }
+}
+
+# A view over it shows what it keeps.
+view GoodShop {
+  from s in ShopTaking
+  where s.total > 10
+  select { s.shop }
+}
+
+query takings_by_shop() {
+  from s in ShopTaking
+  order by s.shop
+  select s
+}
+
+query takings_good_shops() {
+  from g in GoodShop
+  order by g.shop
+  select g
+}
+
+mutation takings_add(id: Int, shop: Int, amount: Int) {
+  insert Taking t { t.id = id; t.shop = shop; t.amount = amount }
+}
+
+mutation takings_refresh() {
+  refresh ShopTaking
+}
+
+mutation takings_refresh_beside_readers() {
+  refresh ShopTaking concurrently
+}
+
+mutation takings_add_and_refresh(id: Int, shop: Int, amount: Int) {
+  insert Taking t { t.id = id; t.shop = shop; t.amount = amount }
+  refresh ShopTaking
+}
+
+mutation takings_raise_and_refresh(shop: Int, amount: Int) {
+  atomic {
+    update Taking t where t.shop == shop set { t.amount = amount }
+    refresh ShopTaking concurrently
+  }
+}
+
+mutation takings_add_all(rows: List<NewTaking>) {
+  atomic {
+    insert Taking t from x in rows { t.id = x.id; t.shop = x.shop; t.amount = x.amount } returning t.id
+    refresh ShopTaking
+  }
+}
+
+# The second command fails where the key is taken, after the view was read again.
+mutation takings_refresh_and_add(id: Int, other: Int, shop: Int, amount: Int) {
+  atomic {
+    insert Taking t { t.id = id; t.shop = shop; t.amount = amount }
+    refresh ShopTaking
+    insert Taking t { t.id = other; t.shop = shop; t.amount = amount }
+  }
+}

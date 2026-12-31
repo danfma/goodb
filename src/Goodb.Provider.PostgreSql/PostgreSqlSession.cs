@@ -247,9 +247,11 @@ internal sealed class PostgreSqlSession(
 
                 try
                 {
-                    return await command
+                    var rows = await command
                         .ExecuteNonQueryAsync(cancellationToken)
                         .ConfigureAwait(false);
+
+                    return ChangedRows.Of(rows);
                 }
                 catch (PostgresException x)
                     when (PostgreSqlFailure.Translate(x, statement.Prepared) is { } translated)

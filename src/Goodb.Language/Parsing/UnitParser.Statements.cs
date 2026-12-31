@@ -45,14 +45,7 @@ internal sealed partial class UnitParser
 
         Expect(TokenKind.RightBrace, "'}' to close the mutation");
 
-        return body.IsRefused
-            ? null
-            : body.Commands[^1].Command with
-            {
-                Preceding = new EquatableArray<PrecedingCommand>([
-                    .. body.Commands.Take(body.Commands.Count - 1),
-                ]),
-            };
+        return body.IsRefused ? null : ResultOf(body);
     }
 
     // statement := 'with' name '=' ('(' command ')' | block) | block | command. Whether it was a 'with', or null.
@@ -134,9 +127,9 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (isBlock)
+        if (isBlock && !NameLastCommand(body, bindingName, bindingLocation))
         {
-            NameLastCommand(body, bindingName, bindingLocation);
+            return false;
         }
 
         Cover(_tokens[bindingStart], bindingStart);
@@ -167,6 +160,13 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        if (bound.Kind == CommandKind.Refresh)
+        {
+            RefuseBoundRefresh(bound, bindingName);
+
+            return false;
+        }
+
         body.Commands.Add(
             new PrecedingCommand(bindingName, bound with { Block = block }, bindingLocation)
         );
@@ -194,18 +194,40 @@ internal sealed partial class UnitParser
             .Take(_isInBlock ? 2 : 1)
             .All(x => x.Kind is TokenKind.RightBrace or TokenKind.EndOfFile);
 
-    // 'with total = atomic { … }' binds what the last command of the block gives.
-    private static void NameLastCommand(MutationBody body, string binding, LocationInfo location)
+    // 'with total = atomic { … }' binds what the last command of the block gives, where a 'refresh' gives nothing. False
+    // after reporting that no command of it does.
+    private bool NameLastCommand(MutationBody body, string binding, LocationInfo location)
     {
         // A refused block may have no command.
-        if (body.Commands.Count > 0)
+        if (body.Commands.Count == 0)
         {
-            body.Commands[^1] = body.Commands[^1] with
-            {
-                Binding = binding,
-                NameLocation = location,
-            };
+            return true;
         }
+
+        var block = body.Commands[^1].Command.Block;
+        var last = body.Commands.FindLastIndex(x => x.Command.Kind != CommandKind.Refresh);
+
+        if (
+            last < body.Commands.Count - 1
+            && (
+                last < 0
+                || body.Commands[last].Command.Block != block
+                || body.Commands[last].Binding is not null
+            )
+        )
+        {
+            RefuseBoundRefresh(body.Commands[^1].Command, binding);
+
+            return false;
+        }
+
+        body.Commands[last] = body.Commands[last] with
+        {
+            Binding = binding,
+            NameLocation = location,
+        };
+
+        return true;
     }
 
     // block := 'atomic' ('(' 'mode' ':' text ')')? '{' statement* command '}'

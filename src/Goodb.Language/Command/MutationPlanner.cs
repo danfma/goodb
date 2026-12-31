@@ -125,7 +125,15 @@ internal static class MutationPlanner
         return new PlannedMutation(
             preceding,
             Step(terminal, terminalRoot, TerminalResult(terminal))
-        );
+        )
+        {
+            Following =
+            [
+                .. terminal.Following.Select(x =>
+                    Step(x, entities.Find(x.RootEntity, module)!, result: null)
+                ),
+            ],
+        };
     }
 
     // What a command returns that no name holds is dropped, so it asks for no row that it does not have to.
@@ -191,6 +199,14 @@ internal static class MutationPlanner
         {
             var (name, command) = steps[i];
             var root = entities.Find(command.RootEntity, module)!;
+
+            if (command.Kind == CommandKind.Refresh)
+            {
+                statements.Add(command, TranslatedCommand.OfNoValues);
+                ForgetNamesOfEndedBlock(bindings, steps, i);
+
+                continue;
+            }
 
             var scope = new UnitScope(
                 new UnitContext(
@@ -781,7 +797,10 @@ internal static class MutationPlanner
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
     private static IEnumerable<(string? Name, CommandModel Command)> Steps(CommandModel terminal) =>
-        terminal.Preceding.Select(x => (x.Binding, x.Command)).Append((null, terminal));
+        terminal
+            .Preceding.Select(x => (x.Binding, x.Command))
+            .Append((null, terminal))
+            .Concat(terminal.Following.Select(x => ((string?)null, x)));
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
     private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>

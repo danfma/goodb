@@ -253,6 +253,9 @@ internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expect
     /// <summary>Whether a mutation writes to it, which it does to no view (099).</summary>
     public bool IsWritten { get; init; }
 
+    /// <summary>Whether it is what a <c>refresh</c> reads again: a materialized view (099).</summary>
+    public bool IsRefreshed { get; init; }
+
     /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
     public bool IsAggregate { get; init; }
 }

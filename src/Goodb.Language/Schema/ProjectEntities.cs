@@ -441,11 +441,6 @@ internal sealed class ProjectEntities
         Views = found with
         {
             Views = [.. found.Views.Where(x => !_tables[x.Model.Name][x.Module].IsWithheld)],
-            Problems =
-            [
-                .. found.Problems,
-                .. RelationNameRules.OfViews(found.Views, _files, Settings),
-            ],
         };
 
         // Known only now: a view is read as an entity is, and brings the policies of what it reads (099).

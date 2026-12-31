@@ -149,7 +149,7 @@ internal sealed class PostgreSqlBatchAnswers(
                 return;
             }
 
-            statements[i].Answer((int)command.RecordsAffected);
+            statements[i].Answer(ChangedRows.Of(command));
         }
     }
 }

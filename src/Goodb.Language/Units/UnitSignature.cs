@@ -52,7 +52,10 @@ internal static class UnitSignature
             ? $"global::System.Collections.Generic.IReadOnlyList<{clr}>"
             : clr + optional;
 
-        var returned = $"async global::System.Threading.Tasks.ValueTask<{result}>";
+        // Nothing is counted by a 'refresh', nor returned (099).
+        var returned = mutation.GivesNothing
+            ? "async global::System.Threading.Tasks.ValueTask"
+            : $"async global::System.Threading.Tasks.ValueTask<{result}>";
 
         return Declaration(
             returned,

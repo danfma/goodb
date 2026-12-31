@@ -56,6 +56,9 @@ internal sealed record PlannedCommand(
     /// <summary>Whether this step returns a single row that may be absent (nullable result when terminal).</summary>
     public bool MayReturnNoRow => Result is not null && !ReturnsRowList && Command.MayWriteNoRow;
 
+    /// <summary>Whether it reads a materialized view again (099), which gives nothing.</summary>
+    public bool IsRefresh => Command.Kind == CommandKind.Refresh;
+
     /// <summary>
     /// Whether the command counts its rows (081) and a count of none is a failure, not an answer: an insert that neither
     /// discards a conflict nor has a list, which only the database keeps from writing, as with a trigger.
@@ -78,7 +81,10 @@ internal sealed record KeptLookup(SqlStatement Statement, IReadOnlyList<SqlBind>
 /// <summary>A statement that runs before the last one, and the name of <c>with</c> that holds its result, if any.</summary>
 internal sealed record PlannedStep(string? Binding, PlannedCommand Step);
 
-/// <summary>A mutation that passed its rules: the commands before its last one in the order they run, then that one.</summary>
+/// <summary>
+/// A mutation that passed its rules: the commands before the one that gives its result in the order they run, then that
+/// one, and what follows it.
+/// </summary>
 internal sealed record PlannedMutation(
     IReadOnlyList<PlannedStep> Preceding,
     PlannedCommand Terminal
@@ -93,8 +99,15 @@ internal sealed record PlannedMutation(
     /// <summary>Whether any command of the mutation uses <c>skip locked</c> (PostgreSQL only).</summary>
     public bool UsesSkipLocked { get; init; }
 
+    /// <summary>What reads materialized views again after the command that gives the result (099).</summary>
+    public IReadOnlyList<PlannedCommand> Following { get; init; } = [];
+
+    /// <summary>Whether it only reads materialized views again, which gives no result (099).</summary>
+    public bool GivesNothing => Terminal.IsRefresh;
+
     /// <summary>Every statement, in the order they run.</summary>
-    public IEnumerable<PlannedCommand> Statements => Preceding.Select(x => x.Step).Append(Terminal);
+    public IEnumerable<PlannedCommand> Statements =>
+        Preceding.Select(x => x.Step).Append(Terminal).Concat(Following);
 
     /// <summary>
     /// Whether the mutation requires an active transaction before sending its first statement (070: a checkpoint block).

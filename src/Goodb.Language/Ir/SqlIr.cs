@@ -212,6 +212,13 @@ internal sealed record DeleteStatement(
     string? Alias = null
 ) : SqlStatement;
 
+/// <summary>
+/// A REFRESH of a materialized view (099); empty for a dialect that keeps no rows of views, to which it is never sent.
+/// </summary>
+/// <param name="View">The view.</param>
+/// <param name="IsConcurrent">Whether who reads the view does not wait for it.</param>
+internal sealed record RefreshStatement(TableRef View, bool IsConcurrent) : SqlStatement;
+
 /// <summary>What gives the position of each row that an <see cref="InsertItemsStatement"/> writes.</summary>
 /// <param name="Column">The column of the position.</param>
 /// <param name="Appends">

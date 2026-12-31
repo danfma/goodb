@@ -1,0 +1,45 @@
+module app
+
+entity Sale {
+  id: Int @primary
+  shop: Int
+  amount: Decimal
+}
+
+view Large {
+  from s in Sale
+  where s.amount > 100
+  select { s.amount }
+}
+
+external view Legacy {
+  amount: Decimal
+}
+
+@materialized
+view Kept {
+  from s in Sale
+  select { s.shop; s.amount }
+
+  rules {
+    unique(shop, where: amount > 100)
+  }
+}
+
+mutation refresh_large() {
+  refresh Large
+}
+
+mutation refresh_legacy() {
+  refresh Legacy
+}
+
+mutation refresh_kept(id: Int) {
+  delete Sale s where s.id == id
+  refresh Kept concurrently
+}
+
+mutation refresh_bound() {
+  with n = (refresh Kept)
+  refresh Kept
+}

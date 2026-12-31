@@ -226,6 +226,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             SelectBlock block => RenderFixedSelect(block),
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
+            RefreshStatement refresh => RenderRefresh(refresh),
             CreateSchemaStatement createSchema => RendersCreateSchema
                 ? CreateSchema(createSchema.Schema)
                 : string.Empty,
@@ -2193,6 +2194,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     protected static string Marked(int index) =>
         Marker + index.ToString(CultureInfo.InvariantCulture) + Marker;
+
+    private string RenderRefresh(RefreshStatement refresh) =>
+        KeepsRowsOfViews
+            ? $"REFRESH MATERIALIZED VIEW {(refresh.IsConcurrent ? "CONCURRENTLY " : "")}{QualifyTable(refresh.View)}"
+            : string.Empty;
 
     private string RenderDelete(DeleteStatement delete)
     {

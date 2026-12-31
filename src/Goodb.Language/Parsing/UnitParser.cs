@@ -86,6 +86,7 @@ internal sealed partial class UnitParser
         ("insert", CommandKind.Insert),
         ("update", CommandKind.Update),
         ("delete", CommandKind.Delete),
+        (RefreshWord, CommandKind.Refresh),
     ];
 
     // The words that begin a unit or a group of them; a group holds only units.
@@ -2359,13 +2360,24 @@ internal sealed partial class UnitParser
         }
         else
         {
-            CursorHere?.Expects(new ExpectedWords([.. Commands.Select(x => x.Word)]));
+            CursorHere?.Expects(
+                new ExpectedWords([
+                    .. Commands
+                        .Where(x => !_isOfAMigration || x.Kind != CommandKind.Refresh)
+                        .Select(x => x.Word),
+                ])
+            );
 
             ErrorWhereClauseMayStart(
-                $"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'"
+                $"expected 'insert', 'update', 'delete', or 'refresh' but found '{Describe(Current)}'"
             );
 
             return null;
+        }
+
+        if (kind == CommandKind.Refresh)
+        {
+            return ParseRefresh(name, parameters);
         }
 
         _pos++; // kind keyword

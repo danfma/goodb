@@ -104,6 +104,7 @@ internal static class ProjectCheck
                 return SchemaReader.ProblemsOf(x, settings.Naming, settings.Database);
             }),
             .. entities.Views.Problems,
+            .. RelationNameRules.OfViews(entities.Views.Views, declared, settings),
             .. ProblemsOfNames(files, declared, settings),
             .. FunctionNameRules.Problems(
                 schemas,

@@ -95,7 +95,9 @@ internal static class MutationJudge
     )
     {
         var convention = settings.Naming;
-        var written = WrittenViews(command, root, module, entities).ToList();
+        var written = WrittenViews(command, root, module, entities)
+            .Concat(RefreshRules.Problems(command, module, entities))
+            .ToList();
 
         if (written.Count > 0)
         {
@@ -235,13 +237,14 @@ internal static class MutationJudge
         EntityCatalog entities
     ) =>
         command
-            .Preceding.Select(x =>
-                (
-                    Entity: entities.Find(x.Command.RootEntity, module),
-                    Location: x.Command.RootLocation
-                )
+            .Preceding.Select(x => x.Command)
+            .Where(x => x.Kind != CommandKind.Refresh)
+            .Select(x => (Entity: entities.Find(x.RootEntity, module), Location: x.RootLocation))
+            .Concat(
+                command.Kind == CommandKind.Refresh
+                    ? []
+                    : [(Entity: (CatalogEntity?)root, Location: command.RootLocation)]
             )
-            .Append((Entity: root, Location: command.RootLocation))
             .Where(x => x.Entity?.Model.IsView == true)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.ViewIsNoTable,
@@ -399,6 +402,12 @@ internal static class MutationJudge
         bool isPreceding = false
     )
     {
+        // It has a name alone, which RefreshRules judged.
+        if (command.Kind == CommandKind.Refresh)
+        {
+            return true;
+        }
+
         var ownAssignments = new EquatableArray<Assignment>([
             .. command.Assignments.Where(x => !x.IsCopied),
         ]);

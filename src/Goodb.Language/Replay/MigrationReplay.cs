@@ -160,6 +160,7 @@ internal static class MigrationReplay
                 ReplayedViewRules.Check(
                     migration,
                     state,
+                    rules,
                     file.Statements[file.Statements.Count - 1]
                 );
             }

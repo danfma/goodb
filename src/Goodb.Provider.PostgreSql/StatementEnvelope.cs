@@ -109,7 +109,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
             throw refusal;
         }
 
-        return (int)_statements.Single().RecordsAffected;
+        return ChangedRows.Of(_statements.Single());
     }
 
     /// <summary>Runs the statements and answers each.</summary>

@@ -36,7 +36,7 @@ internal static class RelationNameRules
     /// </summary>
     public static IEnumerable<DiagnosticInfo> OfViews(
         IReadOnlyList<ResolvedView> views,
-        IReadOnlyList<SchemaModel> schemas,
+        IEnumerable<SchemaModel> schemas,
         ProjectSettings settings
     )
     {

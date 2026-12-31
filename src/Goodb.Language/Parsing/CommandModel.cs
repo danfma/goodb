@@ -44,6 +44,9 @@ internal enum CommandKind
 
     /// <summary><c>delete</c></summary>
     Delete,
+
+    /// <summary><c>refresh</c> of a materialized view (099), which writes no row that anybody counts.</summary>
+    Refresh,
 }
 
 /// <summary>A single authored write command (003: <c>insert|update|delete Entity alias …</c>).</summary>
@@ -89,6 +92,14 @@ internal sealed record CommandModel(
 
     /// <summary>Where <c>skip locked</c> stands on a bounded <c>update</c>, or null.</summary>
     public LocationInfo? SkipLocked { get; init; }
+
+    /// <summary>Where <c>concurrently</c> stands on a <c>refresh</c> (099), or null.</summary>
+    public LocationInfo? Concurrently { get; init; }
+
+    /// <summary>
+    /// The <c>refresh</c> commands that run after this one, where it is the last of the mutation that gives a result (099).
+    /// </summary>
+    public EquatableArray<CommandModel> Following { get; init; }
 
     /// <summary>The block <c>atomic</c> (070) that holds the command, or null.</summary>
     public AtomicBlock? Block { get; init; }

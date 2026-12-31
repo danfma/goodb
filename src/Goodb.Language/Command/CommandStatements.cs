@@ -37,6 +37,10 @@ internal sealed record TranslatedCommand(
     IReadOnlyList<string> ConflictKey
 )
 {
+    /// <summary>What a command translates to that writes no value and filters by none, as a <c>refresh</c> (099).</summary>
+    public static TranslatedCommand OfNoValues { get; } =
+        new([], [], [], [], [], InsertOmissions.None, [], []);
+
     /// <summary>What it does to the collections with a table (048).</summary>
     public IReadOnlyList<CollectionWrite> Collections { get; init; } = [];
 
@@ -66,6 +70,11 @@ internal static class CommandStatements
     {
         var entity = root.Model;
         var table = EntityTables.Of(entity, root.DefaultSchema, convention);
+
+        if (cmd.Kind == CommandKind.Refresh)
+        {
+            return new RefreshStatement(table, IsConcurrent: cmd.Concurrently is not null);
+        }
 
         if (cmd.Kind == CommandKind.Insert)
         {

@@ -3608,6 +3608,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM697 — a <c>refresh</c> of what keeps no rows, or one that the database would refuse (099).</summary>
+    public static readonly DiagnosticDescriptor InvalidRefresh = new(
+        id: "ORM697",
+        title: "Invalid refresh",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM698 — a <c>where</c> and its <c>or where</c> are all always part of the query (102).</summary>
     public static readonly DiagnosticDescriptor AlternativesWithoutWhen = new(
         id: "ORM698",

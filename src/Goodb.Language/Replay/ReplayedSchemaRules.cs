@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -64,6 +65,27 @@ internal sealed class ReplayedSchemaRules
         }
 
         Register(migration, changed, live);
+    }
+
+    /// <summary>
+    /// What has the name of a view that keeps its rows, or of an index of it (099), at the end of a migration that these
+    /// rules have checked.
+    /// </summary>
+    public IReadOnlyList<DiagnosticInfo> NamesTakenFrom(IReadOnlyList<ResolvedView> views)
+    {
+        // An entity has the owners from zero on. The views are gathered again for each migration.
+        static int OwnerOf(int view) => -1 - view;
+
+        var problems = views
+            .SelectMany((x, i) => x.Indexes.Count == 0 ? [] : _names.AddView(OwnerOf(i), x))
+            .ToList();
+
+        for (var i = 0; i < views.Count; i++)
+        {
+            _names.Remove(OwnerOf(i));
+        }
+
+        return problems;
     }
 
     /// <summary>

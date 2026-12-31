@@ -23,7 +23,7 @@ public sealed class ParityTests
     // Told by 'create' alone, among the numbers of the collections with a table.
     private const int CollectionMoveNumber = 418;
 
-    // Checked against a database by the tool (049, 063, 084), not during schema or unit compilation.
+    // Checked against a database by the tool (049, 063, 084, 099), not during schema or unit compilation.
     private static readonly string[] NeverReported =
     [
         "ORM436",
@@ -35,6 +35,7 @@ public sealed class ParityTests
         "ORM665",
         "ORM690",
         "ORM691",
+        "ORM699",
     ];
 
     // 060, 077 and 095: of a property of the project, which no file is the place of.

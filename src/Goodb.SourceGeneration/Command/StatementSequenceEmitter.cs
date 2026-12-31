@@ -98,10 +98,14 @@ internal static class StatementSequenceEmitter
             }
 
             var batched = runs[i]
-                .Select(x => StepOf(x, ++written, steps.Count, methodName, result))
+                .Select(x => StepOf(x, ++written, methodName, result))
+                .Where(x => !x.Run.Step.IsRefresh || SentRefresh.IsEver(w))
                 .ToList();
 
-            EmitRun(w, cancellationToken, batched, taken, policed, readsValues, items);
+            if (batched.Count > 0)
+            {
+                EmitRun(w, cancellationToken, batched, taken, policed, readsValues, items);
+            }
 
             if (block is not null && IsLastOfItsBlock(runs, i))
             {
@@ -109,7 +113,14 @@ internal static class StatementSequenceEmitter
             }
         }
 
-        w.Line($"return {MethodScope.Result};");
+        if (!mutation.GivesNothing)
+        {
+            w.Line($"return {MethodScope.Result};");
+        }
+        else if (terminal.Block is null && !SentRefresh.IsEver(w))
+        {
+            SentRefresh.WriteNothing(w);
+        }
 
         w.Close();
         return w.ToString().TrimEnd('\n');
@@ -216,7 +227,29 @@ internal static class StatementSequenceEmitter
                 readsValues
             );
         }
-        else if (steps.Count == 1)
+        else if (steps.All(x => x.Run.Step.IsRefresh))
+        {
+            SentRefresh.Write(
+                w,
+                () => EmitTogether(w, cancellationToken, steps, taken, policed, readsValues)
+            );
+        }
+        else
+        {
+            EmitTogether(w, cancellationToken, steps, taken, policed, readsValues);
+        }
+    }
+
+    private static void EmitTogether(
+        SourceWriter w,
+        string cancellationToken,
+        IReadOnlyList<StepToWrite> steps,
+        HashSet<string> taken,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues
+    )
+    {
+        if (steps.Count == 1)
         {
             EmitAlone(w, cancellationToken, steps[0], policed, readsValues);
         }
@@ -257,14 +290,14 @@ internal static class StatementSequenceEmitter
     private static StepToWrite StepOf(
         RunStep run,
         int position,
-        int count,
         string methodName,
         StepResult result
     )
     {
-        if (position == count)
+        if (run.IsTerminal)
         {
-            return new StepToWrite(run, result, string.Empty, IsLast: true);
+            // Of a mutation that gives nothing, the last statement is as the ones before it.
+            return new StepToWrite(run, result, string.Empty, IsLast: !run.Step.IsRefresh);
         }
 
         // The suffix of a binding starts with '_', so that of a command without a name is no binding's.
@@ -290,8 +323,10 @@ internal static class StatementSequenceEmitter
         bool readsValues
     )
     {
-        foreach (var step in steps)
-        {
+        // A batch of nothing else is sent, or not, whole.
+        var isOfRefreshes = steps.All(x => x.Run.Step.IsRefresh);
+
+        void WriteStatement(StepToWrite step) =>
             SqlStatementWriter.Write(
                 w,
                 MethodScope.Statement + step.Suffix,
@@ -302,6 +337,10 @@ internal static class StatementSequenceEmitter
                 locksRows: false,
                 readsValues
             );
+
+        foreach (var step in steps.Where(x => isOfRefreshes || !x.Run.Step.IsRefresh))
+        {
+            WriteStatement(step);
         }
 
         var batch = MethodScope.Batch + steps[0].Suffix;
@@ -311,6 +350,20 @@ internal static class StatementSequenceEmitter
         foreach (var step in steps)
         {
             var statement = MethodScope.Statement + step.Suffix;
+
+            if (step.Run.Step.IsRefresh && !isOfRefreshes)
+            {
+                SentRefresh.Write(
+                    w,
+                    () =>
+                    {
+                        WriteStatement(step);
+                        w.Line($"{batch}.AddCount({statement});");
+                    }
+                );
+
+                continue;
+            }
 
             // A command whose result no name holds is the only one that is let go without a row.
             var mayGiveNoRow = step.Run.Binding is null && step.Run.Step.MayReturnNoRow;

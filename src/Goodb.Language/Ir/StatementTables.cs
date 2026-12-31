@@ -79,6 +79,10 @@ internal static class StatementTables
 
                 break;
 
+            case RefreshStatement refresh:
+                tables.Add(refresh.View);
+                break;
+
             case SelectBlock block:
                 VisitBlock(block, tables);
                 break;
