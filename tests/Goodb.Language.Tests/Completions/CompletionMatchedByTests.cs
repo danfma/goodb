@@ -144,6 +144,12 @@ public sealed class CompletionMatchedByTests
         "update Shift s matched by s.venue == venue, s.name == name { s.note = note } else insert same except s.|",
         "note"
     )]
+    [Arguments("insert Shift s matched by s.venue, s.name { … } else update { s.venue.| }", "")]
+    [Arguments("insert Shift s matched by s.id { … } else update { s.venue.| }", "id")]
+    [Arguments(
+        "update Shift s matched by s.venue == venue, s.name == name { s.venue.| } else insert { s.id = id }",
+        ""
+    )]
     public async Task What_the_key_has_is_not_offered_as_what_is_updated(
         string body,
         string expected

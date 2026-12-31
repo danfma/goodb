@@ -101,6 +101,17 @@ internal static class RowMemberItems
 
         var naming = subject.Catalog.Naming;
 
+        if (expected.Key is { } key)
+        {
+            var columns = new WrittenColumns(entity, subject.Catalog, naming);
+
+            // A reference is of the key as a whole, whichever part of it is written.
+            if (columns.Writes(reference.Name, columns.OfKeys(key)))
+            {
+                return [];
+            }
+        }
+
         if (subject.Catalog.Target(entity, reference) is not { } target)
         {
             return [];
@@ -258,8 +269,7 @@ internal static class RowMemberItems
     )
     {
         var columns = new WrittenColumns(entity, subject.Catalog, subject.Catalog.Naming);
-        var ofKeys = columns.OfPrimaryKey();
-        ofKeys.UnionWith(columns.Of(expected.Key) ?? []);
+        var ofKeys = columns.OfKeys(expected.Key);
 
         return Assignable(entity, expected.Use, subject)
             .Where(x => !columns.Writes(x.Label, ofKeys));

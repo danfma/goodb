@@ -247,7 +247,8 @@ names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, 
 - In `from c in p.…`, a to-one reference is offered only where some path from it ends in a collection. `author`, of an entity
   that has none, was offered and refused (`ORM143`).
 - In the block of `else update`, and in that of `update … matched by`, a member that gives a column of the key is no longer offered
-  (`ORM091`): with `matched by s.venue`, where `venue` is `by (buffet shared, id)`, that is `buffet`.
+  (`ORM091`): with `matched by s.venue`, where `venue` is `by (buffet shared, id)`, that is `buffet`. No part of
+  such a reference is either, as `s.venue.id`.
 - After `same except`, neither the members of `matched by` nor those that give a column of it are offered (`ORM591`).
 
 ### Editors — completion offers the rows alone after `group` (#301)

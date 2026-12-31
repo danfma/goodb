@@ -5641,7 +5641,8 @@ internal sealed partial class UnitParser
             var (partRead, partPath, partLocation, partIsWhole) = ParseAssignmentPartPath(
                 alias,
                 column,
-                written
+                written,
+                notAssigned
             );
 
             if (!partRead)
@@ -5736,7 +5737,12 @@ internal sealed partial class UnitParser
         EquatableArray<string> Path,
         LocationInfo? Location,
         bool IsWhole
-    ) ParseAssignmentPartPath(string alias, string column, ICollection<string>? written)
+    ) ParseAssignmentPartPath(
+        string alias,
+        string column,
+        ICollection<string>? written,
+        IReadOnlyList<string>? key
+    )
     {
         var segments = new List<string>();
         var locations = new List<LocationInfo>();
@@ -5757,6 +5763,9 @@ internal sealed partial class UnitParser
                             column,
                             written ?? []
                         )
+                        {
+                            Key = key,
+                        }
                     );
                 }
 

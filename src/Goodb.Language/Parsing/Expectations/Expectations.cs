@@ -570,4 +570,8 @@ internal sealed record ExpectedReferenceAssignmentPart(
     string Alias,
     string Reference,
     ICollection<string> Written
-) : Expectation;
+) : Expectation
+{
+    /// <summary>The members of <c>matched by</c>, for what is updated after it; null in any other block.</summary>
+    public IReadOnlyList<string>? Key { get; init; }
+}

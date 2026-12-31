@@ -26,6 +26,9 @@ public sealed partial class CompletionAcceptanceTests
     private const int JudgedBothWays = 8;
     private const int JudgedBothWaysOfAShare = 400;
 
+    // How many members a path to a source is followed for, after the reference that is judged.
+    private const int MostSteps = 3;
+
     // How many places are asked at a time, until they gave enough items.
     private const int PlacesAtATime = 64;
 
@@ -626,26 +629,39 @@ public sealed partial class CompletionAcceptanceTests
         && diagnostic.Message.StartsWith($"'{item.Label}' takes ", StringComparison.Ordinal)
         && diagnostic.Message.Contains(", as in '", StringComparison.Ordinal);
 
-    // A reference is no source, and is right where the path goes on from it: something is offered after its '.'.
-    private static bool IsStepOfASource(DiagnosticInfo diagnostic, Replacement replacement)
+    // A reference is no source, and is right where the path goes on from it to one: the build takes some path of what is
+    // offered after it.
+    private static bool IsStepOfASource(DiagnosticInfo diagnostic, Replacement replacement) =>
+        diagnostic.Descriptor.Id == "ORM143"
+        && replacement.Item.Kind == CompletionKind.Reference
+        && diagnostic.Message == $"'{replacement.Item.Label}' is one row, not a collection"
+        && EndsInASource(
+            replacement.Place.Project,
+            Changed(replacement),
+            replacement.Word.Start + replacement.Item.Text.Length,
+            MostSteps
+        );
+
+    private static bool EndsInASource(JudgedProject project, ProjectFile file, int end, int steps)
     {
-        var (place, word, item) = replacement;
+        var dotted = file with { Text = file.Text.Insert(end, ".") };
+        var next = CompletionsIn(project, dotted, end + 1, new DeclarationComments()).Items;
 
-        if (
-            diagnostic.Descriptor.Id != "ORM143"
-            || item.Kind != CompletionKind.Reference
-            || diagnostic.Message != $"'{item.Label}' is one row, not a collection"
-        )
+        return next.Any(item =>
         {
-            return false;
-        }
+            var longer = dotted with { Text = dotted.Text.Insert(end + 1, item.Text) };
+            var last = end + 1 + item.Text.Length;
 
-        var end = word.Start + item.Text.Length;
-        var changed = Changed(replacement);
-        var goingOn = changed with { Text = changed.Text.Insert(end, ".") };
+            var isRefused = ProjectCheck
+                .Run(project.Reach.Of(longer), RepositoryProjects.Settings)
+                .Diagnostics.Any(x =>
+                    x.Descriptor.Id == "ORM143"
+                    && x.Location?.FilePath == file.Path
+                    && x.Location.TextSpan.Start == end + 1
+                );
 
-        return CompletionsIn(place.Project, goingOn, end + 1, new DeclarationComments()).Items.Count
-            > 0;
+            return !isRefused || (steps > 1 && EndsInASource(project, longer, last, steps - 1));
+        });
     }
 
     // Where a clause is put, what is wrong is that it comes out of order.

@@ -98,12 +98,12 @@ internal static class MemberItems
     )
     {
         var seen = new HashSet<(string Module, string Name)>();
-        var asked = new Queue<(CatalogEntity Owner, ReferenceModel Reference)>();
-        asked.Enqueue((owner, reference));
+        var pending = new Queue<(CatalogEntity Owner, ReferenceModel Reference)>();
+        pending.Enqueue((owner, reference));
 
-        while (asked.Count > 0)
+        while (pending.Count > 0)
         {
-            var (from, step) = asked.Dequeue();
+            var (from, step) = pending.Dequeue();
 
             if (step.Kind != ReferenceKind.Ref)
             {
@@ -117,6 +117,8 @@ internal static class MemberItems
 
             if (
                 subject.Catalog.Target(from, step) is not { } target
+                // One without a key is reached only by what the reference names (ORM098).
+                || !(step.HasExplicitKey || EntityColumns.HasIdentity(target.Model))
                 || !seen.Add((target.Module, target.Model.Name))
             )
             {
@@ -125,7 +127,7 @@ internal static class MemberItems
 
             foreach (var next in target.Model.References)
             {
-                asked.Enqueue((target, next));
+                pending.Enqueue((target, next));
             }
         }
 

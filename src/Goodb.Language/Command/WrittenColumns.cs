@@ -16,23 +16,30 @@ internal sealed class WrittenColumns(
     NamingConvention convention
 )
 {
+    private readonly Lazy<Dictionary<string, IReadOnlyList<string>>> _columnsByMember = new(() =>
+        EntityColumns.ColumnsByMember(
+            root.Model,
+            x => entities.ColumnsOf(root, x, convention),
+            convention
+        )
+    );
+
     public HashSet<string> OfPrimaryKey() =>
         new(entities.KeyOf(root, convention).Columns.Select(x => x.Column), StringComparer.Ordinal);
 
     /// <summary>The columns of <paramref name="members"/>, or null where one of them has none.</summary>
-    public HashSet<string>? Of(IEnumerable<string> members)
-    {
-        var columnsByMember = EntityColumns.ColumnsByMember(
-            root.Model,
-            x => entities.ColumnsOf(root, x, convention),
-            convention
+    public HashSet<string>? Of(IEnumerable<string> members) =>
+        UniqueKeys.Columns(
+            members,
+            x => _columnsByMember.Value.TryGetValue(x, out var columns) ? columns : null
         );
 
-        return UniqueKeys.Columns(
-            members,
-            x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
-        );
-    }
+    /// <summary>
+    /// The columns that no update of a conflict writes (083): those of the primary key, and of the <paramref name="key"/>
+    /// that the row was found by.
+    /// </summary>
+    public HashSet<string> OfKeys(IEnumerable<string> key) =>
+        new(OfPrimaryKey().Concat(Of(key) ?? []), StringComparer.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="member"/> writes one of <paramref name="columns"/>. A reference writes the columns of its

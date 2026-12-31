@@ -320,6 +320,29 @@ public sealed class CompletionPlaceTests
         await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("wanted");
     }
 
+    // One without a key cannot be reached (ORM098), unless the reference says by what.
+    [Test]
+    [Arguments("Shelf", "")]
+    [Arguments("Shelf by (code)", "shelf")]
+    public async Task A_reference_to_an_entity_without_a_key_starts_no_source(
+        string type,
+        string expected
+    )
+    {
+        var books = $$"""
+            module books
+            entity Shelf { code: Int @unique; books: Set<Book> }
+            entity Book { id: Int @primary; shelf: {{type}} }
+
+            """;
+
+        var labels = Asked.Labels(
+            $"{books}query q() {{ from b in Book select {{ b.id; n = count(from x in b.| select x) }} }}"
+        );
+
+        await Assert.That(string.Join(",", labels.Order())).IsEqualTo(expected);
+    }
+
     [Test]
     [Arguments("// from u in |")]
     [Arguments("/// entity |")]
