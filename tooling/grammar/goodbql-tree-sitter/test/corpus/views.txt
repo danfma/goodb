@@ -1,0 +1,55 @@
+==================
+A view, with the name of its table (099)
+==================
+
+@table("revenue")
+view ShopRevenue {
+  from s in Sale
+  where s.amount > 0
+  select { s.shop; view = s.view }
+}
+
+---
+
+(source_file
+  (view_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (number_literal))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (identifier)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))

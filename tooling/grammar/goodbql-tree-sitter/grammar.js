@@ -39,6 +39,7 @@ module.exports = grammar({
       $.trait_definition,
       $.record_definition,
       $.entity_definition,
+      $.view_definition,
       $.query_definition,
       $.mutation_definition,
       $.group_definition,
@@ -361,6 +362,16 @@ module.exports = grammar({
       'query',
       $.identifier,
       optional($.parameter_list),
+      '{',
+      repeat($.query_statement),
+      '}',
+    ),
+
+    // A query that the database keeps, which is read as an entity is (099): `view Name { from … select { … } }`.
+    view_definition: $ => seq(
+      optional($._annotations),
+      'view',
+      field('name', $.identifier),
       '{',
       repeat($.query_statement),
       '}',

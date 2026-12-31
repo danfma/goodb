@@ -2308,7 +2308,10 @@ internal sealed partial class UnitParser
         }
 
         _pos++; // kind keyword
-        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, IsNested: false));
+
+        CursorHere?.Takes(
+            new ExpectedSource(_cursor!.CurrentScope, IsNested: false) { IsWritten = true }
+        );
 
         if (Current.Kind != TokenKind.Identifier)
         {

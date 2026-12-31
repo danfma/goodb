@@ -319,6 +319,7 @@ internal static class UnitItems
 
         var entities = subject
             .Entities.VisibleFrom(subject.Module)
+            .Where(x => !expected.IsWritten || !x.Model.IsView)
             .Select(x => TypeItems.Of(x, subject));
 
         var aliases = subject

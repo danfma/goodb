@@ -2105,6 +2105,10 @@
         {
           "type": "trait_definition",
           "named": true
+        },
+        {
+          "type": "view_definition",
+          "named": true
         }
       ]
     }
@@ -2332,6 +2336,36 @@
         },
         {
           "type": "where_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "view_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "query_statement",
           "named": true
         }
       ]
@@ -2913,6 +2947,10 @@
   },
   {
     "type": "update",
+    "named": false
+  },
+  {
+    "type": "view",
     "named": false
   },
   {

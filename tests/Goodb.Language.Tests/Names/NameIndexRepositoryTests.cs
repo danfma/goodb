@@ -15,6 +15,7 @@ public sealed class NameIndexRepositoryTests
         "scalar",
         "record",
         "trait",
+        "view",
         "alias",
         "extending",
         "function",

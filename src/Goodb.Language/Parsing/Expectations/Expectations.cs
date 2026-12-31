@@ -247,6 +247,9 @@ internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expect
     /// <summary>Whether it follows <c>also</c>, which takes a query in parentheses or the name of one (098).</summary>
     public bool IsOfQueries { get; init; }
 
+    /// <summary>Whether a mutation writes to it, which it does to no view (099).</summary>
+    public bool IsWritten { get; init; }
+
     /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
     public bool IsAggregate { get; init; }
 }

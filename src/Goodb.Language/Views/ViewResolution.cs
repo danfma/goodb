@@ -57,7 +57,7 @@ internal sealed class ViewResolution(
             }
 
             _views.Add(resolved);
-            keep(view, resolved.Model);
+            keep(view, Declared(resolved.Model));
         }
 
         return new ResolvedViews(_views, _problems);
@@ -173,6 +173,43 @@ internal sealed class ViewResolution(
             Tables = tables,
             ReadsViews = [.. _views.Where(x => tables.Contains(x.Name))],
         };
+    }
+
+    // The view as the names of the units find its members. One that is selected by its name alone, as 'r.total', is
+    // declared where that name is, so that both have one declaration.
+    private EntityModel Declared(EntityModel view) =>
+        names is null
+            ? view
+            : view with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    .. view.Properties.Select(x =>
+                        x with
+                        {
+                            NameLocation = DeclarationOf(x.Name, x.NameLocation),
+                        }
+                    ),
+                ]),
+                References = new EquatableArray<ReferenceModel>([
+                    .. view.References.Select(x =>
+                        x with
+                        {
+                            NameLocation = DeclarationOf(x.Name, x.NameLocation),
+                        }
+                    ),
+                ]),
+            };
+
+    private LocationInfo? DeclarationOf(string member, LocationInfo? place)
+    {
+        if (place is null)
+        {
+            return null;
+        }
+
+        names!.Declare(place, member, NameKind.Member);
+
+        return names.StartingAt(place.FilePath, place.TextSpan.Start)?.Declaration ?? place;
     }
 
     private IEnumerable<string> ColumnsOf(

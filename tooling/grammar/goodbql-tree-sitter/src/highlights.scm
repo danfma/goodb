@@ -99,6 +99,8 @@
   "trait"
   ; 048: the members of the items of a collection
   "record"
+  ; 099: a query that is read as an entity is
+  "view"
   ; 042: a function of the database
   "function"
   ; 041: what a session holds
@@ -237,6 +239,7 @@
 (alias_definition name: (identifier) @type)
 (trait_definition name: (identifier) @type)
 (record_definition name: (identifier) @type)
+(view_definition name: (identifier) @type)
 
 ; Unit names: each becomes a method
 (query_definition "query" . (identifier) @function)

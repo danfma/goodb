@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
@@ -124,6 +125,32 @@ public sealed class ViewEditorTests
         await Assert
             .That(project.Diagnostics.Select(x => x.Descriptor.Id))
             .IsEquivalentTo(["ORM013"]);
+    }
+
+    [Test]
+    [Arguments("l.amount", "amount: Decimal")]
+    [Arguments("l.memo", "memo = s.note")]
+    public async Task A_member_is_declared_where_its_name_is_written_first(
+        string use,
+        string declaration
+    )
+    {
+        var text =
+            $"{Schema}\n\nview Large {{ from s in Sale select {{ s.amount; memo = s.note }} }}\nquery q() {{ from l in Large select {{ {use} }} }}";
+
+        var names = new NameIndex();
+
+        ProjectCheck.Run(
+            [new ProjectFile("app.goql", text)],
+            new ProjectSettings("", "", NamingConvention.SnakeCase, default),
+            names
+        );
+
+        var used = names.At("app.goql", text.IndexOf(use, StringComparison.Ordinal) + 2)!;
+
+        await Assert
+            .That(used.Declaration!.TextSpan.Start)
+            .IsEqualTo(text.IndexOf(declaration, StringComparison.Ordinal));
     }
 
     private static Goodb.SourceGeneration.Views.ResolvedView Resolved(string view)
