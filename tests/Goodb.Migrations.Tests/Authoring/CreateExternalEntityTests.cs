@@ -179,6 +179,39 @@ public sealed class CreateExternalEntityTests
             );
     }
 
+    // The key gains a part of an entity that the module of what leaves did not reach before, so it is found in no other way.
+    [Test]
+    [Arguments("external ", "", "keep entity Ticket")]
+    [Arguments("", "", "keep entity Ticket")]
+    [Arguments("external ", "entity Ticket { id: Int @primary }", "alter entity Ticket {")]
+    [Arguments("", "entity Ticket { id: Int @primary }", "alter entity Ticket {")]
+    public async Task What_leaves_stands_before_a_key_that_gains_a_reference_to_an_entity_of_another_module(
+        string word,
+        string stays,
+        string departure
+    )
+    {
+        var halls = "module halls; " + word + "entity Hall { id: Int @primary }";
+
+        var first = Created(
+            [],
+            halls,
+            "module m; external entity Seat { code: Uuid @primary } "
+                + "entity Ticket { id: Int @primary; seat: Seat }"
+        );
+
+        var second = Created(
+            [first],
+            halls,
+            "module m; external entity Seat { code: Uuid; hall: halls.Hall; rules { primary(hall, code) } } "
+                + stays
+        );
+
+        await Assert
+            .That(Statements(second))
+            .IsEquivalentTo([departure, "external entity Seat {"], CollectionOrdering.Matching);
+    }
+
     // The policy stays, and so does the reference that it reads: nothing leaves, and nothing has to go before it.
     [Test]
     public async Task What_a_policy_holds_does_not_leave_before_the_new_key_of_an_external_entity()
