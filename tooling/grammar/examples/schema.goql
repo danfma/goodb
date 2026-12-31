@@ -59,6 +59,18 @@ entity Book extending Versioned {
   }
 }
 
+# A query that the database keeps, and that a query reads as it reads an entity (099).
+view PublishedBook {
+  from b in Book
+  where b.status == "published"
+  select {
+    b.id
+    b.title
+    b.pages
+    b.author
+  }
+}
+
 entity Chapter {
   book: Book
   number: Int

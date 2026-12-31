@@ -10,5 +10,6 @@
 (rules_block "rules" @name) @item
 (declare_session "session" @context name: (identifier) @name) @item
 (declare_function (function_definition "function" @context name: (identifier) @name)) @item
+(declare_view "view" @context (entity_name name: (identifier) @name)) @item
 (declare_statement "declare" @name) @item
 (sql_block "sql" @name) @item

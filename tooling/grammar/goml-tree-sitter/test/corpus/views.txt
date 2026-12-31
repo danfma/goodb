@@ -1,0 +1,79 @@
+==================
+A view is made, stated again and dropped (099)
+==================
+
+create view PaidSale { from s in Sale where s.paid == true select { s.id } }
+alter @table("paid") view sales.PaidSale {
+  from s in Sale
+  select { s.id }
+}
+drop view sales.PaidSale
+create entity view { view: Int }
+
+---
+
+(source_file
+  (declare_view
+    (entity_name
+      (identifier))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (boolean_literal))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))))))
+  (declare_view
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (entity_name
+      (identifier)
+      (identifier))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))))))
+  (drop_view
+    (entity_name
+      (identifier)
+      (identifier)))
+  (create_entity
+    (entity_name
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

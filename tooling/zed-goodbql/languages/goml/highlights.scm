@@ -70,6 +70,24 @@
   "null"
   ; 089: reading a typed value inside a Json document
   "as"
+  ; 099: the query of a view
+  "from"
+  "select"
+  "join"
+  "left"
+  "let"
+  "order"
+  "ascending"
+  "descending"
+  "take"
+  "skip"
+  "pick"
+  "per"
+  "group"
+  "into"
+  "distinct"
+  "on"
+  "view"
 ] @keyword
 
 ((assignment modifier: (identifier) @keyword)
@@ -192,3 +210,19 @@
   (#eq? @keyword "shared"))
 (reference_by_part "with" @keyword)
 (reference_by_part holder: (identifier) @property)
+
+; The query of a view (099), captured as that of a schema is.
+(from_clause (identifier) @variable)
+(from_clause "in" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
+((from_clause "in" . (qualified_identifier . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
+((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
+(join_clause "in" . (identifier) @type)
+(join_clause "." . (identifier) @type)
+(join_clause module: (identifier) @property)
+(shape_field . (expression (identifier) @property) .)
+(shape_field member: (qualified_identifier (identifier) @property))
+(shape_field name: (identifier) @property)
+(group_key name: (identifier) @property)
+(let_clause name: (identifier) @variable.parameter @variable.special)

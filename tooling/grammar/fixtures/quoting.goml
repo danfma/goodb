@@ -35,3 +35,10 @@ sqlite::sql {
 }
 
 module app
+create view view { from s in shop.Sale where s.view == true select { s.view; n = s.id + 1 } }
+alter @table("seen") view shop.view {
+  from g in Sale
+  group g by g.shop into v
+  select { v.shop; total = sum(from s in v select s.amount) }
+}
+drop view shop.view

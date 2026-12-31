@@ -1,0 +1,29 @@
+// A query that the database keeps (099), which is read as an entity is. The tool writes the statements that drop a view
+// and make it again when a table that it reads changes: no file has to.
+module bookshop
+
+create view PublishedBook {
+  from b in Book
+  where b.status == "published"
+  select { b.id; b.title; b.pages }
+}
+
+create view LongBook {
+  from b in PublishedBook
+  where b.pages > 1000
+  select { b.id }
+}
+
+alter view PublishedBook {
+  from b in Book
+  where b.status == "published"
+  select {
+    b.id
+    b.title
+    b.pages
+    b.author
+  }
+}
+
+// A view holds no rows, so that nothing has to be allowed for it to go.
+drop view LongBook

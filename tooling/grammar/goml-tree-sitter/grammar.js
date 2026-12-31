@@ -39,19 +39,6 @@ module.exports = grammar(goodbql, {
   conflicts: ($, previous) => previous,
 
   rules: {
-    // A query in parentheses is only written in a 'query' (026), which no migration has.
-    expression: ($, previous) => choice(
-      ...previous.members.filter(member => member.name !== 'subquery_expression'),
-    ),
-
-    // Migrations have no queries, so function_call takes expressions only.
-    function_call: $ => prec(11, seq(
-      field('function', $.identifier),
-      '(',
-      optional(seq($.expression, repeat(seq(',', $.expression)))),
-      ')',
-    )),
-
     // A statement or change ends with ';', a new line, before '}', or at EOF (090). The compiler also goes on where a
     // 'sql' block follows on the same line without ';', and so does highlighting via `_missing_semicolon`.
     _end: $ => choice(';', $._line_end, $._missing_semicolon),
@@ -89,6 +76,8 @@ module.exports = grammar(goodbql, {
       $.drop_session,
       $.declare_function,
       $.drop_function,
+      $.declare_view,
+      $.drop_view,
       $.alter_module,
       $.alter_entity,
       $.alter_extension,
@@ -127,6 +116,20 @@ module.exports = grammar(goodbql, {
     declare_function: $ => seq(choice('create', 'alter'), $.function_definition),
 
     drop_function: $ => seq('drop', 'function', field('name', $.identifier), $._end),
+
+    // `create view …` and `alter view …`, which restate the view whole as a schema writes it (099).
+    declare_view: $ => seq(
+      choice('create', 'alter'),
+      optional($._annotations),
+      'view',
+      $.entity_name,
+      '{',
+      repeat($.query_statement),
+      '}',
+      $._end,
+    ),
+
+    drop_view: $ => seq('drop', 'view', $.entity_name, $._end),
 
     // `create`, or `external` and `adopt` of a table that the migrations do not make (049, 085).
     create_entity: $ => seq(
