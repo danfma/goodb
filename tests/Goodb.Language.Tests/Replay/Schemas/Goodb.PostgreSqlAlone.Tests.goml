@@ -4,3 +4,12 @@ create entity Parcel {
   id: Int @primary
   code: String
 }
+
+// Views (099).
+module couriers
+
+create view CodedParcel {
+  from p in Parcel
+  where p.code == "AB"
+  select { p.id; p.code }
+}

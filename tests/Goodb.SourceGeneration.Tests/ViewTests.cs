@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -235,6 +237,33 @@ public sealed class ViewTests
 
         await Assert.That(named).IsEmpty();
         await Assert.That(refused.Single()).Contains("'@unique' does not go on a view");
+    }
+
+    // 095: with one database the SQL is a constant beside a refusal of the others, and with two each has a file.
+    [Test]
+    [Arguments("PostgreSql", true)]
+    [Arguments("PostgreSql;Sqlite", false)]
+    public async Task What_creates_it_has_the_SQL_of_the_databases_of_the_project(
+        string databases,
+        bool isAlone
+    )
+    {
+        const string text =
+            "module app\nentity A { id: Int @primary }\nview B { from a in A select { a.id } }";
+
+        var driver = GeneratorTestHarness.CreateUntrackedDriver(
+            new Dictionary<string, string> { [TestOptionsProvider.Databases] = databases },
+            new TestAdditionalText("schema/app.goql", text)
+        );
+
+        var binding = driver
+            .RunGenerators(CSharpCompilation.Create("Views"))
+            .GetRunResult()
+            .GeneratedTrees.Select(x => x.ToString())
+            .Single(x => x.Contains("class BBinding :"));
+
+        await Assert.That(binding.Contains("CREATE VIEW")).IsEqualTo(isAlone);
+        await Assert.That(binding.Contains("(GoodbDatabases)")).IsEqualTo(isAlone);
     }
 
     [Test]

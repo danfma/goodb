@@ -68,23 +68,23 @@ public sealed class ViewSourceTests
     public async Task Its_binding_creates_it_in_each_database()
     {
         var source = UnitRun.Generated(
-            "view Long { from a in Article where a.title == \"it's\" && a.words > 3 select { a.title } }"
+            "view Lengthy { from a in Article where a.title == \"it's\" && a.words > 3 select { a.title } }"
         );
 
         await Assert.That(source).Contains("EntityBindings.RegisterView(Instance);");
         await Assert
             .That(source)
             .Contains(
-                "CREATE VIEW \"app\".\"long\" (\"title\") WITH (security_invoker = true) AS SELECT"
+                "CREATE VIEW \"app\".\"lengthy\" (\"title\") WITH (security_invoker = true) AS SELECT"
             );
-        await Assert.That(source).Contains("CREATE VIEW \"app.long\" (\"title\") AS SELECT");
+        await Assert.That(source).Contains("CREATE VIEW \"app.lengthy\" (\"title\") AS SELECT");
         await Assert.That(source).Contains("= 'it''s'");
         await Assert
             .That(source)
-            .Contains("WHERE oid = to_regclass('\"app\".\"long\"') AND relkind = 'v'");
+            .Contains("WHERE oid = to_regclass('\"app\".\"lengthy\"') AND relkind = 'v'");
         await Assert
             .That(source)
-            .Contains("WHERE type = 'view' AND name = 'app.long' COLLATE NOCASE");
+            .Contains("WHERE type = 'view' AND name = 'app.lengthy' COLLATE NOCASE");
         await Assert
             .That(source)
             .DoesNotContain("CREATE SCHEMA IF NOT EXISTS \"app\"; CREATE VIEW");

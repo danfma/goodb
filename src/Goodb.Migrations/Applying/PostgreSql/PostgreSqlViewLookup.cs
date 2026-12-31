@@ -4,6 +4,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Views;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -39,7 +40,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         var name = Renderer.QualifyTable(view.Name);
         var facts = new List<(string Kind, bool IsOfTheReader, string Lacking)>();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             Facts,
             writer =>
             {
@@ -161,7 +162,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             )
             .ConfigureAwait(false);
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             IsSameQuery,
             writer =>
             {
@@ -185,7 +186,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     }
 
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
-        session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken);
+        session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken);
 
     private static string NotCompared(string name, DbException failure) =>
         $"The query of the view {name} was not compared with that of the migrations: {failure.Message}";

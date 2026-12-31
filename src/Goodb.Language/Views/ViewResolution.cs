@@ -233,7 +233,7 @@ internal sealed class ViewResolution(
         NamingConvention naming
     ) =>
         ColumnNameRules
-            .Problems([model], project.Targets, naming)
+            .Problems([model], project.Targets, naming, project.Settings.Database)
             .Concat(EntityMemberNames.Problems([model], project.Targets, naming));
 
     // The members that a projection names are planned as those of a shape, whose plan says what each of them is.

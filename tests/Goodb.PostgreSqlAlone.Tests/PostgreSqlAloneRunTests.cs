@@ -50,6 +50,7 @@ public sealed class PostgreSqlAloneRunTests
         await Assert.That(returned.Code).IsEqualTo("CD");
         await Assert.That(returnedList.Select(x => x.Code)).IsEquivalentTo(["MN"]);
         await Assert.That((await session.ParcelCount()).Total).IsEqualTo(10);
+        await Assert.That((await session.CodedParcels()).Select(x => x.Id)).IsEquivalentTo([1]);
         await Assert.That(overview.Total).IsEqualTo(10);
         await Assert.That(overview.HasAny).IsTrue();
         await Assert.That(overview.Items.Count).IsEqualTo(10);

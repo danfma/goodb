@@ -38,7 +38,7 @@ internal static class ViewServerCheck
     )
     {
         var olderVersions = session.QueryAsync(
-            new AdmittedStatement(new PreparedStatement($"SELECT {Version} WHERE {IsTooOld}")),
+            new AdmittedStatement(new SqlStatement($"SELECT {Version} WHERE {IsTooOld}")),
             static reader => reader.GetValue<string>(0),
             cancellationToken
         );

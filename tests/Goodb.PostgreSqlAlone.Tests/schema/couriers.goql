@@ -7,6 +7,13 @@ entity Parcel {
   code: String
 }
 
+# 099: what creates it is of PostgreSQL alone too.
+view CodedParcel {
+  from p in Parcel
+  where p.code == "AB"
+  select { p.id; p.code }
+}
+
 record ParcelRow {
   id: Int
   code: String
@@ -55,6 +62,11 @@ stream query parcel_codes() {
   from p in Parcel
   order by p.id
   select { code = p.code.ToLower() }
+}
+
+query coded_parcels() {
+  from c in CodedParcel
+  select c
 }
 
 query parcel_count() {
