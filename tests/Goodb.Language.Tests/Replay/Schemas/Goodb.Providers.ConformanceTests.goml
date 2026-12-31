@@ -2450,6 +2450,9 @@ create entity CastColumn {
   number: Int @postgres::column_type("numeric")
   key: Uuid @postgres::column_type("varchar(36)")
   code: String @postgres::column_type("varchar(40)")
+  scaled: Int @postgres::column_type("numeric(12,2)", force: true)
+  maybe: Int?
+  other: Uuid?
 }
 create module json_values
 create entity JsonEvent {

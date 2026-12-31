@@ -497,7 +497,8 @@ Everything else is `ORM668`, which says what to write instead:
 - **A scalar to a type that is not its base**: go through the base, as in `(p.quantity as Int) as String`.
 
 A cast to the type that the value has already is `ORM669`. `as` is not taken in a `check`, a policy, an index, a `@default` or a
-migration (`ORM674`), and the item of a `Map` is cast in parentheses: `(p.labels["size"]) as Int`.
+migration (`ORM674`), and the item of a `Map` is cast in parentheses: `(p.labels["size"]) as Int`. The item is of the base of a scalar, as the C# type of
+the map is.
 
 **A column under a cast does not use its index.** `where p.number as String == text` reads every row; to find a row by a number, compare
 the column with a parameter of its own type.

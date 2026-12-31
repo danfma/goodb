@@ -300,7 +300,7 @@ public sealed class ValueCastConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
-        await session.AddCastColumn(1, 42, Guid.Parse(Key), "17");
+        await session.AddCastColumn(1, 42, Guid.Parse(Key), "17", 42);
 
         if (provider == "postgres")
         {
@@ -317,6 +317,41 @@ public sealed class ValueCastConformanceTests
         await Assert.That(row.Total).IsEqualTo("42");
         await Assert.That(row.Key).IsEqualTo(Key);
         await Assert.That(row.Code).IsEqualTo(17);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_is_computed_from_a_column_with_a_scale_has_the_digits_of_its_type(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddCastColumn(1, 42, Guid.Parse(Key), "17", 42);
+
+        if (provider == "postgres")
+        {
+            await harness.ExecuteAsync("UPDATE value_casts.cast_column SET key = upper(key)");
+        }
+
+        var row = (await session.ComputedColumns())[0];
+        var group = (await session.ComputedGroups())[0];
+
+        using var _ = Assert.Multiple();
+
+        await Assert.That(row.Plain).IsEqualTo("42");
+        await Assert.That(row.Next).IsEqualTo("43");
+        await Assert.That(row.Fallback).IsEqualTo("43");
+        await Assert.That(row.Choice).IsEqualTo("43");
+        await Assert.That(row.OtherChoice).IsEqualTo("43");
+        await Assert.That(row.Greatest).IsEqualTo("43");
+        await Assert.That(row.DistinctGreatest).IsEqualTo("43");
+        await Assert.That(row.OfLet).IsEqualTo("43");
+        await Assert.That(row.Key).IsEqualTo(Key);
+        await Assert.That(group.Next).IsEqualTo("43");
+        await Assert.That(group.Greatest).IsEqualTo("43");
+        await Assert.That(group.Count).IsEqualTo("1");
     }
 
     [Test]

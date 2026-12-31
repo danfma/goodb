@@ -760,6 +760,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             {
                 Sql = new NotExpr(operand.Sql),
                 Member = null,
+                Scalar = null,
                 Converted = null,
                 Input = null,
             };

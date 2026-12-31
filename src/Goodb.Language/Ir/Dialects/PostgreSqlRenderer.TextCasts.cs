@@ -23,19 +23,11 @@ internal sealed partial class PostgreSqlRenderer
         cast.ReadsText ? ReadText(cast, operand) : WriteText(cast, operand);
 
     // A column of another type holds the same value in another form: a numeric may have a point, and a text upper case.
-    // So may what is computed from one.
-    private string WriteText(TextCastExpr cast, string operand)
-    {
-        var hasOwnType =
-            cast.Operand is ParamExpr || StoredColumn.Of(cast.Operand) is { ColumnType: null };
-
-        if (cast.From.Name == "Uuid")
-        {
-            return hasOwnType ? AsText(operand) : "lower(" + AsText(operand) + ")";
-        }
-
-        return AsText(hasOwnType ? operand : RenderCast(operand, cast.From, cast.From));
-    }
+    // So may what is computed from one, whatever gives it out, so only a parameter is known to have the type itself.
+    private string WriteText(TextCastExpr cast, string operand) =>
+        cast.Operand is ParamExpr ? AsText(operand)
+        : cast.From.Name == "Uuid" ? "lower(" + AsText(operand) + ")"
+        : AsText(RenderCast(operand, cast.From, cast.From));
 
     private static string AsText(string sql) => "CAST(" + sql + " AS text)";
 

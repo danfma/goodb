@@ -28,6 +28,9 @@ entity CastColumn {
   number: Int @postgres::column_type("numeric")
   key: Uuid @postgres::column_type("varchar(36)")
   code: String @postgres::column_type("varchar(40)")
+  scaled: Int @postgres::column_type("numeric(12,2)", force: true)
+  maybe: Int?
+  other: Uuid?
 }
 
 mutation add_cast_number(id: Int, tiny: Byte, small: Short, whole: Int, big: Long, single: Float, maybe: Int?, key: Uuid, price: Decimal, email: CastEmail) {
@@ -53,12 +56,13 @@ mutation add_cast_text(id: Int, content: String) {
   }
 }
 
-mutation add_cast_column(id: Int, number: Int, key: Uuid, code: String) {
+mutation add_cast_column(id: Int, number: Int, key: Uuid, code: String, scaled: Int) {
   insert CastColumn c {
     c.id = id
     c.number = number
     c.key = key
     c.code = code
+    c.scaled = scaled
   }
 }
 
@@ -139,6 +143,35 @@ query cast_columns() {
     total = sum(from x in CastColumn select x.number) as String
     key = c.key as String
     code = c.code as Int
+  }
+}
+
+# What is computed from a column with a scale, on its way through what gives a value out (092).
+query computed_columns() {
+  from c in CastColumn
+  let inner = max(from x in CastColumn select x.scaled + 1)
+  order by c.id
+  select c {
+    id
+    plain = c.scaled as String
+    next = (c.scaled + 1) as String
+    fallback = (c.maybe ?? (c.scaled + 1)) as String
+    choice = (c.id > 0 ? c.scaled + 1 : c.id) as String
+    other_choice = (c.id > 0 ? c.id + c.scaled : c.maybe) as String
+    greatest = max(from x in CastColumn select x.scaled + 1) as String
+    distinct_greatest = max(from x in CastColumn select distinct x.scaled + 1) as String
+    of_let = inner as String
+    key = (c.other ?? c.key) as String
+  }
+}
+
+query computed_groups() {
+  from c in CastColumn
+  group c by next = c.scaled + 1 into g
+  select {
+    next = g.next as String
+    greatest = max(from x in g select x.scaled + 1) as String
+    count = count(g) as String
   }
 }
 

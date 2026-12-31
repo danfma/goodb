@@ -102,6 +102,27 @@ stream query item_names(min: optional Int) {
   }
 }
 
+# Casts (092): a text is read by functions of the provider on SQLite, which are native callbacks.
+query cast_item(id: Uuid) {
+  from i in Item
+  where i.id == id
+  select {
+    tiny = i.name as Byte
+    small = i.name as Short
+    whole = i.name as Int
+    big = i.name as Long
+    single = i.name as Float
+    wide = i.name as Double
+    exact = i.name as Decimal
+    key = i.name as Uuid
+    flag = i.name as Bool
+    day = i.name as Date
+    label = "A-" + (i.quantity as String)
+    own = i.id as String
+    rate = i.quantity as Decimal / 4
+  }
+}
+
 # A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
 stream query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
   from i in Item

@@ -217,6 +217,14 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "places", await Places(session), "crossed/crossed/1")
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
+        && Matches(
+            provider,
+            "casts",
+            await Casts(session),
+            "7/7/7/7/7/7/7/-/-/-/A-3/True/0.75 -/-/-/-/-1.5/-1.5/-1.50/-/-/-/A-3/True/0.75 "
+                + "-/-/-/-/-/-/-/True/-/-/A-3/True/0.75 -/-/-/-/-/-/-/-/True/-/A-3/True/0.75 "
+                + "-/-/-/-/-/-/-/-/-/2026-12-30/A-3/True/0.75 -/-/-/-/-/-/-/-/-/-/A-3/True/0.75"
+        )
         && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
         && Matches(provider, "upsert", await Upserts(session), "0 - - 1 2/3.5")
         && Matches(
@@ -487,6 +495,46 @@ static async Task<string> Tickets(ISession session)
         CultureInfo.InvariantCulture,
         $"{(opened.Id > 0 ? "key" : "none")} {opened.Status}/{opened.Weight:0.0}/{opened.OpenedAt.Kind}/{opened.Version} {version} {(imported.Id == written ? imported.Version : -1)}"
     );
+}
+
+// One text of each kind and one that is no value, each read as every type that a text is cast to (092).
+static async Task<string> Casts(ISession session)
+{
+    var key = Guid.NewGuid();
+    string[] texts = ["7", "-1.50", key.ToString("D"), "true", "2026-12-30", "seven"];
+    var read = new List<string>();
+
+    foreach (var text in texts)
+    {
+        var id = Guid.NewGuid();
+        await session.CreateItem(id, text, 3, "{}");
+        var row = (await session.CastItem(id)).Single();
+
+        read.Add(
+            string.Join(
+                '/',
+                Text(row.Tiny),
+                Text(row.Small),
+                Text(row.Whole),
+                Text(row.Big),
+                Text(row.Single),
+                Text(row.Wide),
+                Text(row.Exact),
+                row.Key is { } found ? (found == key).ToString() : "-",
+                row.Flag?.ToString() ?? "-",
+                row.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-",
+                row.Label,
+                row.Own == id.ToString("D"),
+                row.Rate.ToString("0.00", CultureInfo.InvariantCulture)
+            )
+        );
+    }
+
+    return string.Join(' ', read);
+
+    static string Text<T>(T? value)
+        where T : struct, IFormattable =>
+        value?.ToString(null, CultureInfo.InvariantCulture) ?? "-";
 }
 
 // The units of a group, one of them with its SQL assembled when it runs.

@@ -19,6 +19,7 @@ public sealed class ValueCastTests
         scalar Quantity extending Int
         scalar Mail extending String @csharp("Sample.Email", converter: "Sample.EmailConverter")
         scalar Cents extending Int
+        scalar Shut extending Bool
         alias Amount = Decimal
 
         record Line {
@@ -57,6 +58,32 @@ public sealed class ValueCastTests
           number: Quantity @primary
           part: Part
           inside: Box?
+          slot: Slot?
+          kept: Map<String, Quantity>
+          open: Shut
+        }
+
+        entity Slot {
+          shelf: Quantity
+          place: Int
+
+          rules {
+            primary(shelf, place)
+          }
+        }
+
+        entity Peg {
+          slot: Slot
+          order: Quantity
+
+          rules {
+            primary(slot, order)
+          }
+        }
+
+        entity Hook {
+          id: Int @primary
+          peg: Peg
         }
         """;
 
@@ -216,6 +243,10 @@ public sealed class ValueCastTests
     [Arguments("from b in Box select b { number; v = b.part.quantity as TYPE }")]
     [Arguments("from p in Part select p { id; v = session::share as TYPE }")]
     [Arguments("from p in Part select p { id; v = given as TYPE }")]
+    [Arguments("from s in Slot select s { shelf; place; v = s.shelf as TYPE }")]
+    [Arguments("from b in Box select b { number; v = b.slot.shelf as TYPE }")]
+    [Arguments("from h in Hook select h { id; v = h.peg.order as TYPE }")]
+    [Arguments("from h in Hook select h { id; v = h.peg.slot.shelf as TYPE }")]
     public async Task A_scalar_keeps_its_name_and_goes_to_its_base_alone(string body)
     {
         string Unit(string type) => $"query q(given: Quantity) {{ {body.Replace("TYPE", type)} }}";
@@ -235,12 +266,19 @@ public sealed class ValueCastTests
         string Unit(string type) =>
             $$"""
                 mutation m(id: Uuid) {
-                  with held = (update Part p where p.id == id set { p.whole = 1 } returning p.quantity)
-                  update Part p where p.id == id set { p.whole = held as {{type}} }
+                  atomic {
+                    with held = (update Part p where p.id == id set { p.whole = 1 } returning p.quantity)
+                    update Part p where p.id == id set { p.whole = held as {{type}} }
+                  }
                 }
                 """;
 
-        await Assert.That(Run(Unit("Int")).Diagnostics.Select(x => x.Id)).DoesNotContain("ORM669");
+        await Assert
+            .That(
+                Run(Unit("Int")).Diagnostics.Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            )
+            .IsEmpty();
+
         await Assert.That(Run(Unit("Cents")).Diagnostics.Select(x => x.Id)).Contains("ORM668");
     }
 
@@ -290,6 +328,97 @@ public sealed class ValueCastTests
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    // A key is read whole where a parameter or a binding holds it, so no part of one loses its scalar (092).
+    [Test]
+    [Arguments(
+        "query q(slot: Slot) { from s in Slot select s { shelf; v = slot.shelf as Int } }",
+        "ORM342"
+    )]
+    [Arguments(
+        "query q(slot: Slot) { from s in Slot select s { shelf; v = slot as Int } }",
+        "ORM342"
+    )]
+    [Arguments(
+        "query q(box: Box) { from b in Box select b { number; v = box.number as Int } }",
+        "ORM342"
+    )]
+    [Arguments("query q(box: Box) { from b in Box select b { number; v = box as Int } }", "ORM342")]
+    [Arguments(
+        """
+            mutation m(id: Uuid) {
+              atomic {
+                with held = (insert Slot s { s.shelf = 1; s.place = 2 })
+                update Part p where p.id == id set { p.whole = held.shelf as Int }
+              }
+            }
+            """,
+        "ORM022"
+    )]
+    [Arguments(
+        """
+            mutation m(id: Uuid) {
+              atomic {
+                with held = (insert Slot s { s.shelf = 1; s.place = 2 })
+                update Part p where p.id == id set { p.whole = held as Int }
+              }
+            }
+            """,
+        "ORM342"
+    )]
+    public async Task A_part_of_a_key_that_is_held_is_refused_and_not_cast(string unit, string id)
+    {
+        await Assert.That(Run(unit).Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    // A collection of values holds those of the base, as its C# type says (092).
+    [Test]
+    public async Task An_item_of_a_map_is_of_the_base_of_its_scalar()
+    {
+        string Unit(string type) =>
+            $$"""query q() { from b in Box select b { number; v = (b.kept["k"]) as {{type}} } }""";
+
+        await Assert
+            .That(Run(Unit("Int")).Diagnostics.Select(x => x.Id))
+            .IsEquivalentTo(["ORM669"]);
+        await Assert.That(Run(Unit("String")).Diagnostics).IsEmpty();
+        await Assert.That(Run(Unit("Quantity")).Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("b.open")]
+    [Arguments("(given)")]
+    [Arguments("held")]
+    public async Task What_is_denied_is_a_plain_Bool(string value)
+    {
+        string Unit(string type) =>
+            $$"""
+                query q(given: Shut) {
+                  from b in Box
+                  let held = b.open
+                  select b { number; v = (!{{value}}) as {{type}} }
+                }
+                """;
+
+        await Assert.That(Run(Unit("Shut")).Diagnostics).IsEmpty();
+        await Assert
+            .That(Run(Unit("Bool")).Diagnostics.Select(x => x.Id))
+            .IsEquivalentTo(["ORM669"]);
+    }
+
+    [Test]
+    [Arguments("p.whole == p.code as Decimal")]
+    [Arguments("p.code as Decimal == p.whole")]
+    public async Task A_whole_column_keeps_its_index_beside_a_text_that_is_cast(string predicate)
+    {
+        var result = Run($"query q() {{ from p in Part where {predicate} select p {{ id }} }}");
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        await Assert
+            .That(string.Join("\n", result.GeneratedTrees.Select(x => x.ToString())))
+            .Contains(" AS INTEGER) AND ");
     }
 
     private static string Query(string value) =>

@@ -158,11 +158,34 @@ internal sealed class ScopeTypes(
             or NullTestExpression
             or MembershipExpression
             or LikeExpression => new ReceiverType.OfValue("Bool"),
-            ArithmeticExpression arithmetic => Of(arithmetic.Left) ?? Of(arithmetic.Right),
-            CoalesceExpression coalesce => Of(coalesce.Left) ?? Of(coalesce.Right),
-            ChoiceExpression choice => Of(choice.Then) ?? Of(choice.Otherwise),
+            ArithmeticExpression arithmetic => WithScalar(
+                Of(arithmetic.Left) ?? Of(arithmetic.Right),
+                scalar: null
+            ),
+            CoalesceExpression coalesce => OfEither(coalesce.Left, coalesce.Right),
+            ChoiceExpression choice => OfEither(choice.Then, choice.Otherwise),
             _ => null,
         };
+
+    // What is one or the other of two values is of a scalar where both are, or where the other is written (092).
+    private ReceiverType? OfEither(Expression first, Expression second)
+    {
+        var one = Of(first);
+        var other = Of(second);
+
+        var scalar =
+            first.Unwrapped is LiteralExpression ? ScalarOf(other)
+            : second.Unwrapped is LiteralExpression || ScalarOf(one) == ScalarOf(other)
+                ? ScalarOf(one)
+            : null;
+
+        return WithScalar(one ?? other, scalar);
+    }
+
+    private static string? ScalarOf(ReceiverType? type) => (type as ReceiverType.OfValue)?.Scalar;
+
+    private static ReceiverType? WithScalar(ReceiverType? type, string? scalar) =>
+        type is ReceiverType.OfValue value ? value with { Scalar = scalar } : type;
 
     // 'map[key]' (047) is one of the rows of a map of entities. That of a map of values has no members to offer.
     private ReceiverType? OfItem(ItemExpression item) => ElementOf(Of(item.Receiver));

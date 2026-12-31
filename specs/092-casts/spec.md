@@ -36,7 +36,9 @@ select {
   a narrower one; `Decimal`, `Float` and `Double` to `String`, which the two databases write with other digits; `DateTime`
   to `Date`, which depends on the time zone.
 - **FR-004**: A cast to the type that the value already has is refused, and says so (`ORM669`).
-- **FR-005**: No cast fails when the statement runs, on either database, whatever the text holds.
+- **FR-005**: No cast fails when the statement runs, on either database, whatever the text holds. This is about texts and
+  about the values of a type: what another program wrote in a column of another database type and is no value of the
+  member, as `NaN` or a number out of range in the `numeric` column of an `Int`, fails as reading that member does.
 - **FR-006**: A text is a value exactly when it is written as Goodb writes it, the same on both databases:
 
 | To | The text |
@@ -60,6 +62,10 @@ What the issue leaves open takes the reading that refuses, which a later version
   on converting by themselves.
 - `Byte` to `String` is not in the table, so it is refused; `(x as Int) as String` says it.
 - A scalar goes to its base and to nothing else, and only its base goes to it: `(x as Int) as String`.
+- The item of a `Map` is of the base of its scalar, as the C# type of the collection is: `(p.sizes["k"]) as Int` over a
+  `Map<String, Size>` is `ORM669`, and it goes where an `Int` goes.
+- A part of a composite key that a parameter or a binding holds is not read alone, with a cast or without, so there is
+  nothing to cast; the part is a parameter of its own.
 - A scalar is not checked against its `@min` and the like, as a value that is read is not.
 - A value inside a `Json` goes on having the nine types of 089.
 

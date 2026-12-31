@@ -474,6 +474,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             GroupExpr group => IsFlat(group.Inner),
             ComparedWholeExpr whole => IsFlat(whole.Operand),
             CastExpr cast => IsFlat(cast.Operand),
+            TextCastExpr cast => IsFlat(cast.Operand),
             FitExpr fit => IsFlat(fit.Operand),
             NegateExpr negation => IsFlat(negation.Operand),
             ArithmeticExpr sum => IsFlat(sum.Left) && IsFlat(sum.Right),
