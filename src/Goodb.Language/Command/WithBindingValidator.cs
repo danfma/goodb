@@ -22,7 +22,8 @@ internal sealed class WithBindingValidator(
 {
     private readonly Dictionary<string, BoundValue> _values = new(System.StringComparer.Ordinal);
 
-    public bool Validate(CommandModel mutation, CatalogEntity root)
+    /// <summary>Checks what the bindings of the mutation hold and what each is assigned to in a later one.</summary>
+    public bool ValidateInBindings(CommandModel mutation)
     {
         var isValid = true;
 
@@ -52,8 +53,14 @@ internal sealed class WithBindingValidator(
             }
         }
 
-        return ValidateAssignments(mutation, root) && isValid;
+        return isValid;
     }
+
+    /// <summary>
+    /// Checks what the bindings are assigned to in the main statement, once <see cref="ValidateInBindings"/> read them.
+    /// </summary>
+    public bool ValidateInMain(CommandModel mutation, CatalogEntity root) =>
+        ValidateAssignments(mutation, root);
 
     private bool ValidateAssignments(CommandModel command, CatalogEntity root)
     {

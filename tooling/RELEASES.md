@@ -19,6 +19,12 @@
 - The converter of old syntax advises the same for a plain value compared with a reference there, and no longer to
   rewrite the statement as an `insert`.
 
+### Language — the errors of a `with` are told beside those of the main statement (#227)
+
+- A mutation whose main statement was refused told nothing of what was wrong in its `with` bindings until that was
+  corrected. One build now tells what is wrong with each statement by itself, in the order of the text. Whether the value
+  of a binding fits where the main statement writes it is still told once the statements are right by themselves.
+
 ### Language — what a message advises about a rule can be written as it says (#198)
 
 - A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in

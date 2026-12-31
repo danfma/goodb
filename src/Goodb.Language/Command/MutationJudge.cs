@@ -125,6 +125,7 @@ internal static class MutationJudge
             ]),
         };
 
+        var found = new List<DiagnosticInfo>();
         var expandedOk = true;
 
         command = SameAssignmentExpander.Expand(
@@ -132,7 +133,7 @@ internal static class MutationJudge
             root,
             entities,
             convention,
-            diagnostics,
+            found,
             out var terminalExpandedOk
         );
 
@@ -154,7 +155,7 @@ internal static class MutationJudge
                         boundRoot,
                         entities,
                         convention,
-                        diagnostics,
+                        found,
                         out var stepExpandedOk
                     );
 
@@ -179,38 +180,20 @@ internal static class MutationJudge
             };
         }
 
-        if (
-            !Validate(
-                command,
-                root,
-                module,
-                entities,
-                convention,
-                settings.RunsOnSqliteAlone,
-                diagnostics
-            )
-        )
-        {
-            return null;
-        }
+        var isRight = ValidateStatements(
+            command,
+            root,
+            module,
+            entities,
+            convention,
+            settings.RunsOnSqliteAlone,
+            found
+        );
 
-        if (new ReturningValidator(command, root).Untellable() is { } untellable)
-        {
-            diagnostics.Add(untellable);
-
-            return null;
-        }
+        diagnostics.AddRange(InOrderOfTheText(command, found));
 
         var planned =
-            ValidateBindings(
-                command,
-                root,
-                module,
-                entities,
-                convention,
-                settings.RunsOnSqliteAlone,
-                diagnostics
-            ) && expandedOk
+            isRight && expandedOk
                 ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
                 : null;
 
@@ -235,11 +218,65 @@ internal static class MutationJudge
         return planned;
     }
 
-    // Each `with` binding's command against its (possibly different) entity, then what each binding holds against what
-    // it is assigned to (FR-021/FR-022).
-    private static bool ValidateBindings(
+    // Each statement is held to its own rules, whatever is wrong with another. What the bindings hold is judged once all
+    // of them are accepted, and where the main statement writes it once that is accepted too.
+    private static bool ValidateStatements(
         CommandModel command,
         CatalogEntity root,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        bool runsOnSqliteAlone,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var mainOk = Validate(
+            command,
+            root,
+            module,
+            entities,
+            convention,
+            runsOnSqliteAlone,
+            diagnostics
+        );
+
+        if (mainOk && new ReturningValidator(command, root).Untellable() is { } untellable)
+        {
+            diagnostics.Add(untellable);
+            mainOk = false;
+        }
+
+        var bindingsOk = ValidateBindings(
+            command,
+            module,
+            entities,
+            convention,
+            runsOnSqliteAlone,
+            diagnostics
+        );
+
+        // What a refused binding holds is not known, so nothing is said of where it is assigned.
+        if (!bindingsOk)
+        {
+            return false;
+        }
+
+        var bindingValues = new WithBindingValidator(command.Name, module, entities, diagnostics);
+        var valuesOk = bindingValues.ValidateInBindings(command);
+
+        return mainOk && bindingValues.ValidateInMain(command, root) && valuesOk;
+    }
+
+    // The bindings are written before the main statement, and judged after it. A mutation of one statement keeps the order
+    // of the rules.
+    private static IEnumerable<DiagnosticInfo> InOrderOfTheText(
+        CommandModel command,
+        List<DiagnosticInfo> found
+    ) => command.Preceding.Count == 0 ? found : found.OrderBy(x => x.Location?.TextSpan.Start ?? 0);
+
+    // Each `with` binding's command against its (possibly different) entity (FR-021/FR-022).
+    private static bool ValidateBindings(
+        CommandModel command,
         string module,
         EntityCatalog entities,
         NamingConvention convention,
@@ -304,9 +341,7 @@ internal static class MutationJudge
             }
         }
 
-        var bindingValues = new WithBindingValidator(command.Name, module, entities, diagnostics);
-
-        return bindingsOk && bindingValues.Validate(command, root);
+        return bindingsOk;
     }
 
     private static bool Validate(

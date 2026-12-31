@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -160,6 +161,127 @@ public sealed class WithBindingTypeTests
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    // Each statement is written on a line of its own, and what is wrong is told as 'line: code'.
+    [Test]
+    [Arguments(
+        "with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.id)",
+        "insert Article r { r.id = a; r.title = name; r.writer = id; r.hits = 1 }",
+        "1: ORM635, 2: ORM635"
+    )]
+    [Arguments(
+        "with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.id)",
+        "insert Article r { r.id = a; r.title = name; r.writer.id = id; r.hits = 1 }",
+        "1: ORM635"
+    )]
+    [Arguments(
+        "with a = (insert Article x { x.id = id; x.title = name; x.writer.id = id; x.hits = 1 } returning x.id)",
+        "insert Article r { r.id = a; r.title = name; r.writer = id; r.hits = 1 }",
+        "2: ORM635"
+    )]
+    // The value of a binding that is refused is not judged where it is written.
+    [Arguments(
+        "with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.title)",
+        "insert Article r { r.id = id; r.title = name; r.writer.id = id; r.hits = a }",
+        "1: ORM635"
+    )]
+    // A binding that is no value, beside a main statement that is wrong and one that is right.
+    [Arguments(
+        "with a = (insert Author x { x.id = id; x.name = name; x.age = 1 } returning x)",
+        "insert Article r { r.id = id; r.title = name; r.writer = id; r.hits = 1 }",
+        "1: ORM045, 2: ORM635"
+    )]
+    [Arguments(
+        "with a = (insert Author x { x.id = id; x.name = name; x.age = 1 } returning x)",
+        "insert Article r { r.id = id; r.title = name; r.writer.id = id; r.hits = 1 }",
+        "1: ORM045"
+    )]
+    [Arguments(
+        "with a = (insert Nobody x { x.id = id })",
+        "insert Article r { r.id = id; r.title = name; r.writer = id; r.hits = 1 }",
+        "1: ORM010, 2: ORM635"
+    )]
+    // The main statement gives a missing value and no row alike.
+    [Arguments(
+        "with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.id)",
+        "update Author r where r.id == a set { r.name = name } returning r.nickname",
+        "1: ORM635, 2: ORM150"
+    )]
+    // The value of a binding is not judged in a main statement that is refused, as by a member that does not exist.
+    [Arguments(
+        "with a = (insert Author x { x.id = id; x.name = name; x.age = 1 } returning x.name)",
+        "insert Article r { r.id = id; r.title = name; r.writer.id = id; r.hits = 1; r.nope = a }",
+        "2: ORM011"
+    )]
+    [Arguments(
+        "with a = (insert Author x { x.id = id; x.name = name; x.age = 1 } returning x.name)",
+        "insert Article r matched by r.id { r.id = id; r.title = name; r.writer.id = id; r.hits = 1 } else update { r.nope = a }",
+        "2: ORM011"
+    )]
+    // What 'same' cannot copy is said of each statement in its place.
+    [Arguments(
+        "with a = (insert Author x matched by x.id { x.id = id; x.name = name; x.age = 1 } else update same except x.nickname returning x.id)",
+        "insert Author r matched by r.id { r.id = id; r.name = name; r.age = 1 } else update same except r.nickname",
+        "1: ORM591, 2: ORM591"
+    )]
+    public async Task Errors_of_a_binding_and_of_the_main_statement_are_told_together_in_order(
+        string binding,
+        string main,
+        string expected
+    )
+    {
+        var result = Run($"mutation m(id: Int, name: String) {{\n{binding}\n{main}\n}}");
+
+        var start = Schema.Count(x => x == '\n');
+
+        var told = result.Diagnostics.Select(x =>
+            $"{x.Location.GetLineSpan().StartLinePosition.Line - start}: {x.Id}"
+        );
+
+        await Assert.That(string.Join(", ", told)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Errors_of_several_bindings_and_of_the_main_statement_are_told_in_order()
+    {
+        var result = Run(
+            """
+            mutation m(id: Int, name: String) {
+              with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.id)
+              with b = (insert Article y { y.id = a; y.title = name; y.writer = id; y.hits = 1 } returning y.id)
+              insert Article r { r.id = b; r.title = name; r.writer = id; r.hits = 1 }
+            }
+            """
+        );
+
+        await Assert
+            .That(string.Join(", ", result.Diagnostics.Select(x => x.Id)))
+            .IsEqualTo("ORM635, ORM635, ORM635");
+
+        var starts = result.Diagnostics.Select(x => x.Location.SourceSpan.Start).ToList();
+
+        await Assert.That(starts).IsInOrder();
+        await Assert.That(starts.Distinct().Count()).IsEqualTo(3);
+    }
+
+    // The bindings are right by themselves, and one is written where another type goes.
+    [Test]
+    public async Task A_value_of_another_type_in_a_binding_is_told_beside_the_error_of_the_main_statement()
+    {
+        var result = Run(
+            """
+            mutation m(id: Int, name: String) {
+              with a = (insert Author x { x.id = id; x.name = name; x.age = 1 } returning x.name)
+              with b = (insert Article y { y.id = id; y.title = name; y.writer.id = id; y.hits = a } returning y.id)
+              insert Article r { r.id = b; r.title = name; r.writer = id; r.hits = a }
+            }
+            """
+        );
+
+        await Assert
+            .That(string.Join(", ", result.Diagnostics.Select(x => x.Id)))
+            .IsEqualTo("ORM044, ORM635");
     }
 
     private static async Task AssertRefused(
