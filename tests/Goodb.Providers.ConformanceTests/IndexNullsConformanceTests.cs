@@ -262,6 +262,32 @@ public sealed class IndexNullsConformanceTests
     }
 
     [Test]
+    public async Task Status_tells_an_index_that_became_that_of_a_deferrable_constraint()
+    {
+        string[] texts =
+        [
+            Bare,
+            "alter entity Sale { add unique(shop, code, nulls: same, name: \"by_code\") }",
+        ];
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, texts);
+
+        await database.ExecuteAsync(
+            "DROP INDEX shop.by_code; ALTER TABLE shop.sale "
+                + "ADD CONSTRAINT by_code UNIQUE NULLS NOT DISTINCT (shop, code) DEFERRABLE"
+        );
+
+        var status = await IndexDrift.StatusAsync(database, texts);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+
+        await Assert
+            .That(string.Join('\n', status.Divergences.Select(x => x.Message)))
+            .Contains("it is deferrable, and the declared one is not");
+    }
+
+    [Test]
     [Arguments(
         "CREATE UNIQUE INDEX by_code ON \"shop.sale\" (shop, IFNULL(code, ''), (code IS NULL))",
         null
