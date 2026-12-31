@@ -74,7 +74,8 @@ internal sealed class SqliteForeignKeyCheckTimes
 
     private static IReadOnlyList<string> ColumnsOf(List<SqliteToken> element, int references)
     {
-        var key = element.FindIndex(0, references, x => x.Is("foreign"));
+        // The nearest one: SQLite takes two rules of a table with no comma between them.
+        var key = element.FindLastIndex(references - 1, references, x => x.Is("foreign"));
 
         // FOREIGN KEY (…) of the table, or the column that the clause is of.
         return key >= 0 && key + 1 < references && element[key + 1].Is("key")

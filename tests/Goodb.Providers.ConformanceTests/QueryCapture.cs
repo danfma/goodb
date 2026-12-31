@@ -13,6 +13,18 @@ public class QueryCapture : DispatchProxy
     private ISession _session = null!;
     private object? _query;
 
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod!.Name != nameof(ISession.QueryListAsync))
+        {
+            return targetMethod.Invoke(_session, args);
+        }
+
+        _query = args![0];
+
+        throw new NotSupportedException("The query is kept, and not run.");
+    }
+
     /// <summary>The query that <paramref name="call"/> sends to a session of the database of <paramref name="session"/>.</summary>
     public static CompiledQuery<TRow> Of<TRow>(
         ISession session,
@@ -28,17 +40,5 @@ public class QueryCapture : DispatchProxy
 
         return capture._query as CompiledQuery<TRow>
             ?? throw new InvalidOperationException("The method sent no such query.", stopped);
-    }
-
-    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-    {
-        if (targetMethod!.Name != nameof(ISession.QueryListAsync))
-        {
-            return targetMethod.Invoke(_session, args);
-        }
-
-        _query = args![0];
-
-        throw new NotSupportedException("The query is kept, and not run.");
     }
 }

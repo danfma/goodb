@@ -73,6 +73,10 @@ public sealed class CheckedAtMigrationConformanceTests
         "CREATE TABLE \"app.team\" (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL)",
     ];
 
+    private static IMigrationDatabase PostgreSql => PostgreSqlMigrationDatabase.Instance;
+
+    private static IMigrationDatabase Sqlite => SqliteMigrationDatabase.Instance;
+
     [Test]
     public async Task PostgreSql_takes_the_other_time_and_gives_it_back()
     {
@@ -191,6 +195,12 @@ public sealed class CheckedAtMigrationConformanceTests
     )]
     [Arguments(
         "CHECK (team_id > 0) CONSTRAINT of_team REFERENCES \"app.team\" DEFERRABLE INITIALLY DEFERRED",
+        true
+    )]
+    // SQLite asks for no comma between two rules of a table.
+    [Arguments(
+        ", FOREIGN KEY (id) REFERENCES \"app.player\" (id)"
+            + " FOREIGN KEY (team_id) REFERENCES \"app.team\" (id) DEFERRABLE INITIALLY DEFERRED",
         true
     )]
     public async Task Sqlite_status_tells_the_other_time_in_both_directions(
@@ -798,10 +808,6 @@ public sealed class CheckedAtMigrationConformanceTests
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM244");
         await Assert.That(await sqlite.DataAsync("app.team")).IsEmpty();
     }
-
-    private static IMigrationDatabase PostgreSql => PostgreSqlMigrationDatabase.Instance;
-
-    private static IMigrationDatabase Sqlite => SqliteMigrationDatabase.Instance;
 
     // The code by which a migration refuses a database that was taken over with that clause, or null once it applied it
     // and 'status' finds nothing to say.
