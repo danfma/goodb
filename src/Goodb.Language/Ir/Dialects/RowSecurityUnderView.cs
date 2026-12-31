@@ -60,7 +60,7 @@ internal static class RowSecurityUnderView
         var message = Said(Escaped(view), "\"%s\".\"%s\"", "%s");
 
         return " DECLARE held record; BEGIN "
-            + $"SELECT * INTO held FROM ({Question(reads, ownReads)}) AS tables(schema_name, table_name, said) LIMIT 1; "
+            + $"SELECT schema_name, table_name, said INTO held FROM ({Question(reads, ownReads)}) AS tables(schema_name, table_name, said) LIMIT 1; "
             + $"IF held.table_name IS NOT NULL THEN RAISE EXCEPTION USING MESSAGE = format({Literal($"{Code}: {message}")}, "
             + "replace(held.schema_name, '\"', '\"\"'), replace(held.table_name, '\"', '\"\"'), CASE held.said WHEN '' THEN '' ELSE ' through ''' || held.said || '''' END); END IF; END ";
     }
