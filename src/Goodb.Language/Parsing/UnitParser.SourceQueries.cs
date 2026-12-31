@@ -60,21 +60,7 @@ internal sealed partial class UnitParser
     }
 
     // Whether a 'from' follows the 'let's that start here, which are then of a query that has one.
-    private bool FromFollowsLets() => IsAhead((index, depth) => depth == 0 && StartsFrom(index));
-
-    // Whether the query that a 'let' names here is a source further on, where the name is in scope. One that is not
-    // written yet is not known, and neither is one of another name for it.
-    private bool IsSourceAhead(string name) =>
-        IsAhead(
-            (index, _) =>
-                StartsFrom(index)
-                    ? IsNameAlone(index + 3, name)
-                    : IsAlso(index) && IsNameAlone(index + 1, name)
-        );
-
-    // Whether a word from here to the end of what is around it is the one that is sought, given its index and how many
-    // brackets are open before it.
-    private bool IsAhead(System.Func<int, int, bool> isSought)
+    private bool FromFollowsLets()
     {
         var depth = 0;
 
@@ -94,16 +80,61 @@ internal sealed partial class UnitParser
                     }
 
                     break;
-                // The whole header of the next query or mutation, which the depth of a body asks for: this one lacks a bracket.
-                case TokenKind.Identifier when StartsDeclaration(i, depth + 1):
-                    return false;
-                case TokenKind.Identifier when isSought(i, depth):
+                case TokenKind.Identifier when depth == 0 && StartsFrom(i):
                     return true;
             }
         }
 
         return false;
     }
+
+    // Whether the query that a 'let' names here is a source further on, where the name is in scope. One that is not
+    // written yet is not known, and neither is one of another name for it. Only what an editor offers asks for it: where
+    // the unit ends is a guess while it lacks a bracket, and nothing is refused for it.
+    private bool IsSourceAhead(string name)
+    {
+        var depth = 0;
+
+        for (var i = _pos; _tokens[i].Kind != TokenKind.EndOfFile && !StartsUnit(i); i++)
+        {
+            switch (_tokens[i].Kind)
+            {
+                case TokenKind.LeftParen or TokenKind.LeftBrace or TokenKind.LeftBracket:
+                    depth++;
+                    break;
+                case TokenKind.RightParen or TokenKind.RightBrace or TokenKind.RightBracket:
+                    depth--;
+
+                    if (depth < 0)
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TokenKind.Identifier when IsSource(i, name):
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The header of a query or a mutation with the start of its parameters, which 'query where (b.id > 0)', a name before
+    // a clause, has not.
+    private bool StartsUnit(int index)
+    {
+        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
+
+        return At(0) is { Kind: TokenKind.Identifier, Text: "query" or "mutation" }
+            && At(1).Kind == TokenKind.Identifier
+            && At(2).Kind == TokenKind.LeftParen
+            && (At(3).Kind == TokenKind.RightParen || At(4).Kind == TokenKind.Colon);
+    }
+
+    private bool IsSource(int index, string name) =>
+        StartsFrom(index)
+            ? IsNameAlone(index + 3, name)
+            : IsAlso(index) && IsNameAlone(index + 1, name);
 
     private bool IsAlso(int index) =>
         _tokens[index].Text == AlsoWord

@@ -198,6 +198,20 @@ public sealed class CompletionViewTests
         await Assert.That(Asked.Labels(Baskets + unit)).Contains("note").And.DoesNotContain("sale");
     }
 
+    // A name that is written as the word of a unit does not end the look for the source.
+    [Test]
+    [Arguments("query")]
+    [Arguments("mutation")]
+    public async Task A_reference_is_not_offered_in_a_source_after_a_name_that_is_a_word_of_units(
+        string name
+    )
+    {
+        var unit =
+            $"query q({name}: Int) {{ let p = (from b in Basket where b.id == {name} where (b.id > 0) select {{ b.id; b.| }}) let r = (from b in Basket where b.id == {name} where (b.id > 0) select {{ b.id }}) from x in p select x }}";
+
+        await Assert.That(Asked.Labels(Baskets + unit)).Contains("note").And.DoesNotContain("sale");
+    }
+
     // A query that is not closed yet does not take the source of the next unit for its own.
     [Test]
     [Arguments("query q() { let p = (from b in Basket select { b.id; b.|")]
