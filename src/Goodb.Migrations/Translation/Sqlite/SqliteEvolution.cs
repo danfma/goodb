@@ -143,8 +143,8 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
         return guarded is null
             ? null
-            : $"\"{guarded.Table.Name}\" has a '@policy', which SQLite cannot hold; write "
-                + "'@postgres::policy' if SQLite may keep its rows without it";
+            : $"\"{guarded.Table.Name}\" has a 'policy', which SQLite cannot hold; write "
+                + "'postgres::policy' if SQLite may keep its rows without it";
     }
 
     private static bool HasPolicyOfEveryDatabase(PhysicalTable table) =>

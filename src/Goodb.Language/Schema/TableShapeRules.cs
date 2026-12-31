@@ -161,7 +161,7 @@ internal static class TableShapeRules
             yield return Invalid(
                 keys[1].Location,
                 $"entity '{entity.Name}' has more than one primary key, ({keys[0].Members}) and "
-                    + $"({keys[1].Members}); a key of several members is written @primary(a, b) in front of the entity"
+                    + $"({keys[1].Members}); a key of several members is written 'primary(a, b)' in the 'rules' block of the entity"
             );
         }
 

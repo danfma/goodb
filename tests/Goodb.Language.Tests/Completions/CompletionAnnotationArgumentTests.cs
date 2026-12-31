@@ -738,7 +738,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     // A rule of an entity is written in its 'rules', without '@': in front of it, nothing is offered inside it (085).
     private static string Declared(string annotation, string declaration, string body) =>
-        EntityRulePlacement.IsEntityRule(AnnotationNameOf(annotation))
+        RuleNaming.IsEntityRule(AnnotationNameOf(annotation))
             ? $"{declaration} {body[..^1]} rules {{ {annotation[1..]}; }} }}"
             : $"{annotation}\n{declaration} {body}";
 

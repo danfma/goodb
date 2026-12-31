@@ -226,8 +226,8 @@ internal static class EntityBindingEmitter
                 .Line(
                     "throw new global::System.NotSupportedException("
                         + Quote(
-                            $"The entity '{createTable.Entity}' has a '@policy', which this database cannot hold. "
-                                + "Write '@postgres::policy' to run it here without the isolation."
+                            $"The entity '{createTable.Entity}' has a 'policy', which this database cannot hold. "
+                                + "Write 'postgres::policy' to run it here without the isolation."
                         )
                         + ");"
                 )

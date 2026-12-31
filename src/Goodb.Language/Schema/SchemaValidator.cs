@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -618,7 +619,10 @@ internal static class SchemaValidator
             : new DiagnosticInfo(
                 DiagnosticDescriptors.ConstraintOfOneValue,
                 constraint.Location,
-                new EquatableArray<string>(["'@" + KindName(constraint.Kind) + "'", named])
+                new EquatableArray<string>([
+                    RuleNaming.Quoted(constraint.IsNamedAsRule, KindName(constraint.Kind)),
+                    named,
+                ])
             );
     }
 

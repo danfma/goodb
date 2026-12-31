@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -49,7 +50,10 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null);
+        var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null)
+        {
+            IsNamedAsRule = constraint.IsNamedAsRule,
+        };
 
         return IsCalling(expression, scope, "a check: a row is checked only when it is written")
             ? null
@@ -78,6 +82,7 @@ internal static class CheckDefinition
         var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null)
         {
             IsOfAnIndex = true,
+            IsNamedAsRule = index.IsNamedAsRule,
             Alias = alias,
         };
 
@@ -101,7 +106,11 @@ internal static class CheckDefinition
         List<DiagnosticInfo> diagnostics
     )
     {
-        var scope = new Scope(entity, members, convention, database, diagnostics, sessions);
+        // A policy is a rule wherever it was written.
+        var scope = new Scope(entity, members, convention, database, diagnostics, sessions)
+        {
+            IsNamedAsRule = true,
+        };
 
         return new PredicateTranslator(scope).Condition(policy.Condition);
     }
@@ -141,6 +150,8 @@ internal static class CheckDefinition
             : "a check";
 
         public bool IsOfAnIndex { get; init; }
+
+        public bool IsNamedAsRule { get; init; }
 
         /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
         public string? Alias { get; init; }
@@ -321,7 +332,8 @@ internal static class CheckDefinition
                     member.Name,
                     // A check has no word for true or false.
                     type == "Bool"
-                        ? $"write @check({member.Name}) or @check(!{member.Name})"
+                        ? $"write {RuleNaming.PrefixOf(IsNamedAsRule)}check({member.Name}) or "
+                            + $"{RuleNaming.PrefixOf(IsNamedAsRule)}check(!{member.Name})"
                         : ConstraintArguments.HowToWrite(type)
                 );
 

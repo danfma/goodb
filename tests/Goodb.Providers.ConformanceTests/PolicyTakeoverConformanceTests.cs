@@ -224,7 +224,7 @@ public sealed class PolicyTakeoverConformanceTests
 
         var refused = await database.ApplyAsync(PolicedEverywhere, another);
 
-        await Assert.That(refused.Refusal?.Message).Contains("'@policy'");
+        await Assert.That(refused.Refusal?.Message).Contains("'policy'");
 
         await database.ExecuteAsync(
             "CREATE TABLE \"app.note\" (tenant_id TEXT NOT NULL, id INTEGER NOT NULL PRIMARY KEY)"
@@ -239,7 +239,7 @@ public sealed class PolicyTakeoverConformanceTests
         var report = await recorder.BaselineAsync();
 
         await Assert.That(report.Refusal?.Message).IsNull();
-        await Assert.That(string.Join('\n', report.Notes)).Contains("'@policy'");
+        await Assert.That(string.Join('\n', report.Notes)).Contains("'policy'");
 
         await database.AppliesAsync(PolicedEverywhere, another, narrowed, AddText);
     }

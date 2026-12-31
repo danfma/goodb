@@ -26,7 +26,7 @@ internal static class AnnotationReader
     /// <c>remove</c>, so that a rule of an entity among them is named as it has to be written.
     /// </summary>
     public static List<Annotation> ReadInFront(TokenStream tokens, bool isInChange = false) =>
-        ReadAt(tokens, EntityRulePlacement.SiteOfAnnotations(tokens, isInChange));
+        ReadAt(tokens, OldRuleLookAhead.SiteOfAnnotations(tokens, isInChange));
 
     /// <summary>
     /// Reads the annotations after the type of a member: continues across lines (Rule 5), stopping before a top-level
@@ -160,11 +160,22 @@ internal static class AnnotationReader
             return $"'@{annotation.Name}' goes before '{declaration}', not after its name";
         }
 
-        var named = EntityRulePlacement.Quoted(annotation, annotation.Name);
+        var named = RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name);
+        var isEntityRule = RuleNaming.IsEntityRule(annotation.Name);
 
-        return annotation.IsNamedAsRule && site == OldRuleSite.Change
-            ? $"{named} does not go after the name of 'alter {declaration}': a rule is changed by 'add' and 'remove'"
-            : $"{named} goes in the 'rules' block of '{declaration}', not after its name";
+        if (isEntityRule && site == OldRuleSite.Change)
+        {
+            return $"{named} does not go after the name of 'alter {declaration}': a rule is changed by 'add' and 'remove'";
+        }
+
+        if (isEntityRule && site == OldRuleSite.Declaration)
+        {
+            return $"{named} goes in the 'rules' block of '{declaration}', not after its name";
+        }
+
+        return !isEntityRule && AnnotationCatalog.IsOfAMember(annotation.Name)
+            ? $"{named} goes after the type of a member, not after the name of '{declaration}'"
+            : $"{named} does not go after the name of '{declaration}'";
     }
 
     private static void Add(List<Annotation> annotations, Annotation? annotation)
@@ -252,8 +263,7 @@ internal static class AnnotationReader
             tokens.Report(
                 DiagnosticDescriptors.UnknownDatabaseAnnotation,
                 annotation.Location,
-                database.Text,
-                annotation.Name,
+                RuleNaming.Quoted(annotation.IsNamedAsRule, $"{database.Text}::{annotation.Name}"),
                 AnnotationCatalog.Listed()
             );
 
@@ -272,7 +282,7 @@ internal static class AnnotationReader
                 tokens.Report(
                     DiagnosticDescriptors.AnnotationTakesNoDatabase,
                     annotation.Location,
-                    annotation.Name
+                    RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name)
                 );
             }
 
@@ -289,7 +299,11 @@ internal static class AnnotationReader
 
         if (named is not null && definition.Refusal is { } refusal)
         {
-            tokens.Report(refusal.Descriptor, annotation.Location, refusal.Arguments);
+            tokens.Report(
+                refusal.Descriptor,
+                annotation.Location,
+                refusal.ArgumentsFor(annotation.IsNamedAsRule)
+            );
         }
 
         // Dropped, so that nothing else is said of it: without its prefix it would be another annotation.
@@ -416,7 +430,7 @@ internal static class AnnotationReader
         {
             Cursor = cursor,
             IsRule = isRule,
-            IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, string.Empty, isRule),
+            IsLeftOutsideRules = RuleNaming.IsLeftOutsideRules(tokens, string.Empty),
         };
     }
 
@@ -443,7 +457,7 @@ internal static class AnnotationReader
     {
         tokens.Said?.Word(name, isRule ? NameKind.Rule : NameKind.Annotation);
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
-        var prefix = EntityRulePlacement.PrefixOf(tokens, name.Text, isRule);
+        var prefix = RuleNaming.PrefixOf(tokens, name.Text, isRule);
 
         if (!tokens.Accept(TokenKind.LeftParen))
         {
@@ -465,7 +479,7 @@ internal static class AnnotationReader
             )
             {
                 IsRule = isRule,
-                IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, name.Text, isRule),
+                IsLeftOutsideRules = RuleNaming.IsLeftOutsideRules(tokens, name.Text),
                 HasRemovedTarget = hasRemovedTarget,
             };
         }
@@ -504,7 +518,7 @@ internal static class AnnotationReader
                 Cursor = body.Cursor,
                 ModuleWritten = body.ModuleWritten,
                 IsRule = isRule,
-                IsNamedAsRule = EntityRulePlacement.IsNamedAsRule(tokens, name.Text, isRule),
+                IsLeftOutsideRules = RuleNaming.IsLeftOutsideRules(tokens, name.Text),
                 Captured = captured,
                 HasRemovedTarget = body.HasRemovedTarget,
             };
@@ -862,7 +876,7 @@ internal static class AnnotationReader
 
         if (direction != "desc" && !(isOfIndex && direction == "asc"))
         {
-            var prefix = EntityRulePlacement.PrefixOf(tokens, forms.Annotation, forms.IsRule);
+            var prefix = RuleNaming.PrefixOf(tokens, forms.Annotation, forms.IsRule);
 
             tokens.Error(
                 isOfIndex
@@ -1151,7 +1165,7 @@ internal static class AnnotationReader
             DiagnosticDescriptors.FunctionNotCalledHere,
             tokens.LocationOf(at),
             written,
-            EntityRulePlacement.Quoted(tokens, annotation ?? string.Empty, isRule)
+            RuleNaming.Quoted(tokens, annotation ?? string.Empty, isRule)
         );
 
         return null;

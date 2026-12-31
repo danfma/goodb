@@ -1014,6 +1014,15 @@ internal sealed partial class MigrationParser
     {
         var afterName = AnnotationReader.ReadAfterName(_tokens, $"entity {entity.Name}", site);
 
+        // 'alter entity' has no rules of its own: a rule after its name is refused, and nothing else is said of it.
+        if (site == OldRuleSite.Change)
+        {
+            afterName.RemoveAll(x =>
+                x.Cursor == AnnotationCursor.None
+                && (RuleNaming.IsEntityRule(x.Name) || AnnotationCatalog.IsOfAMember(x.Name))
+            );
+        }
+
         return DeclarationAnnotations.Read(
             _tokens,
             [.. annotations, .. afterName],
@@ -1039,7 +1048,7 @@ internal sealed partial class MigrationParser
             _tokens.Report(
                 DiagnosticDescriptors.AnnotationWithoutDeclaration,
                 annotation.Location,
-                annotation.Name
+                RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name)
             );
         }
     }

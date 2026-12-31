@@ -39,7 +39,7 @@ public sealed class KeyPartNameTests
         await Assert
             .That(warning.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
             .IsEqualTo(
-                "'@unique' of 'Sheet' names 'enrollment', which brings the column 'student_id' that it does not name: "
+                "'unique' of 'Sheet' names 'enrollment', which brings the column 'student_id' that it does not name: "
                     + "name 'student_id' too, or write 'enrollment.id' in place of 'enrollment' for a key without 'student_id'"
             );
     }

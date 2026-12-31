@@ -700,9 +700,11 @@ internal sealed class SchemaParser
         var afterName = AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration);
         ExpectAtCursor("extending");
         var extends = ParseExtends();
+
         afterName.AddRange(
             AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration)
         );
+
         MemberNamesInAnnotations.Say(_tokens.Said, afterName, name, isOfEntity: true);
 
         var entityTarget = new AnnotationTarget(kind.Declaration(), name);
@@ -1646,7 +1648,7 @@ internal sealed class SchemaParser
             _tokens.Report(
                 DiagnosticDescriptors.AnnotationWithoutDeclaration,
                 annotation.Location,
-                annotation.Name
+                RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name)
             );
         }
     }

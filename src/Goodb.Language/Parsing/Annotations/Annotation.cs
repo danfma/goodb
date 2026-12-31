@@ -88,11 +88,11 @@ internal sealed record Annotation(
     /// <summary>Whether this was read as an unprefixed rule inside a <c>rules</c> block or <c>alter entity</c> (085).</summary>
     public bool IsRule { get; init; }
 
-    /// <summary>
-    /// Whether a message names this without <c>@</c>: a rule, or a rule of an entity that was left outside
-    /// <c>rules</c>, which only the place where it was read tells (085).
-    /// </summary>
-    public bool IsNamedAsRule { get; init; }
+    /// <summary>Whether it is read where only <c>rules</c> takes it, which only the place tells (085).</summary>
+    public bool IsLeftOutsideRules { get; init; }
+
+    /// <summary>Whether a message names this without <c>@</c>: a rule, or what has to be written as one.</summary>
+    public bool IsNamedAsRule => IsRule || IsLeftOutsideRules;
 
     /// <summary>
     /// Expectations buffered while reading this annotation's parentheses, published only once its target is known.

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Schema.Policies;
 
@@ -121,12 +122,20 @@ internal static class PolicyWarnings
             .Properties.SelectMany(member =>
                 member
                     .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                    .Select(x => (Members: (IReadOnlyList<string>)[member.Name], x.Location))
+                    .Select(x =>
+                        (Members: (IReadOnlyList<string>)[member.Name], x.Location, x.IsNamedAsRule)
+                    )
             )
             .Concat(
                 entity
                     .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                    .Select(x => (Members: (IReadOnlyList<string>)[.. x.Targets], x.Location))
+                    .Select(x =>
+                        (
+                            Members: (IReadOnlyList<string>)[.. x.Targets],
+                            x.Location,
+                            x.IsNamedAsRule
+                        )
+                    )
             )
             // A partial unique index (063) refuses the value of another tenant as a constraint does.
             .Concat(
@@ -135,12 +144,13 @@ internal static class PolicyWarnings
                     .Select(x =>
                         (
                             Members: (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)],
-                            x.Location
+                            x.Location,
+                            x.IsNamedAsRule
                         )
                     )
             );
 
-        foreach (var (members, location) in declared)
+        foreach (var (members, location, isNamedAsRule) in declared)
         {
             var columns = members.SelectMany(x => columnsOf[x]).ToList();
             var lacking = compared.Where(x => columnsOf[x].Except(columns).Any()).ToList();
@@ -154,6 +164,7 @@ internal static class PolicyWarnings
                 DiagnosticDescriptors.UniqueOutsidePolicy,
                 location,
                 new EquatableArray<string>([
+                    RuleNaming.Quoted(isNamedAsRule, "unique"),
                     entity.Name,
                     Listed(members),
                     compared.Count == 0

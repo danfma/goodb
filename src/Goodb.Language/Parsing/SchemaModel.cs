@@ -132,6 +132,9 @@ internal sealed record ConstraintModel(
 
     /// <summary>The one database that holds it, or <see langword="null"/> when every one does.</summary>
     public DatabaseName? Database { get; init; }
+
+    /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>
+    public bool IsNamedAsRule { get; init; }
 }
 
 /// <summary>

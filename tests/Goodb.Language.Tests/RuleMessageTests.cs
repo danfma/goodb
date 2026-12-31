@@ -241,10 +241,7 @@ public sealed class RuleMessageTests
         "create entity A @check(amount > 0, name: \"c\") { amount: Int; }",
         "'check' goes in the 'rules' block of 'entity A'"
     )]
-    [Arguments(
-        "alter entity A @max_length(3);",
-        "'@max_length' goes in the 'rules' block of 'entity A'"
-    )]
+    [Arguments("alter entity A @max_length(3);", "'@max_length' goes after the type of a member")]
     public async Task A_migration_names_a_rule_left_outside_its_place(string text, string expected)
     {
         var message = string.Join("\n", Parse(text).Diagnostics.Select(x => x.Message));
@@ -270,6 +267,120 @@ public sealed class RuleMessageTests
         var messages = MessagesOf("module d; entity E { id: Int @primary @primary; }");
 
         await Assert.That(string.Join("\n", messages)).Contains("'@primary' is written twice");
+    }
+
+    [Test]
+    [Arguments(
+        "postgres::primary(id)",
+        "'primary' concerns the model and not one database, so it takes no prefix; write 'primary'"
+    )]
+    [Arguments("chek(amount)", "Unknown annotation 'chek'; did you mean 'check'?")]
+    [Arguments("postgres::chek(amount)", "Unknown annotation 'postgres::chek'")]
+    [Arguments(
+        "sqlite::index(amount)",
+        "'sqlite::index' is refused: write 'index' for an index of every database, or 'postgres::index'"
+    )]
+    [Arguments("sqlite::policy(true)", "write 'postgres::policy' to run on SQLite")]
+    [Arguments("primary", "'primary' over an entity says which members: write 'primary(a, b)'")]
+    [Arguments("unique(code, amount, using: \"gin\")", "write them on 'postgres::index'")]
+    [Arguments(
+        "policy(code == session::tenant, to: \"r\")",
+        "write 'postgres::policy(…, to: \"…\")'"
+    )]
+    [Arguments(
+        "policy(code == session::tenant, force: true)",
+        "write 'postgres::policy(…, force: true)'"
+    )]
+    public async Task A_rule_is_advised_as_a_rule(string rule, string expected)
+    {
+        var message = string.Join("\n", MessagesOf(InRules(rule)));
+
+        await Assert.That(message).Contains(expected);
+    }
+
+    [Test]
+    [Arguments(
+        "@postgres::primary",
+        "'@primary' concerns the model and not one database, so it takes no prefix; write '@primary'"
+    )]
+    [Arguments("@chek(amount)", "Unknown annotation '@chek'; did you mean '@check'?")]
+    [Arguments("@unique(using: \"gin\")", "write them on '@postgres::index'")]
+    public async Task An_annotation_of_a_member_is_advised_with_the_at(
+        string annotation,
+        string expected
+    )
+    {
+        var message = string.Join(
+            "\n",
+            MessagesOf($"module d; entity E {{ id: Int @primary; amount: Int {annotation}; }}")
+        );
+
+        await Assert.That(message).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("@check(amount > 0 entity E { id: Int @primary; amount: Int; }")]
+    [Arguments("@check(amount > 0\nentity E { id: Int @primary; amount: Int; }")]
+    [Arguments("@check(amount > 0 abstract entity E { id: Int @primary; amount: Int; }")]
+    public async Task A_rule_before_an_entity_that_is_never_closed_is_named_without_the_at(
+        string declaration
+    )
+    {
+        var message = string.Join("\n", MessagesOf($"module d; {declaration}"));
+
+        await Assert.That(message).Contains("'check(").And.DoesNotContain("@check(");
+    }
+
+    [Test]
+    public async Task A_rule_with_no_declaration_after_it_is_named_as_a_rule()
+    {
+        var message = string.Join(
+            "\n",
+            Parse("@check(amount > 0, name: \"c\") alter module m;")
+                .Diagnostics.Select(x => x.Message)
+        );
+
+        await Assert
+            .That(message)
+            .Contains("'check' has no declaration after it")
+            .And.DoesNotContain("'@check'");
+    }
+
+    [Test]
+    [Arguments(
+        "record R @max_length(3) { a: Int }",
+        "'@max_length' goes after the type of a member"
+    )]
+    [Arguments("record R @unique { a: Int }", "'@unique' does not go after the name of 'record R'")]
+    public async Task An_annotation_after_the_name_of_a_record_is_not_sent_to_rules(
+        string record,
+        string expected
+    )
+    {
+        var message = string.Join("\n", MessagesOf($"module d; {record}"));
+
+        await Assert.That(message).Contains(expected).And.DoesNotContain("'rules' block");
+    }
+
+    [Test]
+    public async Task A_rule_after_the_name_of_alter_entity_is_refused_once()
+    {
+        var messages = Parse("alter entity A @check(amount > 0, name: \"c\");")
+            .Diagnostics.Select(x => x.Message)
+            .ToArray();
+
+        await Assert.That(messages.Length).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_rule_before_alter_entity_is_changed_by_add_and_remove()
+    {
+        var message = string.Join(
+            "\n",
+            Parse("alter @unique(a) entity A;").Diagnostics.Select(x => x.Message)
+        );
+
+        await Assert.That(message).Contains("are changed by 'add' and 'remove'");
     }
 
     private static string InRules(string rule) =>

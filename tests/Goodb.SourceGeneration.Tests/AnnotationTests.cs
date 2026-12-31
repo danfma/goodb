@@ -499,20 +499,23 @@ public sealed class AnnotationTests
     }
 
     [Test]
-    [Arguments("entity E { id: Int @primary; @primary @unique }")]
-    [Arguments("@primary @unique")]
-    [Arguments("entity E { id: Int @primary; } @primary @unique abstract foo")]
-    [Arguments("entity E { id: Int @primary; } @primary @unique command c() { }")]
-    [Arguments("entity E { id: Int @primary; } group g { @primary @unique command c() { } }")]
-    public async Task Every_annotation_that_stands_before_nothing_is_said(string declarations)
+    [Arguments("entity E { id: Int @primary; @primary @unique }", "@")]
+    [Arguments("@primary @unique", "@")]
+    [Arguments("entity E { id: Int @primary; } @primary @unique abstract foo", "")]
+    [Arguments("entity E { id: Int @primary; } @primary @unique command c() { }", "@")]
+    [Arguments("entity E { id: Int @primary; } group g { @primary @unique command c() { } }", "@")]
+    public async Task Every_annotation_that_stands_before_nothing_is_said(
+        string declarations,
+        string prefix
+    )
     {
         var diagnostics = Run("module app;\n" + declarations).Diagnostics;
 
         var dangling = diagnostics.Where(x => x.Id == "ORM108").Select(Message).ToList();
 
         await Assert.That(dangling.Count).IsEqualTo(2);
-        await Assert.That(dangling.Any(x => x.Contains("@primary"))).IsTrue();
-        await Assert.That(dangling.Any(x => x.Contains("@unique"))).IsTrue();
+        await Assert.That(dangling.Any(x => x.Contains($"'{prefix}primary'"))).IsTrue();
+        await Assert.That(dangling.Any(x => x.Contains($"'{prefix}unique'"))).IsTrue();
     }
 
     [Test]

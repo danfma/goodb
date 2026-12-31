@@ -175,7 +175,7 @@ internal sealed partial class MigrationParser
             && (
                 _tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
                 || (
-                    EntityRulePlacement.IsEntityRule(_tokens.Current.Text)
+                    RuleNaming.IsEntityRule(_tokens.Current.Text)
                     && _tokens.Peek.Kind != TokenKind.Colon
                 )
             )
@@ -691,7 +691,7 @@ internal sealed partial class MigrationParser
 
     private void ReportRemovedRulePrefix(Annotation annotation, string verb)
     {
-        if (annotation.IsMalformed || !EntityRulePlacement.IsEntityRule(annotation.Name))
+        if (annotation.IsMalformed || !RuleNaming.IsEntityRule(annotation.Name))
         {
             return;
         }

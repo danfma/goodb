@@ -110,7 +110,7 @@ internal static class CheckConditionReader
         }
 
         var condition = tokens.ReadCheck(
-            EntityRulePlacement.Quoted(tokens, annotation, isRule),
+            RuleNaming.Quoted(tokens, annotation, isRule),
             readsNow: true
         );
 
@@ -137,7 +137,7 @@ internal static class CheckConditionReader
 
         var expression = tokens.ReadCheckInText(
             text,
-            EntityRulePlacement.Quoted(tokens, annotation.Name, annotation.IsRule),
+            RuleNaming.Quoted(tokens, annotation.Name, annotation.IsRule),
             condition.IsLanguageWritten ? null : CheckLanguage.SqlNote
         );
 
@@ -157,7 +157,7 @@ internal static class CheckConditionReader
         string member
     )
     {
-        if (!EntityRulePlacement.IsNamedAsRule(tokens, annotation, isRule))
+        if (!isRule && !RuleNaming.IsLeftOutsideRules(tokens, annotation))
         {
             return member;
         }
@@ -265,7 +265,7 @@ internal static class CheckConditionReader
         }
 
         var check = tokens.ReadCheck(
-            EntityRulePlacement.Quoted(tokens, name, isRule),
+            RuleNaming.Quoted(tokens, name, isRule),
             readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true,
             readsNow: name == Check
         );
@@ -291,7 +291,7 @@ internal static class CheckConditionReader
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
 
-            var prefix = EntityRulePlacement.PrefixOf(tokens, name, isRule);
+            var prefix = RuleNaming.PrefixOf(tokens, name, isRule);
 
             tokens.Error($"expected ')' to close '{prefix}{name}('");
         }

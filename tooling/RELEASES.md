@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — what a message advises about a rule can be written as it says (#198)
+
+- A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in
+  front of the entity, which the build refuses with `ORM105`.
+- More messages name a rule without `@`: an unknown name or a wrong database prefix in `rules`, the options `using:`,
+  `include:`, `to:` and `force:`, `ORM108`, `ORM345`, `ORM361`, `ORM551`, a Bool compared in a check, and the messages
+  about a `'policy'` that SQLite cannot hold, at run time and in migrations. A member annotation keeps its `@`.
+- After the name of an entity, `alter entity` or `record`, an annotation that is no rule is no longer sent to `rules`,
+  and a rule after `alter entity A` is refused once.
+- A rule before an entity whose parenthesis is never closed is named without `@`.
+
 ### Language — messages about a rule name it as it is written (#133)
 
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,

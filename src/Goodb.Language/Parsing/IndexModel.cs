@@ -38,6 +38,9 @@ internal sealed record IndexModel(
     /// <summary>The members of <c>include:</c>.</summary>
     public EquatableArray<IndexMember> Include { get; init; } = new([]);
 
+    /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>
+    public bool IsNamedAsRule { get; init; }
+
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 

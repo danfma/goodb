@@ -634,7 +634,9 @@ internal sealed partial class UnitParser
                 new DiagnosticInfo(
                     DiagnosticDescriptors.AnnotationWithoutDeclaration,
                     annotation.Location,
-                    new EquatableArray<string>([annotation.Name])
+                    new EquatableArray<string>([
+                        RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name),
+                    ])
                 )
             );
         }

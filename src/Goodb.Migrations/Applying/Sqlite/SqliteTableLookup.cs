@@ -105,7 +105,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             new PolicyFindings(quoted)
             {
                 Unholdable = table.Declared.Policies.Any(x => x.HoldsEverywhere)
-                    ? $"{quoted} has a '@policy', which SQLite cannot hold: the program refuses to run over it."
+                    ? $"{quoted} has a 'policy', which SQLite cannot hold: the program refuses to run over it."
                     : null,
             }
         );

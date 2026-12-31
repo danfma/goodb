@@ -38,7 +38,14 @@ internal sealed record AnnotationDefinition(
 }
 
 /// <summary>The error of an annotation that is written for a database which has no such thing.</summary>
-internal sealed record DatabaseRefusal(DiagnosticDescriptor Descriptor, params string[] Arguments);
+internal sealed record DatabaseRefusal(
+    DiagnosticDescriptor Descriptor,
+    System.Func<bool, string>? Explanation = null
+)
+{
+    public string[] ArgumentsFor(bool isNamedAsRule) =>
+        Explanation is null ? [] : [Explanation(isNamedAsRule)];
+}
 
 /// <summary>The annotations of GoodbQL.</summary>
 internal static class AnnotationCatalog
@@ -93,7 +100,9 @@ internal static class AnnotationCatalog
             Databases: [DatabaseName.PostgreSql],
             Refusal: new(
                 DiagnosticDescriptors.InvalidPolicy,
-                "'@sqlite::policy' is refused: SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
+                // A policy is a rule wherever it was written.
+                _ =>
+                    "'sqlite::policy' is refused: SQLite has no policy; write 'postgres::policy' to run on SQLite without the isolation"
             )
         )
         {
@@ -117,7 +126,10 @@ internal static class AnnotationCatalog
             Databases: [DatabaseName.PostgreSql],
             Refusal: new(
                 DiagnosticDescriptors.InvalidIndexOption,
-                "'@sqlite::index' is refused: write '@index' for an index of every database, or '@postgres::index'"
+                isNamedAsRule =>
+                    $"{RuleNaming.Quoted(isNamedAsRule, "sqlite::index")} is refused: write "
+                    + $"{RuleNaming.Quoted(isNamedAsRule, "index")} for an index of every database, or "
+                    + RuleNaming.Quoted(isNamedAsRule, "postgres::index")
             )
         ),
         new(WhenDeleted, null, IsArgumentRequired: true),
@@ -125,6 +137,11 @@ internal static class AnnotationCatalog
     ];
 
     public static IReadOnlyList<AnnotationDefinition> Definitions => All;
+
+    /// <summary>Whether it is written after the type of a member, when it is no rule of an entity.</summary>
+    public static bool IsOfAMember(string name) =>
+        Find(name)?.Constraint is not null
+        || name is Column or Generated or Default or ColumnType or WhenDeleted or ForeignKey;
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>
     public static string NameOf(ConstraintKind kind) => All.First(x => x.Constraint == kind).Name;

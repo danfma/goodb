@@ -4,6 +4,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -98,7 +99,10 @@ internal static class KeyColumnWarnings
             DiagnosticDescriptors.UnnamedKeyColumn,
             key.Location,
             new EquatableArray<string>([
-                key.Kind == ConstraintKind.Primary ? "primary" : "unique",
+                RuleNaming.Quoted(
+                    key.IsNamedAsRule,
+                    key.Kind == ConstraintKind.Primary ? "primary" : "unique"
+                ),
                 entity.Name,
                 reference,
                 Quoted(unnamed.Select(x => x.Column)),

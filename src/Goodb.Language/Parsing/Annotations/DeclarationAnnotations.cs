@@ -351,8 +351,11 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.UnknownAnnotation,
                 annotation.Location,
-                annotation.Name,
-                AnnotationCatalog.ClosestTo(annotation.Name)
+                RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name),
+                RuleNaming.Quoted(
+                    annotation.IsNamedAsRule,
+                    AnnotationCatalog.ClosestTo(annotation.Name)
+                )
             );
 
             return null;
@@ -363,7 +366,7 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.ConstraintOfOneValue,
                 annotation.Location,
-                $"'@{definition.Name}'",
+                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
                 target.Name
             );
 
@@ -397,7 +400,7 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.RepeatedAnnotation,
                 annotation.Location,
-                EntityRulePlacement.Quoted(annotation, definition.Name),
+                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
                 target.Name
             );
 
@@ -415,7 +418,8 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.InvalidIndexOption,
                 annotation.Location,
-                "'using:' and 'include:' are of PostgreSQL alone: write them on '@postgres::index'"
+                "'using:' and 'include:' are of PostgreSQL alone: write them on "
+                    + RuleNaming.Quoted(annotation.IsNamedAsRule, "postgres::index")
             );
 
             return null;
@@ -426,7 +430,7 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.WrongAnnotationArguments,
                 annotation.Location,
-                EntityRulePlacement.Quoted(annotation, definition.Name),
+                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
                 fault
             );
 
@@ -480,7 +484,7 @@ internal static class DeclarationAnnotations
             Refuse(
                 tokens,
                 annotation,
-                "'to:' names a role of PostgreSQL: write '@postgres::policy(…, to: \"…\")'"
+                "'to:' names a role of PostgreSQL: write 'postgres::policy(…, to: \"…\")'"
             );
         }
 
@@ -576,7 +580,7 @@ internal static class DeclarationAnnotations
             return RefuseForce(
                 tokens,
                 annotation,
-                "'force:' belongs to PostgreSQL alone: write '@postgres::policy(…, force: true)'"
+                "'force:' belongs to PostgreSQL alone: write 'postgres::policy(…, force: true)'"
             );
         }
 
@@ -718,6 +722,7 @@ internal static class DeclarationAnnotations
         )
         {
             IsPostgreSqlOnly = annotation.Database is not null,
+            IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),
             Include = include is null
                 ? new EquatableArray<IndexMember>([])
@@ -768,6 +773,7 @@ internal static class DeclarationAnnotations
         )
         {
             Database = annotation.Database,
+            IsNamedAsRule = annotation.IsNamedAsRule,
         };
     }
 

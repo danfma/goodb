@@ -75,7 +75,7 @@ internal static class AnnotationPlacement
 
         if (!annotation.IsMalformed && LacksMembers(definition, annotation, target))
         {
-            var named = EntityRulePlacement.Quoted(annotation, definition.Name);
+            var named = RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name);
 
             return $"{named} over an entity says which members: write '{definition.Name}(a, b)' in "
                 + $"the 'rules' block of 'entity {target.Name}', or '@{definition.Name}' after the type of the member";

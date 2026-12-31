@@ -122,7 +122,7 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
                 $"The table {table.Table} of '{table.Entity}' has other permissive policies that apply to the role "
                     + $"'{role}' ({reader.GetString(4)}). PostgreSQL joins them with OR, which would widen the policy "
                     + $"\"{table.Policy}\". Drop them, make them restrictive, or declare the policy of the role with "
-                    + $"'@postgres::policy(…, to: \"{role}\", name: \"…\")', with 'for:' where it is for one command."
+                    + $"'postgres::policy(…, to: \"{role}\", name: \"…\")', with 'for:' where it is for one command."
             );
         }
 

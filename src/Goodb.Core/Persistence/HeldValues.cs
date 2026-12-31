@@ -151,7 +151,7 @@ internal sealed class HeldValues
         if (table.HoldsEverywhere && !holdsPolicies)
         {
             throw new NotSupportedException(
-                $"'{table.Entity}' has a '@policy', which this database cannot hold. Write '@postgres::policy' "
+                $"'{table.Entity}' has a 'policy', which this database cannot hold. Write 'postgres::policy' "
                     + "to run it here without the isolation."
             );
         }

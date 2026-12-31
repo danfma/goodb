@@ -949,7 +949,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownAnnotation = new(
         id: "ORM106",
         title: "Unknown annotation",
-        messageFormat: "Unknown annotation '@{0}'; did you mean '@{1}'?",
+        messageFormat: "Unknown annotation {0}; did you mean {1}?",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -969,7 +969,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AnnotationWithoutDeclaration = new(
         id: "ORM108",
         title: "Annotation with nothing after it",
-        messageFormat: "'@{0}' has no declaration after it",
+        messageFormat: "{0} has no declaration after it",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1329,7 +1329,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnnamedKeyColumn = new(
         id: "ORM345",
         title: "Column that a key does not name",
-        messageFormat: "'@{0}' of '{1}' names '{2}', which brings the column {3} that it does not name: name {4} too, "
+        messageFormat: "{0} of '{1}' names '{2}', which brings the column {3} that it does not name: name {4} too, "
             + "or write {5} in place of '{2}' for a key without {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
@@ -1440,7 +1440,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UniqueOutsidePolicy = new(
         id: "ORM361",
         title: "Unique value across tenants",
-        messageFormat: "'@unique' of '{0}' over {1} lacks {2}, which its policy compares: a refused insert tells that the value exists where the policy does not reach",
+        messageFormat: "{0} of '{1}' over {2} lacks {3}, which its policy compares: a refused insert tells that the value exists where the policy does not reach",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
@@ -1460,7 +1460,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor PolicyOfRolesAlone = new(
         id: "ORM521",
         title: "A policy for a role without one for every role",
-        messageFormat: "Entity '{0}' has a policy 'to:' a role and none for every role, so every other role would read no rows, in silence; write '@postgres::policy(…)' without 'to:' as well",
+        messageFormat: "Entity '{0}' has a policy 'to:' a role and none for every role, so every other role would read no rows, in silence; write 'postgres::policy(…)' without 'to:' as well",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2130,7 +2130,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AnnotationTakesNoDatabase = new(
         id: "ORM381",
         title: "Annotation that takes no database",
-        messageFormat: "'@{0}' concerns the model and not one database, so it takes no prefix; write '@{0}'",
+        messageFormat: "{0} concerns the model and not one database, so it takes no prefix; write {0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2140,7 +2140,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownDatabaseAnnotation = new(
         id: "ORM382",
         title: "Unknown annotation of a database",
-        messageFormat: "Unknown annotation '@{0}::{1}'; the annotations are {2}",
+        messageFormat: "Unknown annotation {0}; the annotations are {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2662,7 +2662,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor IndexOnExternalEntity = new(
         id: "ORM551",
         title: "Index on an external entity",
-        messageFormat: "'{0}' is external and takes no index, its own or inherited: this project does not make its table. A partial '@unique' is taken, for a table that has that index",
+        messageFormat: "'{0}' is external and takes no index, its own or inherited: this project does not make its table. A partial 'unique' is taken, for a table that has that index",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

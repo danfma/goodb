@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -203,7 +204,7 @@ internal static class IndexRules
             return Unusable(
                 entity,
                 member,
-                $"a part of a reference is named by a key, and not by an index, as '@unique' with 'where:' is; write '{whole.Name}', whose columns are all in the index then"
+                $"a part of a reference is named by a key, and not by an index, as 'unique' with 'where:' is; write '{whole.Name}', whose columns are all in the index then"
             );
         }
 
@@ -289,7 +290,8 @@ internal static class IndexRules
             {
                 yield return Refused(
                     index.Location,
-                    "'using:' and 'include:' are of PostgreSQL alone; write '@postgres::index(…)'"
+                    "'using:' and 'include:' are of PostgreSQL alone; write "
+                        + RuleNaming.Quoted(index.IsNamedAsRule, "postgres::index(…)")
                 );
             }
 

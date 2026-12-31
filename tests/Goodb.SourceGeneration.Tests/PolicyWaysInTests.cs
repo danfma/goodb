@@ -96,7 +96,7 @@ public sealed class PolicyWaysInTests
 
         await Assert
             .That(diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture))
-            .Contains("'@sqlite::policy' is refused");
+            .Contains("'sqlite::policy' is refused");
     }
 
     [Test]

@@ -12,60 +12,9 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// </summary>
 internal static class EntityRulePlacement
 {
-    /// <summary>Whether the annotation name is one of the entity-level rules that belong in <c>rules { … }</c>.</summary>
-    public static bool IsEntityRule(string name) =>
-        name is "primary" or "unique" or "check" or "index" or "policy";
-
     /// <summary>Whether the annotation is a rule of an entity that is not written in <c>rules</c>.</summary>
     public static bool StandsOutsideRules(Annotation annotation) =>
-        !annotation.IsRule && IsEntityRule(annotation.Name);
-
-    /// <summary>
-    /// Whether the user has to write <paramref name="name"/> without <c>@</c> where it is read: in <c>rules</c>, or
-    /// as a rule of an entity that was left outside of it.
-    /// </summary>
-    public static bool IsNamedAsRule(TokenStream tokens, string name, bool isRule) =>
-        isRule
-        || tokens.IsInRulesBlock
-        || (tokens.OldRuleSite != OldRuleSite.None && IsEntityRule(name));
-
-    /// <summary>What stands before <paramref name="name"/> where it is read: <c>@</c>, or nothing for a rule.</summary>
-    public static string PrefixOf(TokenStream tokens, string name, bool isRule) =>
-        IsNamedAsRule(tokens, name, isRule) ? string.Empty : "@";
-
-    /// <summary>The annotation or the rule as a message names it, such as <c>'check'</c> or <c>'@check'</c>.</summary>
-    public static string Quoted(TokenStream tokens, string name, bool isRule) =>
-        $"'{PrefixOf(tokens, name, isRule)}{name}'";
-
-    /// <summary>The same of one that is read already, where no more than itself is known.</summary>
-    public static string Quoted(Annotation annotation, string name) =>
-        annotation.IsNamedAsRule ? $"'{name}'" : $"'@{name}'";
-
-    /// <summary>
-    /// What the annotations that start here stand for, by what follows them. <paramref name="isInChange"/> says that
-    /// they follow <c>add</c> or <c>remove</c>, where all but those of a member are rules.
-    /// </summary>
-    public static OldRuleSite SiteOfAnnotations(TokenStream tokens, bool isInChange)
-    {
-        if (!AnnotationReader.StartsAnnotation(tokens.Current))
-        {
-            return OldRuleSite.None;
-        }
-
-        var past = OffsetPastAnnotations(tokens);
-        var next = tokens.PeekAt(past);
-
-        if (isInChange)
-        {
-            var isMember =
-                next.Kind == TokenKind.Identifier
-                && tokens.PeekAt(past + 1).Kind == TokenKind.Colon;
-
-            return isMember ? OldRuleSite.None : OldRuleSite.Change;
-        }
-
-        return SiteBefore(next);
-    }
+        !annotation.IsRule && RuleNaming.IsEntityRule(annotation.Name);
 
     /// <summary>Whether a <c>rules { … }</c> block starts at the current token (keeping <c>rules: Type;</c> free).</summary>
     public static bool StartsRulesBlock(TokenStream tokens) =>
@@ -403,76 +352,6 @@ internal static class EntityRulePlacement
             : $"{text.Substring(0, open + 1)}{member}, {text.Substring(open + 1)}";
     }
 
-    // What the word after the annotations says they stand in front of.
-    private static OldRuleSite SiteBefore(Token next)
-    {
-        var word = next.Kind == TokenKind.Identifier ? next.Text : string.Empty;
-
-        return word switch
-        {
-            "entity" or "abstract" or "trait" or "external" or "adopt" or "create" =>
-                OldRuleSite.Declaration,
-            "alter" => OldRuleSite.Change,
-            _ => OldRuleSite.None,
-        };
-    }
-
-    // How far the first token after the annotations is, each with its database and its parentheses.
-    private static int OffsetPastAnnotations(TokenStream tokens)
-    {
-        var (from, past) = tokens.AnnotationsLookedPast;
-
-        if (tokens.Position >= from && tokens.Position < past)
-        {
-            return past - tokens.Position;
-        }
-
-        var offset = 0;
-
-        while (AnnotationReader.StartsAnnotation(tokens.PeekAt(offset)))
-        {
-            offset++;
-
-            if (tokens.PeekAt(offset).Kind == TokenKind.DoubleColon)
-            {
-                offset += 2;
-            }
-
-            if (tokens.PeekAt(offset).Kind == TokenKind.LeftParen)
-            {
-                offset = OffsetPastParentheses(tokens, offset);
-            }
-        }
-
-        tokens.AnnotationsLookedPast = (tokens.Position, tokens.Position + offset);
-
-        return offset;
-    }
-
-    private static int OffsetPastParentheses(TokenStream tokens, int offset)
-    {
-        var depth = 0;
-
-        do
-        {
-            var kind = tokens.PeekAt(offset).Kind;
-
-            if (kind == TokenKind.EndOfFile)
-            {
-                return offset;
-            }
-
-            depth +=
-                kind == TokenKind.LeftParen ? 1
-                : kind == TokenKind.RightParen ? -1
-                : 0;
-
-            offset++;
-        } while (depth > 0);
-
-        return offset;
-    }
-
     private static void ReadCursorRule(TokenStream tokens, List<Annotation> rules)
     {
         if (AnnotationReader.ReadRule(tokens) is { } asked)
@@ -506,7 +385,7 @@ internal static class EntityRulePlacement
                 );
             }
 
-            rules.Add(annotation with { IsRule = true, IsNamedAsRule = true });
+            rules.Add(annotation with { IsRule = true });
         }
 
         tokens.EndsItem(inBlock: true, startsNext: () => StartsRuleInBlock(tokens));
