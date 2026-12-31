@@ -70,7 +70,7 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
     }
 
     private static string Said(IndexFindings found, string statement) =>
-        $"{found.Table} does not have the index {found.Index} as the migrations have it: "
+        $"{found.Table} does not have the {found.Kind} {found.Index} as the migrations have it: "
         + $"{string.Join("; ", found.Differences)}. "
         + (found.IsNameTaken ? "Take away what holds the name, and run: " : "Run: ")
         + $"{statement.TrimEnd(';')};";

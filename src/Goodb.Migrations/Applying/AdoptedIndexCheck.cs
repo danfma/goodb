@@ -82,7 +82,7 @@ internal static class AdoptedIndexCheck
 
     private static UnadoptedIndex? Unadopted(IndexFindings found, string source)
     {
-        var lacked = $"{source}: {found.Table} does not have the index {found.Index}";
+        var lacked = $"{source}: {found.Table} does not have the {found.Kind} {found.Index}";
 
         if (found.Differences.Count > 0)
         {

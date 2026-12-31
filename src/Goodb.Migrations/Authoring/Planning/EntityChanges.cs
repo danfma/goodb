@@ -647,8 +647,12 @@ internal sealed class EntityChanges
 
         foreach (var index in _pair.Difference.GoneIndexes)
         {
-            // One over a member that goes is gone with it.
-            if (index.Declarations.All(x => x.NamedMembers.Any(gone.Contains)))
+            // One over a member that goes is gone with it. A rule of periods is removed by name (108): PostgreSQL drops it
+            // without a word with a column of 'per:', and refuses to drop one of the period.
+            if (
+                !index.Declaration.IsNoOverlap
+                && index.Declarations.All(x => x.NamedMembers.Any(gone.Contains))
+            )
             {
                 continue;
             }
@@ -656,6 +660,21 @@ internal sealed class EntityChanges
             var isDeclared =
                 index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
                 || declaredNames.Contains(index.DatabaseName);
+
+            // PostgreSQL gives no other type to a column of a period, so the rule is gone when the SQL of a 'declare' runs,
+            // and comes back after it (108).
+            if (isDeclared && index.Declaration.IsNoOverlap && !_pair.IsRestored)
+            {
+                _changes.Remove(
+                    RemovalPlace.AheadOfExternals,
+                    new ChangeLine(
+                        $"remove {DeclarationText.OfIndexNamed(index.Declaration, index.DatabaseName)}"
+                    ),
+                    isDeclared: false
+                );
+
+                continue;
+            }
 
             var place = _places.Of(
                 x => index.Declarations.Select(y => NameWith(y, x)),
@@ -668,7 +687,7 @@ internal sealed class EntityChanges
 
             _changes.Remove(
                 place,
-                new ChangeLine($"remove {DeclarationText.OfIndexNamed(name)}"),
+                new ChangeLine($"remove {DeclarationText.OfIndexNamed(index.Declaration, name)}"),
                 isDeclared
             );
         }
@@ -678,10 +697,14 @@ internal sealed class EntityChanges
             var members = index.Declaration.NamedMembers.ToList();
 
             var canFail =
-                index.Declaration.IsUnique
-                && !Source.Indexes.Any(index.SaysTheSameAs)
-                // A null may repeat another one, and so may what a function gives for it (101).
-                && (!index.Declaration.HoldsNullsApart || members.Any(HasValues));
+                !Source.Indexes.Any(index.SaysTheSameAs)
+                && (
+                    index.Declaration.IsNoOverlap
+                        ? MayOverlap(index.Declaration)
+                        : index.Declaration.IsUnique
+                            // A null may repeat another one, and so may what a function gives for it (101).
+                            && (!index.Declaration.HoldsNullsApart || members.Any(HasValues))
+                );
 
             _changes.Add(
                 BlockPosition.Constraint,
@@ -689,10 +712,14 @@ internal sealed class EntityChanges
                     $"add {DeclarationText.OfIndex(index.Declaration)}",
                     canFail ? [MayFail] : null
                 ),
-                members.Any(_declared.Has)
+                members.Any(_declared.Has) && !index.Declaration.IsNoOverlap
             );
         }
     }
+
+    // A row without a start is in no such rule, and one without what 'per:' names overlaps with none (108).
+    private bool MayOverlap(IndexModel index) =>
+        HasValues(index.Start.Name) && index.Per.All(x => HasValues(x.Name));
 
     // A derived name is made of the columns of the key. Once a key that they follow has changed, or lost a part that the
     // index names, in whichever block, the index may be known by another one.

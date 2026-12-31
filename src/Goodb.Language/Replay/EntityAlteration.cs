@@ -879,8 +879,9 @@ internal sealed class EntityAlteration
         var table = Database.TableOf(_entity).Name;
 
         bool IsNamed(IndexModel index) =>
-            IndexDefinitions.NameOf(Model, index, table, targets, Database.Convention)
-            == change.Name;
+            index.IsNoOverlap == change.IsNoOverlap
+            && IndexDefinitions.NameOf(Model, index, table, targets, Database.Convention)
+                == change.Name;
 
         var removed = new HashSet<IndexModel>(Model.Indexes.Where(IsNamed));
 
@@ -891,7 +892,9 @@ internal sealed class EntityAlteration
 
         if (model is null)
         {
-            return Refuse(change.Location, $"{_entity.Name} has no index named '{change.Name}'.");
+            var kind = change.IsNoOverlap ? "'postgres::no_overlap'" : "index";
+
+            return Refuse(change.Location, $"{_entity.Name} has no {kind} named '{change.Name}'.");
         }
 
         Replace(model, change.Location);

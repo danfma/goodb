@@ -284,7 +284,8 @@ internal sealed record AddEntityAnnotation(ConstraintModel Constraint, LocationI
     : MemberChange(Location);
 
 /// <summary>
-/// <c>add @index(…);</c>, <c>add @postgres::index(…);</c> or <c>add @unique(…, where: …);</c> (063), or the same after
+/// <c>add @index(…);</c>, <c>add @postgres::index(…);</c>, <c>add @unique(…, where: …);</c> (063) or
+/// <c>add postgres::no_overlap(…);</c> (108), or the same after
 /// <c>adopt</c>. For the replay both bring the index.
 /// </summary>
 internal sealed record AddIndex(IndexModel Index, LocationInfo Location) : MemberChange(Location)
@@ -294,7 +295,11 @@ internal sealed record AddIndex(IndexModel Index, LocationInfo Location) : Membe
 }
 
 /// <summary><c>remove @index(name: "…");</c> (063), which names the index in the database.</summary>
-internal sealed record RemoveIndex(string Name, LocationInfo Location) : MemberChange(Location);
+internal sealed record RemoveIndex(string Name, LocationInfo Location) : MemberChange(Location)
+{
+    /// <summary><c>remove postgres::no_overlap(name: "…");</c> (108): neither removes what the other says.</summary>
+    public bool IsNoOverlap { get; init; }
+}
 
 /// <summary><c>add @policy(…);</c> or <c>add @postgres::policy(…);</c> (041).</summary>
 internal sealed record AddPolicy(PolicyModel Policy, LocationInfo Location)

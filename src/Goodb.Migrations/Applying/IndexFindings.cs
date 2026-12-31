@@ -15,6 +15,9 @@ internal abstract record IndexConditionComparison
 /// <param name="Index">The index, as the database quotes it.</param>
 internal sealed record IndexFindings(string Table, string Index)
 {
+    /// <summary>What it is, before its name.</summary>
+    public string Kind { get; init; } = "index";
+
     /// <summary>Whether something in the database holds the name of the index.</summary>
     public bool IsNameTaken { get; init; } = true;
 
@@ -32,17 +35,17 @@ internal sealed record IndexFindings(string Table, string Index)
 
     /// <summary>What is said of a key whose expressions were not compared.</summary>
     public string SaidOfKey(string reason) =>
-        $"The key of index {Index} on {Table} was not compared: {reason}";
+        $"The key of {Kind} {Index} on {Table} was not compared: {reason}";
 
     /// <summary>What is said of a condition that differs or was not compared.</summary>
     public string SaidOf(IndexConditionComparison comparison) =>
         comparison switch
         {
             IndexConditionComparison.Differs(var actual, var declared) =>
-                $"The condition of index {Index} on {Table} differs from the migrations: "
+                $"The condition of {Kind} {Index} on {Table} differs from the migrations: "
                     + $"database has {actual}, migrations declare {declared}.",
             IndexConditionComparison.NotCompared(var reason) =>
-                $"The condition of index {Index} on {Table} was not compared: {reason}",
+                $"The condition of {Kind} {Index} on {Table} was not compared: {reason}",
             _ => throw new NotSupportedException(
                 $"Unknown index condition comparison: {comparison.GetType().Name}"
             ),

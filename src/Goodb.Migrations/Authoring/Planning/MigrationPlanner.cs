@@ -721,10 +721,12 @@ internal sealed class MigrationPlanner
                             pair.Source.Targets,
                             _convention
                         )
+                            is { } name
+                            ? DeclarationText.OfIndexNamed(x, name)
+                            : null
                     )
                     .OfType<string>()
                     .Distinct()
-                    .Select(DeclarationText.OfIndexNamed)
             )
             .Select(x => new ChangeLine($"remove {x}"))
             .ToList();

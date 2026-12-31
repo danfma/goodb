@@ -8,7 +8,7 @@ using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>Looks in the catalog of PostgreSQL for the indexes of a replayed schema (063).</summary>
-internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
+internal sealed class PostgreSqlIndexLookup : IIndexLookup
 {
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
@@ -43,7 +43,16 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 
     private const int NullsFirst = 2;
 
-    private readonly PostgreSqlTableProbe _probe = new(session);
+    private readonly IDbSession _session;
+    private readonly PostgreSqlTableProbe _probe;
+    private readonly PostgreSqlPeriodLookup _periods;
+
+    public PostgreSqlIndexLookup(IDbSession session)
+    {
+        _session = session;
+        _probe = new PostgreSqlTableProbe(session);
+        _periods = new PostgreSqlPeriodLookup(session, _probe);
+    }
 
     public async ValueTask<IndexFindings> LookForAsync(
         TableRef table,
@@ -52,6 +61,13 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         bool compareCondition = false
     )
     {
+        if (index.Period is not null)
+        {
+            return await _periods
+                .LookForAsync(table, index, compareCondition, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var schema = table.Schema ?? string.Empty;
         var (quotedTable, quoted) = (Renderer.QualifyTable(table), Renderer.Quote(index.Name));
 
@@ -124,7 +140,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 
         var rows = new List<IndexRow>();
 
-        var answer = session.QueryAsync(
+        var answer = _session.QueryAsync(
             new AdmittedStatement(statement),
             static x => new IndexRow(
                 x.GetValue<string>(0),

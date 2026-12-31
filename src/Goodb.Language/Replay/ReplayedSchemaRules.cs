@@ -270,6 +270,15 @@ internal sealed class ReplayedSchemaRules
             _database.Target
         );
 
+        // One that is kept is in the database still.
+        if (
+            _database.Target.IsPostgreSqlAlone()
+            && _database.Extension(NoOverlapRules.Extension) is null
+        )
+        {
+            problems.AddRange(NoOverlapRules.WithoutExtension(model));
+        }
+
         if (problems.Count == 0)
         {
             return;

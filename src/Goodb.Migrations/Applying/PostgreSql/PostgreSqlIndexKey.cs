@@ -50,6 +50,32 @@ internal sealed class PostgreSqlIndexKey(PostgreSqlTableProbe probe)
         return new IndexKeyComparison(differences, answer.Unread);
     }
 
+    /// <summary>Compares the one expression of a rule of periods (108), as the declared one and the found one write it.</summary>
+    public async ValueTask<IndexKeyComparison> CompareAsync(
+        string declared,
+        string found,
+        string quotedTable,
+        CancellationToken cancellationToken
+    )
+    {
+        var answer = await probe
+            .ReadAsync(
+                quotedTable,
+                async (copy, token) =>
+                {
+                    var written = await KeyOfAsync(copy, declared, token).ConfigureAwait(false);
+
+                    return written.Sql == found
+                        ? IndexKeyComparison.Same
+                        : new IndexKeyComparison([IndexKeyComparison.Of(found, written.Sql)], null);
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return answer.Read ?? new IndexKeyComparison([], answer.Unread);
+    }
+
     private async ValueTask<List<string>> AddDifferencesAsync(
         TableRef copy,
         IReadOnlyList<(IndexColumn Declared, KeyColumn Found)> calls,

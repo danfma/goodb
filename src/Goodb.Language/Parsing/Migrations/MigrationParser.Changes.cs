@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 internal sealed partial class MigrationParser
 {
     private const string Removals =
-        "unique(members), primary(members), check(name: \"…\"), index(name: \"…\"), policy(…), @table or 'constraint \"…\"' after 'remove'";
+        "unique(members), primary(members), check(name: \"…\"), index(name: \"…\"), postgres::no_overlap(name: \"…\"), policy(…), @table or 'constraint \"…\"' after 'remove'";
 
     private List<MemberChange> ReadChanges(string entity)
     {
@@ -108,11 +108,11 @@ internal sealed partial class MigrationParser
         }
     }
 
-    // 'adopt' takes an index, written as after 'add'.
+    // 'adopt' takes an index or a rule of periods (108), written as after 'add'.
     private MemberChange? ReadAdoption(string entity, LocationInfo location)
     {
         const string taken =
-            "an index after 'adopt': 'index(…)', 'postgres::index(…)' or 'unique(…, where: …)'";
+            "an index after 'adopt': 'index(…)', 'postgres::index(…)' or 'unique(…, where: …)', or 'postgres::no_overlap(…)'";
 
         if (
             _tokens.Current.Kind != TokenKind.Identifier
@@ -211,7 +211,8 @@ internal sealed partial class MigrationParser
         if (annotations.Count != 1)
         {
             Expected(
-                "a member, or one of 'primary(…)', 'unique(…)', 'check(…)', 'index(…)' and 'policy(…)', after 'add'"
+                "a member, or one of 'primary(…)', 'unique(…)', 'check(…)', 'index(…)', 'postgres::no_overlap(…)' and "
+                    + "'policy(…)', after 'add'"
             );
             SkipRestOfBlock();
 
@@ -723,7 +724,7 @@ internal sealed partial class MigrationParser
 
     // removal := "unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
     //          | "primary" "(" identifier {"," identifier} ")"
-    //          | ("check" | "index") "(" "name" ":" String ")" | "@table"
+    //          | ("check" | "index" | "postgres::no_overlap") "(" "name" ":" String ")" | "@table"
     private static MemberChange? RemovalOf(Annotation annotation, LocationInfo location)
     {
         var written = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();
@@ -764,6 +765,10 @@ internal sealed partial class MigrationParser
                 when annotation is { Check: null, Sql: null }
                     && members.Count == 0
                     && name is not null => new RemoveIndex(name, location),
+            AnnotationCatalog.NoOverlap
+                when annotation is { Check: null, Sql: null, Database: not null }
+                    && members.Count == 0
+                    && name is not null => new RemoveIndex(name, location) { IsNoOverlap = true },
             AnnotationCatalog.Table when !annotation.IsRule && annotation.Arguments.Count == 0 =>
                 new RemoveTable(location),
             _ => null,

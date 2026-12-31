@@ -31,10 +31,11 @@ internal static class AdoptedIndexes
 
     private static ChangeLine Adding(IndexModel index, IReadOnlyList<string> reason)
     {
-        // The table holds rows that nothing has held to a unique index.
-        var comments = index.IsUnique
-            ? reason.Append(EntityChanges.MayFail).ToArray()
-            : reason.ToArray();
+        // The table holds rows that nothing has held to a unique index, or to a rule of periods.
+        var comments =
+            index.IsUnique || index.IsNoOverlap
+                ? reason.Append(EntityChanges.MayFail).ToArray()
+                : reason.ToArray();
 
         return new ChangeLine($"add {DeclarationText.OfIndex(index)}", comments);
     }

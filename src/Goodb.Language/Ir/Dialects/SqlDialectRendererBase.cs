@@ -462,8 +462,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
         string.Join(", ", assignments.Select(x => Quote(x.Column) + " = " + RenderValue(x.Value)));
 
-    private string RenderCreateTable(CreateTableStatement createTable) =>
-        $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({TableElements(createTable)})";
+    // A migration adds the rule of a period by a statement of its own (108).
+    private string RenderCreateTable(CreateTableStatement createTable)
+    {
+        var periods = createTable
+            .Indexes.Where(x => x.Period is not null)
+            .SelectMany(PeriodElements);
+
+        var elements = string.Join(", ", periods.Prepend(TableElements(createTable)));
+
+        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({elements})";
+    }
 
     public string TableElements(CreateTableStatement table)
     {
@@ -482,7 +491,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             .Where(x => x.Length > 0);
 
         parts.AddRange(constraints);
-        parts.AddRange(table.Indexes.Where(x => x.Period is not null).SelectMany(PeriodElements));
 
         if (DeclaresForeignKeysInTable && table.ForeignKeys is { } foreignKeys)
         {
@@ -646,8 +654,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ];
 
     /// <summary>
-    /// The rule of a period among the elements of its table (108), which a table is always made with. Default: none, for a
-    /// database that has no such rule.
+    /// The rule of a period as an element of the <c>CREATE TABLE</c> of generated code (108). Default: none, for a database
+    /// that has no such rule.
     /// </summary>
     protected virtual IEnumerable<string> PeriodElements(IndexDef index) => [];
 

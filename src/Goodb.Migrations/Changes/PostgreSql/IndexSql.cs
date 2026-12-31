@@ -15,7 +15,14 @@ internal static class IndexSql
             CreateIndex x => new CreateIndexSql(
                 Renderer.Render(new CreateIndexStatement(x.Table, x.Index, IfNotExists: false)),
                 source,
-                x.Index.IsUnique ? Repeated(x) : null
+                x.Index.IsUnique ? Repeated(x)
+                    : x.Index.Period is { } period ? Overlapping(x, period)
+                    : null
+            ),
+            // Its index is that of a constraint, and goes with it (108).
+            DropIndex { Index.Period: not null } x => new ChangeSql(
+                $"ALTER TABLE {Renderer.QualifyTable(x.Table)} DROP CONSTRAINT IF EXISTS {Renderer.Quote(x.Index.Name)}",
+                source
             ),
             DropIndex x => new ChangeSql($"DROP INDEX IF EXISTS {Qualified(x)}", source),
             RenameIndex x => new ChangeSql(
@@ -64,6 +71,39 @@ internal static class IndexSql
             $"{table} has rows that repeat ({listed}), which has to be unique.",
             $"SELECT {listed}, count(*) FROM {table} WHERE {string.Join(" AND ", taken)} "
                 + $"GROUP BY {listed} HAVING count(*) > 1;"
+        );
+    }
+
+    // The rows are told apart by where they are, as what the change knows of the table is its rule alone.
+    private static RowsThatRefuse Overlapping(CreateIndex change, PeriodDef period)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+
+        var alike = change
+            .Index.Columns.Select(x => x.Column!)
+            .Where(x => x != period.Start && x != period.End)
+            .ToList();
+
+        string Of(string row, string column) => $"{row}.{Renderer.Quote(column)}";
+
+        string RangeOf(string row) =>
+            $"{period.Range}({Of(row, period.Start)}, {Of(row, period.End)})";
+
+        var rows = change.Index.Condition is { } condition
+            ? $"(SELECT ctid, * FROM {table} WHERE ({Renderer.IndexCondition(condition)}))"
+            : $"(SELECT ctid, * FROM {table})";
+
+        var pairs = alike
+            .Select(x => $"{Of("one", x)} = {Of("other", x)}")
+            .Append($"{RangeOf("one")} && {RangeOf("other")}")
+            .Prepend("one.ctid < other.ctid");
+
+        var said = alike.Count == 0 ? "" : $" and are alike in ({string.Join(", ", alike)})";
+
+        return new RowsThatRefuse(
+            "23P01",
+            $"{table} has rows whose periods ({period.Start}, {period.End}) overlap{said}.",
+            $"SELECT one.*, other.* FROM {rows} AS one JOIN {rows} AS other ON {string.Join(" AND ", pairs)};"
         );
     }
 

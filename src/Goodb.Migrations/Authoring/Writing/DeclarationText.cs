@@ -14,6 +14,8 @@ namespace Goodb.Migrations.Authoring.Writing;
 /// </summary>
 internal static class DeclarationText
 {
+    private const string NoOverlap = $"postgres::{AnnotationCatalog.NoOverlap}";
+
     /// <summary>The <c>@table</c> of an entity that has one, or none.</summary>
     public static string? Table(EntityModel entity)
     {
@@ -70,9 +72,16 @@ internal static class DeclarationText
     /// <summary>An index (063), as it stands in <c>rules</c> or after <c>add</c>/<c>adopt</c>.</summary>
     public static string OfIndex(IndexModel index)
     {
-        var arguments = index
-            .Members.Select(x => x.Descending ? $"{x.Name} desc" : x.Name)
-            .ToList();
+        // Those of 'per:' stand first in the index, and after the period where it is written (108).
+        var positional = index.IsNoOverlap ? [index.Start, index.End] : index.Members;
+
+        var arguments = positional.Select(x => x.Descending ? $"{x.Name} desc" : x.Name).ToList();
+
+        if (index.IsNoOverlap && index.Per.Select(x => x.Name).ToList() is { Count: > 0 } per)
+        {
+            var written = per.Count == 1 ? per[0] : $"({string.Join(", ", per)})";
+            arguments.Add($"{AnnotationArguments.Per}: {written}");
+        }
 
         if (index.Method is { } method)
         {
@@ -106,7 +115,8 @@ internal static class DeclarationText
         }
 
         var annotation =
-            index.IsPostgreSqlOnly ? $"postgres::{AnnotationCatalog.Index}"
+            index.IsNoOverlap ? NoOverlap
+            : index.IsPostgreSqlOnly ? $"postgres::{AnnotationCatalog.Index}"
             : index.IsUnique ? AnnotationCatalog.Unique
             : AnnotationCatalog.Index;
 
@@ -114,7 +124,8 @@ internal static class DeclarationText
     }
 
     /// <summary>An index by the name that the database has for it, as it stands after <c>remove</c>.</summary>
-    public static string OfIndexNamed(string name) => $"index(name: {GoodbqlText.Quoted(name)})";
+    public static string OfIndexNamed(IndexModel index, string name) =>
+        $"{(index.IsNoOverlap ? NoOverlap : AnnotationCatalog.Index)}(name: {GoodbqlText.Quoted(name)})";
 
     /// <summary>A single-member index formatted as a member annotation (063, 085).</summary>
     public static string OfMemberIndex(IndexModel index)

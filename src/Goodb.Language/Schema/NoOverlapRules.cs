@@ -107,18 +107,36 @@ internal static class NoOverlapRules
             .SelectMany(x => x.Entities)
             .Where(x => !x.IsExternal)
             .OrderByDescending(x => x.IsTemplate)
-            .SelectMany(x => x.Indexes, (entity, index) => (Entity: entity, Index: index))
-            .Where(x => x.Index.IsNoOverlap && x.Index.Per.Any())
+            .SelectMany(
+                x => ThatNeedTheExtension(x),
+                (entity, index) => (Entity: entity, Index: index)
+            )
             .GroupBy(x => x.Index.Location)
             .Select(x => x.First())
             .Select(x =>
                 Refused(
                     x.Index,
-                    $"'per:' of 'postgres::no_overlap' of '{x.Entity.Name}' needs the extension {Extension}, which no file "
-                        + $"declares; write 'postgres::extension {Extension}'"
+                    $"{NeedOf(x.Entity)}, which no file declares; write 'postgres::extension {Extension}'"
                 )
             );
     }
+
+    /// <summary>The same of one entity of the migrations, which make no extension either.</summary>
+    public static IEnumerable<DiagnosticInfo> WithoutExtension(EntityModel entity) =>
+        ThatNeedTheExtension(entity)
+            .Take(1)
+            .Select(x =>
+                Refused(
+                    x,
+                    $"{NeedOf(entity)}, which no migration makes; write 'create postgres::extension {Extension}' before"
+                )
+            );
+
+    private static IEnumerable<IndexModel> ThatNeedTheExtension(EntityModel entity) =>
+        entity.Indexes.Where(x => x.IsNoOverlap && x.Per.Any());
+
+    private static string NeedOf(EntityModel entity) =>
+        $"'per:' of 'postgres::no_overlap' of '{entity.Name}' needs the extension {Extension}";
 
     private static IEnumerable<DiagnosticInfo> PeriodProblems(
         EntityModel entity,
