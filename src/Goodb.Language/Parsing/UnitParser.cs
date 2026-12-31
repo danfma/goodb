@@ -1288,6 +1288,7 @@ internal sealed partial class UnitParser
         if (
             IsKeyword("distinct")
             && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.LeftParen
+            && !IsCallOfDistinct()
         )
         {
             RefuseRowless(name, LocationOf(Current), "'distinct' belongs to a query with 'from'");
@@ -1942,6 +1943,11 @@ internal sealed partial class UnitParser
         }
     }
 
+    // A schema that declares 'function distinct' keeps 'distinct(…)' as the call of it, as it did before 'distinct'
+    // was read before a parenthesis.
+    private bool IsCallOfDistinct() =>
+        Peek().Kind == TokenKind.LeftParen && _names.IsFunction("distinct");
+
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
     private SelectModel? ParseSelectClause(string alias, bool isNested, BlockBody body)
     {
@@ -1958,7 +1964,12 @@ internal sealed partial class UnitParser
         var isDistinct =
             IsKeyword("distinct")
             && (group is not null || alias != "distinct")
-            && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.Cursor;
+            && Peek().Kind
+                is TokenKind.Identifier
+                    or TokenKind.LeftBrace
+                    or TokenKind.LeftParen
+                    or TokenKind.Cursor
+            && !IsCallOfDistinct();
 
         if (isDistinct)
         {

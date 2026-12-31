@@ -134,6 +134,48 @@ public sealed class AggregateFunctionTests
     }
 
     [Test]
+    [Arguments("select distinct (c.id as String) ?? \"\"")]
+    [Arguments("select distinct(c.name)")]
+    [Arguments("select distinct (c.minimum + 1) * 2")]
+    public async Task Distinct_before_a_parenthesis_is_not_a_call(string select)
+    {
+        var units = $"query q() {{ select {{ n = count(from c in Customer {select}) }} }}";
+
+        await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();
+        await Assert.That(Filled.Generated(Schema, units)).Contains("DISTINCT");
+    }
+
+    [Test]
+    public async Task Where_and_order_by_stand_before_a_parenthesis()
+    {
+        const string Units = """
+            query q(size: Int) {
+              from c in Customer
+              where(c.id > 0)
+              order by(c.name)
+              take size
+              select c
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_declared_function_named_distinct_is_still_called_after_select()
+    {
+        const string Function =
+            "\nfunction distinct(value: Int): Int = postgres::\"abs\", sqlite::\"abs\";\n";
+
+        var units = "query q() { select { n = count(from c in Customer select distinct(c.id)) } }";
+        var generated = Filled.Generated(Schema + Function, units);
+
+        await Assert.That(Filled.Diagnostics(Schema + Function, units)).IsEmpty();
+        await Assert.That(generated).Contains("abs");
+        await Assert.That(generated).DoesNotContain("DISTINCT");
+    }
+
+    [Test]
     [Arguments("count")]
     [Arguments("any")]
     [Arguments("all")]

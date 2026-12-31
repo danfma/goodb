@@ -134,6 +134,9 @@ internal sealed class NamesInScope
         return index < 0 ? null : _names[index];
     }
 
+    /// <summary>Whether a schema declares a <c>function</c> of this name.</summary>
+    public bool IsFunction(string name) => _functions.Contains(name);
+
     /// <summary>Why <paramref name="name"/> cannot be introduced again, or <see langword="null"/>.</summary>
     public string? TakenBecause(string name)
     {

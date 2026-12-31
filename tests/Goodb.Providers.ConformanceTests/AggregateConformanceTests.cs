@@ -66,6 +66,22 @@ public sealed class AggregateConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task Distinct_values_written_in_parentheses_are_counted(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.DistinctInParentheses().ToListAsync();
+
+        await Assert
+            .That(string.Join(";", rows.Select(x => $"{x.Id}:{x.Codes}:{x.Parities}")))
+            .IsEqualTo("1:3:2;2:1:1;3:0:0");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Each_aggregate_of_the_rows_of_a_collection(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

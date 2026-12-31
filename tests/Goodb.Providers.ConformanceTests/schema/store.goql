@@ -227,6 +227,18 @@ stream query distinct_shapes() {
   }
 }
 
+# 'distinct' before a parenthesis is the word of 'select', as the other words before theirs.
+stream query distinct_in_parentheses() {
+  from c in Customer
+  where (c.id > 0)
+  order by (c.id)
+  select {
+    c.id
+    codes = count(from o in c.orders where (o.id > 0) select distinct (o.code) ?? "")
+    parities = count(from o in c.orders select distinct(o.quantity % 2))
+  }
+}
+
 stream query customers_with_many_items() {
   from c in Customer
   where sum(from o in c.orders select o.quantity) > 0
