@@ -745,7 +745,9 @@ public sealed class ConstraintDriftConformanceTests
             .Divergences.Single()
             .Message;
 
-        await database.ExecuteAsync(message[(message.IndexOf("Run: ", StringComparison.Ordinal) + 5)..]);
+        await database.ExecuteAsync(
+            message[(message.IndexOf("Run: ", StringComparison.Ordinal) + 5)..]
+        );
 
         var resolved = await StatusAsync(database, RoomAndBookingSchema);
 

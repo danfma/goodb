@@ -301,7 +301,9 @@ O baseline grava apenas o histórico: `"goodb"."migration_history"` no PostgreSQ
   (com ou sem `@when_deleted`, tabelas de coleção incluídas) — junto com a instrução `ALTER TABLE … ADD CONSTRAINT`
   do PostgreSQL ou as instruções de reconstrução de tabela do SQLite que a adicionam. Chaves primárias e `@unique` são comparadas pelas suas colunas
   em ordem, e chaves estrangeiras pelas colunas locais, tabela alvo e colunas alvo, então uma que casa com outro
-  nome não é informada como ausente; checks são comparados só pelo nome (o texto deles nunca é comparado, e um check ausente
+  nome não é informada como ausente. No PostgreSQL, uma chave primária ou um `@unique` que o banco tem como `DEFERRABLE`,
+  seja qual for o seu `INITIALLY`, é listado com elas como outra constraint, pois o `on conflict` não o aceita. Checks são comparados
+  só pelo nome (o texto deles nunca é comparado, e um check ausente
   anota como fixar um existente com `name:`, ou [como renomeá-lo](#um-check-que-tem-outro-nome)). O `status` informa cada constraint ausente como `Diverged` (`ORM645`) e
   o `apply` avisa sobre ela até o banco tê-la; no PostgreSQL, uma constraint que existe como `NOT VALID` é um warning
   com `ALTER TABLE … VALIDATE CONSTRAINT`. Nenhuma migration posterior cria as constraints de baseline ausentes. Uma migration posterior
