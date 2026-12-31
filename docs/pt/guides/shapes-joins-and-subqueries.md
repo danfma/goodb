@@ -573,7 +573,8 @@ query statement_page(account: Uuid) {
 `any`, `all`, `count`, `sum`, `average`, `min` e `max` são funções embutidas que recebem uma coleção (`count(c.orders)`), um `let`
 de uma (`count(matching)`) ou uma query diretamente, sem parênteses internos (`sum(from o in c.orders select o.total)`), em qualquer
 cláusula. `count` e `any` não precisam de `select` para contar ou testar linhas (escreva `select distinct` para contar valores distintos:
-`count(from o in c.orders select distinct o.code)`). `all` recebe uma query que seleciona um `Bool`; `sum`, `average`, `min` e
+`count(from o in c.orders select distinct o.code)`; antes de um parêntese é a mesma palavra, `select distinct (o.code ?? "")`,
+a menos que o schema declare uma `function distinct`, que `distinct(…)` então chama). `all` recebe uma query que seleciona um `Bool`; `sum`, `average`, `min` e
 `max` recebem uma query que seleciona um valor (ou um `let` / coleção de valores de uma entidade com um). Um filtro através delas nunca
 repete as linhas da query externa.
 
