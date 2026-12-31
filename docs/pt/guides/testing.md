@@ -530,7 +530,7 @@ Cada `[Test]` pega um banco próprio, então os testes podem rodar ao mesmo temp
 
 ### Com migrations
 
-`EnsureCreatedAsync` cria as tabelas a partir do schema. Um projeto que tem [migrations](../../guides/migrations.md) (em inglês) deveria testá-las no lugar: são elas que a produção executa, com os blocos `sql` delas. O motor não tem API pública, então execute a ferramenta, que precisa da pasta `migrations` e de nenhum build. Instale-a a partir do nuget.org (`dotnet tool install --global Goodb.Tool --prerelease`), escreva a primeira migration (`goodb migration create --name init`) e passe ao `StartAsync` isto no lugar do `EnsureCreatedAsync`:
+`EnsureCreatedAsync` cria as tabelas a partir do schema. Um projeto que tem [migrations](migrations.md) deveria testá-las no lugar: são elas que a produção executa, com os blocos `sql` delas. O motor não tem API pública, então execute a ferramenta, que precisa da pasta `migrations` e de nenhum build. Instale-a a partir do nuget.org (`dotnet tool install --global Goodb.Tool --prerelease`), escreva a primeira migration (`goodb migration create --name init`) e passe ao `StartAsync` isto no lugar do `EnsureCreatedAsync`:
 
 ```csharp
 using System.Diagnostics;

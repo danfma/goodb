@@ -98,7 +98,7 @@ nunca podem. Quatro nomes aceitam um banco: [`@check`](#checks-escritos-em-sql),
 [`postgres::policy`](multi-tenancy.md), que é só uma regra de entidade; o SQLite recusa os dois últimos (`ORM391`,
 `ORM358`). Um prefixo em qualquer outro é `ORM381`, um banco desconhecido é `ORM380`, e uma annotation desconhecida
 depois de um prefixo é `ORM382`. Em uma migration, `postgres::sql { … }` e `sqlite::sql { … }` são SQL para um banco só
-([migrations](../../guides/migrations.md#sql-blocks), em inglês).
+([migrations](migrations.md#blocos-sql)).
 
 ### Textos em uma annotation
 
@@ -215,8 +215,7 @@ entity Invoice {
   repetido é `ORM032`.
 - Ele fica em `rules` de uma entidade, de uma entidade abstrata ou de um trait, e em um membro, onde o SQL ainda precisa
   citar a coluna. Não fica em um `scalar` (`ORM504`), cujos membros têm colunas com nomes diferentes.
-- Renomear uma coluna deixa o SQL como foi escrito: veja [migrations](../../guides/migrations.md#checks-written-in-sql)
-  (em inglês).
+- Renomear uma coluna deixa o SQL como foi escrito: veja [migrations](migrations.md#checks-escritos-em-sql).
 
 ## Nomes de constraints
 
@@ -264,7 +263,7 @@ entity Ticket {
 ```
 
 `@index` não muda nada no C# nem no significado de uma query. Ele é criado nos dois bancos, pelo `EnsureCreated` e pelas
-[migrations](../../guides/migrations.md#indexes) (em inglês).
+[migrations](migrations.md#índices).
 
 - No bloco `rules` de uma entidade, `index` cita os membros na ordem do índice, cada um seguido de `asc` ou `desc` se
   você quiser. Depois do tipo de um membro, `@index` indexa só aquele membro e não cita nenhum. Uma `abstract entity` e

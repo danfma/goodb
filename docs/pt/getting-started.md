@@ -177,14 +177,14 @@ await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
 
 - **Schemas em uma biblioteca de classes**: uma biblioteca que tem apenas arquivos `.goql` não precisa de driver de banco — adicione `Goodb.Abstractions` e `Goodb.SourceGeneration` nela, e o pacote do provider na aplicação. Defina `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` para listar arquivos `.goql` manualmente em `<AdditionalFiles>` ([nomes e código gerado](guides/naming-and-generated-code.md)).
 - **Os bancos de um schema**: `<GoodbDatabases>` os lista, `PostgreSql;Sqlite` para os dois. Com um só, as validações que existem apenas para o outro deixam de ser feitas ([os bancos de um projeto](guides/custom-types-and-database-features.md#os-bancos-de-um-projeto)).
-- **Mantendo o `goodb` na mesma versão**: a versão do `Goodb.Tool` precisa acompanhar a dos pacotes do Goodb referenciados pelo projeto; atualize-o junto com os pacotes usando `dotnet tool update --global Goodb.Tool --prerelease` ([migrations](../guides/migrations.md), em inglês).
+- **Mantendo o `goodb` na mesma versão**: a versão do `Goodb.Tool` precisa acompanhar a dos pacotes do Goodb referenciados pelo projeto; atualize-o junto com os pacotes usando `dotnet tool update --global Goodb.Tool --prerelease` ([migrations](guides/migrations.md)).
 
 ## Para onde ir depois
 
 - [Fundamentos do schema](guides/schema-basics.md), [tipos, constraints e índices](guides/types-and-constraints.md) e [referências e coleções](guides/references-and-collections.md)
 - [Queries](guides/queries.md), [shapes, joins e subqueries](guides/shapes-joins-and-subqueries.md) e [mutations](guides/mutations.md)
 - [Sessões e transações](guides/sessions-and-transactions.md) e [multi-tenancy](guides/multi-tenancy.md)
-- [Migrations](../guides/migrations.md) (em inglês) e [testes contra um PostgreSQL real](guides/testing.md)
+- [Migrations](guides/migrations.md) e [testes contra um PostgreSQL real](guides/testing.md)
 - [Nomes e código gerado](guides/naming-and-generated-code.md) e [diagnósticos](../diagnostics/index.md) (em inglês)
 - [Language server no Zed](guides/language-server-zed.md)
 - [Status das funcionalidades](../status.md) e [benchmarks](../benchmarks/index.md) (em inglês)

@@ -23,6 +23,10 @@
     "source": "2308be5bb97225fa331752efbd66fc9830868c186e775b916cb42de1e3faeb07",
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
+  "guides/migrations.md": {
+    "source": "20b3f18b691438bc2dc97fceb5488f3a3924b1bc63c4670129bc307047194591",
+    "code": "d8ef8e6d4e948fc9c51de95e103e5fe8a6c11b6a5586492b07ab8585d297f851"
+  },
   "guides/multi-tenancy.md": {
     "source": "38936b3feace8f660c53111a857047b37e4b33dddbbd552defefb880cccf162e",
     "code": "989abb7495bef8860ce52e5935389864f90ddbbbd7427dd73922ee4c5f454bcd"

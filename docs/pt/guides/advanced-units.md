@@ -319,7 +319,7 @@ Uma entidade é uma classe com o próprio nome, então um nome que o C# reserva 
 
 Um parâmetro ou um binding `with` pode ser uma keyword do C# ou um nome que o código gerado usa, mas não um que comece com `__` (`ORM117`). Os nomes de uma unit diferem entre si, já que compartilham um escopo: um parâmetro ou binding com o nome de um anterior é `ORM130`. Uma unit com um parâmetro ou binding chamado `cancellationToken` recebe o token dela como `__cancellationToken`.
 
-Um membro de entidade, ou uma referência a uma entidade, mantém a coluna quando é renomeado: `version: Int @column("xmin_value")`. Para uma renomeação dessas, o `migration create` escreve um `todo` com o `rename` em um comentário: remova o comentário, e a coluna fica como está ([migrations](../../guides/migrations.md#the-files) (em inglês)).
+Um membro de entidade, ou uma referência a uma entidade, mantém a coluna quando é renomeado: `version: Int @column("xmin_value")`. Para uma renomeação dessas, o `migration create` escreve um `todo` com o `rename` em um comentário: remova o comentário, e a coluna fica como está ([migrations](migrations.md#os-arquivos)).
 
 ## Formas removidas
 

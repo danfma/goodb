@@ -855,7 +855,7 @@ query large_orders(least: Decimal) {
   unit dessas precisa dos valores da sessão que precisaria sobre as tabelas, e a role precisa de `SELECT` na view e no que a
   view lê. Isso exige PostgreSQL 15: um servidor mais antigo é recusado antes de qualquer coisa ser criada (`ORM690`).
 - Uma view que outra coisa cria é uma [`external view`](../../guides/custom-types-and-database-features.md#external-views) (em inglês).
-- `EnsureCreated` cria as views depois das tabelas. As [migrations](../../guides/migrations.md#views) (em inglês) as criam, e as criam de novo quando uma tabela
+- `EnsureCreated` cria as views depois das tabelas. As [migrations](migrations.md#views) as criam, e as criam de novo quando uma tabela
   que elas leem muda.
 
 ## Listas e streams explícitos (`stream query`)

@@ -402,7 +402,7 @@ external entity Operator {
 - Ela não aceita `postgres::policy`, própria ou herdada (`ORM433`): row level security da tabela é do dono dela.
 - Ela não aceita índice, nem `@index` ou `@postgres::index` depois de um membro, nem `index` ou `postgres::index` em `rules`, próprios ou herdados (`ORM551`): o Goodb não cria nada na tabela dela. Ela aceita um `unique(…, where: …)` parcial em `rules`, que diz que a tabela tem esse índice unique: `matched by` pode nomeá-lo, e o `apply` não o procura.
 - Um projeto não pode declarar uma entidade de um mesmo nome das duas formas (`ORM432`).
-- Veja [migrations](../../guides/migrations.md#external-entities) (em inglês) para o que o `apply` procura no banco.
+- Veja [migrations](migrations.md#entidades-externas) para o que o `apply` procura no banco.
 
 ## Funções do banco de dados
 
@@ -438,7 +438,7 @@ function hull(one: String @postgres::column_type("daterange"), other: String @po
 - As regras são as de um membro: apenas um `String` ou um `Uuid`, e `ORM390` a `ORM393`. Qualquer outra annotation é `ORM036`, e uma coleção não aceita tipo de coluna.
 - Uma coluna exatamente desse tipo é passada como está. Todo o resto sofre cast para o tipo: uma coluna de outro tipo, uma coluna `String`, um parâmetro C#, um valor de sessão, um literal e o que é calculado. Um tipo texto recebe o cast sem o comprimento, então nada é cortado.
 - Um resultado com tipo de coluna é um valor desse tipo, como uma coluna dele: é lido como o tipo GoodbQL, um valor comparado com ele sofre cast para o tipo, e ele vai para outra função do mesmo tipo como está.
-- No SQLite, a annotation não muda nada. O [`migration status`](../../guides/migrations.md#functions-that-are-missing) (em inglês) procura a função com esses tipos; ele não pergunta o que ela retorna.
+- No SQLite, a annotation não muda nada. O [`migration status`](migrations.md#funções-que-estão-faltando) procura a função com esses tipos; ele não pergunta o que ela retorna.
 
 ### Criando a função
 
@@ -452,7 +452,7 @@ postgres::extension unaccent @schema("public")
 function unaccent(value: String): String = "public.unaccent"
 ```
 
-Uma que nenhuma extensão traz é criada por uma migration, em um bloco `sql` do arquivo do [`migration create`](../../guides/migrations.md) (em inglês) ou de um escrito à mão:
+Uma que nenhuma extensão traz é criada por uma migration, em um bloco `sql` do arquivo do [`migration create`](migrations.md) ou de um escrito à mão:
 
 ```goml
 postgres::sql {
@@ -460,7 +460,7 @@ postgres::sql {
 }
 ```
 
-Uma função que não existe é um erro do banco, e a exceção do provider chega ao chamador como é. O [`migration status`](../../guides/migrations.md#functions-that-are-missing) (em inglês) diz quais funções declaradas o banco não tem.
+Uma função que não existe é um erro do banco, e a exceção do provider chega ao chamador como é. O [`migration status`](migrations.md#funções-que-estão-faltando) diz quais funções declaradas o banco não tem.
 
 ## Extensões do PostgreSQL
 
@@ -480,7 +480,7 @@ postgres::extension "uuid-ossp"
 - Nenhuma versão é declarada, e nada é criado com `CASCADE`: declare o que uma extensão exige, antes dela.
 - Tipos de extensões não podem ser colunas.
 
-As [migrations](../../guides/migrations.md#extensions) (em inglês) as ativam, assim como `GoodbPostgres.EnsureCreatedAsync`, que lança `InvalidOperationException` onde o `apply` recusa.
+As [migrations](migrations.md#extensões) as ativam, assim como `GoodbPostgres.EnsureCreatedAsync`, que lança `InvalidOperationException` onde o `apply` recusa.
 
 ### No SQLite
 

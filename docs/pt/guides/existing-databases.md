@@ -167,7 +167,7 @@ direito de criar schemas no banco, mesmo quando o schema já existe: o PostgreSQ
 Uma tabela que pertence a outro projeto, ou que ninguém aqui altera, é uma
 [`external entity`](custom-types-and-database-features.md#entidades-externas): ela é mapeada como qualquer outra, o `EnsureCreated` e as migrations nunca
 a criam, alteram ou descartam, e `apply`, `status` e `baseline` conferem que as colunas declaradas estão lá
-([`ORM436`](../../guides/migrations.md#external-entities) (em inglês)). Uma view é uma
+([`ORM436`](migrations.md#entidades-externas)). Uma view é uma
 [`external view`](../../guides/custom-types-and-database-features.md#external-views) (em inglês), que é lida e nunca gravada.
 
 ### Assumindo uma tabela com row level security
@@ -277,13 +277,13 @@ comentário na policy é como o Goodb a reconhece como a do schema.
 
 Um índice que o banco tem, e que o schema declara depois que o histórico começou, é escrito pelo `create` como
 `add index(…)`. Escreva `adopt` no lugar de `add`: o `apply` confere que o índice é aquele e não executa nada
-([adotando um índice](../../guides/migrations.md#adopting-an-index) (em inglês)). `baseline` é só para um banco sem histórico.
+([adotando um índice](migrations.md#adotando-um-índice)). `baseline` é só para um banco sem histórico.
 
 ## Migrations: o baseline
 
 Uma primeira migration cria todas as tabelas. Em um banco que já as tem, registre-a como aplicada em vez de executá-la.
 
-Escreva a primeira migration com a ferramenta e depois registre-a ([a ferramenta](../../guides/migrations.md) (em inglês) lê o schema do seu projeto):
+Escreva a primeira migration com a ferramenta e depois registre-a ([a ferramenta](migrations.md) lê o schema do seu projeto):
 
 ```bash
 goodb migration create --name init
@@ -318,7 +318,7 @@ O baseline grava apenas o histórico: `"goodb"."migration_history"` no PostgreSQ
 - Ele **lista** também, sem recusar, cada índice das migrations registradas que não está no banco, ou é outro,
   com o que difere e a instrução que o cria. O `status` continua dizendo isso (`ORM574`) até o banco tê-lo. A
   condição de um índice parcial também é comparada, e uma que difere é listada com as duas
-  ([o que é](../../guides/migrations.md#what-is-compared-of-an-index) (em inglês)); o `status` continua avisando sobre ela.
+  ([o que é](migrations.md#o-que-é-comparado-em-um-índice)); o `status` continua avisando sobre ela.
 - Ele **lista** também, sem recusar, cada chave estrangeira cuja regra `ON DELETE`, momento de verificação ou chave referenciada
   difere do schema, com o que executar. No PostgreSQL, é uma instrução `ALTER TABLE` com o nome que a chave
   tem naquele banco. No SQLite, é como reconstruir a tabela: execute `PRAGMA foreign_keys = OFF` antes do `BEGIN`,

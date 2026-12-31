@@ -21,7 +21,7 @@ Para usar o Goodb em uma aplicação:
 - Aprenda [queries](guides/queries.md), [shapes, joins e subqueries](guides/shapes-joins-and-subqueries.md) e [mutations](guides/mutations.md).
 - Agrupe escritas com [sessões e transações](guides/sessions-and-transactions.md).
 - Mantenha os tenants separados com [valores de sessão e policies](guides/multi-tenancy.md).
-- Altere um banco de dados com [migrations](../guides/migrations.md) (em inglês).
+- Altere um banco de dados com [migrations](guides/migrations.md).
 - [Teste contra um PostgreSQL real](guides/testing.md), um banco por teste.
 - Avance com [tipos em C# e recursos do banco](guides/custom-types-and-database-features.md) e [grupos, coleções, funções e SQL](guides/advanced-units.md).
 - Mapeie um schema sobre um [banco de dados existente](guides/existing-databases.md).
