@@ -665,7 +665,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var translator = new PredicateTranslator(scope);
 
         // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
-        // The 'null' of a query that a 'let' names has a type only beside other queries (098).
+        RefuseUntypedNulls(query);
+
         foreach (var value in values.Where(x => x is not NullExpression && !scope.IsWholeItem(x)))
         {
             if (scope.IsKey(value.Unwrapped))
@@ -681,6 +682,48 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Forget(checkpoint);
         scope.Joins = joins;
     }
+
+    // The 'null' of a query that a 'let' names takes its type from the queries beside it (098). Where the name is a source,
+    // those say whether there is one; where it is none, there are no such queries.
+    private void RefuseUntypedNulls(QueryBlockModel query)
+    {
+        var untyped = (query.Select.Composition?.Members ?? new([]))
+            .Where(x => x.Value is NullExpression)
+            .ToList();
+
+        if (untyped.Count == 0 || IsSourceByName(query))
+        {
+            return;
+        }
+
+        foreach (var member in untyped)
+        {
+            var isSaid = context.Diagnostics.Any(x =>
+                x.Descriptor == DiagnosticDescriptors.UnmatchedQueryMembers
+                && x.Location == member.Location
+            );
+
+            if (isSaid)
+            {
+                continue;
+            }
+
+            context.Report(
+                DiagnosticDescriptors.UnmatchedQueryMembers,
+                member.Location,
+                $"'{member.Name}' is 'null', and no other query gives it a type"
+            );
+        }
+    }
+
+    private bool IsSourceByName(QueryBlockModel query) =>
+        context
+            .Query.NamedQueries.SelectMany(x => x.Value.DescendantsAndSelf())
+            .Concat(context.Query.Body.Expressions)
+            .Any(x =>
+                x is SubqueryExpression { ReadBy: not null } source
+                && source.Query.Location == query.Location
+            );
 
     // The order of rows that are not paged says nothing to what asks about all of them.
     internal static SelectBlock Unordered(SelectBlock block) =>

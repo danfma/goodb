@@ -271,9 +271,8 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments("n = count(from e in a also b)")]
     [Arguments("n = count(from e in c also b)")]
-    [Arguments("n = count(a)")]
-    [Arguments("n = any(a)")]
-    [Arguments("h.id")]
+    [Arguments("n = count(a); m = count(from e in a also b)")]
+    [Arguments("n = any(from e in a also b); m = any(a)")]
     public async Task A_null_of_a_named_query_takes_its_type_where_it_is_read(string member) =>
         await Assert
             .That(
@@ -282,6 +281,42 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
                 )
             )
             .IsEmpty();
+
+    // Nothing gives it a type: no query is beside the one that has it.
+    [Test]
+    [Arguments("n = count(a)")]
+    [Arguments("n = any(a)")]
+    [Arguments("n = count(c)")]
+    [Arguments("n = count(a); m = any(a)")]
+    [Arguments("n = count(from e in a)")]
+    [Arguments("h.id")]
+    public async Task A_null_of_a_named_query_that_no_other_query_types_is_ORM686(string member)
+    {
+        const string Named = "(from p in Payment select { p.id; reason = null })";
+
+        var after = DiagnosticIds(
+            $"query q() {{ from h in Holder let a = {Named}; let c = a; select {{ key = h.id; {member} }} }}"
+        );
+
+        var before = DiagnosticIds(
+            $"query q() {{ let a = {Named}; let c = (from e in a select e); from h in Holder select {{ key = h.id; {member} }} }}"
+        );
+
+        await Assert.That(after).IsEquivalentTo(["ORM686"]);
+        await Assert.That(before.Distinct()).IsEquivalentTo(["ORM686"]);
+    }
+
+    [Test]
+    [Arguments("n = count(a)")]
+    [Arguments("n = 1")]
+    public async Task Nothing_types_the_null_of_a_named_query_without_from(string member) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    $"query q() {{ let a = (from p in Payment select {{ p.id; reason = null }}) select {{ {member} }} }}"
+                )
+            )
+            .IsEquivalentTo(["ORM686"]);
 
     [Test]
     public async Task An_optional_value_of_a_query_in_place_is_still_asked_for() =>
