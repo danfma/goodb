@@ -439,3 +439,21 @@ query sales_in_list(zone: List<Int>) {
 #                       ^ keyword.control.goodbql
   select s
 }
+
+query either(or: String? = null, code: String? = null) {
+  from p in Price
+  where p.kind == or when or
+#                 ^ variable.parameter
+#                    ^ keyword.control
+#                         ^ variable.parameter
+  or where p.kind == code when code
+# ^ keyword.control
+#    ^ keyword.control
+#                         ^ keyword.control
+  or where any(from x in Price where x.kind == code when code or where x.kind == or when or)
+# ^ keyword.control
+#                                                             ^ keyword.control
+#                                                                                ^ variable.parameter
+#                                                                                        ^ variable.parameter
+  select p
+}

@@ -1247,6 +1247,11 @@
           "name": "keyword.control.goodbql"
         },
         {
+          "comment": "One more way to pass the filter above it (102). The word is a name anywhere else.",
+          "match": "(?<![A-Za-z0-9_.:])or(?=\\s+where\\b(?!\\s*(?::|=(?!=))))",
+          "name": "keyword.control.goodbql"
+        },
+        {
           "match": "\\b(when)\\s+([A-Za-z_][A-Za-z0-9_]*)((?:\\s*&&\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
           "captures": {
             "1": {

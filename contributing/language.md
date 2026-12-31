@@ -60,6 +60,10 @@ front end reaches the generator, the tool and the language server is in [the arc
   parameter is a value that may be missing ([052](../specs/052-missing-values/spec.md)), and `= value` is what it is when the
   caller leaves it out: they are not the same thing ([100](../specs/100-parameter-defaults/spec.md)). Only the signature
   reads the default. A clause asks `MayBeMissing`, and `OmissibleClause` whether its `when` has to name the parameter.
+- A `where`, `skip` or `take` in parentheses answers for its own parameters. The clause around it answers for the rest of
+  the query (`SubqueryExpression.PartsWithoutWhen`): what it selects, joins and sorts by
+  ([102](../specs/102-filters-left-out/spec.md)). The `or where` clauses are inside the `WhereClause` that they follow
+  (`Alternatives`), so what reads the clauses of a query cannot take one for a filter of its own.
 
 ## The model
 

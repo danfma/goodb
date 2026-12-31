@@ -259,6 +259,14 @@ internal static class StatementTables
                 VisitExpr(c.Condition, tables);
                 break;
 
+            case AnyOfExpr x:
+                foreach (var condition in x.Conditions)
+                {
+                    VisitExpr(condition, tables);
+                }
+
+                break;
+
             case InExpr x:
                 VisitExpr(x.Operand, tables);
 

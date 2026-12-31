@@ -225,6 +225,19 @@ public sealed class NestedWhenConformanceTests
                 await Assert.That(Sorted(written)).IsEqualTo(Sorted(Grouped(least, most)));
             }
 
+            var paged = await session.FilteredGroupsOfAPage(1, least).ToListAsync();
+
+            var afterTheFirst = Orders
+                .Where(x => x.Code is not null)
+                .GroupBy(x => x.Code)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Skip(1)
+                .Select(g => $"{g.Key} {g.Count(x => Least(x, least))}");
+
+            await Assert
+                .That(Text(paged.Select(x => $"{x.Code} {x.N}")))
+                .IsEqualTo(Text(afterTheFirst));
+
             foreach (var over in new decimal?[] { null, 0.2m, 10.2m, 50m })
             {
                 var read = await session.FilteredGroupsOfTotals(least, over).ToListAsync();

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -13,5 +14,12 @@ internal sealed record WhereClause(
     string ConditionText
 ) : QueryClause
 {
-    public override IEnumerable<Expression> Expressions => [Condition];
+    /// <summary>
+    /// The <c>or where</c> that follow it, each with its own <c>when</c> (102): a row passes when it meets one of those that
+    /// are part of the command, and every row does when none is.
+    /// </summary>
+    public EquatableArray<WhereClause> Alternatives { get; init; } = new([]);
+
+    public override IEnumerable<Expression> Expressions =>
+        [Condition, .. Alternatives.SelectMany(x => x.Expressions)];
 }

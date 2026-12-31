@@ -678,6 +678,20 @@ internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;
 /// <summary>A condition of <c>WHERE</c> that applies only when every parameter in <paramref name="Guards"/> was supplied.</summary>
 internal sealed record ConditionalExpr(SqlExpr Condition, EquatableArray<string> Guards) : SqlExpr;
 
+/// <summary>
+/// Conditions of which one is enough (102), some of them a <see cref="ConditionalExpr"/>. It is one of the conditions of a
+/// clause, alone or joined by AND as in the filter of an aggregate, and an operand of nothing else: where none of its own is
+/// there, neither is it.
+/// </summary>
+internal sealed record AnyOfExpr(EquatableArray<SqlExpr> Conditions) : SqlExpr
+{
+    /// <summary>Those that are always there.</summary>
+    public IEnumerable<SqlExpr> Always => Conditions.Where(x => x is not ConditionalExpr);
+
+    /// <summary>Those that a missing parameter leaves out.</summary>
+    public IEnumerable<ConditionalExpr> Omissible => Conditions.OfType<ConditionalExpr>();
+}
+
 /// <summary><c>IN</c> over values fixed by the unit; an empty list matches nothing.</summary>
 internal sealed record InExpr(
     SqlExpr Operand,

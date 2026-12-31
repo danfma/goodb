@@ -52,6 +52,8 @@
   "group"
   "from"
   "where"
+  ; 102: one more way to pass the filter above it
+  "or"
   "select"
   "insert"
   "update"

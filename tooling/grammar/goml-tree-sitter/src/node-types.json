@@ -1703,6 +1703,25 @@
     }
   },
   {
+    "type": "or_where_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "when_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "order_by_clause",
     "named": true,
     "fields": {},
@@ -1825,7 +1844,7 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
@@ -1846,6 +1865,10 @@
         },
         {
           "type": "lock_clause",
+          "named": true
+        },
+        {
+          "type": "or_where_clause",
           "named": true
         },
         {
@@ -3171,6 +3194,10 @@
   },
   {
     "type": "on",
+    "named": false
+  },
+  {
+    "type": "or",
     "named": false
   },
   {

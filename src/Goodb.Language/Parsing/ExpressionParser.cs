@@ -584,6 +584,12 @@ internal sealed class ExpressionParser(
     // What may follow is '&&', '||', ')' or the next clause; the other spellings people try get their replacement.
     private Expression? ReportAfterOperand(Expression expression)
     {
+        // 'or where' is the next clause (102), and the text may end after its first word.
+        if (IsWord("or") && (Next.Text == "where" || Next.Kind == TokenKind.EndOfFile))
+        {
+            return expression;
+        }
+
         if ((IsWord("and") || IsWord("or")) && !StartsNewLineField())
         {
             return Removed(

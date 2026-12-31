@@ -1,0 +1,15 @@
+module app
+
+entity Product {
+  id: Int @primary
+  name: String
+  code: String
+}
+
+stream query named(name: String, code: String) {
+  from p in Product
+  where p.name == name
+  or where p.code == code
+  order by p.id
+  select p
+}

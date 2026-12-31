@@ -3607,6 +3607,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM698 — a <c>where</c> and its <c>or where</c> are all always part of the query (102).</summary>
+    public static readonly DiagnosticDescriptor AlternativesWithoutWhen = new(
+        id: "ORM698",
+        title: "'or where' where no filter is left out",
+        messageFormat: "'or where' is for filters that a 'when' leaves out, and none of these has one; write 'where {0}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

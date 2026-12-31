@@ -1,0 +1,241 @@
+==================
+A filter beside another (102)
+==================
+
+module a
+
+query q(or: String? = null, code: String? = null) {
+  from p in Product
+  where p.id > 0
+  where p.name == or when or
+  or where p.code == code when code
+  or where p.id == 1
+  select p
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (null_literal))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (null_literal)))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (number_literal))))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))
+        (when_clause
+          (identifier)))
+      (or_where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))
+        (when_clause
+          (identifier)))
+      (or_where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (number_literal))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+The word is a name where no filter follows it (102)
+==================
+
+module a
+
+query q(or: Int) {
+  from p in Product
+  where p.id > or
+  order by p.id
+  select { or = p.id }
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))
+
+==================
+A filter beside another, in parentheses (102)
+==================
+
+module a
+
+query q(code: String? = null) {
+  from c in Customer
+  where any(from o in c.orders where o.code == code when code or where o.id == 1)
+  select c
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (null_literal)))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (function_call
+            (identifier)
+            (query_statement
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier)
+                  (identifier))))
+            (query_statement
+              (where_clause
+                (expression
+                  (binary_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (binary_operator)
+                    (expression
+                      (identifier))))
+                (when_clause
+                  (identifier)))
+              (or_where_clause
+                (expression
+                  (binary_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (binary_operator)
+                    (expression
+                      (number_literal))))))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+A mutation has no filter beside another (102)
+:error
+==================
+
+module a
+
+mutation m(id: Int) {
+  delete Product p
+  where p.id == id
+  or where p.id == 1
+}
+
+---
+
+

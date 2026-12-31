@@ -646,6 +646,81 @@ A `Type? = null` parameter used in a clause whose `when` does not name it is an 
 unless it is on the left of `??` or in `is null`. One without that default is `ORM065` where it is compared or searched for. The SQL is
 assembled from pieces fixed at build time.
 
+### In Parentheses
+
+`when` works the same in every query in parentheses of a query: in `any`, `all`, `count` and the other aggregates, in a `let`, and in
+a collection that is selected. It covers the `where`, `skip` or `take` that it ends, and nothing around it:
+
+<!-- example:goql
+entity Customer {
+  id: Uuid @primary;
+  name: String;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  day: Date;
+}
+-->
+```goql
+query with_orders(since: Date? = null) {
+  from c in Customer
+  where any(from o in c.orders where o.day >= since when since)
+  order by c.name
+  select c
+}
+```
+
+Without `since`, this is every customer with an order: the filter is left out, and `any` stays. To leave out the whole condition, end
+the outer clause with the `when`: `where any(from o in c.orders where o.day >= since) when since`. A clause inside one that is left
+out goes with it. What the inner query selects, joins or sorts by is no clause of its own `when`, so the clause around it answers for
+the parameters there.
+
+A mutation leaves no filter out, in its parentheses either.
+
+### One Filter Or Another
+
+Each `where` is one more condition. `or where`, right after a `where`, is another way to pass that same filter:
+
+<!-- example:goql
+entity Product {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  name: String;
+  code: String;
+}
+-->
+```goql
+query search_products(tenant: Uuid, name: String? = null, code: String? = null) {
+  from p in Product
+  where p.tenant_id == tenant
+  where p.name == name when name
+  or where p.code == code when code
+  order by p.id
+  select p
+}
+```
+
+| Given | Condition |
+| --- | --- |
+| `name` and `code` | `tenant_id = … AND (name = … OR code = …)` |
+| `name` alone | `tenant_id = … AND name = …` |
+| neither | `tenant_id = …` |
+
+- A `where` and the `or where`s right after it are one group, and a row has to meet one of those that are on. The next `where`
+  begins another group. Groups are joined by AND, so an `or where` never lets through what another `where` keeps out, nor the
+  condition of a `join` or a policy.
+- With nothing given the group is no condition, and **every row that the rest lets through is read**. When a search with no filter
+  should find nothing, ask for it before the call.
+- `when` covers the whole clause that it ends: in `where a || b when x`, both.
+- Another clause between the two, or no `where` before it, is a syntax error (`ORM001`).
+- A group in which no clause has a `when` is `ORM698`, which shows the same filter with `||`.
+- `update` and `delete` have no `or where`, since none of their filters is left out: write `||`.
+- There is no `and where`, which is what a second `where` says. `or` is a word only before `where`, and may name a parameter or a
+  member.
+
 ## Paging
 
 <!-- example:uses user -->

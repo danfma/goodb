@@ -2287,8 +2287,20 @@
           "name": "from_clause"
         },
         {
-          "type": "SYMBOL",
-          "name": "where_clause"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "where_clause"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "SYMBOL",
+                "name": "or_where_clause"
+              }
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -2751,6 +2763,35 @@
     "where_clause": {
       "type": "SEQ",
       "members": [
+        {
+          "type": "STRING",
+          "value": "where"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "expression"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "when_clause"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
+    },
+    "or_where_clause": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "or"
+        },
         {
           "type": "STRING",
           "value": "where"

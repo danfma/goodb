@@ -1124,11 +1124,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private string PolicyTarget(TableRef table, PolicyDef policy) =>
         Quote(policy.Name) + " ON " + QualifyTable(table);
 
-    private static IEnumerable<SqlExpr> Conjuncts(SqlExpr condition) =>
-        condition is LogicalExpr { Operator: LogicalOperator.And } both
-            ? Conjuncts(both.Left).Concat(Conjuncts(both.Right))
-            : [condition];
-
     private static string DollarQuote(string body)
     {
         var tag = "$goodb$";

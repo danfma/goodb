@@ -23,6 +23,12 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - `pick n per key` closes the present block, as a page does. The block numbers its rows (`RowNumberExpr` with `PartitionBy`) and
   the next one keeps the first (`WithinFirstExpr`). The number is made in `QueryStages`, when the order of the blocks before is
   known. Why it is no `LATERAL` is in [094](../specs/094-pick-per/spec.md).
+- A clause that may be left out is a `ConditionalExpr`, and an `or where` group an `AnyOfExpr` (102). An `AnyOfExpr` is one whole
+  condition of a clause, alone or joined by AND as in `AggregateExpr.Filter`, and an operand of nothing else: with nothing on it is no condition, which no value says.
+  `ComposeAnyOf` writes its parentheses and its ` OR ` as pieces of their own, which `SqlFragment.Among` asks for by how many
+  clauses are on. There is one text for each clause, not one for each combination.
+- What a piece binds asks for nothing that the piece does not: a value is numbered where its placeholder is appended, so a
+  guard on the value alone would shift every number after it.
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte
   for byte.
 

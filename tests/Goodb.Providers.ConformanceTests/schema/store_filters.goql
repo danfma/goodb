@@ -135,3 +135,108 @@ stream query filtered_groups_of_totals(least: Int? = null, over: Decimal? = null
   order by g.code
   select { code = g.code; n = count(g) }
 }
+
+# The aggregate is counted before the page and read after it.
+stream query filtered_groups_of_a_page(skipped: Int, least: Int? = null) {
+  from o in Order
+  where o.code is not null
+  group o by code = o.code into g
+  order by g.code
+  skip skipped
+  let n = count(from x in g where x.quantity >= least when least)
+  select { code = g.code; n = n }
+}
+
+# Filters of which one is enough. The first one always holds, whatever the others are.
+stream query either_filter(low: Int, name: String? = null, limit: Decimal? = null, rank: Int? = null) {
+  from c in Customer
+  where c.id >= low
+  where c.name == name when name
+  or where c.limit >= limit when limit
+  or where c.rank == rank when rank
+  order by c.id
+  select c
+}
+
+stream query either_filter_alone(name: String? = null, rank: Int? = null) {
+  from c in Customer
+  where c.name == name when name
+  or where c.rank == rank when rank
+  order by c.id
+  select c
+}
+
+# Two groups, both of which a row has to meet.
+stream query either_of_two_groups(name: String? = null, id: Int? = null, low: Int? = null, high: Int? = null) {
+  from c in Customer
+  where c.name == name when name
+  or where c.id == id when id
+  where c.id < low when low
+  or where c.id > high when high
+  order by c.id
+  select c
+}
+
+# One of them is always there, and one holds an '||' of its own.
+stream query either_with_one_always(first: Int, second: Int, name: String? = null) {
+  from c in Customer
+  where c.id == first || c.id == second
+  or where c.name == name when name
+  where c.id < 3
+  order by c.id
+  select c
+}
+
+stream query either_with_its_own_or(first: Int, second: Int? = null, name: String? = null) {
+  from c in Customer
+  where c.id < 3
+  where c.id == first || c.id == second when second
+  or where c.name == name when name
+  order by c.id
+  select c
+}
+
+stream query either_inside(quantity: Int, size: Int, coded: String? = null, since: Date? = null) {
+  from c in Customer
+  where any(
+    from o in c.orders
+    where o.quantity >= quantity
+    where o.code == coded when coded
+    or where o.day >= since when since
+  )
+  order by c.id
+  take size
+  select {
+    id = c.id
+    n = count(from o in c.orders where o.code == coded when coded or where o.day >= since when since)
+    ids = (
+      from o in c.orders
+      where o.day >= since when since
+      or where o.code == coded when coded
+      order by o.id
+      select o.id
+    )
+  }
+}
+
+# What joins the rows is no part of a filter.
+stream query either_beside_a_join(coded: String? = null, name: String? = null) {
+  from c in Customer
+  join o in Order on o.customer.id == c.id
+  where o.code == coded when coded
+  or where c.name == name when name
+  order by o.id
+  select { id = o.id; name = c.name }
+}
+
+stream query either_of_groups(least: Int? = null, total: Decimal? = null, over: Int? = null) {
+  from o in Order
+  group o by code = o.code into g
+  where count(g) >= least when least
+  or where sum(from x in g select x.total) >= total when total
+  order by g.code
+  select {
+    code = g.code
+    n = count(from x in g where x.quantity >= over when over or where x.id == least when least)
+  }
+}

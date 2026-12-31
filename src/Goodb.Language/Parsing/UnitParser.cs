@@ -1573,6 +1573,15 @@ internal sealed partial class UnitParser
             return true;
         }
 
+        if (IsOrWhere())
+        {
+            Error(
+                "'or where' follows a 'where', with no other clause between them; write it right after the 'where' that it is another way to pass"
+            );
+
+            return false;
+        }
+
         if (UnsupportedClause() is { } unsupported)
         {
             NotYetSupported(unsupported);
@@ -1637,7 +1646,12 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        body.Clauses.AddRange(filters);
+        if (ParseAlternatives(filters[0]) is not { } filter)
+        {
+            return false;
+        }
+
+        body.Clauses.Add(filter);
 
         return true;
     }
@@ -2838,6 +2852,15 @@ internal sealed partial class UnitParser
                 return false;
             }
         } while (ConsumeKeyword("where"));
+
+        if (IsOrWhere())
+        {
+            Error(
+                $"'or where' is a clause of a query, where 'when' may leave it out; no filter of '{(kind == CommandKind.Update ? "update" : "delete")}' is left out: write '||' in one 'where'"
+            );
+
+            return false;
+        }
 
         if (kind != CommandKind.Update)
         {

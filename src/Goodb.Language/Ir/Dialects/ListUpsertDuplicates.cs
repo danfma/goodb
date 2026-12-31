@@ -129,6 +129,7 @@ internal static class ListUpsertDuplicates
             LogicalExpr l => HasCallOrScalar(l.Left) || HasCallOrScalar(l.Right),
             NotExpr n => HasCallOrScalar(n.Operand),
             ConditionalExpr c => HasCallOrScalar(c.Condition),
+            AnyOfExpr x => x.Conditions.Any(HasCallOrScalar),
             InExpr x => HasCallOrScalar(x.Operand) || x.Items.Any(HasCallOrScalar),
             InListExpr x => HasCallOrScalar(x.Operand),
             GroupExpr g => HasCallOrScalar(g.Inner),

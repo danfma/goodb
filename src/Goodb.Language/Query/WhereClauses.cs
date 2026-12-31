@@ -17,43 +17,60 @@ internal static class WhereClauses
         RowSymbol? row = null
     )
     {
-        var translator = new PredicateTranslator(scope);
         var conditions = new List<SqlExpr>();
 
         foreach (var clause in clauses)
         {
-            var errorsBefore = scope.Errors;
+            var group = new[] { clause }
+                .Concat(clause.Alternatives)
+                .Select(x => Translate(x, clause, scope, parameters, row))
+                .OfType<SqlExpr>()
+                .ToList();
 
-            var guards = CheckGuards(clause.When, scope, parameters);
-
-            var condition = Read(
-                new OmissibleClause(
-                    "where " + clause.ConditionText,
-                    guards,
-                    [.. OwnParameters(clause.Condition, scope)],
-                    [.. OwnParameters(clause.Condition, scope, isValueNeeded: true)]
-                ),
-                clause.When,
-                scope,
-                parameters,
-                () => translator.Condition(clause.Condition)
-            );
-
-            // A condition that is wrong already is reported for what is wrong with it.
-            if (scope.Errors == errorsBefore)
+            if (group.Count > 0)
             {
-                RowConditions.Require(clause, scope, row);
-            }
-
-            if (condition is not null)
-            {
-                conditions.Add(
-                    guards.Count > 0 ? new ConditionalExpr(condition, [.. guards]) : condition
-                );
+                conditions.Add(group.Count > 1 ? new AnyOfExpr([.. group]) : group[0]);
             }
         }
 
         return conditions;
+    }
+
+    // One clause of those that 'first' begins; null where it was reported.
+    private static SqlExpr? Translate(
+        WhereClause clause,
+        WhereClause first,
+        UnitScope scope,
+        IReadOnlyList<QueryParameter> parameters,
+        RowSymbol? row
+    )
+    {
+        var errorsBefore = scope.Errors;
+        var guards = CheckGuards(clause.When, scope, parameters);
+        var words = ReferenceEquals(clause, first) ? "where " : "or where ";
+
+        var condition = Read(
+            new OmissibleClause(
+                words + clause.ConditionText,
+                guards,
+                [.. OwnParameters(clause.Condition, scope)],
+                [.. OwnParameters(clause.Condition, scope, isValueNeeded: true)]
+            ),
+            clause.When,
+            scope,
+            parameters,
+            () => new PredicateTranslator(scope).Condition(clause.Condition)
+        );
+
+        // A condition that is wrong already is reported for what is wrong with it.
+        if (scope.Errors == errorsBefore)
+        {
+            RowConditions.Require(clause, scope, row);
+        }
+
+        return condition is not null && guards.Count > 0
+            ? new ConditionalExpr(condition, [.. guards])
+            : condition;
     }
 
     /// <summary>

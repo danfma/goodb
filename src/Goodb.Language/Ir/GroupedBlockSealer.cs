@@ -361,37 +361,30 @@ internal static class GroupedBlockSealer
                 continue;
             }
 
-            if (condition is ConditionalExpr conditional)
-            {
-                // Preserve 'when' guards on hoisted aggregates so omitted optional parameters emit NULL with no bind.
-                var guardedHoister = CreateAggregateHoister(
-                    groupAlias,
-                    alias,
-                    conditional.Guards,
-                    innerItems
-                );
-
-                outerWhere.Add(
-                    conditional with
-                    {
-                        Condition = guardedHoister.Rewrite(conditional.Condition),
-                    }
-                );
-            }
-            else
-            {
-                var unguardedHoister = CreateAggregateHoister(
-                    groupAlias,
-                    alias,
-                    guards: default,
-                    innerItems
-                );
-
-                outerWhere.Add(unguardedHoister.Rewrite(condition));
-            }
+            outerWhere.Add(
+                condition is AnyOfExpr any
+                    ? new AnyOfExpr([.. any.Conditions.Select(Hoisted)])
+                    : Hoisted(condition)
+            );
         }
 
         return (innerHaving, outerWhere);
+
+        // Preserve 'when' guards on hoisted aggregates so omitted optional parameters emit NULL with no bind.
+        SqlExpr Hoisted(SqlExpr condition) =>
+            condition is ConditionalExpr conditional
+                ? conditional with
+                {
+                    Condition = CreateAggregateHoister(
+                            groupAlias!,
+                            alias,
+                            conditional.Guards,
+                            innerItems
+                        )
+                        .Rewrite(conditional.Condition),
+                }
+                : CreateAggregateHoister(groupAlias!, alias, guards: default, innerItems)
+                    .Rewrite(condition);
     }
 
     private static List<SqlOrderExpr> BuildCarriedOrder(

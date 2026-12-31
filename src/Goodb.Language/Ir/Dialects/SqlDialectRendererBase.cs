@@ -1297,7 +1297,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
 
         var conditions = Conjuncts(filter).ToList();
-        var omissible = conditions.OfType<ConditionalExpr>().Select(x => x.Guards).ToList();
+        var isAlwaysThere = conditions.Any(IsAlwaysThere);
+        var omissible = conditions.SelectMany(Omissible).Select(x => x.Guards).ToList();
 
         if (_spliced is null || omissible.Count == 0)
         {
@@ -1307,13 +1308,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var composer = new SqlComposer();
         ComposeConditions(composer, [.. conditions], numbered, ConditionClause.Filter);
 
-        composer.Append(
-            SqlFragment.OfClauses(
-                ")",
-                [.. omissible],
-                least: omissible.Count < conditions.Count ? 0 : 1
-            )
-        );
+        composer.Append(SqlFragment.OfClauses(")", [.. omissible], least: isAlwaysThere ? 0 : 1));
 
         return Splice(composer.Fragments());
     }
@@ -1325,7 +1320,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var isOfNull = new IsNullExpr(new GroupExpr(aggregate.Value!), Negated: false);
 
         return aggregate.Filter is null ? " FILTER (WHERE (" + value + ") IS NULL)"
-            : Conjuncts(aggregate.Filter).Any(x => x is ConditionalExpr)
+            : Conjuncts(aggregate.Filter).Any(x => Omissible(x).Any())
                 ? FilterClause(
                     new LogicalExpr(LogicalOperator.And, isOfNull, aggregate.Filter),
                     numbered
@@ -1337,7 +1332,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ") IS NULL)";
     }
 
-    private static IEnumerable<SqlExpr> Conjuncts(SqlExpr condition) =>
+    protected static IEnumerable<SqlExpr> Conjuncts(SqlExpr condition) =>
         condition is LogicalExpr { Operator: LogicalOperator.And } both
             ? Conjuncts(both.Left).Concat(Conjuncts(both.Right))
             : [condition];
@@ -1350,11 +1345,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ConditionClause clause
     )
     {
-        var always = conditions.Where(x => x is not ConditionalExpr).ToList();
+        var always = conditions.Where(IsAlwaysThere).ToList();
 
         if (always.Count > 0)
         {
             var rendered = always.Select(x => RenderConjunct(x, conditions.Count, numbered));
+
             AppendSpliced(
                 composer,
                 ConditionKeywords.Opening(clause) + string.Join(" AND ", rendered),
@@ -1364,8 +1360,30 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var isFirst = true;
 
-        foreach (var conditional in conditions.OfType<ConditionalExpr>())
+        foreach (var omissible in conditions.Where(x => !IsAlwaysThere(x)))
         {
+            if (omissible is AnyOfExpr any)
+            {
+                composer.Append(
+                    SqlFragment.OfClauses(
+                        always.Count > 0 ? " AND " : string.Empty,
+                        [.. any.Omissible.Select(x => x.Guards)],
+                        least: 1
+                    ) with
+                    {
+                        ConditionKeyword = always.Count == 0,
+                        StartsConditions = always.Count == 0 && isFirst,
+                        Clause = clause,
+                    }
+                );
+
+                ComposeAnyOf(composer, any, numbered, inConditionalWhere: always.Count == 0);
+                isFirst = false;
+
+                continue;
+            }
+
+            var conditional = (ConditionalExpr)omissible;
             var condition = RenderConjunct(conditional.Condition, conditions.Count, numbered);
 
             if (always.Count > 0)
@@ -1388,6 +1406,80 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             isFirst = false;
         }
     }
+
+    // The conditions of which one is enough. The parentheses are there with two of them, and ' OR ' with one before it, so that
+    // one alone stands as if it had been written so.
+    private void ComposeAnyOf(
+        SqlComposer composer,
+        AnyOfExpr any,
+        bool numbered,
+        bool inConditionalWhere
+    )
+    {
+        var always = any
+            .Always.Select(x => RenderConjunct(x, any.Conditions.Count, numbered))
+            .ToList();
+
+        var guards = any.Omissible.Select(x => (IReadOnlyList<string>)x.Guards).ToList();
+
+        composer.Append(SqlFragment.OfClauses("(", guards, least: 2 - always.Count));
+
+        AppendSpliced(
+            composer,
+            string.Join(" OR ", always),
+            default,
+            inConditionalWhere: inConditionalWhere
+        );
+
+        var before = 0;
+
+        foreach (var conditional in any.Omissible)
+        {
+            if (always.Count > 0 || before > 0)
+            {
+                var separator = SqlFragment.OfClauses(
+                    " OR ",
+                    [.. guards.Take(before)],
+                    least: 1 - always.Count
+                );
+
+                composer.Append(
+                    separator with
+                    {
+                        Guards = SqlFragment.MergeGuards(conditional.Guards, separator.Guards),
+                    }
+                );
+            }
+
+            AppendSpliced(
+                composer,
+                RenderConjunct(conditional.Condition, any.Conditions.Count, numbered),
+                conditional.Guards,
+                inConditionalWhere: inConditionalWhere
+            );
+
+            before++;
+        }
+
+        composer.Append(SqlFragment.OfClauses(")", guards, least: 2 - always.Count));
+    }
+
+    // One that is there whatever the parameters are, as one of several is where another of them always is.
+    private static bool IsAlwaysThere(SqlExpr condition) =>
+        condition switch
+        {
+            ConditionalExpr => false,
+            AnyOfExpr any => any.Always.Any(),
+            _ => true,
+        };
+
+    private static IEnumerable<ConditionalExpr> Omissible(SqlExpr condition) =>
+        condition switch
+        {
+            ConditionalExpr conditional => [conditional],
+            AnyOfExpr any => any.Omissible,
+            _ => [],
+        };
 
     private string GroupByClause(EquatableArray<SqlGroupExpr> terms, bool numbered) =>
         terms.Count == 0 ? string.Empty : " GROUP BY " + Keys(terms, numbered);
@@ -1614,8 +1706,38 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             LogicalExpr l => RenderLogical(l, x => RenderCondition(x, numbered)),
             NotExpr n => "NOT " + RenderCondition(n.Operand, numbered),
             GroupExpr g => "(" + RenderCondition(g.Inner, numbered) + ")",
+            AnyOfExpr any => RenderAnyOf(any, numbered),
             _ => RenderBare(expr, numbered),
         };
+
+    // One of several of which another is always there. Those that nothing is composed for are all there.
+    private string RenderAnyOf(AnyOfExpr any, bool numbered)
+    {
+        if (_spliced is null)
+        {
+            var conditions = any.Conditions.Select(x =>
+                RenderConjunct(
+                    x is ConditionalExpr conditional ? conditional.Condition : x,
+                    any.Conditions.Count,
+                    numbered
+                )
+            );
+
+            return "(" + string.Join(" OR ", conditions) + ")";
+        }
+
+        if (!any.Always.Any())
+        {
+            throw new InvalidOperationException(
+                "Conditions that may all be left out are no value."
+            );
+        }
+
+        var composer = new SqlComposer();
+        ComposeAnyOf(composer, any, numbered, inConditionalWhere: false);
+
+        return Splice(composer.Fragments());
+    }
 
     private static string RenderLogical(LogicalExpr logical, Func<SqlExpr, string> render) =>
         logical.Operator == LogicalOperator.And

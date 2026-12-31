@@ -74,6 +74,7 @@ internal static class SqlInspect
             LogicalExpr l => visit(l.Left) || visit(l.Right),
             NotExpr n => visit(n.Operand),
             ConditionalExpr c => visit(c.Condition),
+            AnyOfExpr x => AnyInList(x.Conditions, visit),
             InExpr x => visit(x.Operand) || AnyInList(x.Items, visit),
             InListExpr x => visit(x.Operand) || visit(x.List),
             ExistsExpr x => !skipsSubqueries && AnyInExists(x, visit),

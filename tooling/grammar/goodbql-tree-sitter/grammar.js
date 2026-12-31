@@ -424,7 +424,7 @@ module.exports = grammar({
 
     query_statement: $ => choice(
       $.from_clause,
-      $.where_clause,
+      seq($.where_clause, repeat($.or_where_clause)),
       $.select_clause,
       $.order_by_clause,
       $.skip_clause,
@@ -494,6 +494,8 @@ module.exports = grammar({
 
     // `where <condition> [when a && b]` (016).
     where_clause: $ => seq('where', $.expression, optional($.when_clause)),
+    // `or where <condition> [when a]`: one more way for a row to be in the result (102). Only after a `where` of a query.
+    or_where_clause: $ => seq('or', 'where', $.expression, optional($.when_clause)),
     when_clause: $ => seq(
       'when',
       $.identifier,

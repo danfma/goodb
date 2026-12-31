@@ -86,6 +86,32 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   refused (`ORM575`). Make it again without the collation, or take it out of the schema and keep it in `postgres::sql`.
 - What is said of an index that differs shows its expressions, which were `(expression)`.
 
+### Language — a filter that is left out, beside another and in parentheses (102, #253, #254)
+
+```goql
+query search(tenant: Uuid, name: String? = null, code: String? = null, since: Date? = null) {
+  from p in Product
+  where p.tenant_id == tenant
+  where p.name == name when name
+  or where p.code == code when code
+  where any(from s in p.sales where s.day >= since when since)
+  order by p.id
+  select p
+}
+```
+
+- `or where` follows a `where` and is another way to pass the same filter. With both given the SQL is
+  `AND (name = $2 OR code = $3)`, with one it is that one, and with none there is no condition. A new `where` begins another
+  group, joined by AND.
+- A group in which no clause has a `when` is `ORM698`, which shows the filter with `||`. `or where` that follows no `where`, or in an
+  `update` or a `delete`, is `ORM001`. `or` stays free as a name.
+- `when` works in every query in parentheses of a query, also over a group (`count(from x in g where … when …)`). It was `ORM140`,
+  and `ORM618` over a group. A mutation still has none.
+- **Changed:** a parameter that may be missing, in the filter of a query in parentheses, is asked for at that filter. `ORM061` used to
+  show the outer clause, and now shows the inner one. Where the `when` of the outer clause names it, nothing changes.
+- The Tree-sitter and TextMate grammars read `or where`, and completion offers it after a `where`. The Zed extension pins them, as
+  version 0.40.0.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

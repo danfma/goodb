@@ -111,6 +111,7 @@ internal sealed class SqlRewriter(
             ComparedWholeExpr c => c with { Operand = Next(c.Operand) },
             NotExpr n => n with { Operand = Next(n.Operand) },
             ConditionalExpr c => c with { Condition = Next(c.Condition) },
+            AnyOfExpr x => new AnyOfExpr([.. x.Conditions.Select(Next)]),
             InExpr x => x with { Operand = Next(x.Operand), Items = [.. x.Items.Select(Next)] },
             InListExpr x => x with
             {

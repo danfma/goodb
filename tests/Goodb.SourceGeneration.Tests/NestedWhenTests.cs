@@ -106,7 +106,9 @@ public sealed class NestedWhenTests
     {
         var unit = $"mutation m(p: String?) {{ delete Article a {where} }}";
 
-        await Assert.That(UnitRun.DiagnosticIds(unit)).IsNotEmpty();
+        // A mutation reads no query in parentheses at all, which is what keeps a 'when' out of one: were it to read them, a
+        // filter left out would write more rows.
+        await Assert.That(UnitRun.DiagnosticIds(unit)).IsEquivalentTo(["ORM612"]);
         await Assert.That(UnitRun.Generated(unit)).DoesNotContain("DELETE FROM");
     }
 

@@ -445,3 +445,21 @@ query sales_in_list(zone: List<Int>) {
 #                       ^ keyword
   select s
 }
+
+query either(or: String? = null, code: String? = null) {
+  from p in Price
+  where p.kind == or when or
+#                 ^ variable.special
+#                    ^ keyword
+#                         ^ variable.special
+  or where p.kind == code when code
+# ^ keyword
+#    ^ keyword
+#                         ^ keyword
+  or where any(from x in Price where x.kind == code when code or where x.kind == or when or)
+# ^ keyword
+#                                                             ^ keyword
+#                                                                                ^ variable.special
+#                                                                                        ^ variable.special
+  select p
+}

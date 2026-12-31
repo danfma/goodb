@@ -27,6 +27,7 @@ public sealed class NameIndexRepositoryTests
         "from",
         "in",
         "where",
+        "or",
         "when",
         "let",
         "join",

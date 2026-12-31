@@ -770,3 +770,24 @@ stream query names_of_the_view() {
   order by c.name
   select c
 }
+
+# Filters of which one is enough reach no row of another tenant (102).
+stream query isolated_pupils_either(name: String? = null, credits: Int? = null) {
+  from p in Pupil
+  where p.name == name when name
+  or where p.credits >= credits when credits
+  order by p.id
+  select p
+}
+
+stream query isolated_lessons_either(low: Int? = null, high: Int? = null) {
+  from l in Lesson
+  where any(
+    from m in Mark
+    where m.lesson.id == l.id
+    where m.grade >= low when low
+    or where m.grade < high when high
+  )
+  order by l.id
+  select l
+}
