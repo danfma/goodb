@@ -71,19 +71,23 @@ public sealed class SqliteLockTests
     }
 
     // Judged by the turns that others take while one waits, and not by a time: a busy machine makes a turn long, and
-    // never makes it another's. So nothing here has a limit of its wait.
+    // never makes it another's. So no wait has a limit of its own, and the five minutes are for a turn that nobody gets.
     [Test]
+    [Timeout(300_000)]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]
     [Arguments(Write.Insert)]
-    public async Task Waiting_writer_is_not_starved_by_sessions_writing_continuously(Write write)
+    public async Task Waiting_writer_is_not_starved_by_sessions_writing_continuously(
+        Write write,
+        CancellationToken cancellationToken
+    )
     {
         const int continuousSessions = 4;
 
         await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=0");
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
-        using var stop = new CancellationTokenSource();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         // Ahead of a session that asks there is at most one turn of each of the others.
         var turns = new WriteTurns(mostAhead: continuousSessions);
@@ -100,18 +104,18 @@ public sealed class SqliteLockTests
 
         try
         {
-            await using var waiting = await database.DataSource.OpenAsync();
+            await using var waiting = await database.DataSource.OpenAsync(cancellationToken);
 
             while (!allStarted.IsSet && !continuousWriters.Any(writer => writer.IsCompleted))
             {
-                await Task.Delay(5);
+                await Task.Delay(5, cancellationToken);
             }
 
             var turnsBefore = turns.Taken;
 
             for (var round = 0; round < 10; round++)
             {
-                await WriteInTurnAsync(waiting, write, turns);
+                await WriteInTurnAsync(waiting, write, turns, cancellationToken);
             }
 
             await Assert.That(turns.MostPassedOver).IsLessThanOrEqualTo(continuousSessions);
@@ -143,10 +147,11 @@ public sealed class SqliteLockTests
 
         // Without disposing the first session, its write turn is already free because SQLite ended the transaction.
         await using var second = await database.Factory.OpenSessionAsync();
-        var started = Stopwatch.StartNew();
-        await second.CreateWidget(Guid.NewGuid(), "after-auto-rollback", 1);
+        var writing = second.CreateWidget(Guid.NewGuid(), "after-auto-rollback", 1).AsTask();
 
-        await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(1));
+        // A write that has to wait for nothing ends before its call returns.
+        await Assert.That(writing.IsCompleted).IsTrue();
+        await writing;
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
     }
 
@@ -223,19 +228,19 @@ public sealed class SqliteLockTests
 
         var waiter = await database.Factory.OpenSessionAsync();
 
+        // Each is in the queue when its call returns.
         var waiting = inTransaction
-            ? Task.Run(async () =>
-            {
-                await using var tx = await waiter.BeginTransactionAsync();
-            })
-            : Task.Run(() => waiter.CreateWidget(Guid.NewGuid(), "abandoned", 1).AsTask());
+            ? (Task)waiter.BeginTransactionAsync().AsTask()
+            : waiter.CreateWidget(Guid.NewGuid(), "abandoned", 1).AsTask();
 
-        await Task.Delay(100);
-        var started = Stopwatch.StartNew();
+        await Assert.That(waiting.IsCompleted).IsFalse();
         await waiter.DisposeAsync();
 
-        await Assert.That(async () => await waiting).Throws<ObjectDisposedException>();
-        await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(1));
+        // The other writer still has the turn and the wait has no limit, so only the dispose can end it. The minute is
+        // for a wait that nothing ends.
+        await Assert
+            .That(async () => await waiting.WaitAsync(TimeSpan.FromMinutes(1)))
+            .Throws<ObjectDisposedException>();
 
         await holding.CommitAsync();
         await using var after = await database.Factory.OpenSessionAsync();
@@ -677,7 +682,7 @@ public sealed class SqliteLockTests
         bool inTransaction
     )
     {
-        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=5");
+        await using var database = await SqliteFileDatabase.CreateAsync();
         var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
         await database.SeedAsync(first, second);
         var reading = await database.HoldReadLockAsync();
@@ -902,8 +907,14 @@ public sealed class SqliteLockTests
         }
     }
 
-    // A write in a transaction of its own. Its parameters are bound after it began, which is when it has its turn.
-    private static async Task WriteInTurnAsync(IDbSession session, Write write, WriteTurns turns)
+    // A write in a transaction of its own. Its parameters are bound after it began, which is when it has its turn: that is
+    // why the SQL is written here, and a generated unit, which binds its own, is not called.
+    private static async Task WriteInTurnAsync(
+        IDbSession session,
+        Write write,
+        WriteTurns turns,
+        CancellationToken cancellationToken
+    )
     {
         var place = new WriteTurns.Place();
 
@@ -913,11 +924,26 @@ public sealed class SqliteLockTests
 
         var writing =
             write == Write.UpdateReturning
-                ? session.QueryListAsync(statement, static row => row.GetValue<int>(0)).AsTask()
-                : (Task)session.ExecuteAsync(statement).AsTask();
+                ? ReadToTheEndAsync(session, statement, cancellationToken)
+                : session.ExecuteAsync(statement, cancellationToken).AsTask();
 
         turns.Join(place);
         await writing;
+    }
+
+    private static async Task ReadToTheEndAsync(
+        IDbSession session,
+        AdmittedStatement statement,
+        CancellationToken cancellationToken
+    )
+    {
+        await foreach (
+            var _ in session.QueryAsync(
+                statement,
+                static row => row.GetValue<int>(0),
+                cancellationToken
+            )
+        ) { }
     }
 
     private static string SqlOf(Write write) =>

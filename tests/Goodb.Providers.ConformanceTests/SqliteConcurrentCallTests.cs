@@ -66,18 +66,23 @@ public sealed class SqliteConcurrentCallTests(bool logged)
 
         await Assert.That(reached.Wait(Patience)).IsTrue();
 
-        try
+        // On a thread of its own too: one of the pool may come only when the write has stopped waiting. A write that the
+        // session does not know as one is refused only then, as it waits for the connection first.
+        var calling = OnItsOwnThread(async () =>
         {
-            await Assert
-                .That(async () => await CallAsync(session, second))
-                .Throws<InvalidOperationException>();
-        }
-        finally
-        {
-            goOn.Set();
-        }
+            try
+            {
+                await CallAsync(session, second);
+            }
+            finally
+            {
+                goOn.Set();
+            }
+        });
 
+        await Assert.That(async () => await calling).Throws<InvalidOperationException>();
         await writing;
+
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
     }
 
@@ -188,7 +193,9 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         await database.SeedAsync(id);
         var session = await database.DataSource.OpenAsync();
         using var reached = new ManualResetEventSlim();
+        using var disposeCalled = new ManualResetEventSlim();
         using var goOn = new ManualResetEventSlim();
+        var toldToGoOn = false;
 
         if (inTransaction)
         {
@@ -200,7 +207,7 @@ public sealed class SqliteConcurrentCallTests(bool logged)
             _ =>
             {
                 reached.Set();
-                goOn.Wait(Patience);
+                toldToGoOn = goOn.Wait(Patience);
             }
         );
 
@@ -209,12 +216,37 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         );
 
         await Assert.That(reached.Wait(Patience)).IsTrue();
-        var disposing = Task.Run(async () => await session.DisposeAsync());
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
-        var disposedMeanwhile = disposing.IsCompleted;
-        goOn.Set();
+
+        var disposing = OnItsOwnThread(async () =>
+        {
+            disposeCalled.Set();
+            await session.DisposeAsync();
+        });
+
+        // Not after an await: its continuation would need a thread of the pool, which may come only when the statement
+        // has stopped waiting.
+        var disposedMeanwhile = await Task.Factory.StartNew(
+            () =>
+            {
+                disposeCalled.Wait(Patience);
+                Thread.Sleep(TimeSpan.FromMilliseconds(500));
+                var disposed = disposing.IsCompleted;
+                goOn.Set();
+
+                return disposed;
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default
+        );
+
         await disposing;
         var failure = await FailureOfAsync(writing);
+
+        await Assert
+            .That(toldToGoOn)
+            .IsTrue()
+            .Because("the test was too late: the statement ended before it was told to go on");
 
         await Assert.That(disposedMeanwhile).IsFalse();
 

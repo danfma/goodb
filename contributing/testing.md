@@ -100,6 +100,7 @@ job that runs tests uploads its TRX files as `test-trx-<name>`, or `ci` says tha
   `CompletionAcceptanceTests`. A correction takes its lines away.
 - A test that something is fast compares growth with itself, and never a time with a limit.
 - The pool of threads can stall for seconds while other tests of the assembly run, and an `await` then goes on late. A
-  test of an order counts turns, and gives no limit to the wait (`SqliteLockTests.WriteTurns`).
+  test of an order counts turns, and has a limit of some minutes only so that it ends (`SqliteLockTests.WriteTurns`).
+  One that stops a call in the middle lets it go on from a thread of its own (`SqliteConcurrentCallTests`).
 - A test of a stack runs in a process of its own that never optimises (`ColdNestingLimitTests`): the tests before it
   warm the generator up, and the frames of a method with a long `switch` are then up to ten times smaller than in a build.
