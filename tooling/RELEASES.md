@@ -13,7 +13,7 @@
 - `ORM697` (new) is a `refresh` of what is not materialized, `concurrently` without a key, or one that a `with` holds.
 - **Migrations**: `create @materialized view … { … rules { … } }`, and `alter` and `adopt` of one. A change of the `rules` alone keeps the
   rows, and data that the same file writes after the view is in them. A view that has an index which no migration made is not made again without a word: the migration stops.
-- The Tree-sitter and TextMate grammars read `rules` in a view, and `refresh`.
+- The Tree-sitter and TextMate grammars read `rules` in a view, and `refresh`. The Zed extension pins them, as version 0.43.0.
 
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 
