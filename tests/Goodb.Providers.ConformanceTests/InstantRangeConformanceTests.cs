@@ -317,7 +317,8 @@ public sealed class InstantRangeConformanceTests
         await session.AddPayment(1, 1, Utc(new DateTime(2025, 11, 2, 0, 0, 0)), "UTC", null);
         await session.AddReceipt(1, 1, null);
         var far = new DateOnly(1950, 1, 1);
-        await session.AddClosing(1, 1, far);
+        // The closing is after every payment, so that a count since its day has no row within the bounds either.
+        await session.AddClosing(1, 1, new DateOnly(2100, 1, 1));
         const string Nowhere = "America/Nowhere";
 
         await AssertRefused(
