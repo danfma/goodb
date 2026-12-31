@@ -202,6 +202,22 @@ public sealed class CreateViewCallTests
         await Assert.That(left).DoesNotContain("\nkeep module base");
     }
 
+    // It is dropped at the top of the file, so that it waits for nothing.
+    [Test]
+    public async Task What_only_a_dropped_view_calls_is_altered_while_others_wait()
+    {
+        const string former = "create entity sales.Old { id: Int @primary }\nkeep entity sales.Old";
+        const string taken = "@table(\"old\") entity Fresh { id: Int @primary }\n";
+
+        var first = Created([], Sales(Magnitude, Sized));
+        var wide = "function magnitude(value: Int, least: Int): Int = \"max\"\n";
+
+        var second = Created([first, former], Sales(wide, taken));
+
+        await Assert.That(second).Contains("drop view Sized");
+        await Assert.That(second).Contains("\nalter function magnitude");
+    }
+
     [Test]
     public async Task Distinct_is_the_call_as_in_the_build()
     {

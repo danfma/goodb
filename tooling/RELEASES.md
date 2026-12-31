@@ -51,6 +51,7 @@
   the query. One with another `@table` is forgotten with `drop entity`, and the view is made.
 - An `entity` with a table, live or kept, gives a `todo` that says to move the rows and to write its `drop entity`. No table is
   dropped by itself, and one that a renamed entity takes over is not told to go. What becomes an `external view` over a kept table gives the same.
+  Only the views that read such a name wait with it, and those that call a function whose parameters wait for one of them.
 - On SQLite a migration no longer drops and makes again the views when it changes no table. Two views of which one reads the other
   could not be adopted in one file for that.
 - A kept module that comes back with views alone and another `@schema` is moved there.

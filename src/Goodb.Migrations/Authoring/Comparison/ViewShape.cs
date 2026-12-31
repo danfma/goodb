@@ -22,6 +22,9 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
     /// <summary>What it declares of one that something else makes; null for one of the migrations.</summary>
     public EntityShape? External { get; init; }
 
+    /// <summary>The tables and the views that its query names, as far as <see cref="InOrder"/> knows them.</summary>
+    public IReadOnlyCollection<TableRef> Reads { get; private init; } = [];
+
     public bool IsMaterialized => Model.View?.IsMaterialized == true;
 
     /// <summary>The text of its query, and of the <c>rules</c> after it, as it is written.</summary>
@@ -97,7 +100,7 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
             )
             .ToList();
 
-        if (views.Count < 2)
+        if (views.Count == 0)
         {
             return views;
         }
@@ -111,10 +114,43 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
         );
 
         var places = project
-            .Views.Views.Select((x, i) => (Name: (x.Module, x.Model.Name), Place: i))
+            .Views.Views.Select((x, i) => (Name: (x.Module, x.Model.Name), Place: (x.Tables, i)))
             .ToDictionary(x => x.Name, x => x.Place);
 
-        return [.. views.OrderBy(x => places.GetValueOrDefault((x.Module, x.Name), int.MaxValue))];
+        return
+        [
+            .. views
+                .Select(x =>
+                    places.TryGetValue((x.Module, x.Name), out var found)
+                        ? (View: x with { Reads = found.Tables }, Place: found.i)
+                        : (View: x, Place: int.MaxValue)
+                )
+                .OrderBy(x => x.Place)
+                .Select(x => x.View),
+        ];
+    }
+
+    /// <summary>
+    /// Those that <paramref name="isOne"/> picks, and those that read one of them, themselves or through others.
+    /// </summary>
+    /// <param name="ordered">The views, each after those that it reads.</param>
+    /// <param name="isOne">Whether the view is one of those that are asked about.</param>
+    public static IReadOnlyList<ViewShape> WithReaders(
+        IReadOnlyList<ViewShape> ordered,
+        Func<ViewShape, bool> isOne
+    )
+    {
+        var found = new List<ViewShape>();
+
+        foreach (var view in ordered)
+        {
+            if (isOne(view) || view.Reads.Any(x => found.Any(y => y.Table == x)))
+            {
+                found.Add(view);
+            }
+        }
+
+        return found;
     }
 
     private static IEnumerable<MemberShape> MembersOf(EntityShape view) =>

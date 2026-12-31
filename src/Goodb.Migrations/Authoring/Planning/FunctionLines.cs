@@ -12,11 +12,13 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// What calls the function of that name in what the migrations give, a default, an index (101) or a view (099); null when nothing
 /// does.
 /// </param>
-/// <param name="viewsAwaitDecision">Whether no view changes before a person decides what is left.</param>
+/// <param name="isCalledByWaitingView">
+/// Whether a view that calls the function of that name does not change before a person decides what is left.
+/// </param>
 internal sealed class FunctionLines(
     IReadOnlyList<DatabaseFunction> before,
     System.Func<string, FunctionCaller?> callerOf,
-    bool viewsAwaitDecision
+    System.Func<string, bool> isCalledByWaitingView
 )
 {
     /// <summary>
@@ -78,7 +80,7 @@ internal sealed class FunctionLines(
         return
             FunctionText.Signature(before) != FunctionText.Signature(after)
             && callerOf(after.Name) is { } caller
-            && (viewsAwaitDecision || caller.Place != CallPlace.View)
+            && (caller.Place != CallPlace.View || isCalledByWaitingView(after.Name))
             ? new ChangeLine(
                 string.Empty,
                 [

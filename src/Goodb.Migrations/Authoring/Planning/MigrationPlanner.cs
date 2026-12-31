@@ -63,7 +63,7 @@ internal sealed class MigrationPlanner
         );
 
         _leaving = KeepOrder.Of(_match, _blockage);
-        _succession = new ViewSuccession(_views, _match, _blockage, _leaving);
+        _succession = new ViewSuccession(_views, _match, _blockage, _leaving, replayed, project);
         _keys = KeyRedefinitions.Of(Writable, project);
 
         _externals = ExternalKeyChanges.Of(
@@ -90,9 +90,6 @@ internal sealed class MigrationPlanner
 
     private IEnumerable<EntityShape> Created =>
         _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName) && !x.Model.IsExternal);
-
-    // While something is left to decide, what the views read is not known to be there.
-    private bool ViewsAwaitDecision => _blockage.Entities.Count > 0;
 
     // Those that neither a change of a key nor a view of their name takes away.
     private IEnumerable<EntityShape> LeavingLast =>
@@ -251,7 +248,7 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // After all that they may read. While something is left to decide, what they read is not known to be there.
+    // After all that they may read. What waits for a decision is written as a 'todo'.
     private void WriteViews()
     {
         foreach (var step in _succession.Steps)
@@ -391,7 +388,7 @@ internal sealed class MigrationPlanner
                         .Where(x => moved.All(y => y.Name != x.Name)),
                 ],
                 x => _replayed.CallerOf(module.Name, x),
-                ViewsAwaitDecision
+                x => IsCalledByWaitingView(module.Name, x)
             );
 
             var calledHere = called
@@ -405,6 +402,13 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    private bool IsCalledByWaitingView(string module, string function) =>
+        _replayed
+            .CallersOf(module)
+            .Any(x =>
+                x.Place == CallPlace.View && x.Function == function && _succession.Waits(x.Entity)
+            );
 
     // Those of the module that the schema declares in another one, as the same functions of the database.
     private IReadOnlyList<MovedFunction> MovedFrom(ModuleShape module)
@@ -835,7 +839,10 @@ internal sealed class MigrationPlanner
             )
             .Where(caller =>
                 caller.Entity.Module != module
-                && _leaving.All(x => x.QualifiedName != caller.Entity)
+                && (
+                    _leaving.All(x => x.QualifiedName != caller.Entity)
+                    || _succession.IsLeft(caller.Entity)
+                )
                 && Stays(caller)
             )
             .Select(x => (FunctionCaller?)x)
@@ -845,10 +852,7 @@ internal sealed class MigrationPlanner
     private bool Stays(FunctionCaller caller) =>
         caller.Place switch
         {
-            CallPlace.View => ViewsAwaitDecision
-                && _views.Dropped.All(x =>
-                    QualifiedEntityName.From(x.Module, x.Name) != caller.Entity
-                ),
+            CallPlace.View => _succession.Waits(caller.Entity),
             CallPlace.KeptColumn => true,
             _ => _blockage.Holds(caller.Entity) || !IsDeclared(caller),
         };
@@ -879,12 +883,20 @@ internal sealed class MigrationPlanner
             ? "a view"
             : "an external view";
 
+        var had = $"'{name}' had a table of this project, and is {now} now";
+
         return new ChangeLine(
             "todo",
-            [
-                $"'{name}' had a table of this project, and is {now} now. Move the rows that you need, write 'drop entity {name}', and then:",
-                .. step.Lines,
-            ]
+            step.Lines.Count == 0
+                ?
+                [
+                    $"{had}, which reads a view that is written below. Move the rows that you need, and write 'drop entity {name}'.",
+                ]
+                :
+                [
+                    $"{had}. Move the rows that you need, write 'drop entity {name}', and then:",
+                    .. step.Lines,
+                ]
         );
     }
 

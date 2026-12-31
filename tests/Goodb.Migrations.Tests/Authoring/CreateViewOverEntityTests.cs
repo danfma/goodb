@@ -13,6 +13,16 @@ public class CreateViewOverEntityTests
 
     private const string Members = "entity Revenue { id: Int @primary; total: Int }\n";
 
+    private const string Created = "create function magnitude(value: Int): Int = \"abs\"\n";
+
+    private const string Wide = "function magnitude(value: Int, least: Int): Int = \"max\"\n";
+
+    // A view over the name of an entity with a table, which waits for a person.
+    private const string Taken = "view Revenue { from s in Sale select { s.id } }\n";
+
+    private const string Widened =
+        "view Sized { from s in Sale select { s.id; n = magnitude(s.amount, 0) } }\n";
+
     // The last two have the name of the view on one of the databases.
     [Test]
     [Arguments("")]
@@ -341,6 +351,274 @@ public class CreateViewOverEntityTests
         await Assert.That(kept).Contains("keep module reports");
         await Assert.That(third).Contains("alter module reports @schema(\"numbers\")");
         await Assert.That(Schemas.Created([first, kept, third], after)).IsEmpty();
+    }
+
+    // Only what reads a view that waits waits with it.
+    [Test]
+    [Arguments("external view Revenue { id: Int; total: Int }")]
+    [Arguments("view Revenue { from s in Sale select { s.id } }")]
+    public async Task A_view_that_reads_nothing_of_the_table_is_written(string revenue)
+    {
+        var first = Schemas.Created(
+            [],
+            "module sales\nentity Sale { id: Int @primary; amount: Int; note: String }\n"
+                + Members
+                + "view Large { from s in Sale select { s.id; s.note } }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale + revenue + "\nview Large { from s in Sale select { s.id } }"
+        );
+
+        await Assert.That(second).Contains("\nalter view Large");
+        await Assert.That(Statements(second).Count(x => x == "todo")).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("view Revenue { from s in Sale select { s.id } }")]
+    [Arguments("external view Revenue { id: Int }")]
+    public async Task The_only_view_that_reads_it_waits(string revenue)
+    {
+        var first = Schemas.Created([], Sale + "entity Revenue { id: Int @primary }");
+
+        var second = Schemas.Created(
+            [first],
+            Sale + revenue + "\nview Large { from r in Revenue select { r.id } }"
+        );
+
+        await Assert.That(second).Contains("// create view Large");
+        await Assert.That(second).DoesNotContain("\ncreate view Large");
+    }
+
+    [Test]
+    public async Task A_view_that_reads_it_is_not_written_before_the_todo_of_another()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Alpha { id: Int @primary } entity Cargo { id: Int @primary; alpha: Alpha }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + "view Alpha { from s in Sale select { s.id; total = s.amount } }\n"
+                + "view Basis { from a in Alpha select { a.total } }\n"
+                + "view Cargo { from s in Sale select { s.id } }"
+        );
+
+        await Assert.That(second).DoesNotContain("\ncreate view Basis");
+        await Assert
+            .That(second.IndexOf("// create view Basis", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("// create view Alpha", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task The_module_of_what_the_table_of_a_todo_calls_stays()
+    {
+        const string first =
+            "create module base\n"
+            + "create function next_code(): Int = \"public.next_code\"\n"
+            + "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + "create entity Revenue { id: Int @primary; code: Int @default(base.next_code()) }\n";
+
+        var second = Schemas.Created([first], Sale + Taken);
+
+        await Assert.That(second).Contains("A default that stays calls a function of this module.");
+        await Assert.That(second).Contains("// keep module base");
+        await Assert.That(second).DoesNotContain("\nkeep module base");
+    }
+
+    // A view that waits holds what it calls: a function with other parameters would not fit its old query.
+    [Test]
+    public async Task A_function_that_a_waiting_view_calls_is_not_altered()
+    {
+        const string first =
+            "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + Created
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Sized { from r in Revenue select { r.id; n = magnitude(r.id) } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + Wide
+                + Taken
+                + "view Sized { from r in Revenue select { r.id; n = magnitude(r.id, 0) } }"
+        );
+
+        await Assert.That(second).Contains("A view calls 'magnitude'");
+        await Assert.That(second).Contains("// alter function magnitude");
+        await Assert.That(second).DoesNotContain("\nalter function");
+        await Assert.That(second).Contains("// alter view Sized");
+    }
+
+    [Test]
+    public async Task The_module_of_a_function_that_a_waiting_view_calls_stays()
+    {
+        const string first =
+            "create module maths\n"
+            + Created
+            + "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Sized { from r in Revenue select { n = maths.magnitude(r.id) } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            Sale + Taken + "view Sized { from r in Revenue select { n = r.id } }"
+        );
+
+        await Assert.That(second).Contains("A view that stays calls a function of this module.");
+        await Assert.That(second).DoesNotContain("\nkeep module maths");
+        await Assert.That(second).Contains("// alter view Sized");
+    }
+
+    // The view reads nothing of the table, so that it is written and holds nothing back.
+    [Test]
+    public async Task A_function_that_an_unrelated_view_calls_is_altered()
+    {
+        const string first =
+            "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + Created
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Sized { from s in Sale select { s.id; n = magnitude(s.amount) } }\n";
+
+        var second = Schemas.Created([first], Sale + Wide + Taken + Widened);
+
+        await Assert.That(second).Contains("\nalter function magnitude");
+        await Assert.That(second).Contains("\nalter view Sized");
+    }
+
+    [Test]
+    public async Task The_module_of_a_function_that_an_unrelated_view_left_is_kept()
+    {
+        const string first =
+            "create module maths\n"
+            + Created
+            + "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Sized { from s in Sale select { s.id; n = maths.magnitude(s.amount) } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            Sale + Taken + "view Sized { from s in Sale select { s.id; n = s.amount } }"
+        );
+
+        await Assert.That(second).Contains("\nalter view Sized");
+        await Assert.That(second).Contains("\nkeep module maths");
+    }
+
+    // No view calls it yet, so that the one that waits holds nothing back.
+    [Test]
+    public async Task A_function_that_the_waiting_view_calls_first_is_altered()
+    {
+        const string first =
+            "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + Created
+            + "create entity Revenue { id: Int @primary }\n";
+
+        const string view =
+            "view Revenue { from s in Sale select { s.id; n = magnitude(s.amount, 0) } }";
+
+        var second = Schemas.Created([first], Sale + Wide + view);
+
+        await Assert.That(second).Contains("\nalter function magnitude");
+        await Assert.That(second).Contains("// create view Revenue");
+    }
+
+    // The external view is declared by the schema and reads nothing; what reads it comes after it.
+    [Test]
+    [Arguments("view Large { from r in Revenue select { r.id } }")]
+    [Arguments(
+        "view Middle { from r in Revenue select { r.id } } view Large { from m in Middle select { m.id } }"
+    )]
+    public async Task What_reads_an_external_view_that_waits_comes_after_it(string readers)
+    {
+        var first = Schemas.Created(
+            [],
+            Sale + "entity Alpha { id: Int @primary } entity Revenue { id: Int @primary }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + readers
+                + "\nview Alpha { from s in Sale select { s.id } }\nexternal view Revenue { id: Int }"
+        );
+
+        await Assert.That(second).DoesNotContain("\ncreate view Large");
+        await Assert.That(second).DoesNotContain("\ncreate view Middle");
+        await Assert
+            .That(second.IndexOf("// create view Large", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("// external view Revenue", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Every_caller_of_a_function_that_a_waiting_view_calls_waits()
+    {
+        const string first =
+            "create module sales\n"
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + Created
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Sized { from s in Sale select { s.id; n = magnitude(s.amount) } }\n"
+            + "create view Late { from r in Revenue select { r.id; n = magnitude(r.id) } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + Wide
+                + Widened
+                + "view Over { from v in Sized select { v.id; v.n } }\n"
+                + Taken
+                + "view Late { from r in Revenue select { r.id; n = magnitude(r.id, 0) } }"
+        );
+
+        await Assert.That(second).Contains("// alter function magnitude");
+        await Assert.That(second).Contains("// alter view Sized");
+        await Assert.That(second).Contains("// create view Over");
+        await Assert.That(second).DoesNotContain("\nalter view");
+        await Assert.That(second).DoesNotContain("\ncreate view");
+    }
+
+    [Test]
+    public async Task A_view_over_a_table_is_listed_after_the_view_that_it_reads()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Alpha { id: Int @primary } entity Cargo { id: Int @primary; alpha: Alpha }"
+        );
+
+        var after =
+            Sale
+            + "view Alpha { from s in Sale select { s.id } }\n"
+            + "view Cargo { from a in Alpha select { a.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        var dropsCargo = second.IndexOf("write 'drop entity Cargo'", StringComparison.Ordinal);
+        var dropsAlpha = second.IndexOf("write 'drop entity Alpha'", StringComparison.Ordinal);
+        var readsAlpha = second.IndexOf("// create view Cargo", StringComparison.Ordinal);
+
+        await Assert.That(dropsCargo).IsBetween(0, dropsAlpha);
+        await Assert
+            .That(readsAlpha)
+            .IsGreaterThan(second.IndexOf("// create view Alpha", StringComparison.Ordinal));
+
+        const string decided =
+            "module sales\ndrop entity Cargo\ndrop entity Alpha\n"
+            + "create view Alpha { from s in Sale select { s.id } }\n"
+            + "create view Cargo { from a in Alpha select { a.id } }\n";
+
+        await Assert.That(Schemas.Created([first, decided], after)).IsEmpty();
     }
 
     private static IEnumerable<string> Statements(string text) =>
