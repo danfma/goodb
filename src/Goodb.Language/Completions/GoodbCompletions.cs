@@ -285,7 +285,7 @@ internal static class GoodbCompletions
 
         if (
             expected is { ArgumentOf: { } kind, Receiver: NameExpression path }
-            && EachForm.IsTakenBy(kind)
+            && AggregateFunctions.ShapeOf(kind).AcceptsEach
         )
         {
             return EachItems.After(path, receiver, kind, types, subject);

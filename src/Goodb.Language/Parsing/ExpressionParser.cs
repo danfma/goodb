@@ -1349,7 +1349,7 @@ internal sealed class ExpressionParser(
         var location = TokenLocation.Between(filePath, nameToken, close);
 
         if (
-            EachForm.IsTakenBy(kind)
+            AggregateFunctions.ShapeOf(kind).AcceptsEach
             && argument.Unwrapped is NameExpression path
             && EachForm.QueryOf(path, names, parameterNames) is { } query
         )

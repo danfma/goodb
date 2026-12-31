@@ -24,6 +24,7 @@ internal enum AggregateKind
 /// <param name="Summary">Short description shown on hover and completion.</param>
 /// <param name="AcceptsBareCollection">Whether a collection or query without <c>select</c> is accepted directly.</param>
 /// <param name="AcceptsColumnValues">Whether a collection of values stored in a column is accepted directly.</param>
+/// <param name="AcceptsEach">Whether the short form <c>collection.each.member</c> is accepted.</param>
 internal sealed record AggregateShape(
     AggregateKind Kind,
     string Name,
@@ -31,7 +32,8 @@ internal sealed record AggregateShape(
     GoodbType? Result,
     string Summary,
     bool AcceptsBareCollection = false,
-    bool AcceptsColumnValues = false
+    bool AcceptsColumnValues = false,
+    bool AcceptsEach = false
 )
 {
     /// <summary>The signature with its result type when fixed.</summary>
@@ -72,28 +74,32 @@ internal static class AggregateFunctions
             "sum",
             "sum(from x in … select value)",
             null,
-            "Sums the selected numeric values. Returns 0 when empty; skips null values. Byte/Short/Int sum to Int."
+            "Sums the selected numeric values. Returns 0 when empty; skips null values. Byte/Short/Int sum to Int.",
+            AcceptsEach: true
         ),
         new(
             AggregateKind.Average,
             "average",
             "average(from x in … select value)",
             null,
-            "Averages the selected numeric values. Returns null when empty; skips null values. Whole numbers average to Double."
+            "Averages the selected numeric values. Returns null when empty; skips null values. Whole numbers average to Double.",
+            AcceptsEach: true
         ),
         new(
             AggregateKind.Min,
             "min",
             "min(from x in … select value)",
             null,
-            "Returns the smallest selected numeric, text, or temporal value. Returns null when empty; skips null values."
+            "Returns the smallest selected numeric, text, or temporal value. Returns null when empty; skips null values.",
+            AcceptsEach: true
         ),
         new(
             AggregateKind.Max,
             "max",
             "max(from x in … select value)",
             null,
-            "Returns the largest selected numeric, text, or temporal value. Returns null when empty; skips null values."
+            "Returns the largest selected numeric, text, or temporal value. Returns null when empty; skips null values.",
+            AcceptsEach: true
         ),
     ];
 

@@ -126,7 +126,7 @@ internal sealed partial class AggregatePlanner
         {
             ReportOnValueCollection(call);
         }
-        else if (!EachForm.IsTakenBy(call.Kind))
+        else if (!AggregateFunctions.ShapeOf(call.Kind).AcceptsEach)
         {
             ReportNotTaken(call, path, each);
         }

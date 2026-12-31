@@ -17,14 +17,6 @@ internal static class EachForm
     // The collection, 'each' and the member.
     private const int FewestSegments = 3;
 
-    /// <summary>Whether <paramref name="kind"/> takes the short form.</summary>
-    public static bool IsTakenBy(AggregateKind kind) =>
-        kind
-            is AggregateKind.Sum
-                or AggregateKind.Average
-                or AggregateKind.Min
-                or AggregateKind.Max;
-
     /// <summary>
     /// The query that <paramref name="path"/> stands for, or <see langword="null"/> where it is none. The schema may
     /// still say that <c>each</c> is a member there, which the planner asks.
