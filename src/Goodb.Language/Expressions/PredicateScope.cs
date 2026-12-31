@@ -517,6 +517,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
         );
 
+    public void Report(DiagnosticInfo problem) => Diagnostics.Add(problem);
+
     /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
     protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)
     {

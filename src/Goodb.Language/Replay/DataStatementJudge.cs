@@ -67,7 +67,7 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             Report(
                 migration,
                 command.RootLocation!,
-                $"'{member.Name}' has 'session::{member.Default!.Session}' as its default, "
+                $"'{member.Name}' has 'session.{member.Default!.Session}' as its default, "
                     + $"and a migration has no session; assign '{member.Name}'"
             );
 

@@ -224,10 +224,12 @@ internal static class MigrationReplay
         StepLog? log
     )
     {
-        if (Qualified(migration, statement) is not { } qualified)
+        if (Qualified(migration, statement) is not { } named)
         {
             return null;
         }
+
+        var qualified = named.WithLanguageCalls(migration.Database);
 
         var applied = qualified switch
         {

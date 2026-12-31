@@ -28,7 +28,7 @@ internal static class FunctionItems
                 .Entities.Functions.OfModule(expected.Module)
                 .Where(TakesMember)
                 .Select(x => Called(x, x.Name, subject))
-        : expected.Module == NativeFunction.Now.Library ? OfTheLibrary(expected)
+        : expected.Module == LanguageFunctions.Library ? OfTheLibrary(expected)
         : subject
             .Entities.Functions.OfModule(expected.Module)
             .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
@@ -113,9 +113,9 @@ internal static class FunctionItems
         expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
             ?
             [
-                new Completion(NativeFunction.Now.Name, CompletionKind.Function)
+                new Completion(LanguageFunctions.Now.Name, CompletionKind.Function)
                 {
-                    Written = NativeFunction.Now.Name + "()",
+                    Written = MemberDefault.Clock,
                     ValueType = GoodbType.DateTime,
                 },
             ]
@@ -123,9 +123,9 @@ internal static class FunctionItems
 
     // The function of the library of the language, which a value may call wherever it stands in a unit.
     public static Completion LibraryCall() =>
-        new(NativeFunction.Now.Library + "::" + NativeFunction.Now.Name, CompletionKind.Function)
+        new(LanguageFunctions.Now.Name, CompletionKind.Function)
         {
-            Written = NativeFunction.Now.Call,
+            Written = MemberDefault.Clock,
             ValueType = GoodbType.DateTime,
         };
 

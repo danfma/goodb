@@ -859,6 +859,7 @@ internal sealed class SchemaParser
             members.DeclaredByTrait(name);
         }
 
+        SchemaCallModules.NameOfLanguage(members, new LanguageCalls(_names.Functions.Contains));
         SchemaCallModules.Name(members, _moduleName);
         var composed = _composition.Compose(name, kind, nameToken, extends, members);
 

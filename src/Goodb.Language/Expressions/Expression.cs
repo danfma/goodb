@@ -289,6 +289,9 @@ internal sealed record CallExpression(
     /// <summary>Whether it was written after <c>?.</c>.</summary>
     public bool IsConditional { get; init; }
 
+    /// <summary>What it is written as now, where it is a form that was removed (105).</summary>
+    public OldForm? OldForm { get; init; }
+
     /// <summary>The word that a message names it by.</summary>
     public string Written => IsMembership ? "in" : Method;
 
@@ -313,6 +316,9 @@ internal sealed record PropertyExpression(Expression Receiver, string Name, Loca
 {
     /// <summary>Whether it was written after <c>?.</c>.</summary>
     public bool IsConditional { get; init; }
+
+    /// <summary>What it is written as now, where it is the <c>.Length</c> that was removed (105).</summary>
+    public OldForm? OldForm { get; init; }
 
     protected override string Detail => Name;
 
@@ -642,6 +648,9 @@ internal sealed record EachArgument(string Text, NameExpression? Path);
 internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)
     : Expression(Location)
 {
+    /// <summary>What it is written as now, where it ends in a <c>.Length</c> that no member is (105).</summary>
+    public OldForm? OldForm { get; init; }
+
     /// <summary>The name as it is written.</summary>
     public string Path =>
         string.Concat(
@@ -674,10 +683,10 @@ internal sealed record ParameterExpression(string Name, LocationInfo Location)
 }
 
 /// <summary>
-/// A call of a function: of the library, as <c>std::now()</c>, or of the database (042), as <c>unaccent(x)</c> and
-/// <c>module::unaccent(x)</c>; a <c>check</c> writes none.
+/// A call of a function: of the language (105), as <c>upper(x)</c> and <c>std.upper(x)</c>, or of the database (042),
+/// as <c>unaccent(x)</c> and <c>module.unaccent(x)</c>; a <c>check</c> writes none.
 /// </summary>
-/// <param name="Library">What stands before <c>::</c>, the library or the module; null for a name alone.</param>
+/// <param name="Library">What stands before the <c>.</c>, the library or the module; null for a name alone.</param>
 /// <param name="Name">The name of the function.</param>
 /// <param name="Arguments">The arguments, in the order written.</param>
 /// <param name="Location">The whole call.</param>
@@ -695,13 +704,10 @@ internal sealed record FunctionExpression(
     public bool IsNamedAlone { get; init; }
 
     /// <summary>The name as it is written.</summary>
-    public string Written =>
-        Library is null || IsNamedAlone ? Name
-        : IsOfTheDatabase ? Library + "." + Name
-        : Library + "::" + Name;
+    public string Written => Library is null || IsNamedAlone ? Name : Library + "." + Name;
 
     /// <summary>Whether it calls a function of the database (042), and none of the library of the language.</summary>
-    public bool IsOfTheDatabase => Library != NativeFunction.Now.Library;
+    public bool IsOfTheDatabase => Library != LanguageFunctions.Library;
 
     public override IEnumerable<Expression> Children => Arguments;
 
@@ -721,12 +727,12 @@ internal sealed record LiteralExpression(LiteralKind Kind, string Text, Location
     protected override string Detail => Kind + ":" + Text;
 }
 
-/// <summary><c>session::name</c> (041): a value that the session holds.</summary>
+/// <summary><c>session.name</c> (041, 105): a value that the session holds.</summary>
 internal sealed record SessionExpression(string Name, LocationInfo Location) : Expression(Location)
 {
     public const string Library = "session";
 
-    public const string Prefix = Library + "::";
+    public const string Prefix = Library + ".";
 
     protected override string Detail => Name;
 }

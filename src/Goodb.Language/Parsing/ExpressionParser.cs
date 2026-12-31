@@ -71,6 +71,9 @@ internal sealed class ExpressionParser(
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
 
+    // What each removed form that was read is written as now (105), by its tokens, for the one written around it.
+    private readonly List<(int Start, int End, string Text)> _newTexts = [];
+
     // Whether a query was refused where none may be: what is around it is read on, and the expression is none.
     private bool _hasRefusedQuery;
 
@@ -94,6 +97,9 @@ internal sealed class ExpressionParser(
 
     /// <summary>Told of a type after <c>as</c> that is broken where it is declared, which is said there alone.</summary>
     public System.Action? OnBrokenType { get; init; }
+
+    /// <summary>Told of a form that was removed (105) and that is reported here: what is around it is read on.</summary>
+    public System.Action? OnRemovedForm { get; init; }
 
     /// <summary>When set, a subquery in parentheses or inline aggregate query reports this refusal.</summary>
     public NestedQueryRefusal? NestedQueryRefusal { get; init; }
@@ -1101,6 +1107,7 @@ internal sealed class ExpressionParser(
         return new PropertyExpression(value, member.Text, member.Location)
         {
             IsConditional = isConditional,
+            OldForm = member.Text == MethodCatalog.Length ? OldLength(receiverStart) : null,
         };
     }
 
@@ -1154,7 +1161,7 @@ internal sealed class ExpressionParser(
             ]),
         };
 
-    private CallExpression? ParseCall(Expression receiver, NameSegment method, int receiverStart)
+    private Expression? ParseCall(Expression receiver, NameSegment method, int receiverStart)
     {
         if (AggregateFunctions.FromRemovedMethod(method.Text) is { } removedKind)
         {
@@ -1183,17 +1190,150 @@ internal sealed class ExpressionParser(
             );
         }
 
-        return ParseArguments() is { } arguments
-            ? new CallExpression(
-                receiver,
-                method.Text,
-                new EquatableArray<Expression>([.. arguments]),
-                method.Location
-            )
+        var open = Position - 1;
+
+        if (ParseArguments() is not { } arguments)
+        {
+            return null;
+        }
+
+        if (LanguageFunctions.InPlaceOf(method.Text) is { } function)
+        {
+            return InPlaceOf(receiver, function, arguments, receiverStart, open);
+        }
+
+        return new CallExpression(
+            receiver,
+            method.Text,
+            new EquatableArray<Expression>([.. arguments]),
+            method.Location
+        )
+        {
+            IsConditional = method.IsConditional,
+            OldForm =
+                method.Text == MethodCatalog.Contains && arguments.Count == 1
+                    ? OldContains(arguments[0], receiverStart, open)
+                    : null,
+        };
+    }
+
+    // The call of the function that took the place of a method (105), after saying what is written instead.
+    private FunctionExpression InPlaceOf(
+        Expression receiver,
+        LanguageFunction function,
+        List<Expression> arguments,
+        int start,
+        int open
+    )
+    {
+        var isHidden = TypeNames.Functions.Contains(function.Name);
+        var given = arguments.Count == 0 ? string.Empty : ", " + NewText(open + 1, Position - 1);
+        var text = $"{NameOf(function)}({NewText(start, open - 2)}{given})";
+        var location = TokenLocation.Between(filePath, tokens[start], tokens[Position - 1]);
+
+        Tell(new OldForm(location, WrittenText(start, Position), text), start);
+
+        return new FunctionExpression(
+            LanguageFunctions.Library,
+            function.Name,
+            new EquatableArray<Expression>([receiver, .. arguments]),
+            location
+        )
+        {
+            IsNamedAlone = !isHidden,
+        };
+    }
+
+    // '.Contains(x)', which is 'contains(text, x)' or 'x in collection': the type of what it is of says which.
+    private OldForm OldContains(Expression sought, int start, int open)
+    {
+        var written = WrittenText(start, Position);
+        var receiver = NewText(start, open - 2);
+        var given = NewText(open + 1, Position - 1);
+        var location = TokenLocation.Between(filePath, tokens[start], tokens[Position - 1]);
+        var element = IsLooserThanIn(sought) ? $"({given})" : given;
+        var isNegated = start > 0 && tokens[start - 1].Kind == TokenKind.Bang;
+
+        return new OldForm(
+            location,
+            written,
+            $"{NameOf(LanguageFunctions.Find("contains")!)}({receiver}, {given})"
+        )
+        {
+            OfCollection = isNegated
+                ? new OldForm(
+                    TokenLocation.Between(filePath, tokens[start - 1], tokens[Position - 1]),
+                    "!" + written,
+                    $"{element} not in {receiver}"
+                )
+                : new OldForm(location, written, $"{element} in {receiver}"),
+        };
+    }
+
+    // '.Length', which a member of an entity may be called too: the schema says which it is.
+    private OldForm OldLength(int start)
+    {
+        var form = new OldForm(
+            TokenLocation.Between(filePath, tokens[start], tokens[Position - 1]),
+            WrittenText(start, Position),
+            $"{NameOf(LanguageFunctions.Length)}({NewText(start, Position - 2)})"
+        );
+
+        _newTexts.Add((start, Position, form.Text));
+
+        return form;
+    }
+
+    private void Tell(OldForm form, int start)
+    {
+        _newTexts.Add((start, Position, form.Text));
+        diagnostics.Add(form.Problem());
+        OnRemovedForm?.Invoke();
+    }
+
+    private string NameOf(LanguageFunction function) =>
+        TypeNames.Functions.Contains(function.Name) ? function.Qualified : function.Name;
+
+    // What binds less than 'in' does is written in parentheses before it.
+    private static bool IsLooserThanIn(Expression expression) =>
+        expression
+            is LogicalExpression
+                or ComparisonExpression
+                or ChoiceExpression
+                or CoalesceExpression
+                or NullTestExpression
+                or LikeExpression
+                or MembershipExpression
+                or NotExpression;
+
+    private string WrittenText(int start, int end) =>
+        RemovedAggregateSuggestion.JoinTokens(tokens, start, end);
+
+    // The tokens with what each removed form among them is written as now.
+    private string NewText(int start, int end)
+    {
+        var text = new List<Token>();
+
+        for (var i = start; i < end; )
+        {
+            var form = _newTexts
+                .Where(x => x.Start == i && x.End <= end)
+                .OrderByDescending(x => x.End)
+                .FirstOrDefault();
+
+            if (form.Text is null)
             {
-                IsConditional = method.IsConditional,
+                text.Add(tokens[i]);
+                i++;
+
+                continue;
             }
-            : null;
+
+            text.Add(tokens[i] with { Kind = TokenKind.Identifier, Text = form.Text });
+            i = form.End;
+        }
+
+        return RemovedAggregateSuggestion.JoinTokens(text, 0, text.Count);
     }
 
     // 087 FR-015: PascalCase aggregate methods (.Count, .Any, .All, .Sum, .Average, .Min, .Max) were removed.
@@ -1719,7 +1859,7 @@ internal sealed class ExpressionParser(
         );
     }
 
-    // 'std::now()', which has no argument, or 'module::name(arguments)'.
+    // 'now()', which has no argument, or 'module::name(arguments)'.
     private Expression? ParseFunction()
     {
         var library = Current;
@@ -1735,7 +1875,7 @@ internal sealed class ExpressionParser(
             return Fail(Current, "expected a function name after '::'");
         }
 
-        if (library.Text != NativeFunction.Now.Library)
+        if (library.Text != LanguageFunctions.Library)
         {
             // A function of a module takes the point, as its entities do (049).
             if (qualifications?.IsModule(library.Text) is true)
@@ -1785,12 +1925,27 @@ internal sealed class ExpressionParser(
         var close = Current;
         Position++;
 
+        var location = TokenLocation.Between(filePath, library, close);
+        var isHidden = TypeNames.Functions.Contains(name);
+
+        // A function that there is not has no new form, and what a check refuses is said by who refuses it.
+        if (!inCheck && LanguageFunctions.Find(name) is { } function)
+        {
+            Tell(
+                new OldForm(location, $"{library.Text}::{name}()", NameOf(function) + "()"),
+                Position - 5
+            );
+        }
+
         return new FunctionExpression(
             library.Text,
             name,
-            default,
-            TokenLocation.Between(filePath, library, close)
-        );
+            new EquatableArray<Expression>([]),
+            location
+        )
+        {
+            IsNamedAlone = !isHidden && LanguageFunctions.Find(name) is not null,
+        };
     }
 
     // 'name(arguments)' from its name on; 'first' is where the call starts.
@@ -1938,6 +2093,47 @@ internal sealed class ExpressionParser(
         return items;
     }
 
+    // 'now()', 'std.now()' and the 'std::now()' that was, and any other function of the language, where a rule of the schema
+    // is read (105).
+    private bool StartsLanguageCallOfCheck()
+    {
+        var name =
+            Next.Kind == TokenKind.LeftParen ? Current
+            : Current.Text == LanguageFunctions.Library
+            && Next.Kind is TokenKind.Dot or TokenKind.DoubleColon
+            && NamesCall()
+                ? tokens[Position + 2]
+            : default(Token?);
+
+        return name is { } called && LanguageFunctions.Find(called.Text) is not null;
+    }
+
+    // The clock is said by who asked for the condition why it is not read; the others are refused here.
+    private Expression? ParseLanguageCallOfCheck()
+    {
+        var first = Current;
+        var isAlone = Next.Kind == TokenKind.LeftParen;
+        var name = isAlone ? first : tokens[Position + 2];
+
+        if (!readsNow || name.Text != LanguageFunctions.Now.Name)
+        {
+            return Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                first,
+                isAlone ? name.Text : $"{LanguageFunctions.Library}.{name.Text}",
+                checkedBy,
+                ReasonsOfNoCall.ReadsMembersAsTheyAre
+            );
+        }
+
+        if (!isAlone)
+        {
+            Position += 2; // 'std' and '.'
+        }
+
+        return ParseLanguageCall(first);
+    }
+
     // A check writes no call of a function of the database.
     private Expression? RefuseCall() =>
         Report(
@@ -1955,16 +2151,18 @@ internal sealed class ExpressionParser(
 
     private bool NamesUnknownFunction() =>
         NamesCall()
-        && NativeFunction.Find(
-            Current.Text,
-            tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Text
-        )
-            is null;
+        && (
+            Current.Text != LanguageFunctions.Library
+            || LanguageFunctions.Find(
+                tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Text
+            )
+                is null
+        );
 
     // A check writes no call, so a function that there is not is refused where it is read.
     private Expression? RefuseFunction()
     {
-        if (Next.Kind == TokenKind.DoubleColon && Current.Text != NativeFunction.Now.Library)
+        if (Next.Kind == TokenKind.DoubleColon && Current.Text != LanguageFunctions.Library)
         {
             var name = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
 
@@ -1983,7 +2181,7 @@ internal sealed class ExpressionParser(
                 new DiagnosticInfo(
                     DiagnosticDescriptors.InvalidOperand,
                     call.Location,
-                    new EquatableArray<string>([NativeFunction.Unknown(call.Library!, call.Name)])
+                    new EquatableArray<string>([LanguageFunctions.Unknown(call.Name)])
                 )
             );
         }
@@ -1996,14 +2194,14 @@ internal sealed class ExpressionParser(
 
     private bool AsksSessionValue() =>
         IsWord(SessionExpression.Library)
-        && Next.Kind == TokenKind.DoubleColon
+        && Next.Kind is TokenKind.Dot or TokenKind.DoubleColon
         && Position + 2 < tokens.Count
         && tokens[Position + 2].Kind == TokenKind.Cursor;
 
     // Without a '(' it is a value of the session, and no call.
     private bool StartsSessionValue() =>
         IsWord(SessionExpression.Library)
-        && Next.Kind == TokenKind.DoubleColon
+        && Next.Kind is TokenKind.Dot or TokenKind.DoubleColon
         && Position + 2 < tokens.Count
         && tokens[Position + 2].Kind == TokenKind.Identifier
         && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
@@ -2059,7 +2257,7 @@ internal sealed class ExpressionParser(
 
         if (AsksSessionValue())
         {
-            Position += 2; // 'session' and '::'
+            Position += 2; // 'session' and '.'
 
             cursor?.Takes(
                 ReadsSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
@@ -2071,14 +2269,32 @@ internal sealed class ExpressionParser(
         if (StartsSessionValue())
         {
             var library = Current;
-            Position += 2; // 'session' and '::'
+            var usesColons = Next.Kind == TokenKind.DoubleColon;
+            Position += 2; // 'session' and '.'
             var name = Current;
             Position++;
 
             var location = TokenLocation.Between(filePath, library, name);
             said?.SessionValue(name);
 
+            if (usesColons)
+            {
+                Tell(
+                    new OldForm(
+                        location,
+                        $"{library.Text}::{name.Text}",
+                        SessionExpression.Prefix + name.Text
+                    ),
+                    Position - 3
+                );
+            }
+
             return new SessionExpression(name.Text, location);
+        }
+
+        if (inCheck && StartsLanguageCallOfCheck())
+        {
+            return ParseLanguageCallOfCheck();
         }
 
         if (Next.Kind == TokenKind.DoubleColon)
@@ -2200,10 +2416,18 @@ internal sealed class ExpressionParser(
             }
         }
 
+        var endsInLength =
+            segments.Count > 1
+            && last.Text == MethodCatalog.Length
+            && Current.Kind != TokenKind.LeftParen;
+
         return new NameExpression(
             new EquatableArray<NameSegment>([.. segments]),
             TokenLocation.Between(filePath, first, last)
-        );
+        )
+        {
+            OldForm = endsInLength ? OldLength(start) : null,
+        };
     }
 
     private Expression? ExpectValue()

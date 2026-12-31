@@ -112,11 +112,11 @@ internal static class AnnotationArguments
             ? "a ',' has an argument after it"
             : null;
 
-    // The reader writes a call, of which there is only std::now(), as a value of the kind '::'.
+    // The reader writes the clock and a value of the session as values of the kind '::'.
     private static string? FunctionFault(AnnotationDefinition definition, Annotation annotation) =>
         definition.Name != AnnotationCatalog.Default
         && annotation.Arguments.Any(x => x.Kind == TokenKind.DoubleColon)
-            ? $"{NativeFunction.Now.Call} belongs to '@default' alone"
+            ? $"{annotation.Arguments.First(x => x.Kind == TokenKind.DoubleColon).Value} belongs to '@default' alone"
             : null;
 
     // '@when_deleted' (ORM595), '@foreign_key' (ORM625) and '@checked_at' (ORM684) report any invalid shape of their
@@ -268,7 +268,7 @@ internal static class AnnotationArguments
         if (definition.Name == AnnotationCatalog.Policy)
         {
             return annotation.Check is null || positional.Count > 0
-                ? "it takes a condition, as in 'policy(member == session::name)'"
+                ? "it takes a condition, as in 'policy(member == session.name)'"
                 : null;
         }
 

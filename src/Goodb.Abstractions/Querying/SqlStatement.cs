@@ -57,7 +57,7 @@ public sealed class SqlStatement
     public bool LocksRows { get; init; }
 
     /// <summary>
-    /// Whether the statement belongs to a unit that reads <c>session::x</c>. A session over a connection of the
+    /// Whether the statement belongs to a unit that reads <c>session.x</c>. A session over a connection of the
     /// application compares its values before it, as before a statement over a table with a policy (067).
     /// </summary>
     public bool UnitReadsSessionValues { get; init; }

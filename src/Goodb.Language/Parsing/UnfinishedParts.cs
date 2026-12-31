@@ -19,8 +19,14 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
     /// </summary>
     public EquatableArray<QueryParameter> Untyped { get; init; }
 
-    /// <summary>Whether neither a parameter nor the end of the unit is missing.</summary>
-    public bool IsNothing => !Parameters && End is null;
+    /// <summary>
+    /// Whether a form that was removed (105) is written in it, which the parser reported and read as the one that took its
+    /// place: nothing else is said of the unit until it is rewritten.
+    /// </summary>
+    public bool HasRemovedForms { get; init; }
+
+    /// <summary>Whether nothing of the unit is missing or is a form that was removed.</summary>
+    public bool IsNothing => !Parameters && End is null && !HasRemovedForms;
 }
 
 /// <summary>

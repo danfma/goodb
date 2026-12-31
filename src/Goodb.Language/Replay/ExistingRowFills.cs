@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
@@ -40,6 +41,20 @@ internal static class ExistingRowFills
         MemberDefault value
     )
     {
+        // The module declares a 'now' of its own, which the rows that exist are given no value of.
+        if (value.Call is { } call)
+        {
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidDefault,
+                value.Location,
+                new EquatableArray<string>([
+                    entity,
+                    property.Name,
+                    $"'{call.Written}' is a function of the module, and existing rows get a literal or the clock; write '{LanguageFunctions.Now.Qualified}()'",
+                ])
+            );
+        }
+
         if (!value.IsNow)
         {
             return ConstraintArguments.DefaultProblem(property, value);
@@ -53,7 +68,7 @@ internal static class ExistingRowFills
                 new EquatableArray<string>([
                     entity,
                     property.Name,
-                    $"std::now() is a 'DateTime', and this is a '{property.DslType}'",
+                    $"'{MemberDefault.Clock}' is a 'DateTime', and this is a '{property.DslType}'",
                 ])
             );
     }

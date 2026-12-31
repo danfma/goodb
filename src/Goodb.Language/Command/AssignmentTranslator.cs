@@ -861,11 +861,11 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        if (NativeFunction.CalledAlone(assignment.Value.Tree) is { } function)
+        if (LanguageFunctions.IsClock(assignment.Value.Tree))
         {
             scope.Invalid(
                 assignment.Location,
-                $"{function.Call} is not a value to add; it is only assigned with '='"
+                $"'{MemberDefault.Clock}' is not a value to add; it is only assigned with '='"
             );
 
             return null;
@@ -927,8 +927,8 @@ internal sealed class AssignmentTranslator(
 
         // What a call alone converts to is more than what C# converts its result to.
         if (
-            NativeFunction.CalledAlone(assignment.Value.Tree) is { } function
-            && function.ConvertsWhenAssignedTo(target.Type)
+            LanguageFunctions.IsClock(assignment.Value.Tree)
+            && LanguageFunctions.Now.ConvertsWhenAssignedTo(target.Type)
         )
         {
             return value;

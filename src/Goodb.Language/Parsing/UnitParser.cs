@@ -160,6 +160,9 @@ internal sealed partial class UnitParser
     // Set by a unit that names a broken alias, which is reported where the alias is (035).
     private bool _isAbandoned;
 
+    // Whether the unit writes a form that was removed (105) and that is read as what took its place.
+    private bool _hasRemovedForms;
+
     // What the parser could not take of the unit being read (036).
     private bool _leavesParametersOut;
     private CutShortEnd? _end;
@@ -299,6 +302,12 @@ internal sealed partial class UnitParser
             {
                 moduleName = Current.Text;
                 _said?.Declare(Current, NameKind.Module);
+
+                if (ReservedNames.OfLanguage(moduleName.Split('.')[0]) is { } reason)
+                {
+                    ReportName(Current, moduleName, reason);
+                }
+
                 _pos++;
                 SkipRemovedDatabaseName();
                 SkipModuleAnnotations();
@@ -689,6 +698,7 @@ internal sealed partial class UnitParser
     private void BeginUnit()
     {
         _isAbandoned = false;
+        _hasRemovedForms = false;
         _parameters = [];
         _commandRow = null;
         _listRow = null;
@@ -1363,6 +1373,7 @@ internal sealed partial class UnitParser
         new(_leavesParametersOut, _end)
         {
             Untyped = new EquatableArray<QueryParameter>([.. _untyped]),
+            HasRemovedForms = _hasRemovedForms,
         };
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
@@ -3269,6 +3280,10 @@ internal sealed partial class UnitParser
         if (other is not null)
         {
             ReportName(token, alias, SharedByAlias(subject, other, alias));
+        }
+        else if (ReservedNames.OfLanguage(alias) is { } reason)
+        {
+            ReportName(token, alias, reason);
         }
     }
 
@@ -5894,6 +5909,7 @@ internal sealed partial class UnitParser
             TypeNames = _moduleNames,
             TakesUnknownModules = _isOfAMigration && _viewName is not null,
             OnBrokenType = () => _isAbandoned = true,
+            OnRemovedForm = () => _hasRemovedForms = true,
         };
 
     // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only
@@ -6045,6 +6061,7 @@ internal sealed partial class UnitParser
     private string? ReservedName(string name) =>
         name is "true" or "false" or "null" ? "it is a value of the language"
         : name == "not" ? "it is read as an operator before a value"
+        : ReservedNames.OfLanguage(name) is { } language ? language
         : _moduleNames.Functions.Contains(name) ? NamesInScope.TakenByFunction
         : null;
 

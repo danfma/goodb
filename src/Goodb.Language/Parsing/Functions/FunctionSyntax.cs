@@ -211,7 +211,7 @@ internal sealed class FunctionSyntax
         }
 
         var holder =
-            _function == NativeFunction.Now.Library ? "it is the library of the language"
+            _function == LanguageFunctions.Library ? "it is the library of the language"
             : ClauseWords.Contains(_function) || _function is "true" or "false" or "null" or "not"
                 ? "it is a word of the language"
             : _names.Resolve(_function) is not AliasMeaning.None ? "an 'alias' of the module has it"

@@ -4,7 +4,7 @@ using System.Linq;
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
-/// A database that <c>database::thing</c> names: what exists in that one only, as <c>std::now()</c> belongs to
+/// A database that <c>database::thing</c> names: what exists in that one only, as <c>now()</c> belongs to
 /// <c>std</c>. Its word is not reserved.
 /// </summary>
 internal readonly record struct DatabaseName

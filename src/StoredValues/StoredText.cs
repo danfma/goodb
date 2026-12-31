@@ -12,7 +12,7 @@ namespace Goodb.StoredValues;
 /// </summary>
 internal static class StoredText
 {
-    // One width, so that the order of the texts is the order of the values. 'std::now()' is rendered to the same.
+    // One width, so that the order of the texts is the order of the values. 'now()' is rendered to the same.
     private const string MomentFormat = "yyyy-MM-dd HH:mm:ss.ffffff";
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;

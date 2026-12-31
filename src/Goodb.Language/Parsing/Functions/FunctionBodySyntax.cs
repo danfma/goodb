@@ -52,6 +52,7 @@ internal sealed class FunctionBodySyntax
     public static string? RefusalOfName(string name, ModuleNames module) =>
         name is "true" or "false" or "null" ? "it is a value of the language"
         : name == "not" ? "it is read as an operator before a value"
+        : ReservedNames.OfLanguage(name) is { } language ? language
         : name == "let" ? "it starts a 'let'"
         : module.Functions.Contains(name) ? NamesInScope.TakenByFunction
         : null;

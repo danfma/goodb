@@ -29,12 +29,12 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
         }
 
         // The clock is asked for as a function of a database would be.
-        if (declared is null && call.Name == NativeFunction.Now.Name)
+        if (declared is null && call.Name == LanguageFunctions.Now.Name)
         {
             // The module of a call without '::' may be one that the composition gave it, which nobody wrote.
             var written = call.UsesColons ? call.Written : call.Name;
 
-            return Refused($"'{written}' does not exist; the clock is {NativeFunction.Now.Call}");
+            return Refused($"'{written}' does not exist; the clock is '{LanguageFunctions.Now.Qualified}()'");
         }
 
         // 'postgres' and 'sqlite' name a database, which no module is.

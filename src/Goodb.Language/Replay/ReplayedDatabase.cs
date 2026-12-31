@@ -235,7 +235,7 @@ internal sealed class ReplayedDatabase
         {
             foreach (var member in index.Members)
             {
-                if (member.Call is { } call)
+                if (member.Call is { IsOfTheDatabase: true } call)
                 {
                     yield return new FunctionCall(
                         entity,

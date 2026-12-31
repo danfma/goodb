@@ -52,7 +52,9 @@ internal static class IndexCallRules
         var held = IndexCall.Of(entity, call, functions, convention);
 
         return held.Expression is { } expression
-            ? ProblemOfDatabases(expression.Sql.Function, index, database)
+            ? expression.Sql is DatabaseCallExpr { Function: var function }
+                ? ProblemOfDatabases(function, index, database)
+                : null
             : held.Problem;
     }
 

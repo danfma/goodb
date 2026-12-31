@@ -115,7 +115,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ),
         };
 
-    private Operand? Call(CallExpression call) =>
+    private Operand? Call(CallExpression call)
+    {
+        if (call.OldForm?.OfCollection is { } old && IsCollectionOfValues(call.Receiver))
+        {
+            scope.Report(old.Problem());
+        }
+
+        return Called(call);
+    }
+
+    private bool IsCollectionOfValues(Expression receiver) =>
+        scope.TableCollectionOf(receiver) is not null
+        || scope.IsReadValues(receiver)
+        || scope.IsValueCollection(receiver);
+
+    private Operand? Called(CallExpression call) =>
         call switch
         {
             _ when IsNeedless(call.Receiver, call.IsConditional) => Needless(
@@ -165,14 +180,19 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return IsNeedless(property.Receiver, property.IsConditional)
                 ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
             : Translate(property.Receiver, expected: null) is { } receiver
-                ? MemberOf(receiver, property.Name, property.Location)
+                ? MemberOf(receiver, property.Name, property.Location, property.OldForm)
             : null;
     }
 
-    private Operand? MemberOf(Operand receiver, string member, LocationInfo location) =>
+    private Operand? MemberOf(
+        Operand receiver,
+        string member,
+        LocationInfo location,
+        OldForm? oldForm
+    ) =>
         MethodCatalog.MomentMember(member) is { } moment
             ? Moments.Member(receiver, moment, location)
-            : Texts.Property(receiver, member, location);
+            : Texts.Property(receiver, member, location, oldForm);
 
     // The item of entities that a path of members starts at, with the path, or null.
     private (ItemExpression Item, IReadOnlyList<NameSegment> Path)? ItemOf(
@@ -538,12 +558,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var member = name.Segments[name.Segments.Count - 1];
 
-        return receiver is null ? null : MemberOf(receiver, member.Text, member.Location);
+        return receiver is null
+            ? null
+            : MemberOf(receiver, member.Text, member.Location, name.OldForm);
     }
 
     private Operand? Function(FunctionExpression call)
     {
-        if (call.Library != NativeFunction.Now.Library)
+        if (call.Library != LanguageFunctions.Library)
         {
             return scope.DatabaseCall(call, this);
         }
@@ -567,7 +589,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return function == LanguageFunctions.HasKey ? HasKey(call)
             : function.Text is { } text ? Texts.Function(call, text)
-            : new Operand(new NowExpr(), function.Result) { Input = NativeFunction.Now.Call };
+            : new Operand(new NowExpr(), function.Result) { Input = call.Written + "()" };
     }
 
     private bool TakesAsMany(FunctionExpression call, LanguageFunction function)
@@ -599,11 +621,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     {
         var map = call.Arguments[0];
 
-        if (
-            scope.TableCollectionOf(map) is null
-            && !scope.IsReadValues(map)
-            && !scope.IsValueCollection(map)
-        )
+        if (!IsCollectionOfValues(map))
         {
             if (Translate(map, expected: null) is { } value)
             {

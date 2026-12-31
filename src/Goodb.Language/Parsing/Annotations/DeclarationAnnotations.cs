@@ -871,7 +871,8 @@ internal static class DeclarationAnnotations
                 ? TextLiteral.DecodeSchema(argument.Value)
                 : argument.Value,
             argument.Kind == TokenKind.String,
-            argument.Kind == TokenKind.DoubleColon && argument.Value == NativeFunction.Now.Call,
+            argument.Kind == TokenKind.DoubleColon && argument.Call is null
+                && argument.Value == MemberDefault.Clock,
             location
         )
         {

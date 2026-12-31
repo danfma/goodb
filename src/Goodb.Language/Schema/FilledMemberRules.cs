@@ -40,7 +40,7 @@ internal static class FilledMemberRules
 
     /// <summary>Whether a member of the type may have the clock as its <c>@default</c>.</summary>
     public static bool TakesTheClock(string memberType) =>
-        memberType == NativeFunction.Now.Type.Name;
+        memberType == LanguageFunctions.Now.Result.Name;
 
     // SQLite fills no column but the whole key of one integer column.
     private static IEnumerable<DiagnosticInfo> Generated(EntityModel entity, PropertyModel member)
@@ -131,9 +131,9 @@ internal static class FilledMemberRules
             : RefusedInKey(entity, member, value, columnsOf) is { } refused ? refused
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && !TakesTheClock(member.DslType)
-                ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
+                ? $"'{MemberDefault.Clock}' is a '{LanguageFunctions.Now.Result.Name}', and this is a '{member.TypeName}'"
             : session is { IsDisputed: false } && !ValueFit.Holds(member.DslType, session.DslType)
-                ? $"'session::{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"
+                ? $"'{SessionExpression.Prefix}{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"
             : null;
 
         if (problem is not null)

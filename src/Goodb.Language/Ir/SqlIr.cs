@@ -394,12 +394,15 @@ internal sealed record IndexKeyPart(string Sql, string? Column, bool Descending)
     public string Shown { get; init; } = Sql;
 }
 
-/// <summary>A call of a function of the database over columns of one table, which an index holds (101).</summary>
+/// <summary>A call of a function over columns of one table, which an index holds (101, 105).</summary>
 /// <param name="Sql">The call, over columns without an alias.</param>
-/// <param name="Written">The call as GoodbQL writes it in the module of the entity.</param>
+/// <param name="Written">
+/// The call as GoodbQL writes it in the module of the entity, with <c>std.</c> where it is of the language, so that it is
+/// told from one of the module.
+/// </param>
 /// <param name="Columns">The columns that it reads.</param>
 internal sealed record IndexExpression(
-    DatabaseCallExpr Sql,
+    SqlExpr Sql,
     string Written,
     EquatableArray<string> Columns
 )
@@ -409,10 +412,7 @@ internal sealed record IndexExpression(
     {
         return this with
         {
-            Sql = Sql with
-            {
-                Arguments = new EquatableArray<SqlExpr>([.. Sql.Arguments.Select(Renamed)]),
-            },
+            Sql = Renamed(Sql),
             Columns = new EquatableArray<string>([.. Columns.Select(name)]),
         };
 
@@ -421,6 +421,11 @@ internal sealed record IndexExpression(
             {
                 ColumnExpr x => x with { Column = name(x.Column) },
                 CastExpr x => x with { Operand = Renamed(x.Operand) },
+                TextFunctionExpr x => x with { Text = Renamed(x.Text) },
+                DatabaseCallExpr x => x with
+                {
+                    Arguments = new EquatableArray<SqlExpr>([.. x.Arguments.Select(Renamed)]),
+                },
                 _ => argument,
             };
     }
@@ -637,7 +642,7 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
 
 /// <summary>
-/// <c>std::now()</c>: the clock of the database, the same all through a statement. PostgreSQL gives the instant at which
+/// <c>now()</c>: the clock of the database, the same all through a statement. PostgreSQL gives the instant at which
 /// the transaction began, SQLite that of the statement.
 /// </summary>
 internal sealed record NowExpr : SqlExpr;

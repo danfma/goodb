@@ -244,7 +244,7 @@ internal sealed record ExpectedReadSource : Expectation;
 internal sealed record ExpectedReadValue(string Entity, string Type) : Expectation;
 
 /// <summary>A value of the session (041), of the module of the file.</summary>
-/// <param name="IsAfterPrefix">Whether <c>session::</c> is already written.</param>
+/// <param name="IsAfterPrefix">Whether <c>session.</c> is already written.</param>
 internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
 {
     /// <summary>The value type that the session value has to fit, or null when every session value is offered.</summary>

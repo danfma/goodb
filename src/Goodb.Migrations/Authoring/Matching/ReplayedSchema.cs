@@ -142,7 +142,7 @@ internal sealed class ReplayedSchema(
             .Concat(
                 entity
                     .Indexes.SelectMany(x => x.Members)
-                    .Where(x => x.Call is not null)
+                    .Where(x => x.Call is { IsOfTheDatabase: true })
                     .Select(x => new FunctionCaller(
                         name,
                         CallPlace.Index,

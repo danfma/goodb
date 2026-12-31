@@ -165,7 +165,7 @@ internal static class PolicyDefinition
                 Invalid(
                     policy.Location,
                     $"the policy of '{entity}' reads no session value; a session without values could not be "
-                        + "refused, so write it with 'session::name', as a 'check', or for a role with 'to:'"
+                        + "refused, so write it with 'session.name', as a 'check', or for a role with 'to:'"
                 )
             );
 

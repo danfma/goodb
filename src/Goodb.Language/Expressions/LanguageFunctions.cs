@@ -138,8 +138,28 @@ internal static class LanguageFunctions
         ),
     };
 
+    /// <summary>The function that took the place of a method, or null; that of <c>Contains</c> depends on the type.</summary>
+    public static LanguageFunction? InPlaceOf(string method) =>
+        method switch
+        {
+            "ToUpper" => Find("upper"),
+            "ToLower" => Find("lower"),
+            "Trim" => Find("trim"),
+            "StartsWith" => Find("starts_with"),
+            "EndsWith" => Find("ends_with"),
+            "ContainsKey" => HasKey,
+            "Length" => Length,
+            _ => null,
+        };
+
     public static LanguageFunction? Find(string name) =>
         ByName.TryGetValue(name, out var function) ? function : null;
+
+    /// <summary>Whether <paramref name="value"/> is the clock and nothing more, parentheses aside.</summary>
+    public static bool IsClock(Expression? value) =>
+        value?.Unwrapped is FunctionExpression call
+        && call.Library == Library
+        && call.Name == Now.Name;
 
     /// <summary>What a function of a text is in each database.</summary>
     public static TextFunctionSql SqlOf(TextFunction function) => Sql[function];

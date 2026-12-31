@@ -29,6 +29,11 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
         NamingConvention convention
     )
     {
+        if (!call.IsOfTheDatabase)
+        {
+            return OfLanguage(entity, call, convention);
+        }
+
         var called = CalledFunction.Of(call, functions);
 
         if (called.Function is not { } function)
@@ -95,6 +100,68 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
                 new DatabaseCallExpr(function, new EquatableArray<SqlExpr>([.. arguments])),
                 IndexMember.TextOf(call),
                 new EquatableArray<string>([.. columns.Distinct()])
+            ),
+            null
+        );
+    }
+
+    // One of the language (105), which is over one member and gives what a query reads.
+    private static IndexCall OfLanguage(
+        EntityModel entity,
+        FunctionExpression call,
+        NamingConvention convention
+    )
+    {
+        if (LanguageFunctions.Find(call.Name) is not { } function)
+        {
+            return Refused(LanguageFunctions.Unknown(call.Name));
+        }
+
+        if (function is not { MayBeIndexKey: true, Text: { } text })
+        {
+            var names = LanguageFunctions.All.Where(x => x.MayBeIndexKey).Select(x => $"'{x.Name}'");
+
+            return Refused(
+                $"an index is not over '{call.Written}'; of the functions of the language it takes {string.Join(", ", names)}"
+            );
+        }
+
+        if (call.Arguments.Count != 1)
+        {
+            return Refused($"'{call.Written}' takes 1 argument(s), and {call.Arguments.Count} given");
+        }
+
+        // That it names no member is said of every call.
+        if (
+            call.Arguments[0] is not NameExpression name
+            || entity.Properties.FirstOrDefault(x => x.Name == name.Path) is not { } member
+        )
+        {
+            return Untold;
+        }
+
+        var type = GoodbType.From(member.DslType);
+        var isLength = function == LanguageFunctions.Length;
+
+        if (type != GoodbType.String && !(isLength && type.IsBinary))
+        {
+            var taken = isLength ? "a String or a Bytes" : "a String";
+
+            return Refused(
+                $"'{call.Written}' takes {taken}, and '{member.Name}' is a {member.TypeName}"
+            );
+        }
+
+        var column = EntityColumns.ValueColumn(member, convention);
+
+        return new IndexCall(
+            new IndexExpression(
+                new TextFunctionExpr(
+                    type.IsBinary ? TextFunction.ByteLength : text,
+                    new ColumnExpr(null, column, member.Stored)
+                ),
+                IndexMember.TextOf(call with { IsNamedAlone = false }),
+                new EquatableArray<string>([column])
             ),
             null
         );

@@ -346,7 +346,7 @@ internal sealed class AssignedValueValidator(
                 call.Location,
                 LanguageFunctions.Unknown(call.Name)
             ),
-            // The function is std::now(), an instant, which each of these refusals says.
+            // The function is now(), an instant, which each of these refusals says.
             (_, "LocalDateTime") => Report(
                 DiagnosticDescriptors.NowIsNotLocal,
                 call.Location,

@@ -42,7 +42,7 @@ internal sealed class SessionLines(
                 ? new ChangeLine(
                     string.Empty,
                     [
-                        $"A policy or a default reads 'session::{value.Name}', which the schema declares anew; decide,",
+                        $"A policy or a default reads 'session.{value.Name}', which the schema declares anew; decide,",
                         "then write:",
                         line,
                     ]

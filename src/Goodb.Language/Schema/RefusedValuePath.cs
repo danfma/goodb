@@ -31,7 +31,7 @@ internal static class RefusedValuePath
             ) + instead,
             "Time" => $"GoodbQL reads no part of a Time, such as '{written}'{instead}",
             "String" or "Bytes" when part == MethodCatalog.Length =>
-                $"{rule} does not read '{part}' of a {member.TypeName}{instead}",
+                $"{rule} does not call '{LanguageFunctions.Length.Name}({member.Name})', which '{written}' is now{instead}",
             "Json" or "JsonText" => $"{rule} does not read inside a {member.TypeName}{instead}",
             _ => unknown,
         };

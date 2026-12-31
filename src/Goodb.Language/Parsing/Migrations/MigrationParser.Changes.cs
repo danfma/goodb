@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
@@ -468,7 +469,7 @@ internal sealed partial class MigrationParser
         return annotations;
     }
 
-    // value := literal | "std::now()" | "todo"
+    // value := literal | "now()" | "todo"
     private ExistingRowsFill? ReadFill()
     {
         var first = _tokens.Current;
@@ -485,9 +486,14 @@ internal sealed partial class MigrationParser
             return Given(AnnotationReader.ReadCall(_tokens, null), first);
         }
 
+        if (StartsClock())
+        {
+            return Given(SchemaCallReader.Read(_tokens, null, isOfAnIndex: false), first);
+        }
+
         if (!StartsLiteral())
         {
-            Expected("a literal, 'std::now()' or 'todo' after '='");
+            Expected("a literal, 'now()' or 'todo' after '='");
 
             return null;
         }
@@ -501,6 +507,17 @@ internal sealed partial class MigrationParser
             : new GivenFill(
                 DeclarationAnnotations.DefaultOf(value, LocationBetween(first, _tokens.Previous))
             );
+
+    // Of a function of the module of that name the replay tells, which knows them.
+    private bool StartsClock() =>
+        (
+            _tokens.Current is { Kind: TokenKind.Identifier, Text: "now" }
+            && _tokens.Peek.Kind == TokenKind.LeftParen
+        )
+        || (
+            _tokens.Current is { Kind: TokenKind.Identifier, Text: LanguageFunctions.Library }
+            && _tokens.Peek.Kind == TokenKind.Dot
+        );
 
     private bool StartsLiteral() =>
         _tokens.Current.IsNumber

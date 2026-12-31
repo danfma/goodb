@@ -129,9 +129,8 @@ internal static class UnitJudging
             }
 
             diagnostics.AddRange(
-                found.Where(x =>
-                    !subject.Unfinished.Explains(x) && !IsOfNoUse(x, entities.Database)
-                )
+                WithoutWhatFollows(found, subject.Unfinished)
+                    .Where(x => !subject.Unfinished.Explains(x) && !IsOfNoUse(x, entities.Database))
             );
 
             // What is wrong with such a unit is said, but its method would name types that nothing generates (#240).
@@ -145,6 +144,18 @@ internal static class UnitJudging
 
         return new UnitVerdicts<TPlan>(passed, ofWithheldTypes, diagnostics, reachesLackingEntity);
     }
+
+    // A form that was removed (105) is told alone, once: what else the rules say of the unit is of what it is read as.
+    private static IEnumerable<DiagnosticInfo> WithoutWhatFollows(
+        List<DiagnosticInfo> found,
+        UnfinishedParts unfinished
+    ) =>
+        unfinished.HasRemovedForms || found.Any(IsRemovedForm)
+            ? found.Where(IsRemovedForm).Distinct()
+            : found;
+
+    private static bool IsRemovedForm(DiagnosticInfo problem) =>
+        problem.Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax;
 
     // A warning about SQLite, which a project that runs on PostgreSQL alone has no use for (077).
     private static bool IsOfNoUse(DiagnosticInfo problem, TargetDatabase database) =>

@@ -37,7 +37,7 @@ internal static class SessionValuesEmitter
         foreach (var value in values)
         {
             writer
-                .Line($"/// <summary>'session::{value.Name}'.</summary>")
+                .Line($"/// <summary>'session.{value.Name}'.</summary>")
                 .Line(
                     $"public required {ClrTypeOf(value)} {Naming.ToPascalCase(value.Name)} {{ get; init; }}"
                 )

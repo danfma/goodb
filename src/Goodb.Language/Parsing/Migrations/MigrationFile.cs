@@ -344,7 +344,7 @@ internal abstract record ExistingRowsFill(LocationInfo Location);
 /// <summary><c>= todo</c>: a person has to decide.</summary>
 internal sealed record UndecidedFill(LocationInfo Location) : ExistingRowsFill(Location);
 
-/// <summary>A literal or <c>std::now()</c>, read as the value of a <c>@default</c> is.</summary>
+/// <summary>A literal or <c>now()</c>, read as the value of a <c>@default</c> is.</summary>
 internal sealed record GivenFill(MemberDefault Value) : ExistingRowsFill(Value.Location);
 
 /// <summary>A statement about an extension of PostgreSQL (043), which is of the database and of no module.</summary>

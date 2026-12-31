@@ -64,7 +64,7 @@ internal static class SessionStatements
         {
             migration.Refuse(
                 declared.Location,
-                $"'{reader.Name}' reads 'session::{declared.Name}', so its type cannot change; remove what reads it "
+                $"'{reader.Name}' reads 'session.{declared.Name}', so its type cannot change; remove what reads it "
                     + "first, and add it again."
             );
 
@@ -107,7 +107,7 @@ internal static class SessionStatements
         {
             migration.Refuse(
                 statement.Location,
-                $"'{reader.Name}' still reads 'session::{statement.Name}' in a policy or a default."
+                $"'{reader.Name}' still reads 'session.{statement.Name}' in a policy or a default."
             );
 
             return false;

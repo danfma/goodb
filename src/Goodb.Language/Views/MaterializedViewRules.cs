@@ -67,7 +67,7 @@ internal static class MaterializedViewRules
             [
                 ViewRules.Problem(
                     ClockOf(view.Model.View!.Query!)?.Location ?? view.Model.NameLocation,
-                    $"'{view.Model.Name}' is materialized and reads '{NativeFunction.Now.Call}', which would stand still until the next 'refresh'; compare with it in the query that reads the view"
+                    $"'{view.Model.Name}' is materialized and reads '{MemberDefault.Clock}', which would stand still until the next 'refresh'; compare with it in the query that reads the view"
                 ),
             ]
             : [];
@@ -75,9 +75,7 @@ internal static class MaterializedViewRules
     private static FunctionExpression? ClockOf(QueryModel query) =>
         query
             .Body.Expressions.OfType<FunctionExpression>()
-            .FirstOrDefault(x =>
-                x.Library == NativeFunction.Now.Library && x.Name == NativeFunction.Now.Name
-            );
+            .FirstOrDefault(LanguageFunctions.IsClock);
 
     // The migrations follow the functions that the tables (101) and the query of a view call, and not those of its rules.
     private static IEnumerable<DiagnosticInfo> CallsInIndexes(EntityModel view) =>

@@ -122,7 +122,7 @@ internal static class CheckDefinition
         return new PredicateTranslator(scope).Condition(policy.Condition);
     }
 
-    // std::now() is taken by the translator of every definition, and neither a check nor an index has a time of its
+    // 'now()' is taken by the translator of every definition, and neither a check nor an index has a time of its
     // own.
     private static bool IsCalling(Expression expression, Scope scope, string where)
     {
@@ -214,7 +214,21 @@ internal static class CheckDefinition
             || ArithmeticTranslator.ComputesAlike(type);
 
         public override Operand? Session(SessionExpression value) =>
-            sessions is null ? base.Session(value) : sessions(value);
+            HasMemberNamedSession ? RefuseMemberNamedSession(value)
+            : sessions is null ? base.Session(value)
+            : sessions(value);
+
+        private bool HasMemberNamedSession =>
+            members.Any(x => x.Name == SessionExpression.Library)
+            || Declaring?.References.Any(x => x.Name == SessionExpression.Library) == true;
+
+        // Members have no row before them here, so the name would be of both (105).
+        private Operand? RefuseMemberNamedSession(SessionExpression value)
+        {
+            Invalid(value.Location, SessionMember.Problem(entity, value.Name));
+
+            return null;
+        }
 
         protected override string Subject => entity;
 

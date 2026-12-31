@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Composition;
 
@@ -11,6 +12,20 @@ namespace Goodb.SourceGeneration.Parsing.Composition;
 /// </summary>
 internal static class SchemaCallModules
 {
+    /// <summary>Tells the calls of the functions of the language (105) from those of the module.</summary>
+    public static void NameOfLanguage(EntityMembers members, LanguageCalls calls)
+    {
+        for (var i = 0; i < members.Properties.Count; i++)
+        {
+            members.Properties[i] = calls.Of(members.Properties[i]);
+        }
+
+        for (var i = 0; i < members.Indexes.Count; i++)
+        {
+            members.Indexes[i] = calls.Of(members.Indexes[i]);
+        }
+    }
+
     /// <summary>Names <paramref name="module"/> in each call that names none.</summary>
     public static void Name(EntityMembers members, string module)
     {

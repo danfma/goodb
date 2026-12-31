@@ -42,7 +42,7 @@ internal enum NameKind
     RecordType,
     Method,
 
-    /// <summary>A function of a library, as <c>std::now</c>.</summary>
+    /// <summary>A function of a library, as <c>now</c>.</summary>
     Function,
 
     /// <summary>A built-in aggregate function, as <c>count</c> or <c>sum</c> (087).</summary>
@@ -79,7 +79,7 @@ internal enum NameKind
     /// <summary>The word <c>as</c> when it says another type for a value (092).</summary>
     ValueCast,
 
-    /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
+    /// <summary>A value that a session of a module holds, and its use as <c>session.name</c>.</summary>
     SessionValue,
 
     /// <summary>The <c>rules</c> block at the end of an entity or trait body (085).</summary>

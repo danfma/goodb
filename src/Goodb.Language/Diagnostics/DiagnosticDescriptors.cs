@@ -464,11 +464,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary><c>std::now()</c>, an instant, is assigned to a <c>LocalDateTime</c>.</summary>
+    /// <summary><c>now()</c>, an instant, is assigned to a <c>LocalDateTime</c>.</summary>
     public static readonly DiagnosticDescriptor NowIsNotLocal = new(
         id: "ORM049",
-        title: "std::now() assigned to a LocalDateTime",
-        messageFormat: "Mutation '{0}' assigns std::now(), an instant, to the LocalDateTime '{1}'; pass the wall-clock time as a parameter",
+        title: "now() assigned to a LocalDateTime",
+        messageFormat: "Mutation '{0}' assigns now(), an instant, to the LocalDateTime '{1}'; pass the wall-clock time as a parameter",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -734,11 +734,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary><c>std::now()</c>, an instant, is assigned to a member that cannot hold one.</summary>
+    /// <summary><c>now()</c>, an instant, is assigned to a member that cannot hold one.</summary>
     public static readonly DiagnosticDescriptor NowOfAnotherType = new(
         id: "ORM058",
         title: "Value of another type than the member",
-        messageFormat: "Mutation '{0}' assigns std::now(), an instant, to the {1} '{2}'; pass the value as a parameter",
+        messageFormat: "Mutation '{0}' assigns now(), an instant, to the {1} '{2}'; pass the value as a parameter",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1390,7 +1390,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownSessionValue = new(
         id: "ORM356",
         title: "Session value that no declaration gives",
-        messageFormat: "'session::{0}' is not a session value of module '{1}'",
+        messageFormat: "'session.{0}' is not a session value of module '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

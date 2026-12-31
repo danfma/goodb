@@ -31,7 +31,7 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void DeclaresSessionValue(Token name) =>
         index.DeclaresSessionValue(TokenLocation.Of(filePath, name), name.Text, module);
 
-    /// <summary>A use of a session value of the module, as <c>session::name</c>.</summary>
+    /// <summary>A use of a session value of the module, as <c>session.name</c>.</summary>
     public void SessionValue(Token name) =>
         index.SessionValue(TokenLocation.Of(filePath, name), name.Text, module);
 

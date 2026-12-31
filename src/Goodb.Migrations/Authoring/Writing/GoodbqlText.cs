@@ -10,14 +10,15 @@ internal static class GoodbqlText
     /// <summary>A text in quotes.</summary>
     public static string Quoted(string value) => TextLiteral.QuoteSchema(value);
 
-    /// <summary>A literal that is not <c>std::now()</c>.</summary>
+    /// <summary>A literal, which the clock is not.</summary>
     public static string Literal(string text, bool isString) => isString ? Quoted(text) : text;
 
     public static string Of(MemberDefault value) =>
         value switch
         {
             { Session: { } session } => SessionExpression.Prefix + session,
-            { IsNow: true } => "std::now()",
+            { IsNow: true, IsClockHidden: true } => LanguageFunctions.Now.Qualified + "()",
+            { IsNow: true } => MemberDefault.Clock,
             { Call: not null } => value.Text,
             _ => Literal(value.Text, value.IsString),
         };

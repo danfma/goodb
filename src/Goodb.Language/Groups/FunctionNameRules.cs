@@ -40,7 +40,7 @@ internal static class FunctionNameRules
             var isFirst = declared.Add((module, function.Name));
 
             var holder =
-                module == NativeFunction.Now.Library
+                module == LanguageFunctions.Library
                     ? $"the module '{module}' has the name of the library of the language"
                 : !isFirst ? "another function of the module has it"
                 : unitNames.Contains((module, function.Name)) ? "a unit of the module has it"

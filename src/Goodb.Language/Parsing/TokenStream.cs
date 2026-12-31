@@ -390,7 +390,7 @@ internal sealed class TokenStream
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
     /// <param name="readsSession">Whether the condition may read a value of the session.</param>
-    /// <param name="readsNow">Whether 'std::now()' is read, for what refuses it by saying why (061, 063).</param>
+    /// <param name="readsNow">Whether 'now()' is read, for what refuses it by saying why (061, 063).</param>
     public Expression? ReadCheck(string checkedBy, bool readsSession = false, bool readsNow = false)
     {
         var parser = new ExpressionParser(
@@ -449,6 +449,8 @@ internal sealed class TokenStream
             HasSession = false,
             TypeNames = module,
             OnBrokenType = onBrokenType,
+            // The body says nothing more until it is rewritten, and neither do its calls.
+            OnRemovedForm = onBrokenType,
         };
 
         var value = parser.Parse();

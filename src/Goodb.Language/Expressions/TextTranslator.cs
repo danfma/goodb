@@ -7,7 +7,7 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>The methods, the property and the patterns of text (025 FR-009 to FR-012).</summary>
 internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
-    public Operand? Property(Operand receiver, string name, LocationInfo location)
+    public Operand? Property(Operand receiver, string name, LocationInfo location, OldForm? oldForm)
     {
         if (name != MethodCatalog.Length)
         {
@@ -17,13 +17,20 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
                 location,
                 receiver.Type.Name is "LocalDateTime" or "Date"
                     ? $"'{name}' is no member of a {receiver.TypeName}, which has {string.Join(", ", members)}"
-                    : $"'{name}' is not a property of a value; a String has 'Length'"
+                    : $"'{name}' is not a property of a value"
             );
 
             return null;
         }
 
-        return Length(receiver, location);
+        var length = Length(receiver, location);
+
+        if (length is not null && oldForm is not null)
+        {
+            scope.Report(oldForm.Problem());
+        }
+
+        return length;
     }
 
     private Operand? Length(Operand receiver, LocationInfo location)
@@ -32,7 +39,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 location,
-                $"'Length' is a property of a String or a Bytes, not of a {receiver.TypeName}"
+                $"'Length' was of a String or a Bytes, not of a {receiver.TypeName}; write 'length(…)'"
             );
 
             return null;
@@ -162,6 +169,11 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             );
 
             return null;
+        }
+
+        if (call.OldForm is { } old)
+        {
+            scope.Report(old.Problem());
         }
 
         return looks

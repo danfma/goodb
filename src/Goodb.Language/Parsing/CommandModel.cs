@@ -18,7 +18,9 @@ internal sealed record CommandFile(
 )
 {
     /// <summary>Whether the file is free of error-severity diagnostics and safe to emit.</summary>
-    public bool IsValid => Diagnostics.Count == 0;
+    /// <remarks>A removed form (105) leaves its unit out and no other, and the unit may have more of them.</remarks>
+    public bool IsValid =>
+        Diagnostics.All(x => x.Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax);
 
     /// <summary>
     /// The mutations of a file as it was parsed. What is wrong with its text is said once, by its queries'

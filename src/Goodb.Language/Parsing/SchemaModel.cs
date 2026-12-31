@@ -411,12 +411,20 @@ internal sealed record HeldReferencePart(bool IsShared, EquatableArray<string> G
 /// <summary>The value of a <c>@default</c>, or of the <c>=</c> of a migration (031), as written.</summary>
 /// <param name="Text">The content of a text, or the number or word.</param>
 /// <param name="IsString">Whether it was written in quotes.</param>
-/// <param name="IsNow">Whether it is <c>std::now()</c>.</param>
+/// <param name="IsNow">Whether it is <c>now()</c>, the clock of the language.</param>
 /// <param name="Location">Where the annotation stands, or the value of the <c>=</c>.</param>
 internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, LocationInfo Location)
 {
-    /// <summary>The name of the session value of <c>@default(session::name)</c> (041), or null.</summary>
+    /// <summary>The clock of the language, as it is written.</summary>
+    public const string Clock = "now()";
+
+    /// <summary>The name of the session value of <c>@default(session.name)</c> (041), or null.</summary>
     public string? Session { get; init; }
+
+    /// <summary>
+    /// Whether the module declares a function <c>now</c> of its own, so that the clock is written <c>std.now()</c> (105).
+    /// </summary>
+    public bool IsClockHidden { get; init; }
 
     /// <summary>
     /// The call of a function of the database that <c>@default(name(…))</c> writes (066), with literals as arguments, or

@@ -25,7 +25,7 @@ internal static class SchemaCallReader
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            if (tokens.IsAtCursor && (usesColons || module?.Text == NativeFunction.Now.Library))
+            if (tokens.IsAtCursor && (usesColons || module?.Text == LanguageFunctions.Library))
             {
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
@@ -84,10 +84,38 @@ internal static class SchemaCallReader
             UsesColons = usesColons,
         };
 
-        // A default is a value, as 'std::now()' is, and what an index calls stands where a member does.
+        if (!isOfAnIndex && module?.Text == LanguageFunctions.Library && !usesColons)
+        {
+            return OfLanguage(tokens, name, call);
+        }
+
+        // A default is a value, as a literal is, and what an index calls stands where a member does.
         var kind = isOfAnIndex ? TokenKind.Identifier : TokenKind.DoubleColon;
 
         return new AnnotationArgument(name, IndexMember.TextOf(call), kind) { Call = call };
+    }
+
+    // 'std.now()' (105), the one function of the language that gives a default.
+    private static AnnotationArgument? OfLanguage(
+        TokenStream tokens,
+        string? name,
+        FunctionExpression call
+    )
+    {
+        if (call.Name == LanguageFunctions.Now.Name && call.Arguments.Count == 0)
+        {
+            return new AnnotationArgument(name, MemberDefault.Clock, TokenKind.DoubleColon);
+        }
+
+        tokens.Report(
+            DiagnosticDescriptors.InvalidOperand,
+            call.Location,
+            LanguageFunctions.Find(call.Name) is null
+                ? LanguageFunctions.Unknown(call.Name)
+                : $"'{call.Written}' gives no default; of the functions of the language only '{MemberDefault.Clock}' does"
+        );
+
+        return null;
     }
 
     // The place of an argument that is being written, whose entity is known only to who reads the annotation.
@@ -196,7 +224,7 @@ internal static class SchemaCallReader
         return null;
     }
 
-    // A name alone: 'reference.part', another call and 'session::name' are left for the caller to refuse.
+    // A name alone: 'reference.part', another call and 'session.name' are left for the caller to refuse.
     private static NameExpression? ReadMember(TokenStream tokens)
     {
         if (

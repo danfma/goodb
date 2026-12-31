@@ -47,6 +47,14 @@ internal static class FunctionBodyJudge
             problems.Add(mismatch);
         }
 
+        // A form that was removed (105) is told alone: the rest is said of what it is read as.
+        if (problems.Any(IsRemovedForm))
+        {
+            var told = problems.Where(IsRemovedForm).Distinct().ToList();
+            problems.Clear();
+            problems.AddRange(told);
+        }
+
         // A warning takes no meaning from the calls.
         var isRefused =
             result is null
@@ -63,6 +71,9 @@ internal static class FunctionBodyJudge
             Values = [.. Values(function, scope, isRefused ? null : result)],
         };
     }
+
+    private static bool IsRemovedForm(DiagnosticInfo problem) =>
+        problem.Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax;
 
     // A column of no table: no value of it is known, and nothing of it is of one call alone.
     private static Operand ParameterValue(FunctionParameter parameter)
