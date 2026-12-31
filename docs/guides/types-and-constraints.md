@@ -480,8 +480,8 @@ mutation book_if_free(id: Uuid, room: Uuid, starts: DateTime, ends: DateTime) {
 
 It does not say which rule met, and does not cover the check. Of a list, the first of two that overlap stays.
 
-**Two plain inserts that race for one free period may end in a deadlock**: PostgreSQL answers one of them with `40P01`, after
-a second, in place of `23P01`. One row stays in every case. There are two ways to have none. One is `else discard`. The other
+**Two plain inserts that race for one free period may end in a deadlock**: PostgreSQL answers one of them with `40P01` in
+place of `23P01`, once it has waited for its `deadlock_timeout`. One row stays in every case. There are two ways to have none. One is `else discard`. The other
 is to lock the row of the parent first, in the same transaction:
 
 <!-- example:uses booking -->

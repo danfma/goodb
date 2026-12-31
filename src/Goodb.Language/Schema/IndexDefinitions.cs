@@ -139,7 +139,7 @@ internal static class IndexDefinitions
 
         var included = index.Include.Select(column).Distinct();
 
-        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{index.Period?.Range}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
+        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{index.Period?.Range.Name}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
     }
 
     public static bool IsSame(IndexDef first, IndexDef second) =>

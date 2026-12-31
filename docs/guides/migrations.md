@@ -932,8 +932,8 @@ alter entity Booking {
   rule has its check, as in a schema.
 - **Rows that overlap already** make `apply` fail (`ORM244`), with the query that lists the pairs, and nothing is left behind.
   `create` warns of it. PostgreSQL takes no `NOT VALID` here.
-- **`add` locks the table for reads and writes** while it makes the index: 3.5 s for 200,000 rows, where a `unique` took
-  0.06 s.
+- **`add` locks the table for reads and writes** while it makes the index. That time grows with the rows of
+  the table, and is tens of times that of a `unique` over as many: try it on a copy of a large table first.
 - A renamed member, reference or entity keeps the rule, and a derived name follows. Before a member of it is dropped or kept,
   `create` writes the `remove`.
 - Another type of the start and the end takes a `declare`, as any type does, and `create` writes the `remove` of the rule

@@ -87,7 +87,7 @@ internal static class IndexSql
         string Of(string row, string column) => $"{row}.{Renderer.Quote(column)}";
 
         string RangeOf(string row) =>
-            $"{period.Range}({Of(row, period.Start)}, {Of(row, period.End)})";
+            $"{period.Range.Name}({Of(row, period.Start)}, {Of(row, period.End)})";
 
         var rows = change.Index.Condition is { } condition
             ? $"(SELECT ctid, * FROM {table} WHERE ({Renderer.IndexCondition(condition)}))"

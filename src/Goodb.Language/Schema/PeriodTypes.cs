@@ -16,12 +16,12 @@ internal static class PeriodTypes
     public const string Listed = $"{Instant}, {WallClock} or {Day}";
 
     /// <summary>The function that makes a range of two members of the type, or null for a type that is of no period.</summary>
-    public static string? RangeOf(string dslType) =>
+    public static RangeFunction? RangeOf(string dslType) =>
         dslType switch
         {
-            Instant => "tstzrange",
-            WallClock => "tsrange",
-            Day => "daterange",
+            Instant => RangeFunction.OfInstants,
+            WallClock => RangeFunction.OfWallClockTimes,
+            Day => RangeFunction.OfDays,
             _ => null,
         };
 

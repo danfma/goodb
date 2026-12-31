@@ -16,7 +16,7 @@ internal abstract record IndexConditionComparison
 internal sealed record IndexFindings(string Table, string Index)
 {
     /// <summary>What it is, before its name.</summary>
-    public string Kind { get; init; } = "index";
+    public SoughtKind Kind { get; init; } = SoughtKind.Index;
 
     /// <summary>Whether something in the database holds the name of the index.</summary>
     public bool IsNameTaken { get; init; } = true;

@@ -57,7 +57,7 @@ internal sealed class PostgreSqlPeriodLookup(IDbSession session, PostgreSqlTable
 
         var findings = new IndexFindings(quotedTable, Renderer.Quote(index.Name))
         {
-            Kind = "constraint",
+            Kind = SoughtKind.Of(index),
         };
 
         var parts = await PartsAsync(table, index.Name, cancellationToken).ConfigureAwait(false);
@@ -102,7 +102,7 @@ internal sealed class PostgreSqlPeriodLookup(IDbSession session, PostgreSqlTable
         };
     }
 
-    private static List<string> Differences(IndexDef index, IReadOnlyList<Part> parts)
+    private static IReadOnlyList<string> Differences(IndexDef index, IReadOnlyList<Part> parts)
     {
         var first = parts[0];
 
@@ -116,68 +116,74 @@ internal sealed class PostgreSqlPeriodLookup(IDbSession session, PostgreSqlTable
             return [$"the constraint of that name is on \"{first.Table}\""];
         }
 
-        var differences = new List<string>();
+        return [.. KeyDifferences(index, parts), .. OptionDifferences(index, first)];
+    }
+
+    private static IEnumerable<string> KeyDifferences(IndexDef index, IReadOnlyList<Part> parts)
+    {
         var key = parts.Where(x => !x.IsIncluded).ToList();
-        var period = index.Period!;
+        var alike = ColumnsAlike(index);
 
-        var alike = index
-            .Columns.Select(x => x.Column!)
-            .Where(x => x != period.Start && x != period.End)
-            .Select(ConstraintNames.AsStored)
-            .ToList();
-
-        var isSameKey =
-            key.Count == alike.Count + 1
-            && key.Count(x => x is { IsColumn: false, Operator: Overlap }) == 1
-            && key.Where(x => x is { IsColumn: true, Operator: Equality })
-                .Select(x => x.Text)
-                .ToHashSet(StringComparer.Ordinal)
-                .SetEquals(alike);
-
-        if (!isSameKey)
+        if (!IsKeyOf(key, alike))
         {
             var declared = alike
                 .Select(x => $"{Renderer.Quote(x)} WITH {Equality}")
-                .Append($"{Renderer.PeriodRange(period)} WITH {Overlap}");
+                .Append($"{Renderer.PeriodRange(index.Period!)} WITH {Overlap}");
 
-            differences.Add(
-                $"it is over ({string.Join(", ", key.Select(x => x.Shown))}), and not ({string.Join(", ", declared)})"
-            );
+            yield return $"it is over ({string.Join(", ", key.Select(x => x.Shown))}), and not ({string.Join(", ", declared)})";
         }
 
-        if (first.Method != Method)
+        foreach (var part in key.Where(x => x.Collation.Length > 0))
         {
-            differences.Add($"its method is {first.Method}, and not {Method}");
+            yield return $"it compares {part.Text} by the collation {part.Collation}, which is not that of the column";
         }
-
-        differences.AddRange(
-            key.Where(x => x.Collation.Length > 0)
-                .Select(x =>
-                    $"it compares {x.Text} by the collation {x.Collation}, which is not that of the column"
-                )
-        );
 
         if (parts.Count > key.Count)
         {
             var included = parts.Where(x => x.IsIncluded).Select(x => x.Text);
-            differences.Add($"it includes ({string.Join(", ", included)})");
+
+            yield return $"it includes ({string.Join(", ", included)})";
+        }
+    }
+
+    // Each column with '=' and one range with '&&', in any order.
+    private static bool IsKeyOf(IReadOnlyList<Part> key, IReadOnlyList<string> alike) =>
+        key.Count == alike.Count + 1
+        && key.Count(x => x is { IsColumn: false, Operator: Overlap }) == 1
+        && key.Where(x => x is { IsColumn: true, Operator: Equality })
+            .Select(x => x.Text)
+            .ToHashSet(StringComparer.Ordinal)
+            .SetEquals(alike);
+
+    private static IReadOnlyList<string> ColumnsAlike(IndexDef index) =>
+        [
+            .. index
+                .Columns.Select(x => x.Column!)
+                .Where(x => x != index.Period!.Start && x != index.Period.End)
+                .Select(ConstraintNames.AsStored),
+        ];
+
+    private static IEnumerable<string> OptionDifferences(IndexDef index, Part first)
+    {
+        if (first.Method != Method)
+        {
+            yield return $"its method is {first.Method}, and not {Method}";
         }
 
         if (first.IsDeferrable)
         {
-            differences.Add("it is deferrable, and the declared one is not");
+            yield return "it is deferrable, and the declared one is not";
         }
 
-        if (first.HasCondition != index.Condition is not null)
+        if (first.HasCondition && index.Condition is null)
         {
-            differences.Add(
-                first.HasCondition
-                    ? $"it has the condition {first.Condition}, and the declared one takes every row"
-                    : $"it has no condition, and the declared one has {Renderer.IndexCondition(index.Condition!)}"
-            );
+            yield return $"it has the condition {first.Condition}, and the declared one takes every row";
         }
 
-        return differences;
+        if (!first.HasCondition && index.Condition is { } declared)
+        {
+            yield return $"it has no condition, and the declared one has {Renderer.IndexCondition(declared)}";
+        }
     }
 
     private static string WithoutDefaultBounds(string range) =>

@@ -652,76 +652,93 @@ internal sealed class EntityChanges
             .Select(x => x.DatabaseName)
             .ToHashSet(SqliteNameComparer.Instance);
 
-        foreach (var index in _pair.Difference.GoneIndexes)
+        foreach (var index in _pair.Difference.GoneIndexes.Where(x => !GoesWithAMember(x, gone)))
         {
-            // One over a member that goes is gone with it. A rule of periods is removed by name (108): PostgreSQL drops it
-            // without a word with a column of 'per:', and refuses to drop one of the period.
-            if (
-                !index.Declaration.IsNoOverlap
-                && index.Declarations.All(x => x.NamedMembers.Any(gone.Contains))
-            )
-            {
-                continue;
-            }
-
-            var isDeclared =
-                index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
-                || declaredNames.Contains(index.DatabaseName);
-
-            // PostgreSQL gives no other type to a column of a period, so the rule is gone when the SQL of a 'declare' runs,
-            // and comes back after it (108).
-            if (isDeclared && index.Declaration.IsNoOverlap && !_pair.IsRestored)
-            {
-                _changes.Remove(
-                    RemovalPlace.AheadOfExternals,
-                    new ChangeLine(
-                        $"remove {DeclarationText.OfIndexNamed(index.Declaration, index.DatabaseName)}"
-                    ),
-                    isDeclared: false
-                );
-
-                continue;
-            }
-
-            var place = _places.Of(
-                x => index.Declarations.Select(y => NameWith(y, x)),
-                isDeclared,
-                isSql: index.Declarations.Any(x => x.Sql is not null),
-                mayChangeMeanwhile: index.Declarations.Any(IsNamedByColumnsThatChange)
-            );
-
-            var name = NameAt(place, index.DatabaseName, NameOf(index));
-
-            _changes.Remove(
-                place,
-                new ChangeLine($"remove {DeclarationText.OfIndexNamed(index.Declaration, name)}"),
-                isDeclared
-            );
+            RemoveIndex(index, declaredNames);
         }
 
         foreach (var index in _pair.Difference.NewIndexes)
         {
-            var members = index.Declaration.NamedMembers.ToList();
-
-            var canFail =
-                !Source.Indexes.Any(index.SaysTheSameAs)
-                && (
-                    index.Declaration.IsNoOverlap
-                        ? MayOverlap(index.Declaration)
-                        : index.Declaration.IsUnique
-                            // A null may repeat another one, and so may what a function gives for it (101).
-                            && (!index.Declaration.HoldsNullsApart || members.Any(HasValues))
-                );
-
-            _changes.Add(
-                BlockPosition.Constraint,
-                new ChangeLine(
-                    $"add {DeclarationText.OfIndex(index.Declaration)}",
-                    canFail ? [MayFail] : null
-                ),
-                members.Any(_declared.Has) && !index.Declaration.IsNoOverlap
-            );
+            AddIndex(index);
         }
+    }
+
+    // One over a member that goes is gone with it. A rule of periods is removed by name (108): PostgreSQL drops it without a
+    // word with a column of 'per:', and refuses to drop one of the period.
+    private static bool GoesWithAMember(ComparedIndex index, IReadOnlyList<string> gone) =>
+        !index.Declaration.IsNoOverlap
+        && index.Declarations.All(x => x.NamedMembers.Any(gone.Contains));
+
+    private void RemoveIndex(ComparedIndex index, HashSet<string> declaredNames)
+    {
+        var isDeclared =
+            index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
+            || declaredNames.Contains(index.DatabaseName);
+
+        // PostgreSQL gives no other type to a column of a period, so the rule is gone when the SQL of a 'declare' runs, and
+        // comes back after it (108).
+        if (isDeclared && index.Declaration.IsNoOverlap && !_pair.IsRestored)
+        {
+            RemoveIndex(
+                index,
+                RemovalPlace.AheadOfExternals,
+                index.DatabaseName,
+                isDeclared: false
+            );
+
+            return;
+        }
+
+        var place = _places.Of(
+            x => index.Declarations.Select(y => NameWith(y, x)),
+            isDeclared,
+            isSql: index.Declarations.Any(x => x.Sql is not null),
+            mayChangeMeanwhile: index.Declarations.Any(IsNamedByColumnsThatChange)
+        );
+
+        RemoveIndex(index, place, NameAt(place, index.DatabaseName, NameOf(index)), isDeclared);
+    }
+
+    private void RemoveIndex(
+        ComparedIndex index,
+        RemovalPlace place,
+        string name,
+        bool isDeclared
+    ) =>
+        _changes.Remove(
+            place,
+            new ChangeLine($"remove {DeclarationText.OfIndexNamed(index.Declaration, name)}"),
+            isDeclared
+        );
+
+    private void AddIndex(ComparedIndex index) =>
+        _changes.Add(
+            BlockPosition.Constraint,
+            new ChangeLine(
+                $"add {DeclarationText.OfIndex(index.Declaration)}",
+                RowsMayRefuse(index) ? [MayFail] : null
+            ),
+            isDeclared: !index.Declaration.IsNoOverlap
+                && index.Declaration.NamedMembers.Any(_declared.Has)
+        );
+
+    private bool RowsMayRefuse(ComparedIndex index)
+    {
+        if (Source.Indexes.Any(index.SaysTheSameAs))
+        {
+            return false;
+        }
+
+        if (index.Declaration.IsNoOverlap)
+        {
+            return MayOverlap(index.Declaration);
+        }
+
+        // A null may repeat another one, and so may what a function gives for it (101).
+        return index.Declaration.IsUnique
+            && (
+                !index.Declaration.HoldsNullsApart || index.Declaration.NamedMembers.Any(HasValues)
+            );
     }
 
     // A row without a start is in no such rule, and one without what 'per:' names overlaps with none (108).

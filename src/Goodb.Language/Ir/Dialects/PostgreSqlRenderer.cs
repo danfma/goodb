@@ -584,7 +584,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     /// <summary>The range of a period of a row: with its start, and without its end.</summary>
     public string PeriodRange(PeriodDef period) =>
-        $"{period.Range}({Quote(period.Start)}, {Quote(period.End)})";
+        $"{period.Range.Name}({Quote(period.Start)}, {Quote(period.End)})";
 
     // CREATE INDEX IF NOT EXISTS acquires a SHARE lock and checks table ownership even when the index already exists.
     // Check to_regclass first so EnsureCreated skips existing indexes without locking or requiring table ownership.

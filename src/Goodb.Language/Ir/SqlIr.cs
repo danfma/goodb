@@ -475,7 +475,7 @@ internal sealed record IndexDef(
 /// <param name="Range">The function of PostgreSQL that makes a range of the two columns.</param>
 /// <param name="Start">The column of the start.</param>
 /// <param name="End">The column of the end, whose null is no end.</param>
-internal sealed record PeriodDef(string Range, string Start, string End);
+internal sealed record PeriodDef(RangeFunction Range, string Start, string End);
 
 /// <summary>Creates an index of a table that is there.</summary>
 /// <param name="Table">The table.</param>

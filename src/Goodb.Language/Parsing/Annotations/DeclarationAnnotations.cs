@@ -796,17 +796,8 @@ internal static class DeclarationAnnotations
         AnnotationTarget target
     )
     {
-        // Those of 'per:' stand first in the index of periods (108), and no other annotation takes it.
-        IndexMember[] members = target.IsEntity
-            ?
-            [
-                .. Listed(AnnotationArguments.Per),
-                .. annotation.Arguments.Where(x => x.Name is null).Select(MemberOf),
-            ]
-            : [new IndexMember(target.Name, false, annotation.Location)];
-
         return new IndexModel(
-            new EquatableArray<IndexMember>(members),
+            new EquatableArray<IndexMember>([.. MembersOfIndex(annotation, target)]),
             definition.Name == AnnotationCatalog.Unique,
             annotation.Check,
             Named(annotation, "name"),
@@ -818,24 +809,40 @@ internal static class DeclarationAnnotations
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),
-            Include = new EquatableArray<IndexMember>([.. Listed(AnnotationArguments.Include)]),
+            Include = new EquatableArray<IndexMember>([
+                .. Listed(annotation, AnnotationArguments.Include),
+            ]),
         };
+    }
 
-        // 'name: a' and 'name: (a, b)'.
-        IEnumerable<IndexMember> Listed(string name) =>
-            annotation
-                .Arguments.Where(x => x.Name == name)
-                .SelectMany(x => x.Items.Count > 0 ? [.. x.Items] : new[] { x })
-                .Select(MemberOf);
+    // Those of 'per:' stand first in the index of periods (108), and no other annotation takes it.
+    private static IEnumerable<IndexMember> MembersOfIndex(
+        Annotation annotation,
+        AnnotationTarget target
+    ) =>
+        target.IsEntity
+            ? Listed(annotation, AnnotationArguments.Per)
+                .Concat(
+                    annotation
+                        .Arguments.Where(x => x.Name is null)
+                        .Select(x => MemberOf(annotation, x))
+                )
+            : [new IndexMember(target.Name, false, annotation.Location)];
 
-        IndexMember MemberOf(AnnotationArgument argument)
-        {
-            var location = argument.Location ?? annotation.Location;
+    // 'name: a' and 'name: (a, b)'.
+    private static IEnumerable<IndexMember> Listed(Annotation annotation, string name) =>
+        annotation
+            .Arguments.Where(x => x.Name == name)
+            .SelectMany(x => x.Items.Count > 0 ? [.. x.Items] : new[] { x })
+            .Select(x => MemberOf(annotation, x));
 
-            return argument.Call is { } call
-                ? IndexMember.Calling(call, argument.IsDescending, location)
-                : new IndexMember(argument.Value, argument.IsDescending, location);
-        }
+    private static IndexMember MemberOf(Annotation annotation, AnnotationArgument argument)
+    {
+        var location = argument.Location ?? annotation.Location;
+
+        return argument.Call is { } call
+            ? IndexMember.Calling(call, argument.IsDescending, location)
+            : new IndexMember(argument.Value, argument.IsDescending, location);
     }
 
     private static ConstraintModel Constraint(

@@ -16,7 +16,7 @@ internal sealed record AdoptedIndexFindings(
 /// <param name="IsOfCondition">Whether all but its condition is as the migration says it.</param>
 /// <param name="Cited">The conditions that <paramref name="Said"/> cites.</param>
 internal readonly record struct UnadoptedIndex(
-    string Kind,
+    SoughtKind Kind,
     string Said,
     bool IsOfCondition,
     IReadOnlyList<string> Cited
