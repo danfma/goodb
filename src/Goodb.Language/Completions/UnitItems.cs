@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -103,7 +104,7 @@ internal static class UnitItems
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;
-        var names = scope.Names.Select(NameOf);
+        var names = NamesOf(expected, subject);
 
         // A side of a comparison is not itself what is assigned.
         var isRequired =
@@ -116,7 +117,9 @@ internal static class UnitItems
         // One that may be missing is no value of a required member (052), unless '??' supplies a fallback, and an
         // instant and a wall-clock time are no values of each other (ORM048).
         var given = scope.Parameters.Where(x =>
-            (!isRequired || expected.IsCoalesced || !x.MayBeMissing)
+            (!(isRequired || expected.RefusesMissing) || expected.IsCoalesced || !x.MayBeMissing)
+            // A record is tested by a member of it.
+            && (!expected.IsTestedForNull || x.MayBeMissing || x.Record is not null)
             && (expectedType is null || !ValueComparison.Mixes(expectedType, x.DslType))
         );
 
@@ -143,6 +146,14 @@ internal static class UnitItems
             return parameters.Where(x => HoldsRecord(scope, x.Label, record, subject));
         }
 
+        // What is the same for every row neither orders nor picks them.
+        if (expected.VariesByRow)
+        {
+            return names
+                .Concat(FunctionItems.FunctionsOfAValue(subject))
+                .Concat(Aggregates(expected));
+        }
+
         // 'in' takes a list, or a member that a name starts.
         if (expected.IsCollectionOnly)
         {
@@ -155,7 +166,6 @@ internal static class UnitItems
 
             return names
                 .Concat(lists)
-                .Concat(bindings)
                 .Concat(isInstant ? [new Completion("zone", CompletionKind.Keyword)] : []);
         }
 
@@ -164,11 +174,8 @@ internal static class UnitItems
                 FunctionItems
                     .Functions(subject.Module, subject)
                     .Concat(FunctionItems.QualifiedFunctions(subject))
-                    .Append(FunctionItems.LibraryCall())
                     .Concat(Aggregates(expected))
-                    .Concat(
-                        SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
-                    ),
+                    .Concat(expected.IsTestedForNull ? [] : GivenValues(subject)),
                 expectedType
             )
             : [];
@@ -183,6 +190,42 @@ internal static class UnitItems
             ? SoughtItems.In(searched, scope, values, subject)
             : values;
     }
+
+    // What the library and the session give, which is never missing.
+    private static IEnumerable<Completion> GivenValues(CompletionSubject subject) =>
+        SessionItems
+            .Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
+            .Prepend(FunctionItems.LibraryCall());
+
+    // A group is no value, and each of its keys is one.
+    private static IEnumerable<Completion> NamesOf(
+        ExpectedValue expected,
+        CompletionSubject subject
+    ) =>
+        expected.Scope.Names.SelectMany(x =>
+            x.Origin == NameOrigin.Group && !expected.StartsPath
+                ? KeysOf(x, expected, subject)
+                : [NameOf(x)]
+        );
+
+    private static IEnumerable<Completion> KeysOf(
+        ScopedName group,
+        ExpectedValue expected,
+        CompletionSubject subject
+    ) =>
+        MemberItems
+            .Of(
+                new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).OfName(group),
+                subject
+            )
+            .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x))
+            .Select(x =>
+                x with
+                {
+                    Label = $"{group.Text}.{x.Label}",
+                    Rank = CompletionRank.Likely,
+                }
+            );
 
     /// <summary>What may stand inside the parentheses of an aggregate function (087).</summary>
     public static IEnumerable<Completion> AggregateArguments(
@@ -350,6 +393,11 @@ internal static class UnitItems
 
         var sources = entities.Concat(aliases);
 
+        if (expected.IsJoined)
+        {
+            return sources;
+        }
+
         if (!expected.IsNested)
         {
             return sources.Concat(queries);
@@ -429,7 +477,7 @@ internal static class UnitItems
         var shaped =
             expected.IsOpened || expected.IsAlone
                 ? references
-                : references.Select(x => WithKey(x, entity, types));
+                : references.Select(x => WithKey(x, entity, types, subject.Catalog));
 
         return MemberItems
             .Properties(entity, subject)
@@ -437,15 +485,19 @@ internal static class UnitItems
             .Where(x => !expected.Written.Contains(x.Label));
     }
 
-    // With the key of the entity that it refers to, which is the least that says which one it is.
+    // With the key of the entity that it refers to, which is the least that says which one it is, or, for a Set, with the
+    // key that tells its elements apart (034).
     // A collection of values (047, 048) is selected by its name alone, never by the key of its backing table.
-    private static Completion WithKey(Completion reference, CatalogEntity holder, ScopeTypes types)
+    private static Completion WithKey(
+        Completion reference,
+        CatalogEntity holder,
+        ScopeTypes types,
+        EntityCatalog catalog
+    )
     {
-        if (
-            holder.Model.References.FirstOrDefault(x => x.Name == reference.Label)
-            is { CollectionTable: not null }
-                or { Storage.IsReadByRows: true }
-        )
+        var declared = holder.Model.References.FirstOrDefault(x => x.Name == reference.Label);
+
+        if (declared is { CollectionTable: not null } or { Storage.IsReadByRows: true })
         {
             return reference;
         }
@@ -462,14 +514,22 @@ internal static class UnitItems
             return reference;
         }
 
-        var key = string.Join("; ", EntityColumns.KeyMemberNames(referred.Model));
+        var members =
+            declared is { Kind: ReferenceKind.Set }
+            && ElementKeyPath.Of(declared, referred, catalog) is { } paths
+                ? SetShapeRules.LeftOut(paths, new([]))
+                : EntityColumns.KeyMemberNames(referred.Model);
+
+        var key = string.Join("; ", members);
+        // The first '}' ends a placeholder, so a key with a shape inside is written before the stop.
+        var stop = key.Contains('}') ? key + "$0" : $"${{0:{key}}}";
 
         return key.Length == 0
             ? reference
             : reference with
             {
                 Written = $"{reference.Label}: {{ {key} }}",
-                Snippet = $"{reference.Label}: {{ ${{0:{key}}} }}",
+                Snippet = $"{reference.Label}: {{ {stop} }}",
             };
     }
 

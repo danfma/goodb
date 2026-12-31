@@ -1739,10 +1739,12 @@ internal sealed partial class UnitParser
         ];
     }
 
-    // 'into' builds an object out of named members (ORM059), which the result or a member holds (ORM401).
+    // 'into' builds an object out of named members (ORM059), which the result or a member holds (ORM401). The type of a
+    // view is the one that is generated for it (ORM688).
     private bool TakesInto(SelectModel select, bool isNested) =>
         (select.Shape is not null || select.Composition is not null)
-        && (!isNested || IsHeldByResultOrMember);
+        && (!isNested || IsHeldByResultOrMember)
+        && _viewName is null;
 
     private static bool IsLate(string clause, BlockBody body) =>
         clause switch
@@ -1881,7 +1883,9 @@ internal sealed partial class UnitParser
         RefuseReservedName(alias);
         CheckNewName(alias);
         _pos += 2;
-        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, IsNested: false));
+        CursorHere?.Takes(
+            new ExpectedSource(_cursor!.CurrentScope, IsNested: false) { IsJoined = true }
+        );
 
         if (
             Current.Kind != TokenKind.Identifier
@@ -2055,7 +2059,11 @@ internal sealed partial class UnitParser
         _pos += 2; // alias 'in'
 
         CursorHere?.Takes(
-            new ExpectedSource(_cursor!.CurrentScope, isNested) { IsAggregate = isAggregate }
+            new ExpectedSource(_cursor!.CurrentScope, isNested)
+            {
+                IsAggregate = isAggregate,
+                IsOfQueries = AlsoFollows(),
+            }
         );
 
         if (StartsSourceQueries(isAggregate))
@@ -4209,7 +4217,7 @@ internal sealed partial class UnitParser
     private bool ParseWherePredicate(List<WhereClause> filters)
     {
         var first = _pos;
-        var condition = ParseExpression();
+        var condition = ParseExpression(place: new() { MayBeGuarded = !_isInMutation });
 
         if (condition is null)
         {
@@ -4693,7 +4701,7 @@ internal sealed partial class UnitParser
 
         while (true)
         {
-            var key = ParseExpression();
+            var key = ParseExpression(place: new() { VariesByRow = true });
 
             if (key is null)
             {
@@ -4736,25 +4744,20 @@ internal sealed partial class UnitParser
     {
         var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
-        // The result of the query is a row or what 'let' names; a query in parentheses selects any value.
-        if (group is null || isNested)
+        // The result of the query is its row; a query in parentheses selects any value.
+        if (isNested)
         {
             CursorHere?.Takes(
-                new ExpectedValue(
-                    isNested
-                        ? _cursor!.CurrentScope
-                        : _cursor!.CurrentScope with
-                        {
-                            Parameters = [],
-                            Bindings = [],
-                        },
-                    OpensQuery: false
-                )
+                new ExpectedValue(_cursor!.CurrentScope, OpensQuery: false)
                 {
-                    IsNameOnly = !isNested,
-                    AllowsAggregates = isNested,
+                    AllowsAggregates = true,
+                    StartsPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot,
                 }
             );
+        }
+        else if (group is null && IsAtCursor)
+        {
+            ExpectNameAlone(alias);
         }
 
         // 009 US1: root-object shape — `select alias { … }` (alias immediately before a brace).
@@ -4930,6 +4933,7 @@ internal sealed partial class UnitParser
     {
         _pos++; // '{'
         var members = new List<CompositionMember>();
+        var names = NamesOfItems();
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
@@ -4945,6 +4949,8 @@ internal sealed partial class UnitParser
                 )
                 {
                     IsNameOnly = true,
+                    StartsPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot,
+                    Taken = names ?? [],
                 }
             );
 
@@ -4965,7 +4971,9 @@ internal sealed partial class UnitParser
                 _pos += 2;
             }
 
-            var read = isNamed ? ParseNullMember() ?? ParseExpression() : ParseExpression();
+            var read = isNamed
+                ? ParseNullMember() ?? ParseExpression()
+                : ParseExpression(place: new() { TakenNames = names ?? [] });
 
             if (read is not { } value)
             {
@@ -5797,11 +5805,14 @@ internal sealed partial class UnitParser
     private Expression? ParseExpression(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        NestedQueryRefusal? nestedQueryRefusal = null
+        NestedQueryRefusal? nestedQueryRefusal = null,
+        ExpressionPlace? place = null
     )
     {
         var from = Current.Start;
-        var parser = NewExpressionParser(assignedNull, assignedTo, nestedQueryRefusal);
+
+        var parser = NewExpressionParser(assignedNull, assignedTo, nestedQueryRefusal, place);
+
         var expression = parser.Parse();
         _pos = parser.Position;
         NoteCutShort(expression, from);
@@ -5821,7 +5832,8 @@ internal sealed partial class UnitParser
     private ExpressionParser NewExpressionParser(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        NestedQueryRefusal? nestedQueryRefusal = null
+        NestedQueryRefusal? nestedQueryRefusal = null,
+        ExpressionPlace? place = null
     ) =>
         new(
             _filePath,
@@ -5842,6 +5854,7 @@ internal sealed partial class UnitParser
         )
         {
             AssignedTo = assignedTo,
+            Place = place ?? ExpressionPlace.Any,
             NestedQueryRefusal = nestedQueryRefusal,
             AggregateRefusalPlace =
                 _inQuery ? null

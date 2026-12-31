@@ -212,6 +212,7 @@ internal sealed partial class UnitParser
 
         var members = new List<CompositionMember>();
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        var names = NamesOfItems();
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
@@ -242,7 +243,8 @@ internal sealed partial class UnitParser
             if (
                 ParseNamedOrPathMember(
                     NameKind.ResultMember,
-                    "a computed member in 'group { … }' must be named, as in 'net = …'"
+                    "a computed member in 'group { … }' must be named, as in 'net = …'",
+                    names
                 )
                 is not var (name, value, nameLocation, _)
             )
@@ -312,13 +314,15 @@ internal sealed partial class UnitParser
 
         var keys = new List<GroupKey>();
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        var names = NamesOfItems();
 
         do
         {
             if (
                 ParseNamedOrPathMember(
                     NameKind.GroupKey,
-                    "a computed key in 'by' must be named, as in 'key = …'"
+                    "a computed key in 'by' must be named, as in 'key = …'",
+                    names
                 )
                 is not var (name, value, nameLocation, startLocation)
             )
@@ -361,7 +365,11 @@ internal sealed partial class UnitParser
         Expression Value,
         LocationInfo NameLocation,
         LocationInfo StartLocation
-    )? ParseNamedOrPathMember(NameKind declaredKind, string computedMessage)
+    )? ParseNamedOrPathMember(
+        NameKind declaredKind,
+        string computedMessage,
+        IReadOnlyCollection<string>? names = null
+    )
     {
         var start = Current;
         var startLocation = LocationOf(start);
@@ -373,7 +381,10 @@ internal sealed partial class UnitParser
             _pos += 2;
         }
 
-        if (ParseExpression() is not { } value)
+        if (
+            ParseExpression(place: new() { TakenNames = isNamed ? [] : names ?? [] })
+            is not { } value
+        )
         {
             return null;
         }

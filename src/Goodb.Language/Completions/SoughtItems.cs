@@ -20,6 +20,21 @@ internal static class SoughtItems
     {
         var receiver = new ScopeTypes(scope, subject.Catalog, subject.Module).Of(searched.Receiver);
 
+        // A key of these types is sought as it is given, by a parameter or a literal.
+        if (searched.IsForKey && KeyOfColumn(receiver) is { IsText: false, IsInteger: false })
+        {
+            values = values.Where(x => x.Kind == CompletionKind.Parameter);
+        }
+
+        if (receiver is ReceiverType.OfValue { Type: "String" })
+        {
+            return values.Where(x =>
+                x.ValueType is not { } given
+                || !TypeMap.TryMap(given, out _)
+                || GoodbType.From(given).IsText
+            );
+        }
+
         var (key, element) = receiver switch
         {
             ReceiverType.OfValue { Type: var type }
@@ -38,6 +53,12 @@ internal static class SoughtItems
             ? values
             : values.Where(x => x.ValueType is not { } given || MayBe(given, GoodbType.From(held)));
     }
+
+    private static GoodbType? KeyOfColumn(ReceiverType? receiver) =>
+        receiver is ReceiverType.OfValue { Type: var type }
+        && ValueCollectionType.Of(type) is { Key: { } key }
+            ? GoodbType.From(key)
+            : null;
 
     // A name that is no value type, as that of a scalar, is left to the build.
     private static bool MayBe(string given, GoodbType held) =>

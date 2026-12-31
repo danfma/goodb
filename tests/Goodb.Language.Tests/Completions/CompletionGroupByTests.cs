@@ -197,7 +197,8 @@ public sealed class CompletionGroupByTests
 
         await Assert
             .That(postGroupWhere)
-            .Contains("g")
+            .Contains("g.status")
+            .And.DoesNotContain("g")
             .And.Contains("count")
             .And.Contains("sum")
             .And.DoesNotContain("o")

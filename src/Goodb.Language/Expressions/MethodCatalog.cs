@@ -50,6 +50,16 @@ internal static class MethodCatalog
         .Where(x => x.Function is not null)
         .ToDictionary(x => x.Name, x => x.Function!.Value, System.StringComparer.Ordinal);
 
+    /// <summary>Whether a method of that name takes what it looks for, in a text or in a collection.</summary>
+    public static bool LooksFor(string name) =>
+        name is Contains or ContainsKey
+        || TextFunctions.TryGetValue(name, out var function)
+            && function is TextFunction.StartsWith or TextFunction.EndsWith;
+
+    /// <summary>Whether a method of that name is called without a value.</summary>
+    public static bool TakesNoValue(string name) =>
+        TextFunctions.ContainsKey(name) && !LooksFor(name);
+
     /// <summary>What a <c>Bytes</c> has (054): its length, which it also takes as a call.</summary>
     public static readonly IReadOnlyList<MethodShape> OfBinary =
     [

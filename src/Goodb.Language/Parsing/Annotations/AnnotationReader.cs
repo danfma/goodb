@@ -517,6 +517,12 @@ internal static class AnnotationReader
                 HasQuotedCondition = body.Condition.Text is not null,
                 Cursor = body.Cursor,
                 ModuleWritten = body.ModuleWritten,
+                OtherMembers =
+                    body.Cursor == AnnotationCursor.Argument
+                        ? new EquatableArray<string>([
+                            .. MembersBesideCursor.In(tokens.Tokens, opened),
+                        ])
+                        : new EquatableArray<string>([]),
                 IsRule = isRule,
                 IsLeftOutsideRules = RuleNaming.IsLeftOutsideRules(tokens, name.Text),
                 Captured = captured,

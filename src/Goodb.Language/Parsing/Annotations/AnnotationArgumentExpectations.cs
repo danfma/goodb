@@ -202,6 +202,13 @@ internal static class AnnotationArgumentExpectations
             // Members are offered only in conditions or in member-taking annotations over an entity before named arguments.
             IsNamed =
                 !isInCondition && (!takesMembers || written.Count > 0 || annotation.IsConditional),
+            Written = annotation.OtherMembers,
+            WrittenBefore =
+            [
+                .. annotation
+                    .Arguments.Where(x => x is { Name: null, Kind: not TokenKind.Cursor })
+                    .Select(x => x.Value),
+            ],
             IsDefaultValue = isDefault,
             DefaultValueType = isDefault ? target?.ValueType : null,
             IsDefaultNullable = isDefault && target?.IsNullable == true,
@@ -297,7 +304,7 @@ internal static class AnnotationArgumentExpectations
             return argumentName switch
             {
                 AnnotationArguments.Include when AllowsEntityIndexOptions(annotation, target) =>
-                    new ExpectedMemberName(entity),
+                    new ExpectedMemberName(entity) { Written = annotation.OtherMembers },
                 AnnotationArguments.Using => new ExpectedIndexAccessMethod(),
                 _ => new ExpectedWords([]),
             };

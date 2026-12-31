@@ -348,7 +348,7 @@ internal sealed partial class ScopeTypes(
         return type;
     }
 
-    private ReceiverType? OfName(ScopedName name) =>
+    public ReceiverType? OfName(ScopedName name) =>
         name.Origin switch
         {
             NameOrigin.Row when name.Queries is { } queries => new ReceiverType.OfRow(

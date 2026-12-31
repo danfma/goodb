@@ -364,6 +364,30 @@ internal sealed class SchemaParser
         }
     }
 
+    // Whether the line of the type at the cursor says '@primary'.
+    private bool IsFollowedByPrimary()
+    {
+        var tokens = _tokens.Tokens;
+        var primary = AnnotationCatalog.NameOf(ConstraintKind.Primary);
+
+        for (var i = _tokens.Position + 1; !ItemEnd.IsNewLine(tokens[i - 1], tokens[i]); i++)
+        {
+            if (
+                tokens[i].Kind is TokenKind.EndOfFile or TokenKind.RightBrace or TokenKind.Semicolon
+            )
+            {
+                return false;
+            }
+
+            if (tokens[i].Kind == TokenKind.Parameter && tokens[i].Text == primary)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether 'by', with or without '?' in front, follows the word at the cursor.
     private bool IsFollowedByBy()
     {
@@ -1274,7 +1298,11 @@ internal sealed class SchemaParser
         TakeTypeAtCursor(
             TypePlace.Member,
             _tokens.IsAtCursor
-                ? new WrittenMember(entity, nameToken.Text) { NamesItsKey = IsFollowedByBy() }
+                ? new WrittenMember(entity, nameToken.Text)
+                {
+                    NamesItsKey = IsFollowedByBy(),
+                    IsKey = IsFollowedByPrimary(),
+                }
                 : null
         );
 

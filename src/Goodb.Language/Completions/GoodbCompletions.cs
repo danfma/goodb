@@ -304,7 +304,9 @@ internal static class GoodbCompletions
         // Only what refers to rows leads to a collection of them.
         return !expected.IsOfSource
                 ? UnitItems.WithoutOtherTime(
-                    MemberItems.Of(receiver, subject),
+                    MemberItems
+                        .Of(receiver, subject)
+                        .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x)),
                     types.ValueTypeOf(expected.ComparedWith)
                 )
             : receiver is ReceiverType.OfRow row ? MemberItems.ReferencesToRows(row.Entity, subject)

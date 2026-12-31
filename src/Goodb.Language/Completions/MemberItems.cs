@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
@@ -156,6 +157,20 @@ internal static class MemberItems
             );
     }
 
+    /// <summary>
+    /// Whether a path goes on from the member to a name of its own, as from <c>day</c> to <c>day.year</c> and from a
+    /// reference to its members.
+    /// </summary>
+    public static bool GoesOn(Completion member)
+    {
+        if (member.Kind == CompletionKind.Property)
+        {
+            return MethodCatalog.MomentMember(member.Label) is { Part: MomentPart.Date };
+        }
+
+        return member.ValueType is not { } type || MethodCatalog.PropertiesOf(type).Count > 0;
+    }
+
     private static IEnumerable<Completion> OfNamedMembers(
         IEnumerable<ReceiverType.NamedMember> members
     ) =>
@@ -173,6 +188,7 @@ internal static class MemberItems
             return new Completion(x.Name, CompletionKind.Member)
             {
                 Detail = baseType is not null && x.IsNullable ? baseType + "?" : baseType,
+                ValueType = (x.Type as ReceiverType.OfValue)?.Type,
                 Rank = CompletionRank.Likely,
             };
         });

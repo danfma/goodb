@@ -35,7 +35,6 @@ public sealed class CompletionIndexTests
     [Test]
     [Arguments("index(|);")]
     [Arguments("index(|n);")]
-    [Arguments("postgres::index(|n, include: (id));")]
     [Arguments("unique(|);")]
     [Arguments("unique(|n, name: \"a\");")]
     [Arguments("primary(|);")]
@@ -44,6 +43,14 @@ public sealed class CompletionIndexTests
         var labels = Asked.Labels(InRules(rule));
 
         await Assert.That(labels).IsEquivalentTo(["id", "n"]);
+    }
+
+    [Test]
+    public async Task A_key_is_not_offered_the_member_that_the_include_has()
+    {
+        var labels = Asked.Labels(InRules("postgres::index(|n, include: (id));"));
+
+        await Assert.That(labels).IsEquivalentTo(["n"]);
     }
 
     [Test]

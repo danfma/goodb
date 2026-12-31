@@ -93,6 +93,12 @@ internal sealed record Annotation(
                 or AnnotationCursor.SessionValue
                 or AnnotationCursor.ModuleFunction;
 
+    /// <summary>
+    /// The members that the key and its <c>include:</c> have besides the one that is asked for, before and after it.
+    /// Always empty during a build.
+    /// </summary>
+    public EquatableArray<string> OtherMembers { get; init; } = new([]);
+
     /// <summary>The module whose function is asked for, as it is written.</summary>
     public string? ModuleWritten { get; init; }
 

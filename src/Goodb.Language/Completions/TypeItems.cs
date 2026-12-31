@@ -46,7 +46,7 @@ internal static class TypeItems
                     .Entities.VisibleFrom(subject.Module)
                     .Where(x =>
                         MayType(place, x, expected.Member, expected.NamesItsKey, subject)
-                        && !index.Meant(x.Model.Name, subject.Module).IsAmbiguous
+                        && IsMeant(x, index, subject)
                     )
                     .Select(x => Of(x, subject))
                 : [];
@@ -92,9 +92,19 @@ internal static class TypeItems
     private static TypePlace ResolvedPlace(ExpectedType expected, CompletionSubject subject) =>
         expected.Place is TypePlace.MemberKey or TypePlace.AliasKey
         && expected.Element is { } element
-        && subject.Entities.Meant(element, subject.Module) is not null
+        && subject.Entities.Meant(element, subject.Module) is { } entity
+        && IsMeant(entity, TypesOf(subject), subject)
             ? TypePlace.EntityMapKey
             : expected.Place;
+
+    // Whether the name alone means the entity, and no other type that has it.
+    private static bool IsMeant(
+        ProjectEntity entity,
+        DeclarationIndex index,
+        CompletionSubject subject
+    ) =>
+        index.Meant(entity.Model.Name, subject.Module) is { IsAmbiguous: false, Module: var module }
+        && (module is null || module == entity.Module);
 
     private static bool TakesRecords(ExpectedType expected) =>
         expected.TakesRecord
@@ -213,6 +223,8 @@ internal static class TypeItems
                 EntityColumns.KeyMemberNames(entity.Model).Count > 0
                     || (namesItsKey || member.NamesItsKey)
                         && UniqueKeys.UniquesOf(entity.Model).Any(),
+            // A reference takes no '@primary': the rule 'primary(…)' names it.
+            TypePlace.Member when member is { IsKey: true } => false,
             // What is held by one member refers to a key: the primary one, or one that 'by (…)' names (086).
             TypePlace.Member => (
                 EntityColumns.KeyMemberNames(entity.Model).Count > 0

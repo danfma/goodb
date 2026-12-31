@@ -59,8 +59,11 @@ internal static class FunctionItems
             );
     }
 
-    /// <summary>The functions that an index may call over a member (101), of its module and of the others.</summary>
-    public static IEnumerable<Completion> FunctionsForIndex(CompletionSubject subject)
+    /// <summary>
+    /// The functions that are called over a value, of its module and of the others: what an index may call over a member
+    /// (101), and what may differ from row to row.
+    /// </summary>
+    public static IEnumerable<Completion> FunctionsOfAValue(CompletionSubject subject)
     {
         var functions = subject.Entities.Functions;
 

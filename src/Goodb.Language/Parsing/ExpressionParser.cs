@@ -80,6 +80,9 @@ internal sealed class ExpressionParser(
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
 
+    /// <summary>What the place of the expression says of it, for the one who asks inside it.</summary>
+    public ExpressionPlace Place { get; init; } = ExpressionPlace.Any;
+
     /// <summary>What the names of types mean in the module, for the type after <c>as</c> (092).</summary>
     public ModuleNames TypeNames { get; init; } = ModuleNames.None;
 
@@ -1154,10 +1157,16 @@ internal sealed class ExpressionParser(
         said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
-        if (
-            Current.Kind == TokenKind.Cursor
-            && method.Text is MethodCatalog.Contains or MethodCatalog.ContainsKey
-        )
+        if (Current.Kind == TokenKind.Cursor && MethodCatalog.TakesNoValue(method.Text))
+        {
+            cursor?.Takes(new ExpectedWords([]));
+
+            Fail(Current, "expected ')'");
+
+            return null;
+        }
+
+        if (Current.Kind == TokenKind.Cursor && MethodCatalog.LooksFor(method.Text))
         {
             _searched = new SearchedCollection(
                 receiver,
@@ -2156,12 +2165,17 @@ internal sealed class ExpressionParser(
             {
                 IsCollectionOnly = followsIn,
                 SoughtBefore = followsIn ? _soughtBefore : null,
-                SoughtIn = _searched,
+                SoughtIn = _searched ?? CollectionAfterIn(),
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
                 AllowsExistence = ParseExistence is not null,
                 ComparedWith = OtherSide(),
+                VariesByRow = Place.VariesByRow && Position == _start && EndsAfterCursor(),
+                Taken = Position == _start ? Place.TakenNames : [],
+                IsTestedForNull = Next is { Kind: TokenKind.Identifier, Text: "is" },
+                RefusesMissing = _searched is { IsForKey: true } && !Place.MayBeGuarded,
+                StartsPath = Next.Kind is TokenKind.Dot or TokenKind.QuestionDot,
             }
         );
 
@@ -2177,10 +2191,54 @@ internal sealed class ExpressionParser(
                 {
                     ComparedWith = OtherSide(),
                     ArgumentOf = parseSubquery is null ? null : argumentOf,
+                    Taken =
+                        receiver is NameExpression path && StartsAt(path, _start)
+                            ? Place.TakenNames
+                            : [],
                 }
         );
 
         return Fail(Current, "expected a member name after '.'");
+    }
+
+    private bool StartsAt(NameExpression path, int index) =>
+        path.Segments[0].Location.TextSpan.Start == tokens[index].Start;
+
+    // Whether nothing goes on from the value at the cursor, which is then the whole of the expression.
+    private bool EndsAfterCursor() =>
+        Next.Kind
+            is TokenKind.Comma
+                or TokenKind.Semicolon
+                or TokenKind.RightBrace
+                or TokenKind.RightParen
+                or TokenKind.EndOfFile
+        || Next
+            is { Kind: TokenKind.Identifier, Text: not ("is" or "in" or "not" or "like" or "as") };
+
+    // The collection after the 'in' or the 'not in' that follows the cursor, where it is a member. What is read after the
+    // cursor is of no other use, as in OtherSide.
+    private SearchedCollection? CollectionAfterIn()
+    {
+        var asked = Position;
+        var isNegated = Next is { Kind: TokenKind.Identifier, Text: "not" };
+        var at = System.Math.Min(asked + (isNegated ? 2 : 1), tokens.Count - 1);
+
+        if (
+            asked != _side.Start
+            || _side.Left is not null
+            || tokens[at] is not { Kind: TokenKind.Identifier, Text: "in" }
+        )
+        {
+            return null;
+        }
+
+        Position = at + 1;
+        var collection = ParseOperand();
+        Position = asked;
+
+        return collection is NameExpression
+            ? new SearchedCollection(collection, IsForKey: false)
+            : null;
     }
 
     // What the name at the cursor is compared with, where nothing else of its side is before it: the side before it, or

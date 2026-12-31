@@ -69,6 +69,9 @@ internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeMod
 /// <summary>A member of an entity, by the names that are written.</summary>
 internal sealed record WrittenMember(string Entity, string Name)
 {
+    /// <summary>Whether <c>@primary</c> follows its type, which only a value takes.</summary>
+    public bool IsKey { get; init; }
+
     /// <summary>Whether <c>by (…)</c> follows, which may name the key of an entity without a primary one (086).</summary>
     public bool NamesItsKey { get; init; }
 }
@@ -122,6 +125,15 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
 {
     /// <summary>The names that an argument may be given there.</summary>
     public IReadOnlyList<string> ArgumentNames { get; init; } = [];
+
+    /// <summary>The members that the key or the index has besides the one that is asked for.</summary>
+    public IReadOnlyList<string> Written { get; init; } = [];
+
+    /// <summary>
+    /// Those of them that stand before it, whose columns a part of a reference may not bring again. One after it brings
+    /// what the part has not.
+    /// </summary>
+    public IReadOnlyList<string> WrittenBefore { get; init; } = [];
 
     /// <summary>Whether only a named argument may follow what is written.</summary>
     public bool IsNamed { get; init; }
@@ -258,6 +270,9 @@ internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expect
 
     /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
     public bool IsAggregate { get; init; }
+
+    /// <summary>Whether it is what <c>join</c> takes, which is an entity and no query.</summary>
+    public bool IsJoined { get; init; }
 }
 
 /// <summary>A member or a method after <c>value.</c></summary>
@@ -271,6 +286,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 
     /// <summary>The aggregate function whose whole argument is the path being written, or null (087).</summary>
     public AggregateKind? ArgumentOf { get; init; }
+
+    /// <summary>The names that the list has, where the member would give its own to an item of it.</summary>
+    public IReadOnlyCollection<string> Taken { get; init; } = [];
 }
 
 /// <summary>
@@ -327,6 +345,23 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether <c>??</c> follows the value, so a nullable parameter may stand for a required member.</summary>
     public bool IsCoalesced { get; init; }
+
+    /// <summary>
+    /// Whether it is all that orders or picks rows, which a value that is the same for every row does not.
+    /// </summary>
+    public bool VariesByRow { get; init; }
+
+    /// <summary>The names that the list has, where the value would give its own to an item of it.</summary>
+    public IReadOnlyCollection<string> Taken { get; init; } = [];
+
+    /// <summary>Whether <c>is null</c> or <c>is not null</c> follows it, which only what may be missing takes.</summary>
+    public bool IsTestedForNull { get; init; }
+
+    /// <summary>Whether a parameter that may be missing is refused, as no <c>when</c> can be written for it.</summary>
+    public bool RefusesMissing { get; init; }
+
+    /// <summary>Whether a <c>.</c> follows, so that the name is the start of a path.</summary>
+    public bool StartsPath { get; init; }
 }
 
 /// <summary>What stands inside the parentheses of an aggregate function (087): <c>from</c> or a collection.</summary>
@@ -341,6 +376,21 @@ internal sealed record ExpectedAggregateArgument(
 {
     /// <summary>Whether a query is all that it takes, and no collection by its name (104).</summary>
     public bool IsQueryAlone { get; init; }
+}
+
+/// <summary>What the place of an expression says of it, which only a completion asks.</summary>
+internal sealed record ExpressionPlace
+{
+    public static readonly ExpressionPlace Any = new();
+
+    /// <summary>Whether it orders or picks rows, so that it has to differ from row to row.</summary>
+    public bool VariesByRow { get; init; }
+
+    /// <summary>Whether a <c>when</c> may follow it, for a parameter that may be missing.</summary>
+    public bool MayBeGuarded { get; init; }
+
+    /// <summary>The names that the list has, where it is an item of it without a name of its own.</summary>
+    public IReadOnlyCollection<string> TakenNames { get; init; } = [];
 }
 
 /// <summary>A member of the row of a command, which a value is assigned to.</summary>

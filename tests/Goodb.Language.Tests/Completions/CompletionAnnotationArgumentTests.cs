@@ -288,7 +288,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Test]
     [Arguments("primary(|);", "id,code,amount,tenant,account")]
     [Arguments("unique(|);", "id,code,amount,tenant,account")]
-    [Arguments("postgres::index(code, include: (|));", "id,code,amount,tenant,account")]
+    [Arguments("postgres::index(code, include: (|));", "id,amount,tenant,account")]
     [Arguments("postgres::policy(true, force: |);", "true")]
     [Arguments("table(|);", "")]
     [Arguments("max_length(10, |);", "")]
@@ -568,16 +568,17 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    [Arguments("@postgres::index(code, include: |)")]
-    [Arguments("@postgres::index(code, include: (|))")]
-    [Arguments("@postgres::index(code, include: (id, |))")]
+    [Arguments("@postgres::index(code, include: |)", "id,amount,tenant,account")]
+    [Arguments("@postgres::index(code, include: (|))", "id,amount,tenant,account")]
+    [Arguments("@postgres::index(code, include: (id, |))", "amount,tenant,account")]
     public async Task Postgres_index_include_offers_entity_members_without_argument_names(
-        string annotation
+        string annotation,
+        string expected
     )
     {
         var labels = Asked.Labels(Preamble + Declared(annotation, "entity Order", EntityBody));
 
-        await Assert.That(labels).IsEquivalentTo(["id", "code", "amount", "tenant", "account"]);
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
 
     [Test]

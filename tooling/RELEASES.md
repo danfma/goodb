@@ -25,6 +25,21 @@ declared one, though `else discard` and the other forms of `on conflict` fail wi
 
 - A `let`, and a row of an outer query, were offered there, and the build refused them (`ORM616`).
 
+### Editors — completion offers less of what the build refuses (#314)
+
+- A group is offered as its keys, `g.code`, where a value stands, and no longer as `g`, which is none (`ORM617`).
+- `order by` and `pick … per` are offered no parameter, no `std::now()` and nothing else that every row has alike, until an
+  operator follows.
+- `select` of a query is offered its row, and not what a `let` or a `join` names (`ORM022`).
+- A list is not offered a name that it has, unless a path goes on from it, as `day.year`: in `by`, in `select { … }`, in a
+  key, in an index and in its `include:`.
+- What `Contains`, `StartsWith`, `EndsWith`, `in` and the key of a map look for is offered by its type.
+- A `Set` in a shape is written with its own key, `labels: { code }`, and not with the primary key of its element
+  (`ORM303`).
+- No `into` is offered in a `view`, and no named query in a `join`.
+- No entity is offered as a source before `also`, as the type of a member with `@primary`, or where its name means another
+  type of the module.
+
 ### Language — a `policy` over a `JsonText` is no longer told to compare it (#278)
 
 - `ORM358` of a path into a `JsonText` in a `policy` ended with "compare '…' itself", which is refused too.

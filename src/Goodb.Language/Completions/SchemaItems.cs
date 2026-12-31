@@ -248,9 +248,16 @@ internal static class SchemaItems
                 : expected.ReadsParts ? PartItems.OfReferences(entity, subject)
                 : []
             )
-            .Concat(expected.TakesCall ? FunctionItems.FunctionsForIndex(subject) : [])
+            .Where(x => !IsWritten(x.Label, expected))
+            .Concat(expected.TakesCall ? FunctionItems.FunctionsOfAValue(subject) : [])
             .Concat(argumentNames);
     }
+
+    // The columns of a part are among those of the reference that is written.
+    private static bool IsWritten(string member, ExpectedMemberName expected) =>
+        expected.Written.Contains(member)
+        || PartName.PartOf(member) is not null
+            && expected.WrittenBefore.Contains(PartName.MemberOf(member));
 
     private static IEnumerable<Completion> DefaultValues(
         ExpectedMemberName expected,

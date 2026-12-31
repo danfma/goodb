@@ -89,7 +89,7 @@ internal sealed partial class UnitParser
 
         do
         {
-            if (ParseExpression() is not { } key)
+            if (ParseExpression(place: new() { VariesByRow = true }) is not { } key)
             {
                 return null;
             }
