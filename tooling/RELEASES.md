@@ -22,7 +22,11 @@
 - `!x.either`, `x.either == x.open`, `x.either in values` and `x.either is null` took only a part of a member that is a condition, as
   `either = s.low > s.high || s.open`. PostgreSQL refused some of them as a syntax error.
 - On SQLite, a member that is computed in a `Float` or in a narrower whole number lost its place beside a wider one: `x.total / x.ratio`
-  was `total / weight / scale`, and `x.large - x.gap` was `large - low - high`. The SQL of everything else is the same, byte for byte.
+  was `total / weight / scale`, and `x.large - x.gap` was `large - low - high`.
+- The `not` that the SQL of `all(…)` begins with was read over the whole of `all(…) in values`, on both databases. It is one value now.
+- A computed member may have parentheses in the SQL also where its value was right. A view that has such a member has another SQL
+  now: a database that has the old one gets the warning of another query from `status` and `baseline`, and on SQLite from `apply` too,
+  until the view is made again.
 
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 

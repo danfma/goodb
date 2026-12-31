@@ -130,6 +130,23 @@ public sealed class PrecedenceConformanceTests
         await Assert.That(nested.NamedNeither).IsEqualTo(0);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task All_is_one_value_in_a_list_and_beside_a_condition(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedConditionsAsync(session);
+
+        var rows = await session.AllOf([true, false]);
+
+        await Assert.That(rows.Count).IsEqualTo(4);
+        await Assert.That(rows.All(x => x.Listed)).IsTrue();
+        await Assert.That(rows.All(x => x.Equal)).IsTrue();
+        await Assert.That(rows.Any(x => x.Other)).IsFalse();
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddReading(1, 1, 5, 3, 100L, 8f, 2f, 24d, 5m, 3m, true, null);

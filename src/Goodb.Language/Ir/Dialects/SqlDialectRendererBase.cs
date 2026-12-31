@@ -2161,7 +2161,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 or ComparisonExpr
                 or InExpr
                 or InListExpr
-                or IsNullExpr;
+                or IsNullExpr
+                or ExistsBlockExpr { Negated: true };
 
         return isCondition ? "(" + sql + ")" : sql;
     }

@@ -113,3 +113,15 @@ query of_nested() {
     ratio = sum(from r in (from t in Reading select { t.total; ratio = t.weight / t.scale }) select r.total / r.ratio)
   }
 }
+
+# The SQL of 'all' is a NOT EXISTS.
+query all_of(values: List<Bool>) {
+  from s in Reading
+  order by s.id
+  select {
+    s.id
+    listed = all(from t in Reading where t.id == s.id select t.open) in values
+    equal = s.open == all(from t in Reading where t.id == s.id select t.open)
+    other = all(from t in Reading where t.id == s.id select t.open) != s.open
+  }
+}

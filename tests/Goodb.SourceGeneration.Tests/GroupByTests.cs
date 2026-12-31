@@ -3263,6 +3263,7 @@ public sealed class GroupByTests
         var generated = Filled.Generated(Sales, Units);
 
         await Assert.That(generated).Contains("sum(- (\"s\".\"low\" - \"s\".\"high\"))");
+
         await Assert
             .That(generated)
             .Contains("NOT (\"s\".\"low\" > \"s\".\"high\" OR \"s\".\"open\")");
