@@ -177,12 +177,13 @@ internal sealed class ReplayedSchema(
     public (IReadOnlyList<string> Keys, IReadOnlyList<string> Indexes) NamesKeptBy(KeptEntity kept)
     {
         var entity = kept.Entity;
+        var table = EntityTables.NameOf(entity, convention);
+
         var targets = SourceGeneration.Replay.KeptColumns.TargetsOf(
             ReachedFrom(kept.Module),
             kept.References,
             kept.Shared
         );
-        var table = EntityTables.NameOf(entity, convention);
 
         return (
             [
