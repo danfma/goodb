@@ -133,6 +133,88 @@ public class CreateMemberConversionTests
     }
 
     [Test]
+    public async Task An_entity_of_a_new_module_comes_before_the_relation()
+    {
+        var text = Second(
+            "module app; entity Booking { id: Int @primary; tenant_id: Int; room_code: String; }",
+            "module app; entity Booking { id: Int @primary; tenant_id: Int; "
+                + "room: hotel.Room by (tenant_id shared, code); }",
+            "module hotel; " + Room
+        );
+
+        await Assert
+            .That(text)
+            .IsEqualTo(
+                """
+                create module hotel
+
+                create entity Room {
+                  id: Int @primary
+                  tenant_id: Int
+                  code: String
+                  nick: String @unique
+                  rules {
+                    unique(tenant_id, code)
+                  }
+                }
+
+                module app
+
+                alter entity Booking {
+                  rename room_code to room
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  alter room: hotel.Room by (tenant_id shared, code)
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task What_follows_the_relation_in_its_module_does_not_say_the_module_again()
+    {
+        var text = Second(
+            Booking("room_code: String;"),
+            Booking(Relation) + " entity Guest { id: Int @primary; }"
+        );
+
+        await Assert.That(text).Contains("  rename room_code to room\n");
+        await Assert.That(text).Contains("create entity Guest");
+        await Assert.That(text.Split("module app").Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task What_follows_the_relation_in_another_module_says_its_own()
+    {
+        var text = Second(
+            Booking("room_code: String;"),
+            Booking(Relation) + " entity Guest { id: Int @primary; }",
+            "module hotel; entity Desk { id: Int @primary; }"
+        );
+
+        await Assert.That(text).Contains("  rename room_code to room\n");
+        await Assert.That(text).DoesNotContain("declare");
+
+        await Assert
+            .That(
+                text.Split('\n')
+                    .Where(x =>
+                        x.Contains("module ")
+                        || x.StartsWith("create entity", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            )
+            .IsEquivalentTo([
+                "module app",
+                "create module hotel",
+                "module app",
+                "create entity Guest {",
+                "module hotel",
+                "create entity Desk {",
+            ]);
+    }
+
+    [Test]
     public async Task A_view_that_reads_the_member_is_written_after_it()
     {
         var text = Second(
@@ -238,7 +320,7 @@ public class CreateMemberConversionTests
         + $"entity Booking {{ id: Int @primary; tenant_id: Int; {member} "
         + (rule.Length == 0 ? "}" : $"rules {{ {rule} }} }}");
 
-    private static string Second(string before, string after)
+    private static string Second(string before, params string[] after)
     {
         var first = Schemas.Created([], before);
 

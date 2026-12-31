@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace Goodb.Migrations.Authoring.Writing;
@@ -14,6 +12,19 @@ internal sealed class MigrationText
     private readonly List<string> _statements = [];
 
     private string? _module;
+
+    public MigrationText() { }
+
+    /// <summary>A text that goes on after <paramref name="before"/>, in the module that it ends in.</summary>
+    public MigrationText(WrittenStatements before)
+    {
+        if (before.Text.Length > 0)
+        {
+            _statements.Add(before.Text.TrimEnd('\n'));
+        }
+
+        _module = before.Module;
+    }
 
     /// <summary>Adds a statement that names no entity.</summary>
     public void Add(ChangeLine statement) => _statements.Add(string.Join("\n", statement.Lines(0)));
@@ -43,42 +54,26 @@ internal sealed class MigrationText
         _statements.Add(string.Join("\n", lines));
     }
 
-    /// <summary>A text of statements with these after its own.</summary>
-    public string Following(string text)
+    /// <summary>Statements with these after their own, which say their module again.</summary>
+    public WrittenStatements Following(WrittenStatements before)
     {
-        var written = ToString();
+        var written = Written();
 
-        if (written.Length == 0)
+        if (written.Text.Length == 0)
         {
-            return text;
+            return before;
         }
 
-        return text.Length == 0 ? written : text + "\n" + written;
+        return before.Text.Length == 0
+            ? written
+            : written with
+            {
+                Text = before.Text + "\n" + written.Text,
+            };
     }
 
-    /// <summary>
-    /// Two texts of statements as one, whose module is not said again where the second goes on in that of the first.
-    /// </summary>
-    public static string Joined(string first, string second)
-    {
-        if (first.Length == 0 || second.Length == 0)
-        {
-            return first + second;
-        }
-
-        var module = first.Split('\n').Last(IsScope) + "\n\n";
-
-        return first
-            + "\n"
-            + (
-                second.StartsWith(module, StringComparison.Ordinal)
-                    ? second[module.Length..]
-                    : second
-            );
-    }
-
-    private static bool IsScope(string line) =>
-        line.StartsWith("module ", StringComparison.Ordinal);
+    /// <summary>What is written, for a text that goes on after it.</summary>
+    public WrittenStatements Written() => new(ToString(), _module);
 
     public override string ToString()
     {

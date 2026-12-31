@@ -64,13 +64,13 @@ internal sealed class ClosedPlan
                 extensions,
                 target,
                 plan.OpenedBy
-            ) ?? plan.Over(given, opening: string.Empty);
+            ) ?? plan.Over(given, WrittenStatements.None);
     }
 
     // Null where the opening does not stand by itself, or the migration does not replay with it.
-    private MigrationPlan? OpenedBy(string opening)
+    private MigrationPlan? OpenedBy(WrittenStatements opening)
     {
-        var opened = ReplayOf(opening);
+        var opened = ReplayOf(opening.Text);
 
         // A view that reads the member is written after it: what it says is judged with the whole.
         var isBroken = opened.Diagnostics.Any(x =>
@@ -88,7 +88,7 @@ internal sealed class ClosedPlan
     }
 
     // The migration that starts with the opening, over the state that the opening leaves.
-    private MigrationPlan Over(SchemaState state, string opening)
+    private MigrationPlan Over(SchemaState state, WrittenStatements opening)
     {
         var written = PlanOf(opening, state, externalReadersWait: false);
 
@@ -119,7 +119,11 @@ internal sealed class ClosedPlan
         return MovedFunctionClosing.Of(written, after, _convention, _target);
     }
 
-    private MigrationPlan PlanOf(string opening, SchemaState state, bool externalReadersWait)
+    private MigrationPlan PlanOf(
+        WrittenStatements opening,
+        SchemaState state,
+        bool externalReadersWait
+    )
     {
         var plan = Following(opening, state, externalReadersWait);
 
@@ -131,7 +135,7 @@ internal sealed class ClosedPlan
     // What a 'declare' retypes is read off the replay of the plan, which is then written again with it.
     private MigrationPlan WithRetypedColumns(
         MigrationPlan plan,
-        string opening,
+        WrittenStatements opening,
         SchemaState state,
         bool externalReadersWait
     )
@@ -150,27 +154,21 @@ internal sealed class ClosedPlan
     }
 
     private MigrationPlan Following(
-        string opening,
+        WrittenStatements opening,
         SchemaState state,
         bool externalReadersWait,
         IReadOnlyList<string>? retyped = null
-    )
-    {
-        var rest = MigrationPlanner.Plan(
+    ) =>
+        MigrationPlanner.Plan(
             state,
             _project,
             _convention,
             _extensions,
             _target,
             retyped,
-            externalReadersWait
+            externalReadersWait,
+            opening
         );
-
-        return rest with
-        {
-            Text = MigrationText.Joined(opening, rest.Text),
-        };
-    }
 
     private ReplayResult ReplayOf(string text) =>
         MigrationReplay.Run(

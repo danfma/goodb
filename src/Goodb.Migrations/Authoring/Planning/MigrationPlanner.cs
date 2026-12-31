@@ -31,7 +31,7 @@ internal sealed class MigrationPlanner
     private readonly KeyRedefinitions _keys;
     private readonly ExternalKeyChanges _externals;
     private readonly EarlyDepartures _departures;
-    private readonly MigrationText _migration = new();
+    private readonly MigrationText _migration;
     private readonly DeclareBlock _declare = new();
     private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
@@ -46,9 +46,11 @@ internal sealed class MigrationPlanner
         NamingConvention convention,
         ExtensionLines extensions,
         IReadOnlyList<string> retyped,
-        bool externalReadersWait
+        bool externalReadersWait,
+        WrittenStatements opening
     )
     {
+        _migration = new MigrationText(opening);
         _retyped = retyped;
         _convention = convention;
         _extensions = extensions;
@@ -100,6 +102,14 @@ internal sealed class MigrationPlanner
             && (x.Model.IsExternal || !IsReferrerOfRedefined(x))
         );
 
+    /// <param name="state">What the migrations give, with the opening.</param>
+    /// <param name="project">The schema of the project.</param>
+    /// <param name="convention">The naming convention of the project.</param>
+    /// <param name="extensions">The extensions that the project declares.</param>
+    /// <param name="target">The databases that the project says its schema runs on (077).</param>
+    /// <param name="retyped">The columns that the SQL of a <c>declare</c> gives another type.</param>
+    /// <param name="externalReadersWait">Whether what reads an external view over a table waits for it.</param>
+    /// <param name="opening">What the migration starts with; nothing where it is null.</param>
     public static MigrationPlan Plan(
         SchemaState state,
         SchemaShape project,
@@ -107,7 +117,8 @@ internal sealed class MigrationPlanner
         IReadOnlyList<DatabaseExtension> extensions,
         TargetDatabase target = TargetDatabase.Every,
         IReadOnlyList<string>? retyped = null,
-        bool externalReadersWait = false
+        bool externalReadersWait = false,
+        WrittenStatements? opening = null
     )
     {
         var planner = new MigrationPlanner(
@@ -116,13 +127,14 @@ internal sealed class MigrationPlanner
             convention,
             new ExtensionLines(state.Extensions, extensions),
             retyped ?? [],
-            externalReadersWait
+            externalReadersWait,
+            opening ?? WrittenStatements.None
         );
 
         planner.WriteAll();
 
         return new MigrationPlan(
-            planner._migration.ToString(),
+            planner._migration.Written(),
             planner.Unwritten(),
             planner._blockage.UnmovedModules
         )

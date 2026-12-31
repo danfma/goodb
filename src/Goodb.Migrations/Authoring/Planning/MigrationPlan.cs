@@ -1,19 +1,23 @@
 using System.Collections.Generic;
+using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
 /// <summary>A migration as <c>create</c> writes it.</summary>
-/// <param name="Text">Its text; empty when there is nothing to write.</param>
+/// <param name="Statements">What it says, from its first statement.</param>
 /// <param name="Unwritten">The entities whose change is left for a later <c>create</c>, as the text says.</param>
 /// <param name="UnmovedModules">The modules whose database schema is not changed yet.</param>
 internal sealed record MigrationPlan(
-    string Text,
+    WrittenStatements Statements,
     IReadOnlySet<QualifiedEntityName> Unwritten,
     IReadOnlySet<string> UnmovedModules
 )
 {
+    /// <summary>Its text; empty when there is nothing to write.</summary>
+    public string Text => Statements.Text;
+
     /// <summary>What keeps the migration from being written: with any, there is no file.</summary>
     public IReadOnlyList<DiagnosticInfo> Refused { get; init; } = [];
 

@@ -40,7 +40,7 @@ internal static class MovedFunctionClosing
 
         return plan with
         {
-            Text = closing.Following(plan.Text),
+            Statements = closing.Following(plan.Statements),
             MovedFunctions = [],
         };
     }

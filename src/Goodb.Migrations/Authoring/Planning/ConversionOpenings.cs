@@ -30,7 +30,7 @@ internal static class ConversionOpenings
         NamingConvention convention,
         IReadOnlyList<DatabaseExtension> extensions,
         TargetDatabase target,
-        Func<string, MigrationPlan?> planned
+        Func<WrittenStatements, MigrationPlan?> planned
     )
     {
         var replayed = new ReplayedSchema(given, convention, target);
@@ -73,15 +73,13 @@ internal static class ConversionOpenings
             Openings(members).Select(planned).FirstOrDefault(x => x is not null);
 
         // The key that a relation refers to may be new, and then comes before it.
-        IEnumerable<string> Openings(IReadOnlyList<ConvertedMember> members)
+        IEnumerable<WrittenStatements> Openings(IReadOnlyList<ConvertedMember> members)
         {
-            var conversions = TextOf(members);
-
             if (
                 members.All(x => replayed.Live.Entity(x.Target.Module, x.Target.Entity) is not null)
             )
             {
-                yield return conversions;
+                yield return Following(WrittenStatements.None, members);
             }
 
             var targets = MigrationPlanner.Plan(
@@ -94,14 +92,18 @@ internal static class ConversionOpenings
 
             if (targets is { Text.Length: > 0, Refused.Count: 0, HasDeclare: false })
             {
-                yield return MigrationText.Joined(targets.Text, conversions);
+                yield return Following(targets.Statements, members);
             }
         }
     }
 
-    private static string TextOf(IReadOnlyList<ConvertedMember> members)
+    // The conversions, after what they need.
+    private static WrittenStatements Following(
+        WrittenStatements before,
+        IReadOnlyList<ConvertedMember> members
+    )
     {
-        var text = new MigrationText();
+        var text = new MigrationText(before);
 
         foreach (var entity in members.GroupBy(x => x.Pair.QualifiedName))
         {
@@ -112,7 +114,7 @@ internal static class ConversionOpenings
             );
         }
 
-        return text.ToString();
+        return text.Written();
     }
 
     // What there is, with the targets of the relations as the project declares them, and nothing else of it.
