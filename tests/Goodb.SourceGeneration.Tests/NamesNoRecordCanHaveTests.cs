@@ -17,7 +17,7 @@ public sealed class NamesNoRecordCanHaveTests
     private const string Schema = """
         module app
 
-        entity Customer { id: Int @primary; name: String; orders: Bag<Order> }
+        entity Customer { id: Int @primary; name: String; orders: Bag<Order>; by_id: Map<Int, Order>(key: id) }
         entity Order { id: Int @primary; total: Int; customer: Customer; lines: Bag<Line> }
         entity Line { id: Int @primary; total: Int; order: Order }
 
@@ -37,7 +37,7 @@ public sealed class NamesNoRecordCanHaveTests
         "reference_equals",
     ];
 
-    // '$named' is each word as 'word = o.id', '$listed' as 'e.word', '$alone' as 'word', and '$source' is a query that
+    // '$named' is each word as 'word = o.id', '$owned' as 'word = c.id', '$listed' as 'e.word', '$alone' as 'word', and '$source' is a query that
     // selects each of them. Own is the name of the record itself, which is a word too; a view has
     // a test of its own for that.
     private static readonly (string Unit, string? Own)[] Records =
@@ -70,6 +70,10 @@ public sealed class NamesNoRecordCanHaveTests
         (
             "query q() { let list = (from o in Order select o { id; $named }); select { a = list; b = list } }",
             "q_result_a"
+        ),
+        (
+            "query q() { from c in Customer select { c.id; item = c.by_id[1] { id; $owned } } }",
+            "q_result_item"
         ),
         ("view V { from o in Order select { $named } }", null),
         ("view V { from o in Order select o { id; $named } }", null),
@@ -125,6 +129,10 @@ public sealed class NamesNoRecordCanHaveTests
         (
             "query q() { let list = (from o in Order select { $named } into My.Type); select { a = list; b = list } }",
             "q_result_a"
+        ),
+        (
+            "query q() { from c in Customer select { c.id; item = c.by_id[1] { id; $owned } into My.Type } }",
+            "q_result_item"
         ),
         (
             "query q() { from e in $source select { $listed; x = e.total } into My.Type }",
@@ -200,6 +208,9 @@ public sealed class NamesNoRecordCanHaveTests
         "query q() { from e in (from o in Order select { equals = o.id }) select { e.equals } }"
     )]
     [Arguments("query q() { from o in Order select o { id; equals = o.total } }")]
+    [Arguments(
+        "query q() { select (from e in (from o in Order select { equals = o.id }) select { e.equals }) }"
+    )]
     public async Task Refusal_says_to_write_another_name(string unit)
     {
         var message = Diagnostics(Schema + unit).Single().GetMessage(CultureInfo.InvariantCulture);
@@ -252,6 +263,7 @@ public sealed class NamesNoRecordCanHaveTests
                 StringComparison.Ordinal
             )
             .Replace("$named", Members(words, x => $"{x} = o.id"), StringComparison.Ordinal)
+            .Replace("$owned", Members(words, x => $"{x} = c.id"), StringComparison.Ordinal)
             .Replace("$numbers", Members(words, x => $"{x} = 1"), StringComparison.Ordinal)
             .Replace("$listed", Members(words, x => $"e.{x}"), StringComparison.Ordinal)
             .Replace("$alone", Members(words, x => x), StringComparison.Ordinal);

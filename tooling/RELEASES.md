@@ -29,9 +29,9 @@ yours. A query that is a source says `ORM687`, as before.
 - `from e in (from o in Order select { equals = o.id }) select { e.equals }` built, and the C# that it gave did not compile
   (`CS8866`). So did `select e` and `select e { equals }` there, in a unit and in a nested query, and a value that a shape
   names, as `select o { id; equals = o.total }`. They are `ORM115` now.
-- With `into`, the type is yours and may have such a member, or one with the name of the record that is not made:
-  `select { clone = o.id } into My.Copied` was `ORM115` in the `select` of a unit and in a shape. Only a repeated name
-  (`ORM028`) and one that leaves no C# name, as `_`, are refused.
+- With `into`, the type is yours and may have such a member: `select { clone = o.id } into My.Copied` was `ORM115` in the
+  `select` of a unit. So was, there and in a shape, a member with the name of the record that `into` leaves out. Only a
+  repeated name (`ORM028`) and one that leaves no C# name, as `_`, are refused.
 
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 

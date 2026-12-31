@@ -660,9 +660,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         CatalogEntity row
     )
     {
-        var isProjection = query.Select.Composition is null;
+        var isOfAnEntity = query.Select.Composition is null && !row.IsOfQueries;
 
-        var advice = isProjection
+        var advice = isOfAnEntity
             ? "list it once, or write another name before '='"
             : "write another name before '='";
 
@@ -682,7 +682,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                     advice
                 )
                 {
-                    IsOfAnEntity = isProjection && !row.IsOfQueries,
+                    IsOfAnEntity = isOfAnEntity,
                 })
             )
             .ToList();
