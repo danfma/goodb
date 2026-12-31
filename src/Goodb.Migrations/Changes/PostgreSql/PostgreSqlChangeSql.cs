@@ -119,13 +119,7 @@ internal static class PostgreSqlChangeSql
         WithoutForce(
             change.ForcedTables,
             source,
-            new DataSql(
-                Renderer.RenderWritten(
-                    change.Statement,
-                    y => PostgreSqlBoundLiteral.Of(change.Binds[y - 1])
-                ),
-                source
-            )
+            new DataSql(Renderer.RenderWritten(change.Statement, change.Binds), source)
         );
 
     private static IEnumerable<ChangeSql> WithoutForce(

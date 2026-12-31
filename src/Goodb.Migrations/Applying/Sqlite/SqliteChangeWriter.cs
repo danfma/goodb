@@ -42,13 +42,7 @@ internal sealed class SqliteChangeWriter : IChangeWriter
             AlterSqliteTable x => Alter(x, source),
             RunSql x => x.StatementsFor(SqlDialects.Sqlite)
                 .Select(y => new ChangeSql(y, source, IsAsWritten: true)),
-            WriteRows x =>
-            [
-                new DataSql(
-                    Renderer.RenderWritten(x.Statement, y => SqliteBoundLiteral.Of(x.Binds[y - 1])),
-                    source
-                ),
-            ],
+            WriteRows x => [new DataSql(Renderer.RenderWritten(x.Statement, x.Binds), source)],
             CreateIndex x =>
             [
                 new CreateIndexSql(

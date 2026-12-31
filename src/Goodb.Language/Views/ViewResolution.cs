@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Units;
+
+namespace Goodb.SourceGeneration.Views;
+
+/// <summary>
+/// Gives each <c>view</c> of a project its members (099): those of what its query selects, which is planned as every
+/// query is, against the entities and the views that it reads. One that has something wrong lacks its members, so that
+/// nothing is said of the units that read it.
+/// </summary>
+/// <param name="project">The entities, which know each view by its name.</param>
+/// <param name="names">Told what the names in the queries of the views name; null where nobody asks.</param>
+/// <param name="keep">Takes each view with its members, before the next one is read.</param>
+internal sealed class ViewResolution(
+    ProjectEntities project,
+    NameIndex? names,
+    Action<DeclaredView, EntityModel> keep
+)
+{
+    private readonly List<ResolvedView> _views = [];
+
+    private readonly List<DiagnosticInfo> _problems = [];
+
+    public ResolvedViews Resolve(IReadOnlyList<DeclaredView> declared)
+    {
+        var byName = declared.ToDictionary(x => x.FullName, StringComparer.Ordinal);
+
+        var order = new ViewOrder(
+            (name, module) =>
+                project.Meant(name, module) is { Model.IsView: true } meant
+                && byName.TryGetValue($"{meant.Module}.{meant.Model.Name}", out var view)
+                    ? view
+                    : null
+        );
+
+        foreach (var view in declared)
+        {
+            order.Add(view);
+        }
+
+        _problems.AddRange(order.Cycles.Select(ViewRules.ReadsItself));
+
+        foreach (var view in order.Ordered)
+        {
+            if (Resolved(view) is not { } resolved)
+            {
+                continue;
+            }
+
+            _views.Add(resolved);
+            keep(view, resolved.Model);
+        }
+
+        return new ResolvedViews(_views, _problems);
+    }
+
+    // The view with its members, or null after reporting why it has none. One that reads a view without members, as
+    // those of a cycle are, has none either, and that is not said again.
+    private ResolvedView? Resolved(DeclaredView view)
+    {
+        if (view.Model.View?.Query is not { } written)
+        {
+            return null;
+        }
+
+        var problems = ViewRules
+            .Problems(written)
+            .Where(x => !written.Unfinished.Explains(x))
+            .ToList();
+
+        if (problems.Count > 0)
+        {
+            _problems.AddRange(problems);
+
+            return null;
+        }
+
+        var query = AsShape(written);
+
+        var judged = QueryJudge.Judge(
+            new QueryFile(
+                view.Schema.ModuleName,
+                view.Schema.FilePath,
+                new EquatableArray<QueryModel>([query]),
+                new EquatableArray<DiagnosticInfo>([])
+            ),
+            project,
+            names,
+            cancellationToken: default
+        );
+
+        if (!judged.ReachesLackingEntity)
+        {
+            _problems.AddRange(judged.Diagnostics);
+        }
+
+        return
+            judged.Queries.Count == 1
+            && judged.Queries[0].Plan is { Shape: { } shape, Statement: SelectBlock block } plan
+            && ViewMembers.Of(query, shape, block, _problems) is { } members
+            ? Resolved(view, members, block, plan)
+            : null;
+    }
+
+    private ResolvedView? Resolved(
+        DeclaredView view,
+        IReadOnlyList<ViewMember> members,
+        SelectBlock block,
+        PlannedQuery plan
+    )
+    {
+        var model = view.Model with
+        {
+            LacksMembers = false,
+            Properties = new EquatableArray<PropertyModel>([
+                .. members.Select(x => x.Value).OfType<PropertyModel>(),
+            ]),
+            References = new EquatableArray<ReferenceModel>([
+                .. members.Select(x => x.Reference).OfType<ReferenceModel>(),
+            ]),
+            View = view.Model.View! with
+            {
+                Reads = new EquatableArray<string>([
+                    .. project.EntitiesOf(StatementTables.Of(block)),
+                ]),
+            },
+        };
+
+        var naming = project.Settings.Naming;
+        var refused = ProblemsOfNames(model, naming).ToList();
+
+        if (refused.Count > 0)
+        {
+            _problems.AddRange(refused);
+
+            return null;
+        }
+
+        var catalog = new EntityCatalog(project, unitNamespace: string.Empty);
+
+        var seen = new CatalogEntity(
+            model,
+            view.Schema.ModuleName,
+            EntityTables.SchemaOf(view.Schema, naming),
+            model.Name
+        );
+
+        return new ResolvedView(
+            model,
+            view.Schema.FilePath,
+            EntityTables.Of(model, seen.DefaultSchema, naming),
+            [.. members.SelectMany(x => ColumnsOf(x, seen, catalog))],
+            // A column that only says whether a reference is there is none of the view.
+            block with
+            {
+                Items = new EquatableArray<SqlSelectItem>([
+                    .. members.SelectMany(x => x.Ordinals).Select(x => block.Items[x]),
+                ]),
+            },
+            plan.Binds
+        );
+    }
+
+    private IEnumerable<string> ColumnsOf(
+        ViewMember member,
+        CatalogEntity view,
+        EntityCatalog catalog
+    )
+    {
+        var naming = project.Settings.Naming;
+
+        return member.Reference is { } reference
+            ? catalog
+                .ReferenceKeyOf(view, reference, naming)!
+                .BoundParts.Select(x => x.Column.Column)
+            : [EntityColumns.ValueColumn(member.Value!, naming)];
+    }
+
+    // What an entity with these members would be told: two columns of one name, and a member that C# has another of.
+    private IEnumerable<DiagnosticInfo> ProblemsOfNames(
+        EntityModel model,
+        NamingConvention naming
+    ) =>
+        ColumnNameRules
+            .Problems([model], project.Targets, naming)
+            .Concat(EntityMemberNames.Problems([model], project.Targets, naming));
+
+    // The members that a projection names are planned as those of a shape, whose plan says what each of them is.
+    private static QueryModel AsShape(QueryModel query) =>
+        query.IsProjection
+            ? query with
+            {
+                Body = query.Body with
+                {
+                    Select = query.Body.Select with
+                    {
+                        Projection = new EquatableArray<SelectedMember>([]),
+                        Shape = new SelectShape(ShapePlanner.NodesOf(query)),
+                    },
+                },
+            }
+            : query;
+}

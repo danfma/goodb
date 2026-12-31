@@ -174,6 +174,7 @@ internal static class SchemaReader
             ),
             LeavesMembersOut = parse.LeavesMembersOut,
             Records = new EquatableArray<RecordModel>([.. parse.Records]),
+            Views = ViewsOf(filePath, text, names, parse),
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),
             // Only a file that says something of the schema is told that it disagrees, or has a function whose call may
@@ -183,8 +184,38 @@ internal static class SchemaReader
                 parse.ModuleSchema is not null
                 || parse.Entities.Count > 0
                 || parse.Functions.Count > 0
+                || parse.Views.Count > 0
                     ? parse.ModuleLocation
                     : null,
         };
+    }
+
+    // The query of a view is read as those of the units are, which say what is wrong with it (099).
+    private static EquatableArray<EntityModel> ViewsOf(
+        string filePath,
+        string text,
+        FileNames names,
+        ParseResult parse
+    )
+    {
+        if (parse.Views.Count == 0)
+        {
+            return new EquatableArray<EntityModel>([]);
+        }
+
+        var queries = UnitParser
+            .Parse(filePath, text, names.Module)
+            .Views.ToDictionary(x => x.NameLocation!);
+
+        return new EquatableArray<EntityModel>([
+            .. parse.Views.Select(x =>
+                queries.TryGetValue(x.NameLocation!, out var query)
+                    ? x with
+                    {
+                        View = new ViewModel(query),
+                    }
+                    : x
+            ),
+        ]);
     }
 }

@@ -336,5 +336,7 @@ ORM684  | GoodbQL | Error    | Invalid '@checked_at'
 ORM685  | GoodbQL | Error    | '@checked_at(commit)' with '@when_deleted(restrict)'
 ORM686  | GoodbQL | Error    | The queries of a source do not have the same members
 ORM687  | GoodbQL | Error    | A query in parentheses does not select what a source is made of
+ORM688  | GoodbQL | Error    | Invalid view
+ORM689  | GoodbQL | Error    | View used as a table
 ORM692  | GoodbQL | Error    | Argument of the call of an index that is no member and no literal
 ORM696  | GoodbQL | Error    | 'policy' in a project of SQLite alone

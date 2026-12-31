@@ -95,6 +95,15 @@ internal static class MutationJudge
     )
     {
         var convention = settings.Naming;
+        var written = WrittenViews(command, root, module, entities).ToList();
+
+        if (written.Count > 0)
+        {
+            diagnostics.AddRange(written);
+
+            return null;
+        }
+
         var misplaced = RecordParameterRules.Problems(command);
 
         if (misplaced.Count > 0)
@@ -217,6 +226,30 @@ internal static class MutationJudge
 
         return planned;
     }
+
+    // A view is read and never written (099), by none of the statements of the mutation.
+    private static IEnumerable<DiagnosticInfo> WrittenViews(
+        CommandModel command,
+        CatalogEntity root,
+        string module,
+        EntityCatalog entities
+    ) =>
+        command
+            .Preceding.Select(x =>
+                (
+                    Entity: entities.Find(x.Command.RootEntity, module),
+                    Location: x.Command.RootLocation
+                )
+            )
+            .Append((Entity: root, Location: command.RootLocation))
+            .Where(x => x.Entity?.Model.IsView == true)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.ViewIsNoTable,
+                x.Location,
+                new EquatableArray<string>([
+                    $"'{x.Entity!.Model.Name}' is a view, which is read and never written; write to the entities that it reads: {string.Join(", ", x.Entity.Model.View!.Reads)}",
+                ])
+            ));
 
     // Each statement is held to its own rules, whatever is wrong with another. What the bindings hold is judged once all
     // of them are accepted, and where the main statement writes it once that is accepted too.

@@ -30,6 +30,9 @@ internal readonly record struct UnitParseResult(
     IReadOnlyList<DiagnosticInfo> Diagnostics
 )
 {
+    /// <summary>The queries that the views of the file are read from, each named as its view is (099).</summary>
+    public IReadOnlyList<QueryModel> Views { get; init; } = [];
+
     /// <summary>Whether the file has something the parser refuses, so that a build takes none of its units.</summary>
     public bool IsOfABrokenFile => Diagnostics.Count > 0;
 }
@@ -273,6 +276,7 @@ internal sealed partial class UnitParser
         var moduleName = ModuleNames.UnnamedModule;
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
+        var views = new List<QueryModel>();
 
         var start = _pos;
         SkipAnnotations();
@@ -363,6 +367,10 @@ internal sealed partial class UnitParser
             {
                 SkipSession();
             }
+            else if (IsKeyword(ViewWord))
+            {
+                ParseDeclaredView(views);
+            }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
                 RefuseAnnotations(annotations);
@@ -370,7 +378,7 @@ internal sealed partial class UnitParser
             }
         }
 
-        return new UnitParseResult(moduleName, queries, commands, _diagnostics);
+        return new UnitParseResult(moduleName, queries, commands, _diagnostics) { Views = views };
     }
 
     // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser
@@ -859,7 +867,7 @@ internal sealed partial class UnitParser
         // Words that 035 added stay names, so they begin a declaration only before a name.
         if (
             token.Kind == TokenKind.Identifier
-            && token.Text is "alias" or "trait" or "function" or "session" or "record"
+            && token.Text is "alias" or "trait" or ViewWord or "function" or "session" or "record"
         )
         {
             return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
@@ -941,7 +949,7 @@ internal sealed partial class UnitParser
         {
             var expected = inGroup
                 ? "'query', 'stream query' or 'mutation'"
-                : "'entity', 'abstract entity', 'external entity', 'scalar', 'query', 'stream query', 'mutation' or 'group'";
+                : "'entity', 'abstract entity', 'external entity', 'view', 'scalar', 'query', 'stream query', 'mutation' or 'group'";
 
             Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }
@@ -1537,6 +1545,11 @@ internal sealed partial class UnitParser
         if (UnsupportedClause() is { } unsupported)
         {
             NotYetSupported(unsupported);
+            return false;
+        }
+
+        if (RefuseRulesOfView(isNested))
+        {
             return false;
         }
 

@@ -623,6 +623,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string NullPlacement(bool descending) =>
         descending ? " NULLS LAST" : " NULLS FIRST";
 
+    protected override string WrittenLiteral(SqlBind bind) => PostgreSqlWrittenLiteral.Of(bind);
+
+    // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
+    protected override string ViewOptions => " WITH (security_invoker = true)";
+
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
     public override string ParameterCast(string dslType) =>
         dslType switch

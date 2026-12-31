@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -73,6 +74,25 @@ internal interface ISqlDialectRenderer
 
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
+
+    /// <summary>
+    /// Writes a statement with each constant in the place of its placeholder, for what binds nothing: a data statement of
+    /// a migration (031) and the query of a view (099). It is otherwise the text that <see cref="Render"/> gives.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="binds">Its constants, in the order of the parameter numbers.</param>
+    string RenderWritten(SqlStatement statement, IReadOnlyList<SqlBind> binds);
+
+    /// <summary>
+    /// The statement that creates a view (099), whose <paramref name="columns"/> are those of the select list of
+    /// <paramref name="query"/>, in its order.
+    /// </summary>
+    string CreateView(
+        TableRef view,
+        IReadOnlyList<string> columns,
+        SqlStatement query,
+        IReadOnlyList<SqlBind> binds
+    );
 
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its

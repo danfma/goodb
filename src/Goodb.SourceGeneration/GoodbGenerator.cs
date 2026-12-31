@@ -586,6 +586,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     new ProjectEntities(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
             );
 
+        // What is wrong with the views, which the entities of the project say as they give them their members (099).
+        context.RegisterSourceOutput(
+            entities,
+            static (productionContext, projectEntities) =>
+            {
+                foreach (var diagnostic in projectEntities.Views.Problems)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
         var queries = namedFiles

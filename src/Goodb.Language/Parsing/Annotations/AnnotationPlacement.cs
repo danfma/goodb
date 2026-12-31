@@ -18,6 +18,13 @@ internal static class AnnotationPlacement
                 + "with rules is a 'scalar'";
         }
 
+        if (target.Kind == DeclarationKind.View)
+        {
+            return definition.Name == AnnotationCatalog.Table
+                ? null
+                : $"'@{definition.Name}' does not go on a view, which takes '@table(\"…\")'";
+        }
+
         if (definition.Name == AnnotationCatalog.ForeignKey)
         {
             return target.Kind == DeclarationKind.Reference

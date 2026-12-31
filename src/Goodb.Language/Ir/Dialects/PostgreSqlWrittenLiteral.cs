@@ -1,17 +1,16 @@
+using System;
 using System.Globalization;
-using Goodb.PostgreSql;
-using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Changes.PostgreSql;
+namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
-/// What a data statement writes where the generated code binds a value: a literal of the type that the value is bound
-/// as, so that PostgreSQL resolves the statement as it does with the parameter.
+/// What a statement of PostgreSQL writes where the generated code binds a value: a literal of the type that the value is
+/// bound as, so that PostgreSQL resolves the statement as it does with the parameter. A data statement of a migration
+/// (031) and the query of a view (099) have no parameters.
 /// </summary>
-internal static class PostgreSqlBoundLiteral
+internal static class PostgreSqlWrittenLiteral
 {
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
@@ -24,14 +23,8 @@ internal static class PostgreSqlBoundLiteral
             ElementInput x => "ARRAY["
                 + Scalar(x.Value, ValueCollectionType.Of(type)!.Element)
                 + "]",
-            MapKeyInput x => Text(
-                StatementConstant.As(x.Value, x.Type.Name, MapKeyText.Instance),
-                type
-            ),
-            MapValueInput x => Text(
-                StatementConstant.As(x.Value, x.Type.Name, JsonValueText.Instance),
-                type
-            ),
+            MapKeyInput x => Text(WrittenConstant.Key(x.Value, x.Type.Name), type),
+            MapValueInput x => Text(WrittenConstant.Json(x.Value, x.Type.Name), type),
             _ => Scalar(bind.Input, type),
         };
     }
@@ -54,8 +47,12 @@ internal static class PostgreSqlBoundLiteral
         };
 
     // A type whose parameter the renderer casts is given that cast after the literal.
-    private static string Text(string text, string type) =>
-        Renderer.ParameterCast(type).Length > 0
-            ? PostgreSqlText.Literal(text)
-            : PostgreSqlText.Literal(text) + "::" + Renderer.TypeName(type);
+    private static string Text(string text, string type)
+    {
+        var literal = "'" + text.Replace("'", "''") + "'";
+
+        return Renderer.ParameterCast(type).Length > 0
+            ? literal
+            : literal + "::" + Renderer.TypeName(type);
+    }
 }

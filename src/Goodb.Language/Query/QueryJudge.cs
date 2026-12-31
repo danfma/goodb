@@ -266,7 +266,10 @@ internal static class QueryJudge
             return null;
         }
 
-        if (query.NameLocation is { } declared && names?.Describes(declared.FilePath) == true)
+        if (
+            query is { NameLocation: { } declared, IsOfAView: false }
+            && names?.Describes(declared.FilePath) == true
+        )
         {
             names.Describe(declared, UnitSignature.Of(typed, plan, root));
         }

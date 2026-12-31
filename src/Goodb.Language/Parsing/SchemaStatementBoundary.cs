@@ -155,6 +155,7 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
                             or "external"
                             or "scalar"
                             or "trait"
+                            or "view"
                             or "alias"
                             or "function"
                             or "session"

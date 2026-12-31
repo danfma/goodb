@@ -1,0 +1,21 @@
+module app
+
+entity Sale {
+  id: Int @primary
+  amount: Decimal
+}
+
+view Large {
+  from s in Sale
+  where s.amount > 100
+  select { s.amount }
+}
+
+entity Note {
+  id: Int @primary
+  about: Large
+}
+
+mutation forget() {
+  delete Large l where l.amount > 1000
+}

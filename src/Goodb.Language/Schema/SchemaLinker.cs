@@ -26,6 +26,7 @@ internal sealed class SchemaLinker
     > _declared;
 
     private readonly Dictionary<string, string?> _moduleSchemas;
+    private readonly DeclarationIndex _views;
 
     /// <param name="files">The files of the project, linked or not.</param>
     public SchemaLinker(IReadOnlyList<SchemaModel> files)
@@ -43,6 +44,10 @@ internal sealed class SchemaLinker
 
         _records = new DeclarationIndex(
             ordered.SelectMany(x => x.Records, (file, record) => (file.ModuleName, record.Name))
+        );
+
+        _views = new DeclarationIndex(
+            ordered.SelectMany(x => x.Views, (file, view) => (file.ModuleName, view.Name))
         );
 
         _moduleSchemas = ordered
@@ -187,6 +192,9 @@ internal sealed class SchemaLinker
         var linked = file with
         {
             Entities = new EquatableArray<EntityModel>([.. entities]),
+            Views = new EquatableArray<EntityModel>([
+                .. file.Views.Select(x => Resolved(x, file.ModuleName, ambiguities)),
+            ]),
             Records = new EquatableArray<RecordModel>([.. records]),
             Reached = new EquatableArray<EntityModel>([.. ReachedBy(entities, records)]),
         };
@@ -200,7 +208,8 @@ internal sealed class SchemaLinker
                 database,
                 x => IsDeclared(x, file.ModuleName),
                 x => IsDeclaredRecord(x, file.ModuleName),
-                x => IsRecord(x, file.ModuleName)
+                x => IsRecord(x, file.ModuleName),
+                x => _views.Meant(x, file.ModuleName).Module is not null
             )
             : linked;
     }
@@ -213,7 +222,8 @@ internal sealed class SchemaLinker
         TargetDatabase database,
         System.Func<string, bool> isEntity,
         System.Func<string, bool> isRecord,
-        System.Func<ReferenceModel, bool> isRecordReference
+        System.Func<ReferenceModel, bool> isRecordReference,
+        System.Func<string, bool> isView
     )
     {
         var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
@@ -231,7 +241,8 @@ internal sealed class SchemaLinker
                     [.. file.Sessions],
                     database,
                     isEntity,
-                    isRecord
+                    isRecord,
+                    isView
                 )
             );
 

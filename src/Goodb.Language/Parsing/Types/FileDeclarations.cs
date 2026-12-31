@@ -131,7 +131,8 @@ internal sealed record FileDeclarations(
                 case "alias":
                     ReadAlias(tokens, aliases);
                     break;
-                case "entity":
+                // A view is named and read as an entity is (099).
+                case "entity" or "view":
                     ReadName(tokens, DeclaredName.Entity, named);
                     break;
                 case "scalar":

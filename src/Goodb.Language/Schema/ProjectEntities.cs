@@ -1,12 +1,16 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -34,6 +38,17 @@ internal sealed class ProjectEntity(
 
     /// <summary>Whether its type is not generated, for an error of its file or for its name.</summary>
     public bool IsWithheld => isWithheld;
+
+    /// <summary>The tables of the entity: its own, and those of its collections (048).</summary>
+    public IEnumerable<TableRef> TablesUnder(NamingConvention convention) =>
+        CollectionTables
+            .Of(model)
+            .Prepend(model)
+            .Select(x => EntityTables.Of(x, defaultSchema, convention));
+
+    /// <summary>The same entity with the members that were found for it.</summary>
+    public ProjectEntity With(EntityModel found) =>
+        new(found, module, defaultSchema, @namespace, hasHomonym, isWithheld, recordOf);
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
     public CatalogEntity SeenFrom(string unitNamespace)
@@ -93,11 +108,13 @@ internal sealed class ProjectEntities
     /// <param name="settings">The settings of the project.</param>
     /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
     /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
+    /// <param name="names">Told what the queries of the views name (099); null where nobody asks.</param>
     public ProjectEntities(
         IEnumerable<SchemaModel> schemas,
         ProjectSettings settings,
         FunctionLookup? defaultFunctions = null,
-        WithheldDeclarations? withheld = null
+        WithheldDeclarations? withheld = null,
+        NameIndex? names = null
     )
     {
         Settings = settings;
@@ -190,6 +207,12 @@ internal sealed class ProjectEntities
                 }
             }
 
+            // Until its query is read, a view has no members, and nothing is said of what reads it.
+            foreach (var view in schema.Views)
+            {
+                Add(Declared(view with { LacksMembers = true }));
+            }
+
             foreach (var entity in schema.Repeated)
             {
                 _repeated[(schema.ModuleName, entity.Name)] = Declared(entity);
@@ -201,6 +224,8 @@ internal sealed class ProjectEntities
                 Keep(kept.Key.Module ?? schema.ModuleName, kept.Key.Name, kept.Value);
             }
         }
+
+        Views = ViewsOf(files, names);
     }
 
     public ProjectSettings Settings { get; }
@@ -227,6 +252,26 @@ internal sealed class ProjectEntities
 
     /// <summary>The entities of every module whose tables have a policy.</summary>
     public IReadOnlyList<PolicedEntity> Policed => _policed;
+
+    /// <summary>The views of every module (099), and what is wrong with those that have no members.</summary>
+    public ResolvedViews Views { get; }
+
+    /// <summary>
+    /// The entities that the tables are of, as <c>module.Entity</c> and in order; for a view, those that it reads.
+    /// </summary>
+    public IReadOnlyList<string> EntitiesOf(IReadOnlyCollection<TableRef> tables) =>
+        [
+            .. _tables
+                .Values.SelectMany(x => x.Values)
+                .Where(x => x.TablesUnder(Settings.Naming).Any(tables.Contains))
+                .SelectMany(x =>
+                    x.Model.View is { } view
+                        ? [.. view.Reads]
+                        : new[] { QualifiedTypeName.Join(x.Module, x.Model.Name) }
+                )
+                .Distinct()
+                .OrderBy(x => x, System.StringComparer.Ordinal),
+        ];
 
     /// <summary>The traits and abstract entities of every module, which <c>extending</c> takes.</summary>
     public IEnumerable<ProjectEntity> Templates => _templates.Values;
@@ -348,6 +393,26 @@ internal sealed class ProjectEntities
         ];
     }
 
+    private ResolvedViews ViewsOf(IReadOnlyList<SchemaModel> files, NameIndex? names)
+    {
+        var declared = files
+            .SelectMany(x => x.Views, (schema, view) => new DeclaredView(schema, view))
+            .ToList();
+
+        return declared.Count == 0
+            ? ResolvedViews.None
+            : new ViewResolution(
+                this,
+                names,
+                (view, found) =>
+                {
+                    var module = view.Schema.ModuleName;
+
+                    _tables[found.Name][module] = _tables[found.Name][module].With(found);
+                }
+            ).Resolve(declared);
+    }
+
     // Every one of them: which count is known only once the declaration that counts is.
     private void Keep(string module, string element, IReadOnlyList<ListPosition> positions)
     {
@@ -401,7 +466,7 @@ internal sealed class ProjectEntities
         new(
             files
                 .SelectMany(
-                    x => x.Entities,
+                    x => x.Entities.Concat(x.Views),
                     (schema, entity) => (schema.ModuleName, Entity: entity)
                 )
                 .Where(x => !x.Entity.IsTemplate)

@@ -89,7 +89,7 @@ internal static class ProjectCheck
         var (files, declarations) = Read(given, settings, names, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
         var declared = ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(schemas));
-        var entities = new ProjectEntities(declared, settings);
+        var entities = new ProjectEntities(declared, settings, names: names);
 
         List<DiagnosticInfo> diagnostics =
         [
@@ -103,6 +103,7 @@ internal static class ProjectCheck
 
                 return SchemaReader.ProblemsOf(x, settings.Naming, settings.Database);
             }),
+            .. entities.Views.Problems,
             .. ProblemsOfNames(files, declared, settings),
             .. FunctionNameRules.Problems(
                 schemas,

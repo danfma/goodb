@@ -30,6 +30,9 @@ internal static class SchemaValidator
     /// <param name="isRecord">
     /// Whether a name, as the file writes it, is that of a <c>record</c> of the project; without it, none is known.
     /// </param>
+    /// <param name="isView">
+    /// Whether a name, as the file writes it, is that of a <c>view</c> of the project (099); without it, none is known.
+    /// </param>
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<EntityModel> reached,
@@ -38,7 +41,8 @@ internal static class SchemaValidator
         IReadOnlyList<SessionValueModel> sessions,
         TargetDatabase database,
         System.Func<string, bool>? isEntity = null,
-        System.Func<string, bool>? isRecord = null
+        System.Func<string, bool>? isRecord = null,
+        System.Func<string, bool>? isView = null
     )
     {
         List<EntityModel> reachable = [.. entities, .. reached];
@@ -46,7 +50,7 @@ internal static class SchemaValidator
         var referred = ReferenceTargets.Of(reachable);
         var refused = new RefusedReferences(referred, convention);
 
-        diagnostics.AddRange(UndefinedTargets(entities, reachable, traits));
+        diagnostics.AddRange(UndefinedTargets(entities, reachable, traits, isView ?? (_ => false)));
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred, database))
@@ -146,7 +150,8 @@ internal static class SchemaValidator
     private static IEnumerable<DiagnosticInfo> UndefinedTargets(
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<EntityModel> reachable,
-        IReadOnlyList<string> traits
+        IReadOnlyList<string> traits,
+        System.Func<string, bool> isView
     ) =>
         entities
             .SelectMany(x => x.References)
@@ -156,11 +161,19 @@ internal static class SchemaValidator
                 // A trait that another file declares is no type either.
                 traits.Contains(x.TargetEntity)
                     ? EntityKind.Trait.RefusedAsTarget(x)
-                    : new DiagnosticInfo(
-                        DiagnosticDescriptors.UndefinedLinkTarget,
+                : isView(x.TargetEntity)
+                    ? new DiagnosticInfo(
+                        DiagnosticDescriptors.ViewIsNoTable,
                         x.TargetLocation,
-                        new EquatableArray<string>([x.Name, x.TargetAsWritten])
+                        new EquatableArray<string>([
+                            $"Reference '{x.Name}' targets '{x.TargetAsWritten}', a view, and no foreign key refers to one; keep the value and join the view in a query",
+                        ])
                     )
+                : new DiagnosticInfo(
+                    DiagnosticDescriptors.UndefinedLinkTarget,
+                    x.TargetLocation,
+                    new EquatableArray<string>([x.Name, x.TargetAsWritten])
+                )
             )
             .Distinct();
 

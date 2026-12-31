@@ -1,0 +1,28 @@
+module app
+
+entity Sale {
+  id: Int @primary
+  amount: Decimal
+}
+
+view Large {
+  from s in Sale
+  where s.amount > 100
+  order by s.amount
+  select { s.amount }
+}
+
+view First {
+  from s in Second
+  select { s.amount }
+}
+
+view Second {
+  from f in First
+  select { f.amount }
+}
+
+query all_large() {
+  from l in Large
+  select l
+}

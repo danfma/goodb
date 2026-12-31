@@ -70,19 +70,27 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     // What stands for a bound value: its placeholder, or the text that was given for it.
     protected string Bound(int index) => _written is null ? Placeholder(index) : _written(index);
 
-    /// <summary>
-    /// Writes a statement with each value in the place of its placeholder, for what binds nothing, as a data statement
-    /// of a migration (031). It is otherwise the text that <see cref="Render"/> gives.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="written">The text of the value of a one-based parameter index.</param>
-    public string RenderWritten(SqlStatement statement, Func<int, string> written)
+    public string RenderWritten(SqlStatement statement, IReadOnlyList<SqlBind> binds)
     {
         var writer = (SqlDialectRendererBase)MemberwiseClone();
-        writer._written = written;
+        writer._written = x => WrittenLiteral(binds[x - 1]);
 
         return writer.Render(statement);
     }
+
+    /// <summary>The literal that stands for a constant where nothing is bound.</summary>
+    protected abstract string WrittenLiteral(SqlBind bind);
+
+    /// <summary>What the dialect writes between the columns of a view and its query, with a space before it.</summary>
+    protected virtual string ViewOptions => string.Empty;
+
+    public string CreateView(
+        TableRef view,
+        IReadOnlyList<string> columns,
+        SqlStatement query,
+        IReadOnlyList<SqlBind> binds
+    ) =>
+        $"CREATE VIEW {QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))}){ViewOptions} AS {RenderWritten(query, binds)}";
 
     public abstract string ParameterCast(string dslType);
 

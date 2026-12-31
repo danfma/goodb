@@ -46,6 +46,9 @@ internal readonly record struct ParseResult(
     /// <summary>The <c>record</c> declarations of the file (048).</summary>
     public IReadOnlyList<RecordModel> Records { get; init; } = [];
 
+    /// <summary>The views that the file declares (099), without what they are read from.</summary>
+    public IReadOnlyList<EntityModel> Views { get; init; } = [];
+
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
 }
@@ -66,6 +69,7 @@ internal sealed class SchemaParser
         AbstractEntity,
         ExternalEntity,
         Trait,
+        View,
         Scalar,
         Alias,
         Function,
@@ -78,6 +82,7 @@ internal sealed class SchemaParser
         ("abstract", "abstract entity", DeclaredWord.AbstractEntity),
         ("external", "external entity", DeclaredWord.ExternalEntity),
         ("trait", "trait", DeclaredWord.Trait),
+        ("view", "view", DeclaredWord.View),
         ("scalar", "scalar", DeclaredWord.Scalar),
         ("alias", "alias", DeclaredWord.Alias),
         ("function", "function", DeclaredWord.Function),
@@ -126,6 +131,7 @@ internal sealed class SchemaParser
     private readonly TableCollectionDeclaration _tables;
     private readonly RecordReader _recordReader;
     private readonly List<RecordModel> _records = [];
+    private readonly List<EntityModel> _views = [];
     private string? _moduleSchema;
     private LocationInfo? _moduleLocation;
 
@@ -205,6 +211,7 @@ internal sealed class SchemaParser
             Extensions = _extensions,
             Scalars = _declaredScalars,
             Records = _records,
+            Views = _views,
             Suggestions = _tokens.Suggestions,
         };
     }
@@ -424,6 +431,10 @@ internal sealed class SchemaParser
         {
             AddEntity(ParseEntity(annotations, EntityKind.Trait), entities);
         }
+        else if (declared == DeclaredWord.View)
+        {
+            ParseView(annotations);
+        }
         else if (declared == DeclaredWord.Scalar)
         {
             ParseScalar(annotations);
@@ -504,6 +515,49 @@ internal sealed class SchemaParser
 
         // What was meant to be external is left out, with whatever it holds.
         SkipUnitDeclaration();
+    }
+
+    // view := annotation* 'view' name '{' query '}' (099). The UnitParser reads the same text, the query among it, and
+    // says what is wrong with it; here only its name and its annotations are read.
+    private void ParseView(IReadOnlyList<Annotation> annotations)
+    {
+        _tokens.Advance(); // 'view'
+
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            RefuseDangling(annotations, allowsArguments: false);
+
+            return;
+        }
+
+        var nameToken = _tokens.Advance();
+        _tokens.Said?.Declare(nameToken, NameKind.Entity);
+
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.View, nameToken.Text)
+        );
+
+        SkipUnitDeclaration();
+        _tokens.Covered(nameToken, _declarationStart);
+
+        _views.Add(
+            new EntityModel(
+                nameToken.Text,
+                new EquatableArray<PropertyModel>([]),
+                new EquatableArray<ReferenceModel>([]),
+                declared.Table,
+                Extends: new EquatableArray<string>([]),
+                Constraints: new EquatableArray<ConstraintModel>([]),
+                SchemaOverride: declared.Schema,
+                NameLocation: _tokens.LocationOf(nameToken)
+            )
+            {
+                Module = _moduleName,
+                View = new ViewModel(Query: null),
+            }
+        );
     }
 
     // record := 'record' name ['extending' name, …] '{' member* '}'

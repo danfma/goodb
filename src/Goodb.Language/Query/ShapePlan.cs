@@ -119,7 +119,16 @@ internal sealed record Construction(
     string Type,
     bool IsUserType,
     IReadOnlyList<ConstructionArgument> Arguments
-) : ResultValue;
+) : ResultValue
+{
+    /// <summary>The key that it is, where it is the one that a reference holds (086); null for a record.</summary>
+    public SelectedKey? Key { get; init; }
+}
+
+/// <summary>What key a selected reference holds.</summary>
+/// <param name="Entity">The entity that the reference leads to.</param>
+/// <param name="Type">Which of its keys it is.</param>
+internal sealed record SelectedKey(CatalogEntity Entity, EntityKeyType Type);
 
 /// <summary>
 /// An entity made of its members, as one item of a map is read whole (047), at a place in the row that its own reader

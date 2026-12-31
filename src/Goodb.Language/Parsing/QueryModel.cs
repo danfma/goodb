@@ -77,6 +77,9 @@ internal sealed record QueryModel(
     /// <summary>The subject alias declared in <c>from alias in Entity</c> (003 — member refs are alias-qualified).</summary>
     public string Alias => Body.Alias;
 
+    /// <summary>Whether it is what a <c>view</c> is read from (099), and no unit.</summary>
+    public bool IsOfAView { get; init; }
+
     public EquatableArray<SelectedMember> ProjectionFields => Body.Select.Projection;
 
     public SelectShape? Shape => Body.Select.Shape;

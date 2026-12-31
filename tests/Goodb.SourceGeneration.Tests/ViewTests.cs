@@ -1,0 +1,234 @@
+using System.Linq;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary><c>view</c>: what it takes, what may be done with one, and what is refused (099).</summary>
+public sealed class ViewTests
+{
+    private const string Titles =
+        "view Titles { from a in Article select { a.title; writer = a.writer.name } }";
+
+    [Test]
+    [Arguments("from a in Article select { a.title; a.words }")]
+    [Arguments("from a in Article select a { title; words }")]
+    [Arguments("from a in Article where a.words > 3 && a.title == \"x\" select { a.title }")]
+    [Arguments("from a in Article select { a.title; a.writer; a.editor }")]
+    [Arguments("from a in Article join w in Author on a.writer.id == w.id select { a.title; w.name }")]
+    [Arguments("from a in Article order by a.words take 3 select { a.title }")]
+    [Arguments("from a in Article order by a.words pick 1 per a.writer select { a.title }")]
+    [Arguments("from a in Article where a.created < std::now() select { a.title }")]
+    [Arguments("from a in Article select distinct { a.title }")]
+    [Arguments(
+        "from a in Article group a by a.writer into g select { g.writer; total = sum(from a in g select a.price) }"
+    )]
+    public async Task Its_body_is_a_query(string body)
+    {
+        await Assert.That(UnitRun.Diagnostics($"view Read {{ {body} }}")).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("query q() { from t in Titles where t.title == \"x\" select t }")]
+    [Arguments("stream query q() { from t in Titles select t }")]
+    [Arguments("query q() { from t in Titles select { t.title } }")]
+    [Arguments(
+        "query q() { from a in Article join t in Titles on t.title == a.title select { a.id; t.writer } }"
+    )]
+    [Arguments(
+        "query q() { from a in Article select { a.id; n = count(from t in Titles where t.title == a.title) } }"
+    )]
+    [Arguments("view Brief { from t in Titles where t.title.Length < 9 select { t.title } }")]
+    public async Task It_is_read_where_an_entity_is(string reader)
+    {
+        await Assert.That(UnitRun.Diagnostics($"{Titles}\n{reader}")).IsEmpty();
+        await Assert.That(UnitRun.Diagnostics($"{reader}\n{Titles}")).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_reference_of_it_is_followed()
+    {
+        var said = UnitRun.Diagnostics(
+            """
+            view Written { from a in Article select { a.title; a.writer; a.editor } }
+            query q() { from w in Written where w.writer.name == "x" select { w.title; by = w.editor.name } }
+            """
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_member_that_it_has_not_is_said()
+    {
+        var said = UnitRun.Diagnostics(
+            $"{Titles}\nquery q() {{ from t in Titles select {{ t.words }} }}"
+        );
+
+        await Assert
+            .That(said.Single())
+            .StartsWith("ORM")
+            .And.Contains("words")
+            .And.Contains("Titles");
+    }
+
+    [Test]
+    [Arguments("from a in Article select a", "'a', which is no column")]
+    [Arguments(
+        "from a in Article select { a.title; by = (from w in Author select w.name) }",
+        "'by', which is no column"
+    )]
+    [Arguments(
+        "from a in Article select a { title; writer: { name } }",
+        "'writer', which is no column"
+    )]
+    [Arguments(
+        "from a in Article order by a.title select { a.title }",
+        "an 'order by' that nothing keeps"
+    )]
+    [Arguments(
+        "from a in Article order by a.title skip 1 select { a.title }",
+        "an 'order by' that nothing keeps"
+    )]
+    [Arguments(
+        "from a in Article where a.id == session::tenant select { a.title }",
+        "reads 'session::tenant'"
+    )]
+    [Arguments("from r in Read select { r.title }", "View 'Read' reads itself")]
+    [Arguments(
+        "from a in Article select { a.title } rules { primary(title) }",
+        "'rules', which a view does not take"
+    )]
+    [Arguments("from a in Article select { a.title } into Mine", "'into'")]
+    [Arguments("from a in Article for update select { a.title }", "locks rows")]
+    public async Task What_a_view_cannot_be_is_an_error(string body, string expected)
+    {
+        var said = UnitRun.Diagnostics($"session tenant: Uuid\nview Read {{ {body} }}");
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM688").And.Contains(expected);
+    }
+
+    [Test]
+    public async Task Views_that_read_each_other_are_an_error()
+    {
+        var said = UnitRun.Diagnostics(
+            """
+            view First { from s in Second select { s.title } }
+            view Second { from f in First select { f.title } }
+            query q() { from f in First select f }
+            """
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert
+            .That(said[0])
+            .IsEqualTo("ORM688 'First': View 'First' reads itself, through Second");
+    }
+
+    [Test]
+    public async Task It_takes_no_parameters()
+    {
+        var said = UnitRun.Diagnostics(
+            "view Recent(since: DateTime) { from a in Article select { a.title } }"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert
+            .That(said[0])
+            .StartsWith("ORM001")
+            .And.Contains(
+                "a view takes no parameters; write a query that reads the view and filters it"
+            );
+    }
+
+    [Test]
+    [Arguments("mutation m() { insert Titles t { t.title = \"x\" } }")]
+    [Arguments("mutation m() { update Titles t where t.title == \"x\" set { t.title = \"y\" } }")]
+    [Arguments("mutation m() { delete Titles t where t.title == \"x\" }")]
+    public async Task It_is_never_written(string mutation)
+    {
+        var said = UnitRun.Diagnostics($"{Titles}\n{mutation}");
+
+        await Assert.That(said).HasSingleItem();
+        await Assert
+            .That(said[0])
+            .IsEqualTo(
+                "ORM689 'Titles': 'Titles' is a view, which is read and never written; write to the entities that it reads: app.Article, app.Author"
+            );
+    }
+
+    [Test]
+    public async Task Its_rows_are_not_locked()
+    {
+        var said = UnitRun.Diagnostics(
+            $"{Titles}\nquery q() {{ from t in Titles for update select t }}"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert
+            .That(said[0])
+            .StartsWith("ORM491")
+            .And.Contains("'Titles' is a view; lock the rows of the entities that it reads");
+    }
+
+    [Test]
+    public async Task No_reference_leads_to_it()
+    {
+        var said = UnitRun.Diagnostics(
+            $"{Titles}\nentity Note {{ id: Int @primary; about: Titles }}"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert
+            .That(said[0])
+            .IsEqualTo(
+                "ORM689 'Titles': Reference 'about' targets 'Titles', a view, and no foreign key refers to one; keep the value and join the view in a query"
+            );
+    }
+
+    [Test]
+    [Arguments("view Article { from w in Author select { w.name } }", "ORM013")]
+    [Arguments(
+        "view Twice { from w in Author select { w.name } } view Twice { from w in Author select { w.name } }",
+        "ORM013"
+    )]
+    [Arguments("@table(\"author\") view Other { from a in Article select { a.title } }", "ORM013")]
+    public async Task Its_name_is_that_of_one_thing(string declared, string id)
+    {
+        var said = UnitRun.DiagnosticIds(declared);
+
+        await Assert.That(said).Contains(id);
+    }
+
+    [Test]
+    public async Task It_takes_a_name_of_the_database_and_no_other_annotation()
+    {
+        var named = UnitRun.Diagnostics(
+            "@table(\"titles_v\", schema: \"read\") view Named { from a in Article select { a.title } }"
+        );
+
+        var refused = UnitRun.Diagnostics(
+            "@unique view Named { from a in Article select { a.title } }"
+        );
+
+        await Assert.That(named).IsEmpty();
+        await Assert.That(refused.Single()).Contains("'@unique' does not go on a view");
+    }
+
+    [Test]
+    public async Task View_stays_a_name()
+    {
+        var said = UnitRun.Diagnostics(
+            """
+            entity Page { id: Int @primary; view: String }
+            query view(view: String) { from view in Page where view.view == :view select view }
+            """.Replace(":view", "\"x\"", System.StringComparison.Ordinal)
+        );
+
+        await Assert
+            .That(said.Where(x => !x.Contains("'view'", System.StringComparison.Ordinal)))
+            .IsEmpty();
+    }
+}

@@ -698,7 +698,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor DuplicateEntity = new(
         id: "ORM013",
         title: "Database name collision",
-        messageFormat: "Entity '{0}' is declared more than once in module '{1}', in {2}",
+        messageFormat: "{3} '{0}' is declared more than once in module '{1}', in {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3542,6 +3542,26 @@ internal static class DiagnosticDescriptors
         id: "ORM687",
         title: "A query in parentheses does not select what a source is made of",
         messageFormat: "Query '{0}' reads a query as its source, which selects values with a name: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM688 — a <c>view</c> whose query it cannot have (099).</summary>
+    public static readonly DiagnosticDescriptor InvalidView = new(
+        id: "ORM688",
+        title: "Invalid view",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM689 — a view where only what has a table may be named: written to, or referred to (099).</summary>
+    public static readonly DiagnosticDescriptor ViewIsNoTable = new(
+        id: "ORM689",
+        title: "View used as a table",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

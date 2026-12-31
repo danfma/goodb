@@ -47,6 +47,12 @@ internal sealed record SchemaModel(
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
 
+    /// <summary>
+    /// The views that the file declares (099), without their members: those come from what their queries select, once every
+    /// entity is known (<c>ViewResolution</c>).
+    /// </summary>
+    public EquatableArray<EntityModel> Views { get; init; } = new([]);
+
     /// <summary>What the rules still need of the file; null once it is linked and held to them.</summary>
     public PendingValidation? Unvalidated { get; init; }
 
@@ -218,6 +224,11 @@ internal sealed record EntityModel(
     /// <summary>Whether its table is of another project, so that nothing creates, alters or drops it (049).</summary>
     public bool IsExternal { get; init; }
 
+    /// <summary>What makes it a view (099), which is read as an entity is and has no table; null for every other.</summary>
+    public ViewModel? View { get; init; }
+
+    public bool IsView => View is not null;
+
     /// <summary>For the table of a collection, the policies of its owner, which its rows are held by (048).</summary>
     public EquatableArray<PolicyModel> OwnerPolicies { get; init; } = new([]);
 
@@ -253,6 +264,14 @@ internal sealed record EntityModel(
         Properties.FirstOrDefault(x => x.Name == member)?.Place
         ?? References.FirstOrDefault(x => x.Name == member)?.Place
         ?? (Collections.Any(x => x.Name == member) ? CollectionStorage.Table : null);
+}
+
+/// <summary>What an entity that is a view is read from (099).</summary>
+/// <param name="Query">Its query; null where it could not be read, which has been said.</param>
+internal sealed record ViewModel(QueryModel? Query)
+{
+    /// <summary>The entities that it reads, directly and through other views, as <c>module.Entity</c>, in order.</summary>
+    public EquatableArray<string> Reads { get; init; } = new([]);
 }
 
 /// <summary>A declared value property.</summary>

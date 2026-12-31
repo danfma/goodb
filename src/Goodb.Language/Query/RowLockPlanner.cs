@@ -45,11 +45,33 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             Refuse(clause.Location, refusal);
         }
 
+        RefuseViews(clause);
+
         return new SqlRowLock(
             clause.Strength,
             new EquatableArray<string>([.. Aliases(clause)]),
             clause.Wait
         );
+    }
+
+    // PostgreSQL would lock the rows of what the view reads, which the text of the query does not show (099).
+    private void RefuseViews(LockClause clause)
+    {
+        var locked =
+            clause.Of.Count > 0
+                ? clause.Of.Select(x => (Row: x.Text, x.Location))
+                : [(Row: query.Alias, clause.Location)];
+
+        foreach (var (row, location) in locked)
+        {
+            if (scope.Row(row)?.Entity.Model is { IsView: true } view)
+            {
+                Refuse(
+                    location,
+                    $"'{view.Name}' is a view; lock the rows of the entities that it reads"
+                );
+            }
+        }
     }
 
     private List<string> Aliases(LockClause clause)

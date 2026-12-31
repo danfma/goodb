@@ -295,7 +295,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             arguments.Add(new ConstructionArgument(null, read));
         }
 
-        var construct = new Construction(clrKeyType, IsUserType: false, arguments);
+        var construct = new Construction(clrKeyType, IsUserType: false, arguments)
+        {
+            Key = new SelectedKey(key.Entity, key.KeyType),
+        };
 
         if (!operand.CanBeNull)
         {
@@ -379,7 +382,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             arguments.Add(new ConstructionArgument(null, read));
         }
 
-        var construct = new Construction(resolved.ClrKeyType, IsUserType: false, arguments);
+        var construct = new Construction(resolved.ClrKeyType, IsUserType: false, arguments)
+        {
+            Key = new SelectedKey(resolved.Target, resolved.KeyType),
+        };
 
         if (reference.IsRequired)
         {

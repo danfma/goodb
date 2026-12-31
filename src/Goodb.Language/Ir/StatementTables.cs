@@ -1,11 +1,12 @@
-using Goodb.SourceGeneration.Ir;
+using System;
+using System.Collections.Generic;
 
-namespace Goodb.Migrations.Translation.PostgreSql;
+namespace Goodb.SourceGeneration.Ir;
 
 /// <summary>Collects every table referenced anywhere in a <see cref="SqlStatement"/> IR tree (082).</summary>
 internal static class StatementTables
 {
-    public static IReadOnlySet<TableRef> Of(SqlStatement statement)
+    public static IReadOnlyCollection<TableRef> Of(SqlStatement statement)
     {
         var tables = new HashSet<TableRef>();
         VisitStatement(statement, tables);

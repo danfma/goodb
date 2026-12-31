@@ -51,16 +51,32 @@ internal static class EntityDeclarations
             .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
-                x.Select(d => d.Entity.IsExternal).Distinct().Count() > 1
+                !x.Any(d => d.Entity.IsView)
+                && x.Select(d => d.Entity.IsExternal).Distinct().Count() > 1
                     ? DiagnosticDescriptors.ExternalAndManaged
                     : DiagnosticDescriptors.DuplicateEntity,
                 NameOf(x.Last()),
                 new EquatableArray<string>([
                     x.Key.Name,
                     x.Key.ModuleName,
-                    string.Join(" and ", x.Select(d => $"'{d.Schema.FilePath}'")),
+                    string.Join(
+                        " and ",
+                        x.Select(d => $"'{d.Schema.FilePath}'{WordOf(d.Entity, x)}")
+                    ),
+                    x.All(d => d.Entity.IsView) ? "View"
+                    : x.Any(d => d.Entity.IsView) ? "Name"
+                    : "Entity",
                 ])
             ));
+
+    // What a file declares the name as, where the declarations are not all of one kind (099).
+    private static string WordOf(
+        EntityModel entity,
+        IEnumerable<(SchemaModel Schema, EntityModel Entity)> declarations
+    ) =>
+        declarations.Select(x => x.Entity.IsView).Distinct().Count() == 1 ? string.Empty
+        : entity.IsView ? " as 'view'"
+        : " as 'entity'";
 
     /// <summary>
     /// ORM100 for each module whose files do not give it one database schema. A file says something when it declares
@@ -70,7 +86,11 @@ internal static class EntityDeclarations
         IEnumerable<SchemaModel> schemas
     ) =>
         schemas
-            .Where(x => x.ModuleSchema is not null || x.Entities.Any(e => !e.IsTemplate))
+            .Where(x =>
+                x.ModuleSchema is not null
+                || x.Entities.Any(e => !e.IsTemplate)
+                || x.Views.Count > 0
+            )
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .GroupBy(x => x.ModuleName)
             .Where(x => x.Select(d => d.ModuleSchema).Distinct().Count() > 1)
@@ -255,7 +275,8 @@ internal static class EntityDeclarations
         let own = settings.NamespaceOf(schema.FilePath, schema.ModuleName)
         let taken = schemas
             .Where(x =>
-                x.ModuleName == schema.ModuleName && x.Entities.Any(e => e.Name == item.Name)
+                x.ModuleName == schema.ModuleName
+                && x.Entities.Concat(x.Views).Any(e => e.Name == item.Name)
             )
             .Select(x => settings.NamespaceOf(x.FilePath, x.ModuleName))
             .FirstOrDefault(x => x != own)
@@ -345,6 +366,9 @@ internal static class EntityDeclarations
 
         return schema with
         {
+            Views = new EquatableArray<EntityModel>([
+                .. schema.Views.Where(x => declared.Add(GeneratedFileKey(schema, x))),
+            ]),
             Entities = new EquatableArray<EntityModel>([.. isKept[true]]),
             Repeated = new EquatableArray<EntityModel>([.. schema.Repeated, .. isKept[false]]),
         };
@@ -368,6 +392,9 @@ internal static class EntityDeclarations
     ) =>
         schemas
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
+            .SelectMany(
+                x => x.Entities.Concat(x.Views),
+                (schema, entity) => (Schema: schema, Entity: entity)
+            )
             .Where(x => !x.Entity.IsTemplate);
 }

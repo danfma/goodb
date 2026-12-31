@@ -8,6 +8,9 @@ internal enum DeclarationKind
     Entity,
     AbstractEntity,
     Trait,
+
+    /// <summary>A <c>view</c> (099).</summary>
+    View,
     Alias,
     Member,
     Reference,
