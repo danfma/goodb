@@ -21,6 +21,7 @@ internal sealed class ViewSuccession
     private readonly IReadOnlySet<QualifiedEntityName> _behind;
     private readonly IReadOnlyList<EntityShape> _takenOver;
     private readonly HashSet<EntityShape> _letGo = [];
+    private readonly HashSet<EntityShape> _left = [];
     private readonly bool _isBlocked;
     private readonly List<ViewStatement> _waiting;
     private readonly List<SuccessionStep> _steps = [];
@@ -87,6 +88,16 @@ internal sealed class ViewSuccession
 
     private void Plan()
     {
+        // What refers to an entity lets go of it before that is taken away, and before a table is to be dropped.
+        var releasing = _waiting.Where(LetsGoOfAnEntity).ToList();
+
+        foreach (var statement in releasing)
+        {
+            Declare(statement);
+        }
+
+        _waiting.RemoveAll(releasing.Contains);
+
         foreach (var entity in MakingWay.Except(_tables))
         {
             MakeWay(entity);
@@ -108,29 +119,44 @@ internal sealed class ViewSuccession
         }
     }
 
+    // An external view that is there and refers to what makes way no longer. One that waits, or reads what is still to be
+    // declared, stays at its place.
+    private bool LetsGoOfAnEntity(ViewStatement statement) =>
+        _views.Known(statement.View)?.External is { } before
+        && !Waits(NameOf(statement.View))
+        && !_tables.Any(x => ViewLines.HasNameOf(statement.View, x))
+        && !statement.View.Reads.Any(x => _waiting.Any(y => y.View.Table == x))
+        && MakingWay.Any(x =>
+            before.RefersTo(x.QualifiedName)
+            && statement.View.External?.RefersTo(x.QualifiedName) != true
+        );
+
     private void MakeWay(EntityShape entity)
     {
         if (!_views.TakesTheNameOf(entity))
         {
-            _steps.Add(new SuccessionStep(entity.Module, SuccessionKind.Leaving, [], entity));
+            Leave(entity);
         }
         else if (IsForgotten(entity))
         {
             if (!_held.Contains(entity))
             {
-                // Of two that refer to each other, the other one comes later, and lets go of this one first.
+                // Of two that refer to each other, the other one comes later: one of them lets go first.
                 foreach (
                     var referrer in MakingWay
                         .SkipWhile(x => x != entity)
-                        .Where(x =>
-                            x != entity
-                            && x.Model.IsExternal
-                            && _views.TakesTheNameOf(x)
-                            && x.RefersTo(entity.QualifiedName)
-                        )
+                        .Where(x => x != entity && x.RefersTo(entity.QualifiedName))
                 )
                 {
-                    LetGo(referrer);
+                    if (!_views.TakesTheNameOf(referrer))
+                    {
+                        LetGo(entity);
+                        Leave(referrer);
+                    }
+                    else if (referrer.Model.IsExternal)
+                    {
+                        LetGo(referrer);
+                    }
                 }
 
                 Forget(entity);
@@ -190,13 +216,22 @@ internal sealed class ViewSuccession
     private bool IsDeclared(ViewShape view) =>
         _views.Declared.Any(x => x.View == view) && _waiting.All(x => x.View != view);
 
+    private void Leave(EntityShape entity)
+    {
+        if (_left.Add(entity))
+        {
+            _steps.Add(new SuccessionStep(entity.Module, SuccessionKind.Leaving, [], entity));
+        }
+    }
+
     private void Forget(EntityShape entity) =>
         Write(entity.Module, [$"drop entity {entity.Name}"], Waits(entity.QualifiedName));
 
     // The statement runs nothing. One value is enough of an entity that the next steps take away.
     private void LetGo(EntityShape entity)
     {
-        if (!_letGo.Add(entity))
+        // One that goes on under another name is not declared again.
+        if (_takenOver.Contains(entity) || !_letGo.Add(entity))
         {
             return;
         }

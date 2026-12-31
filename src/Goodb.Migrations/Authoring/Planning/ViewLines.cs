@@ -37,10 +37,13 @@ internal sealed class ViewLines(
             .Where(x => x.External is null || !IsExternalEntity(x))
             .Reverse();
 
+    /// <summary>The one of the migrations that has the name of that view, or null.</summary>
+    public ViewShape? Known(ViewShape view) => before.FirstOrDefault(x => IsSame(x, view));
+
     /// <summary>Those that are new, or say something else, each with its statement.</summary>
     public IEnumerable<ViewStatement> Declared =>
         from view in after
-        let known = before.FirstOrDefault(x => IsSame(x, view))
+        let known = Known(view)
         where known is null || !known.Says(view)
         select new ViewStatement(
             view,

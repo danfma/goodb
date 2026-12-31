@@ -836,6 +836,92 @@ public class CreateViewOverEntityTests
         await Assert.That(Schemas.Created([first, decided], after)).IsEmpty();
     }
 
+    // A view that is there lets go of a reference before what it referred to is taken away.
+    [Test]
+    public async Task A_view_lets_go_of_an_entity_before_it_leaves()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Revenue { id: Int @primary }\nexternal entity Note { id: Int @primary; of: Revenue }\n"
+                + "external view Board { id: Int; note: Note }"
+        );
+        var after = Sale + "external view Board { id: Int }\nexternal view Revenue { id: Int }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("external view Board", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("drop entity Note", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_view_lets_go_of_a_table_before_its_todo()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Revenue { id: Int @primary }\nexternal view Board { id: Int; revenue: Revenue }"
+        );
+        var after = Sale + "external view Revenue { id: Int }\nexternal view Board { id: Int }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("\nexternal view Board", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("write 'drop entity Revenue'", StringComparison.Ordinal));
+    }
+
+    // It goes on under its other name, so that nothing is said of it as it was.
+    [Test]
+    public async Task What_a_renamed_external_entity_takes_over_is_not_declared_again()
+    {
+        const string table = "@table(\"revenue\") external entity ";
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "external entity Customer { id: Int @primary }\n"
+                + table
+                + "Revenue { id: Int @primary; customer: Customer }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + table
+                + "Entry { id: Int @primary }\nexternal view Customer { id: Int }\n"
+                + "@table(\"revenue_v\") view Revenue { from s in Sale select { s.id } }"
+        );
+
+        await Assert.That(second).DoesNotContain("entity Revenue {");
+        await Assert.That(Statements(second).Count(x => x == "todo")).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_forgotten_external_entity_lets_go_of_one_that_leaves_and_refers_to_it()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "@table(\"old_c\") external entity Customer { id: Int @primary; note: Note? }\n"
+                + "entity Note { id: Int @primary; of: Customer }"
+        );
+        var after = Sale + "view Customer { from s in Sale select { s.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        var letsGo = second.IndexOf(
+            "entity Customer { id: Int @primary }",
+            StringComparison.Ordinal
+        );
+        var keeps = second.IndexOf("keep entity Note", StringComparison.Ordinal);
+        var drops = second.IndexOf("drop entity Customer", StringComparison.Ordinal);
+
+        await Assert.That(letsGo).IsBetween(0, keeps);
+        await Assert.That(keeps).IsLessThan(drops);
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
     // The external view as it is written, with the members after 'id' that the argument of a test adds.
     private static string ExternalTodoWith(string more) =>
         "// 'Revenue' had a table of this project, and is an external view now. Move the rows that you need, write 'drop entity Revenue', and then:\n"
