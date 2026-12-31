@@ -414,3 +414,34 @@ query combined_single_counts_and_amounts() {
   order by e.value
   select e
 }
+
+# As before, of a value that has no cast around it.
+query combined_largest_and_amounts() {
+  from e in (
+    from p in Payment
+    group p by p.holder.id into g
+    where sum(from x in g select x.amount) > 1000 || max(from x in g select x.units) < 3
+    select { value = max(from x in g select x.units) }
+  ) also (from p in Payment select { value = p.amount })
+  order by e.value
+  select e
+}
+
+# A name of the rows of several queries is a collection of rows, in a page too.
+query combined_named_rows() {
+  let all = (
+    from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+    select e
+  )
+  let first = (
+    from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+    order by e.id
+    take 2
+    select e
+  )
+  select {
+    later = count(from x in all where x.id > 2)
+    total = sum(from x in all select x.amount)
+    of_page = count(from x in first where x.id > 1)
+  }
+}

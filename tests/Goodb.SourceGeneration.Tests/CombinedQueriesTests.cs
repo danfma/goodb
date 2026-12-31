@@ -223,6 +223,67 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
             .IsEmpty();
 
     [Test]
+    [Arguments("count(from x in b where x.id > 0)")]
+    [Arguments("sum(from x in b select x.id)")]
+    [Arguments("any(from x in b where x.id > 0)")]
+    public async Task An_aggregate_reads_the_rows_of_a_named_list(string value) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    $"query q() {{ let b = (from e in (from p in Payment select {{ p.id }}) also (from r in Refund select {{ r.id }}) select e) select {{ n = {value} }} }}"
+                )
+            )
+            .IsEmpty();
+
+    [Test]
+    [Arguments("x = 1", "x = \"a\"")]
+    [Arguments("x = \"a\"", "x = 1")]
+    [Arguments("x = true", "x = 1")]
+    [Arguments("x = 1", "x = true")]
+    public async Task Two_literals_of_different_types_are_ORM686_in_either_order(
+        string first,
+        string second
+    ) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    $"query q() {{ from e in (from p in Payment select {{ {first} }}) also (from r in Refund select {{ {second} }}) select e }}"
+                )
+            )
+            .IsEquivalentTo(["ORM686"]);
+
+    // 'h' is no name where 'a' is declared, whatever it is where 'a' is read.
+    [Test]
+    [Arguments("n = any(a)")]
+    [Arguments("n = count(from e in a also a)")]
+    [Arguments("n = count(from e in a)")]
+    [Arguments("n = (from e in a also a select e)")]
+    public async Task A_named_query_reads_no_name_of_the_place_that_reads_it(string member) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                        $"query q() {{ let a = (from p in Payment where p.holder.id == h.id select {{ p.id }}); from h in Holder select {{ h.id; {member} }} }}"
+                    )
+                    .Distinct()
+            )
+            .IsEquivalentTo(["ORM022"]);
+
+    [Test]
+    [Arguments("n = count(from e in a also b)")]
+    [Arguments("n = count(from e in c also b)")]
+    [Arguments("n = count(a)")]
+    [Arguments("n = any(a)")]
+    [Arguments("h.id")]
+    public async Task A_null_of_a_named_query_takes_its_type_where_it_is_read(string member) =>
+        await Assert
+            .That(
+                DiagnosticIds(
+                    $"query q() {{ from h in Holder let a = (from p in h.payments select {{ p.id; reason = null }}); let c = a; let b = (from r in Refund select {{ r.id; r.reason }}) select {{ key = h.id; {member} }} }}"
+                )
+            )
+            .IsEmpty();
+
+    [Test]
     public async Task An_optional_value_of_a_query_in_place_is_still_asked_for() =>
         await Assert
             .That(

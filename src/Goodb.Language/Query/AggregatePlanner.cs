@@ -337,8 +337,10 @@ internal sealed class AggregatePlanner(
             return true;
         }
 
+        // What selects the row of several queries (098) names its members, and is a row all the same.
         if (
             select is not null
+            && !rows.Entity.IsOfQueries
             && (
                 select.Composition is not null
                 || select.Shape is not null

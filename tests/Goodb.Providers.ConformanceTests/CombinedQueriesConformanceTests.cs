@@ -95,6 +95,7 @@ public sealed class CombinedQueriesConformanceTests
         await Assert
             .That(distinct.Select(x => x.Units).SequenceEqual([2L, 3L, 5L, 6_000_000_000L]))
             .IsTrue();
+
         await Assert.That(distinct[3].Twice).IsEqualTo(12_000_000_000L);
     }
 
@@ -192,6 +193,7 @@ public sealed class CombinedQueriesConformanceTests
         await Assert
             .That(named.Select(x => (x.Id, x.Twice)).SequenceEqual([(1, 4), (2, 2)]))
             .IsTrue();
+
         await Assert.That(namedLate.Select(x => (x.Id, x.Twice)).SequenceEqual([(2, 2)])).IsTrue();
         await Assert.That(all.Select(x => x.Id).SequenceEqual([1, 2, 3, 11, 12])).IsTrue();
         await Assert.That(late.Select(x => x.Id).SequenceEqual([2, 3, 11])).IsTrue();
@@ -331,6 +333,21 @@ public sealed class CombinedQueriesConformanceTests
             .IsTrue();
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_aggregate_reads_a_name_of_the_rows_of_several_queries(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var row = await session.CombinedNamedRows();
+
+        await Assert.That(row.Later).IsEqualTo(3);
+        await Assert.That(row.Total).IsEqualTo(131.25m);
+        await Assert.That(row.OfPage).IsEqualTo(1);
+    }
+
     // SQLite orders every number before every text, and a Decimal is a text there.
     [Test]
     [Arguments("postgres")]
@@ -342,6 +359,7 @@ public sealed class CombinedQueriesConformanceTests
 
         var rows = await session.CombinedCountsAndAmounts();
         var single = await session.CombinedSingleCountsAndAmounts();
+        var largest = await session.CombinedLargestAndAmounts();
 
         await Assert
             .That(rows.Select(x => x.Value).SequenceEqual([1m, 1.5m, 2m, 9.5m, 100m]))
@@ -349,6 +367,10 @@ public sealed class CombinedQueriesConformanceTests
 
         await Assert
             .That(single.Select(x => x.Value).SequenceEqual([1m, 1.5m, 9.5m, 100m]))
+            .IsTrue();
+
+        await Assert
+            .That(largest.Select(x => x.Value).SequenceEqual([1.5m, 2m, 9.5m, 100m]))
             .IsTrue();
     }
 
