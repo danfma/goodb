@@ -45,7 +45,13 @@ internal static class EachForm
         }
 
         var each = segments[segments.Count - 2];
-        var alias = FreeAlias(names, parameterNames);
+
+        // A name of the unit may be 'each', and the row of the query hides none.
+        var alias = FreeName.Like(
+            Word,
+            x => names?.Find(x) is not null || parameterNames.Contains(x)
+        );
+
         var isGroup = isNamedAlone && names?.IsGroup(root) == true;
 
         var value = new NameExpression(
@@ -70,18 +76,5 @@ internal static class EachForm
         };
 
         return new SubqueryExpression(query, path.Location) { IsOfAggregate = true };
-    }
-
-    // A name of the unit may be 'each', and the row of the query hides none.
-    private static string FreeAlias(NamesInScope? names, ICollection<string> parameterNames)
-    {
-        var alias = Word;
-
-        for (var i = 2; names?.Find(alias) is not null || parameterNames.Contains(alias); i++)
-        {
-            alias = Word + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return alias;
     }
 }

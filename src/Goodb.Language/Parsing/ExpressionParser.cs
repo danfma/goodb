@@ -1306,8 +1306,10 @@ internal sealed class ExpressionParser(
     private Expression? ParseAggregateExpression(Token nameToken, AggregateKind kind)
     {
         var start = Position;
+        var outer = _aggregate;
         _aggregate = (kind, start);
         var argument = InsideDelimiters(() => Nested(ParseOtherChoice));
+        _aggregate = outer;
 
         if (argument is null)
         {

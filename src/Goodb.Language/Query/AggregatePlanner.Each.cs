@@ -319,22 +319,13 @@ internal sealed partial class AggregatePlanner
     }
 
     // A name for the row of a query that a message shows, which the query around it does not have.
-    private string ItemName()
-    {
-        var name = "x";
-
-        for (
-            var i = 2;
-            scope.Row(name) is not null
+    private string ItemName() =>
+        FreeName.Like(
+            "x",
+            name =>
+                scope.Row(name) is not null
                 || scope.Let(name) is not null
                 || scope.Group(name) is not null
-                || context.Query.Parameters.Any(x => x.Name == name);
-            i++
-        )
-        {
-            name = "x" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return name;
-    }
+                || context.Query.Parameters.Any(x => x.Name == name)
+        );
 }
