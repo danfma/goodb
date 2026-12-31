@@ -365,20 +365,14 @@ internal static class PhysicalLowering
         {
             var member = reference.Member;
 
-            // Each state is read under the names that its members have in this one.
-            IReadOnlyList<ReferenceColumn>? FirstFitting(
-                IEnumerable<NearbyState> states,
-                Func<NearbyState, IEnumerable<MemberRename>> renames
-            ) =>
+            IReadOnlyList<ReferenceColumn>? FirstFitting(IEnumerable<NearbyState> states) =>
                 states
-                    .Select(x =>
-                        FittingColumns(x.State, renames(x), entity.Id, reference, convention)
-                    )
+                    .Select(x => FittingColumns(x, entity.Id, reference, convention))
                     .FirstOrDefault(x => x is not null);
 
-            if (FirstFitting(later, RenamesBack) is { } next)
+            if (FirstFitting(later) is { } next)
             {
-                waiting[member.Name] = FirstFitting(earlier, Renames) ?? next;
+                waiting[member.Name] = FirstFitting(earlier) ?? next;
             }
         }
 
@@ -388,29 +382,18 @@ internal static class PhysicalLowering
     private static IEnumerable<string> NamesOf(IReadOnlyList<ReferenceColumn> columns) =>
         columns.Own().Select(x => x.Column);
 
-    private static IEnumerable<MemberRename> Renames(NearbyState earlier) =>
-        MemberOrigins
-            .Of(earlier.Between)
-            .Renamed.Select(x => new MemberRename(x.Member.Entity, x.Was, x.Member.Member));
-
-    private static IEnumerable<MemberRename> RenamesBack(NearbyState later) =>
-        MemberOrigins
-            .Of(later.Between)
-            .Renamed.Select(x => new MemberRename(x.Member.Entity, x.Member.Member, x.Was));
-
-    // Those of the reference in that state, when it is the same there as here and fits; else null.
+    // Those of the reference in that state, read under the names of this one, when it is the same and fits; else null.
     private static IReadOnlyList<ReferenceColumn>? FittingColumns(
-        SchemaState state,
-        IEnumerable<MemberRename> renames,
+        NearbyState nearby,
         int entityId,
         StateReference written,
         NamingConvention convention
     )
     {
         var (now, bound) = UnderOtherNames(
-            [.. EntitiesOf(state, convention)],
-            state.Targets,
-            renames,
+            [.. EntitiesOf(nearby.State, convention)],
+            nearby.State.Targets,
+            nearby.Renames,
             convention
         );
 
@@ -451,7 +434,10 @@ internal static class PhysicalLowering
 
     // The entities of a state as if their members had always had the names of another one, and what their references
     // mean by those names. A kept entity stays as it was kept.
-    private static (List<StateEntity>, IReadOnlyList<ReferenceTarget>) UnderOtherNames(
+    private static (
+        List<StateEntity> Entities,
+        IReadOnlyList<ReferenceTarget> Bound
+    ) UnderOtherNames(
         List<StateEntity> entities,
         IReadOnlyList<ReferenceTarget> bound,
         IEnumerable<MemberRename> renames,
@@ -522,7 +508,7 @@ internal static class PhysicalLowering
         [
             .. renames
                 .Where(x => !leaving.Contains(x.To) && model.Has(x.To))
-                .Select(x => x with { From = x.To, To = $"$gone_{x.To}" }),
+                .Select(x => x with { From = x.To, To = $"$${x.To}" }),
             .. renames.Select(x => x with { To = $"${x.From}" }),
             .. renames.Select(x => x with { From = $"${x.From}" }),
         ];
@@ -925,8 +911,6 @@ internal static class PhysicalLowering
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
         });
-
-    private sealed record MemberRename(int Entity, string From, string To);
 
     private sealed record StateReference(
         ReferenceModel Member,

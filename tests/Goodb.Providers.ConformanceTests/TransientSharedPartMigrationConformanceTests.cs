@@ -360,9 +360,8 @@ public sealed class TransientSharedPartMigrationConformanceTests
                 await AppliesOnPostgreSqlAsync(
                     $"SELECT {rename.Columns} FROM {rename.Table}",
                     "10|1|7",
-                    noted,
-                    Rows,
-                    change
+                    rename.Drops,
+                    [noted, Rows, change]
                 );
 
                 await AppliesOnSqliteAsync(
@@ -392,6 +391,7 @@ public sealed class TransientSharedPartMigrationConformanceTests
             };
 
         yield return () => new("alter entity Student { rename tenant to area }");
+
         yield return () =>
             new("alter entity Student { rename id to number }")
             {
@@ -425,13 +425,29 @@ public sealed class TransientSharedPartMigrationConformanceTests
                 Columns = "id, tenant_id, pupil_id",
             };
 
+        yield return () =>
+            new("alter entity Student { drop note; rename id to note }")
+            {
+                Columns = "id, tenant_id, student_note",
+                Drops = true,
+            };
+
+        yield return () =>
+            new("alter entity Enrollment { drop note; rename student to note }")
+            {
+                Columns = "id, tenant_id, note_id",
+                Drops = true,
+            };
+
         // What the references that are the shared part refer to.
         yield return () => new("alter entity Region { rename id to number }");
 
         yield return () => new("alter entity Tenant { rename id to number }");
 
         yield return () => new("rename entity Student to Pupil");
+
         yield return () => new("rename entity school.Student to other.Pupil");
+
         yield return () =>
             new("rename entity Enrollment to Registration")
             {
@@ -495,51 +511,6 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
-    // A name that another member leaves by a 'drop' is not that of the member that had it.
-    [Test]
-    [Arguments("alter entity Student { drop note; rename id to note }", "student_note")]
-    [Arguments("alter entity Enrollment { drop note; rename student to note }", "note_id")]
-    public async Task A_rename_to_a_dropped_name_between_the_two_sides_leaves_the_reference_as_it_is(
-        string rename,
-        string column
-    )
-    {
-        foreach (var school in new[] { Beside, InTheKey })
-        {
-            var noted = school
-                .Replace("Student {", "Student { note: Int?;", StringComparison.Ordinal)
-                .Replace("Enrollment {", "Enrollment { note: Int?;", StringComparison.Ordinal);
-
-            var directory = Directory(
-                noted,
-                Rows,
-                $$"""
-                module school
-                alter entity Student { alter tenant: Region }
-                {{rename}}
-                alter entity Enrollment { alter tenant: Region }
-                """
-            );
-
-            await using var database = await AppliedDatabase.CreateAsync();
-
-            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-                directory,
-                allowDestructive: true
-            );
-
-            await Assert.That(report.Refusal?.Message).IsNull();
-
-            await Assert
-                .That(
-                    await database.RowsAsync(
-                        $"SELECT id, tenant_id, {column} FROM school.enrollment"
-                    )
-                )
-                .IsEquivalentTo(["10|1|7"]);
-        }
-    }
-
     [Test]
     public async Task PostgreSql_makes_a_reference_by_a_part_that_is_added_later()
     {
@@ -566,16 +537,23 @@ public sealed class TransientSharedPartMigrationConformanceTests
         );
     }
 
+    private static Task AppliesOnPostgreSqlAsync(string query, string row, params string[] texts) =>
+        AppliesOnPostgreSqlAsync(query, row, allowDestructive: false, texts);
+
     private static async Task AppliesOnPostgreSqlAsync(
         string query,
         string row,
-        params string[] texts
+        bool allowDestructive,
+        string[] texts
     )
     {
         var directory = Directory(texts);
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive
+        );
 
         await Assert.That(report.Refusal?.Message).IsNull();
 
@@ -608,6 +586,9 @@ public sealed record SharedPartRename(string Statements)
     public string Columns { get; init; } = "id, tenant_id, student_id";
 
     public string Table { get; init; } = "school.enrollment";
+
+    /// <summary>Whether the statements take data away, which has to be allowed.</summary>
+    public bool Drops { get; init; }
 
     public override string ToString() => Statements;
 }

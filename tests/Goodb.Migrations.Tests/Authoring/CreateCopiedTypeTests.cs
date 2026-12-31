@@ -99,27 +99,48 @@ public class CreateCopiedTypeTests
 
     // Between the two sides the column of the reference is the one that it had, which the 'declare' then widens.
     [Test]
-    public async Task A_key_that_widens_between_the_two_sides_names_the_column_of_the_reference()
+    [Arguments("", "", "Enrollment { alter tenant: Region }", "student_id")]
+    [Arguments(
+        "alter entity Enrollment { rename student to pupil }",
+        "",
+        "Enrollment { alter tenant: Region }",
+        "pupil_id"
+    )]
+    [Arguments(
+        "",
+        "alter entity Enrollment { rename student to pupil }",
+        "Enrollment { alter note: Int }",
+        null
+    )]
+    public async Task A_key_that_widens_between_the_two_sides_names_the_column_of_the_reference(
+        string before,
+        string after,
+        string declared,
+        string? column
+    )
     {
         const string History = """
             create module school
             create entity Tenant { id: Int @primary }
             create entity Region { id: Int @primary }
             create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id) } }
-            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id) }
+            create entity Enrollment { id: Int @primary; tenant: Tenant; note: Int?; student: Student by (tenant shared, id) }
             """;
 
-        const string Planned = """
+        var planned = $$"""
             module school
             alter entity Student { alter tenant: Region }
             alter entity Student { alter id: Long }
-            declare { alter entity Enrollment { alter tenant: Region } } run { sql { SELECT 1 } }
+            {{before}}
+            declare { alter entity {{declared}} } run { sql { SELECT 1 } }
+            {{after}}
+            {{(column is null ? "alter entity Enrollment { alter tenant: Region }" : "")}}
             """;
 
         var replay = MigrationReplay.Run(
             [
                 MigrationParser.Parse("migrations/0001_m1.goml", History),
-                MigrationParser.Parse("migrations/0002_m2.goml", Planned),
+                MigrationParser.Parse("migrations/0002_m2.goml", planned),
             ],
             NamingConvention.SnakeCase,
             TargetDatabase.Every
@@ -132,9 +153,17 @@ public class CreateCopiedTypeTests
             TargetDatabase.Every
         );
 
-        await Assert
-            .That(named)
-            .Contains("postgres: \"school\".\"enrollment\".\"student_id\" bigint");
+        // Before the second side, the column is as it was: the 'declare' is not told of it.
+        if (column is null)
+        {
+            await Assert.That(named).IsEmpty();
+        }
+        else
+        {
+            await Assert
+                .That(named)
+                .Contains($"postgres: \"school\".\"enrollment\".\"{column}\" bigint");
+        }
     }
 
     [Test]
