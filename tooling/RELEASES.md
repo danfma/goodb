@@ -88,7 +88,8 @@
   base and back. No cast fails when the statement runs, and both databases give the same.
 - Any other pair is `ORM668`, which says what to write, and a cast to the type that the value has is `ORM669`. `ORM675` stays
   for a whole `Json`, a `JsonText` and a collection.
-- The grammars read `as` after any value, with a type of another module too. The pin of the Zed extension is not moved.
+- The grammars read `as` after any value, with a type of another module too. The Zed extension pins them, as
+  version 0.37.0.
 - Completion offers no member of the primary key in the block of `else update`, where it is refused (`ORM592`).
 
 ### Migrations — a shared part that changes on both sides is planned (#162)
