@@ -348,7 +348,8 @@ public sealed class InstantRangeConformanceTests
             async () => await session.DropDay(1, Nowhere, far)
         );
 
-        // The condition of this 'delete' is inside an 'EXISTS' over its row, and there is no row.
+        // The condition of this 'delete' is inside an 'EXISTS' over its row. There is no row, so nothing is asked of the
+        // zone, and nothing is written.
         await session.DropReceipts(Nowhere, far);
     }
 
@@ -417,12 +418,22 @@ public sealed class InstantRangeConformanceTests
 
     private static async Task Run(Func<Task> call) => await call();
 
+    // Each call is judged, and those that are not refused are named by their place.
     private static async Task AssertRefused(params Func<Task>[] calls)
     {
-        foreach (var call in calls)
+        var accepted = new List<int>();
+
+        for (var i = 0; i < calls.Length; i++)
         {
-            await Assert.That(call).Throws<DbException>().WithMessageContaining("not recognized");
+            try
+            {
+                await calls[i]();
+                accepted.Add(i);
+            }
+            catch (DbException refusal) when (refusal.Message.Contains("not recognized")) { }
         }
+
+        await Assert.That(string.Join(' ', accepted)).IsEqualTo(string.Empty);
     }
 
     // The zone may come before the tenant, and is the one that 'AT TIME ZONE' takes.

@@ -219,6 +219,7 @@ internal sealed class InstantRanges
     {
         ComparisonExpr From(int days) => Bound(ComparisonOperator.GreaterOrEqual, days);
         ComparisonExpr Until(int days) => Bound(ComparisonOperator.LessOrEqual, days);
+
         ComparisonExpr Bound(ComparisonOperator side, int days) =>
             new(instant, side, new UtcMidnightExpr(day, days), GoodbType.DateTime);
 

@@ -103,9 +103,11 @@ public sealed class InstantRangeTests
         );
 
         await Assert.That(Count(text, "\\+2 days")).IsEqualTo(1);
+
         await Assert
             .That(text)
             .Matches("AS MATERIALIZED .*FROM \"app.sale\".*\\+2 days.*\\) SELECT");
+
         await Assert.That(Count(text, Regex.Escape("::timestamp AT TIME ZONE 'UTC'"))).IsEqualTo(2);
     }
 
