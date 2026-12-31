@@ -18893,45 +18893,59 @@ internal sealed class OneSyntaxRewriter
             return Left(name, $"'.{method}' does not take what is given to it");
         }
 
-        var reason =
-            method == "Length" ? ReasonAgainstLength(receiver, receiverEnd, close)
-            : method == "Contains" ? ReasonAgainstSearch(receiver, receiverEnd)
-            : null;
-
-        if (reason is { } because)
+        return method switch
         {
-            return because.Length == 0 ? null : Left(name, because);
+            "Length" => LengthAt(name, function, receiver, receiverEnd, close),
+            "Contains" => SearchAt(name, function, receiver, receiverEnd, close),
+            _ => CallOf(name, function, receiver, close),
+        };
+    }
+
+    private OldForm? LengthAt(int name, string function, int receiver, int receiverEnd, int close)
+    {
+        if (ReasonAgainstLength(receiver, receiverEnd, close) is { } reason)
+        {
+            return reason.Length == 0 ? null : Left(name, reason);
         }
 
-        if (method == "Length" && IsLengthField(receiver, receiverEnd))
+        if (IsLengthField(receiver, receiverEnd))
         {
             return new OldForm(Form.FieldName, name, name + 1, function, name, name);
         }
 
         // An item that only its path names keeps the name that it has in C#.
-        var field =
-            method == "Length" && !isCall && FieldsAround(receiver, name + 1) is not null
-                ? "length = "
-                : string.Empty;
+        var isNamedByPath = close == name && FieldsAround(receiver, name + 1) is not null;
 
-        if (method == "Contains" && IsCollection(receiver, receiverEnd))
+        return CallOf(name, function, receiver, close, isNamedByPath ? "length = " : string.Empty);
+    }
+
+    private OldForm? SearchAt(int name, string function, int receiver, int receiverEnd, int close)
+    {
+        if (ReasonAgainstSearch(receiver, receiverEnd) is { } reason)
         {
-            var isNegated = _code.Is(receiver - 1, "!");
-
-            return new OldForm(
-                isNegated ? Form.NotIn : Form.In,
-                isNegated ? receiver - 1 : receiver,
-                close + 1,
-                isNegated ? "not in" : "in",
-                receiver,
-                name
-            );
+            return Left(name, reason);
         }
 
-        return NameOf(function, name) is { } written
+        if (!IsCollection(receiver, receiverEnd))
+        {
+            return CallOf(name, function, receiver, close);
+        }
+
+        return _code.Is(receiver - 1, "!")
+            ? new OldForm(Form.NotIn, receiver - 1, close + 1, "not in", receiver, name)
+            : new OldForm(Form.In, receiver, close + 1, "in", receiver, name);
+    }
+
+    private OldForm? CallOf(
+        int name,
+        string function,
+        int receiver,
+        int close,
+        string field = ""
+    ) =>
+        NameOf(function, name) is { } written
             ? new OldForm(Form.Function, receiver, close + 1, field + written, receiver, name)
             : null;
-    }
 
     // The '|' that a test of the editors has where the cursor is. A unit has no such operator.
     private bool IsCursor(int i) => _code.Is(i, "|");
