@@ -32,10 +32,7 @@ public sealed class DeclaredGuardTests
         $"remove postgres::policy({Condition}); add postgres::policy({Condition}, name: \"other\");",
         "another name"
     )]
-    [Arguments(
-        "alter owner: Uuid?; alter author: Uuid? @default(session.tenant_id);",
-        "a default"
-    )]
+    [Arguments("alter owner: Uuid?; alter author: Uuid? @default(session.tenant_id);", "a default")]
     public async Task A_declare_that_changes_what_keeps_rows_apart_is_refused(
         string changes,
         string what

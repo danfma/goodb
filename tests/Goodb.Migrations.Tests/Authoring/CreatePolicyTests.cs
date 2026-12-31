@@ -125,9 +125,7 @@ public class CreatePolicyTests
             Schema($"{Tenant};")
         );
 
-        await Assert
-            .That(Lines(text))
-            .Contains("// remove policy(tenant_id == session.tenant_id)");
+        await Assert.That(Lines(text)).Contains("// remove policy(tenant_id == session.tenant_id)");
     }
 
     [Test]

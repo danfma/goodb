@@ -1015,7 +1015,6 @@ internal static class AnnotationReader
         return read;
     }
 
-    // 'session.name' (041, 105), which has no parentheses.
     // 'session.' with the name of the value still to be written.
     private static bool AsksSessionValue(TokenStream tokens, bool takesMembers) =>
         !takesMembers
@@ -1038,6 +1037,7 @@ internal static class AnnotationReader
         return null;
     }
 
+    // 'session.name' (041, 105), which has no parentheses.
     private static AnnotationArgument ReadSessionValue(TokenStream tokens, string? name)
     {
         var session = tokens.Advance();
