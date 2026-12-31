@@ -92,13 +92,16 @@ internal sealed class ProjectEntities
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
     /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
+    /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
     public ProjectEntities(
         IEnumerable<SchemaModel> schemas,
         ProjectSettings settings,
-        FunctionLookup? defaultFunctions = null
+        FunctionLookup? defaultFunctions = null,
+        WithheldDeclarations? withheld = null
     )
     {
         Settings = settings;
+        Withheld = withheld ?? WithheldDeclarations.None;
         var files = schemas.ToList();
         Functions = new ProjectFunctions(files);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
@@ -196,6 +199,9 @@ internal sealed class ProjectEntities
     }
 
     public ProjectSettings Settings { get; }
+
+    /// <summary>What is not generated because its name is taken.</summary>
+    public WithheldDeclarations Withheld { get; }
 
     /// <summary>All declared entities of the project for resolving reference key types (086).</summary>
     public ReferenceTargets Targets { get; }

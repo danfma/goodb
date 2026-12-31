@@ -11,7 +11,11 @@ internal static class GroupDeclarationEmitter
 {
     public static string? Emit(NamespaceUnits scope, TypeAccessibility accessibility)
     {
-        var groups = scope.Groups.Select(x => x.First().Unit.Group!.Value).ToList();
+        // One without a property is told (ORM054), and none of its units is generated.
+        var groups = scope
+            .Groups.Select(x => x.First().Unit.Group!.Value)
+            .Where(x => !scope.IsNamedAsItsClass(x))
+            .ToList();
 
         if (groups.Count == 0)
         {

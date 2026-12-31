@@ -46,6 +46,11 @@ internal sealed record NamespaceUnits(
             .GroupBy(x => x.Unit.Group!.Value.PropertyName, System.StringComparer.Ordinal)
             .OrderBy(x => x.Key, System.StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether the property of the group would have the name of the class that declares it, so that there is none.
+    /// </summary>
+    public bool IsNamedAsItsClass(GroupName group) => group.PropertyName == DeclaringClass;
+
     /// <summary>What is wrong with the names that meet in the namespace.</summary>
     public IEnumerable<DiagnosticInfo> Problems() =>
         UnitNameRules.Check(this).Concat(NamespaceTypeRules.Check(this));

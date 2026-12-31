@@ -294,6 +294,15 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.ClashingKeys);
 
+        // The units that would take the name of another (#251).
+        var withheldDeclarations = declaredSchemas
+            .Combine(unitDeclarations.Collect())
+            .Combine(config)
+            .Select(
+                static (pair, _) => TakenNames.Withheld(pair.Left.Left, pair.Left.Right, pair.Right)
+            )
+            .WithTrackingName(TrackingNames.WithheldDeclarations);
+
         var declaredEntities = schemas
             .Select(static (schema, _) => DeclaredEntities.Of(schema))
             .WithTrackingName(TrackingNames.DeclareEntities);
@@ -558,7 +567,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         var entities = schemas
             .Collect()
             .Combine(config)
-            .Select(static (pair, _) => new ProjectEntities(pair.Left, pair.Right));
+            .Combine(withheldDeclarations)
+            .Select(
+                static (pair, _) =>
+                    new ProjectEntities(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
+            );
 
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
@@ -606,7 +619,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         QueryEmitter.Emit(
                             @namespace,
                             queryFile.ModuleName,
-                            judged,
+                            OfTheirNames(judged, projectEntities.Withheld),
                             generatorConfig.Naming,
                             projectEntities.Policed,
                             generatorConfig.Accessibility,
@@ -716,7 +729,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         CommandEmitter.Emit(
                             @namespace,
                             commandFile.ModuleName,
-                            judged.Mutations,
+                            OfTheirNames(judged, projectEntities.Withheld),
                             projectEntities.Policed,
                             generatorConfig.Accessibility,
                             texts
@@ -759,6 +772,22 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     // The same of its mutations.
     private static JudgedMutations OfWholeFile(JudgedMutations judged) =>
         judged.ReachesLackingEntity ? JudgedMutations.Nothing : judged;
+
+    // Those whose names are their own (#251).
+    private static JudgedQueries OfTheirNames(
+        JudgedQueries judged,
+        WithheldDeclarations withheld
+    ) =>
+        judged with
+        {
+            Queries = [.. judged.Queries.Where(x => !withheld.HoldsUnit(x.Query.NameLocation))],
+            Rowless = [.. judged.Rowless.Where(x => !withheld.HoldsUnit(x.Query.NameLocation))],
+        };
+
+    private static IReadOnlyList<PlannedMutation> OfTheirNames(
+        JudgedMutations judged,
+        WithheldDeclarations withheld
+    ) => [.. judged.Mutations.Where(x => !withheld.HoldsUnit(x.Terminal.Command.NameLocation))];
 
     private static ProjectDeclarations ProjectDeclarationsOf(
         IReadOnlyList<(DslFile File, FileDeclarations Names)> files
@@ -904,6 +933,9 @@ internal static class TrackingNames
 
     /// <summary>The step that finds key types and key extension names that collide (086).</summary>
     public const string ClashingKeys = "ClashingKeys";
+
+    /// <summary>The step that finds what is not generated because its name is taken (#251).</summary>
+    public const string WithheldDeclarations = "WithheldDeclarations";
 
     /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>
     public const string GroupInputs = "GroupInputs";

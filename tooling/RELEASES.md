@@ -66,6 +66,16 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - An upsert is not asked for its `else` (`ORM590`) where the file ends in or right after its block and an error of the
   block was told. It is asked once that is corrected.
 
+### Generator — two things of one name in C# leave no errors of C# in generated code (#251)
+
+- Where a name was taken, both things were generated, and the build added `CS0102`, `CS0111`, `CS0542`
+  and others to the `ORM` error. One of the two is generated now, until the error is corrected:
+  - of queries and mutations of one name (`ORM057`), the first; one named as a member of its group (`ORM056`) or as the
+    class that holds it (`ORM115`) is left out, and so is a group named as the class of the groups (`ORM054`), with its
+    units.
+- A query or mutation that is left out is not found by C# of yours that calls it, also where it was before. The others
+  stay.
+
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 
 - The message about two references over the same columns whose foreign keys would have one name, or that are one

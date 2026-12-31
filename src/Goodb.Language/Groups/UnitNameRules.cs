@@ -54,13 +54,60 @@ internal static class UnitNameRules
             .Concat(CheckSessionUnits(scope))
             .Concat(scope.Groups.SelectMany(x => CheckGroup(scope, x.ToList())));
 
+    /// <summary>
+    /// The units that C# would refuse for their names: one named as the class or the group that holds it or as a member
+    /// of that group, each of one name but the first, and those of a group that has no property. One that only hides a
+    /// member of the session is written.
+    /// </summary>
+    public static IEnumerable<PlacedUnit> Refused(NamespaceUnits scope)
+    {
+        var loose = LooseUnits(scope);
+
+        return NamedAsTheirClass(scope, loose)
+            .Concat(Repeated(loose).Select(x => x.Later))
+            .Concat(scope.Groups.SelectMany(x => RefusedOfGroup(scope, x)));
+    }
+
+    private static IEnumerable<PlacedUnit> RefusedOfGroup(
+        NamespaceUnits scope,
+        IEnumerable<PlacedUnit> units
+    )
+    {
+        var group = units.First().Unit.Group!.Value;
+
+        return scope.IsNamedAsItsClass(group)
+            ? units
+            : NamedAsAMember(group, units).Concat(Repeated(units).Select(x => x.Later));
+    }
+
+    private static List<PlacedUnit> LooseUnits(NamespaceUnits scope) =>
+        [.. scope.Units.Where(x => x.Unit.Group is null && HasMethodName(x))];
+
+    private static IEnumerable<PlacedUnit> NamedAsTheirClass(
+        NamespaceUnits scope,
+        IEnumerable<PlacedUnit> units
+    ) => units.Where(x => MethodName(x) == scope.ClassOf(x.Unit));
+
+    // What the struct of the group has already, itself included.
+    private static IEnumerable<PlacedUnit> NamedAsAMember(
+        GroupName group,
+        IEnumerable<PlacedUnit> units
+    ) => units.Where(x => StructMembers.Contains(MethodName(x)) || MethodName(x) == group.TypeName);
+
+    // Every unit of a name but the first one, with that one.
+    private static IEnumerable<(PlacedUnit First, PlacedUnit Later)> Repeated(
+        IEnumerable<PlacedUnit> units
+    ) =>
+        units
+            .GroupBy(MethodName, System.StringComparer.Ordinal)
+            .SelectMany(x => x.Skip(1), (named, later) => (named.First(), later));
+
     // The units outside any group are all extension methods of the session, queries and mutations alike.
     private static IEnumerable<DiagnosticInfo> CheckSessionUnits(NamespaceUnits scope)
     {
-        var units = scope.Units.Where(x => x.Unit.Group is null && HasMethodName(x)).ToList();
+        var units = LooseUnits(scope);
 
-        return units
-            .Where(x => MethodName(x) == scope.ClassOf(x.Unit))
+        return NamedAsTheirClass(scope, units)
             .Select(x =>
                 ReportUnusable(
                     x,
@@ -80,19 +127,15 @@ internal static class UnitNameRules
                     )
             )
             .Concat(
-                units
-                    .GroupBy(MethodName, System.StringComparer.Ordinal)
-                    .SelectMany(x =>
-                        x.Skip(1)
-                            .Select(unit =>
-                                Report(
-                                    DiagnosticDescriptors.DuplicateUnit,
-                                    unit,
-                                    x.First().Unit.Name,
-                                    unit.Unit.Name,
-                                    x.Key
-                                )
-                            )
+                Repeated(units)
+                    .Select(x =>
+                        Report(
+                            DiagnosticDescriptors.DuplicateUnit,
+                            x.Later,
+                            x.First.Unit.Name,
+                            x.Later.Unit.Name,
+                            MethodName(x.Later)
+                        )
                     )
             );
     }
@@ -134,9 +177,7 @@ internal static class UnitNameRules
         );
 
         // A member cannot have the name of the class that declares it.
-        var taken =
-            takenByEntity
-            ?? (group.PropertyName == scope.DeclaringClass ? scope.DeclaringClass : null);
+        var taken = takenByEntity ?? (scope.IsNamedAsItsClass(group) ? scope.DeclaringClass : null);
 
         if (taken is not null)
         {
@@ -164,31 +205,23 @@ internal static class UnitNameRules
         GroupName group,
         List<PlacedUnit> units
     ) =>
-        units
-            .Select(x => (Placed: x, MethodName: Naming.ToPascalCase(x.Unit.Name)))
-            .Where(x => StructMembers.Contains(x.MethodName) || x.MethodName == group.TypeName)
+        NamedAsAMember(group, units)
             .Select(x =>
-                Report(
-                    DiagnosticDescriptors.ReservedUnitName,
-                    x.Placed,
-                    x.Placed.Unit.Name,
-                    group,
-                    x.MethodName
-                )
+                Report(DiagnosticDescriptors.ReservedUnitName, x, x.Unit.Name, group, MethodName(x))
             );
 
-    // Every unit of a name but the first one.
     private static IEnumerable<DiagnosticInfo> CheckDuplicateUnits(
         GroupName group,
         List<PlacedUnit> units
     ) =>
-        units
-            .GroupBy(x => Naming.ToPascalCase(x.Unit.Name), System.StringComparer.Ordinal)
-            .SelectMany(x =>
-                x.Skip(1)
-                    .Select(unit =>
-                        Report(DiagnosticDescriptors.DuplicateGroupUnit, unit, group, x.Key)
-                    )
+        Repeated(units)
+            .Select(x =>
+                Report(
+                    DiagnosticDescriptors.DuplicateGroupUnit,
+                    x.Later,
+                    group,
+                    MethodName(x.Later)
+                )
             );
 
     private static string MethodName(PlacedUnit placed) => Naming.ToPascalCase(placed.Unit.Name);
