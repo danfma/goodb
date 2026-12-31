@@ -726,7 +726,34 @@ public sealed class ConstraintDriftConformanceTests
         }
     }
 
-    // The deferrable one is then one more than the schema declares, which is not compared.
+    // Another one over the same columns, whose name comes first, is not the one to make again.
+    [Test]
+    public async Task PostgreSql_makes_again_the_deferrable_unique_that_has_the_declared_name()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, RoomAndBookingSchema);
+
+        await database.ExecuteAsync(
+            """
+            ALTER TABLE app.booking DROP CONSTRAINT booking_room_id_day_key,
+              ADD CONSTRAINT a_first UNIQUE (room_id, day) DEFERRABLE,
+              ADD CONSTRAINT booking_room_id_day_key UNIQUE (room_id, day) DEFERRABLE;
+            """
+        );
+
+        var message = (await StatusAsync(database, RoomAndBookingSchema))
+            .Divergences.Single()
+            .Message;
+
+        await database.ExecuteAsync(message[(message.IndexOf("Run: ", StringComparison.Ordinal) + 5)..]);
+
+        var resolved = await StatusAsync(database, RoomAndBookingSchema);
+
+        await Assert.That(resolved.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
+    // The deferrable one is then one more than the schema declares, and what only the database has is not compared, though
+    // 'on conflict' refuses this one too.
     [Test]
     public async Task PostgreSql_takes_the_declared_unique_where_a_deferrable_one_is_beside_it()
     {

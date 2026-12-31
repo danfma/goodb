@@ -3282,7 +3282,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM645 — a constraint declared by the applied migrations is missing from the database.</summary>
+    /// <summary>ORM645 — a constraint declared by the applied migrations is missing from the database, or is there as a deferrable one.</summary>
     public static readonly DiagnosticDescriptor ConstraintLacking = new(
         id: "ORM645",
         title: "Constraint that the database lacks",

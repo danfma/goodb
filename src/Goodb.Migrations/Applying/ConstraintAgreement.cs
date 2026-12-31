@@ -159,10 +159,16 @@ internal static class ConstraintAgreement
             .Uniques.Where(x => ColumnsInOrderMatch(constraint.Columns, x.Columns, dialect))
             .ToList();
 
-        // The one that is as declared, where the table has more than one over these columns.
+        var expectedName = dialect.NormalizeName(constraint.Name);
+
+        // The one that is as declared, where the table has more than one over these columns. If none is, the one of the
+        // declared name: the statement that makes it again needs that name.
         var matched = candidates
             .OrderBy(x => x.IsDeferrable)
             .ThenByDescending(x => x.IsValid)
+            .ThenByDescending(x =>
+                x.Name is { } name && dialect.NameComparer.Equals(name, expectedName)
+            )
             .FirstOrDefault();
 
         if (matched is { IsDeferrable: true })
@@ -196,8 +202,6 @@ internal static class ConstraintAgreement
 
             return;
         }
-
-        var expectedName = dialect.NormalizeName(constraint.Name);
 
         var sameName = actual
             .Uniques.FirstOrDefault(x =>
