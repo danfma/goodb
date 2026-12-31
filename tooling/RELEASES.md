@@ -269,7 +269,7 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   the way of a table that changes, and make them again; on PostgreSQL with their owner, privileges and comments.
 - `status` tells a view that is missing, or is not what the migrations made (`ORM691`), and warns of one with another query.
   `baseline` refuses when one is missing.
-- The Tree-sitter and TextMate grammars read `view` in `.goql` and in `.goml` files.
+- The Tree-sitter and TextMate grammars read `view` in `.goql` and in `.goml` files. The plugin of Orca, 0.2.0, colors it.
 
 ### Language — messages about a rule name it as it is written (#133)
 
