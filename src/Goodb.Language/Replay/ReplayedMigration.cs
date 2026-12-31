@@ -101,27 +101,41 @@ internal sealed class ReplayedMigration
 
             LaterKeys.Remove(later.Key);
 
-            var isOfOtherColumns = later.Value.WasValue
-                ? !HasOneColumn(owner, member)
-                : EntityColumns.HasCompositeKey(target.Model);
-
-            if (isOfOtherColumns)
+            if (later.Value.Value is { } value)
+            {
+                JudgeConverted(owner, member, value, later.Value.Location);
+            }
+            else if (EntityColumns.HasCompositeKey(target.Model))
             {
                 RefuseOtherColumns(owner, member, later.Value.Location);
             }
         }
     }
 
-    // The one that the value had (086). A key that names nothing of the target is told by the rules of the schema.
-    private bool HasOneColumn(ReplayedEntity owner, string member)
+    // As where the entity is there already: the relation has the one column that the value had, which holds what it held
+    // (086). A key that names nothing of the target is told by the rules of the schema.
+    private void JudgeConverted(
+        ReplayedEntity owner,
+        string member,
+        HeldColumn value,
+        LocationInfo location
+    )
     {
         var reference = owner.Model.References.First(x => x.Name == member);
 
-        var columns = Database
+        var own = Database
             .References.TargetsOf(owner, owner.Model)
-            .ColumnsOf(owner.Model, reference, Database.Convention);
+            .ColumnsOf(owner.Model, reference, Database.Convention)
+            .Own();
 
-        return !reference.IsAllShared && columns.Own().Count <= 1;
+        if (reference.IsAllShared || own.Count > 1)
+        {
+            RefuseOtherColumns(owner, member, location);
+        }
+        else if (own.Count == 1)
+        {
+            new ColumnRetyping(this, owner).Refuse(member, value, HeldColumn.Of(own[0]), location);
+        }
     }
 
     /// <summary>Refuses to let a member be held by other columns than it was, which only a <c>declare</c> says.</summary>
@@ -293,5 +307,5 @@ internal sealed class ReplayedMigration
 
 /// <summary>A member that waits for the key of an entity that a later statement creates.</summary>
 /// <param name="Location">Where it was written so.</param>
-/// <param name="WasValue">Whether it was a value before, and not a reference with columns of its own.</param>
-internal sealed record LaterKey(LocationInfo Location, bool WasValue);
+/// <param name="Value">What it held as a value before; null where it was a reference.</param>
+internal sealed record LaterKey(LocationInfo Location, HeldColumn? Value);

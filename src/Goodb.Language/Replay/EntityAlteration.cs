@@ -33,6 +33,8 @@ internal sealed class EntityAlteration
 
     private TableCollectionAlteration Collections => new(_migration, _entity);
 
+    private ColumnRetyping Retyping => new(_migration, _entity);
+
     private MemberConversions Conversions => new(_migration, _entity);
 
     /// <summary>Applies the changes, telling <paramref name="log"/> of each one that fits.</summary>
@@ -244,15 +246,7 @@ internal sealed class EntityAlteration
         if (
             Conversions.Refuse(conversion, model, name, location)
             || RefuseOtherKey(conversion, model, name, location)
-            || RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
-            || RefuseColumnType(
-                name,
-                TypeOfColumn(model, name),
-                ColumnTypeOf(name),
-                ColumnTypeOf(model, name),
-                location
-            )
-            || RefuseSmallerSize(name, TypeOfColumn(name), SizeOf(name), model, location)
+            || Retyping.Refuse(name, ColumnOf(name), ColumnOf(model, name), location)
             || RefuseSessionReads(model, location)
         )
         {
@@ -272,15 +266,12 @@ internal sealed class EntityAlteration
 
         var waitsForKey = WaitsForKey(model, name);
 
-        var wasValue = _migration.LaterKeys.TryGetValue((_entity, name), out var waiting)
-            ? waiting.WasValue
-            : !IsReference(Model, name);
-
+        var value = ValueOf(name);
         _migration.Forget(_entity, name);
 
         if (waitsForKey)
         {
-            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, wasValue);
+            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, value);
         }
 
         Replace(model, location);
@@ -331,7 +322,7 @@ internal sealed class EntityAlteration
 
         if (!_migration.IsDeclared && kept.Target is null && IsReference(model, name))
         {
-            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, WasValue: false);
+            _migration.LaterKeys[(_entity, name)] = new LaterKey(location, Value: null);
         }
 
         if (
@@ -418,15 +409,12 @@ internal sealed class EntityAlteration
 
         if (!kept.IsOfAKey && columns.Count <= 1)
         {
-            return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location)
-                || RefuseColumnType(
-                    name,
-                    TypeOfColumn(restored, name),
-                    kept.ColumnType,
-                    ColumnTypeOf(restored, name),
-                    location
-                )
-                || RefuseSmallerSize(name, kept.Type, kept.Size, restored, location);
+            return Retyping.Refuse(
+                name,
+                new HeldColumn(kept.Type, kept.Size, kept.ColumnType),
+                ColumnOf(restored, name),
+                location
+            );
         }
 
         if (KeptColumns.RefuseOtherParts(_migration, kept, location, "drop the member and add it"))
@@ -454,77 +442,13 @@ internal sealed class EntityAlteration
         {
             var was = parts.First(y => y.Referenced == x.Referenced);
 
-            return RefuseNarrowing(name, was.Type, x.DslType, location)
-                || RefuseColumnType(name, x.DslType, was.ColumnType, x.ColumnType, location);
+            return Retyping.RefuseType(
+                name,
+                new HeldColumn(was.Type, Size: null, was.ColumnType),
+                HeldColumn.Of(x),
+                location
+            );
         });
-    }
-
-    // Outside 'declare', a column takes a type that holds every value it has (031, "Members"). A reference to an entity
-    // that is not there yet, or that has no key of one member, has no type to hold to.
-    private bool RefuseNarrowing(string name, string? from, string? to, LocationInfo location)
-    {
-        if (_migration.IsDeclared || from is null || to is null || TypeWidening.Allows(from, to))
-        {
-            return false;
-        }
-
-        Refuse(
-            location,
-            $"{_entity.Name}.{name} does not widen from {from} to {to}; write it with 'declare'."
-        );
-
-        return true;
-    }
-
-    // Outside 'declare', the column takes another type only when that refuses and loses no value (044).
-    private bool RefuseColumnType(
-        string name,
-        string? type,
-        DatabaseColumnType? from,
-        DatabaseColumnType? to,
-        LocationInfo location
-    )
-    {
-        if (_migration.IsDeclared || type is null || ColumnTypeChange.Allows(type, from, to))
-        {
-            return false;
-        }
-
-        _migration.RefuseColumnType(
-            $"{_entity.Name}.{name}",
-            ColumnTypeChange.Named(type, from),
-            ColumnTypeChange.Named(type, to),
-            location
-        );
-
-        return true;
-    }
-
-    // Outside 'declare', a member takes no smaller size than it had, nor a first one (079). The column type does not
-    // say it where an annotation replaces the size, and SQLite holds the size all the same.
-    private bool RefuseSmallerSize(
-        string name,
-        string? type,
-        TypeSize? from,
-        EntityModel model,
-        LocationInfo location
-    )
-    {
-        var to = SizeOf(model, name);
-
-        if (_migration.IsDeclared || type is null || TypeSize.Holds(to, from))
-        {
-            return false;
-        }
-
-        _migration.RefuseColumnType(
-            $"{_entity.Name}.{name}",
-            $"{type}{from}",
-            $"{TypeOfColumn(model, name)}{to}",
-            location
-        );
-
-        return true;
     }
 
     // Outside 'declare', a member is not held by other columns than it was: those of a key of several stay with the
@@ -640,46 +564,31 @@ internal sealed class EntityAlteration
     private static bool IsReference(EntityModel model, string name) =>
         model.References.Any(x => x.Name == name);
 
-    // The type of the column that a member of the entity has now: of a reference, that of its own column.
-    private string? TypeOfColumn(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? ColumnOfReference(Model, name, target)?.DslType
-            : TypeOfColumn(Model, name);
+    // The value that the member is, or that it was before it was written as a reference to an entity that is not there
+    // yet; null where it was a reference.
+    private HeldColumn? ValueOf(string name) =>
+        _migration.LaterKeys.TryGetValue((_entity, name), out var waiting) ? waiting.Value
+        : IsReference(Model, name) ? null
+        : ColumnOf(Model, name);
 
-    private DatabaseColumnType? ColumnTypeOf(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? ColumnOfReference(Model, name, target)?.ColumnType
-            : ColumnTypeOf(Model, name);
-
-    // That of a reference is the size of its own column in the key it holds.
-    private TypeSize? SizeOf(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? ColumnOfReference(Model, name, target)?.Size
-            : SizeOf(Model, name);
-
-    private TypeSize? SizeOf(EntityModel model, string name) =>
-        model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? property.Size
-            : ColumnOfReference(model, name, WrittenTarget(model, name))?.Size;
-
-    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name) =>
-        model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? property.ColumnType
-            : ColumnOfReference(model, name, WrittenTarget(model, name))?.ColumnType;
+    // The column that a member of the entity has now: of a reference, its own.
+    private HeldColumn? ColumnOf(string name) =>
+        ValueOf(name)
+        ?? (
+            Database.References.TargetOf(_entity, name) is { } target
+                ? ColumnOfReference(Model, name, target)
+                : ColumnOf(Model, name)
+        );
 
     // And of a member as it is written, which means the entity of the name it has.
-    private string? TypeOfColumn(EntityModel model, string name) =>
+    private HeldColumn? ColumnOf(EntityModel model, string name) =>
         model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? property.DslType
-            : ColumnOfReference(model, name, WrittenTarget(model, name))?.DslType;
+            ? new HeldColumn(property.DslType, property.Size, property.ColumnType)
+            : ColumnOfReference(model, name, WrittenTarget(model, name));
 
     // The column of a reference to 'target': that of its primary key, or with 'by (…)' the one column of its own. Null
     // where nothing says what it is: no target, several columns, or 'by (…)' of an entity that comes later.
-    private (string DslType, TypeSize? Size, DatabaseColumnType? ColumnType)? ColumnOfReference(
-        EntityModel model,
-        string name,
-        ReplayedEntity? target
-    )
+    private HeldColumn? ColumnOfReference(EntityModel model, string name, ReplayedEntity? target)
     {
         if (
             model.References.FirstOrDefault(x => x.Name == name) is not { } reference
@@ -692,7 +601,7 @@ internal sealed class EntityAlteration
         if (!reference.HasExplicitKey)
         {
             return EntityColumns.SingleKey(target.Model) is { } key
-                ? (key.DslType, key.Size, key.ColumnType)
+                ? new HeldColumn(key.DslType, key.Size, key.ColumnType)
                 : null;
         }
 
@@ -719,7 +628,7 @@ internal sealed class EntityAlteration
             .ColumnsOf(written, meant, Database.Convention)
             .Own();
 
-        return own.Count == 1 ? (own[0].DslType, own[0].Size, own[0].ColumnType) : null;
+        return own.Count == 1 ? HeldColumn.Of(own[0]) : null;
     }
 
     // The entity that a reference means as it is written: that of the name in the module, else the one it meant.

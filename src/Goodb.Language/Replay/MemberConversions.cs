@@ -14,9 +14,18 @@ internal sealed class MemberConversions(ReplayedMigration migration, ReplayedEnt
 {
     private ReplayedDatabase Database => migration.Database;
 
-    /// <summary>The conversion that takes the member to what it is in <paramref name="restated"/>, or null.</summary>
+    /// <summary>
+    /// The conversion that takes the member to what it is in <paramref name="restated"/>, or null. A <c>declare</c> has
+    /// none: what it says of the rules over the member is what it said before there were conversions, or a file that a
+    /// database ran would give another schema.
+    /// </summary>
     public MemberConversion? Of(EntityModel restated, string member)
     {
+        if (migration.IsDeclared)
+        {
+            return null;
+        }
+
         var before = entity.Model.References.FirstOrDefault(x => x.Name == member);
         var after = restated.References.FirstOrDefault(x => x.Name == member);
 
@@ -77,7 +86,7 @@ internal sealed class MemberConversions(ReplayedMigration migration, ReplayedEnt
         }
     }
 
-    // A key of one member is a value, also where a 'declare' changes it. One that refers to its own entity leaves it
+    // A key of one member is a value. One that refers to its own entity leaves it
     // without a key to be read by, which is told where the change is written.
     private string? ReasonToStay(MemberConversion conversion, EntityModel converted, string member)
     {

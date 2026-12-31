@@ -143,6 +143,101 @@ public sealed class MemberConversionReplayTests
         await Assert.That(said.Length == 0 ? "" : said[..6]).IsEqualTo(code);
     }
 
+    // In 'relation', the key of the entity that comes later is of the type KEY.
+    [Test]
+    [Arguments("String", "Hall by (tenant_id shared, code)", "Int", "ORM236")]
+    [Arguments("String", "Hall by (code)", "Int", "ORM236")]
+    [Arguments("String", "Hall", "Int", "ORM236")]
+    [Arguments("Long", "Hall by (tenant_id shared, code)", "Int", "ORM236")]
+    [Arguments("Int", "Hall by (tenant_id shared, code)", "Long", "")]
+    [Arguments("String", "Hall by (tenant_id shared, code)", "String(5)", "ORM255")]
+    [Arguments("String(20)", "Hall by (tenant_id shared, code)", "String(5)", "ORM255")]
+    [Arguments("String(5)", "Hall by (tenant_id shared, code)", "String(20)", "")]
+    [Arguments(
+        "String",
+        "Hall by (tenant_id shared, code)",
+        "String @postgres::column_type(\"citext\")",
+        "ORM255"
+    )]
+    public async Task An_entity_that_comes_later_is_judged_as_one_that_is_there(
+        string value,
+        string relation,
+        string key,
+        string code
+    )
+    {
+        var before = Booking("id: Int @primary; tenant_id: Int; room: " + value, "", "");
+        var change = $"alter entity Booking {{ alter room: {relation} }}";
+
+        var hall = relation.Contains("by")
+            ? $"id: Int @primary; tenant_id: Int; code: {key} @unique; rules {{ unique(tenant_id, code) }}"
+            : $"id: {key} @primary";
+
+        var created = $"create entity Hall {{ {hall} }}";
+        var late = Replayed.Said(before, $"module app; {change}; {created}");
+        var early = Replayed.Said(before, $"module app; {created}; {change}");
+
+        await Assert.That(late.Length == 0 ? "" : late[..6]).IsEqualTo(code);
+        await Assert.That(MessageOf(late)).IsEqualTo(MessageOf(early));
+    }
+
+    // LATE is where the entity is created. The member is judged by the value that it was at the start.
+    [Test]
+    [Arguments("alter room: Hall; rename room to place; LATE", "String to Int")]
+    [Arguments("alter room: Hall; alter room: Hall?; LATE", "String to Int")]
+    [Arguments("alter room: Hall; alter room: Int; LATE", "String to Int")]
+    [Arguments("alter room: Hall; alter room: Room; LATE", "String to Int")]
+    public async Task What_happens_until_the_entity_comes_does_not_hide_the_value(
+        string changes,
+        string problem
+    )
+    {
+        var written = changes.Replace(
+            "LATE",
+            "}; create entity Hall { id: Int @primary }; alter entity Booking { add note: String?"
+        );
+
+        var said = Replayed.Said(
+            Booking("id: Int @primary; tenant_id: Int; room: String", "", ""),
+            Altering(written)
+        );
+
+        await Assert.That(said).StartsWith("ORM236 0002(");
+        await Assert.That(said).Contains(problem);
+    }
+
+    // What a file gave before there were conversions stays: a database may have run it, and a later file may remove it.
+    [Test]
+    [Arguments("unique(HERE, day)", "unique(room, day)")]
+    [Arguments("index(HERE, day)", "index(name: \"booking_tenant_id_room_code_day_idx\")")]
+    public async Task In_a_declare_what_names_the_member_names_the_whole_relation(
+        string rule,
+        string removed
+    )
+    {
+        const string members = "id: Int @primary; tenant_id: Int; day: Int; ";
+
+        var value = Booking(members + "room_code: String", rule, "room_code");
+        var relation = Booking(members + "room: Room by (tenant_id shared, code)", rule, "room");
+        var removal = Altering("remove " + removed);
+
+        await Assert.That(Sql(value, Declaring(Change))).IsEqualTo(Sql(relation));
+        await Assert.That(Sql(value, Declaring(Change), removal)).IsEqualTo(Sql(relation, removal));
+    }
+
+    [Test]
+    public async Task In_a_declare_the_whole_key_becomes_a_relation()
+    {
+        var before = Booking("room_nick: String @primary; tenant_id: Int", "", "");
+
+        var said = Replayed.Said(
+            before,
+            Declaring("rename room_nick to room; alter room: Room by (nick)")
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
     [Test]
     public async Task The_whole_key_stays_a_value_where_the_entity_comes_later()
     {
@@ -243,6 +338,13 @@ public sealed class MemberConversionReplayTests
 
     private static string Altering(string changes) =>
         $"module app; alter entity Booking {{ {changes} }}";
+
+    private static string Declaring(string changes) =>
+        $"module app; declare {{ alter entity Booking {{ {changes} }} }} run {{ sql {{ SELECT 1 }} }}";
+
+    // Without the place, which is that of the 'alter'.
+    private static string MessageOf(string said) =>
+        said[(said.IndexOf("): ", System.StringComparison.Ordinal) + 1)..];
 
     private static string Sql(params string[] migrations) =>
         Replayed.Sql(Replayed.State(migrations));
