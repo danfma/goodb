@@ -65,9 +65,77 @@ internal sealed class SchemaLinker
     {
         var linker = new SchemaLinker(files);
 
-        return WithoutWhatReachesBrokenFiles([
-            .. files.Select(x => linker.Linked(x, convention, database)),
-        ]);
+        return WithoutWhatReachesBrokenFiles(
+            WithoutWhatAnotherFileSaysBetter(
+                files,
+                [.. files.Select(x => linker.Linked(x, convention, database))]
+            )
+        );
+    }
+
+    // What the schema says of a 'by (…)' that the parser refused takes the place of what the parser said, also where a
+    // trait of another file wrote it. What the entities of several files find in one trait is said once (#144).
+    private static List<SchemaModel> WithoutWhatAnotherFileSaysBetter(
+        IReadOnlyList<SchemaModel> files,
+        List<SchemaModel> linked
+    )
+    {
+        var saidByTheSchema = new HashSet<LocationInfo>(
+            linked.SelectMany(
+                (file, i) =>
+                    file
+                        .Diagnostics.Where(x =>
+                            x.Descriptor == DiagnosticDescriptors.InvalidReferenceKeyClause
+                            && !files[i].Diagnostics.Contains(x)
+                        )
+                        .Select(x => x.Location)
+                        .OfType<LocationInfo>()
+            )
+        );
+
+        var told = new HashSet<DiagnosticInfo>();
+
+        var byPath = Enumerable
+            .Range(0, linked.Count)
+            .OrderBy(i => linked[i].FilePath, System.StringComparer.Ordinal);
+
+        foreach (var i in byPath.ToList())
+        {
+            var file = linked[i];
+            var kept = new List<DiagnosticInfo>();
+            var isToldElsewhere = false;
+
+            foreach (var diagnostic in file.Diagnostics)
+            {
+                // What the parser said gives way to the schema, and what the schema said is told in one file.
+                var isKept =
+                    diagnostic.Descriptor != DiagnosticDescriptors.InvalidReferenceKeyClause
+                    || (
+                        files[i].Diagnostics.Contains(diagnostic)
+                            ? diagnostic.Location is not { } location
+                                || !saidByTheSchema.Contains(location)
+                            : told.Add(diagnostic)
+                    );
+
+                if (isKept)
+                {
+                    kept.Add(diagnostic);
+                }
+                else
+                {
+                    isToldElsewhere = true;
+                }
+            }
+
+            // A file whose error another file says is left unread all the same.
+            linked[i] = file with
+            {
+                Diagnostics = new EquatableArray<DiagnosticInfo>([.. kept]),
+                LeavesMembersOut = file.LeavesMembersOut || isToldElsewhere,
+            };
+        }
+
+        return linked;
     }
 
     // What is wrong with an entity is reported in its own file. One that reaches it would be lowered against it, so
@@ -144,24 +212,18 @@ internal sealed class SchemaLinker
         // Without the members that a broken alias or a refused trait leaves out, the rules would find only what follows from that.
         if (!file.LeavesMembersOut)
         {
-            var ofSchema = SchemaValidator.Validate(
-                file.Entities,
-                file.Reached,
-                convention,
-                pending.Traits,
-                [.. file.Sessions],
-                database,
-                isEntity,
-                isRecord
+            diagnostics.AddRange(
+                SchemaValidator.Validate(
+                    file.Entities,
+                    file.Reached,
+                    convention,
+                    pending.Traits,
+                    [.. file.Sessions],
+                    database,
+                    isEntity,
+                    isRecord
+                )
             );
-
-            // What the schema says of a 'by (…)' that the parser refused takes the place of what the parser said (#144).
-            diagnostics.RemoveAll(x =>
-                x.Descriptor == DiagnosticDescriptors.InvalidReferenceKeyClause
-                && ofSchema.Any(y => y.Descriptor == x.Descriptor && y.Location == x.Location)
-            );
-
-            diagnostics.AddRange(ofSchema);
 
             diagnostics.AddRange(EntityMemberNames.Problems(file.Records, convention));
 
