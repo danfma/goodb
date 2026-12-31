@@ -752,6 +752,8 @@ internal sealed class EntityAlteration
             {
                 Database.Replace(owner, renamed, Database.Touch(location));
             }
+
+            Database.RenameKeptPart(owner, member, from, to);
         }
     }
 

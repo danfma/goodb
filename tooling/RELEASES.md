@@ -138,6 +138,14 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   `external entity`. The removal now stands first in the `declare`, or before the external entity is declared anew. There
   it is an `alter entity` of its own, whose SQL Goodb writes. The same holds of a `unique` that is removed by its name.
 
+### Migrations — a kept table keeps its keys over a part that is renamed (#225)
+
+- With `Booking` kept and `unique(room.id, day)` on it, a rename of `id` in the key of `Room` removed the constraint from
+  the table on PostgreSQL, and nothing said so. A primary key over such a part made the migration refused. The table now
+  keeps both, over the columns that it had.
+- `migration create` knows the names that such a table has. It wrote an index or a constraint of another entity under a name
+  that is taken, and the file was refused; it now says who has the name.
+
 ### Indexes — a part of a reference (096, #143)
 
 - `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that

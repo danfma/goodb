@@ -170,6 +170,39 @@ internal sealed class ReplayedSchema(
         );
     }
 
+    /// <summary>
+    /// The names that the table of a kept entity has for its keys and its indexes: they are of the columns that its
+    /// references had when it was kept, whatever their targets have now.
+    /// </summary>
+    public (IReadOnlyList<string> Keys, IReadOnlyList<string> Indexes) NamesKeptBy(KeptEntity kept)
+    {
+        var entity = kept.Entity;
+        var targets = SourceGeneration.Replay.KeptColumns.TargetsOf(
+            ReachedFrom(kept.Module),
+            kept.References,
+            kept.Shared
+        );
+        var table = EntityTables.NameOf(entity, convention);
+
+        return (
+            [
+                .. entity
+                    .Constrained()
+                    .Where(x =>
+                        x.Constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                    )
+                    .Select(x => entity.NameOf(x.Constraint, x.Owner, targets, convention)),
+            ],
+            [
+                .. entity
+                    .Indexes.Select(x =>
+                        IndexDefinitions.NameOf(entity, x, table, targets, convention)
+                    )
+                    .OfType<string>(),
+            ]
+        );
+    }
+
     // The key of a target may have changed since the entity was kept, and a constraint may name a part that it has no more.
     private EntityModel WithoutPartsThatLeft(EntityModel entity, ReferenceTargets targets)
     {

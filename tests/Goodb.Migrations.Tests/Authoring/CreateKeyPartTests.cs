@@ -1110,6 +1110,51 @@ public class CreateKeyPartTests
         await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
     }
 
+    // The part is not in the key any more, and the kept table still has what was named after it (225).
+    [Test]
+    [Arguments("index(enrollment.id, seat, name: \"taken\")", "taken", "an index")]
+    [Arguments("unique(enrollment.id, seat, name: \"taken\")", "taken", "a constraint")]
+    [Arguments("unique(enrollment.id, seat)", "sheet_enrollment_id_seat_key", "a constraint")]
+    [Arguments("index(enrollment.id, seat)", "sheet_enrollment_id_seat_idx", "an index")]
+    public async Task The_name_of_what_is_over_a_part_stays_taken_while_its_table_is_kept(
+        string rule,
+        string name,
+        string kind
+    )
+    {
+        const string sheet = "code: Int @primary; seat: Int; enrollment: Enrollment;";
+
+        string[] changes =
+        [
+            "declare { alter entity Enrollment { remove primary(tenant_id, id); "
+                + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }",
+            "alter entity Enrollment { rename id to other }",
+        ];
+
+        foreach (var change in changes)
+        {
+            string[] migrations =
+            [
+                $"create module school; create entity Enrollment {Keyed}; "
+                    + $"create entity Sheet {{ {sheet} rules {{ {rule} }} }}",
+                "module school; keep entity Sheet",
+                $"module school; {change}",
+            ];
+
+            var enrollment = change.StartsWith("declare", System.StringComparison.Ordinal)
+                ? "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, number) } }"
+                : "entity Enrollment { tenant_id: Int; other: Int; number: Int; rules { primary(tenant_id, other) } }";
+
+            var project =
+                $"module school; {enrollment} "
+                + $"entity Page {{ id: Int @primary; seat: Int @index(name: \"{name}\") }}";
+
+            await Assert
+                .That(Schemas.Created(migrations, project))
+                .Contains($"\"{name}\" is the name of {kind} that `school.Sheet` keeps");
+        }
+    }
+
     // The migration that keeps the entity is the one that gave it the index.
     [Test]
     public async Task An_index_that_was_added_as_its_entity_was_kept_goes_with_the_part()

@@ -529,6 +529,145 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
     }
 
+    // A kept table keeps the key over a part as it was, whatever becomes of the part meanwhile (225).
+    [Test]
+    [Arguments(
+        "unique(enrollment.id, seat)",
+        "UNIQUE (enrollment_id, seat)",
+        "sheet_enrollment_id_seat_key"
+    )]
+    [Arguments(
+        "unique(enrollment.id, seat, name: \"one_seat\")",
+        "UNIQUE (enrollment_id, seat)",
+        "one_seat"
+    )]
+    [Arguments("unique(enrollment.id)", "UNIQUE (enrollment_id)", "sheet_enrollment_id_key")]
+    [Arguments("primary(enrollment.id, seat)", "PRIMARY KEY (enrollment_id, seat)", "sheet_pkey")]
+    public async Task A_kept_table_keeps_its_key_over_a_part_that_is_renamed_or_leaves(
+        string key,
+        string definition,
+        string name
+    )
+    {
+        const string rename = "alter entity Enrollment { rename id to code }";
+        const string rekeyed =
+            "declare { alter entity Enrollment { remove primary(tenant_id, id); add primary(tenant_id, number) } } run {}";
+
+        var id = key.StartsWith("primary", System.StringComparison.Ordinal)
+            ? ""
+            : "code: Int @primary; ";
+
+        var first = Authored(
+            SchemaState.Empty,
+            Keyed + $"entity Sheet {{ {id}seat: Int; enrollment: Enrollment; rules {{ {key} }} }}"
+        );
+
+        string[][] histories =
+        [
+            [first, "module school; keep entity Sheet", $"module school; {rename}"],
+            [first, $"module school; keep entity Sheet; {rename}"],
+            [first, "module school; keep entity Sheet", $"module school; {rekeyed}"],
+            [
+                first,
+                $"module school; keep entity Sheet; {rename}",
+                "module school; alter entity Enrollment { rename code to id }",
+            ],
+        ];
+
+        // Another member takes the name that the part had.
+        histories =
+        [
+            .. histories,
+            [
+                first,
+                "module school; keep entity Sheet",
+                $"module school; {rename}; alter entity Enrollment {{ rename tenant_id to id }}",
+            ],
+        ];
+
+        await Task.WhenAll(histories.Select(KeepsAsync));
+
+        async Task KeepsAsync(string[] texts)
+        {
+            await using var database = await AppliedDatabase.CreateAsync();
+
+            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+                Directory(texts)
+            );
+
+            await Assert.That(report.Refusal?.Message).IsNull();
+
+            await Assert
+                .That(
+                    await database.RowsAsync(
+                        "SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint "
+                            + $"WHERE conrelid = 'school.sheet'::regclass AND conname = '{name}'"
+                    )
+                )
+                .IsEquivalentTo([$"{name} {definition}"]);
+
+            await using var sqlite = SqliteAppliedDatabase.Create();
+            await sqlite.AppliesAsync(texts);
+
+            await Assert
+                .That(await sqlite.TableSqlAsync("school.sheet"))
+                .Contains(
+                    definition.Replace("(", "(\"").Replace(", ", "\", \"").Replace(")", "\")")
+                );
+        }
+    }
+
+    // It comes back under the name that the part has now, and goes where the part left (225).
+    [Test]
+    [Arguments("unique(enrollment.id, seat)")]
+    [Arguments("unique(enrollment.id, seat, name: \"one_seat\")")]
+    public async Task A_kept_entity_comes_back_with_its_unique_after_the_part_was_renamed(
+        string key
+    )
+    {
+        var sheet =
+            $"entity Sheet {{ code: Int @primary; seat: Int; enrollment: Enrollment; rules {{ {key} }} }}";
+
+        var isNamed = key.Contains("name:", System.StringComparison.Ordinal);
+        const string was = "sheet_enrollment_id_seat_key";
+        const string now = "sheet_enrollment_code_seat_key";
+
+        var project =
+            Keyed.Replace(" id:", " code:").Replace(", id)", ", code)")
+            + sheet.Replace("enrollment.id", "enrollment.code");
+
+        string[] kept =
+        [
+            Authored(SchemaState.Empty, Keyed + sheet),
+            "module school; keep entity Sheet",
+            "module school; alter entity Enrollment { rename id to code }",
+        ];
+
+        var restored = Authored(Replayed(kept), project);
+        await Assert.That(restored).DoesNotContain("unique(");
+
+        var run =
+            "postgres::sql { ALTER TABLE school.sheet RENAME COLUMN enrollment_id TO enrollment_code; "
+            + (isNamed ? "" : $"ALTER TABLE school.sheet RENAME CONSTRAINT {was} TO {now}; ")
+            + ForeignKey("enrollment", "code")
+            + " }; sqlite::sql { DROP TABLE \"school.sheet\"; DROP TABLE \"school.enrollment\"; "
+            + await TablesOnSqliteAsync(project)
+            + "; }";
+
+        string[] texts = [.. kept, restored.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Uniques))
+            .IsEquivalentTo(["UNIQUE (enrollment_code, seat)"]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
     // The columns stay and the name that the index had does not: the database still has the index, and has it once (096).
     [Test]
     [Arguments("index(enrollment.tenant_id, seat)", "index(tenant_id, seat)", "")]

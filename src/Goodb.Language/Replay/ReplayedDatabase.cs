@@ -376,6 +376,10 @@ internal sealed class ReplayedDatabase
     public void RenameKeyMember(ReplayedEntity entity, string from, string to) =>
         _kept.RenameMember(new KeyMember(entity.Id, from), to);
 
+    /// <summary>After a member of the target of a reference took another name, a kept owner knows the part by it.</summary>
+    public void RenameKeptPart(ReplayedEntity owner, string reference, string from, string to) =>
+        _kept.RenamePart(owner, reference, from, to);
+
     /// <summary>After a member was dropped, no other one is what is kept of the keys that were read through it.</summary>
     public void DropKeyMember(ReplayedEntity entity, string member) =>
         _kept.RenameMember(new KeyMember(entity.Id, member), string.Empty);

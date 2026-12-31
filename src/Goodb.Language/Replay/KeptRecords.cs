@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -208,6 +209,38 @@ internal sealed class KeptRecords
         {
             ChangeColumns(x => x.IsOfAKey ? x.With(part => part.WithMember(from, to)) : null);
         }
+    }
+
+    /// <summary>
+    /// After a member of what a reference of a kept entity refers to took another name. The columns stay as they were, and
+    /// what names a part of the reference finds them by the name that the part has now.
+    /// </summary>
+    public void RenamePart(ReplayedEntity entity, string reference, string from, string to)
+    {
+        if (entity.Kept is not { } kept)
+        {
+            return;
+        }
+
+        var at = kept.References.FindIndex(x => x.Member == reference);
+
+        if (at >= 0)
+        {
+            kept.References[at] = kept.References[at] with
+            {
+                Held = Renamed(kept.References[at].Held),
+            };
+        }
+
+        if (kept.Shared.TryGetValue(reference, out var shared))
+        {
+            kept.Shared[reference] = shared with { Columns = Renamed(shared.Columns) };
+        }
+
+        Record(entity);
+
+        ReferenceColumn[] Renamed(IReadOnlyList<ReferenceColumn> columns) =>
+            [.. columns.Select(x => x.WithPartRenamed(from, to))];
     }
 
     /// <summary>Gives the parts of keys the names that they have, by the entity whose key it is.</summary>

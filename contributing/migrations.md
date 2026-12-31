@@ -23,6 +23,9 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
 - `remove index(name: …)` finds an index by its name, which is derived from its columns. One over a part that left the key
   of its target has no column to derive it from, so the replay holds its last columns (`IndexMember.HeldColumns`),
   after each change and not only where a file ends: one file may make the index and take the part away.
+- A kept table has the columns that its references had (`KeptColumn.Held`), each with the name that its part has now: a
+  rename of the part changes it there too (`KeptRecords.RenamePart`), as in the keys and the indexes that name it. Without
+  that, the lowering finds no column for a key of the kept table and drops it from the database.
 - In a `declare`, a change of a key may give other names to what is named after the columns of a reference to it, also
   between two statements, where a part leaves. `create` writes the removal of such an index before every block that
   changes a key, and of a `unique` that is removed by its name where a block before its own would change that name.

@@ -100,6 +100,7 @@ internal static class HeldNameRule
         var left = match.GoneEntities.Concat(match.LeftBehind).ToList();
 
         return OfKeptTables(left)
+            .Concat(OfTablesKeptBefore(match, replayed))
             .Concat(OfKeptColumns(match, replayed, blockage, left))
             .Concat(OfLeavingMembers(match, blockage))
             .Concat(OfBlockedEntities(match, blockage));
@@ -118,6 +119,27 @@ internal static class HeldNameRule
                     ))
                     .Concat(IndexesOf(entity))
             );
+
+    // The shape of a table that was kept before has the columns that its references would have now, and not what is over a
+    // part that left the key of a target. The table has both under the names that they had (225).
+    private static IEnumerable<HeldName> OfTablesKeptBefore(
+        SchemaMatch match,
+        ReplayedSchema replayed
+    ) =>
+        match
+            .LeftBehind.Where(x => !x.Model.IsExternal)
+            .SelectMany(entity =>
+            {
+                var (keys, indexes) = replayed.NamesKeptBy(
+                    replayed.Kept(entity.Module, entity.Name)!
+                );
+
+                return keys.Select(x => Held(x, HeldKind.Constraint))
+                    .Concat(indexes.Select(x => Held(x, HeldKind.Index)));
+
+                HeldName Held(string name, HeldKind kind) =>
+                    new(entity.Table.Schema!, entity.QualifiedName, Member: null, name, kind);
+            });
 
     // Those of a table that stays as it is: a member that is kept alone takes the indexes over it away (063).
     private static IEnumerable<HeldName> IndexesOf(EntityShape entity) =>
