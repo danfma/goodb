@@ -242,7 +242,7 @@ mutation add_hits(name: String, hits: Int, total: Decimal) {
 }
 
 # Every name the database or the generated code uses is a parameter's to take.
-mutation merge_with_reserved_names(name: String, excluded: Int, session: Int, statement: Decimal, writer: String, reader: Int, result: Int, old: Int) {
+mutation merge_with_reserved_names(name: String, excluded: Int, command: Int, statement: Decimal, writer: String, reader: Int, result: Int, old: Int) {
   insert Tally t matched by t.name {
     t.name = name
     t.hits = excluded
@@ -250,7 +250,7 @@ mutation merge_with_reserved_names(name: String, excluded: Int, session: Int, st
     t.label = writer
   }
   else update {
-    t.hits += excluded + session + reader + result + old
+    t.hits += excluded + command + reader + result + old
     t.total += statement
     t.label += writer
   }

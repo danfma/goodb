@@ -508,9 +508,9 @@ stream query batch_memos(id: Uuid) {
 }
 
 # Feature 016: parameters called like the locals of the generated method, or like a C# keyword.
-mutation add_widget_named_like_locals(session: Uuid, class: String, writer: Int) {
+mutation add_widget_named_like_locals(command: Uuid, class: String, writer: Int) {
   insert Widget w {
-    w.id = session
+    w.id = command
     w.name = class
     w.quantity = writer
   } returning w

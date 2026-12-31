@@ -918,6 +918,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             || test.Operand is NameExpression or ItemExpression or JsonValueExpression
             || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
+            || IsLengthOfMember(test.Operand)
             || test.Operand is AggregateCallExpression;
 
         if (!isTested)
@@ -962,6 +963,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
     }
+
+    // The length of a member, which is missing where the member is.
+    private static bool IsLengthOfMember(Expression value) =>
+        value is FunctionExpression { IsOfTheDatabase: false, Arguments: [NameExpression] } call
+        && call.Name == LanguageFunctions.Length.Name;
 
     private Operand? Membership(MembershipExpression membership)
     {

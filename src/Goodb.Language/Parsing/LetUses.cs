@@ -87,9 +87,16 @@ internal static class LetUses
     {
         foreach (var expression in expressions)
         {
-            if (expression is NameExpression name)
+            // What stands after 'in' is a parameter to the parser, and may be a 'let' that names a collection.
+            var first = expression switch
             {
-                var first = name.Segments[0].Text;
+                NameExpression name => name.Segments[0].Text,
+                ParameterExpression parameter => parameter.Name,
+                _ => null,
+            };
+
+            if (first is not null)
+            {
                 uses[first] = (uses.TryGetValue(first, out var found) ? found : 0) + weight;
                 continue;
             }
