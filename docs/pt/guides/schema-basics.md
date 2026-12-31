@@ -225,7 +225,7 @@ entity Order {
 
 `@default(value)` recebe um literal do tipo do membro, verificado como os valores de `@min` e `@one_of`, `std::now()` para um `DateTime`, ou uma [função do banco de dados](#um-default-dado-por-uma-função). O membro do [`index`](references-and-collections.md#list-com-um-index) de uma `List` também é preenchido, com a próxima posição. O insert grava o valor, então ele vale mesmo sobre uma tabela sem o default; o DDL e as migrations também o colocam na coluna, de modo que um membro obrigatório com default pode ser adicionado a uma tabela que já tem linhas. Em um default JSON, cada aspa é escrita como `\"`: `@default("{\"a\": \"b\"}")`.
 
-Uma chave não tem default, com duas exceções. Um membro de uma chave de **vários** membros pode receber um [valor de sessão](../../guides/multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`, e o único membro de uma chave pode receber uma [função](#um-default-dado-por-uma-função), já que cada linha ganha outro valor. Um literal ou `std::now()` em uma chave, um valor de sessão em uma chave de um membro só e uma função em uma parte de uma chave de vários são `ORM156`. Uma referência não aceita `@default`.
+Uma chave não tem default, com duas exceções. Um membro de uma chave de **vários** membros pode receber um [valor de sessão](multi-tenancy.md#o-tenant-na-chave), `@default(session::tenant_id)`, e o único membro de uma chave pode receber uma [função](#um-default-dado-por-uma-função), já que cada linha ganha outro valor. Um literal ou `std::now()` em uma chave, um valor de sessão em uma chave de um membro só e uma função em uma parte de uma chave de vários são `ORM156`. Uma referência não aceita `@default`.
 
 ### Um default dado por uma função
 
@@ -309,7 +309,7 @@ A chave primária e cada constraint unique são as chaves que um [upsert](mutati
 
 ## Valores de sessão e policies
 
-`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `@policy(tenant_id == session::tenant_id)` antes de uma entidade ou de um trait restringe cada sessão às próprias linhas (`@postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `@policy`, `ORM696`). Veja [multi-tenancy](../../guides/multi-tenancy.md), com o que uma policy não protege.
+`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `@policy(tenant_id == session::tenant_id)` antes de uma entidade ou de um trait restringe cada sessão às próprias linhas (`@postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `@policy`, `ORM696`). Veja [multi-tenancy](multi-tenancy.md), com o que uma policy não protege.
 
 ## Exemplo atual
 

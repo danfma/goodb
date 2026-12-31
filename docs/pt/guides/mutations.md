@@ -160,7 +160,7 @@ entity Order {
 | `@concurrency` | O Goodb: 0 no insert, `+ 1` em cada `update` | Só com `overwrite`, em um `insert`; é lido e comparado em qualquer lugar |
 | [o `index` de uma `List`](references-and-collections.md#list-com-um-index) | A instrução de um `insert` que o omite: a próxima posição do dono | Sim, com uma atribuição simples |
 
-Um `@default(session::name)` é um default desses, também em um membro de uma [chave de vários membros](../../guides/multi-tenancy.md#the-tenant-in-the-key): o `insert` continua retornando a chave inteira.
+Um `@default(session::name)` é um default desses, também em um membro de uma [chave de vários membros](multi-tenancy.md#o-tenant-na-chave): o `insert` continua retornando a chave inteira.
 
 <!-- example:uses order_entity -->
 ```goql
