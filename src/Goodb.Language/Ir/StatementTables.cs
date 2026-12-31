@@ -306,6 +306,11 @@ internal static class StatementTables
                 VisitExpr(n.Operand, tables);
                 break;
 
+            case SameKeyValueExpr s:
+                VisitExpr(s.Column, tables);
+                VisitExpr(s.Value, tables);
+                break;
+
             case ArithmeticExpr a:
                 VisitExpr(a.Left, tables);
                 VisitExpr(a.Right, tables);

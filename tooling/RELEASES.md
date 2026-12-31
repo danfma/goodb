@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — `matched by` takes a `unique` with `nulls: same` (101, #339)
+
+- `matched by` named no `unique(…, nulls: same)` (`ORM090`). It does now, in every form, and there **a missing value meets the row whose
+  member is missing**: `update Menu m matched by m.room_id == room_id, … else insert same` saves the one menu without a room.
+- `==` in a `where` does not change, nor does `matched by` over any other key. A reference, a `Map` key and `GetAsync` go on not relying on it.
+- A list with `else update` or `else keep` that leaves a member of such a key out is `ORM582`; write `= null`.
+
 ### Language, migrations — `@materialized` and `refresh`, a view that keeps its rows (099, #276)
 
 - `@materialized` before a `view` has PostgreSQL keep its rows. After its query, `rules` takes `primary`, `unique` and `index`, which

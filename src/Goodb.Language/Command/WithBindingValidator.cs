@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
@@ -17,6 +18,7 @@ internal sealed class WithBindingValidator(
     string mutationName,
     string moduleName,
     EntityCatalog entities,
+    NamingConvention convention,
     List<DiagnosticInfo> diagnostics
 )
 {
@@ -74,6 +76,9 @@ internal sealed class WithBindingValidator(
                 NameOf(assignment.Value) is { } name
                 && _values.TryGetValue(name, out var bound)
                 && bound.IsNullable
+                && !ConflictTarget
+                    .Of(command.Name, command.Conflict!, root, entities, convention)
+                    .MeetsWhenMissing(assignment.WrittenTarget, root, entities, convention)
             )
             {
                 isValid = Report(

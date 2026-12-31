@@ -377,7 +377,9 @@ included.
   (`ORM510`).
 - It stands beside `where:`, `name:` and the call of a function, whose null is one value too. `index(…)` does not take it.
 - It is an index and **not a constraint** on both databases, as one with `where:`: no reference, `Map` key or `GetAsync`
-  relies on it, and `matched by` does not name it. `else discard` alone meets it.
+  relies on it.
+- An [upsert](mutations.md#upsert-matched-by--else) names one without the call of a function: `matched by p.shop, p.code` meets the row without a code when
+  the code is missing. `==` in a `where` still finds no row with a missing value.
 
 ### What Only PostgreSQL Has
 

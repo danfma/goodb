@@ -121,6 +121,7 @@ internal sealed class SqlRewriter(
             ExistsExpr x => Exists(x, own),
             GroupExpr g => DropsGroups ? Next(g.Inner) : g with { Inner = Next(g.Inner) },
             IsNullExpr n => n with { Operand = Next(n.Operand) },
+            SameKeyValueExpr s => s with { Value = Next(s.Value) },
             NegateExpr n => n with { Operand = Next(n.Operand) },
             ComplementExpr c => c with { Operand = Next(c.Operand) },
             CastExpr c => c with { Operand = Next(c.Operand) },

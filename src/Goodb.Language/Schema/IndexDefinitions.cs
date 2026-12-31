@@ -212,11 +212,7 @@ internal static class IndexDefinitions
             key.AddRange(
                 KeyColumnsOf(entity, member, columns)
                     .Where(seen.Add)
-                    .Select(x => new IndexColumn(x, member.Descending)
-                    {
-                        HasSameNulls = nullable.Contains(x),
-                        IsDecimal = decimals.Contains(x),
-                    })
+                    .Select(x => KeyColumn(x, member.Descending, nullable, decimals))
             );
         }
 
@@ -250,6 +246,46 @@ internal static class IndexDefinitions
             ]),
         };
     }
+
+    /// <summary>The columns of an index over members whose nulls it takes for one value (101).</summary>
+    public static IReadOnlyList<IndexColumn> SameNullColumns(
+        EntityModel entity,
+        IndexModel index,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
+        NamingConvention convention
+    )
+    {
+        if (!index.AreNullsSame)
+        {
+            return [];
+        }
+
+        var references = EntityColumns.ToOne(entity).ToDictionary(x => x.Name, columnsOf);
+        var columns = EntityColumns.ColumnsByMember(entity, columnsOf, convention);
+        var nullable = NullableIn(entity, index, references, convention);
+        var decimals = DecimalsIn(entity, references, convention);
+
+        return
+        [
+            .. index
+                .Members.SelectMany(x => KeyColumnsOf(entity, x, columns))
+                .Distinct()
+                .Where(nullable.Contains)
+                .Select(x => KeyColumn(x, isDescending: false, nullable, decimals)),
+        ];
+    }
+
+    private static IndexColumn KeyColumn(
+        string column,
+        bool isDescending,
+        HashSet<string> nullable,
+        HashSet<string> decimals
+    ) =>
+        new(column, isDescending)
+        {
+            HasSameNulls = nullable.Contains(column),
+            IsDecimal = decimals.Contains(column),
+        };
 
     // The columns whose nulls the index takes for one value: none, unless it says so (101).
     private static HashSet<string> NullableIn(

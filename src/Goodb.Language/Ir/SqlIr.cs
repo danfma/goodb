@@ -153,7 +153,11 @@ internal sealed record SelectKeptRowsStatement(
     EquatableArray<ColumnExpr> Key,
     EquatableArray<SqlValue> KeyValues,
     bool OrderByItem
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>The columns of the key where a missing value meets a missing one (101).</summary>
+    public EquatableArray<string> SameNulls { get; init; } = new([]);
+}
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key, of one unique constraint or of a partial unique index; none
@@ -168,6 +172,12 @@ internal sealed record ConflictResolution(
 {
     /// <summary>The condition of the partial unique index over the key (063), or null for a constraint.</summary>
     public CheckCondition? Condition { get; init; }
+
+    /// <summary>The columns of the key whose nulls the index takes for one value (101); none for a constraint.</summary>
+    public IReadOnlyList<IndexColumn> SameNulls { get; init; } = [];
+
+    /// <summary>Whether <paramref name="column"/> is one of <see cref="SameNulls"/>.</summary>
+    public bool HasSameNulls(string column) => SameNulls.Any(x => x.Column == column);
 
     /// <summary>
     /// The columns of the table, which the condition may read whether an insert from a list (055) writes them or not;
@@ -742,6 +752,12 @@ internal sealed record ExistsExpr(
 internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
 
 internal sealed record IsNullExpr(SqlExpr Operand, bool Negated) : SqlExpr;
+
+/// <summary>
+/// Whether a column has a value or both are missing, as a unique index whose nulls are the same (101) holds two rows for
+/// one, and written so that the database finds the row by that index.
+/// </summary>
+internal sealed record SameKeyValueExpr(ColumnExpr Column, SqlExpr Value) : SqlExpr;
 
 /// <summary>Arithmetic between two numbers already of <paramref name="Type"/>, the type of its result.</summary>
 internal sealed record ArithmeticExpr(

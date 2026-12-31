@@ -68,7 +68,8 @@ internal sealed class TargetKeyMatcher<TEntity>(
         HashSet<string> wantedColumns
     ) =>
         referredModel.UniqueIndexesOverMembers.Any(index =>
-            UniqueKeys.Columns(
+            index.HoldsNullsApart
+            && UniqueKeys.Columns(
                 index.Members.Select(m => m.Name),
                 x => ColumnsOfMember(referred, referredModel, x)
             )

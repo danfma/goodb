@@ -1591,6 +1591,54 @@ create entity Account { id: Int @primary; email: String; name: String; nick: Str
 create module index_nulls
 create entity Tag { id: Int @primary; shop: Int; code: String?; price: Decimal?; parent: Tag?; rules { unique(shop, code, nulls: same); unique(price, parent, nulls: same, where: shop > 1) } }
 
+create module same_null_keys
+create session tenant: Int
+create session clearance: Int
+create entity Room { id: Int @primary }
+create entity HouseMenu {
+  id: Int @primary
+  room: Room?
+  week: Int
+  price: Decimal?
+  meals: String
+  version: Int
+  rules {
+    unique(room, week, price, nulls: same)
+  }
+}
+create entity Shift {
+  id: Int @primary
+  code: String?
+  day: Int?
+  active: Bool
+  note: String
+  rules {
+    unique(code, day, nulls: same, where: active)
+  }
+}
+create entity HiddenNote {
+  id: Int @primary
+  tenant_id: Int @default(session::tenant)
+  code: String?
+  level: Int
+  body: String
+  rules {
+    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(level <= session::clearance)
+    unique(tenant_id, code, nulls: same)
+  }
+}
+create entity HallLocker {
+  id: Int @primary
+  hall: Int
+  code: String?
+  note: String
+  rules {
+    unique(hall, code)
+    unique(hall, code, nulls: same, name: "locker_one_without_code")
+  }
+}
+
 create module key_parts
 create entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } }
 create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; marks: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { unique(tenant_id, enrollment.id, sheet_date) } }

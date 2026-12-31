@@ -80,6 +80,7 @@ internal static class SqlInspect
             ExistsExpr x => !skipsSubqueries && AnyInExists(x, visit),
             GroupExpr g => visit(g.Inner),
             IsNullExpr n => visit(n.Operand),
+            SameKeyValueExpr s => visit(s.Column) || visit(s.Value),
             ArithmeticExpr a => visit(a.Left) || visit(a.Right),
             NegateExpr n => visit(n.Operand),
             BitExpr b => visit(b.Left) || visit(b.Right),

@@ -307,7 +307,13 @@ internal static class MutationJudge
             return false;
         }
 
-        var bindingValues = new WithBindingValidator(command.Name, module, entities, diagnostics);
+        var bindingValues = new WithBindingValidator(
+            command.Name,
+            module,
+            entities,
+            convention,
+            diagnostics
+        );
         var valuesOk = bindingValues.ValidateInBindings(command);
 
         return mainOk && bindingValues.ValidateInMain(command, root) && valuesOk;

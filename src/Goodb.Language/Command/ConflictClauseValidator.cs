@@ -43,6 +43,7 @@ internal sealed class ConflictClauseValidator(
             .. Target(),
             .. MissingKeyValues(),
             .. PositionLeftOut(),
+            .. MissingKeyOfItems(),
             .. conflict.Action switch
             {
                 ConflictAction.Ignore => Ignored(),
@@ -74,11 +75,18 @@ internal sealed class ConflictClauseValidator(
             : ConflictTarget.Of(command.Name, conflict, root, entities, convention)
                 as ConflictTarget.Refused;
 
-    // NULL meets no row, so each call of an 'update … matched by' would insert one more (083).
-    private IEnumerable<DiagnosticInfo> MissingKeyValues() =>
-        command
+    // NULL meets no row, so each call of an 'update … matched by' would insert one more (083), unless two nulls are one
+    // value to the 'unique' (101).
+    private IEnumerable<DiagnosticInfo> MissingKeyValues()
+    {
+        var target = ConflictTarget.Of(command.Name, conflict, root, entities, convention);
+
+        return command
             .Assignments.Take(conflict.MatchedByAssignmentCount)
-            .Where(x => MayBeMissing(x.Value))
+            .Where(x =>
+                MayBeMissing(x.Value)
+                && !target.MeetsWhenMissing(x.WrittenTarget, root, entities, convention)
+            )
             .Select(x =>
                 ReportAt(
                     DiagnosticDescriptors.InvalidMatchedByOrElse,
@@ -87,6 +95,7 @@ internal sealed class ConflictClauseValidator(
                     ConflictClause.MissingKeyValue(x.WrittenTarget)
                 )
             );
+    }
 
     // What a 'with' binding holds is for WithBindingValidator to tell.
     private bool MayBeMissing(CommandValue value) =>
@@ -123,6 +132,43 @@ internal sealed class ConflictClauseValidator(
             .FirstOrDefault(x => x.Name == name.Segments[1].Text);
 
         return member is { Value.IsNullable: true } or { Reference.IsRequired: false };
+    }
+
+    // What the statement looks for twice in a list, and the row that an item meets, it finds by what the insert writes.
+    private IEnumerable<DiagnosticInfo> MissingKeyOfItems()
+    {
+        if (
+            command.Rows is null
+            || command.LeavesAssignmentsOut
+            || conflict.IsForAnyKey
+            || conflict.IsIgnore
+        )
+        {
+            yield break;
+        }
+
+        var written = command
+            .Assignments.Select(x => x.Column)
+            .Concat(
+                InsertOmissions.Of(command, root, entities, convention).BySchema.Select(x => x.Name)
+            )
+            .Distinct()
+            .ToList();
+
+        var leftOut = ConflictTarget
+            .Of(command.Name, conflict, root, entities, convention)
+            .SameNulls.FirstOrDefault(x => !written.Any(y => Writes(y, [x.Column!])));
+
+        if (leftOut is not null)
+        {
+            var member = conflict.Key.First(x => ColumnsOf([x])!.Contains(leftOut.Column!));
+
+            yield return Report(
+                DiagnosticDescriptors.ConflictTargetUnreliableInList,
+                command.Name,
+                $"the insert leaves out '{member}' (write '{command.Alias}.{member} = null' for no value)"
+            );
+        }
     }
 
     // The next position of an owner is one that none of its elements has.
@@ -352,6 +398,12 @@ internal sealed class ConflictClauseValidator(
                 "the 'matched by' target is a partial unique index"
             );
 
+            yield break;
+        }
+
+        // Two items without the member meet one row there, as two with one value do.
+        if (resolved is ConflictTarget.WholeIndex)
+        {
             yield break;
         }
 
