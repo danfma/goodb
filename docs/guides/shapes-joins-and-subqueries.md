@@ -573,7 +573,8 @@ query statement_page(account: Uuid) {
 `any`, `all`, `count`, `sum`, `average`, `min`, and `max` are built-in functions that take a collection (`count(c.orders)`), a `let`
 of one (`count(matching)`), or a query directly without inner parentheses (`sum(from o in c.orders select o.total)`), in any
 clause. `count` and `any` do not need `select` when counting or testing rows (write `select distinct` to count distinct values:
-`count(from o in c.orders select distinct o.code)`). `all` takes a query that selects a `Bool`; `sum`, `average`, `min`, and
+`count(from o in c.orders select distinct o.code)`; before a parenthesis it is the same word, `select distinct (o.code ?? "")`,
+unless the schema declares a `function distinct`, which `distinct(…)` then calls). `all` takes a query that selects a `Bool`; `sum`, `average`, `min`, and
 `max` take a query that selects one value (or a `let` / entity-backed value collection of one). A filter through them never
 repeats the rows of the outer query.
 

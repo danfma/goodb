@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### `select distinct` before a parenthesis (#291)
+
+`select distinct (s.code ?? "")` selects the distinct values of the expression. It was read as the call of a function
+`distinct` (`ORM372`). Where a schema declares `function distinct`, `distinct(…)` is still the call of it, and no program
+that built changes.
+
 ### Editors — completion offers a reference where a member is selected
 
 - In `select { a.title; a.| }`, of a query or of a `view`, the to-one references of the row are offered with its values.
