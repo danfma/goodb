@@ -908,7 +908,7 @@ internal static class AnnotationReader
     {
         if (!tokens.Accept(TokenKind.LeftParen))
         {
-            return ReadValue(tokens, name) is { } one ? one with { Location = location } : null;
+            return ReadMember(tokens, name) is { } one ? one with { Location = location } : null;
         }
 
         var items = new List<AnnotationArgument>();
@@ -933,12 +933,13 @@ internal static class AnnotationReader
 
             var at = tokens.LocationOf(tokens.Current);
 
-            items.Add(
-                new AnnotationArgument(null, tokens.Advance().Text, TokenKind.Identifier)
-                {
-                    Location = at,
-                }
-            );
+            // A part is read here too, so that what refuses it says why (096).
+            if (ReadMember(tokens, name: null) is not { } member)
+            {
+                return null;
+            }
+
+            items.Add(member with { Location = at });
         } while (tokens.Accept(TokenKind.Comma));
 
         if (tokens.IsAtCursor)

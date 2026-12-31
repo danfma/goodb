@@ -332,6 +332,21 @@ public sealed class KeyPartNameTests
         "takes a member"
     )]
     [Arguments(
+        "postgres::index(sheet_date, include: enrollment.id);",
+        "ORM510",
+        "'include:' takes whole members"
+    )]
+    [Arguments(
+        "postgres::index(sheet_date, include: (tenant_id, enrollment.id));",
+        "ORM510",
+        "'include:' takes whole members"
+    )]
+    [Arguments(
+        "postgres::index(sheet_date, include: (enrollment.id.id));",
+        "ORM510",
+        "'include:' takes whole members"
+    )]
+    [Arguments(
         "postgres::index(enrollment.id, tenant_id, using: \"hash\");",
         "ORM510",
         "one column"

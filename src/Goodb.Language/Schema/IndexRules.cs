@@ -136,6 +136,17 @@ internal static class IndexRules
 
         foreach (var member in index.Include)
         {
+            if (member.IsPart)
+            {
+                yield return Refused(
+                    member.Location,
+                    $"'include:' takes whole members, and '{member.Name}' of '{entity.Name}' is a part of one; "
+                        + $"write '{PartName.MemberOf(member.Name)}', or name the part in the key of the index"
+                );
+
+                continue;
+            }
+
             if (ProblemOfMember(entity, member, members, columns) is { } problem)
             {
                 yield return problem;
