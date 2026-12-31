@@ -341,6 +341,92 @@ public class CreateKeyPartTests
         }
     }
 
+    // The columns are the same, and the name is not: the index goes with the reference, and the project still has it.
+    [Test]
+    [Arguments("index(enrollment.tenant_id, seat);", "index(tenant_id, seat);")]
+    [Arguments(
+        "unique(enrollment.tenant_id, seat, where: seat > 0);",
+        "unique(tenant_id, seat, where: seat > 0);"
+    )]
+    [Arguments(
+        "index(enrollment.tenant_id, seat, name: \"by_seat\");",
+        "index(tenant_id, seat, name: \"by_seat\");"
+    )]
+    public async Task An_index_that_goes_with_its_reference_is_added_under_the_name_that_stays(
+        string before,
+        string after
+    )
+    {
+        var first = Schemas.Created([], [Schema(before, "id: Int @primary; " + Shared[0])]);
+
+        string[] project = [Schema(after, "id: Int @primary; seat: Int; tenant_id: Int;")];
+
+        var second = Schemas.Created([first], project);
+
+        await Assert.That(second).Contains("keep enrollment");
+        await Assert.That(second).Contains($"add {after[..^1]}");
+        await Assert.That(second).DoesNotContain("remove index");
+        await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
+    }
+
+    // A reference with no column of its own is named whole, and leaves the column of a member under its index.
+    [Test]
+    public async Task An_index_over_a_reference_that_shares_every_part_is_added_once_the_reference_goes()
+    {
+        const string room = "module app; entity Room { id: Int @primary; code: String @unique } ";
+
+        var first = Schemas.Created(
+            [],
+            [
+                room
+                    + "entity Booking { id: Int @primary; room_code: String; seat: Int; "
+                    + "room: Room by (code shared with room_code); rules { index(room, seat) } }",
+            ]
+        );
+
+        string[] project =
+        [
+            room
+                + "entity Booking { id: Int @primary; room_code: String; seat: Int; rules { index(room_code, seat) } }",
+        ];
+
+        var second = Schemas.Created([first], project);
+
+        await Assert.That(second).Contains("add index(room_code, seat)");
+        await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
+    }
+
+    // The reference stays and stops to name the part, under a key of one member and under one of two.
+    [Test]
+    [Arguments("index(student.tenant_id, seat);", "index(tenant_id, seat);")]
+    [Arguments(
+        "unique(student.tenant_id, seat, where: seat > 0);",
+        "unique(tenant_id, seat, where: seat > 0);"
+    )]
+    [Arguments("unique(student.tenant_id, seat);", "unique(tenant_id, seat);")]
+    [Arguments("unique(student.tenant_id);", "unique(tenant_id);")]
+    public async Task What_names_a_shared_part_is_written_anew_when_its_reference_stops_sharing(
+        string before,
+        string after
+    )
+    {
+        const string single =
+            "module school; entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
+        const string composite =
+            "module school; entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id) } } ";
+        const string members = "entity Sheet { id: Int @primary; seat: Int; tenant_id: Int; ";
+
+        foreach (var student in new[] { single, composite })
+        {
+            var shared =
+                $"{student}{members}student: Student by (tenant_id shared, id); rules {{ {before} }} }}";
+            var own = $"{student}{members}student: Student; rules {{ {after} }} }}";
+
+            await Assert.That(Problem(shared, own)).IsNull();
+            await Assert.That(Problem(own, shared, own)).IsNull();
+        }
+    }
+
     private const string Keyed =
         "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
 

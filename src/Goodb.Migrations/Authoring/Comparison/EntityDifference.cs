@@ -43,11 +43,11 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
 
     /// <summary>Indexes that the project has and the migrations do not, under that name.</summary>
     public IReadOnlyList<ComparedIndex> NewIndexes =>
-        [.. After.Indexes.Where(x => !Before.Indexes.Any(x.IsSameAs))];
+        [.. After.Indexes.Where(x => !Before.Indexes.Any(y => StaysAs(y, x)))];
 
     /// <summary>Indexes that the migrations give and the project does not have under that name.</summary>
     public IReadOnlyList<ComparedIndex> GoneIndexes =>
-        [.. Before.Indexes.Where(x => !After.Indexes.Any(x.IsSameAs))];
+        [.. Before.Indexes.Where(x => !After.Indexes.Any(y => StaysAs(x, y)))];
 
     public bool IsEmpty =>
         !IsTableChanged
@@ -58,6 +58,11 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
         && GoneConstraints.Count == 0
         && NewIndexes.Count == 0
         && GoneIndexes.Count == 0;
+
+    // The members change under the declaration that the migrations have, which then has to say the same as the other.
+    private bool StaysAs(ComparedIndex before, ComparedIndex after) =>
+        before.IsSameAs(after)
+        && After.HasOneMeaningFor(before.Declaration.WrittenNames, after.Declaration.WrittenNames);
 
     private static bool HaveTheSame(
         IReadOnlyList<ComparedConstraint> before,

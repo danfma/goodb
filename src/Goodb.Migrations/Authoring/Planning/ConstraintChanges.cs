@@ -105,7 +105,10 @@ internal sealed class ConstraintChanges
             .ToList();
 
         var removed = standing
-            .Where(x => !pair.Target.Constraints.Any(x.IsSameAs) || restated.Any(x.IsSameAs))
+            .Where(x =>
+                !pair.Target.Constraints.Any(y => StaysAs(x, y, pair.Target))
+                || restated.Any(x.IsSameAs)
+            )
             .ToList();
 
         var present = standing.Except(removed).Concat(restated).ToList();
@@ -113,6 +116,19 @@ internal sealed class ConstraintChanges
 
         return new ConstraintChanges(pair, convention, removed, added);
     }
+
+    // A 'unique' that names a part goes on naming it, and the reference may have it no more under the same columns.
+    private static bool StaysAs(
+        ComparedConstraint before,
+        ComparedConstraint after,
+        EntityShape target
+    ) =>
+        before.IsSameAs(after)
+        && (
+            before is not { Role: ConstraintRole.Unique, Declaration.Targets: { Count: > 0 } names }
+            || after.Declaration is not { Targets: { Count: > 0 } others }
+            || target.HasOneMeaningFor(names, others)
+        );
 
     // What keeping a member takes with it, and what restating one does, is not removed again. A key stays until it is
     // removed: none of its members can be kept before.

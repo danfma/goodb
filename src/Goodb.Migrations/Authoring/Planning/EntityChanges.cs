@@ -622,6 +622,12 @@ internal sealed class EntityChanges
 
     private void Index(IReadOnlyList<string> gone)
     {
+        // What a 'declare' adds under a name would go with it, were it removed afterwards.
+        var declaredNames = _pair
+            .Difference.NewIndexes.Where(x => x.Declaration.NamedMembers.Any(_declared.Has))
+            .Select(x => x.DatabaseName)
+            .ToHashSet(SqliteNameComparer.Instance);
+
         foreach (var index in _pair.Difference.GoneIndexes)
         {
             var members = index.Declaration.NamedMembers.ToList();
@@ -635,7 +641,7 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Removal,
                 new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}"),
-                members.Any(_declared.Has)
+                members.Any(_declared.Has) || declaredNames.Contains(index.DatabaseName)
             );
         }
 

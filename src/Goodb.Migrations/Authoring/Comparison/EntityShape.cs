@@ -67,6 +67,10 @@ internal sealed record EntityShape(
     public IReadOnlyDictionary<string, ReferenceOwnColumn> OwnColumns { get; init; } =
         new Dictionary<string, ReferenceOwnColumn>(System.StringComparer.Ordinal);
 
+    /// <summary>The columns that each member has, and each part of a reference under its <see cref="PartName"/>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ColumnsByName { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
+
     /// <summary>The constraints that are not over one member alone: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
@@ -88,6 +92,25 @@ internal sealed record EntityShape(
     /// <summary>The entity that a reference of this one goes to, of this module or of another (049).</summary>
     public QualifiedEntityName TargetOf(MemberShape reference) =>
         QualifiedEntityName.Meant(Module, reference.Type);
+
+    /// <summary>
+    /// Whether two lists of names are the same columns here. A name that is of nothing here is the same as none: what
+    /// was declared with it cannot stay, though its columns may (040, 096).
+    /// </summary>
+    public bool HasOneMeaningFor(IEnumerable<string> names, IEnumerable<string> others) =>
+        ColumnsOf(names) is { } columns
+        && ColumnsOf(others) is { } same
+        && columns.SequenceEqual(same);
+
+    // Null when one of them is of nothing here.
+    private List<string>? ColumnsOf(IEnumerable<string> names)
+    {
+        var written = names.ToList();
+
+        return written.All(ColumnsByName.ContainsKey)
+            ? [.. written.SelectMany(x => ColumnsByName[x]).Distinct()]
+            : null;
+    }
 
     public bool RefersTo(QualifiedEntityName entity) =>
         Members.Any(x => x.IsReference && TargetOf(x) == entity);

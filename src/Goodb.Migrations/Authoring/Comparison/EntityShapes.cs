@@ -72,6 +72,11 @@ internal static class EntityShapes
         )
         {
             OwnColumns = ownColumns,
+            ColumnsByName = EntityColumns.ColumnsByMember(
+                entity,
+                x => targets.ColumnsOf(entity, x, convention),
+                convention
+            ),
             CollectionTables =
             [
                 .. SourceGeneration
