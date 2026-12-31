@@ -40,7 +40,8 @@ internal static class EntityDeclarations
             .Concat(SharingATable(schemas, convention, database))
             .Concat(DifferingInCaseAlone(schemas, convention, database))
             .Concat(RelationNameRules.Problems(schemas, convention, database))
-            .Concat(ProjectExtensions.Clashes(schemas));
+            .Concat(ProjectExtensions.Clashes(schemas))
+            .Concat(NoOverlapRules.WithoutExtension(schemas, database));
 
     /// <summary>
     /// ORM013 for each entity a module declares more than once, naming the files; ORM432 where one declaration is of an

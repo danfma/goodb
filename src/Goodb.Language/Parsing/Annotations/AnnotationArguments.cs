@@ -14,6 +14,9 @@ internal static class AnnotationArguments
     public const string Include = "include";
     public const string Where = "where";
 
+    /// <summary>The members that two rows have alike for their periods to be compared (108).</summary>
+    public const string Per = "per";
+
     /// <summary>Whether two nulls are two values to a <c>unique</c>, as they are without it (101).</summary>
     public const string DistinctNulls = "distinct_nulls";
 
@@ -48,6 +51,7 @@ internal static class AnnotationArguments
     private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
+    private static readonly string[] OfNoOverlap = [Per, Where, Name, CheckLanguage.Argument];
 
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
@@ -71,7 +75,8 @@ internal static class AnnotationArguments
 
         return IsIndex(definition, annotation)
                 ? (
-                    isMember ? OfMemberIndex
+                    definition.Name == AnnotationCatalog.NoOverlap ? OfNoOverlap
+                    : isMember ? OfMemberIndex
                     : definition.Name == AnnotationCatalog.Unique ? OfUniqueIndex
                     : OfIndex
                 )
@@ -87,11 +92,11 @@ internal static class AnnotationArguments
     }
 
     /// <summary>
-    /// Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>, with the call of a
-    /// function or with <c>distinct_nulls: false</c> (101).
+    /// Whether it declares an index (063): <c>@index</c>, a <c>no_overlap</c> (108), or a <c>@unique</c> with
+    /// <c>where:</c>, with the call of a function or with <c>distinct_nulls: false</c> (101).
     /// </summary>
     public static bool IsIndex(AnnotationDefinition definition, Annotation annotation) =>
-        definition.Name == AnnotationCatalog.Index
+        definition.Name is AnnotationCatalog.Index or AnnotationCatalog.NoOverlap
         || (
             definition.Name == AnnotationCatalog.Unique
             && (annotation.IsConditional || annotation.HasCall || annotation.AreNullsSame)
@@ -159,11 +164,11 @@ internal static class AnnotationArguments
                 return $"'{argument.Name}:' is written twice";
             }
 
-            if (argument.Name == Include)
+            if (argument.Name is Include or Per)
             {
                 if (argument.Kind != TokenKind.Identifier && argument.Items.Count == 0)
                 {
-                    return "'include:' takes a member, or members in parentheses";
+                    return $"'{argument.Name}:' takes a member, or members in parentheses";
                 }
 
                 continue;
@@ -222,11 +227,11 @@ internal static class AnnotationArguments
                 or AnnotationCatalog.Force;
 
     private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
-        (definition.Constraint == ConstraintKind.Check || IsOfAnIndex(definition))
+        (
+            definition.Constraint == ConstraintKind.Check
+            || AnnotationCatalog.ReadsAsAnIndex(definition.Name)
+        )
         && argument == CheckLanguage.Argument;
-
-    private static bool IsOfAnIndex(AnnotationDefinition definition) =>
-        definition.Name is AnnotationCatalog.Index or AnnotationCatalog.Unique;
 
     private static string? PositionalFault(
         AnnotationDefinition definition,
@@ -235,6 +240,14 @@ internal static class AnnotationArguments
     )
     {
         var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
+
+        if (definition.Name == AnnotationCatalog.NoOverlap)
+        {
+            return positional.Count == 2 && positional.All(x => x.Kind == TokenKind.Identifier)
+                ? null
+                : "it takes the start and the end of a period, which are two members, as in "
+                    + "'postgres::no_overlap(starts, ends, per: room)'";
+        }
 
         if (definition.Name == AnnotationCatalog.Index)
         {

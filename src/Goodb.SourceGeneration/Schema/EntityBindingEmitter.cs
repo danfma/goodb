@@ -286,10 +286,13 @@ internal static class EntityBindingEmitter
         writer.Line();
     }
 
-    // Only an entity with an index says so, the others take what the interface gives.
+    // Only an entity with an index says so, the others take what the interface gives. The rule of a period is made with
+    // the table, and added to none that is there (108).
     private static void EmitIndexSql(SourceWriter writer, CreateTableStatement createTable)
     {
-        if (createTable.Indexes.Count == 0)
+        var indexes = createTable.Indexes.Where(x => x.Period is null).ToList();
+
+        if (indexes.Count == 0)
         {
             return;
         }
@@ -304,8 +307,8 @@ internal static class EntityBindingEmitter
             x =>
                 string.Join(
                     "; ",
-                    createTable
-                        .Indexes.Select(index =>
+                    indexes
+                        .Select(index =>
                             x.Render(new CreateIndexStatement(createTable.Table, index, true))
                         )
                         .Where(sql => sql.Length > 0)

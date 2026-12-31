@@ -557,10 +557,47 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string SameNullsClause => " NULLS NOT DISTINCT";
 
+    protected override IEnumerable<string> PeriodElements(IndexDef index) =>
+        index.Period is { } period ? [PeriodDefinition(index, period)] : [];
+
+    // What the periods are compared for stands first, so that a filter by it alone reads the index well.
+    private string PeriodDefinition(IndexDef index, PeriodDef period)
+    {
+        var equalities = index
+            .Columns.Select(x => x.Column!)
+            .Where(x => x != period.Start && x != period.End)
+            .Select(x => Quote(x) + " WITH =");
+
+        // SQL comes in the parentheses that the clause asks for.
+        var condition = index.Condition switch
+        {
+            null => string.Empty,
+            SqlCondition x => " WHERE " + IndexCondition(x),
+            { } x => " WHERE (" + IndexCondition(x) + ")",
+        };
+
+        return $"CONSTRAINT {Quote(index.Name)} EXCLUDE USING gist ("
+            + string.Join(", ", equalities.Append(PeriodRange(period) + " WITH &&"))
+            + ")"
+            + condition;
+    }
+
+    /// <summary>The range of a period of a row: with its start, and without its end.</summary>
+    public string PeriodRange(PeriodDef period) =>
+        $"{period.Range}({Quote(period.Start)}, {Quote(period.End)})";
+
     // CREATE INDEX IF NOT EXISTS acquires a SHARE lock and checks table ownership even when the index already exists.
     // Check to_regclass first so EnsureCreated skips existing indexes without locking or requiring table ownership.
     protected override string RenderCreateIndex(CreateIndexStatement create)
     {
+        if (create.Index.Period is { } period)
+        {
+            return "ALTER TABLE "
+                + QualifyTable(create.Table)
+                + " ADD "
+                + PeriodDefinition(create.Index, period);
+        }
+
         var statement = base.RenderCreateIndex(create);
 
         if (!create.IfNotExists)

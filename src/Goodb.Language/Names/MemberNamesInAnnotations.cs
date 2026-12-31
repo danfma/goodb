@@ -59,9 +59,9 @@ internal static class MemberNamesInAnnotations
 
             var included = isOfEntity
                 ? annotation.Arguments.SelectMany(x =>
-                    x.Name == AnnotationArguments.Include && x.Items.Count > 0 ? [.. x.Items]
-                    : x.Name == AnnotationArguments.Include ? new[] { x }
-                    : []
+                    x.Name is not (AnnotationArguments.Include or AnnotationArguments.Per) ? []
+                    : x.Items.Count > 0 ? [.. x.Items]
+                    : new[] { x }
                 )
                 : [];
 

@@ -549,7 +549,7 @@ internal static class AnnotationReader
     )
     {
         var arguments = new List<AnnotationArgument>();
-        var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
+        var isOfAnIndex = AnnotationCatalog.ReadsAsAnIndex(name.Text);
 
         var condition =
             hasCondition || isOfAnIndex
@@ -757,7 +757,7 @@ internal static class AnnotationReader
     {
         var location = tokens.LocationOf(tokens.Current);
 
-        if (forms.IsOfAnIndex && name == AnnotationArguments.Include)
+        if (forms.IsOfAnIndex && name is AnnotationArguments.Include or AnnotationArguments.Per)
         {
             return ReadNames(tokens, name!, location);
         }
@@ -912,7 +912,7 @@ internal static class AnnotationReader
         };
     }
 
-    // 'include: a' or 'include: (a, b)'; null once what cannot be read is reported.
+    // 'include: a' or 'include: (a, b)', and 'per:' alike; null once what cannot be read is reported.
     private static AnnotationArgument? ReadNames(
         TokenStream tokens,
         string name,
@@ -965,7 +965,7 @@ internal static class AnnotationReader
             };
         }
 
-        return tokens.Expect(TokenKind.RightParen, "')' to close 'include:'")
+        return tokens.Expect(TokenKind.RightParen, $"')' to close '{name}:'")
             ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)
             {
                 Items = new EquatableArray<AnnotationArgument>([.. items]),
@@ -1312,5 +1312,6 @@ internal readonly record struct ArgumentForms(
 )
 {
     /// <summary>Whether a function of the database may be called where a member stands (101).</summary>
-    public bool TakesCallAsMember => IsOfAnIndex && IsRule;
+    public bool TakesCallAsMember =>
+        IsOfAnIndex && IsRule && Annotation != AnnotationCatalog.NoOverlap;
 }

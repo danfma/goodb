@@ -51,10 +51,20 @@ internal static class IndexRules
             }
 
             var before = diagnostics.Count;
-            diagnostics.AddRange(MemberProblems(entity, index, members, columns, database));
+
+            if (index.IsNoOverlap)
+            {
+                diagnostics.AddRange(
+                    NoOverlapRules.Problems(entity, index, members, columns, database)
+                );
+            }
+            else
+            {
+                diagnostics.AddRange(MemberProblems(entity, index, members, columns, database));
+            }
 
             // What is said of the options would be said of members that cannot be there.
-            if (diagnostics.Count == before)
+            if (diagnostics.Count == before && !index.IsNoOverlap)
             {
                 diagnostics.AddRange(OptionProblems(entity, index, columns));
 
@@ -272,7 +282,8 @@ internal static class IndexRules
         }
     }
 
-    private static DiagnosticInfo? ProblemOfMember(
+    /// <summary>What no index takes of a member, or null.</summary>
+    public static DiagnosticInfo? ProblemOfMember(
         EntityModel entity,
         IndexMember member,
         IReadOnlyList<PropertyModel> members,

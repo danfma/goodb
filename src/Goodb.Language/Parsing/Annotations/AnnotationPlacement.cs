@@ -72,6 +72,14 @@ internal static class AnnotationPlacement
                 : "'policy' goes in the 'rules' block of an 'entity', an 'abstract entity' or a 'trait'";
         }
 
+        if (definition.Name == AnnotationCatalog.NoOverlap)
+        {
+            return target.IsEntity
+                ? null
+                : "'no_overlap' is about two members and goes in the 'rules' block of an 'entity', an 'abstract entity' "
+                    + "or a 'trait'";
+        }
+
         if (target.Kind == DeclarationKind.SessionValue)
         {
             return $"'@{definition.Name}' does not go on a session value, which takes '@setting(\"…\")'";
@@ -297,7 +305,7 @@ internal static class AnnotationPlacement
     }
 
     private static bool IsAboutMembers(AnnotationDefinition definition) =>
-        definition.Name == AnnotationCatalog.Index
+        definition.Name is AnnotationCatalog.Index or AnnotationCatalog.NoOverlap
         || definition.Constraint is ConstraintKind.Primary or ConstraintKind.Unique;
 
     private static bool NamesNone(Annotation annotation) =>

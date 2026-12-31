@@ -24,6 +24,9 @@ internal static class CheckConditionReader
     private const string SqlOfAnIndex =
         "index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")";
 
+    private const string SqlOfNoOverlap =
+        "postgres::no_overlap(starts, ends, where: \"cancelled_at IS NULL\", language: \"sql\", name: \"ex_starts\")";
+
     /// <summary>
     /// Reads the condition that stands first, or reports why it cannot be read. That of an index stands after
     /// <c>where:</c>, so only its language is taken here.
@@ -31,7 +34,7 @@ internal static class CheckConditionReader
     public static WrittenCondition Read(TokenStream tokens, string annotation, bool isRule)
     {
         var isCheck = annotation == Check;
-        var isOfAnIndex = annotation is AnnotationCatalog.Index or AnnotationCatalog.Unique;
+        var isOfAnIndex = AnnotationCatalog.ReadsAsAnIndex(annotation);
         var written = isCheck || isOfAnIndex ? LanguageWritten(tokens) : null;
 
         var unknown = written is { } language && !IsLanguage(language) ? written : null;
@@ -102,10 +105,12 @@ internal static class CheckConditionReader
 
         if (language.IsSql)
         {
+            var example = annotation == AnnotationCatalog.NoOverlap ? SqlOfNoOverlap : SqlOfAnIndex;
+
             return RefuseSqlWithoutText(
                 tokens,
                 tokens.Current,
-                ExampleFor(tokens, annotation, isRule, SqlOfAnIndex, SqlOfAnIndex)
+                ExampleFor(tokens, annotation, isRule, example, example)
             );
         }
 

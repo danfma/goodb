@@ -463,7 +463,19 @@ internal sealed record IndexDef(
 
     /// <summary>The columns of <c>include:</c>.</summary>
     public EquatableArray<string> Include { get; init; } = new([]);
+
+    /// <summary>
+    /// The period that no two rows of the index share a moment of (108), whose columns stand last in the key; null for an
+    /// index of any other kind. PostgreSQL has one of these as a constraint of the table.
+    /// </summary>
+    public PeriodDef? Period { get; init; }
 }
+
+/// <summary>A period of a row: from the start on, and before the end (108).</summary>
+/// <param name="Range">The function of PostgreSQL that makes a range of the two columns.</param>
+/// <param name="Start">The column of the start.</param>
+/// <param name="End">The column of the end, whose null is no end.</param>
+internal sealed record PeriodDef(string Range, string Start, string End);
 
 /// <summary>Creates an index of a table that is there.</summary>
 /// <param name="Table">The table.</param>

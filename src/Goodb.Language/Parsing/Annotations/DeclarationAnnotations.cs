@@ -479,6 +479,20 @@ internal static class DeclarationAnnotations
             return null;
         }
 
+        if (definition.Name == AnnotationCatalog.NoOverlap && annotation.Database is null)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                AnnotationCatalog.NoOverlapOfPostgreSqlAlone(
+                    annotation.IsNamedAsRule,
+                    AnnotationCatalog.NoOverlap
+                )
+            );
+
+            return null;
+        }
+
         if (AnnotationArguments.IsOfAnIndexOnAConstraint(definition, annotation))
         {
             tokens.Report(
@@ -684,7 +698,7 @@ internal static class DeclarationAnnotations
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check
-        || definition.Name == AnnotationCatalog.Index
+        || definition.Name is AnnotationCatalog.Index or AnnotationCatalog.NoOverlap
         || (target.RepeatsConstraints && definition.Constraint is not null)
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity)
         || definition.Name == AnnotationCatalog.Policy;
@@ -765,7 +779,9 @@ internal static class DeclarationAnnotations
             return index;
         }
 
-        return SqlOf(tokens, annotation, text, index.SqlName, "an index") is { } sql
+        var subject = index.IsNoOverlap ? "a 'no_overlap'" : "an index";
+
+        return SqlOf(tokens, annotation, text, index.SqlName, subject) is { } sql
             ? index with
             {
                 Sql = sql,
@@ -780,13 +796,14 @@ internal static class DeclarationAnnotations
         AnnotationTarget target
     )
     {
-        var members = target.IsEntity
-            ? annotation.Arguments.Where(x => x.Name is null).Select(MemberOf).ToArray()
+        // Those of 'per:' stand first in the index of periods (108), and no other annotation takes it.
+        IndexMember[] members = target.IsEntity
+            ?
+            [
+                .. Listed(AnnotationArguments.Per),
+                .. annotation.Arguments.Where(x => x.Name is null).Select(MemberOf),
+            ]
             : [new IndexMember(target.Name, false, annotation.Location)];
-
-        var include = annotation.Arguments.FirstOrDefault(x =>
-            x.Name == AnnotationArguments.Include
-        );
 
         return new IndexModel(
             new EquatableArray<IndexMember>(members),
@@ -797,17 +814,19 @@ internal static class DeclarationAnnotations
         )
         {
             AreNullsSame = annotation.AreNullsSame,
+            IsNoOverlap = definition.Name == AnnotationCatalog.NoOverlap,
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),
-            Include = include is null
-                ? new EquatableArray<IndexMember>([])
-                : new EquatableArray<IndexMember>([
-                    .. (include.Items.Count > 0 ? [.. include.Items] : new[] { include }).Select(
-                        MemberOf
-                    ),
-                ]),
+            Include = new EquatableArray<IndexMember>([.. Listed(AnnotationArguments.Include)]),
         };
+
+        // 'name: a' and 'name: (a, b)'.
+        IEnumerable<IndexMember> Listed(string name) =>
+            annotation
+                .Arguments.Where(x => x.Name == name)
+                .SelectMany(x => x.Items.Count > 0 ? [.. x.Items] : new[] { x })
+                .Select(MemberOf);
 
         IndexMember MemberOf(AnnotationArgument argument)
         {

@@ -118,6 +118,22 @@ internal sealed record IndexModel(
     /// <summary>Whether two nulls are one value to it, as <c>distinct_nulls: false</c> says (101).</summary>
     public bool AreNullsSame { get; init; }
 
+    /// <summary>
+    /// Whether it is a <c>postgres::no_overlap</c> (108), which PostgreSQL has as an exclusion constraint and its index:
+    /// the last two members are the start and the end of a period, and those before are of <c>per:</c>. It is always
+    /// <see cref="IsPostgreSqlOnly"/>, and never <see cref="IsUnique"/>: it is the key of nothing.
+    /// </summary>
+    public bool IsNoOverlap { get; init; }
+
+    /// <summary>The members of <c>per:</c>, of a <see cref="IsNoOverlap"/>.</summary>
+    public IEnumerable<IndexMember> Per => Members.Take(Members.Count - 2);
+
+    /// <summary>The start of the period, of a <see cref="IsNoOverlap"/>.</summary>
+    public IndexMember Start => Members[Members.Count - 2];
+
+    /// <summary>The end of the period, of a <see cref="IsNoOverlap"/>.</summary>
+    public IndexMember End => Members[Members.Count - 1];
+
     /// <summary>Whether it was written <c>@postgres::index</c>, which SQLite creates nothing for.</summary>
     public bool IsPostgreSqlOnly { get; init; }
 

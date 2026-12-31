@@ -7,7 +7,13 @@ internal static class RuleNaming
 {
     /// <summary>Whether the annotation name is one of the entity-level rules that belong in <c>rules { … }</c>.</summary>
     public static bool IsEntityRule(string name) =>
-        name is "primary" or "unique" or "check" or "index" or "policy";
+        name
+            is "primary"
+                or "unique"
+                or "check"
+                or "index"
+                or "policy"
+                or AnnotationCatalog.NoOverlap;
 
     /// <summary>
     /// Whether what is read here has to be written in <c>rules</c> though it is not: it stands in the block with an

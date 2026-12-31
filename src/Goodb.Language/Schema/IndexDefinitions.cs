@@ -52,7 +52,7 @@ internal static class IndexDefinitions
             .Indexes.Select(x =>
                 DefinitionOf(entity, table, x, members, columns, references, convention, functions)
             )
-            // One whose call is refused is none: the build says why, and goes on.
+            // One whose call or period is refused is none: the build says why, and goes on.
             .OfType<IndexDef>()
             .ToList();
 
@@ -139,7 +139,7 @@ internal static class IndexDefinitions
 
         var included = index.Include.Select(column).Distinct();
 
-        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
+        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{index.Period?.Range}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
     }
 
     public static bool IsSame(IndexDef first, IndexDef second) =>
@@ -180,6 +180,19 @@ internal static class IndexDefinitions
         DeclaredFunctions functions
     )
     {
+        PeriodDef? period = null;
+
+        if (index.IsNoOverlap)
+        {
+            // A replay may pass by a type that is none of a period while the rule is still there.
+            if (PeriodTypes.PeriodOf(index, members, columns) is not { } declared)
+            {
+                return null;
+            }
+
+            period = declared;
+        }
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var key = new List<IndexColumn>();
         var nullable = NullableIn(entity, index, references, convention);
@@ -238,6 +251,7 @@ internal static class IndexDefinitions
             IsNameWritten = index.SqlName is not null,
             AreNullsSame = index.AreNullsSame,
             IsPostgreSqlOnly = index.IsPostgreSqlOnly,
+            Period = period,
             Method = index.Method is { } method ? IndexAccessMethod.From(method) : null,
             Include = new EquatableArray<string>([
                 .. index
@@ -353,7 +367,9 @@ internal static class IndexDefinitions
             ? ConstraintNames.OfEntity(ConstraintKind.Primary, table, [.. columns])
             : ConstraintNames.Of(
                 $"{table}_{string.Join("_", columns)}",
-                index.IsUnique ? "key" : "idx"
+                index.IsUnique ? "key"
+                    : index.IsNoOverlap ? "excl"
+                    : "idx"
             );
 
     // What a member gives the derived name: its columns, and for a call the function and the columns that it reads. Empty

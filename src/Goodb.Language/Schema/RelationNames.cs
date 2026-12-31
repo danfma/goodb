@@ -138,8 +138,8 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 owner,
                 index.Name,
                 definition,
-                $"an index of the kept '{entity}'",
-                RelationScope.Schema,
+                $"{NounOf(index)} of the kept '{entity}'",
+                ScopeOf(index),
                 null,
                 table
             )
@@ -382,8 +382,8 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
             yield return Of(
                 index.Name,
                 $"index {ownTable} {IndexDefinitions.Described(index)}",
-                $"an index of '{entity.Name}'",
-                RelationScope.Schema
+                $"{NounOf(index)} of '{entity.Name}'",
+                ScopeOf(index)
             ) with
             {
                 IsWritten = index.IsNameWritten,
@@ -488,6 +488,13 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         kind is ConstraintIrKind.Unique or ConstraintIrKind.PrimaryKey
             ? RelationScope.TableAndSchema
             : RelationScope.Table;
+
+    // A rule of periods is a constraint of its table and an index of the schema, as a key is (108).
+    private static RelationScope ScopeOf(IndexDef index) =>
+        index.Period is null ? RelationScope.Schema : RelationScope.TableAndSchema;
+
+    private static string NounOf(IndexDef index) =>
+        index.Period is null ? "an index" : "a 'no_overlap'";
 
     [System.Flags]
     private enum RelationScope

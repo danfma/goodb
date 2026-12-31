@@ -11,7 +11,7 @@ internal static class MembersBesideCursor
 {
     /// <summary>
     /// The members of the parentheses whose first token is at <paramref name="first"/>: those before what has a name, and
-    /// those of <c>include:</c>, which has none of the key.
+    /// those of <c>include:</c>, which has none of the key, or of <c>per:</c>.
     /// </summary>
     public static IReadOnlyList<string> In(IReadOnlyList<Token> tokens, int first)
     {
@@ -21,7 +21,11 @@ internal static class MembersBesideCursor
         while (tokens[end].Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
             if (
-                tokens[end] is { Kind: TokenKind.Identifier, Text: AnnotationArguments.Include }
+                tokens[end]
+                    is {
+                        Kind: TokenKind.Identifier,
+                        Text: AnnotationArguments.Include or AnnotationArguments.Per
+                    }
                 && tokens[end + 1].Kind == TokenKind.Colon
                 && tokens[end + 2].Kind == TokenKind.LeftParen
             )

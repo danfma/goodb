@@ -482,6 +482,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             .Where(x => x.Length > 0);
 
         parts.AddRange(constraints);
+        parts.AddRange(table.Indexes.Where(x => x.Period is not null).SelectMany(PeriodElements));
 
         if (DeclaresForeignKeysInTable && table.ForeignKeys is { } foreignKeys)
         {
@@ -643,6 +644,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 Shown = key.Expression?.Written ?? key.Column!,
             },
         ];
+
+    /// <summary>
+    /// The rule of a period among the elements of its table (108), which a table is always made with. Default: none, for a
+    /// database that has no such rule.
+    /// </summary>
+    protected virtual IEnumerable<string> PeriodElements(IndexDef index) => [];
 
     /// <summary>What stands after the key of an index whose nulls are the same. Default: nothing.</summary>
     protected virtual string SameNullsClause => string.Empty;

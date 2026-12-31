@@ -53,7 +53,7 @@ internal static class ViewRulesBlock
 
     /// <summary>Whether the rule is one that a table has and a materialized view has not.</summary>
     public static bool IsOfATableAlone(string rule) =>
-        rule == AnnotationCatalog.Policy
+        rule is AnnotationCatalog.Policy or AnnotationCatalog.NoOverlap
         || AnnotationCatalog.Find(rule)?.Constraint == ConstraintKind.Check;
 
     // After the '}' of a 'select', so that 'select rules { … }' of a row of that name is a projection.

@@ -61,6 +61,7 @@ internal static class AnnotationCatalog
     public const string CSharp = "csharp";
     public const string Index = "index";
     public const string Unique = "unique";
+    public const string NoOverlap = "no_overlap";
     public const string WhenDeleted = "when_deleted";
     public const string ForeignKey = "foreign_key";
     public const string CheckedAt = "checked_at";
@@ -134,6 +135,18 @@ internal static class AnnotationCatalog
                     + RuleNaming.Quoted(isNamedAsRule, "postgres::index")
             )
         ),
+        new(
+            NoOverlap,
+            null,
+            Databases: [DatabaseName.PostgreSql],
+            Refusal: new(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                isNamedAsRule => NoOverlapOfPostgreSqlAlone(isNamedAsRule, $"sqlite::{NoOverlap}")
+            )
+        )
+        {
+            RequiresDatabase = true,
+        },
         new(WhenDeleted, null, IsArgumentRequired: true),
         new(ForeignKey, null),
         new(CheckedAt, null, IsArgumentRequired: true),
@@ -153,6 +166,17 @@ internal static class AnnotationCatalog
                 or WhenDeleted
                 or ForeignKey
                 or CheckedAt;
+
+    /// <summary>
+    /// Whether it is an index of the table, whose parentheses hold members and a <c>where:</c>. Of <c>unique</c> only its
+    /// arguments say so.
+    /// </summary>
+    public static bool ReadsAsAnIndex(string name) => name is Index or Unique or NoOverlap;
+
+    /// <summary>What is said of a <c>no_overlap</c> that is not written as one of PostgreSQL (108).</summary>
+    public static string NoOverlapOfPostgreSqlAlone(bool isNamedAsRule, string written) =>
+        $"{RuleNaming.Quoted(isNamedAsRule, written)} is refused: PostgreSQL alone can refuse periods that overlap; write "
+        + RuleNaming.Quoted(isNamedAsRule, $"postgres::{NoOverlap}(…)");
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>
     public static string NameOf(ConstraintKind kind) => All.First(x => x.Constraint == kind).Name;
