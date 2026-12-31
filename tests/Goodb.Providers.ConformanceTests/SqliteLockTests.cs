@@ -70,81 +70,52 @@ public sealed class SqliteLockTests
         await Task.WhenAll(writers);
     }
 
+    // Judged by the turns that others take while one waits, and not by a time: a busy machine makes a turn long, and
+    // never makes it another's. So nothing here has a limit of its wait.
     [Test]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]
     [Arguments(Write.Insert)]
     public async Task Waiting_writer_is_not_starved_by_sessions_writing_continuously(Write write)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        const int continuousSessions = 4;
+
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=0");
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         using var stop = new CancellationTokenSource();
 
-        var allStarted = new TaskCompletionSource(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
-
-        var startedWriters = 0;
-        var continuousCommits = 0;
+        // Ahead of a session that asks there is at most one turn of each of the others.
+        var turns = new WriteTurns(mostAhead: continuousSessions);
+        using var allStarted = new CountdownEvent(continuousSessions);
 
         var continuousWriters = Enumerable
-            .Range(0, 4)
+            .Range(0, continuousSessions)
             .Select(_ =>
-                Task.Run(async () =>
-                {
-                    await using var session = await database.Factory.OpenSessionAsync();
-                    var announced = false;
-
-                    while (!stop.IsCancellationRequested)
-                    {
-                        try
-                        {
-                            await using var transaction = await session.BeginTransactionAsync(
-                                stop.Token
-                            );
-
-                            await RunAsync(session, write, id, stop.Token);
-                            await Task.Delay(5, stop.Token);
-                            await transaction.CommitAsync(stop.Token);
-                            Interlocked.Increment(ref continuousCommits);
-
-                            if (!announced)
-                            {
-                                announced = true;
-
-                                if (Interlocked.Increment(ref startedWriters) == 4)
-                                {
-                                    allStarted.TrySetResult();
-                                }
-                            }
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            break;
-                        }
-                        catch (Exception exception)
-                        {
-                            allStarted.TrySetException(exception);
-                            throw;
-                        }
-                    }
-                })
+                Task.Run(() =>
+                    WriteContinuouslyAsync(database, write, id, turns, allStarted, stop.Token)
+                )
             )
             .ToArray();
 
         try
         {
-            await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var commitsBefore = Volatile.Read(ref continuousCommits);
-            await using var waiting = await database.Factory.OpenSessionAsync();
+            await using var waiting = await database.DataSource.OpenAsync();
 
-            for (var turn = 0; turn < 10; turn++)
+            while (!allStarted.IsSet && !continuousWriters.Any(writer => writer.IsCompleted))
             {
-                await RunAsync(waiting, write, id);
+                await Task.Delay(5);
             }
 
-            await Assert.That(Volatile.Read(ref continuousCommits)).IsGreaterThan(commitsBefore);
+            var turnsBefore = turns.Taken;
+
+            for (var round = 0; round < 10; round++)
+            {
+                await WriteInTurnAsync(waiting, write, turns);
+            }
+
+            await Assert.That(turns.MostPassedOver).IsLessThanOrEqualTo(continuousSessions);
+            await Assert.That(turns.Taken - turnsBefore).IsGreaterThan(10);
         }
         finally
         {
@@ -890,6 +861,74 @@ public sealed class SqliteLockTests
         }
     }
 
+    // Ends by itself once a session was passed over, so that the one that waits comes to its turn and the test fails.
+    private static async Task WriteContinuouslyAsync(
+        SqliteFileDatabase database,
+        Write write,
+        Guid id,
+        WriteTurns turns,
+        CountdownEvent allStarted,
+        CancellationToken stop
+    )
+    {
+        await using var session = await database.Factory.OpenSessionAsync(CancellationToken.None);
+        var announced = false;
+
+        while (!stop.IsCancellationRequested && turns.InOrder)
+        {
+            try
+            {
+                // What the call does before it first waits is to join the queue.
+                var place = new WriteTurns.Place();
+                var beginning = session.BeginTransactionAsync(stop);
+                turns.Join(place);
+                await using var transaction = await beginning;
+                turns.Take(place);
+
+                await RunAsync(session, write, id, stop);
+                await Task.Delay(5, stop);
+                await transaction.CommitAsync(stop);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            if (!announced)
+            {
+                announced = true;
+                allStarted.Signal();
+            }
+        }
+    }
+
+    // A write in a transaction of its own. Its parameters are bound after it began, which is when it has its turn.
+    private static async Task WriteInTurnAsync(IDbSession session, Write write, WriteTurns turns)
+    {
+        var place = new WriteTurns.Place();
+
+        var statement = new AdmittedStatement(
+            new PreparedStatement(SqlOf(write), _ => turns.Take(place))
+        );
+
+        var writing =
+            write == Write.UpdateReturning
+                ? session.QueryListAsync(statement, static row => row.GetValue<int>(0)).AsTask()
+                : (Task)session.ExecuteAsync(statement).AsTask();
+
+        turns.Join(place);
+        await writing;
+    }
+
+    private static string SqlOf(Write write) =>
+        write switch
+        {
+            Write.UpdateCounted => "UPDATE \"catalog.widget\" SET quantity = 7",
+            Write.UpdateReturning => RestockAll.Sql,
+            _ => "INSERT INTO \"catalog.widget\" (id, name, quantity) "
+                + "VALUES (lower(hex(randomblob(16))), 'new', 1)",
+        };
+
     private static async Task WriteRepeatedlyAsync(
         SqliteFileDatabase database,
         Write write,
@@ -924,6 +963,61 @@ public sealed class SqliteLockTests
         catch (SqliteException exception)
         {
             return exception.SqliteErrorCode;
+        }
+    }
+
+    /// <summary>
+    /// Counts the turns to write as they are taken, and keeps how often a session that waited was passed over. One that
+    /// still waits counts too, or a session that never comes to its turn would not be seen.
+    /// </summary>
+    /// <param name="mostAhead">The turns that may come before that of a session that asks.</param>
+    private sealed class WriteTurns(int mostAhead)
+    {
+        private readonly Lock _gate = new();
+        private readonly HashSet<Place> _waiting = [];
+
+        private int _taken;
+        private int _mostPassedOver;
+
+        public int Taken => Volatile.Read(ref _taken);
+
+        public int MostPassedOver => Volatile.Read(ref _mostPassedOver);
+
+        public bool InOrder => MostPassedOver <= mostAhead;
+
+        /// <summary>Called once the session is in the queue. It may have had its turn already.</summary>
+        public void Join(Place place)
+        {
+            lock (_gate)
+            {
+                if (!place.HadItsTurn)
+                {
+                    _waiting.Add(place);
+                }
+            }
+        }
+
+        /// <summary>Called by the session that has the turn, so no other takes one meanwhile.</summary>
+        public void Take(Place place)
+        {
+            lock (_gate)
+            {
+                place.HadItsTurn = true;
+                _waiting.Remove(place);
+                _taken++;
+
+                foreach (var waiting in _waiting)
+                {
+                    _mostPassedOver = Math.Max(_mostPassedOver, ++waiting.PassedOver);
+                }
+            }
+        }
+
+        public sealed class Place
+        {
+            public bool HadItsTurn { get; set; }
+
+            public int PassedOver { get; set; }
         }
     }
 }

@@ -80,5 +80,7 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
 - What the completions offer and the check refuses is named, one by one, in `KnownRefusals` of
   `CompletionAcceptanceTests`. A correction takes its lines away.
 - A test that something is fast compares growth with itself, and never a time with a limit.
+- The pool of threads can stall for seconds while other tests of the assembly run, and an `await` then goes on late. A
+  test of an order counts turns, and gives no limit to the wait (`SqliteLockTests.WriteTurns`).
 - A test of a stack runs in a process of its own that never optimises (`ColdNestingLimitTests`): the tests before it
   warm the generator up, and the frames of a method with a long `switch` are then up to ten times smaller than in a build.
