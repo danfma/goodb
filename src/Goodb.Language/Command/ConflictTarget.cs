@@ -39,7 +39,7 @@ internal abstract record ConflictTarget
         var isKey = named is not null && UniqueKeys.Of(entity).Any(IsNamed);
 
         var indexes = entity
-            .Indexes.Where(x => x.IsUnique && named is not null)
+            .UniqueIndexesOverMembers.Where(_ => named is not null)
             .Where(x => IsNamed([.. x.Members.Select(y => y.Name)]))
             .ToList();
 
@@ -162,11 +162,9 @@ internal abstract record ConflictTarget
             .Of(entity)
             .Select(x => "(" + string.Join(", ", x) + ")")
             .Concat(
-                entity
-                    .Indexes.Where(x => x.IsUnique)
-                    .Select(x =>
-                        "(" + string.Join(", ", x.Members.Select(y => y.Name)) + ") where …"
-                    )
+                entity.UniqueIndexesOverMembers.Select(x =>
+                    "(" + string.Join(", ", x.Members.Select(y => y.Name)) + ") where …"
+                )
             )
             .Distinct()
             .ToList();

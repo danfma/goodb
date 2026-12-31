@@ -241,8 +241,9 @@ internal static class RowMemberItems
             .Of(entity)
             .Concat(
                 entity
-                    .Indexes.Where(x => x.IsUnique)
-                    .Select(x => (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)])
+                    .UniqueIndexesOverMembers.Select(x =>
+                        (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)]
+                    )
                     // No target of SQLite names the number of the row with others (ORM093).
                     .Where(x =>
                         database.IsPostgreSqlAlone()

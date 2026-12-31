@@ -167,9 +167,7 @@ internal sealed class ConflictClauseValidator(
             .Of(_entity)
             .SelectMany(x => x)
             .Concat(
-                _entity
-                    .Indexes.Where(x => x.IsUnique)
-                    .SelectMany(x => x.Members.Select(y => y.Name))
+                _entity.UniqueIndexesOverMembers.SelectMany(x => x.Members.Select(y => y.Name))
             );
 
     // Without the row there is nothing to tell an optional member that is missing from a row that existed.

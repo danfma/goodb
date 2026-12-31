@@ -45,14 +45,13 @@ internal static class SqliteRefusals
 
     public static RowsThatRefuse Repeated(
         string table,
-        IReadOnlyList<string> columns,
+        IReadOnlyList<string> keys,
         string? condition = null
     )
     {
         var from = Renderer.Quote(table);
-        var names = string.Join(", ", columns.Select(Renderer.Quote));
-
-        var present = string.Join(" AND ", columns.Select(x => Renderer.Quote(x) + " IS NOT NULL"));
+        var names = string.Join(", ", keys);
+        var present = string.Join(" AND ", keys.Select(x => x + " IS NOT NULL"));
 
         // Of a partial index, only the rows that it takes repeat.
         var taken = condition is null ? present : $"{present} AND ({condition})";

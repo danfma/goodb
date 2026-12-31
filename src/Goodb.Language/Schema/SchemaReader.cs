@@ -101,7 +101,7 @@ internal static class SchemaReader
                     )
                 )
                 // Said here, as a function of another file of the module is known once every file is read (066).
-                .Concat(ModuleFunctions.Problems(schema))
+                .Concat(ModuleFunctions.Problems(schema, convention, database))
                 .Concat(UnholdablePolicies.Problems(schema, database))
                 // Warnings, which are not among those of the model: any of them would leave it unread.
                 .Concat(

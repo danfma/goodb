@@ -3,12 +3,13 @@ using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Translation;
 
-/// <summary>What the condition of an index (063) reads, as a database writes it.</summary>
+/// <summary>What the expressions of an index (063) read, as a database writes it.</summary>
 internal static class IndexConditions
 {
-    /// <summary>Whether the condition of the index may read the column.</summary>
+    /// <summary>Whether the condition of the index, or a call in its key (101), may read the column.</summary>
     public static bool Reads(IndexDef index, string column, SqlDialectRendererBase renderer) =>
-        index.Condition switch
+        index.Columns.Any(x => x.Expression?.Columns.Contains(column) == true)
+        || index.Condition switch
         {
             null => false,
             // SQL is not read (061): one that may name the column is taken to read it.

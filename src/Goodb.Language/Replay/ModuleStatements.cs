@@ -159,7 +159,7 @@ internal static class ModuleStatements
         return true;
     }
 
-    // A default of an entity of another module, among those asked about, calls a function of this one (072).
+    // An entity of another module, among those asked about, calls a function of this one (072).
     private static bool RefuseCalled(
         ReplayedMigration migration,
         ReplayedModule module,
@@ -172,18 +172,17 @@ internal static class ModuleStatements
                 migration
                     .Database.CallersOf(module, x.Name)
                     .Where(r => r.Entity.Module != module && isAsked(r.Entity))
-                    .Select(r => (r.Owner, Function: x.Name))
             )
             .FirstOrDefault();
 
-        if (called.Owner is null)
+        if (called is null)
         {
             return false;
         }
 
         migration.Refuse(
             location,
-            $"'{called.Owner}' still calls '{module.Name}.{called.Function}' in a default."
+            $"'{called.Owner}' still calls '{module.Name}.{called.Function}' in {called.Place}."
         );
 
         return true;

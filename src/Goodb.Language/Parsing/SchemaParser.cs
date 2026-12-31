@@ -745,13 +745,18 @@ internal sealed class SchemaParser
             members.DeclaredByTrait(name);
         }
 
-        DefaultCallModules.Name(members, _moduleName);
+        SchemaCallModules.Name(members, _moduleName);
         var composed = _composition.Compose(name, kind, nameToken, extends, members);
 
         var properties =
             kind != EntityKind.Concrete
                 ? composed.Properties
-                : composed.Properties.Select(x => DefaultCallModules.SeenFrom(x, _moduleName));
+                : composed.Properties.Select(x => SchemaCallModules.SeenFrom(x, _moduleName));
+
+        var indexes =
+            kind != EntityKind.Concrete
+                ? composed.Indexes
+                : composed.Indexes.Select(x => SchemaCallModules.SeenFrom(x, _moduleName));
 
         var model = new EntityModel(
             name,
@@ -770,7 +775,7 @@ internal sealed class SchemaParser
             Module = _moduleName,
             IsExternal = isExternal,
             Collections = new EquatableArray<TableCollectionModel>([.. composed.Collections]),
-            Indexes = new EquatableArray<IndexModel>([.. composed.Indexes]),
+            Indexes = new EquatableArray<IndexModel>([.. indexes]),
         };
 
         var isDeclared = _composition.Declare(model);

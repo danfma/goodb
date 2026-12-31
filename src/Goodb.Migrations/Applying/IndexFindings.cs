@@ -27,6 +27,13 @@ internal sealed record IndexFindings(string Table, string Index)
     /// </summary>
     public IndexConditionComparison? Condition { get; init; }
 
+    /// <summary>Why the expressions of its key were not compared (101), or null.</summary>
+    public string? UnreadKey { get; init; }
+
+    /// <summary>What is said of a key whose expressions were not compared.</summary>
+    public string SaidOfKey(string reason) =>
+        $"The key of index {Index} on {Table} was not compared: {reason}";
+
     /// <summary>What is said of a condition that differs or was not compared.</summary>
     public string SaidOf(IndexConditionComparison comparison) =>
         comparison switch

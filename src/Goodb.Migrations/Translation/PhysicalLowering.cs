@@ -411,8 +411,11 @@ internal static class PhysicalLowering
         );
 
         // The columns of a kept table stay when a part of the key of what it referred to is renamed, or leaves it (096).
+        // A call that is not ready makes no index by itself (101).
         bool HasColumns(IndexMember member) =>
-            named.ContainsKey(member.Name) || (isKept && member.HeldColumns.Count > 0);
+            member.Call is not null
+            || named.ContainsKey(member.Name)
+            || (isKept && member.HeldColumns.Count > 0);
 
         var typed = model.WithoutIndexes(x =>
             !x.Members.All(HasColumns)

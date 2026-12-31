@@ -25,7 +25,14 @@ internal static class IndexAgreement
         var differences = new List<string>();
 
         var key = declared
-            .Columns.Select(x => KeyColumn.From(named(x.Column), x.Descending))
+            .Columns.Select(x =>
+                x.Column is { } column
+                    ? KeyColumn.From(named(column), x.Descending)
+                    : KeyColumn.OfExpression(x.Descending) with
+                    {
+                        Expression = x.Expression!.Written,
+                    }
+            )
             .ToList();
 
         var included = declared.Include.Select(named).ToList();
@@ -52,6 +59,14 @@ internal static class IndexAgreement
         {
             differences.Add($"its key is ({Listed(found.Key)}), and not ({Listed(key)})");
         }
+
+        differences.AddRange(
+            found
+                .Key.Where(x => x is { Name: not null, Collation: not null })
+                .Select(x =>
+                    $"it orders {x.Name} by the collation {x.Collation}, which is not that of the column"
+                )
+        );
 
         if (!found.Included.ToHashSet(names).SetEquals(included))
         {

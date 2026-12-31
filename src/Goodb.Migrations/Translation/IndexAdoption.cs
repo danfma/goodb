@@ -130,7 +130,8 @@ internal sealed record IndexAdoption(
         [
             .. adopted
                 .Members.Concat(adopted.Include)
-                .Select(x => PartName.MemberOf(x.Name))
+                .SelectMany(x => x.ReadNames)
+                .Select(PartName.MemberOf)
                 .Distinct(),
         ];
 

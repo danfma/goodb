@@ -32,7 +32,7 @@ internal static class IndexSql
     private static RowsThatRefuse Repeated(CreateIndex change)
     {
         var table = Renderer.QualifyTable(change.Table);
-        var names = change.Index.Columns.Select(x => Renderer.Quote(x.Column)).ToList();
+        var names = change.Index.Columns.Select(Renderer.IndexKey).ToList();
         var listed = string.Join(", ", names);
         var present = names.Select(x => x + " IS NOT NULL");
 

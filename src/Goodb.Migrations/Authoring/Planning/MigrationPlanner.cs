@@ -202,7 +202,7 @@ internal sealed class MigrationPlanner
 
     private void WriteModules()
     {
-        var called = _project.FunctionsCalledByDefaults;
+        var called = _project.CalledFunctions;
 
         var restored = ModulesToRestore();
 
@@ -271,7 +271,7 @@ internal sealed class MigrationPlanner
     // A kept module that the plan does not restore takes no statement.
     private bool IsLive(ModuleShape module) => _replayed.Live.Module(module.Name) is not null;
 
-    // Before the entities of every module, whose defaults call them.
+    // Before the entities of every module, whose defaults and indexes call them.
     private void WriteFunctions(
         IReadOnlyCollection<(string Module, string Name)> called,
         IReadOnlyList<ModuleShape> modules
@@ -288,7 +288,7 @@ internal sealed class MigrationPlanner
                         .FunctionsOf(module.Name)
                         .Where(x => moved.All(y => y.Name != x.Name)),
                 ],
-                x => _replayed.Calls(module.Name, x)
+                x => _replayed.CallerOf(module.Name, x)
             );
 
             var calledHere = called
@@ -699,8 +699,8 @@ internal sealed class MigrationPlanner
         foreach (var module in leaving)
         {
             _migration.Add(
-                StaysCalled(module)
-                    ? KeepingLater(module)
+                StayingCallerOf(module) is { } caller
+                    ? KeepingLater(module, caller)
                     : new ChangeLine($"keep module {module}", Aside: $"drop module {module}")
             );
         }
@@ -708,7 +708,7 @@ internal sealed class MigrationPlanner
 
     // A column that stays keeps its default. A member that the schema still declares has it altered before, unless
     // nothing is written for its entity yet.
-    private bool StaysCalled(string module) =>
+    private FunctionCaller? StayingCallerOf(string module) =>
         _replayed
             .CallersOf(module)
             .Concat(
@@ -716,25 +716,31 @@ internal sealed class MigrationPlanner
                     .Where(x => x.IsRestored)
                     .SelectMany(x => _replayed.CallersOf(module, x.Kept!))
             )
-            .Any(caller =>
+            .Where(caller =>
                 caller.Entity.Module != module
                 && _leaving.All(x => x.QualifiedName != caller.Entity)
-                && (caller.IsKeptColumn || _blockage.Holds(caller.Entity) || !IsDeclared(caller))
-            );
+                && (
+                    caller.Place == CallPlace.KeptColumn
+                    || _blockage.Holds(caller.Entity)
+                    || !IsDeclared(caller)
+                )
+            )
+            .Select(x => (FunctionCaller?)x)
+            .FirstOrDefault();
 
     private bool IsDeclared(FunctionCaller caller) =>
-        _project
-            .Entity(caller.Entity.Module, caller.Entity.Entity)
-            ?.Members.Any(x => x.Name == caller.Member) == true;
+        _project.Entity(caller.Entity.Module, caller.Entity.Entity) is { } entity
+        // An index that the schema has no more goes with the changes of its entity (101).
+        && (caller.Place == CallPlace.Index || entity.Members.Any(x => x.Name == caller.Member));
 
     private static ChangeLine Restoring(string module) =>
         new($"restore module {module}", ["The database schema that was kept comes back."]);
 
-    private static ChangeLine KeepingLater(string module) =>
+    private static ChangeLine KeepingLater(string module, FunctionCaller caller) =>
         new(
             string.Empty,
             [
-                "A default that stays calls a function of this module.",
+                $"{caller.SaidFirst} that stays calls a function of this module.",
                 "After the change that ends that, write:",
                 $"keep module {module}",
             ]

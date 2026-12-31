@@ -151,7 +151,7 @@ internal sealed record TableReview(
                 Indexes =
                 [
                     .. table.Declared.Indexes.Where(x =>
-                        !x.Columns.Any(y => own.Contains(y.Column))
+                        !x.Columns.SelectMany(y => y.ReadColumns).Any(own.Contains)
                         && !x.Include.Any(own.Contains)
                         && !own.Any(y => translation.ConditionReads(x, y))
                     ),

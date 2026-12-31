@@ -41,9 +41,9 @@ internal sealed class PreparedMigration
     /// The notes of its script, which looks at no database: <see cref="Notes"/>, and that the conditions of the adopted
     /// indexes are not compared, as <c>apply</c> compares them.
     /// </summary>
-    public IReadOnlyList<string> ScriptNotes => [.. Notes, .. ConditionNotes];
+    public IReadOnlyList<string> ScriptNotes => [.. Notes, .. UncomparedNotes];
 
-    private IReadOnlyList<string> ConditionNotes { get; init; } = [];
+    private IReadOnlyList<string> UncomparedNotes { get; init; } = [];
 
     /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
     public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
@@ -146,8 +146,8 @@ internal sealed class PreparedMigration
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
-            Notes = [.. notes ?? [], .. CollationNotesOf(adopted)],
-            ConditionNotes = [.. ConditionNotesOf(adopted)],
+            Notes = [.. notes ?? [], .. OperatorClassNotesOf(adopted)],
+            UncomparedNotes = [.. UncomparedNotesOf(adopted)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
@@ -158,18 +158,18 @@ internal sealed class PreparedMigration
         };
     }
 
-    // How a unique index tells two values apart is not compared, so who adopts such an index is told.
-    private static IEnumerable<string> CollationNotesOf(
+    // How a unique index tells two values apart is its operator classes too, so who adopts such an index is told.
+    private static IEnumerable<string> OperatorClassNotesOf(
         IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
     ) =>
         adopted
             .Where(x => x.Index.Index.IsUnique)
             .Select(x =>
-                $"{x.Source}: the operator classes and collations of the adopted unique index \"{x.Index.Index.Name}\" "
+                $"{x.Source}: the operator classes of the adopted unique index \"{x.Index.Index.Name}\" "
                 + "are not compared with those of its columns, so it may take for one value what the column tells apart."
             );
 
-    private static IEnumerable<string> ConditionNotesOf(
+    private static IEnumerable<string> UncomparedNotesOf(
         IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
     ) =>
         adopted
@@ -177,6 +177,17 @@ internal sealed class PreparedMigration
             .Select(x =>
                 $"{x.Source}: the condition of the adopted index \"{x.Index.Index.Name}\" is not compared with that of "
                 + "the database."
+            )
+            .Concat(
+                adopted
+                    .Where(x =>
+                        x.Index.Index.IsUnique
+                        || x.Index.Index.Columns.Any(y => y.Expression is not null)
+                    )
+                    .Select(x =>
+                        $"{x.Source}: the calls and the collations in the key of the adopted index "
+                        + $"\"{x.Index.Index.Name}\" are not compared with those of the database."
+                    )
             );
 
     // What makes a policy, says one that is there already (049), or makes one that a table lacks.

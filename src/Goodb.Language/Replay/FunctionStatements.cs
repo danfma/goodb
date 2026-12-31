@@ -9,7 +9,7 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
-/// The statements about functions of the database that a default calls (066). Each gives whether it was applied.
+/// The statements about functions of the database that a default (066) or an index (101) calls. Each gives whether it was applied.
 /// </summary>
 internal static class FunctionStatements
 {
@@ -52,16 +52,14 @@ internal static class FunctionStatements
         // What calls it is held to the new declaration.
         var problem = migration
             .Database.CallersOf(module, declared.Name)
-            .Select(x =>
-                (x.Owner, DefaultCall.Of(x.Member, Declaring(x.Entity.Module, declared)).Problem)
-            )
+            .Select(x => (Call: x, Problem: x.ProblemWith(Declaring(x.Entity.Module, declared))))
             .FirstOrDefault(x => x.Problem is not null);
 
         if (problem.Problem is not null)
         {
             migration.Refuse(
                 declared.Location,
-                $"'{problem.Owner}' calls '{declared.Name}' in a default: {problem.Problem}."
+                $"'{problem.Call.Owner}' calls '{declared.Name}' in {problem.Call.Place}: {problem.Problem}."
             );
 
             return false;
@@ -82,14 +80,11 @@ internal static class FunctionStatements
             return false;
         }
 
-        if (
-            migration.Database.CallersOf(module, statement.Name).FirstOrDefault() is
-            { Owner: { } reader }
-        )
+        if (migration.Database.CallersOf(module, statement.Name).FirstOrDefault() is { } caller)
         {
             migration.Refuse(
                 statement.Location,
-                $"'{reader}' still calls '{statement.Name}' in a default."
+                $"'{caller.Owner}' still calls '{statement.Name}' in {caller.Place}."
             );
 
             return false;
@@ -100,7 +95,7 @@ internal static class FunctionStatements
         return true;
     }
 
-    // What the defaults of a module would call if the function were declared so.
+    // What the calls of a module would find if the function were declared so.
     private static DeclaredFunctions Declaring(ReplayedModule module, DatabaseFunction declared) =>
         new(module.Name, (_, _) => declared);
 

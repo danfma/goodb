@@ -3547,6 +3547,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM692 — an argument of the call of an index that is neither a member nor a literal (101).</summary>
+    public static readonly DiagnosticDescriptor IndexCallArgument = new(
+        id: "ORM692",
+        title: "Argument of the call of an index that is no member and no literal",
+        messageFormat: "an index calls '{0}' with members of the entity and with literals alone, as in 'lower(email)': no expression, no other call, no session value and no part of a reference",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM696 — a <c>policy</c> of every database in a project of SQLite alone (041, 095).</summary>
     public static readonly DiagnosticDescriptor PolicyThatSqliteCannotHold = new(
         id: "ORM696",

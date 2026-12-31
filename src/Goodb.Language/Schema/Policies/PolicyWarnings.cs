@@ -152,7 +152,12 @@ internal static class PolicyWarnings
 
         foreach (var (members, location, isNamedAsRule) in declared)
         {
-            var columns = members.SelectMany(x => columnsOf[x]).ToList();
+            // What a function gives for the tenant does not tell two tenants apart (101).
+            var columns = members
+                .Where(columnsOf.ContainsKey)
+                .SelectMany(x => columnsOf[x])
+                .ToList();
+
             var lacking = compared.Where(x => columnsOf[x].Except(columns).Any()).ToList();
 
             if (compared.Count > 0 && lacking.Count == 0)

@@ -22,8 +22,13 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
     /// <summary>The texts of <c>("a", "b")</c>, which only the <c>to:</c> of a policy takes (065).</summary>
     public EquatableArray<AnnotationArgument>? Listed { get; init; }
 
-    /// <summary>The call of a function of the database, which '@default' alone takes (066).</summary>
+    /// <summary>
+    /// The call of a function of the database, which '@default' takes (066), and an index as a member (101).
+    /// </summary>
     public FunctionExpression? Call { get; init; }
+
+    /// <summary>Whether a completion is asked for among the arguments of the call of an index.</summary>
+    public bool IsOfCall { get; init; }
 
     /// <summary>The names in parentheses, of <c>include:</c> (063).</summary>
     public EquatableArray<AnnotationArgument> Items { get; init; } = new([]);
@@ -55,6 +60,9 @@ internal sealed record Annotation(
 {
     /// <summary>Whether a condition is written, in GoodbQL or in SQL.</summary>
     public bool IsConditional => Check is not null || Sql is not null || HasQuotedCondition;
+
+    /// <summary>Whether a function of the database is called as a member of it, as an index is taken to be (101).</summary>
+    public bool HasCall => Arguments.Any(x => x is { Name: null, Call: not null });
 
     /// <summary>Whether a condition is written in quotes, which is not read while the parentheses are being written.</summary>
     public bool HasQuotedCondition { get; init; }

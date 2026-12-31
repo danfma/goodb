@@ -13,9 +13,7 @@ internal static class PartItems
         UniqueKeys
             .Of(entity)
             .SelectMany(x => x)
-            .Concat(
-                entity.Indexes.Where(x => x.IsUnique).SelectMany(x => x.Members).Select(x => x.Name)
-            )
+            .Concat(entity.UniqueIndexesOverMembers.SelectMany(x => x.Members).Select(x => x.Name))
             .Where(x => PartName.PartOf(x) is not null)
             .Distinct()
             .Select(Item);

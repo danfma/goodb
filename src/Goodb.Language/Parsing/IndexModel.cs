@@ -5,13 +5,25 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>A member of an index, as written.</summary>
-/// <param name="Name">The member, or a <see cref="PartName"/> of a reference (096).</param>
+/// <param name="Name">
+/// The member, a <see cref="PartName"/> of a reference (096), or the text of <see cref="Call"/> (101).
+/// </param>
 /// <param name="Descending">Whether <c>desc</c> follows it.</param>
 /// <param name="Location">Where it stands.</param>
 internal sealed record IndexMember(string Name, bool Descending, LocationInfo Location)
 {
+    /// <summary>
+    /// The call of a function of the database over members and literals (101), or null for a member by itself. Only
+    /// <see cref="Calling"/> gives one, so that <see cref="Name"/> is always its text.
+    /// </summary>
+    public FunctionExpression? Call { get; private init; }
+
     /// <summary>Whether it names one part of a reference alone (096).</summary>
-    public bool IsPart => PartName.PartOf(Name) is not null;
+    public bool IsPart => Call is null && PartName.PartOf(Name) is not null;
+
+    /// <summary>The names of the entity that it reads: its own, or those among the arguments of its call.</summary>
+    public IEnumerable<string> ReadNames =>
+        Call is { } call ? call.Arguments.OfType<NameExpression>().Select(x => x.Path) : [Name];
 
     /// <summary>
     /// The columns that the part had when a replay of migrations last saw them; none elsewhere. They give the index its
@@ -19,6 +31,68 @@ internal sealed record IndexMember(string Name, bool Descending, LocationInfo Lo
     /// one replay are compared as records.
     /// </summary>
     public EquatableArray<string> HeldColumns { get; init; } = new([]);
+
+    public static IndexMember Calling(
+        FunctionExpression call,
+        bool descending,
+        LocationInfo location
+    ) => new(TextOf(call), descending, location) { Call = call };
+
+    /// <summary>The same with another call in place of its own.</summary>
+    public IndexMember With(FunctionExpression call) =>
+        this with
+        {
+            Name = TextOf(call),
+            Call = call,
+        };
+
+    /// <summary>It once <paramref name="from"/>, a member of the entity, is called <paramref name="to"/>.</summary>
+    public IndexMember WithMemberRenamed(string from, string to) =>
+        Call is { } call
+            ? With(
+                (FunctionExpression)
+                    call.WithChildren(x =>
+                        x is NameExpression name && name.Path == from
+                            ? name with
+                            {
+                                Segments = new EquatableArray<NameSegment>([
+                                    name.Segments[0] with
+                                    {
+                                        Text = to,
+                                    },
+                                ]),
+                            }
+                            : x
+                    )
+            )
+            : this with
+            {
+                Name = PartName.WithMemberRenamed(Name, from, to),
+            };
+
+    /// <summary>It once a part of <paramref name="reference"/> is called otherwise, which no call names.</summary>
+    public IndexMember WithPartRenamed(string reference, string from, string to) =>
+        Call is null
+            ? this with
+            {
+                Name = PartName.WithPartRenamed(Name, reference, from, to),
+            }
+            : this;
+
+    /// <summary>The call as GoodbQL writes it.</summary>
+    public static string TextOf(FunctionExpression call) =>
+        $"{call.Written}({string.Join(", ", call.Arguments.Select(TextOfArgument))})";
+
+    private static string TextOfArgument(Expression argument) =>
+        argument switch
+        {
+            NameExpression x => x.Path,
+            LiteralExpression { Kind: LiteralKind.Text } x => TextLiteral.QuoteSchema(x.Text),
+            LiteralExpression x => x.Text,
+            _ => throw new System.InvalidOperationException(
+                $"The call of an index holds no {argument.GetType().Name}."
+            ),
+        };
 }
 
 /// <summary>
@@ -60,6 +134,12 @@ internal sealed record IndexModel(
     public bool NamesAPart => Members.Any(x => x.IsPart);
 
     /// <summary>
+    /// Whether a member of the key is a call (101). What looks for the key of a row by its members, as <c>matched by</c>
+    /// and a reference do, passes over such an index.
+    /// </summary>
+    public bool HasCall => Members.Any(x => x.Call is not null);
+
+    /// <summary>
     /// The members that it names, in the key, in <c>include:</c> and in a condition of GoodbQL: SQL is not read. That of
     /// <c>reference.part</c> is the reference.
     /// </summary>
@@ -68,12 +148,23 @@ internal sealed record IndexModel(
     /// <summary>The same names as they are written, a <see cref="PartName"/> among them.</summary>
     public IEnumerable<string> WrittenNames =>
         Members
-            .Select(x => x.Name)
+            .SelectMany(x => x.ReadNames)
             .Concat(Include.Select(x => x.Name))
             .Concat(
                 Where?.DescendantsAndSelf().OfType<NameExpression>().Select(x => x.Segments[0].Text)
                     ?? []
             );
+
+    /// <summary>The same with <paramref name="change"/> made to each call.</summary>
+    public IndexModel WithCalls(System.Func<FunctionExpression, FunctionExpression> change) =>
+        HasCall
+            ? this with
+            {
+                Members = new EquatableArray<IndexMember>([
+                    .. Members.Select(x => x.Call is { } call ? x.With(change(call)) : x),
+                ]),
+            }
+            : this;
 
     /// <summary>The same, with the columns of the parts that are among <paramref name="columns"/>.</summary>
     public IndexModel HoldingPartColumns(

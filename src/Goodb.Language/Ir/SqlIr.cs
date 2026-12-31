@@ -343,8 +343,65 @@ internal sealed record ConstraintDef(
     public bool IsIn(DatabaseName database) => Database is null || Database == database;
 }
 
-/// <summary>A column of an index and its order.</summary>
-internal sealed record IndexColumn(string Column, bool Descending);
+/// <summary>A column of an index, or what a function gives for a row (101), and its order.</summary>
+/// <param name="Column">The column, or null where the index is over <see cref="Expression"/>.</param>
+/// <param name="Descending">Whether the greatest comes first.</param>
+internal sealed record IndexColumn(string? Column, bool Descending)
+{
+    /// <summary>The call that the index is over, or null for a column.</summary>
+    public IndexExpression? Expression { get; private init; }
+
+    /// <summary>The columns of the table that it reads.</summary>
+    public IEnumerable<string> ReadColumns =>
+        Expression is { } expression ? expression.Columns : [Column!];
+
+    /// <summary>The same under the names that <paramref name="name"/> gives the columns.</summary>
+    public IndexColumn WithColumns(System.Func<string, string> name) =>
+        Expression is { } expression
+            ? this with
+            {
+                Expression = expression.WithColumns(name),
+            }
+            : this with
+            {
+                Column = name(Column!),
+            };
+
+    public static IndexColumn Over(IndexExpression expression, bool descending) =>
+        new(null, descending) { Expression = expression };
+}
+
+/// <summary>A call of a function of the database over columns of one table, which an index holds (101).</summary>
+/// <param name="Sql">The call, over columns without an alias.</param>
+/// <param name="Written">The call as GoodbQL writes it in the module of the entity.</param>
+/// <param name="Columns">The columns that it reads.</param>
+internal sealed record IndexExpression(
+    DatabaseCallExpr Sql,
+    string Written,
+    EquatableArray<string> Columns
+)
+{
+    /// <summary>The same call over the columns under the names that <paramref name="name"/> gives them.</summary>
+    public IndexExpression WithColumns(System.Func<string, string> name)
+    {
+        return this with
+        {
+            Sql = Sql with
+            {
+                Arguments = new EquatableArray<SqlExpr>([.. Sql.Arguments.Select(Renamed)]),
+            },
+            Columns = new EquatableArray<string>([.. Columns.Select(name)]),
+        };
+
+        SqlExpr Renamed(SqlExpr argument) =>
+            argument switch
+            {
+                ColumnExpr x => x with { Column = name(x.Column) },
+                CastExpr x => x with { Operand = Renamed(x.Operand) },
+                _ => argument,
+            };
+    }
+}
 
 /// <summary>An index of a table (063), which is no constraint: nothing relies on it as a key.</summary>
 /// <param name="Name">Its name in PostgreSQL; SQLite may qualify it, as it does the table.</param>

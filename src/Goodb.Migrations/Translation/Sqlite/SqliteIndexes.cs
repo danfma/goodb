@@ -21,7 +21,7 @@ internal sealed record SqliteIndexes(
             .Of(before, after, origins)
             .ToDictionary(x => x.Before.Definition.Name, x => x.After.Definition.Name);
 
-        var pairing = IndexPairs.Of(Held(before), Held(after), renamed, Renderer.IndexCondition);
+        var pairing = IndexPairs.Of(Held(before), Held(after), renamed, Renderer);
 
         var again = SqlWrittenAgain.Of(after, origins);
 

@@ -78,6 +78,11 @@ front end reaches the generator, the tool and the language server is in [the arc
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
   `IndexModel.NamedMembers` are members too, and `WrittenNames` the names as they are written
   ([096](../specs/096-index-members/spec.md)).
+- A member of an index may be a call (`IndexMember.Call`), whose `Name` is the text of the call and of no member. What asks
+  which members an index reads takes `ReadNames`, `NamedMembers` or `WrittenNames`; of an `IndexColumn`, `ReadColumns`, as
+  its `Column` is null. `IndexCall` judges the call, once the functions of every file are known: before `ModuleFunctions`
+  gave them, `IndexDefinitions` leaves such an index out. A `unique` with a call is in `EntityModel.Indexes`, and what
+  matches keys asks `UniqueIndexesOverMembers` ([101](../specs/101-index-functions/spec.md)).
 - A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
   including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `SharingAdvice` for
   what to write instead of a refused part, `ORM628`–`ORM631`; removed `Target(a: b)` and `foreign key` are `ORM105`).
@@ -94,7 +99,7 @@ front end reaches the generator, the tool and the language server is in [the arc
   `GetAsync` may rely on it ([063](../specs/063-indexes/spec.md)).
 - `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
   The function is that of the module where the default is written, also for a `trait` that another module extends
-  (`DefaultCallModules`, [072](../specs/072-defaults-across/spec.md)).
+  (`SchemaCallModules`, which does it for an index too, [072](../specs/072-defaults-across/spec.md)).
 - `SameAssignmentExpander` copies the assignments of `same` with their positions, so that an error points at what the
   user wrote ([083](../specs/083-matched-by/spec.md)). Keep the position in any other expansion too.
 

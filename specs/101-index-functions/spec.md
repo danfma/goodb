@@ -54,7 +54,8 @@ entity User {
 - **FR-020**: An expression of the catalog is compared with what the database itself makes of the declared one. PostgreSQL
   writes both back, over a temporary copy of the table in a transaction that is rolled back; on SQLite the tokens are
   compared, as those of a condition are. One that differs is another index: `ORM574` in `status`, `ORM575` for an `adopt`. One
-  that could not be compared is a warning with the reason.
+  that could not be compared is a warning of `status` and `baseline` with the reason, and is not adopted: whether two rows
+  are one depends on what the index is over.
 - **FR-021**: A collation is compared, for an expression and for a plain column: an index that orders by another one than its
   column, or than its expression has by itself, is another index, and the message names the collation. No form says a
   collation, so such an index stays in `postgres::sql`.

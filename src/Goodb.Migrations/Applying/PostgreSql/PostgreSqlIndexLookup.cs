@@ -20,7 +20,11 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         + "i.indpred IS NOT NULL, coalesce((pg_catalog.to_jsonb(i) ->> 'indnullsnotdistinct')::boolean, false), "
         + "coalesce(k.ord <= i.indnkeyatts, false), coalesce(a.attname::text, ''), "
         + "coalesce(i.indoption[k.ord - 1]::integer, 0), "
-        + "coalesce(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') "
+        + "coalesce(pg_catalog.pg_get_expr(i.indpred, i.indrelid), ''), "
+        // The text of an expression, and the collation of one, or of a column that has another one by itself (101).
+        + "CASE WHEN k.attnum = 0 THEN pg_catalog.pg_get_indexdef(i.indexrelid, k.ord::integer, false) ELSE '' END, "
+        + "coalesce((SELECT pg_catalog.quote_ident(l.collname) FROM pg_catalog.pg_collation l "
+        + "WHERE l.oid = i.indcollation[k.ord - 1] AND l.oid <> coalesce(a.attcollation, 0::oid)), '') "
         + "FROM pg_catalog.pg_class c "
         + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         + "LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid "
@@ -37,7 +41,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 
     private const int NullsFirst = 2;
 
-    private readonly PostgreSqlIndexCondition _condition = new(session);
+    private readonly PostgreSqlTableProbe _probe = new(session);
 
     public async ValueTask<IndexFindings> LookForAsync(
         TableRef table,
@@ -59,7 +63,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 
         var first = rows[0];
 
-        IReadOnlyList<string> differences =
+        IReadOnlyList<string> structure =
             first.Table.Length == 0 ? ["what has the name is no index"]
             : !first.IsOnTable ? [$"the index of that name is on \"{first.Table}\""]
             : IndexAgreement.Differences(
@@ -70,9 +74,23 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 StringComparer.Ordinal
             );
 
+        var key =
+            structure.Count == 0
+                ? await new PostgreSqlIndexKey(_probe)
+                    .CompareAsync(
+                        index.Columns,
+                        [.. rows.Where(x => x.IsOfKey).Select(KeyColumnOf)],
+                        quotedTable,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false)
+                : IndexKeyComparison.Same;
+
+        IReadOnlyList<string> differences = [.. structure, .. key.Differences];
+
         var condition =
             differences.Count == 0 && compareCondition && index.Condition is not null
-                ? await _condition
+                ? await new PostgreSqlIndexCondition(_probe)
                     .CompareAsync(index.Condition, first.Condition, quotedTable, cancellationToken)
                     .ConfigureAwait(false)
                 : null;
@@ -81,6 +99,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         {
             Differences = differences,
             Condition = condition,
+            UnreadKey = key.Unread,
         };
     }
 
@@ -115,7 +134,9 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 x.GetValue<bool>(7),
                 x.GetValue<string>(8),
                 x.GetValue<int>(9),
-                x.GetValue<string>(10)
+                x.GetValue<string>(10),
+                x.GetValue<string>(11),
+                x.GetValue<string>(12)
             ),
             cancellationToken
         );
@@ -153,9 +174,18 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 
         var said = isNullsFirst == isDescending ? default(bool?) : isNullsFirst;
 
+        var collation = row.Collation.Length == 0 ? null : row.Collation;
+
         return row.Column.Length == 0
-            ? KeyColumn.OfExpression(isDescending, said)
-            : KeyColumn.From(row.Column, isDescending, said);
+            ? KeyColumn.OfExpression(isDescending, said) with
+            {
+                Expression = row.Expression,
+                Collation = collation,
+            }
+            : KeyColumn.From(row.Column, isDescending, said) with
+            {
+                Collation = collation,
+            };
     }
 
     private sealed record IndexRow(
@@ -169,6 +199,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         bool IsOfKey,
         string Column,
         int Option,
-        string Condition
+        string Condition,
+        string Expression,
+        string Collation
     );
 }

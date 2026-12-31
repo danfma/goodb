@@ -796,8 +796,14 @@ internal static class DeclarationAnnotations
                 ]),
         };
 
-        IndexMember MemberOf(AnnotationArgument argument) =>
-            new(argument.Value, argument.IsDescending, argument.Location ?? annotation.Location);
+        IndexMember MemberOf(AnnotationArgument argument)
+        {
+            var location = argument.Location ?? annotation.Location;
+
+            return argument.Call is { } call
+                ? IndexMember.Calling(call, argument.IsDescending, location)
+                : new IndexMember(argument.Value, argument.IsDescending, location);
+        }
     }
 
     private static ConstraintModel Constraint(

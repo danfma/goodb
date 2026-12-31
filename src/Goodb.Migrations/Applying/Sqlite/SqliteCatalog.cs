@@ -22,7 +22,7 @@ internal sealed record SqliteHolder(string Type, string Table, string Sql);
 internal sealed record SqliteIndexFacts(bool IsUnique, bool IsPartial);
 
 /// <summary>A column of the key of an index; its name is null for an expression.</summary>
-internal sealed record SqliteIndexColumn(string? Name, bool IsDescending);
+internal sealed record SqliteIndexColumn(string? Name, bool IsDescending, string Collation);
 
 /// <summary>One column pair of a foreign key returned by <c>pragma_foreign_key_list</c> (084).</summary>
 internal sealed record SqliteForeignKeyRow(
@@ -160,14 +160,15 @@ internal sealed class SqliteCatalog(IDbSession session)
     ) =>
         RowsAsync(
             // A column of no name is an expression; those that are not of the key are the row id and its like.
-            "SELECT coalesce(name, ''), \"desc\" FROM pragma_index_xinfo(@p1, 'main') WHERE \"key\" = 1 ORDER BY seqno",
+            "SELECT coalesce(name, ''), \"desc\", coalesce(coll, '') FROM pragma_index_xinfo(@p1, 'main') WHERE \"key\" = 1 ORDER BY seqno",
             static x =>
             {
                 var name = x.GetValue<string>(0);
 
                 return new SqliteIndexColumn(
                     name.Length == 0 ? null : name,
-                    x.GetValue<long>(1) != 0
+                    x.GetValue<long>(1) != 0,
+                    x.GetValue<string>(2)
                 );
             },
             cancellationToken,

@@ -20,8 +20,10 @@ internal static class SqliteIndexCondition
             return new IndexConditionComparison.NotCompared(UnreadReason);
         }
 
-        var actual = Normalize([.. catalogTokens.SkipWhile(x => !x.Is("WHERE")).Skip(1)]);
-        var declared = Normalize(declaredTokens);
+        var actual = SqliteExpressionText.Normalize([
+            .. catalogTokens.SkipWhile(x => !x.Is("WHERE")).Skip(1),
+        ]);
+        var declared = SqliteExpressionText.Normalize(declaredTokens);
 
         if (actual.Length == 0)
         {
@@ -62,87 +64,5 @@ internal static class SqliteIndexCondition
         }
 
         return null;
-    }
-
-    private static string Normalize(List<SqliteToken> raw)
-    {
-        var tokens = TrimTrailingSemicolons(raw);
-        var unwrapped = UnwrapOuterParentheses(tokens);
-        var canonical = CanonicalizeInequality(unwrapped);
-
-        return string.Join(" ", canonical);
-    }
-
-    private static List<SqliteToken> TrimTrailingSemicolons(List<SqliteToken> tokens)
-    {
-        var end = tokens.Count;
-
-        while (end > 0 && tokens[end - 1].Is(";"))
-        {
-            end--;
-        }
-
-        return tokens.GetRange(0, end);
-    }
-
-    private static List<SqliteToken> UnwrapOuterParentheses(List<SqliteToken> tokens)
-    {
-        var start = 0;
-        var end = tokens.Count;
-
-        while (
-            end - start >= 2 && tokens[start].Is("(") && ClosingIndex(tokens, start, end) == end - 1
-        )
-        {
-            start++;
-            end--;
-        }
-
-        return tokens.GetRange(start, end - start);
-    }
-
-    private static int ClosingIndex(List<SqliteToken> tokens, int open, int end)
-    {
-        var depth = 0;
-
-        for (var i = open; i < end; i++)
-        {
-            if (tokens[i].Is("("))
-            {
-                depth++;
-            }
-            else if (tokens[i].Is(")"))
-            {
-                depth--;
-
-                if (depth == 0)
-                {
-                    return i;
-                }
-            }
-        }
-
-        return -1;
-    }
-
-    private static List<SqliteToken> CanonicalizeInequality(List<SqliteToken> tokens)
-    {
-        var result = new List<SqliteToken>(tokens.Count);
-
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            if (i + 1 < tokens.Count && tokens[i].Is("!") && tokens[i + 1].Is("="))
-            {
-                result.Add(new SqliteToken(SqliteTokenKind.Symbol, "<"));
-                result.Add(new SqliteToken(SqliteTokenKind.Symbol, ">"));
-                i++;
-            }
-            else
-            {
-                result.Add(tokens[i]);
-            }
-        }
-
-        return result;
     }
 }

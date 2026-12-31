@@ -75,6 +75,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   SQLite.
 - Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
+  `PostgreSqlIndexKey` does the same for a call in the key, with its collation; there a difference is another index
+  ([101](../specs/101-index-functions/spec.md)). Both work over the copy of `PostgreSqlTableProbe`.
 - A foreign key is found by its columns and its target, and its name is what the next one gets. A name alone finds none:
   databases that were taken over have names that no schema says, and a schema may give a key the name of another one,
   which `DROP CONSTRAINT` would then take.

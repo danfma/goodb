@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
@@ -98,6 +99,21 @@ internal static class IndexRules
 
         foreach (var member in index.Members)
         {
+            if (member.Call is not null)
+            {
+                foreach (var refused in ProblemsOfCall(entity, member, members))
+                {
+                    yield return refused;
+                }
+
+                if (!keyNames.Add(member.Name))
+                {
+                    yield return Unusable(entity, member, "it is named twice");
+                }
+
+                continue;
+            }
+
             if (ProblemOfMember(entity, member, members, columns, database) is { } problem)
             {
                 yield return problem;
@@ -122,6 +138,48 @@ internal static class IndexRules
             }
 
             RecordColumns(memberColumns, member.Name, keyColumns);
+        }
+    }
+
+    // What the function takes is judged once the functions of the project are known (IndexCallRules).
+    private static IEnumerable<DiagnosticInfo> ProblemsOfCall(
+        EntityModel entity,
+        IndexMember member,
+        IReadOnlyList<PropertyModel> members
+    )
+    {
+        var names = member.Call!.Arguments.OfType<NameExpression>().ToList();
+
+        if (names.Count == 0)
+        {
+            yield return Unusable(
+                entity,
+                member,
+                "it names no member, and so gives every row the same value"
+            );
+        }
+
+        foreach (var name in names)
+        {
+            var isReference = entity.References.Any(x => x.Name == name.Path);
+
+            if (isReference || entity.Collections.Any(x => x.Name == name.Path))
+            {
+                yield return Unusable(
+                    entity,
+                    member,
+                    $"a function takes a value of the row, and '{name.Path}' is a "
+                        + (isReference ? "reference" : "collection with a table of its own")
+                );
+            }
+            else if (members.All(x => x.Name != name.Path))
+            {
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.ConstraintUnknownMember,
+                    name.Location,
+                    new EquatableArray<string>([name.Path, entity.Name])
+                );
+            }
         }
     }
 
@@ -325,7 +383,10 @@ internal static class IndexRules
 
         if (
             method == "hash"
-            && index.Members.SelectMany(x => columns[x.Name]).Distinct().Count() > 1
+            && index
+                .Members.SelectMany(x => x.Call is null ? columns[x.Name] : [x.Name])
+                .Distinct()
+                .Count() > 1
         )
         {
             yield return Refused(index.Location, "a 'hash' index is over one column");
@@ -344,7 +405,8 @@ internal static class IndexRules
             new EquatableArray<string>([entity.Name])
         );
 
-    private static DiagnosticInfo Unusable(EntityModel entity, IndexMember member, string why) =>
+    /// <summary><c>ORM508</c> of a member, with what is wrong with it.</summary>
+    public static DiagnosticInfo Unusable(EntityModel entity, IndexMember member, string why) =>
         new(
             DiagnosticDescriptors.UnindexableMember,
             member.Location,

@@ -571,7 +571,7 @@ internal static class AnnotationReader
         var cursor =
             !reachedCursor ? AnnotationCursor.None
             : isRead && tokens.IsAtCursor ? AnnotationCursor.AfterArgument
-            : CursorIn(tokens, name.Text, condition);
+            : CursorIn(tokens, name.Text, condition, isRule);
 
         var moduleWritten = ModuleWrittenAt(tokens, cursor);
 
@@ -623,13 +623,19 @@ internal static class AnnotationReader
     private static AnnotationCursor CursorIn(
         TokenStream tokens,
         string annotation,
-        WrittenCondition condition
+        WrittenCondition condition,
+        bool isRule
     ) =>
         !condition.IsRead ? AnnotationCursor.Condition
         : IsAfterSessionPrefix(tokens) && TakesSession(annotation) ? AnnotationCursor.SessionValue
-        : IsAfterModule(tokens) && AnnotationCatalog.Find(annotation)?.CallsFunctions == true
+        : IsAfterModule(tokens) && CallsFunctions(annotation, isRule)
             ? AnnotationCursor.ModuleFunction
         : AnnotationCursor.Argument;
+
+    // An index calls a function where it is written over its members (101).
+    private static bool CallsFunctions(string annotation, bool isRule) =>
+        AnnotationCatalog.Find(annotation)?.CallsFunctions == true
+        || (isRule && annotation is (AnnotationCatalog.Index or AnnotationCatalog.Unique));
 
     private static bool IsAfterSessionPrefix(TokenStream tokens) =>
         tokens.IsAtCursor
@@ -763,7 +769,10 @@ internal static class AnnotationReader
         var read =
             StartsList(tokens, name) ? ReadList(tokens, name)
             : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
-            : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
+            : takesFunction && StartsFunctionCall(tokens)
+                ? SchemaCallReader.Read(tokens, name, isOfAnIndex: false)
+            : forms.TakesCallAsMember && name is null && StartsFunctionCall(tokens)
+                ? SchemaCallReader.Read(tokens, name, isOfAnIndex: true)
             : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation, forms.IsRule)
             : takesMembers ? ReadMember(tokens, name)
             : ReadValue(tokens, name);
@@ -1212,4 +1221,8 @@ internal readonly record struct ArgumentForms(
     bool TakesDirection,
     bool IsOfAnIndex,
     bool IsRule = false
-);
+)
+{
+    /// <summary>Whether a function of the database may be called where a member stands (101).</summary>
+    public bool TakesCallAsMember => IsOfAnIndex && IsRule;
+}

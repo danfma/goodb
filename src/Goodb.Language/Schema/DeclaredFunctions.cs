@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal delegate DatabaseFunction? FunctionLookup(string module, string name);
 
 /// <summary>
-/// The functions of the database that the column defaults of a module call (066): its own, written without a module,
+/// The functions of the database that the column defaults (066) and the indexes (101) of a module call: its own, written without a module,
 /// and those of other modules (072).
 /// </summary>
 /// <param name="module">The name of the module.</param>

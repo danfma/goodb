@@ -199,3 +199,66 @@ entity Booking {
                 (binary_operator)
                 (expression
                   (number_literal))))))))))
+
+==================
+The call of a function in an index (101)
+==================
+
+entity Account {
+  email: String
+
+  rules {
+    unique(lower(email))
+    index(crm.fold(name, "x") desc, day)
+    postgres::index(lower(name), include: day)
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (identifier)))))))
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (call_expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))
+                (expression
+                  (identifier))
+                (expression
+                  (string_literal)))))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (identifier)))))
+          (argument
+            (identifier)))))))

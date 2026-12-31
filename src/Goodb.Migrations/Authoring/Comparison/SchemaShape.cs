@@ -16,15 +16,17 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
-    /// <summary>The functions that a default of an entity calls, each with its module (072).</summary>
-    public IReadOnlyCollection<(string Module, string Name)> FunctionsCalledByDefaults =>
+    /// <summary>The functions that a default or an index of an entity calls, each with its module (072, 101).</summary>
+    public IReadOnlyCollection<(string Module, string Name)> CalledFunctions =>
         Modules
             .SelectMany(module =>
                 module
-                    .Entities.SelectMany(x => x.Model.Properties)
-                    .Select(x => x.Default)
-                    .Where(x => x?.Call is not null)
-                    .Select(x => (x!.FunctionModule(module.Name), x.Function!))
+                    .Entities.SelectMany(x =>
+                        x.Model.Properties.Select(y => y.Default?.Call)
+                            .Concat(x.Model.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
+                    )
+                    .Where(x => x is not null)
+                    .Select(x => (x!.Library ?? module.Name, x.Name))
             )
             .ToHashSet();
 

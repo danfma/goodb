@@ -353,5 +353,8 @@ internal sealed record ComparedIndex(
 
     /// <summary>Whether two rows that the condition takes cannot have one value of that member, or of parts of it.</summary>
     public bool IsUniqueOver(string member) =>
-        Declaration.IsUnique && Declaration.Members.All(x => PartName.MemberOf(x.Name) == member);
+        Declaration.IsUnique
+        && Declaration
+            .Members.SelectMany(x => x.ReadNames)
+            .All(x => PartName.MemberOf(x) == member);
 }

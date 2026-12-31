@@ -225,6 +225,11 @@ internal static class SchemaItems
 
         var entity = declared.SeenFrom(string.Empty);
 
+        if (expected.IsOfCall)
+        {
+            return MemberItems.SingleValueProperties(entity, subject);
+        }
+
         var properties =
             expected.IsInCondition || expected.IsOfKey
                 ? MemberItems.SingleValueProperties(entity, subject)
@@ -241,6 +246,7 @@ internal static class SchemaItems
                     ? PartItems.OfSharedReferences(entity, subject)
                     : []
             )
+            .Concat(expected.TakesCall ? FunctionItems.FunctionsForIndex(subject) : [])
             .Concat(argumentNames);
     }
 

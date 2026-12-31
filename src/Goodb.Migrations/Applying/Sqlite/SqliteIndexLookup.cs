@@ -31,17 +31,25 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
         // A trigger may have the name of an index.
         var holder = holders.FirstOrDefault(x => x.Type == "index") ?? holders[0];
 
-        IReadOnlyList<string> differences =
-            holder.Type != "index" ? [$"what has the name is a {holder.Type}"]
-            : !SqliteNameComparer.Instance.Equals(holder.Table, tableName)
-                ? [$"the index of that name is on \"{holder.Table}\""]
-            : IndexAgreement.Differences(
-                index,
-                await FoundAsync(tableName, name, cancellationToken).ConfigureAwait(false),
-                method: null,
-                static x => x,
-                SqliteNameComparer.Instance
-            );
+        if (Misplaced(holder, tableName) is { } misplaced)
+        {
+            return new IndexFindings(quotedTable, quoted) { Differences = [misplaced] };
+        }
+
+        var found = await FoundAsync(tableName, name, holder.Sql, cancellationToken)
+            .ConfigureAwait(false);
+
+        var structure = IndexAgreement.Differences(
+            index,
+            found,
+            method: null,
+            static x => x,
+            SqliteNameComparer.Instance
+        );
+
+        var key = structure.Count == 0 ? Compared(index, found) : IndexKeyComparison.Same;
+
+        IReadOnlyList<string> differences = [.. structure, .. key.Differences];
 
         var condition =
             differences.Count == 0 && compareCondition && index.Condition is { } declared
@@ -52,12 +60,48 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
         {
             Differences = differences,
             Condition = condition,
+            UnreadKey = key.Unread,
         };
     }
+
+    // SQLite keeps what was written, so the calls are compared by their tokens, a COLLATE among them.
+    private static IndexKeyComparison Compared(IndexDef declared, FoundIndex found)
+    {
+        var differences = new List<string>();
+
+        var calls = declared.Columns.Zip(found.Key).Where(x => x.First.Expression is not null);
+
+        foreach (var (key, actual) in calls)
+        {
+            var written = Renderer.IndexKey(key);
+
+            if (
+                actual.Expression is not { } expression
+                || SqliteIndexKey.IsSame(expression, written) is not { } isSame
+            )
+            {
+                return new IndexKeyComparison([], "its SQL could not be read.");
+            }
+
+            if (!isSame)
+            {
+                differences.Add(IndexKeyComparison.Of(expression, written));
+            }
+        }
+
+        return new IndexKeyComparison(differences, null);
+    }
+
+    private static string? Misplaced(SqliteHolder holder, string table) =>
+        holder.Type != "index" ? $"what has the name is a {holder.Type}"
+        : !SqliteNameComparer.Instance.Equals(holder.Table, table)
+            ? $"the index of that name is on \"{holder.Table}\""
+        : null;
 
     private async ValueTask<FoundIndex> FoundAsync(
         string table,
         string index,
+        string sql,
         CancellationToken cancellationToken
     )
     {
@@ -69,18 +113,56 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
             .IndexColumnsAsync(index, cancellationToken)
             .ConfigureAwait(false);
 
+        var collations = await CollationsAsync(table, cancellationToken).ConfigureAwait(false);
+        var written = SqliteIndexKey.Of(sql);
+
         return new FoundIndex(
             listed.IsUnique,
             Method: null,
             [
-                .. columns.Select(x =>
-                    x.Name is { } column
-                        ? KeyColumn.From(column, x.IsDescending)
-                        : KeyColumn.OfExpression(x.IsDescending)
+                .. columns.Select(
+                    (x, i) =>
+                        x.Name is { } column
+                            ? KeyColumn.From(column, x.IsDescending) with
+                            {
+                                Collation = OtherThan(collations, column, x.Collation),
+                            }
+                            : KeyColumn.OfExpression(x.IsDescending) with
+                            {
+                                Expression = i < written?.Count ? written[i] : null,
+                            }
                 ),
             ],
             Included: [],
             listed.IsPartial
         );
     }
+
+    // The collation of each column of a table, where its statement says one.
+    private async ValueTask<Dictionary<string, string>> CollationsAsync(
+        string table,
+        CancellationToken cancellationToken
+    )
+    {
+        var sql = await _catalog.TableSqlAsync(table, cancellationToken).ConfigureAwait(false);
+
+        return SqliteTableDefinition
+            .Of(sql ?? string.Empty)
+            .Columns.Where(x => x.Collation is not null)
+            .DistinctBy(x => x.Name, SqliteNameComparer.Instance)
+            .ToDictionary(x => x.Name, x => x.Collation!, SqliteNameComparer.Instance);
+    }
+
+    // Null when the index orders the column as the column says, which is BINARY unless it says another one.
+    private static string? OtherThan(
+        Dictionary<string, string> collations,
+        string column,
+        string collation
+    ) =>
+        SqliteNameComparer.Instance.Equals(
+            collation,
+            collations.GetValueOrDefault(column, "BINARY")
+        )
+            ? null
+            : collation;
 }

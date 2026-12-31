@@ -7,14 +7,17 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>
-/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A
-/// <c>module.</c> in front names the module of the function (072); the former <c>module::</c> is read only to be
-/// refused.
+/// Reads the call of a function of the database that a schema writes: that of <c>@default(name(…))</c>, with literals as
+/// arguments (066), and that of a member of an index, with members too (101). A <c>module.</c> in front names the module
+/// of the function (072); the former <c>module::</c> is read only to be refused.
 /// </summary>
-internal static class DefaultCallReader
+internal static class SchemaCallReader
 {
     /// <summary>Null once what cannot be read of it is reported.</summary>
-    public static AnnotationArgument? Read(TokenStream tokens, string? name)
+    /// <param name="tokens">The tokens, at the first of the call.</param>
+    /// <param name="name">The name of the argument that the call is, if one is written.</param>
+    /// <param name="isOfAnIndex">Whether it is a member of an index, whose arguments may be members.</param>
+    public static AnnotationArgument? Read(TokenStream tokens, string? name, bool isOfAnIndex)
     {
         var first = tokens.Current;
         var usesColons = tokens.Peek.Kind == TokenKind.DoubleColon;
@@ -55,7 +58,7 @@ internal static class DefaultCallReader
                 DiagnosticDescriptors.AggregateNotAllowedHere,
                 tokens.LocationOf(called),
                 called.Text,
-                "'@default'"
+                isOfAnIndex ? "an index" : "'@default'"
             );
 
             return null;
@@ -65,9 +68,9 @@ internal static class DefaultCallReader
 
         tokens.Said?.Function(module, called);
 
-        if (ReadArguments(tokens, written) is not { } arguments)
+        if (ReadArguments(tokens, written, isOfAnIndex) is not { } arguments)
         {
-            return null;
+            return isOfAnIndex && tokens.IsAtCursor ? AskedArgument(tokens, name) : null;
         }
 
         var call = new FunctionExpression(
@@ -80,10 +83,19 @@ internal static class DefaultCallReader
             UsesColons = usesColons,
         };
 
-        var text = written + "(" + string.Join(", ", arguments.Select(AsWritten)) + ")";
+        // A default is a value, as 'std::now()' is, and what an index calls stands where a member does.
+        var kind = isOfAnIndex ? TokenKind.Identifier : TokenKind.DoubleColon;
 
-        return new AnnotationArgument(name, text, TokenKind.DoubleColon) { Call = call };
+        return new AnnotationArgument(name, IndexMember.TextOf(call), kind) { Call = call };
     }
+
+    // The place of an argument that is being written, whose entity is known only to who reads the annotation.
+    private static AnnotationArgument AskedArgument(TokenStream tokens, string? name) =>
+        new(name, string.Empty, TokenKind.Cursor)
+        {
+            IsOfCall = true,
+            ExpectsClosing = tokens.Previous.Kind is not (TokenKind.LeftParen or TokenKind.Comma),
+        };
 
     private static bool SkipCallArguments(TokenStream tokens)
     {
@@ -125,49 +137,81 @@ internal static class DefaultCallReader
         return written;
     }
 
-    // What stands between '(' and ')', past the latter; null after reporting what is no literal.
-    private static List<LiteralExpression>? ReadArguments(TokenStream tokens, string function)
+    // What stands between '(' and ')', past the latter; null after reporting what is no argument.
+    private static List<Expression>? ReadArguments(
+        TokenStream tokens,
+        string function,
+        bool isOfAnIndex
+    )
     {
-        var arguments = new List<LiteralExpression>();
+        var arguments = new List<Expression>();
 
         while (!tokens.Accept(TokenKind.RightParen))
         {
-            // Only literals are taken, of which none can be offered.
-            if (tokens.IsAtCursor)
+            // A default takes only literals, of which none can be offered.
+            if (tokens.IsAtCursor && !isOfAnIndex)
             {
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
 
-            if (ReadLiteral(tokens) is not { } literal)
+            Expression? argument = ReadLiteral(tokens);
+
+            if (argument is null && isOfAnIndex)
             {
-                return Refused(tokens, function);
+                argument = ReadMember(tokens);
             }
 
-            arguments.Add(literal);
+            if (argument is null)
+            {
+                return Refused(tokens, function, isOfAnIndex);
+            }
+
+            arguments.Add(argument);
 
             if (!tokens.Accept(TokenKind.Comma) && tokens.Current.Kind != TokenKind.RightParen)
             {
-                if (tokens.IsAtCursor)
+                if (tokens.IsAtCursor && !isOfAnIndex)
                 {
                     tokens.Asked?.Takes(new ExpectedWords([]));
                 }
 
-                return Refused(tokens, function);
+                return Refused(tokens, function, isOfAnIndex);
             }
         }
 
         return arguments;
     }
 
-    private static List<LiteralExpression>? Refused(TokenStream tokens, string function)
+    private static List<Expression>? Refused(TokenStream tokens, string function, bool isOfAnIndex)
     {
         tokens.Report(
-            DiagnosticDescriptors.DefaultCallArgument,
+            isOfAnIndex
+                ? DiagnosticDescriptors.IndexCallArgument
+                : DiagnosticDescriptors.DefaultCallArgument,
             tokens.LocationOf(tokens.Current),
             function
         );
 
         return null;
+    }
+
+    // A name alone: 'reference.part', another call and 'session::name' are left for the caller to refuse.
+    private static NameExpression? ReadMember(TokenStream tokens)
+    {
+        if (
+            tokens.Current.Kind != TokenKind.Identifier
+            || tokens.Peek.Kind is TokenKind.LeftParen or TokenKind.Dot or TokenKind.DoubleColon
+        )
+        {
+            return null;
+        }
+
+        var location = tokens.LocationOf(tokens.Current);
+
+        return new NameExpression(
+            new EquatableArray<NameSegment>([new NameSegment(tokens.Advance().Text, location)]),
+            location
+        );
     }
 
     private static LiteralExpression? ReadLiteral(TokenStream tokens)
@@ -201,7 +245,4 @@ internal static class DefaultCallReader
             ? new LiteralExpression(LiteralKind.Boolean, tokens.Advance().Text, location)
             : null;
     }
-
-    private static string AsWritten(LiteralExpression literal) =>
-        literal.Kind == LiteralKind.Text ? TextLiteral.QuoteSchema(literal.Text) : literal.Text;
 }

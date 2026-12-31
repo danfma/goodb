@@ -34,6 +34,17 @@ internal static class MemberNamesInAnnotations
             // Of 'reference.part' (040) both the reference and the named part of its target.
             foreach (var argument in targets)
             {
+                // The function is said where it is read, as that of a unit is (101).
+                if (argument.Call is { } call)
+                {
+                    foreach (var read in call.Arguments.OfType<NameExpression>())
+                    {
+                        said.MemberOf(entity, read.Location, read.Path);
+                    }
+
+                    continue;
+                }
+
                 var member = PartName.MemberOf(argument.Value);
                 said.MemberOf(entity, argument.Location!, member);
 

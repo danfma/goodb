@@ -28,58 +28,22 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
             return None;
         }
 
-        var module = member.Default.FunctionModule(functions.Module);
-        var declared = functions.Find(module, call.Name);
+        var called = CalledFunction.Of(call, functions);
 
-        // The clock is asked for as a function of a database would be.
-        if (declared is null && call.Name == NativeFunction.Now.Name)
+        if (called.Function is not { } function)
         {
-            // The module of a call without '::' may be one that the composition gave it, which nobody wrote.
-            var written = call.UsesColons ? call.Written : call.Name;
-
-            return Refused($"'{written}' does not exist; the clock is {NativeFunction.Now.Call}");
+            return called.Problem is { } unknown ? Refused(unknown) : None;
         }
 
-        // 'postgres' and 'sqlite' name a database, which no module is.
-        if (call.UsesColons && DatabaseName.Named(call.Library!) is not null)
-        {
-            return Refused(
-                $"declare 'function {call.Name}(…): … = {call.Library}::\"{call.Name}\"' in the module, and write '{call.Name}(…)'"
-            );
-        }
-
-        if (call.UsesColons)
-        {
-            return Refused(
-                $"write '{call.Library}.{call.Name}(…)'; '::' is not written before the module of a function"
-            );
-        }
-
-        if (declared is not { } function)
-        {
-            return Refused($"'{call.Name}' is not declared as a function of module '{module}'");
-        }
-
-        if (function.IsBroken)
-        {
-            return None;
-        }
-
-        var holders = function
-            .Parameters.Zip(call.Arguments.Cast<LiteralExpression>(), Holding)
-            .ToList();
-
-        var problem =
-            ProblemOfArguments(function, call.Arguments.Count, holders)
-            ?? ProblemOfResult(function, member);
+        var given = call.Arguments.Cast<LiteralExpression>().ToList();
+        var problem = ProblemOfArguments(function, given) ?? ProblemOfResult(function, member);
 
         if (problem is not null)
         {
             return Refused(problem);
         }
 
-        // As the literal '@default' of a member of the type of the parameter is written.
-        var arguments = holders.Select(x => (SqlExpr)new FilledExpr(ColumnDefaults.Of(x)!));
+        var arguments = function.Parameters.Zip(given, LiteralArgument.Of);
 
         return new DefaultCall(
             new DatabaseCallExpr(function, new EquatableArray<SqlExpr>([.. arguments])),
@@ -104,23 +68,13 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
 
     private static string? ProblemOfArguments(
         DatabaseFunction function,
-        int given,
-        IReadOnlyList<PropertyModel> holders
-    )
-    {
-        if (given != function.Parameters.Count)
-        {
-            return $"'{function.Name}' takes {function.Parameters.Count} argument(s), and {given} given";
-        }
-
-        var wrong = holders.FirstOrDefault(x =>
-            ConstraintArguments.DefaultProblem(x, x.Default!) is not null
-        );
-
-        return wrong is null
-            ? null
-            : $"'{wrong.Name}' of '{function.Name}' is a {wrong.DslType}, and '{wrong.Default!.Text}' is not written as one";
-    }
+        List<LiteralExpression> given
+    ) =>
+        given.Count != function.Parameters.Count
+            ? $"'{function.Name}' takes {function.Parameters.Count} argument(s), and {given.Count} given"
+            : function
+                .Parameters.Zip(given, (x, y) => LiteralArgument.ProblemOf(function, x, y))
+                .FirstOrDefault(x => x is not null);
 
     private static string? ProblemOfResult(DatabaseFunction function, PropertyModel member) =>
         !GivesTheType(function, member.DslType)
@@ -134,23 +88,4 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
 
     private static bool MayHold(DatabaseFunction function, bool memberIsNullable) =>
         !function.ResultCanBeNull || memberIsNullable;
-
-    // A member of the type of the parameter, whose '@default' is the literal given to it.
-    private static PropertyModel Holding(FunctionParameter parameter, LiteralExpression literal) =>
-        new(
-            parameter.Name,
-            parameter.DslType,
-            parameter.DslType,
-            IsNullable: false,
-            IsPrimary: false,
-            IsConcurrency: false
-        )
-        {
-            Default = new MemberDefault(
-                literal.Text,
-                literal.Kind == LiteralKind.Text,
-                IsNow: false,
-                literal.Location
-            ),
-        };
 }

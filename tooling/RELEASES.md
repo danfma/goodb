@@ -55,6 +55,21 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   such as `at.year`. Now that is said of a relationship alone. A part of a date or of a moment, `Length` and what is inside a
   `Json` are said to be what the rule does not read, with what to write; and a name that is no member is `ORM031`.
 
+### Indexes — the call of a function (101, #203)
+
+- `unique(lower(email))` and `index(lower(name) desc, day)` in `rules`, with `where:` and `name:` as beside a member: a
+  member of `index`, `postgres::index` and `unique` may be the call of a declared `function` over members of the entity and
+  literals. Both databases create the index over the call. It was `ORM374`.
+- Such a `unique` is an index and not a constraint, as one with `where:`: no reference, `Map` or `GetAsync` relies on it, and
+  `matched by` does not name it.
+- An argument that is no member and no literal is `ORM692`, which is new; a call that does not fit its function is `ORM508`.
+- Migrations add, adopt, follow and remove it, `create` writes the function before it, and a function that an index calls is
+  not dropped. Completion offers the functions, and the members inside a call.
+- `status`, `baseline` and `adopt` compare the call with that of the database, and **now compare collations**: an index that
+  orders a column by another collation than that of the column was taken for the declared one, and is told (`ORM574`) or
+  refused (`ORM575`). Make it again without the collation, or take it out of the schema and keep it in `postgres::sql`.
+- What is said of an index that differs shows its expressions, which were `(expression)`.
+
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
 - `ORM634` and `ORM635` name the type of a parameter, of a member, of a session value and of a `with` binding as it was

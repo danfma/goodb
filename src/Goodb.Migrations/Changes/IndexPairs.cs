@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Changes;
@@ -10,18 +11,19 @@ internal static class IndexPairs
 
     /// <summary>
     /// The pairs, what goes and what comes. The columns of those of <paramref name="before"/> are read under the names
-    /// that <paramref name="renamed"/> gives them, and their conditions in the SQL of <paramref name="condition"/>.
+    /// that <paramref name="renamed"/> gives them, and their calls and conditions in the SQL of
+    /// <paramref name="renderer"/>.
     /// </summary>
     public static IndexPairing Of(
         IReadOnlyList<IndexDef> before,
         IReadOnlyList<IndexDef> after,
         IReadOnlyDictionary<string, string> renamed,
-        Func<CheckCondition, string> condition
+        SqlDialectRendererBase renderer
     )
     {
         var left = after.ToList();
         var pairs = new List<IndexPair>();
-        var waiting = before.Select(x => (Index: x, Says: Says(x, renamed, condition))).ToList();
+        var waiting = before.Select(x => (Index: x, Says: Says(x, renamed, renderer))).ToList();
 
         var unpaired = new List<(IndexDef Index, string Says)>();
         var removed = new List<IndexDef>();
@@ -48,7 +50,7 @@ internal static class IndexPairs
         bool Take((IndexDef Index, string Says) index, Func<IndexDef, bool> alsoHolds)
         {
             var at = left.FindIndex(x =>
-                alsoHolds(x) && Says(x, NoRenames, condition) == index.Says
+                alsoHolds(x) && Says(x, NoRenames, renderer) == index.Says
             );
 
             if (at < 0)
@@ -66,18 +68,25 @@ internal static class IndexPairs
     private static string Says(
         IndexDef index,
         IReadOnlyDictionary<string, string> renamed,
-        Func<CheckCondition, string> condition
+        SqlDialectRendererBase renderer
     )
     {
         // The SQL of a condition is written as it is, whatever its columns are called (061).
         var written = index.Condition switch
         {
             null => string.Empty,
-            SqlCondition sql => condition(sql),
-            { } said => QuotedNames.Renamed(condition(said), renamed),
+            SqlCondition sql => renderer.IndexCondition(sql),
+            { } said => QuotedNames.Renamed(renderer.IndexCondition(said), renamed),
         };
 
-        return IndexDefinitions.Said(index, x => ConstraintPairs.Renamed(renamed, x), written);
+        string NameOf(string column) => ConstraintPairs.Renamed(renamed, column);
+
+        return IndexDefinitions.Said(
+            index,
+            NameOf,
+            x => renderer.IndexKey(x.WithColumns(NameOf)),
+            written
+        );
     }
 }
 

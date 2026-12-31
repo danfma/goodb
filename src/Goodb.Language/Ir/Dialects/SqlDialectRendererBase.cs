@@ -566,6 +566,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
         };
 
+    /// <summary>What an index holds of a row in one place of its key: a column, or the result of a call (101).</summary>
+    public string IndexKey(IndexColumn key) =>
+        key.Expression is { } expression
+            ? RenderExpr(expression.Sql, numbered: false)
+            : Quote(key.Column!);
+
     /// <summary>Empty for a database that the index is not for.</summary>
     protected virtual string RenderCreateIndex(CreateIndexStatement create)
     {
@@ -573,7 +579,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var columns = string.Join(
             ", ",
-            index.Columns.Select(x => Quote(x.Column) + (x.Descending ? " DESC" : string.Empty))
+            index.Columns.Select(x => IndexKey(x) + (x.Descending ? " DESC" : string.Empty))
         );
 
         var included =

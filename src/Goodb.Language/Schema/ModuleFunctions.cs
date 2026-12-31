@@ -1,14 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// Gives each file of a project the functions that its defaults may call, whichever file declares them, and judges
-/// those defaults (066, 072).
+/// Gives each file of a project the functions that its defaults and its indexes may call, whichever file declares them,
+/// and judges those calls (066, 072, 101).
 /// </summary>
 internal static class ModuleFunctions
 {
@@ -16,7 +17,7 @@ internal static class ModuleFunctions
 
     /// <summary>
     /// The files, each with the functions of its module, of two of one name the first declared, and with those of other
-    /// modules that its defaults call.
+    /// modules that its defaults and its indexes call.
     /// </summary>
     public static IReadOnlyList<SchemaModel> Shared(IEnumerable<SchemaModel> files)
     {
@@ -30,7 +31,7 @@ internal static class ModuleFunctions
 
     /// <summary>
     /// Files or modules that have their <see cref="SchemaModel.ModuleFunctions"/> already, each given those of the
-    /// others that its defaults call (072).
+    /// others that its defaults and its indexes call (072, 101).
     /// </summary>
     public static IReadOnlyList<SchemaModel> Called(IReadOnlyList<SchemaModel> files)
     {
@@ -47,8 +48,10 @@ internal static class ModuleFunctions
     ) =>
         new([
             .. file
-                .Entities.SelectMany(x => x.Properties)
-                .Select(x => x.Default?.Call)
+                .Entities.SelectMany(x =>
+                    x.Properties.Select(y => y.Default?.Call)
+                        .Concat(x.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
+                )
                 .Where(x => x?.Library is { } module && module != file.ModuleName)
                 .Select(x => (Module: x!.Library!, x.Name))
                 .Distinct()
@@ -64,20 +67,36 @@ internal static class ModuleFunctions
         string module
     ) => new([.. project.OfModule(module).Select(x => x with { Location = Nowhere })]);
 
-    /// <summary><c>ORM156</c> for each default of the file whose call the rules refuse, told once for what is inherited.</summary>
-    public static IEnumerable<DiagnosticInfo> Problems(SchemaModel file) =>
-        InheritedProblems.ToldOnce(
+    /// <summary>
+    /// <c>ORM156</c> for each default of the file whose call the rules refuse, and <c>ORM508</c> for each index, told once
+    /// for what is inherited.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> Problems(
+        SchemaModel file,
+        NamingConvention convention,
+        TargetDatabase database
+    )
+    {
+        var functions = DeclaredFunctions.Of(file);
+
+        return InheritedProblems.ToldOnce(
             file.Entities,
-            entity =>
-                entity
-                    .Properties.Select(x =>
-                        (Member: x, DefaultCall.Of(x, DeclaredFunctions.Of(file)).Problem)
-                    )
-                    .Where(x => x.Problem is not null)
-                    .Select(x => new DiagnosticInfo(
-                        DiagnosticDescriptors.InvalidDefault,
-                        x.Member.NameLocation!,
-                        new EquatableArray<string>([entity.Name, x.Member.Name, x.Problem!])
-                    ))
+            x =>
+                DefaultProblems(x, functions)
+                    .Concat(IndexCallRules.Problems(x, functions, convention, database))
         );
+    }
+
+    private static IEnumerable<DiagnosticInfo> DefaultProblems(
+        EntityModel entity,
+        DeclaredFunctions functions
+    ) =>
+        entity
+            .Properties.Select(x => (Member: x, DefaultCall.Of(x, functions).Problem))
+            .Where(x => x.Problem is not null)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidDefault,
+                x.Member.NameLocation!,
+                new EquatableArray<string>([entity.Name, x.Member.Name, x.Problem!])
+            ));
 }

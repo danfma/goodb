@@ -42,9 +42,17 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
                 {
                     differing.Add(Said(found, translation.Written(table.Table, index)!));
                 }
-                else if (found.Condition is { } condition)
+                else
                 {
-                    warnings.Add(found.SaidOf(condition));
+                    if (found.UnreadKey is { } reason)
+                    {
+                        warnings.Add(found.SaidOfKey(reason));
+                    }
+
+                    if (found.Condition is { } condition)
+                    {
+                        warnings.Add(found.SaidOf(condition));
+                    }
                 }
             }
         }

@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -84,7 +85,15 @@ internal static class EntityShapes
                     .Select(x => EntityTables.Of(x, moduleSchema, convention)),
             ],
             Indexes = WithRepeats([
-                .. Indexes(entity, table.Table.Name, byColumn, targets, convention),
+                .. Indexes(
+                    entity,
+                    module,
+                    table.Table.Name,
+                    byColumn,
+                    targets,
+                    convention,
+                    functions
+                ),
             ]),
             Database = target,
         };
@@ -147,19 +156,30 @@ internal static class EntityShapes
     // Each declaration by itself, so that what it lowers to is told from what another does.
     private static IEnumerable<ComparedIndex> Indexes(
         EntityModel entity,
+        string module,
         string table,
         Dictionary<string, string> byColumn,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        DeclaredFunctions functions
     )
     {
         foreach (var declaration in entity.Indexes)
         {
-            var alone = entity with { Indexes = new EquatableArray<IndexModel>([declaration]) };
+            // A migration may name the module of the entity in a call, which the schema leaves out (101).
+            var seen = SchemaCallModules.SeenFrom(declaration, module);
+            var alone = entity with { Indexes = new EquatableArray<IndexModel>([seen]) };
 
-            var index = IndexDefinitions.Of(alone, table, targets, convention)[0];
+            // It is there: a schema or a replay with an index that no database takes is refused before it is compared.
+            var index = IndexDefinitions.Of(alone, table, targets, convention, functions)[0];
 
-            var said = IndexDefinitions.Said(index, x => byColumn[x], ConditionOf(index, byColumn));
+            // A call is what the schema writes: a function that is another one in the database is altered by itself.
+            var said = IndexDefinitions.Said(
+                index,
+                x => byColumn[x],
+                x => x.Expression!.Written,
+                ConditionOf(index, byColumn)
+            );
 
             yield return new ComparedIndex(
                 $"{index.IsPostgreSqlOnly}|{said}",
@@ -171,7 +191,7 @@ internal static class EntityShapes
                 PartLayout = PartLayout(index.Columns, byColumn),
                 HeldParts = HeldParts(
                     entity,
-                    [.. index.Columns.Select(x => x.Column)],
+                    [.. index.Columns.Select(x => x.Column).OfType<string>()],
                     targets,
                     convention
                 ),
@@ -185,16 +205,21 @@ internal static class EntityShapes
         Dictionary<string, string> byColumn
     )
     {
-        var layout = PartLayout([.. key.Select(x => x.Column)], byColumn);
+        var layout = PartLayout([.. key.Select(x => x.Column).OfType<string>()], byColumn);
 
-        var hasMixedDirections = key.GroupBy(x => byColumn[x.Column])
+        // The member of a column, and a call by itself.
+        string MemberOf(IndexColumn x) =>
+            x.Column is { } column ? byColumn[column] : x.Expression!.Written;
+
+        var hasMixedDirections = key.GroupBy(MemberOf)
             .Any(x => x.Select(y => y.Descending).Distinct().Count() > 1);
 
         return layout.Count == 0 && !hasMixedDirections
             ? layout
             : new([
                 .. key.Select(x =>
-                    Label(x.Column, byColumn) + (x.Descending ? " desc" : string.Empty)
+                    (x.Column is { } column ? Label(column, byColumn) : x.Expression!.Written)
+                    + (x.Descending ? " desc" : string.Empty)
                 ),
             ]);
     }

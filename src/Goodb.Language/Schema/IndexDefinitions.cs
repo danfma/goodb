@@ -16,7 +16,8 @@ internal static class IndexDefinitions
         EntityModel entity,
         string table,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        DeclaredFunctions functions
     ) =>
         entity.Indexes.Count == 0
             ? []
@@ -27,7 +28,8 @@ internal static class IndexDefinitions
                 EntityColumns
                     .ToOne(entity)
                     .ToDictionary(x => x.Name, x => targets.ColumnsOf(entity, x, convention)),
-                convention
+                convention,
+                functions
             );
 
     public static IReadOnlyList<IndexDef> Of(
@@ -35,7 +37,8 @@ internal static class IndexDefinitions
         string table,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<ReferenceColumn>> references,
-        NamingConvention convention
+        NamingConvention convention,
+        DeclaredFunctions functions
     )
     {
         if (entity.Indexes.Count == 0)
@@ -46,7 +49,11 @@ internal static class IndexDefinitions
         var columns = EntityColumns.ColumnsByMember(entity, x => references[x.Name], convention);
 
         var definitions = entity
-            .Indexes.Select(x => DefinitionOf(entity, table, x, members, columns, convention))
+            .Indexes.Select(x =>
+                DefinitionOf(entity, table, x, members, columns, convention, functions)
+            )
+            // One whose call is refused is none: the build says why, and goes on.
+            .OfType<IndexDef>()
             .ToList();
 
         return WithoutRepeats(definitions, x => x.IsNameWritten, IsSame);
@@ -93,7 +100,9 @@ internal static class IndexDefinitions
             convention
         );
 
-        var keyColumns = index.Members.Select(x => ColumnsNowOrHeld(x, columns)).ToList();
+        var keyColumns = index
+            .Members.Select(x => NamesOf(x, y => ColumnsNowOrHeld(y, columns)))
+            .ToList();
 
         return keyColumns.All(x => x.Count > 0)
             ? DerivedName(table, index, keyColumns.SelectMany(x => x).Distinct())
@@ -104,7 +113,7 @@ internal static class IndexDefinitions
     /// What an index says, apart from its name and, of each dialect, with its condition as that database has it.
     /// </summary>
     public static string Described(IndexDef index) =>
-        $"{index.IsPostgreSqlOnly}|{Said(index, x => x, ConditionInEachDatabase(index))}";
+        $"{index.IsPostgreSqlOnly}|{Said(index, x => x, x => InEachDatabase(index, x), ConditionInEachDatabase(index))}";
 
     /// <summary>
     /// What makes two indexes one, apart from their names and the databases that have them. Who compares names the
@@ -112,12 +121,20 @@ internal static class IndexDefinitions
     /// </summary>
     /// <param name="index">The index.</param>
     /// <param name="column">The name under which a column is compared.</param>
+    /// <param name="call">How a call of the key is compared (101).</param>
     /// <param name="condition">The condition as it is compared, empty for an index of every row.</param>
-    public static string Said(IndexDef index, Func<string, string> column, string condition)
+    public static string Said(
+        IndexDef index,
+        Func<string, string> column,
+        Func<IndexColumn, string> call,
+        string condition
+    )
     {
         // The columns of one member are one name to who names them by their members.
         var key = index
-            .Columns.Select(x => column(x.Column) + (x.Descending ? " desc" : ""))
+            .Columns.Select(x =>
+                (x.Column is { } plain ? column(plain) : call(x)) + (x.Descending ? " desc" : "")
+            )
             .Distinct();
 
         var included = index.Include.Select(column).Distinct();
@@ -128,6 +145,15 @@ internal static class IndexDefinitions
     public static bool IsSame(IndexDef first, IndexDef second) =>
         SqliteNameComparer.Instance.Equals(first.Name, second.Name)
         && Described(first) == Described(second);
+
+    private static string InEachDatabase(IndexDef index, IndexColumn key)
+    {
+        var ofPostgreSql = PostgreSqlRenderer.Instance.IndexKey(key);
+
+        return index.IsPostgreSqlOnly
+            ? ofPostgreSql
+            : $"{ofPostgreSql}\n{SqliteRenderer.Instance.IndexKey(key)}";
+    }
 
     private static string ConditionInEachDatabase(IndexDef index)
     {
@@ -143,30 +169,62 @@ internal static class IndexDefinitions
             : $"{ofPostgreSql}\n{SqliteRenderer.Instance.IndexCondition(condition)}";
     }
 
-    private static IndexDef DefinitionOf(
+    private static IndexDef? DefinitionOf(
         EntityModel entity,
         string table,
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
-        NamingConvention convention
+        NamingConvention convention,
+        DeclaredFunctions functions
     )
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var key = new List<IndexColumn>();
 
-        // A column shared across members is taken once, at its first place (040, 063).
-        var key = index
-            .Members.SelectMany(x =>
-                KeyColumnsOf(entity, x, columns).Select(c => new IndexColumn(c, x.Descending))
-            )
-            .Where(x => seen.Add(x.Column))
-            .ToArray();
+        foreach (var member in index.Members)
+        {
+            if (member.Call is { } call)
+            {
+                if (
+                    IndexCall.Of(entity, call, functions, convention).Expression
+                    is not { } expression
+                )
+                {
+                    return null;
+                }
+
+                key.Add(IndexColumn.Over(expression, member.Descending));
+
+                continue;
+            }
+
+            // A column shared across members is taken once, at its first place (040, 063).
+            key.AddRange(
+                KeyColumnsOf(entity, member, columns)
+                    .Where(seen.Add)
+                    .Select(x => new IndexColumn(x, member.Descending))
+            );
+        }
 
         var condition = ConditionOf(entity, index, members, convention);
 
-        var name = index.SqlName ?? DerivedName(table, index, key.Select(x => x.Column));
+        var name =
+            index.SqlName
+            ?? DerivedName(
+                table,
+                index,
+                index
+                    .Members.SelectMany(x => NamesOf(x, y => KeyColumnsOf(entity, y, columns)))
+                    .Distinct()
+            );
 
-        return new IndexDef(name, new EquatableArray<IndexColumn>(key), index.IsUnique, condition)
+        return new IndexDef(
+            name,
+            new EquatableArray<IndexColumn>([.. key]),
+            index.IsUnique,
+            condition
+        )
         {
             IsNameWritten = index.SqlName is not null,
             IsPostgreSqlOnly = index.IsPostgreSqlOnly,
@@ -215,6 +273,28 @@ internal static class IndexDefinitions
     /// <summary>The name that a declaration over these columns has when none is written.</summary>
     public static string DerivedName(string table, IndexModel index, IEnumerable<string> columns) =>
         ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
+
+    // What a member gives the derived name: its columns, and for a call the function and the columns that it reads. Empty
+    // when one of them has no column.
+    private static IReadOnlyList<string> NamesOf(
+        IndexMember member,
+        Func<IndexMember, IReadOnlyList<string>> columnsOf
+    )
+    {
+        if (member.Call is not { } call)
+        {
+            return columnsOf(member);
+        }
+
+        var read = member
+            .ReadNames.Distinct()
+            .Select(x => columnsOf(new IndexMember(x, Descending: false, member.Location)))
+            .ToList();
+
+        return read.All(x => x.Count > 0)
+            ? [string.Join("_", read.SelectMany(x => x).Prepend(call.Name))]
+            : [];
+    }
 
     // Those that it has now, and those that were held only once the name is of nothing: a kept table still has them.
     private static IReadOnlyList<string> KeyColumnsOf(

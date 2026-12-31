@@ -695,13 +695,15 @@ internal sealed class EntityChanges
     // Declarations of one index may follow different columns, and then have one name only until the key changes.
     private bool IsNamedByColumnsThatChange(IndexModel index) =>
         index.SqlName is null
-        && index.Members.Any(x =>
-            Source.ColumnsByName.TryGetValue(x.Name, out var before)
-            && !(
-                Target.ColumnsByName.TryGetValue(x.Name, out var after)
-                && before.SequenceEqual(after)
-            )
-        );
+        && index
+            .Members.SelectMany(x => x.ReadNames)
+            .Any(x =>
+                Source.ColumnsByName.TryGetValue(x, out var before)
+                && !(
+                    Target.ColumnsByName.TryGetValue(x, out var after)
+                    && before.SequenceEqual(after)
+                )
+            );
 
     // The table is renamed after what is removed ahead of the external entities, and before every other block of it.
     private static string NameAt(RemovalPlace place, string before, string afterRename) =>

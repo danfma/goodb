@@ -6,7 +6,7 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 internal readonly record struct KeyColumn
 {
-    private const string Expression = "(expression)";
+    private const string Unwritten = "(expression)";
 
     private KeyColumn(string? name, bool isDescending, bool? isNullsFirst)
     {
@@ -17,6 +17,14 @@ internal readonly record struct KeyColumn
 
     /// <summary>The column, or null for an expression.</summary>
     public string? Name { get; }
+
+    /// <summary>The expression as the database writes it (101), when it is one and that is known.</summary>
+    public string? Expression { get; init; }
+
+    /// <summary>
+    /// The collation that the database orders it by: of an expression any, and of a column one that is not its own.
+    /// </summary>
+    public string? Collation { get; init; }
 
     public bool IsDescending { get; }
 
@@ -30,10 +38,14 @@ internal readonly record struct KeyColumn
         return new KeyColumn(name, isDescending, isNullsFirst);
     }
 
-    /// <summary>A part of a key that is computed, which no index of Goodb has.</summary>
+    /// <summary>A part of a key that is computed, as the call of a function is (101).</summary>
     public static KeyColumn OfExpression(bool isDescending, bool? isNullsFirst = null) =>
         new(name: null, isDescending, isNullsFirst);
 
+    /// <summary>
+    /// Whether they are over one column, or both over an expression, in one order. What the expressions are is compared by
+    /// who can ask the database (<see cref="IndexKeyComparison"/>).
+    /// </summary>
     /// <param name="other">The column of the other side.</param>
     /// <param name="names">How the database compares names.</param>
     public bool IsSameAs(KeyColumn other, IEqualityComparer<string> names) =>
@@ -42,7 +54,7 @@ internal readonly record struct KeyColumn
         && IsNullsFirst == other.IsNullsFirst;
 
     public override string ToString() =>
-        (Name ?? Expression)
+        (Name ?? Expression ?? Unwritten)
         + (IsDescending ? " desc" : "")
         + IsNullsFirst switch
         {

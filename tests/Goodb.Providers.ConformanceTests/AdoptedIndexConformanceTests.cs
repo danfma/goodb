@@ -168,12 +168,15 @@ public sealed class AdoptedIndexConformanceTests
         // 'script' looks at no database, so it goes on saying that nothing compared it.
         await Assert
             .That(string.Join('\n', migration.ScriptNotes))
-            .Contains("the condition of the adopted index \"live_code\" is not compared");
+            .Contains("the condition of the adopted index \"live_code\" is not compared")
+            .And.Contains(
+                "the calls and the collations in the key of the adopted index \"live_code\" are not compared"
+            );
 
         await Assert
             .That(notes)
             .Contains(
-                "the operator classes and collations of the adopted unique index \"live_code\" are not compared"
+                "the operator classes of the adopted unique index \"live_code\" are not compared"
             );
     }
 

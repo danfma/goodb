@@ -67,16 +67,14 @@ internal sealed class TargetKeyMatcher<TEntity>(
         EntityModel referredModel,
         HashSet<string> wantedColumns
     ) =>
-        referredModel
-            .Indexes.Where(x => x.IsUnique)
-            .Any(index =>
-                UniqueKeys.Columns(
-                    index.Members.Select(m => m.Name),
-                    x => ColumnsOfMember(referred, referredModel, x)
-                )
-                    is { } cols
-                && wantedColumns.SetEquals(cols)
-            );
+        referredModel.UniqueIndexesOverMembers.Any(index =>
+            UniqueKeys.Columns(
+                index.Members.Select(m => m.Name),
+                x => ColumnsOfMember(referred, referredModel, x)
+            )
+                is { } cols
+            && wantedColumns.SetEquals(cols)
+        );
 
     public string SuggestUnique(
         TEntity referred,

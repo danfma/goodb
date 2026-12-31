@@ -108,14 +108,24 @@ internal static class AnnotationArgumentExpectations
 
         if (annotation is { Cursor: AnnotationCursor.ModuleFunction, ModuleWritten: { } module })
         {
-            return annotation.Arguments.Count == 0
+            var isOfIndex = TakesCallAsMember(annotation);
+
+            return annotation.Arguments.Count == 0 || isOfIndex
                 ? new ExpectedFunction(module)
                 {
                     DefaultValueType = target?.ValueType,
                     IsDefaultNullable = target?.IsNullable == true,
                     DefaultReferenceType = target?.ReferenceType,
+                    IsOfIndex = isOfIndex,
                 }
                 : new ExpectedWords([]);
+        }
+
+        if (annotation.Arguments is [.., { IsOfCall: true, ExpectsClosing: var isClosing }])
+        {
+            return isClosing
+                ? new ExpectedWords([])
+                : new ExpectedMemberName(entity) { IsOfCall = true };
         }
 
         if (annotation.Name == AnnotationCatalog.WhenDeleted)
@@ -201,9 +211,17 @@ internal static class AnnotationArgumentExpectations
                 && !annotation.IsConditional
                 && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
             IsOfIndex = !isInCondition && definition?.Name == AnnotationCatalog.Index,
+            TakesCall =
+                !isInCondition && target is { IsEntity: true } && TakesCallAsMember(annotation),
             IsInCondition = isInCondition,
         };
     }
+
+    // An index calls a function where it is written over its members, before what has a name (101).
+    private static bool TakesCallAsMember(Annotation annotation) =>
+        annotation is { IsRule: true, IsConditional: false }
+        && (annotation.Name is AnnotationCatalog.Index or AnnotationCatalog.Unique)
+        && annotation.Arguments.All(x => x.Name is null);
 
     // What stands after '<name>:' in an annotation: only closed option sets or member lists offer items; literal
     // arguments and parenthesized lists where only scalars are valid offer nothing.

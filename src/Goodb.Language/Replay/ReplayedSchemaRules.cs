@@ -390,38 +390,29 @@ internal sealed class ReplayedSchemaRules
         }
     }
 
-    // A default calls a function that the module has at this point of the files (066), that of a column that stays
-    // included.
+    // A default (066) and an index (101) call a function that the module has at this point of the files, and so does the
+    // default of a column that stays.
     private void RefuseCalls(ReplayedMigration migration, ReplayedEntity entity)
     {
-        foreach (var member in _database.FilledMembersOf(entity))
-        {
-            var call = DefaultCall.Of(member, _database.FunctionsSeenBy(entity.Module));
+        var functions = _database.FunctionsSeenBy(entity.Module);
 
-            if ((call.Problem ?? KeptModuleProblem(entity, member)) is { } problem)
+        foreach (var call in _database.CallsOf(entity, entity.Name))
+        {
+            if ((call.ProblemWith(functions) ?? KeptModuleProblem(call)) is { } problem)
             {
                 migration.Refuse(
                     Latest(entity, entity),
-                    $"{entity.Name}.{member.Name}: {problem}."
+                    $"{entity.Name}.{call.Member}: {problem}."
                 );
             }
         }
     }
 
     // What a live entity calls stays in the schema: a kept module serves kept tables alone (072).
-    private string? KeptModuleProblem(ReplayedEntity entity, PropertyModel member)
-    {
-        if (entity.IsKept || member.Default is not { Call: not null } value)
-        {
-            return null;
-        }
-
-        var module = value.FunctionModule(entity.Module.Name);
-
-        return _database.Module(module)?.KeptSince is null
+    private string? KeptModuleProblem(FunctionCall call) =>
+        call.Entity.IsKept || _database.Module(call.Module)?.KeptSince is null
             ? null
-            : $"module '{module}' is kept; restore it first";
-    }
+            : $"module '{call.Module}' is kept; restore it first";
 
     private Ir.CreateTableStatement TableOf(ReplayedEntity entity)
     {
@@ -479,7 +470,13 @@ internal sealed class ReplayedSchemaRules
 
     // The indexes that the table of a kept entity has.
     private IReadOnlyList<Ir.IndexDef> KeptIndexes(ReplayedEntity entity, Ir.TableRef table) =>
-        IndexDefinitions.Of(entity.Model, table.Name, KeptTargets(entity), _database.Convention);
+        IndexDefinitions.Of(
+            entity.Model,
+            table.Name,
+            KeptTargets(entity),
+            _database.Convention,
+            _database.FunctionsSeenBy(entity.Module)
+        );
 
     // What the references of a kept entity held when it was kept, or what they reach now.
     private ReferenceTargets KeptTargets(ReplayedEntity entity)

@@ -81,7 +81,7 @@ internal sealed class AdoptionRules(
     ) =>
         index.Held is { } held
             ? held
-                .Columns.Select(x => x.Column)
+                .Columns.SelectMany(x => x.ReadColumns)
                 .Concat(held.Include)
                 .Concat(
                     was.Columns.Concat(will.Columns)

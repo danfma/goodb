@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
@@ -40,7 +41,7 @@ internal sealed class ReplayedDatabase
     private readonly HashSet<ReplayedModule> _placedModules = [];
     private readonly HashSet<ReplayedEntity> _placedEntities = [];
 
-    // Whether any default ever named the module of its function (072).
+    // Whether any default or index ever named the module of its function (072).
     private bool _hasCallsAcross;
 
     private int _order;
@@ -182,33 +183,70 @@ internal sealed class ReplayedDatabase
     }
 
     /// <summary>
-    /// The members of every module, and the columns that stay of members that left, whose default calls the function of
-    /// <paramref name="module"/> (072).
+    /// The calls of the function of <paramref name="module"/> that the tables of every module hold (072, 101): in the
+    /// default of a member, or of a column that stays of one that left, and in an index.
     /// </summary>
-    public IEnumerable<(string Owner, ReplayedEntity Entity, PropertyModel Member)> CallersOf(
-        ReplayedModule module,
-        string function
-    )
+    public IEnumerable<FunctionCall> CallersOf(ReplayedModule module, string function) =>
+        _modules
+            .SelectMany(x => x.Entities.Values)
+            .OrderBy(x => x.Id)
+            .SelectMany(x =>
+                // An entity of another module is named with it.
+                CallsOf(x, x.Module == module ? x.Name : x.QualifiedName.ToString())
+            )
+            .Where(x => x.Module == module.Name && x.Function == function);
+
+    /// <summary>The calls of functions of the database that the table of an entity holds.</summary>
+    /// <param name="entity">The entity, live or kept.</param>
+    /// <param name="owner">How a message names it.</param>
+    public IEnumerable<FunctionCall> CallsOf(ReplayedEntity entity, string owner)
     {
-        foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
+        foreach (var member in FilledMembersOf(entity))
         {
-            var members = FilledMembersOf(entity)
-                .Where(x =>
-                    x.Default?.Function == function
-                    && x.Default.FunctionModule(entity.Module.Name) == module.Name
-                );
-
-            // An entity of another module is named with it.
-            var owner = entity.Module == module ? entity.Name : entity.QualifiedName.ToString();
-
-            foreach (var member in members)
+            if (member.Default is { Function: { } called } value)
             {
-                yield return (owner, entity, member);
+                yield return new FunctionCall(
+                    entity,
+                    owner,
+                    member.Name,
+                    value.FunctionModule(entity.Module.Name),
+                    called,
+                    "a default",
+                    x => DefaultCall.Of(member, x).Problem
+                );
+            }
+        }
+
+        foreach (var index in entity.Model.Indexes)
+        {
+            foreach (var member in index.Members)
+            {
+                if (member.Call is { } call)
+                {
+                    yield return new FunctionCall(
+                        entity,
+                        owner,
+                        member.Name,
+                        call.Library ?? entity.Module.Name,
+                        call.Name,
+                        "an index",
+                        x =>
+                            IndexCallRules.ProblemOf(
+                                entity.Model,
+                                index,
+                                member,
+                                x,
+                                Convention,
+                                Target
+                            )
+                    );
+                }
             }
         }
     }
 
-    // The defaults that call a function of the module name it anew (072); those of its own entities name none.
+    // The defaults and the indexes that call a function of the module name it anew (072, 101); those of its own entities
+    // name none.
     private void FollowCalls(string old, ReplayedModule module)
     {
         // Most schemas have none, and pay nothing for them at each rename.
@@ -219,7 +257,10 @@ internal sealed class ReplayedDatabase
 
         foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
         {
-            if (!entity.Model.Properties.Any(x => Calls(x.Default, old)))
+            if (
+                !entity.Model.Properties.Any(x => Calls(x.Default, old))
+                && !entity.Model.Indexes.SelectMany(x => x.Members).Any(x => x.Call?.Library == old)
+            )
             {
                 continue;
             }
@@ -237,6 +278,12 @@ internal sealed class ReplayedDatabase
                             : x
                     ),
                 ]),
+                Indexes = SchemaCallModules.Following(
+                    entity.Model.Indexes,
+                    old,
+                    module.Name,
+                    entity.Module.Name
+                ),
             };
 
             Place(entity);
@@ -632,7 +679,11 @@ internal sealed class ReplayedDatabase
     {
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
-        _hasCallsAcross |= entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null);
+        _hasCallsAcross |=
+            entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null)
+            || entity
+                .Model.Indexes.SelectMany(x => x.Members)
+                .Any(x => x.Call?.Library is not null);
 
         if (entity.IsKept)
         {

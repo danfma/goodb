@@ -17,12 +17,16 @@ internal static class FunctionItems
         ExpectedFunction expected,
         CompletionSubject subject
     ) =>
-        expected.Module == NativeFunction.Now.Library
-            ? OfTheLibrary(expected)
-            : subject
+        expected.IsOfIndex
+            ? subject
                 .Entities.Functions.OfModule(expected.Module)
-                .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
-                .Select(x => Called(x, x.Name, subject));
+                .Where(TakesMember)
+                .Select(x => Called(x, x.Name, subject))
+        : expected.Module == NativeFunction.Now.Library ? OfTheLibrary(expected)
+        : subject
+            .Entities.Functions.OfModule(expected.Module)
+            .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
+            .Select(x => Called(x, x.Name, subject));
 
     // What another module declares is called with its name before it.
     public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
@@ -55,6 +59,23 @@ internal static class FunctionItems
             );
     }
 
+    /// <summary>The functions that an index may call over a member (101), of its module and of the others.</summary>
+    public static IEnumerable<Completion> FunctionsForIndex(CompletionSubject subject)
+    {
+        var functions = subject.Entities.Functions;
+
+        return functions
+            .OfModule(subject.Module)
+            .Where(TakesMember)
+            .Select(x => Called(x, x.Name, subject))
+            .Concat(
+                functions
+                    .OutsideOf(subject.Module)
+                    .Where(x => TakesMember(x.Function))
+                    .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
+            );
+    }
+
     private static IEnumerable<Completion> OfTheLibrary(ExpectedFunction expected) =>
         expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
             ?
@@ -74,6 +95,9 @@ internal static class FunctionItems
             Written = NativeFunction.Now.Call,
             ValueType = GoodbType.DateTime,
         };
+
+    // One without parameters gives every row the same value.
+    private static bool TakesMember(DatabaseFunction function) => function.Parameters.Count > 0;
 
     private static bool FitsDefault(DatabaseFunction function, string? type, bool isNullable) =>
         type is null || DefaultCall.FitsResult(function, type, isNullable);

@@ -586,8 +586,8 @@ The database is compared as the migrations before it left it, so the migration o
 over as it was: one that makes, drops, renames or moves its table, renames, drops or makes again a column of its key, `include:` or condition, or
 removes an index of that name from the table is refused. Rename in a migration after it. An index that the database has
 under another name is not found: write its `name:`. For a `create entity`, the table is new and has no index to
-adopt. `script` neither writes nor checks anything for an `adopt`, and says that the condition of an adopted index is not
-compared. `adopt` is
+adopt. `script` neither writes nor checks anything for an `adopt`, and says that the condition of an adopted index,
+and the calls and collations of its key, are not compared. `adopt` is
 not part of `declare`.
 
 ### What Is Compared Of An Index
@@ -612,7 +612,17 @@ What a difference does depends on who asks:
   `--strict`).
 
 A condition that cannot be compared, as when the PostgreSQL role cannot create a temporary table, or another session keeps
-the table locked for more than a second, is a warning with the reason, and never a refusal. Operator classes and collations are not compared.
+the table locked for more than a second, is a warning with the reason, and never a refusal. Operator classes are not compared.
+
+A [call in the key](types-and-constraints.md#an-index-over-a-function) is compared too. PostgreSQL writes the call of the
+declared index and that of the one it has over the same temporary copy of the table; on SQLite the tokens are compared. A
+call that differs makes it another index, and not a warning. Where the two cannot be compared, as when the role cannot
+create a temporary table, `status` and `baseline` warn with the reason, and `adopt` refuses (`ORM575`).
+
+So does a **collation**: an index that orders a column by another collation than that of the column, as `(name COLLATE "C")`,
+or a call by another than it has by itself, as `lower(name COLLATE pg_c_utf8)`, is another index. The message names the
+collation. GoodbQL has no form for it, so such an index stays in a [`sql` block](#sql-blocks), under a name that no
+declared index has.
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 
@@ -679,10 +689,11 @@ reached, a failure rolls back with the table still forced, a table without `FORC
 migrating with `BYPASSRLS` and grants does not fail with "must be owner". SQLite passes over `postgres::policy` (with
 or without `force: true`), and refuses the migration that brings a `policy`.
 
-## Functions That Defaults Call
+## Functions That Defaults And Indexes Call
 
 A [default that a function gives](schema-basics.md#a-default-that-a-function-gives) is in a migration with the
-declaration of its function, which `create` writes before what calls it:
+declaration of its function, which `create` writes before what calls it, and so is an
+[index over a function](types-and-constraints.md#an-index-over-a-function):
 
 <!-- example:goml
 create module app;
@@ -701,14 +712,14 @@ create entity Product { id: Uuid @primary @default(uuidv7()) }
 | Statement | Does |
 | --- | --- |
 | `create function f(…): T = "name"` | Declares it, written as in a schema. It runs nothing in the database |
-| `alter function f(…): T = "name"` | States it again, whole; the columns that call it are set again |
-| `drop function f` | Removes it, once no default calls it |
+| `alter function f(…): T = "name"` | States it again, whole; the columns that call it are set again, and an index that calls it is made again |
+| `drop function f` | Removes it, once no default and no index calls it |
 
 A default of a migration names the module of its function when it is not that of the entity, since a migration has no
 traits: `@default(platform.uuidv7())`. `create function` comes before what calls it, `alter function` and
 `drop function` are held to the callers of every module, and `rename module` changes the calls with the module.
 
-`create` writes a function with the first default that calls it, and leaves `drop function` for you, as a comment. One
+`create` writes a function with the first default or index that calls it, and leaves `drop function` for you, as a comment. One
 that moved to another module of the schema, the same function in the database, is the exception: `create` writes
 `drop function` for the former declaration once no default calls it. The migration that takes the last member off it,
 leaving only what is kept to call it, asks with `todo`; where only what is kept called it already, `create` writes

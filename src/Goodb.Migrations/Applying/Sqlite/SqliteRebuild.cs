@@ -421,7 +421,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
                 .Select(x => BeforeNameOf(x) ?? x)
                 .ToList();
 
-            return SqliteRefusals.Repeated(_name, names);
+            return SqliteRefusals.Repeated(_name, [.. names.Select(Renderer.Quote)]);
         }
 
         var check = Failed(said, "CHECK") is { } name

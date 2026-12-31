@@ -91,3 +91,55 @@ alter entity Booking { add index(room.id, day desc) }
           (argument
             (expression
               (identifier))))))))
+
+==================
+The call of a function in an index (101)
+==================
+
+alter entity Account {
+  add unique(lower(email), where: day > 0)
+  adopt index(crm.fold(name, "x") desc, day)
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (identifier)))))
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (number_literal))))))))
+    (adopt_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (call_expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))
+                (expression
+                  (identifier))
+                (expression
+                  (string_literal)))))
+          (argument
+            (expression
+              (identifier))))))))

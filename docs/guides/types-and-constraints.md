@@ -280,8 +280,9 @@ entity Ticket {
   index and add it with the new name in that migration, or SQLite refuses to build the table again. Such an index in a
   `trait` that two entities extend would have one name twice (`ORM032`).
 - Members have no `nulls first` or `nulls last`: each database keeps its own place for NULL.
-- There are no operator classes, expressions or functions as members.
-- A name that is not given is `{table}_{columns}_idx`, cut at 63 bytes with a hash where it does not fit. On SQLite,
+- A member may be [the call of a function](#an-index-over-a-function). There are no other expressions, no operator classes
+  and no form for a collation: an index with one of those is made in `postgres::sql`.
+- A name that is not given is `{table}_{columns}_idx`, with the name of a function before the columns that it reads, cut at 63 bytes with a hash where it does not fit. On SQLite,
   which has one set of names for the whole file, the derived name of an index of a table without `@table` starts with the
   module, as the table does. Two declarations that say the same are one index; two that say something else and would have
   one name are `ORM032`, and one of them needs `name:`.
@@ -299,6 +300,52 @@ and `primary` takes no `where:`.
 
 An [upsert](mutations.md#upsert-matched-by--else) may name its members after `matched by`; the build writes the condition of
 the index.
+
+### An Index Over A Function
+
+A member of `index(…)`, `postgres::index(…)` and `unique(…)` may be the call of a
+[function that the schema declares](custom-types-and-database-features.md#functions-of-the-database), so that the database finds
+or refuses rows by its result:
+
+```goql
+function lower(value: String): String = "lower"
+
+entity Account {
+  id: Long @primary
+  email: String
+  name: String
+  opened_on: Date
+  closed_at: DateTime?
+
+  rules {
+    unique(lower(email), where: closed_at is null)
+    index(lower(name) desc, opened_on)
+  }
+}
+```
+
+It creates `CREATE UNIQUE INDEX … ON "account" (lower(email)) WHERE …`: `Ada@x.org` and `ada@x.org` are one address. A
+query uses the index when it writes the same call, `where lower(a.email) == lower(email)`.
+
+- The arguments are value members of the entity and literals. An operation, another call, a value of the session and a part
+  of a reference are refused (`ORM692`): declare one function of the database that does it all. A reference, a collection of
+  entities, a wrong type and a call that reads no member are `ORM508`.
+- A member that can be null needs a parameter with `?`, as `function lower_of(value: String?): String? = "lower"`. Two
+  nulls are two values.
+- A `unique` over a call is an index and **not a constraint**, as one with `where:`: no reference, `Map` key or `GetAsync`
+  relies on it, and `matched by` does not name it. `else discard` alone meets it.
+- **The function has to give the same for the same value**, and the build cannot know whether it does. PostgreSQL refuses,
+  when the index is made, one that is not `IMMUTABLE`. On SQLite, one that your program registers has to be registered as
+  [registered as deterministic](custom-types-and-database-features.md#on-sqlite) (`isDeterministic: true`), on every
+  connection that writes to the table. One that is not deterministic, or is not there, is refused when the index is made:
+  give `EnsureCreatedAsync` a data source that registers it. `migration apply` has no function of your application, so
+  there an index is over those that SQLite has.
+- **`lower` of SQLite changes the ASCII letters only**: `É` and `é` stay two values there and are one on PostgreSQL,
+  which follows the collation of the column. Register a function of yours where that matters.
+- SQLite compares a `Decimal` that a function gives as text, so a `unique` over one is refused where the project has
+  SQLite (`ORM508`).
+- The function needs a name for each database that has the index: write `postgres::index(…)` for one that only PostgreSQL
+  has.
 
 ### What Only PostgreSQL Has
 

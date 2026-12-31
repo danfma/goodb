@@ -1,0 +1,34 @@
+# Feature 101: an index over the call of a function.
+module index_calls
+
+function lower(value: String): String = "lower"
+function lower_of(value: String?): String? = "lower"
+
+entity Account {
+  id: Int @primary
+  email: String
+  name: String
+  nick: String?
+  day: Int
+  is_closed: Bool
+
+  rules {
+    unique(lower(email))
+    index(lower(name) desc, day)
+    unique(lower_of(nick), where: is_closed == false)
+  }
+}
+
+mutation add_account(id: Int, email: String, nick: String?, is_closed: Bool) {
+  insert Account a { a.id = id; a.email = email; a.name = email; a.nick = nick; a.day = 1; a.is_closed = is_closed } returning a
+}
+
+mutation keep_account(id: Int, email: String) {
+  insert Account a { a.id = id; a.email = email; a.name = email; a.day = 1; a.is_closed = false } else discard
+}
+
+query account_by_email(email: String) {
+  from a in Account
+  where lower(a.email) == lower(email)
+  select a { id; email }
+}

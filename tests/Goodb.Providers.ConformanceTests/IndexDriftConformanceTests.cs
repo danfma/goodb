@@ -85,7 +85,7 @@ public sealed class IndexDriftConformanceTests
     [Arguments("(code, at)", "its key is (code, at), and not (at, code)")]
     [Arguments("(at DESC, code)", "its key is (at desc, code), and not (at, code)")]
     [Arguments("(at NULLS FIRST, code)", "its key is (at nulls first, code), and not (at, code)")]
-    [Arguments("((at + 1), code)", "its key is ((expression), code), and not (at, code)")]
+    [Arguments("((at + 1), code)", "its key is (((at + 1)), code), and not (at, code)")]
     [Arguments("(at, code) INCLUDE (id)", "it includes (id), and not ()")]
     [Arguments("USING hash (at)", "its method is hash, and not btree")]
     [Arguments(
@@ -175,7 +175,7 @@ public sealed class IndexDriftConformanceTests
 
         await Assert
             .That((await IndexDrift.StatusAsync(database, Created)).Divergences.Single().Message)
-            .Contains("its key is (at desc, (expression)), and not (at, code)");
+            .Contains("its key is (at desc, (code || 'a')), and not (at, code)");
     }
 
     [Test]

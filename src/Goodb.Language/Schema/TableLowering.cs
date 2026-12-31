@@ -82,7 +82,8 @@ internal static class TableLowering
                 tableRef.Name,
                 members,
                 references.ToDictionary(x => x.Reference.Name, x => x.Columns),
-                convention
+                convention,
+                functions
             ),
         };
 

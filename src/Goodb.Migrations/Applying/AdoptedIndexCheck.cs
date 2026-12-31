@@ -93,6 +93,16 @@ internal static class AdoptedIndexCheck
             );
         }
 
+        // What an index is over is not left in doubt, as whether two rows are one depends on it (101).
+        if (found.UnreadKey is { } reason)
+        {
+            return new UnadoptedIndex(
+                $"{source}: {found.SaidOfKey(reason)}",
+                IsOfCondition: false,
+                Cited: []
+            );
+        }
+
         return found.Condition is IndexConditionComparison.Differs(var actual, var declared)
             ? new UnadoptedIndex(
                 $"{lacked}: its condition is {actual}, and the declared one is {declared}.",

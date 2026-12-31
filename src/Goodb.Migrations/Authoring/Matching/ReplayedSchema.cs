@@ -58,90 +58,97 @@ internal sealed class ReplayedSchema(
         ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Functions
         ?? (IReadOnlyList<DatabaseFunction>)[];
 
-    /// <summary>Whether a default of any module, live or kept, calls the function of that one (066, 072).</summary>
-    public bool Calls(string module, string function) =>
-        LiveDefaults()
-            .Select(x => (x.Caller.Entity.Module, x.Default))
-            .Concat(
-                state.Entities.SelectMany(x =>
-                    x.Entity.Properties.Select(p => (x.Module, p.Default))
-                )
-            )
-            .Concat(state.Columns.Select(x => (x.Module, x.Default)))
-            .Any(x => IsCallOf(x.Default, x.Module, module, function));
+    /// <summary>
+    /// What calls the function in any module, live or kept (066, 072, 101): a default before an index. None when nothing
+    /// does.
+    /// </summary>
+    public FunctionCaller? CallerOf(string module, string function) =>
+        LiveCallers()
+            .Concat(state.Entities.SelectMany(x => CallersOf(x.Module, x.Entity)))
+            .Concat(state.Columns.SelectMany(CallersOf))
+            .Where(x => x.IsCallOf(module, function))
+            .OrderBy(x => x.Place == CallPlace.Index)
+            .Select(x => (FunctionCaller?)x)
+            .FirstOrDefault();
 
-    /// <summary>Whether a default of a member of a live entity calls that function.</summary>
+    public bool Calls(string module, string function) => CallerOf(module, function) is not null;
+
+    /// <summary>Whether a member or an index of a live entity calls that function.</summary>
     public bool IsCalledByLiveMember(string module, string function) =>
-        LiveDefaults().Any(x => IsMemberCallOf(x, module, function));
+        LiveCallers().Any(x => x.Place != CallPlace.KeptColumn && x.IsCallOf(module, function));
 
-    /// <summary>Whether restoring a kept entity brings back a member whose default calls it.</summary>
+    /// <summary>Whether restoring a kept entity brings back a member or an index that calls it.</summary>
     public bool IsCalledByMember(KeptEntity restored, string module, string function) =>
-        DefaultsOf(restored).Any(x => IsMemberCallOf(x, module, function));
+        CallersIn(restored)
+            .Any(x => x.Place != CallPlace.KeptColumn && x.IsCallOf(module, function));
 
-    /// <summary>The members and kept columns of live entities whose default calls a function of that module (072).</summary>
-    public IEnumerable<FunctionCaller> CallersOf(string module) => Calling(module, LiveDefaults());
+    /// <summary>What calls a function of that module in the live entities (072).</summary>
+    public IEnumerable<FunctionCaller> CallersOf(string module) =>
+        LiveCallers().Where(x => x.Module == module);
 
     /// <summary>Those that restoring a kept entity brings back.</summary>
     public IEnumerable<FunctionCaller> CallersOf(string module, KeptEntity restored) =>
-        Calling(module, DefaultsOf(restored));
+        CallersIn(restored).Where(x => x.Module == module);
 
-    /// <summary>The modules whose functions the defaults of a kept entity call, which its restoring needs.</summary>
+    /// <summary>The modules whose functions a kept entity calls, which its restoring needs.</summary>
     public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
-        DefaultsOf(kept)
-            .Where(x => x.Default?.Function is not null)
-            .Select(x => x.Default!.FunctionModule(kept.Module));
+        CallersIn(kept).Select(x => x.Module);
 
-    // A kept entity has its members, and the columns that stayed of those that had left before.
-    private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> DefaultsOf(KeptEntity kept)
-    {
-        var entity = QualifiedEntityName.From(kept.Module, kept.Entity.Name);
+    // A kept entity has its members and indexes, and the columns that stayed of those that had left before.
+    private IEnumerable<FunctionCaller> CallersIn(KeptEntity kept) =>
+        CallersOf(kept.Module, kept.Entity)
+            .Concat(KeptColumnsOf(kept.Module, kept.Entity.Name).SelectMany(CallersOf));
 
-        return kept
-            .Entity.Properties.Select(x =>
-                (new FunctionCaller(entity, x.Name, IsKeptColumn: false), x.Default)
-            )
-            .Concat(
-                KeptColumnsOf(kept.Module, kept.Entity.Name)
-                    .Select(x =>
-                        (
-                            new FunctionCaller(entity, x.Member, IsKeptColumn: true),
-                            (MemberDefault?)x.Default
-                        )
-                    )
-            );
-    }
-
-    // The defaults that the live entities have, on their members and on the columns that stay of members that left.
-    private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> LiveDefaults() =>
+    // Those of the live entities: their members, their indexes and the columns that stay of members that left.
+    private IEnumerable<FunctionCaller> LiveCallers() =>
         state
-            .Modules.SelectMany(x =>
-                x.Entities.SelectMany(entity =>
-                    entity.Properties.Select(member =>
-                        (
-                            new FunctionCaller(
-                                QualifiedEntityName.From(x.ModuleName, entity.Name),
-                                member.Name,
-                                IsKeptColumn: false
-                            ),
-                            member.Default
-                        )
-                    )
-                )
-            )
+            .Modules.SelectMany(x => x.Entities.SelectMany(y => CallersOf(x.ModuleName, y)))
             .Concat(
                 state
                     .Columns.Where(x => Live.Entity(x.Module, x.Entity) is not null)
-                    .Select(x =>
-                        (
-                            new FunctionCaller(
-                                QualifiedEntityName.From(x.Module, x.Entity),
-                                x.Member,
-                                IsKeptColumn: true
-                            ),
-                            (MemberDefault?)x.Default
-                        )
-                    )
+                    .SelectMany(CallersOf)
             );
+
+    private static IEnumerable<FunctionCaller> CallersOf(string module, EntityModel entity)
+    {
+        var name = QualifiedEntityName.From(module, entity.Name);
+
+        return entity
+            .Properties.Where(x => x.Default?.Function is not null)
+            .Select(x => new FunctionCaller(
+                name,
+                CallPlace.Member,
+                x.Name,
+                x.Default!.FunctionModule(module),
+                x.Default.Function!
+            ))
+            .Concat(
+                entity
+                    .Indexes.SelectMany(x => x.Members)
+                    .Where(x => x.Call is not null)
+                    .Select(x => new FunctionCaller(
+                        name,
+                        CallPlace.Index,
+                        x.Name,
+                        x.Call!.Library ?? module,
+                        x.Call.Name
+                    ))
+            );
+    }
+
+    private static IEnumerable<FunctionCaller> CallersOf(KeptColumn column) =>
+        column.Default?.Function is { } function
+            ?
+            [
+                new FunctionCaller(
+                    QualifiedEntityName.From(column.Module, column.Entity),
+                    CallPlace.KeptColumn,
+                    column.Member,
+                    column.Default.FunctionModule(column.Module),
+                    function
+                ),
+            ]
+            : [];
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
     public bool Reads(string module, string session) => OwnOf(module).Any(x => x.Reads(session));
@@ -353,30 +360,4 @@ internal sealed class ReplayedSchema(
             ]),
         };
     }
-
-    private static bool IsCallOf(
-        MemberDefault? given,
-        string caller,
-        string module,
-        string function
-    ) => given?.Function == function && given.FunctionModule(caller) == module;
-
-    private static bool IsMemberCallOf(
-        (FunctionCaller Caller, MemberDefault? Default) declared,
-        string module,
-        string function
-    ) =>
-        !declared.Caller.IsKeptColumn
-        && IsCallOf(declared.Default, declared.Caller.Entity.Module, module, function);
-
-    private static IEnumerable<FunctionCaller> Calling(
-        string module,
-        IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> defaults
-    ) =>
-        defaults
-            .Where(x =>
-                x.Default?.Function is not null
-                && x.Default.FunctionModule(x.Caller.Entity.Module) == module
-            )
-            .Select(x => x.Caller);
 }

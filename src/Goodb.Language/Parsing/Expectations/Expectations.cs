@@ -132,6 +132,12 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether it is a member of an <c>index(…)</c>, which may be a part of one too (096).</summary>
     public bool IsOfIndex { get; init; }
 
+    /// <summary>Whether the call of a function may stand there, as a member of an index (101).</summary>
+    public bool TakesCall { get; init; }
+
+    /// <summary>Whether it is an argument of such a call, which is a value of the row.</summary>
+    public bool IsOfCall { get; init; }
+
     /// <summary>Whether it stands inside a condition (<c>@check</c>, <c>@policy</c>, or <c>where:</c>).</summary>
     public bool IsInCondition { get; init; }
 
@@ -372,6 +378,9 @@ internal sealed record ExpectedFunction(string Module) : Expectation
 
     /// <summary>The written type name when a member was parsed as a reference, to suppress defaults on entity references.</summary>
     public string? DefaultReferenceType { get; init; }
+
+    /// <summary>Whether an index calls it over its members (101).</summary>
+    public bool IsOfIndex { get; init; }
 }
 
 /// <summary>A member of the shape of a selection.</summary>

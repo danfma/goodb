@@ -334,12 +334,7 @@ internal static class MemberDeclarations
                     x with
                     {
                         Members = new EquatableArray<IndexMember>([
-                            .. x.Members.Select(m =>
-                                m with
-                                {
-                                    Name = PartName.WithPartRenamed(m.Name, reference, from, to),
-                                }
-                            ),
+                            .. x.Members.Select(m => m.WithPartRenamed(reference, from, to)),
                         ]),
                     }
                 ),
@@ -375,10 +370,7 @@ internal static class MemberDeclarations
         EquatableArray<IndexMember> members,
         string from,
         string to
-    ) =>
-        new([
-            .. members.Select(x => x with { Name = PartName.WithMemberRenamed(x.Name, from, to) }),
-        ]);
+    ) => new([.. members.Select(x => x.WithMemberRenamed(from, to))]);
 
     private static Expression Renaming(Expression expression, string from, string to) =>
         expression is NameExpression name && name.Segments[0].Text == from

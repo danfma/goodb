@@ -60,7 +60,7 @@ internal sealed class IndexComparison(
             IndexesOf(before),
             IndexesOf(after),
             columns.Renames,
-            PostgreSqlRenderer.Instance.IndexCondition
+            PostgreSqlRenderer.Instance
         );
 
         var retyped = columns.Retyped.ToList();
