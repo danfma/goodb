@@ -430,6 +430,25 @@ var sales = await session.SalesBetween(
 
 `ConvertTimeToUtc` throws where the clocks skip midnight, as they did in São Paulo on the first day of daylight saving time.
 
+**An end that is exclusive is not filtered by its day.** Where a row says until when it holds, and the end of the 10th is
+kept as midnight of the 11th, that instant has the date of the 11th. `(s.until in zone tz).date >= day` then gives the row on
+the 11th too, when it no longer holds. Compare the end with the instant at which the day begins, computed as above:
+
+<!-- example:goql
+entity Stay {
+  id: Uuid @primary;
+  since: DateTime;
+  until: DateTime;
+}
+-->
+```goql
+query stays_of_day(begins: DateTime, ends: DateTime) {
+  from s in Stay
+  where s.since < ends && s.until > begins
+  select s
+}
+```
+
 ## Arithmetic
 
 `+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an
