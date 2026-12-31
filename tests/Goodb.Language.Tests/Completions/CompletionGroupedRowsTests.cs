@@ -73,6 +73,21 @@ public sealed class CompletionGroupedRowsTests
         await Assert.That(Codes(Before + "p" + After)).DoesNotContain("ORM616");
     }
 
+    // A row of another source than an entity is a row too, and what is offered is taken with no error at all.
+    [Test]
+    [Arguments("from r in Order join c in Customer on c.id == r.customer.id group ", "r")]
+    [Arguments("from r in Order join c in Customer on c.id == r.customer.id group ", "c")]
+    [Arguments("let q = (from x in Order select { x.id }) from r in q group ", "r")]
+    [Arguments("from r in (from x in Order select { x.id }) group ", "r")]
+    public async Task An_offered_row_is_taken(string before, string row)
+    {
+        var start = Schema + "query q() { " + before;
+        const string After = " by id = r.id into g select { g.id } }";
+
+        await Assert.That(Asked.Labels(start + "|" + After)).Contains(row);
+        await Assert.That(Codes(start + row + After)).IsEmpty();
+    }
+
     private static List<string> Codes(string text) =>
         [
             .. ProjectCheck
