@@ -15,6 +15,13 @@
   rows, and data that the same file writes after the view is in them. A view that has an index which no migration made is not made again without a word: the migration stops.
 - The Tree-sitter and TextMate grammars read `rules` in a view, and `refresh`. The Zed extension pins them, as version 0.43.0.
 
+### Language — a name that is written twice in a nested query is `ORM028` (#323)
+
+`select { c.id; list = (from o in c.orders select { o.id; id = o.total }) }` built, and the C# that it gave did not compile
+(`CS0102`). Two members of one name in C# are now refused there at the second one, as in the `select` of a unit, also in a
+query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`). A query that is a source says
+`ORM687`, as before.
+
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 
 On PostgreSQL, `status` says `ORM645`, and `apply` and `baseline` warn, of a primary key or `unique` that the database

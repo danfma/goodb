@@ -511,7 +511,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 return null;
             }
 
-            // A query that a 'let' names is planned for each member that reads it; what refuses its 'into' is said once.
+            // A query that a 'let' names is planned for each member that reads it; what refuses its 'into' or its names is said once.
             if (_refusedQueries.Contains(rows.Query.Location))
             {
                 return null;
@@ -645,8 +645,50 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         var built = Built(recordType, select.Into?.TypeName);
+        CheckNames(built, members, rows.Query!);
 
         return Record(built, members, columns, joins);
+    }
+
+    // ShapeValidator has those of a shape, and QueryPlanner those of the record of the unit.
+    private void CheckNames(
+        BuiltType built,
+        EquatableArray<CompositionMember> members,
+        QueryBlockModel query
+    )
+    {
+        var isProjection = query.Select.Composition is null;
+
+        var advice = isProjection
+            ? "list it once, or write another name before '='"
+            : "write another name before '='";
+
+        // The type of 'into' may have a member that no record can.
+        var problems = GeneratedName
+            .Check(
+                new GeneratedType(
+                    built.RecordName,
+                    $"a result member of query '{context.Query.Name}'"
+                ),
+                members.Select(x => new DeclaredMember(
+                    x.Name,
+                    Naming.ToPascalCase(x.Name),
+                    x.Location,
+                    advice
+                )),
+                areEntityMembers: isProjection || !built.IsRecord
+            )
+            .ToList();
+
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        context.Diagnostics.AddRange(problems);
+
+        // A query that a 'let' names is planned for each member that reads it.
+        _refusedQueries.Add(query.Location);
     }
 
     internal static NameExpression RowMember(CollectionRows rows, SelectedMember member)
