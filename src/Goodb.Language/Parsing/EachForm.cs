@@ -52,7 +52,7 @@ internal static class EachForm
             x => names?.Find(x) is not null || parameterNames.Contains(x)
         );
 
-        var isGroup = isNamedAlone && names?.IsGroup(root) == true;
+        var origin = isNamedAlone ? names?.OriginOfSource(root) : null;
 
         var value = new NameExpression(
             new EquatableArray<NameSegment>([
@@ -71,8 +71,8 @@ internal static class EachForm
             each.Location
         )
         {
-            IsGroupSource = isGroup,
-            IsLetSource = isNamedAlone && !isGroup && names?.IsLet(root) == true,
+            IsGroupSource = origin is NameOrigin.Group,
+            IsLetSource = origin is NameOrigin.Let,
         };
 
         return new SubqueryExpression(query, path.Location) { IsOfAggregate = true };

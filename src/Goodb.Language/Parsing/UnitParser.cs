@@ -1960,23 +1960,11 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var isGroup = isNested && !isPath && !IsQualifiedSource() && _names.IsGroup(Current.Text);
+        var origin = isPath || IsQualifiedSource() ? null : _names.OriginOfSource(Current.Text);
 
-        var isLet =
-            isAggregate
-            && !isGroup
-            && !isPath
-            && !IsQualifiedSource()
-            && _names.IsLet(Current.Text);
-
-        var isRow =
-            isAggregate
-            && !isGroup
-            && !isLet
-            && !isPath
-            && !IsQualifiedSource()
-            && _names.IsRow(Current.Text);
-
+        var isGroup = isNested && origin is NameOrigin.Group;
+        var isLet = isAggregate && origin is NameOrigin.Let;
+        var isRow = isAggregate && origin is NameOrigin.Row;
         var isNamedSource = isPath || isLet || isGroup || isRow;
 
         if (isNamedSource)

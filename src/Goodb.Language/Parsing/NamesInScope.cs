@@ -81,6 +81,16 @@ internal sealed class NamesInScope
         _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Group);
 
     /// <summary>
+    /// What <paramref name="name"/>, written alone as the source of a query, stands for: a group, a <c>let</c> or a row;
+    /// or <see langword="null"/>, where it is that of an entity.
+    /// </summary>
+    public NameOrigin? OriginOfSource(string name) =>
+        IsGroup(name) ? NameOrigin.Group
+        : IsLet(name) ? NameOrigin.Let
+        : IsRow(name) ? NameOrigin.Row
+        : null;
+
+    /// <summary>
     /// Ends the names introduced in the current query block since <paramref name="blockMark"/> and introduces the
     /// group alias in their place, keeping outer query aliases intact (087).
     /// </summary>
