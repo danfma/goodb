@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
-using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>The statement of a view.</summary>
+internal sealed record ViewStatement(ViewShape View, IReadOnlyList<string> Lines);
 
 /// <summary>What takes the views of the migrations to those of the schema (099).</summary>
 /// <param name="before">Those that the migrations give.</param>
@@ -36,36 +38,19 @@ internal sealed class ViewLines(
             .Reverse();
 
     /// <summary>Those that are new, or say something else, each with its statement.</summary>
-    public IEnumerable<(ViewShape View, IReadOnlyList<string> Lines)> Declared =>
+    public IEnumerable<ViewStatement> Declared =>
         from view in after
         let known = before.FirstOrDefault(x => IsSame(x, view))
         where known is null || !known.Says(view)
-        select (
+        select new ViewStatement(
             view,
             view.External is { } external ? ExternalLines(external)
-            : known is null ? NewLines(view)
-            : LinesOf(view, VerbOver(known))
+                : known is null ? NewLines(view)
+                : LinesOf(view, VerbOver(known))
         );
 
     /// <summary>Whether a view has the name of that entity now, so that its statement says what becomes of the entity.</summary>
     public bool TakesTheNameOf(EntityShape entity) => replaced.Contains(entity);
-
-    /// <summary>
-    /// What makes way for the views, each before those that it refers to: the entities whose name one has, and those of
-    /// <paramref name="leaving"/> that refer to one of them, themselves or through another.
-    /// </summary>
-    public IReadOnlyList<EntityShape> MakingWay(IReadOnlyList<EntityShape> leaving)
-    {
-        var reached = replaced.ToList();
-
-        for (var i = 0; i < reached.Count; i++)
-        {
-            var target = reached[i].QualifiedName;
-            reached.AddRange(leaving.Where(x => x.RefersTo(target)).Except(reached).ToList());
-        }
-
-        return KeepOrder.ReferrersFirst(reached);
-    }
 
     /// <summary>
     /// Whether an external entity is forgotten before the view of its name is made, which has another name in the database.
@@ -73,9 +58,6 @@ internal sealed class ViewLines(
     public bool IsForgotten(EntityShape entity) =>
         entity.Model.IsExternal
         && after.Any(x => x.External is null && HasNameOf(x, entity) && !NamesTheSame(entity, x));
-
-    public static bool HasNameOf(ViewShape view, EntityShape entity) =>
-        view.Module == entity.Module && view.Name == entity.Name;
 
     // What an external entity names in the database is what the view takes as it is.
     private IReadOnlyList<string> NewLines(ViewShape view) =>
@@ -107,6 +89,9 @@ internal sealed class ViewLines(
 
     private static string Written(MemberText member) =>
         string.Join(" ", member.Annotations.Prepend(member.Signature));
+
+    public static bool HasNameOf(ViewShape view, EntityShape entity) =>
+        view.Module == entity.Module && view.Name == entity.Name;
 
     // On either database, where the one could not be made beside the other.
     private static bool NamesTheSame(EntityShape entity, ViewShape view) =>

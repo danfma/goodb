@@ -362,7 +362,9 @@ external @table("shop_revenue") view sales.ShopRevenue {
   `drop entity`. It does the same for one that becomes a `view`: a table and a view cannot have one name.
 - `drop view` of an external view forgets it, and runs nothing.
 - An external view that **becomes a `view`** is written `adopt view`, with its query, and so is an `external entity` that named a view.
-  One that has another `@table` than the view is forgotten with `drop entity`, and the view is made. `adopt view` makes nothing:
+  One that has another `@table` than the view is forgotten with `drop entity`, and the view is made. `@table("revenue")` and none
+  are the same name on PostgreSQL alone: give the view the `@table` of the entity where the project runs on SQLite too.
+  Of two that refer to each other, one is declared without its references first. `adopt view` makes nothing:
 
 <!-- example:goml
 create module sales;

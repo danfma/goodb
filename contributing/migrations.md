@@ -93,7 +93,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   [049](../specs/049-module-references/spec.md)). An `external view` is checked there too: it is an `EntityModel` with
   `IsExternalView`, among the entities of its module and not among its `Views`, which are those with a query (099).
 - Tables and views have one space of names, so a view over the name of an entity with a table is a `todo`, and `keep` does not make
-  room for it. `ViewLines` says what the statement of a view does with the entity of its name (#308).
+  room for it. `ViewSuccession` has the order (#308): an entity gives its name up after what refers to it, a view comes after
+  those that it reads, and `adopt view` is resolved where it stands. What a table under a view refers to stays (`KeepOrder`).
+- On SQLite every statement gives an `AlterSqliteTable` of each table, and most have no SQL. Ask `SqliteAlterationPlanner` before
+  one is taken for a change.
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A file is read alone, and what the query of a view means may depend on the functions of the module: `distinct (…)` is a call

@@ -232,6 +232,29 @@ public sealed class ExternalViewConformanceTests
             .IsEquivalentTo(["bigint"]);
     }
 
+    // 308: to adopt runs nothing, so the first of the two stays as it is.
+    [Test]
+    public async Task Two_of_which_one_reads_the_other_are_adopted_in_one_file()
+    {
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(Tables);
+
+        await sqlite.ExecuteAsync(
+            "CREATE VIEW \"sales.whole\" (\"id\", \"amount\") AS SELECT \"s\".\"id\", \"s\".\"amount\" FROM \"sales.sale\" \"s\"; "
+                + "CREATE VIEW \"sales.part\" (\"id\") AS SELECT \"w\".\"id\" FROM \"sales.whole\" \"w\""
+        );
+
+        await sqlite.AppliesAsync(
+            Tables,
+            "module sales\nexternal view Whole { id: Int; amount: Int }\nexternal view Part { id: Int }",
+            "module sales\nadopt view Whole { from s in Sale select { s.id; s.amount } }\nadopt view Part { from w in Whole select { w.id } }"
+        );
+
+        await Assert
+            .That(await sqlite.RowsAsync("SELECT count(*) FROM sqlite_schema WHERE type = 'view'"))
+            .IsEquivalentTo(["2"]);
+    }
+
     [Test]
     [Arguments(
         "CREATE VIEW sales.revenue AS SELECT shop, amount FROM sales.sale WHERE amount > 1",

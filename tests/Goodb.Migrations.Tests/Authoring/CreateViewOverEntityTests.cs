@@ -150,6 +150,17 @@ public class CreateViewOverEntityTests
         );
 
         await Assert.That(second).Contains("write 'drop entity Revenue'");
+
+        var decided = Followed(second.Replace("  todo", ""), "Revenue");
+
+        await Assert
+            .That(
+                Schemas.Created(
+                    [first, decided],
+                    Sale + shop + "id: Int; code: Int @primary }\n" + View
+                )
+            )
+            .IsEmpty();
     }
 
     // The table goes on under the other name, so nobody is told to drop it.
@@ -182,14 +193,14 @@ public class CreateViewOverEntityTests
 
     // The one that refers to the other gives way first, whatever the order of the schema.
     [Test]
-    [Arguments("", "", "adopt view Invoice", "adopt view Customer")]
+    [Arguments("", "", "external entity Invoice", "adopt view Customer")]
     [Arguments(
         "@table(\"old_i\") ",
         "@table(\"old_c\") ",
         "drop entity Invoice",
         "drop entity Customer"
     )]
-    [Arguments("", "@table(\"old_c\") ", "adopt view Invoice", "drop entity Customer")]
+    [Arguments("", "@table(\"old_c\") ", "external entity Invoice", "drop entity Customer")]
     public async Task Two_external_entities_of_which_one_refers_to_the_other_are_one_file(
         string invoice,
         string customer,
@@ -210,6 +221,21 @@ public class CreateViewOverEntityTests
             .That(text.IndexOf(first, StringComparison.Ordinal))
             .IsGreaterThanOrEqualTo(0)
             .And.IsLessThan(text.IndexOf(second, StringComparison.Ordinal));
+
+        await Assert.That(Schemas.Created([before, text], Sale + BothViews)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Two_external_entities_that_refer_to_each_other_are_one_file()
+    {
+        var before = Schemas.Created(
+            [],
+            Sale
+                + "external entity Customer { id: Int @primary; last: Invoice? } "
+                + "external entity Invoice { id: Int @primary; customer: Customer }"
+        );
+
+        var text = Schemas.Created([before], Sale + BothViews);
 
         await Assert.That(Schemas.Created([before, text], Sale + BothViews)).IsEmpty();
     }

@@ -1,3 +1,4 @@
+using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Emit;
@@ -82,8 +83,11 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     // Every one of them, whatever it reads. Whether a table is rebuilt is known once the database is read, and SQLite
     // reads all of its views when one is altered: the shell that runs a script fails there on a view that calls a
     // function of Goodb.
+    // Every statement gives a change of each table, most of which run nothing.
     public bool StandsInTheWay(ResolvedView view, DatabaseChange change) =>
-        change is AlterSqliteTable or RenameSqliteTable or DropSqliteTable
+        change is RenameSqliteTable or DropSqliteTable
+        || change is AlterSqliteTable alteration
+            && SqliteAlterationPlanner.Of(alteration) is not null
         || (
             change is CreateTable made
             && SqliteNameComparer.Instance.Equals(

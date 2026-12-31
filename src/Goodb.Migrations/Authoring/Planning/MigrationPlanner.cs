@@ -38,6 +38,7 @@ internal sealed class MigrationPlanner
     private readonly List<MovedFunction> _moved = [];
     private readonly IReadOnlyList<string> _retyped;
     private readonly ViewLines _views;
+    private readonly ViewSuccession _succession;
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -62,6 +63,7 @@ internal sealed class MigrationPlanner
         );
 
         _leaving = KeepOrder.Of(_match, _blockage);
+        _succession = new ViewSuccession(_views, _match, _blockage, _leaving);
         _keys = KeyRedefinitions.Of(Writable, project);
 
         _externals = ExternalKeyChanges.Of(
@@ -249,52 +251,33 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // After all that they may read. While something is left to decide, what they read is not known to be there. What makes
-    // way for one is written before it, and the view of a name that is free then after what refers to it.
+    // After all that they may read. While something is left to decide, what they read is not known to be there.
     private void WriteViews()
     {
-        var isDecided = _blockage.Entities.Count == 0;
-        var waiting = _views.Declared.ToList();
-        var last = LeavingLast.ToList();
-
-        foreach (var entity in _views.MakingWay(_leaving))
+        foreach (var step in _succession.Steps)
         {
-            if (last.Contains(entity))
+            switch (step.Kind)
             {
-                Leave(entity);
+                case SuccessionKind.Leaving when LeavingLast.Contains(step.Entity!):
+                    Leave(step.Entity!);
+                    break;
+                case SuccessionKind.Written:
+                    _migration.AddVerbatim(step.Module, step.Lines);
+                    break;
+                case SuccessionKind.Waiting:
+                    _migration.Add(
+                        step.Module,
+                        new ChangeLine(
+                            "todo",
+                            ["Once what is left above is decided, write:", .. step.Lines]
+                        )
+                    );
+
+                    break;
+                case SuccessionKind.OverTable:
+                    _migration.Add(step.Module, OverATable(step));
+                    break;
             }
-            else if (_views.IsForgotten(entity))
-            {
-                WriteOnceDecided(entity.Module, [Forgetting(entity).Code], isDecided);
-            }
-            else if (
-                waiting.Find(x => ViewLines.HasNameOf(x.View, entity)) is { View: not null } over
-            )
-            {
-                var before = ReadableBy(over.View, waiting);
-
-                foreach (var (view, lines) in before)
-                {
-                    WriteOnceDecided(view.Module, lines, isDecided);
-                }
-
-                waiting.RemoveAll(x => x.View == over.View || before.Contains(x));
-
-                if (IsLeftToDrop(entity))
-                {
-                    _migration.Add(over.View.Module, OverATable(over.View, over.Lines));
-                    isDecided = false;
-                }
-                else
-                {
-                    WriteOnceDecided(over.View.Module, over.Lines, isDecided);
-                }
-            }
-        }
-
-        foreach (var (view, lines) in waiting)
-        {
-            WriteOnceDecided(view.Module, lines, isDecided);
         }
     }
 
@@ -317,50 +300,6 @@ internal sealed class MigrationPlanner
 
     private static bool HasDistinct(IReadOnlyList<DatabaseFunction> functions) =>
         functions.Any(x => x.Name == UnitParser.DistinctFunction);
-
-    // What the view may read has to be there before a person makes it.
-    private List<(ViewShape View, IReadOnlyList<string> Lines)> ReadableBy(
-        ViewShape reader,
-        IEnumerable<(ViewShape View, IReadOnlyList<string> Lines)> waiting
-    ) =>
-        [
-            .. waiting
-                .TakeWhile(x => x.View != reader)
-                .Where(x => !_match.UnderViews.Any(y => ViewLines.HasNameOf(x.View, y))),
-        ];
-
-    // One that goes on under another name is no table to drop.
-    private bool IsLeftToDrop(EntityShape entity) =>
-        !entity.Model.IsExternal && !KeepOrder.IsTakenOver(entity, _match, _blockage);
-
-    private void WriteOnceDecided(string module, IReadOnlyList<string> lines, bool isDecided)
-    {
-        if (isDecided)
-        {
-            _migration.AddVerbatim(module, lines);
-        }
-        else
-        {
-            _migration.Add(
-                module,
-                new ChangeLine("todo", ["Once what is left above is decided, write:", .. lines])
-            );
-        }
-    }
-
-    // A table has rows, so that a view does not take its name before somebody drops it.
-    private static ChangeLine OverATable(ViewShape view, IReadOnlyList<string> lines)
-    {
-        var now = view.External is null ? "a view" : "an external view";
-
-        return new ChangeLine(
-            "todo",
-            [
-                $"'{view.Name}' had a table of this project, and is {now} now. Move the rows that you need, write 'drop entity {view.Name}', and then:",
-                .. lines,
-            ]
-        );
-    }
 
     private void WriteModules()
     {
@@ -856,7 +795,7 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
-        foreach (var entity in LeavingLast.Except(_views.MakingWay(_leaving)))
+        foreach (var entity in LeavingLast.Except(_succession.MakingWay))
         {
             Leave(entity);
         }
@@ -931,6 +870,23 @@ internal sealed class MigrationPlanner
                 $"keep module {module}",
             ]
         );
+
+    // A table has rows, so that a view does not take its name before somebody drops it.
+    private ChangeLine OverATable(SuccessionStep step)
+    {
+        var name = step.Entity!.Name;
+        var now = _project.Views.Any(x => x.External is null && ViewLines.HasNameOf(x, step.Entity))
+            ? "a view"
+            : "an external view";
+
+        return new ChangeLine(
+            "todo",
+            [
+                $"'{name}' had a table of this project, and is {now} now. Move the rows that you need, write 'drop entity {name}', and then:",
+                .. step.Lines,
+            ]
+        );
+    }
 
     private static ChangeLine Forgetting(EntityShape entity) => new($"drop entity {entity.Name}");
 

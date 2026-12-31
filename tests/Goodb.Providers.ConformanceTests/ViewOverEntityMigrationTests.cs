@@ -57,8 +57,16 @@ public sealed class ViewOverEntityMigrationTests : IDisposable
             .IsEquivalentTo(["1|5"]);
     }
 
+    // The second pair reads the other view, by a member that the external entity did not have.
     [Test]
-    public async Task Two_of_which_one_refers_to_the_other_are_adopted_in_one_file()
+    [Arguments("", "sales.sale AS s", "\"sales.sale\" \"s\"", "Sale")]
+    [Arguments("; s.amount", "sales.customer AS s", "\"sales.customer\" \"s\"", "Customer")]
+    public async Task Two_of_which_one_refers_to_the_other_are_adopted_in_one_file(
+        string more,
+        string postgresSource,
+        string sqliteSource,
+        string source
+    )
     {
         await using var postgres = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -68,14 +76,22 @@ public sealed class ViewOverEntityMigrationTests : IDisposable
 
         await postgres.ExecuteAsync(
             "INSERT INTO sales.sale VALUES (1, 5); "
-                + "CREATE VIEW sales.customer WITH (security_invoker = true) AS SELECT s.id FROM sales.sale AS s; "
-                + "CREATE VIEW sales.invoice WITH (security_invoker = true) AS SELECT s.id, s.amount FROM sales.sale AS s"
+                + "CREATE VIEW sales.customer WITH (security_invoker = true) AS SELECT s.id"
+                + (more.Length > 0 ? ", s.amount" : "")
+                + " FROM sales.sale AS s; "
+                + $"CREATE VIEW sales.invoice WITH (security_invoker = true) AS SELECT s.id, s.amount FROM {postgresSource}"
         );
 
         await sqlite.ExecuteAsync(
             "INSERT INTO \"sales.sale\" VALUES (1, 5); "
-                + "CREATE VIEW \"sales.customer\" (\"id\") AS SELECT \"s\".\"id\" FROM \"sales.sale\" \"s\"; "
-                + "CREATE VIEW \"sales.invoice\" (\"id\", \"amount\") AS SELECT \"s\".\"id\", \"s\".\"amount\" FROM \"sales.sale\" \"s\""
+                + (
+                    more.Length > 0
+                        ? "CREATE VIEW \"sales.customer\" (\"id\", \"amount\") AS SELECT \"s\".\"id\", \"s\".\"amount\""
+                        : "CREATE VIEW \"sales.customer\" (\"id\") AS SELECT \"s\".\"id\""
+                )
+                + " FROM \"sales.sale\" \"s\"; "
+                + "CREATE VIEW \"sales.invoice\" (\"id\", \"amount\") AS SELECT \"s\".\"id\", \"s\".\"amount\" FROM "
+                + sqliteSource
         );
 
         var external = Create(
@@ -86,7 +102,7 @@ public sealed class ViewOverEntityMigrationTests : IDisposable
 
         var adopted = Create(
             Sale
-                + "view Customer { from s in Sale select { s.id } } view Invoice { from s in Sale select { s.id; s.amount } }"
+                + $"view Customer {{ from s in Sale select {{ s.id{more} }} }} view Invoice {{ from s in {source} select {{ s.id; s.amount }} }}"
         );
 
         await AppliesAsync(postgres, tables, external, adopted);
