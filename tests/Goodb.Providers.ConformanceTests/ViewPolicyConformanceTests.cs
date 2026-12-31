@@ -127,5 +127,5 @@ public sealed class ViewPolicyConformanceTests
         [.. (await session.IsolatedCards().ToListAsync<PupilCard>()).Select(x => x.Name)];
 
     private static async Task<IReadOnlyList<string>> NamesAsync(ISession session) =>
-        [.. (await session.IsolatedNames().ToListAsync<PupilName>()).Select(x => x.Name)];
+        [.. (await session.NamesOfTheView().ToListAsync<PupilName>()).Select(x => x.Name)];
 }

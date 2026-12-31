@@ -24,6 +24,13 @@ view ShopRevenue {
   select { g.shop; total = sum(from s in g select s.amount) }
 }
 
+# Several queries as one list (098), a cast (092) and a day in a zone (093), before the two views that it reads.
+view RevenueNote {
+  from e in (from r in BigRevenue select { shop = r.shop.id; label = "big " + (r.shop.id as String); day = null })
+    also (from l in LatestSale join s in Sale on l.id == s.id select { shop = l.shop.id; label = "latest"; day = (s.sold in zone "Asia/Tokyo").date })
+  select { e.shop; e.label; e.day }
+}
+
 # Declared before what it reads would be made.
 view AgedRevenue {
   from r in BigRevenue
@@ -100,4 +107,10 @@ query revenue_shops_with_sales() {
   from h in Shop
   order by h.id
   select { h.name; views = count(from r in ShopRevenue where r.shop.id == h.id) }
+}
+
+query revenue_notes() {
+  from n in RevenueNote
+  order by n.shop, n.label
+  select n
 }

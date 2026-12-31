@@ -2809,6 +2809,12 @@ create view ShopRevenue {
   select { g.shop; total = sum(from s in g select s.amount) }
 }
 
+create view RevenueNote {
+  from e in (from r in BigRevenue select { shop = r.shop.id; label = "big " + (r.shop.id as String); day = null })
+    also (from l in LatestSale join s in Sale on l.id == s.id select { shop = l.shop.id; label = "latest"; day = (s.sold in zone "Asia/Tokyo").date })
+  select { e.shop; e.label; e.day }
+}
+
 create view AgedRevenue {
   from r in BigRevenue
   where r.total < 1000

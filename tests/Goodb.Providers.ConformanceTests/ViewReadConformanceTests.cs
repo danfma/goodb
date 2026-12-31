@@ -96,6 +96,29 @@ public sealed class ViewReadConformanceTests
         await Assert.That(paid.Select(x => x.Amount)).IsEquivalentTo([9.5m, 100.25m]);
     }
 
+    // 15:00 in UTC is the next day in Tokyo.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_view_reads_several_queries_as_one_list(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.RevenueAddSale(4, 3, "open", 1m, Morning.AddHours(7), Code, false, null);
+
+        var notes = await session.RevenueNotes();
+
+        await Assert
+            .That(notes.Select(x => $"{x.Shop} {x.Label} {x.Day:yyyy-MM-dd}"))
+            .IsEquivalentTo([
+                "1 big 1 ",
+                "1 latest 2026-01-03",
+                "2 big 2 ",
+                "2 latest 2026-01-02",
+                "3 latest 2026-01-03",
+            ]);
+    }
+
     [Test]
     public async Task Making_the_schema_again_leaves_the_views_and_makes_those_that_are_missing()
     {

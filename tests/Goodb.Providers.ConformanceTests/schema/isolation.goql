@@ -765,7 +765,7 @@ stream query isolated_cards() {
   select c
 }
 
-stream query isolated_names() {
+stream query names_of_the_view() {
   from c in PupilName
   order by c.name
   select c
