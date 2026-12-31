@@ -94,7 +94,7 @@ internal sealed partial class UnitParser
                     }
 
                     break;
-                // The header of the next unit: this one lacks a bracket.
+                // The whole header of the next query or mutation, which the depth of a body asks for: this one lacks a bracket.
                 case TokenKind.Identifier when StartsDeclaration(i, depth + 1):
                     return false;
                 case TokenKind.Identifier when isSought(i, depth):

@@ -1392,7 +1392,7 @@ internal sealed partial class UnitParser
         var body = new BlockBody
         {
             Projects = ProjectionUseOf(isNested, isAggregate, isGroupSource, isSourceQuery),
-            IsTest = isTest,
+            IsTest = isTest && !isGroupSource,
         };
         var isNamedSource = isLetSource || isGroupSource;
 
@@ -6186,7 +6186,7 @@ internal sealed partial class UnitParser
     {
         public RowMemberUse Projects { get; init; }
 
-        // Whether it is only asked for a row, which it has whether its rows are distinct or not.
+        // Whether it is the query of an 'any' over no group: whether it has a row is the same when its rows are distinct.
         public bool IsTest { get; init; }
 
         public List<QueryClause> Clauses { get; } = [];

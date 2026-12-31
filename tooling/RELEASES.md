@@ -131,9 +131,9 @@ names that PostgreSQL has as syntax alone, without a schema or in `pg_catalog`, 
 ### Editors — completion in the `select` of a query that is a source offers what it takes (#309)
 
 - In a query that a `let` names, a to-one reference is no longer offered once the name is written as a source,
-  `from x in p` or `also p`. Until then it is, since the query may still be a member.
-- In the `select distinct { … }` of a query that is a source, or is only counted or tested, the collections kept in a column
-  are no longer offered.
+  `from x in p` or `also p`. Until then it is, since the query may still be a member, and also where only another name for it
+  (`let q = p`) is the source.
+- In the `select distinct { … }` of a query that is a source, or is counted, the collections kept in a column are no longer offered.
 
 ### Editors — completion offers the rows alone after `group` (#301)
 
