@@ -20,7 +20,25 @@ internal sealed record PhysicalColumn(string Member, ColumnDef Definition, strin
     public EquatableArray<MemberKey> Path { get; init; } = new([]);
 }
 
-/// <summary>A foreign key that a table is to have: that of a reference whose target is in the schema.</summary>
+/// <summary>What the foreign key of a reference waits for, in a later statement of its migration.</summary>
+internal enum ForeignKeyWait
+{
+    /// <summary>
+    /// Nothing: the target is in the schema, and the reference fits it, or no later statement makes it fit.
+    /// </summary>
+    None,
+
+    /// <summary>The target, which comes later. The key is over the columns of the reference.</summary>
+    ForTarget,
+
+    /// <summary>
+    /// The reference to fit its target, whether that is there or comes later. The key is over the columns that the
+    /// reference has where it fits (<see cref="BorrowedColumns"/>).
+    /// </summary>
+    ForReferenceToFit,
+}
+
+/// <summary>A foreign key that a table is to have, at once or after what it waits for.</summary>
 internal sealed record PhysicalForeignKey(
     string Member,
     ForeignKeyDef Definition,
@@ -30,6 +48,12 @@ internal sealed record PhysicalForeignKey(
 {
     /// <summary>The members of the owner that hold shared parts of the key (040).</summary>
     public IReadOnlyList<string> SharedMembers { get; init; } = [];
+
+    /// <summary>
+    /// What it waits for in the state that its table was read from; those that wait are
+    /// <see cref="PhysicalTable.AwaitedForeignKeys"/>. Of a key that is followed in a database it says nothing.
+    /// </summary>
+    public required ForeignKeyWait Wait { get; init; }
 }
 
 /// <summary>
@@ -58,9 +82,8 @@ internal sealed record PhysicalTable(
 )
 {
     /// <summary>
-    /// The foreign keys of the references whose target comes later in the migration, and of those that do not fit their
-    /// target until a later statement, over the columns that they have where they fit, for a database that declares a key
-    /// with its table. A database that has one of the latter keeps it.
+    /// The foreign keys that wait for a later statement of the migration, each of which says for what, for a database that
+    /// declares a key with its table. A database that has one that waits for its reference to fit keeps it.
     /// </summary>
     public IReadOnlyList<PhysicalForeignKey> AwaitedForeignKeys { get; init; } = [];
 

@@ -10,6 +10,7 @@ internal sealed record MemberRename(int Entity, string From, string To);
 /// <param name="State">The state.</param>
 /// <param name="Renames">
 /// What gives its members the names that they have in the one that is read, all at once: two may exchange theirs.
+/// They are followed anew each time that they are enumerated.
 /// </param>
 internal sealed record NearbyState(SchemaState State, IEnumerable<MemberRename> Renames)
 {
@@ -36,7 +37,7 @@ internal sealed record NearbyState(SchemaState State, IEnumerable<MemberRename> 
             ));
 
     // To follow a step reads every entity of its states, so only those that give or take a name are, and none of a
-    // migration that renames nothing.
+    // migration that renames nothing. Nothing is followed before the renames of a state are asked for.
     private static IEnumerable<(MemberKey Member, string Was)> RenamedBy(
         IEnumerable<ReplayStep> steps
     )
@@ -48,8 +49,14 @@ internal sealed record NearbyState(SchemaState State, IEnumerable<MemberRename> 
             )
             .ToList();
 
-        return naming.Any(x => x.Statement is Declare || x is MemberStep { Change: RenameMember })
-            ? MemberOrigins.Of(naming).Renamed
-            : [];
+        if (!naming.Any(x => x.Statement is Declare || x is MemberStep { Change: RenameMember }))
+        {
+            yield break;
+        }
+
+        foreach (var renamed in MemberOrigins.Of(naming).Renamed)
+        {
+            yield return renamed;
+        }
     }
 }
