@@ -52,6 +52,10 @@ internal static class SqlInspect
     public static bool MayChange(SqlExpr expr) =>
         Any(expr, static x => x is DatabaseCallExpr || IsSubqueryNode(x));
 
+    /// <summary>Whether <paramref name="expr"/> calls a function of the database, itself or in a query inside it.</summary>
+    public static bool CallsDatabase(SqlExpr expr) =>
+        Any(expr, static x => x is DatabaseCallExpr, skipsSubqueries: false);
+
     /// <summary>
     /// Whether <paramref name="expr"/> is made of more than <paramref name="parts"/>, or has more than
     /// <paramref name="levels"/> of them inside one another. It looks no further than that.

@@ -254,6 +254,56 @@ public sealed class WrittenFunctionConformanceTests
         await Assert.That(sales.Select(x => x.Label).SequenceEqual(["one!", "three!"])).IsTrue();
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_let_that_is_read_twice_is_another_one_for_each_row(string provider)
+    {
+        await using var database = await SoldAsync(provider);
+        await database.CreateCostlyIdAsync();
+        await using var session = await database.OpenSessionAsync();
+
+        var rows = await session.ReadTwice();
+
+        await Assert.That(rows.All(x => x.Made == x.Again && x.Made == x.Same)).IsTrue();
+        await Assert.That(rows.Select(x => x.Made).Distinct().Count()).IsEqualTo(3);
+
+        var pairs = await session.ReadTwiceOfPairs();
+
+        await Assert.That(pairs.All(x => x.Made == x.Again)).IsTrue();
+        await Assert.That(pairs.Select(x => x.Made).Distinct().Count()).IsEqualTo(6);
+
+        var page = await session.ReadTwiceOfAPageOfPairs();
+
+        await Assert.That(page.All(x => x.Made == x.Again)).IsTrue();
+        await Assert.That(page.Select(x => x.Made).Distinct().Count()).IsEqualTo(5);
+
+        var groups = await session.ReadTwiceOfGroups();
+
+        await Assert.That(groups.All(x => x.Made == x.Again)).IsTrue();
+        await Assert.That(groups.Select(x => x.Made).Distinct().Count()).IsEqualTo(5);
+
+        var inside = (await session.ReadTwiceInside()).SelectMany(x => x.Others).ToList();
+
+        await Assert.That(inside.All(x => x.Made == x.Again)).IsTrue();
+        await Assert.That(inside.Select(x => x.Made).Distinct().Count()).IsEqualTo(6);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_is_not_read_leaves_a_let_that_is_read_once(string provider)
+    {
+        await using var database = await SoldAsync(provider);
+        await database.CreateCostlyIdAsync();
+        await using var session = await database.OpenSessionAsync();
+
+        var rows = await session.ReadOnceAndNamed();
+
+        await Assert.That(rows.Select(x => x.Id).SequenceEqual([1, 3])).IsTrue();
+        await Assert.That(rows.Select(x => x.Made).Distinct().Count()).IsEqualTo(2);
+    }
+
     private static async Task AddWareAsync(ISession session, int id, string language) =>
         await session.AddWare(
             id,
@@ -303,6 +353,15 @@ public sealed class WrittenFunctionConformanceTests
 
             return new SaleDatabase(harness, registering);
         }
+
+        // PostgreSQL is told what it costs, and then plans to keep what it gave for equal rows.
+        public Task CreateCostlyIdAsync() =>
+            registering is not null
+                ? Task.CompletedTask
+                : harness.ExecuteAsync(
+                    "CREATE FUNCTION written_functions.costly_id() RETURNS uuid LANGUAGE plpgsql "
+                        + "VOLATILE COST 100000 AS 'BEGIN RETURN gen_random_uuid(); END'"
+                );
 
         public ValueTask<ISession> OpenSessionAsync() =>
             (registering ?? harness.Factory).OpenSessionAsync();

@@ -1,9 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -15,16 +13,15 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="context">The query.</param>
 /// <param name="stages">Its stages, the current one of which computes them.</param>
 /// <param name="root">The alias of its row, or null where it reads none.</param>
+/// <param name="source">What its row is of, or null where it reads none.</param>
 internal sealed class ComputedValues(
     UnitScope scope,
     PlanningContext context,
     QueryStages stages,
-    string? root
+    string? root,
+    CatalogEntity? source
 )
 {
-    /// <summary>The alias of what no statement has, which no row and no value computed once is given.</summary>
-    public const string NoAlias = "$none";
-
     /// <summary>
     /// The column that holds the value, or null where the stage has no place for it: its rows are of groups or a page
     /// already, or the value reads a row that is not there before the clause.
@@ -34,48 +31,29 @@ internal sealed class ComputedValues(
     /// <param name="joins">What it reads the value from, beside what the stage has.</param>
     public Operand? Hold(string name, Operand value, IReadOnlyList<SqlJoin> joins)
     {
-        var stage = stages.Current;
-
-        if (!HasPlaceFor(value))
+        if (!HasPlaceFor(value, joins, unjoined: []))
         {
             return null;
         }
 
-        var read = SqlRewriter.Reads(value.Sql);
+        stages.Current.Steps.AddRange(joins);
 
-        if (!read.Concat(joins.SelectMany(x => SqlRewriter.Reads(x.On))).All(IsThere))
-        {
-            return null;
-        }
-
-        var perRowOf = read.Count == 0 ? AnyColumnOfTheRow() : null;
-
-        if (read.Count == 0 && root is not null && perRowOf is null)
-        {
-            return null;
-        }
-
-        stage.Steps.AddRange(joins);
-
-        return Add(name, value, perRowOf);
-
-        bool IsThere(string alias) =>
-            alias == root
-            || joins.Any(x => x.Target.Alias == alias)
-            || stage.Steps.Any(x =>
-                x is SqlJoin join ? join.Target.Alias == alias : ((ComputeJoin)x).Alias == alias
-            );
+        return Add(name, value);
     }
 
     /// <summary>
     /// What <see cref="Hold"/> gives for a value that is only checked, with nothing computed for it: a column that no
-    /// statement has. Null where the stage has no place for the value.
+    /// statement has. Null where <see cref="Hold"/> has no place for the value.
     /// </summary>
-    public Operand? HoldApart(string name, Operand value) =>
-        HasPlaceFor(value) ? value.AsColumn(NoAlias, name) : null;
+    public Operand? HoldApart(string name, Operand value, IReadOnlyList<SqlJoin> joins) =>
+        HasPlaceFor(value, joins, stages.Current.Unjoined) ? StandIn(name, value) : null;
+
+    /// <summary>The value as a column of the current stage that no statement has.</summary>
+    public Operand StandIn(string name, Operand value) =>
+        value.AsColumn(stages.Current.StandIn, name);
 
     /// <summary>Computes a value in the current stage, and reads it as a column from there on.</summary>
-    public Operand Add(string name, Operand value, ColumnExpr? perRowOf = null)
+    public Operand Add(string name, Operand value)
     {
         var alias = context.ComputedAlias(name);
         scope.DeclareAlias(alias);
@@ -84,34 +62,42 @@ internal sealed class ComputedValues(
             new ComputeJoin(alias, name, PredicateTranslator.Output(value))
             {
                 After = [.. stages.Current.Where],
-                PerRowOf = perRowOf,
+                PerRowOf = IsOneForAllRows(value) ? KeyOfTheRows() : [],
             }
         );
 
         return value.AsColumn(alias, name);
     }
 
-    private bool HasPlaceFor(Operand value) =>
-        !stages.HasGroup && !stages.Current.IsPaged && value.Key is null;
+    private EquatableArray<ColumnExpr> KeyOfTheRows() =>
+        stages.KeyOfTheRows(source is null ? [] : RowKey.Of(source, root!, context));
 
-    private ColumnExpr? AnyColumnOfTheRow()
+    private bool HasPlaceFor(
+        Operand value,
+        IReadOnlyList<SqlJoin> joins,
+        IReadOnlyCollection<string> unjoined
+    )
     {
-        if (root is null)
-        {
-            return null;
-        }
+        var stage = stages.Current;
 
-        var member = context.Root.Model.Properties.FirstOrDefault(x =>
-            context.Root.Model.PlaceOf(x.Name) is null or CollectionStorage.Column
-            && !EntityColumns.IsSeveralColumns(x)
-        );
+        return !stages.HasGroup
+            && !stage.IsPaged
+            && value.Key is null
+            && SqlRewriter
+                .Reads(value.Sql)
+                .Concat(joins.SelectMany(x => SqlRewriter.Reads(x.On)))
+                .All(IsThere);
 
-        return member is null
-            ? null
-            : new ColumnExpr(
-                root,
-                EntityColumns.ValueColumn(member, context.Convention),
-                member.Stored
-            );
+        bool IsThere(string alias) =>
+            alias == root
+            || alias == stage.StandIn
+            || unjoined.Contains(alias)
+            || joins.Concat(stage.Steps).Any(x => QueryStages.AliasOf(x) == alias);
     }
+
+    // What a function of the database gives may be another value each time, and nothing in this one says of which row it is.
+    private bool IsOneForAllRows(Operand value) =>
+        root is not null
+        && SqlInspect.CallsDatabase(value.Sql)
+        && SqlRewriter.Reads(value.Sql).All(x => x != root && !stages.Has(x));
 }

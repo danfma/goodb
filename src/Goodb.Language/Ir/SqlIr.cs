@@ -982,10 +982,10 @@ internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : S
     public EquatableArray<SqlExpr> After { get; init; } = [];
 
     /// <summary>
-    /// A column of the row, for a value that reads none and may be another one for each row (103): without it PostgreSQL
-    /// computes the value once for all of them.
+    /// The columns that tell the rows apart, for a value that reads none of them and may be another one for each (103):
+    /// PostgreSQL computes it once for all the rows that it finds no difference between.
     /// </summary>
-    public ColumnExpr? PerRowOf { get; init; }
+    public EquatableArray<ColumnExpr> PerRowOf { get; init; } = [];
 }
 
 /// <summary>What a SELECT returns, in ordinal order.</summary>

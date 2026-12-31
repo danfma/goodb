@@ -116,7 +116,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (query is not null)
         {
             var row = isValueTableItem ? null : new RowSymbol(name, alias, entity);
-            ReadClauses(query, stages, row, outerNames, alias);
+            ReadClauses(query, stages, row, outerNames, alias, entity);
         }
 
         // Leave scope.Joins bound to the nested block's active FilterJoins until scope.Leave(outer) restores the caller.
@@ -170,7 +170,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var row = new RowSymbol(query.Alias, alias, combined.Row) { Declaration = query.Location };
         scope.Declare(row);
-        ReadClauses(query, stages, row, named ?? site, alias);
+        ReadClauses(query, stages, row, named ?? site, alias, combined.Row);
         scope.Joins = stages.Current.FilterJoins;
         Count++;
 
@@ -191,7 +191,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         QueryStages stages,
         RowSymbol? row,
         VisibleNames outerNames,
-        string alias
+        string alias,
+        CatalogEntity source
     )
     {
         var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions, context.ReadsOf);
@@ -201,6 +202,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             Row = row,
             OuterNames = outerNames,
             RootAlias = alias,
+            Source = source,
         }.Read(query.Clauses);
     }
 

@@ -393,26 +393,14 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             names.Describe(let.Declaration, type);
         }
 
-        // Unused lets keep no dead SQL after their hover type is recorded, so sealing a grouped stage never emits them.
-        // An argument that no body reads is still held to what one is (103), by a column that no statement has.
-        _names = _names.With(
-            name,
-            let.IsUnused
-                ? let with
-                {
-                    Value = null,
-                    Unread = let.IsChecked
-                        ? let.Value?.AsColumn(ComputedValues.NoAlias, name)
-                        : null,
-                }
-                : let
-        );
+        _names = _names.With(name, let);
     }
 
     // A value that was refused has no type to tell, and what holds rows is read where it is used.
     private static string? TypeOf(LetSymbol let) =>
         let switch
         {
+            { Type: { } type } => type,
             { Value: { } value } => value.TypeDescription,
             { Collection: not null } => "a collection",
             _ => null,
@@ -422,7 +410,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public LetSymbol? Let(string name) =>
         !_names.Lets.TryGetValue(name, out var let) ? null
-        : _readsApart > 0 && let.IsUnused ? let with { Value = let.Unread }
+        : _readsApart > 0 && let.Checked is { } value ? let with { Value = value.Now }
         : _groupStages.Resolve(let);
 
     /// <summary>Whether an expression reads a member of a row or group, itself or through a <c>let</c>.</summary>
@@ -1936,7 +1924,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         ReadApart(() => base.AcceptsUnread(read));
 
     private Operand? Held(string name, Operand value, IReadOnlyList<SqlJoin> joins) =>
-        _readsApart > 0 ? Computed?.HoldApart(name, value) : Computed?.Hold(name, value, joins);
+        _readsApart > 0
+            ? Computed?.HoldApart(name, value, joins)
+            : Computed?.Hold(name, value, joins);
 
     public override bool IsListOf(string parameter, string element) =>
         unit.Parameters.Any(x => x.Name == parameter && x.IsList && x.DslType == element);
@@ -2638,7 +2628,7 @@ internal sealed record RowSymbol(
 }
 
 /// <summary>A name given by <c>let</c>.</summary>
-/// <param name="Value">What it holds, or null for a collection and for a value that is wrong.</param>
+/// <param name="Value">What it holds, or null for a collection, for one that nothing reads and for one that is wrong.</param>
 /// <param name="Collection">What a collection is, to be read wherever it is used.</param>
 /// <param name="ReadsRow">Whether it depends on a row.</param>
 internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow)
@@ -2649,14 +2639,24 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }
 
-    /// <summary>Whether something names this binding, if only an argument that no body reads (103).</summary>
-    public bool IsChecked { get; init; }
+    /// <summary>The type of its value as an editor shows it, where the value may not be kept.</summary>
+    public string? Type { get; init; }
 
-    /// <summary>What stands for the value of an unused binding where it is only checked (103).</summary>
-    public Operand? Unread { get; init; }
+    /// <summary>What it is where it is only checked (103), or null where that is its value.</summary>
+    public CheckedValue? Checked { get; init; }
+}
 
-    /// <summary>Whether nothing in the unit reads this binding, so its SQL and binds were discarded.</summary>
-    public bool IsUnused { get; init; }
+/// <summary>
+/// What a <c>let</c> is where nothing is written (103), as in an argument that no body reads: what it would be if it were
+/// read more than once, whatever the statement reads of it.
+/// </summary>
+/// <param name="Written">The value, written wherever it is read, as it is among the groups of an open stage.</param>
+/// <param name="Held">The value, computed once.</param>
+/// <param name="GroupedIn">The stage of groups that it is of, or null.</param>
+internal sealed record CheckedValue(Operand Written, Operand Held, Stage? GroupedIn)
+{
+    /// <summary>What it is in the clause that is read now: a stage that is closed has it as a column.</summary>
+    public Operand Now => GroupedIn is { IsClosed: false } ? Written : Held;
 }
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>

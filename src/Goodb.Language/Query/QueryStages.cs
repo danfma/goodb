@@ -8,8 +8,20 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>The clauses that apply before one page: what a clause after it applies to is that page.</summary>
-internal sealed class Stage
+/// <param name="number">How many stages are before it.</param>
+internal sealed class Stage(int number)
 {
+    /// <summary>
+    /// The alias of what is only checked and would be computed once here (103). No statement has it.
+    /// </summary>
+    public string StandIn { get; } = "$none" + number.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The aliases of the rows that only an unused <c>let</c> reaches here, which are not joined (103).</summary>
+    public HashSet<string> Unjoined { get; } = [];
+
+    /// <summary>The columns that tell apart the rows that each <c>join</c> adds.</summary>
+    public List<ColumnExpr> JoinedKeys { get; } = [];
+
     /// <summary>The joins of <c>join</c> and <c>let</c>, with what they need, in the order they are read.</summary>
     public List<SqlJoinClause> Steps { get; } = [];
 
@@ -136,7 +148,7 @@ internal sealed class QueryStages
 
     private readonly List<Stage> _closed = [];
 
-    public Stage Current { get; private set; } = new();
+    public Stage Current { get; private set; } = new(number: 0);
 
     /// <summary>
     /// The order the source has of its own, which leaves no two rows equal: that of a <c>List</c> (030). The keys of
@@ -152,12 +164,32 @@ internal sealed class QueryStages
 
     private IEnumerable<Stage> All => _closed.Append(Current);
 
+    /// <summary>Whether a row that is joined, or a value that is computed, has the alias in any stage so far.</summary>
+    public bool Has(string alias) => All.Any(x => x.Steps.Any(step => AliasOf(step) == alias));
+
+    /// <summary>The columns that tell the rows of the current stage apart: the keys of the groups, once there are any.</summary>
+    /// <param name="source">Those of the rows of the source.</param>
+    public EquatableArray<ColumnExpr> KeyOfTheRows(IEnumerable<ColumnExpr> source) =>
+        [
+            .. All.Aggregate(
+                    source,
+                    (keys, stage) =>
+                        stage.IsGrouped
+                            ? stage.GroupBy.Select(x => x.Expr).OfType<ColumnExpr>()
+                            : keys.Concat(stage.JoinedKeys)
+                )
+                .Distinct(),
+        ];
+
+    public static string AliasOf(SqlJoinClause step) =>
+        step is SqlJoin join ? join.Target.Alias! : ((ComputeJoin)step).Alias;
+
     /// <summary>Makes what was read so far the source of what follows.</summary>
     public void Close()
     {
         Current.IsClosed = true;
         _closed.Add(Current);
-        Current = new Stage();
+        Current = new Stage(_closed.Count);
     }
 
     /// <summary>
@@ -503,9 +535,7 @@ internal sealed class QueryStages
 
         foreach (var join in groups.SelectMany(x => x))
         {
-            var alias = join is SqlJoin table ? table.Target.Alias! : ((ComputeJoin)join).Alias;
-
-            if (aliases.Add(alias))
+            if (aliases.Add(AliasOf(join)))
             {
                 joins.Add(join);
             }

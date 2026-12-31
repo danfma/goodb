@@ -36,9 +36,10 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
         {
             OuterNames = VisibleNames.Empty,
             RootAlias = SingleRowSource.AliasName,
+            Source = null,
         };
 
-        scope.Computed = new ComputedValues(scope, context, stages, root: null);
+        scope.Computed = new ComputedValues(scope, context, stages, root: null, source: null);
 
         clausePlanner.Read(clauses);
 

@@ -323,6 +323,7 @@ internal sealed class AggregatePlanner(
                 : null,
             OuterNames = innerRows.Site,
             RootAlias = innerRows.Alias,
+            Source = innerRows.Entity,
         }.Read(query.Clauses);
 
         scope.Joins = innerRows.Stages.Current.FilterJoins;

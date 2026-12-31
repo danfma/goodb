@@ -232,3 +232,66 @@ query unread_names(text: String) {
     label = named(s.name, both) + "!"
   }
 }
+
+# A value that names nothing of a row is another one for each row, however often it is read. The function is one that
+# PostgreSQL is told is costly, so it keeps what it gave for equal rows where it can.
+function costly_id(): Uuid = postgres::"written_functions.costly_id", sqlite::"calls_new_id"
+function kept(value: Bool, other: Bool) { value }
+
+query read_twice() {
+  from s in Sale
+  let made = costly_id()
+  order by s.id
+  select { s.id; made; again = echoed(made); same = made }
+}
+
+query read_twice_of_pairs() {
+  from s in Sale
+  join o in Sale on o.id >= s.id
+  let made = costly_id()
+  order by s.id, o.id
+  select { s.id; other = o.id; made; again = made }
+}
+
+query read_twice_of_a_page_of_pairs() {
+  from s in Sale
+  join o in Sale on o.id >= s.id
+  order by s.id, o.id
+  take 5
+  let made = costly_id()
+  select { s.id; other = o.id; made; again = made }
+}
+
+query read_twice_of_groups() {
+  from s in Sale
+  join o in Sale on o.id >= s.id
+  group s by s.name, o.count into g
+  order by g.name, g.count
+  take 5
+  let made = costly_id()
+  select { g.name; g.count; made; again = echoed(made) }
+}
+
+query read_twice_inside() {
+  from s in Sale
+  order by s.id
+  select {
+    s.id
+    others = (
+      from o in Sale
+      where o.id >= s.id
+      let made = costly_id()
+      order by o.id
+      select { o.id; made; again = made }
+    )
+  }
+}
+
+# What no body reads takes nothing from the 'let' that is read once.
+query read_once_and_named() {
+  from s in Sale
+  let made = costly_id()
+  where s.count > 4 && kept(s.id > 0, is_same(made))
+  order by s.id
+  select { s.id; made }
+}

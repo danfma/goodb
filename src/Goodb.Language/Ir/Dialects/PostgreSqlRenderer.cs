@@ -983,11 +983,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " OFFSET 0) "
         + Quote(compute.Alias);
 
-    // Always true. What it reads makes the subquery one of the row, which is then computed again for each.
+    // Always true. What it reads makes the subquery one of the row, which is then computed again for each. All that tells
+    // the rows apart is there: the plan may keep what the subquery gave for a value that it saw before (Memoize), or
+    // compute it before a join that repeats the row.
     private string PerRow(ComputeJoin compute) =>
-        compute.PerRowOf is { } column
-            ? $" WHERE ({RenderExpr(column, numbered: true)} IS NULL OR TRUE)"
-            : string.Empty;
+        compute.PerRowOf.Count == 0
+            ? string.Empty
+            : " WHERE ("
+                + string.Concat(
+                    compute.PerRowOf.Select(x => RenderExpr(x, numbered: true) + " IS NULL OR ")
+                )
+                + "TRUE)";
 
     // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows. One of
     // which the wider type is asked stays as it is.

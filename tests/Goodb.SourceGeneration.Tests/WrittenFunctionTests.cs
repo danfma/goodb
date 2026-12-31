@@ -57,6 +57,8 @@ public sealed class WrittenFunctionTests
 
         """;
 
+    private const string Kept = "function kept(value: Bool, other: Bool) { value }\n";
+
     [Test]
     public async Task The_body_is_written_where_it_is_called()
     {
@@ -257,6 +259,166 @@ public sealed class WrittenFunctionTests
         await Assert
             .That(Reported(function + $"query q() {{ from o in Order {clauses} }}"))
             .IsEquivalentTo([code]);
+    }
+
+    // A 'let' that is read once is the way to do it (FR-012), however often what is not read names it.
+    [Test]
+    [Arguments("let m = new_id() where o.count > 1 && kept(o.id > 1, pair(m)) select { o.id; m }")]
+    [Arguments(
+        "let m = new_id() where o.count > 1 ? kept(o.id > 1, pair(m)) : false select { o.id; m }"
+    )]
+    [Arguments(
+        "let m = new_id() where count(from c in Customer where kept(c.id > 1, pair(m)) select c) > o.count select { o.id; m }"
+    )]
+    [Arguments(
+        "let m = new_id() join c in Customer on c.id == o.count && kept(o.id > 1, pair(m)) select { o.id; m }"
+    )]
+    [Arguments(
+        "let m = new_id() order by o.id pick 1 per kept(o.id > 1, pair(m)) select { o.id; m }"
+    )]
+    [Arguments(
+        "let m = new_id() where o.count > least && kept(o.id > 1, pair(m)) when least select { o.id; m }"
+    )]
+    [Arguments(
+        "let m = new_id(); let n = o.count > 1 && kept(o.id > 1, pair(m)) select { o.id; m; n }"
+    )]
+    [Arguments("let m = new_id(); let n = o.count > 1 && pair(m) select { o.id; m }")]
+    [Arguments(
+        "let m = new_id(); let n = o.count > 1 && pair(m) select { o.id; m; v = kept(o.id > 1, n) }"
+    )]
+    [Arguments(
+        "let m = new_id(); let c = (from x in Customer where kept(x.id > 1, pair(m)) select x) select { o.id; m; n = count(c) }"
+    )]
+    [Arguments(
+        "let m = new_id() select { o.id; m; c = (from x in Customer where kept(x.id > 1, pair(m)) select { x.id }) }"
+    )]
+    [Arguments(
+        "group o by o.name into g order by g.name take 2 let m = new_id() where g.name == \"a\" && kept(g.name != \"b\", pair(m)) select { g.name; m }"
+    )]
+    [Arguments(
+        "group o by o.name into g let m = new_id() order by g.name take 2 where g.name == \"a\" && kept(g.name != \"b\", pair(m)) select { g.name; m }"
+    )]
+    public async Task What_is_not_read_takes_nothing_from_a_let_that_is_read_once(string clauses)
+    {
+        var result = GeneratedOutput.Run(
+            Schema + Kept + $"query q(least: Int?) {{ from o in Order {clauses} }}"
+        );
+
+        await Assert.That(GeneratedOutput.Messages(result)).IsEmpty();
+        await Assert.That(Count(Sql(result), "gen_random_uuid")).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "join c in Customer on c.id == o.count order by o.id take 2 where {0}(c.name == \"a\", missing(joined(lower(c.name)))) select { o.id; c.name }",
+        true
+    )]
+    [Arguments(
+        "join c in Customer on c.id == o.count order by o.id take 2 order by {0}(c.name == \"a\", missing(joined(lower(c.name)))) select { o.id; c.name }",
+        true
+    )]
+    [Arguments(
+        "let m = lower(o.name) order by o.id take 2 where {0}(o.id > 1, missing(joined(lower(m)))) select { o.id; m; n = m }",
+        true
+    )]
+    [Arguments(
+        "let m = lower(o.name) order by o.id take 2 where {0}(o.id > 1, missing(joined(lower(m)))) select { o.id }",
+        true
+    )]
+    [Arguments(
+        "let m = o.customer.name order by o.id take 2 where {0}(o.id > 1, missing(joined(lower(m)))) select { o.id }",
+        true
+    )]
+    [Arguments(
+        "group o by o.name into g let m = new_id() select { g.name; v = {0}(g.name == \"a\", pair(m)) }",
+        true
+    )]
+    [Arguments("select { o.id; v = o.count > 1 && {0}(true, pair(new_id())) }", true)]
+    [Arguments(
+        "join c in Customer on c.id == o.count where {0}(c.name == \"a\", missing(joined(lower(c.name)))) select { o.id }",
+        false
+    )]
+    [Arguments(
+        "let m = o.customer.name where {0}(o.id > 1, missing(joined(lower(m)))) select { o.id }",
+        false
+    )]
+    [Arguments(
+        "let m = lower(o.name); let n = m where o.count > 1 && {0}(o.id > 1, missing(joined(n))) select { o.id; n }",
+        false
+    )]
+    [Arguments(
+        "let m = lower(o.name) order by o.id take 2 where {0}(o.id > 1, missing(joined(m))) select { o.id }",
+        false
+    )]
+    public async Task What_is_not_read_is_refused_where_what_is_read_is(
+        string clauses,
+        bool isRefused
+    )
+    {
+        const string functions = """
+            function joined(text: String) { text + text }
+            function missing(value: String?) { value is null }
+            function all_of(value: Bool, other: Bool) { value && other }
+
+            """;
+
+        string[] expected = isRefused ? ["ORM703"] : [];
+
+        foreach (var function in new[] { "all_of", "kept" })
+        {
+            var unit = $"query q() {{ from o in Order {clauses.Replace("{0}", function)} }}";
+
+            await Assert.That(Reported(functions + Kept + unit)).IsEquivalentTo(expected);
+        }
+    }
+
+    [Test]
+    [Arguments("let c = (from x in Customer where x.nothing == 1 select x)")]
+    [Arguments("let c = (from x in Customer where x.name == 1 select x)")]
+    public async Task A_collection_that_is_not_read_is_told_once(string let)
+    {
+        const string functions = "function joined(text: String) { text + text }\n";
+        var unit =
+            $"query q() {{ from o in Order {let} select {{ v = kept(true, count(c) > 1) }} }}";
+
+        await Assert.That(Reported(functions + Kept + unit).Length).IsEqualTo(1);
+    }
+
+    // PostgreSQL computes a value that names nothing of a row once for all of them.
+    [Test]
+    [Arguments(
+        "let m = new_id() select { o.id; m; again = m }",
+        "WHERE (\"o\".\"id\" IS NULL OR TRUE)"
+    )]
+    [Arguments(
+        "join c in Customer on c.id == o.count let m = new_id() select { o.id; m; again = m }",
+        "WHERE (\"o\".\"id\" IS NULL OR \"c\".\"id\" IS NULL OR TRUE)"
+    )]
+    [Arguments(
+        "join c in Customer on c.id == o.count order by o.id take 2 let m = new_id() select { o.id; m; again = m }",
+        "WHERE (\"o\".\"id\" IS NULL OR \"o\".\"c.id\" IS NULL OR TRUE)"
+    )]
+    [Arguments(
+        "group o by o.name, o.count into g order by g.name take 2 let m = new_id() select { g.name; m; again = m }",
+        "WHERE (\"o\".\"name\" IS NULL OR \"o\".\"count\" IS NULL OR TRUE)"
+    )]
+    [Arguments(
+        "select { o.id; c = (from x in Customer let m = new_id() select { x.id; m; again = m }) }",
+        "WHERE (\"x\".\"id\" IS NULL OR TRUE)"
+    )]
+    public async Task A_let_that_calls_the_database_is_one_of_each_row(string clauses, string tie)
+    {
+        await Assert.That(Sql(clauses)).Contains(tie);
+    }
+
+    [Test]
+    [Arguments("let m = o.count + 1 select { o.id; m; again = m }")]
+    [Arguments("let m = lower(o.name) select { o.id; m; again = m }")]
+    [Arguments("let m = std::now() select { o.id; m; again = m }")]
+    [Arguments("let m = count(from c in Customer select c) select { o.id; m; again = m }")]
+    public async Task A_let_that_is_the_same_for_every_row_keeps_its_sql(string clauses)
+    {
+        await Assert.That(Sql(clauses)).DoesNotContain("OR TRUE");
     }
 
     [Test]

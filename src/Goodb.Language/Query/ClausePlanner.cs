@@ -30,6 +30,9 @@ internal sealed class ClausePlanner(
     /// <summary>The SQL alias of the root table of this block, used when sealing a paged grouped stage (087).</summary>
     public required string RootAlias { get; init; }
 
+    /// <summary>What the rows of the source are of; null for a query without rows.</summary>
+    public required CatalogEntity? Source { get; init; }
+
     public void Read(IEnumerable<QueryClause> clauses)
     {
         foreach (var clause in clauses)
@@ -252,7 +255,7 @@ internal sealed class ClausePlanner(
 
     private void Let(LetClause clause)
     {
-        var use = uses.TryGetValue(clause, out var found) ? found : default;
+        var (count, isNamed) = uses.TryGetValue(clause, out var found) ? found : default;
         var readsRow = scope.ReadsAnyRow(clause.Value);
 
         if (
@@ -286,7 +289,7 @@ internal sealed class ClausePlanner(
             && !scope.IsOfATable(item)
         )
         {
-            LetItem(clause, item, use.Reads, readsRow);
+            LetItem(clause, item, count, readsRow);
 
             return;
         }
@@ -301,7 +304,7 @@ internal sealed class ClausePlanner(
             scope.Declare(clause.Name, named);
 
             // It is checked where it is used, so one that is never used is checked here.
-            if (!use.IsChecked)
+            if (!isNamed)
             {
                 scope.ReadApart(() => scope.Collections!.Check(clause.Value));
             }
@@ -309,38 +312,52 @@ internal sealed class ClausePlanner(
             return;
         }
 
+        var value = count == 0 ? ReadUnjoined(() => LetValue(clause)) : ReadJoined(clause);
+
+        // One that nothing reads keeps no value, so that sealing a grouped stage never writes it.
         scope.Declare(
             clause.Name,
-            new LetSymbol(LetValue(clause, use.Reads), null, readsRow)
+            new LetSymbol(
+                count == 0 || value is null ? null : Held(clause, value, count),
+                null,
+                readsRow
+            )
             {
                 Declaration = clause.Location,
-                IsUnused = use.Reads == 0,
-                IsChecked = use.IsChecked,
+                Type = value?.TypeDescription,
+                // What only unused ones read is not looked into.
+                Checked = value is not null && isNamed ? Checked(clause, value) : null,
             }
         );
     }
 
-    private Operand? LetValue(LetClause clause, int count)
+    private Operand? LetValue(LetClause clause) =>
+        new PredicateTranslator(scope).ReadWhole(clause.Value);
+
+    private Operand? ReadJoined(LetClause clause)
     {
-        var translator = new PredicateTranslator(scope);
-
-        if (count == 0)
-        {
-            return scope.ReadApart(() => translator.ReadWhole(clause.Value));
-        }
-
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
 
-        if (translator.ReadWhole(clause.Value) is not { } value)
+        if (LetValue(clause) is not { } value)
         {
             return null;
         }
 
         stages.Current.Steps.AddRange(joins);
 
-        return Held(clause, value, count);
+        return value;
     }
+
+    // Read by nothing in the statement, it joins nothing: the stage only remembers which rows it would have.
+    private T ReadUnjoined<T>(System.Func<T> read) =>
+        scope.ReadApart(() =>
+        {
+            var value = read();
+            stages.Current.Unjoined.UnionWith(scope.Joins.Select(x => x.Target.Alias!));
+
+            return value;
+        });
 
     // The name of an item of entities is that of its row, which may not be there.
     private void LetItem(LetClause clause, ItemExpression item, int count, bool readsRow)
@@ -361,12 +378,11 @@ internal sealed class ClausePlanner(
         scope.Declare(row with { Name = clause.Name, Declaration = clause.Location });
     }
 
-    // Read by nothing, it joins nothing.
     private RowSymbol? ItemRow(ItemExpression item, int count, List<SqlJoin> joins)
     {
         if (count == 0)
         {
-            return scope.ReadApart(() => scope.Collections?.ItemRow(item));
+            return ReadUnjoined(() => scope.Collections?.ItemRow(item));
         }
 
         scope.Joins = joins;
@@ -377,14 +393,7 @@ internal sealed class ClausePlanner(
     // A value read once is written where it is read; one read twice is computed once.
     private Operand Held(LetClause clause, Operand value, int count)
     {
-        // Another name of a value that is written where it is read would write it wherever that name is read.
-        // A composite key is several values, which are written where they are read.
-        var isWritten =
-            value.Key is not null
-            || clause.Value.Unwrapped is LiteralExpression or ParameterExpression
-            || clause.Value.Unwrapped is NameExpression && (count < 2 || IsSingleTerm(value.Sql));
-
-        if (isWritten)
+        if (IsWritten(clause, value, count))
         {
             return value;
         }
@@ -395,8 +404,32 @@ internal sealed class ClausePlanner(
             return value with { Sql = new GroupExpr(value.Sql) };
         }
 
-        return new ComputedValues(scope, context, stages, RootAlias).Add(clause.Name, value);
+        return Computed.Add(clause.Name, value);
     }
+
+    // What is only checked is held to what a body that reads it twice is held to, whatever the statement reads.
+    private CheckedValue Checked(LetClause clause, Operand value) =>
+        IsWritten(clause, value, count: 2)
+            ? new CheckedValue(value, value, GroupedIn: null)
+            : new CheckedValue(
+                value with
+                {
+                    Sql = new GroupExpr(value.Sql),
+                },
+                Computed.StandIn(clause.Name, value),
+                stages.Current.IsGrouped ? stages.Current : null
+            );
+
+    // Another name of a value that is written where it is read would write it wherever that name is read.
+    // A composite key is several values, which are written where they are read.
+    private static bool IsWritten(LetClause clause, Operand value, int count) =>
+        value.Key is not null
+        || clause.Value.Unwrapped is LiteralExpression or ParameterExpression
+        || clause.Value.Unwrapped is NameExpression && (count < 2 || IsSingleTerm(value.Sql));
+
+    private ComputedValues Computed => new(scope, context, stages, RowAlias, Source);
+
+    private string? RowAlias => Source is null ? null : RootAlias;
 
     private void Join(JoinClause clause)
     {
@@ -440,6 +473,7 @@ internal sealed class ClausePlanner(
 
         stages.Current.Steps.AddRange(joins);
         stages.Current.MayRepeatRows = true;
+        stages.Current.JoinedKeys.AddRange(RowKey.Of(entity, alias, context));
 
         stages.Current.Steps.Add(
             new SqlJoin(
