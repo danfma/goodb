@@ -20,12 +20,12 @@ internal static class MembersBesideCursor
 
         while (tokens[end].Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
+            var isOtherList =
+                tokens[end].Kind == TokenKind.Identifier
+                && tokens[end].Text is (AnnotationArguments.Include or AnnotationArguments.Per);
+
             if (
-                tokens[end]
-                    is {
-                        Kind: TokenKind.Identifier,
-                        Text: AnnotationArguments.Include or AnnotationArguments.Per
-                    }
+                isOtherList
                 && tokens[end + 1].Kind == TokenKind.Colon
                 && tokens[end + 2].Kind == TokenKind.LeftParen
             )
