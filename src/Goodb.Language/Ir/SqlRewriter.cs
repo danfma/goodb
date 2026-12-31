@@ -48,7 +48,59 @@ internal sealed class SqlRewriter(
 
     public SqlGroupExpr Rewrite(SqlGroupExpr term) => Rewrite(term, None);
 
-    private SqlExpr Rewrite(SqlExpr expr, IReadOnlyCollection<string> own)
+    // A chain of operators is as deep as it is long, and the frame of a method has room for every case of its 'switch'
+    // until the method is optimised, which it is not yet when a build starts: what a chain goes through is apart, or a
+    // long one overflows the stack of the compiler.
+    private SqlExpr Rewrite(SqlExpr expr, IReadOnlyCollection<string> own) =>
+        expr switch
+        {
+            LogicalExpr x => Logical(x, own),
+            ArithmeticExpr x => Arithmetic(x, own),
+            BitExpr x => Bits(x, own),
+            ConcatExpr x => Concatenation(x, own),
+            TextFunctionExpr x => TextFunction(x, own),
+            _ => RewriteAnyOther(expr, own),
+        };
+
+    private LogicalExpr Logical(LogicalExpr logical, IReadOnlyCollection<string> own) =>
+        logical with
+        {
+            Left = Rewrite(logical.Left, own),
+            Right = Rewrite(logical.Right, own),
+        };
+
+    private ArithmeticExpr Arithmetic(ArithmeticExpr arithmetic, IReadOnlyCollection<string> own) =>
+        arithmetic with
+        {
+            Left = Rewrite(arithmetic.Left, own),
+            Right = Rewrite(arithmetic.Right, own),
+        };
+
+    private BitExpr Bits(BitExpr bits, IReadOnlyCollection<string> own) =>
+        bits with
+        {
+            Left = Rewrite(bits.Left, own),
+            Right = Rewrite(bits.Right, own),
+        };
+
+    private ConcatExpr Concatenation(ConcatExpr concat, IReadOnlyCollection<string> own) =>
+        concat with
+        {
+            Left = Rewrite(concat.Left, own),
+            Right = Rewrite(concat.Right, own),
+        };
+
+    private TextFunctionExpr TextFunction(
+        TextFunctionExpr function,
+        IReadOnlyCollection<string> own
+    ) =>
+        function with
+        {
+            Text = Rewrite(function.Text, own),
+            Argument = function.Argument is null ? null : Rewrite(function.Argument, own),
+        };
+
+    private SqlExpr RewriteAnyOther(SqlExpr expr, IReadOnlyCollection<string> own)
     {
         SqlExpr Next(SqlExpr x) => Rewrite(x, own);
 
@@ -57,7 +109,6 @@ internal sealed class SqlRewriter(
             ColumnExpr c => c.Alias is null || own.Contains(c.Alias) ? c : replace(c),
             ComparisonExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
             ComparedWholeExpr c => c with { Operand = Next(c.Operand) },
-            LogicalExpr l => l with { Left = Next(l.Left), Right = Next(l.Right) },
             NotExpr n => n with { Operand = Next(n.Operand) },
             ConditionalExpr c => c with { Condition = Next(c.Condition) },
             InExpr x => x with { Operand = Next(x.Operand), Items = [.. x.Items.Select(Next)] },
@@ -69,9 +120,7 @@ internal sealed class SqlRewriter(
             ExistsExpr x => Exists(x, own),
             GroupExpr g => DropsGroups ? Next(g.Inner) : g with { Inner = Next(g.Inner) },
             IsNullExpr n => n with { Operand = Next(n.Operand) },
-            ArithmeticExpr a => a with { Left = Next(a.Left), Right = Next(a.Right) },
             NegateExpr n => n with { Operand = Next(n.Operand) },
-            BitExpr b => b with { Left = Next(b.Left), Right = Next(b.Right) },
             ComplementExpr c => c with { Operand = Next(c.Operand) },
             CastExpr c => c with { Operand = Next(c.Operand) },
             CollectionTextExpr c => c with { Operand = Next(c.Operand) },
@@ -91,12 +140,6 @@ internal sealed class SqlRewriter(
             },
             FitExpr f => f with { Operand = Next(f.Operand) },
             ByteRangeExpr b => b with { Operand = Next(b.Operand) },
-            ConcatExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
-            TextFunctionExpr t => t with
-            {
-                Text = Next(t.Text),
-                Argument = t.Argument is null ? null : Next(t.Argument),
-            },
             LikeExpr l => l with { Text = Next(l.Text) },
             CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
             CoalesceExpr c => c with { Value = Next(c.Value), Fallback = Next(c.Fallback) },

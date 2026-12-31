@@ -64,3 +64,5 @@ change, so the programs of the tests are in the folder `net11.0` of their `bin`.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
   `ExampleCompilationTests`). The C# of `llms.txt` and its table of mistakes are checked by hand.
 - A test that something is fast compares growth with itself, and never a time with a limit.
+- A test of a stack runs in a process of its own that never optimises (`ColdNestingLimitTests`): the tests before it
+  warm the generator up, and the frames of a method with a long `switch` are then up to ten times smaller than in a build.

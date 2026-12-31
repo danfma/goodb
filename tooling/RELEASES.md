@@ -63,6 +63,12 @@
   has nothing to do.
 - Completion offers it on a reference, with `name:`, and hover explains it.
 
+### Fixed — a long chain of operators ended the compiler (#202)
+
+- An expression of some 430 operators or `.Trim()` one after another, fewer than the 512 levels that are allowed, could
+  end the build with a stack overflow, where the generator ran for the first time in its process and on a thread with a
+  stack of 1 MiB. It now builds, and a longer one gets the error of the limit, which is the same.
+
 ### Fixed — a member of a group key that stands for two parts of the key of a reference (#181)
 
 - After `group e by e.project into g`, where `Project` has `org: Org by (a shared with t, b shared with t, c)` in its

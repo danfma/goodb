@@ -152,6 +152,32 @@ public sealed class NestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // A value is written by other methods than a condition, and a check by others than both.
+    [Test]
+    [Arguments("query q() { from x in A select { v = # } }", " && ", "x.id == 1")]
+    [Arguments("query q() { from x in A select { v = # } }", " + ", "x.s")]
+    [Arguments("query q() { from x in A order by # select x }", " + ", "x.id")]
+    [Arguments("mutation m() { update A x where x.id == 1 set { x.id = # } }", " + ", "x.id")]
+    [Arguments("query q() { from x in A where x.s# != x.s select x }", ".Trim()", "")]
+    [Arguments("query q() { from x in A select { v = x.s# } }", ".Trim()", "")]
+    [Arguments("entity B { id: Int @primary @check(# > 0) }", " | ", "id")]
+    [Arguments("entity B { id: Int @primary @check(# > 0) }", " + ", "id")]
+    [Arguments("entity B { id: Int @primary @check(#) }", " && ", "id > 0")]
+    [Arguments("entity B { id: Int @primary @check(#) }", " || ", "id > 0")]
+    public async Task The_longest_chain_builds_wherever_it_is_read(
+        string place,
+        string link,
+        string term
+    )
+    {
+        var expression = string.Join(link, Enumerable.Repeat(term, 510));
+
+        var result = Run(Schema + place.Replace("#", expression));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     [Test]
     public async Task A_check_with_a_chain_of_five_hundred_terms_builds()
     {

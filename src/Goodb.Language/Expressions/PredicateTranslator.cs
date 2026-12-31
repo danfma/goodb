@@ -62,6 +62,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ? operand
             : null;
 
+    // What a chain goes through is apart from the other cases, whose room in the frame a long one would take at each of
+    // its links until the method is optimised.
     internal Operand? Translate(
         Expression expression,
         GoodbType? expected,
@@ -70,31 +72,26 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         expression switch
         {
             LogicalExpression x => Logical(x),
+            ArithmeticExpression x => Numbers.Arithmetic(x, expected),
+            BitExpression x => Numbers.Bits(x),
+            CallExpression x => Call(x),
+            _ => TranslateAnyOther(expression, expected, against),
+        };
+
+    private Operand? TranslateAnyOther(
+        Expression expression,
+        GoodbType? expected,
+        PropertyModel? against
+    ) =>
+        expression switch
+        {
             NotExpression x => Not(x),
             GroupedExpression x => Grouped(x, expected, against),
             ComparisonExpression x => Comparison(x),
             NullTestExpression x => NullTest(x),
-            ArithmeticExpression x => Numbers.Arithmetic(x, expected),
             NegationExpression x => Numbers.Negation(x, expected),
-            BitExpression x => Numbers.Bits(x),
             PrefixExpression x => Numbers.Prefix(x, expected),
             AggregateCallExpression x => Aggregate(x),
-            CallExpression x when IsNeedless(x.Receiver, x.IsConditional) => Needless(
-                (ItemExpression)x.Receiver,
-                x.Method,
-                x.Location
-            ),
-            CallExpression x
-                when scope.TableCollectionOf(x.Receiver) is { } collection
-                    && x.Method is "Contains" or "ContainsKey" => InTable(x, collection),
-            CallExpression { Method: "Contains" or "ContainsKey" } x
-                when scope.IsReadValues(x.Receiver) => scope.SearchValues(x),
-            CallExpression x when scope.IsValueCollection(x.Receiver) => new ValueCollectionSearch(
-                scope,
-                this
-            ).Call(x),
-            CallExpression { IsMembership: true } x => NotSearched(x),
-            CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
             ItemExpression x => Item(x),
             JsonValueExpression x => JsonValues.Read(x),
@@ -111,6 +108,26 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"
             ),
+        };
+
+    private Operand? Call(CallExpression call) =>
+        call switch
+        {
+            _ when IsNeedless(call.Receiver, call.IsConditional) => Needless(
+                (ItemExpression)call.Receiver,
+                call.Method,
+                call.Location
+            ),
+            _ when scope.TableCollectionOf(call.Receiver) is { } collection
+                    && call.Method is "Contains" or "ContainsKey" => InTable(call, collection),
+            { Method: "Contains" or "ContainsKey" } when scope.IsReadValues(call.Receiver) =>
+                scope.SearchValues(call),
+            _ when scope.IsValueCollection(call.Receiver) => new ValueCollectionSearch(
+                scope,
+                this
+            ).Call(call),
+            { IsMembership: true } => NotSearched(call),
+            _ => Texts.Call(call),
         };
 
     // A value of a column is read with its key; rows of their own are for the scope to find.

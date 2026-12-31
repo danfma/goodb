@@ -10,6 +10,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   `src/Goodb.Language/Ir/Dialects` (`DialectBoundaryTests` looks for it elsewhere).
 - A new `SqlExpr` needs an arm in `SqlRewriter`, `SqlInspect`, `ListUpsertDuplicates`, and `StatementTables`, which
   throw for what they do not know, in the renderers, and in `CheckSqlWriter` if a check or a policy may hold it.
+- What goes down the tree is entered once for each link of a chain (`a && b && …`, `.Trim().Trim()…`), up to 512 times,
+  on a stack that may have 1 MiB. Before the JIT optimises a method, its frame has room for every arm of its `switch`,
+  so the arms of a chain call methods of their own. `ColdNestingLimitTests` holds it.
 - The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
   constraints in databases that nobody migrated.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of

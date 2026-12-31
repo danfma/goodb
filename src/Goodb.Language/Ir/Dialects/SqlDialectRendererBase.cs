@@ -1465,11 +1465,29 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         };
 
     // A chain of operators is as deep as it is long, and the frame of a method has room for every case of its 'switch':
-    // the one that a chain goes through is apart, or a long one overflows the stack of the compiler.
+    // those that a chain goes through are apart, or a long one overflows the stack of the compiler.
     private string RenderBare(SqlExpr expr, bool numbered) =>
-        expr is ArithmeticExpr arithmetic
-            ? RenderTerms(arithmetic, numbered)
-            : RenderAnyOther(expr, numbered);
+        expr switch
+        {
+            ArithmeticExpr x => RenderTerms(x, numbered),
+            LogicalExpr x => RenderConditions(x, numbered),
+            ConcatExpr x => RenderConcatenation(x, numbered),
+            TextFunctionExpr x => RenderTextCall(x, numbered),
+            _ => RenderAnyOther(expr, numbered),
+        };
+
+    private string RenderConditions(LogicalExpr logical, bool numbered) =>
+        RenderLogical(logical, x => RenderExpr(x, numbered));
+
+    private string RenderConcatenation(ConcatExpr concat, bool numbered) =>
+        RenderAsText(concat.Left, numbered) + " || " + RenderAsText(concat.Right, numbered);
+
+    private string RenderTextCall(TextFunctionExpr function, bool numbered) =>
+        RenderTextFunction(
+            function.Function,
+            RenderAsText(function.Text, numbered),
+            function.Argument is null ? string.Empty : RenderAsText(function.Argument, numbered)
+        );
 
     private string RenderTerms(ArithmeticExpr arithmetic, bool numbered) =>
         RenderArithmetic(
@@ -1488,7 +1506,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),
             ComparisonExpr c => RenderComparison(c, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
-            LogicalExpr l => RenderLogical(l, x => RenderExpr(x, numbered)),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
             NowExpr => NativeFunc("now"),
@@ -1516,14 +1533,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
             FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
             ByteRangeExpr b => RenderByteRange(RenderExpr(b.Operand, numbered)),
-            ConcatExpr c => RenderAsText(c.Left, numbered)
-                + " || "
-                + RenderAsText(c.Right, numbered),
-            TextFunctionExpr t => RenderTextFunction(
-                t.Function,
-                RenderAsText(t.Text, numbered),
-                t.Argument is null ? string.Empty : RenderAsText(t.Argument, numbered)
-            ),
             LikeExpr l => "(" + RenderLike(RenderAsText(l.Text, numbered), l.Pattern) + ")",
             CaseExpr c => "CASE WHEN "
                 + RenderExpr(c.Condition, numbered)
