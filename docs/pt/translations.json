@@ -51,6 +51,10 @@
     "source": "25dfe0bae6f94f6e918ec489398e7097ab4b206f51336024c9e20c228d1c634e",
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
+  "guides/shapes-joins-and-subqueries.md": {
+    "source": "41ca7766b9615d52ffb26a12af748b234d92b0fedf3052aefa107032559a25bb",
+    "code": "588b56f709f2c4b09791241497a52397342973c52f21b2a7514ff7cd5eeb0165"
+  },
   "guides/testing.md": {
     "source": "428fd3f6c536f8210dcec17ec4438cb3c3d7e4282a231494e855f2ace5b8bf75",
     "code": "71401644fe84924a080d3c366d0e55303a1a45ef31e587b4abc5c932b6ef3707"

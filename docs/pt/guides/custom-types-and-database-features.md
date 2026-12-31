@@ -159,7 +159,7 @@ public sealed class UserIdConverter : IDatabaseConverter<Domain.UserId, long>
 - `matched by … else` e `returning` funcionam como com uma chave da linguagem.
 - `session.GetAsync(new UserKey(id))` recebe um `UserKey` (cujo `Id` é `Domain.UserId`) e infere `User`. Passar um número cru ou a chave de outra entidade é um erro de compilação.
 - `overwrite` grava uma chave que já existe. No PostgreSQL, isso não avança a sequence: [veja o que fazer depois de uma importação](mutations.md#sobrescrevendo-um-valor-preenchido).
-- [`b.owner == owner`](../../guides/shapes-joins-and-subqueries.md#a-reference-compared-with-its-key) (em inglês) compara a chave estrangeira.
+- [`b.owner == owner`](shapes-joins-and-subqueries.md#uma-referência-comparada-com-a-sua-chave) compara a chave estrangeira.
 
 Duas coisas não são possíveis:
 

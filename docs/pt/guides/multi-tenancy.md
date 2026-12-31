@@ -86,7 +86,7 @@ Uma aplicação que mantém a própria conexão, e já define esses valores por 
 
 Um tenant pode ser guardado em uma coluna de [outro tipo](custom-types-and-database-features.md#tipos-de-coluna), como `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: o valor de sessão continua sendo um `Uuid`, e o Goodb faz o cast onde ele encontra a coluna.
 
-Um `insert` que omite um membro com `@default(session::name)` grava o valor da sessão. Uma chave de outro tenant, dada a uma referência que compartilha o tenant, lança `SharedPartMismatchException` antes de enviar qualquer coisa. O mesmo faz um `update` cujo `where` diz o tenant (`where p.tenant_id == session::tenant_id && p.id == id`). Uma policy não conta: um `update` que não diz o tenant só pode comparar a chave com a linha, então a instrução lança a mesma exceção, e [a transação dela acabou](../../guides/shapes-joins-and-subqueries.md#a-key-of-another-owner) (em inglês).
+Um `insert` que omite um membro com `@default(session::name)` grava o valor da sessão. Uma chave de outro tenant, dada a uma referência que compartilha o tenant, lança `SharedPartMismatchException` antes de enviar qualquer coisa. O mesmo faz um `update` cujo `where` diz o tenant (`where p.tenant_id == session::tenant_id && p.id == id`). Uma policy não conta: um `update` que não diz o tenant só pode comparar a chave com a linha, então a instrução lança a mesma exceção, e [a transação dela acabou](shapes-joins-and-subqueries.md#uma-chave-de-outro-dono).
 
 ### O tenant na chave
 
@@ -305,9 +305,9 @@ Sem um deles, o PostgreSQL muitas vezes não tocaria nenhuma linha e não diria 
 
 `EnsureCreatedAsync` cria cada tabela e a policy dela em uma única transação. Ele não adiciona policy a uma tabela que já existe.
 
-Uma query que [bloqueia linhas](../../guides/shapes-joins-and-subqueries.md#row-locks) (em inglês) obtém aquelas que também passam pelas policies de `update`. A policy do Goodb vale para todo comando, então isso só difere onde o banco tem outra.
+Uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha) obtém aquelas que também passam pelas policies de `update`. A policy do Goodb vale para todo comando, então isso só difere onde o banco tem outra.
 
-Uma unit que lê [apenas a chave de uma referência](../../guides/shapes-joins-and-subqueries.md#the-key-of-a-reference) (em inglês) não faz join com o alvo dela, então a policy do alvo não filtra nada ali: a policy da entidade que referencia é o que contém as linhas dela.
+Uma unit que lê [apenas a chave de uma referência](shapes-joins-and-subqueries.md#a-chave-de-uma-referência) não faz join com o alvo dela, então a policy do alvo não filtra nada ali: a policy da entidade que referencia é o que contém as linhas dela.
 
 Uma [coleção com tabela própria](references-and-collections.md#coleções-com-tabela-própria) de uma entidade com policy também tem uma policy, que alcança um item apenas onde a linha do dono está. A role da aplicação precisa das mesmas permissões nessas tabelas que na do dono, e, com `schema:`, também de `USAGE` naquele schema. Uma entidade com uma policy `for:` não aceita uma coleção dessas (`ORM552`).
 

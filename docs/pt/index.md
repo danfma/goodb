@@ -18,7 +18,7 @@ Para começar:
 Para usar o Goodb em uma aplicação:
 
 - Aprenda [fundamentos do schema](guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) (em inglês) e [referências e coleções](guides/references-and-collections.md).
-- Aprenda [queries](guides/queries.md), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) (em inglês) e [mutations](guides/mutations.md).
+- Aprenda [queries](guides/queries.md), [shapes, joins e subqueries](guides/shapes-joins-and-subqueries.md) e [mutations](guides/mutations.md).
 - Agrupe escritas com [sessões e transações](guides/sessions-and-transactions.md).
 - Mantenha os tenants separados com [valores de sessão e policies](guides/multi-tenancy.md).
 - Altere um banco de dados com [migrations](../guides/migrations.md) (em inglês).

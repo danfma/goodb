@@ -220,7 +220,7 @@ await transaction.CommitAsync();
 - Um `returning` que não encontra nenhuma linha não é uma falha: ele dá `null` ([Returning](mutations.md#returning)).
 - Depois que a transação termina, a sessão volta a um commit por unit e pode iniciar outra transação.
 - As units de um [grupo](advanced-units.md#grupos) participam como qualquer outra: `session.Todos.Create(…)` e `transaction.Session.Todos.Create(…)` rodam dentro da transação.
-- Uma query que [bloqueia linhas](../../guides/shapes-joins-and-subqueries.md#row-locks) (em inglês) só roda dentro de uma transação, e as mantém até ela terminar.
+- Uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha) só roda dentro de uma transação, e as mantém até ela terminar.
 
 ### Um commit que o banco recusa
 
@@ -289,7 +289,7 @@ await transaction.CommitAsync(); // both, or neither
 
 - **A conexão e a transação continuam suas.** O dispose da sessão não fecha nem faz dispose de nada que ela não tenha iniciado, e o Goodb nunca faz commit nem rollback da sua transação. O que a sessão gravou é mantido ou descartado quando você a encerra. A única exceção é uma unit que não pode sofrer rollback sozinha, descrita abaixo: o Goodb então encerra a transação, sem salvar nada.
 - `BeginTransactionAsync` lança `InvalidOperationException` em uma sessão dessas. Ela não conseguiria cumprir a promessa: nada impede você de fazer commit de uma parte que ficou sem commit.
-- Uma query que [bloqueia linhas](../../guides/shapes-joins-and-subqueries.md#row-locks) (em inglês) as bloqueia na sua transação, até você encerrá-la.
+- Uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha) as bloqueia na sua transação, até você encerrá-la.
 - `JoinOrBeginTransactionAsync`, e portanto todo bloco [`atomic`](#tudo-ou-nada-atomic), define um **savepoint**. Um bloco que falha não deixa nada, e a sua transação continua, também no PostgreSQL. Um comando fora de um bloco não define nenhum, a menos que o Goodb faça dele várias instruções. Quando é você quem o usa, tudo o que roda na conexão até o commit dele, incluindo as suas próprias instruções, é desfeito se você sair sem um.
 - **Encerre uma unit depois dos seus readers.** O PostgreSQL não aceita rollback enquanto um reader roda, e um commit seu então manteria o trabalho da unit. Por isso o Goodb **fecha a sua conexão** quando uma unit é abandonada, ou recebe commit, enquanto um reader seu roda: nada da transação é salvo, e a sua próxima instrução ou commit lança. O mesmo acontece quando um savepoint seu levou junto o da unit (no SQLite, a transação inteira sofre rollback). `CommitAsync`, `RollbackAsync` e o dispose da sessão dizem isso com `InvalidOperationException`; sair de uma unit com `await using` é silencioso, e o que falha é o seu commit. Execute a unidade de trabalho inteira de novo.
 - Qualquer outra instrução que falha faz o que faz no driver: o PostgreSQL recusa todas as instruções seguintes até você fazer rollback (erro `25P02`), o SQLite desfaz só aquela instrução, a menos que uma cláusula de conflito encerre a transação.

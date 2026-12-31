@@ -218,7 +218,7 @@ query by_name(name: String) {
 
 Um argumento é convertido para o tipo do parâmetro como o C# converte sem cast, e um que pode ser null só vai para um parâmetro com `?` (`ORM373`). Valores do chamador são vinculados, nunca escritos dentro do SQL.
 
-Uma query também pode selecionar chamadas sem `from`, e dá uma linha: `select f(…)` dá o valor, e `select { a = f(…); … }` um record `{Unit}Result`. O método dela retorna um `ValueTask`, como o de toda query sem `from`: veja [Vários resultados sem `from`](../../guides/shapes-joins-and-subqueries.md#several-results-without-from) (em inglês). Uma função é declarada para dar um valor. Uma que dá várias linhas no banco (`RETURNS SETOF`), ou nenhuma, faz uma query dessas lançar `InvalidOperationException`: leia as linhas dela com uma [instrução própria](#sql-próprio).
+Uma query também pode selecionar chamadas sem `from`, e dá uma linha: `select f(…)` dá o valor, e `select { a = f(…); … }` um record `{Unit}Result`. O método dela retorna um `ValueTask`, como o de toda query sem `from`: veja [Vários resultados sem `from`](shapes-joins-and-subqueries.md#vários-resultados-sem-from). Uma função é declarada para dar um valor. Uma que dá várias linhas no banco (`RETURNS SETOF`), ou nenhuma, faz uma query dessas lançar `InvalidOperationException`: leia as linhas dela com uma [instrução própria](#sql-próprio).
 
 <!-- example:goql
 function next_number_of(seq: String): Long = "public.next_number_of";

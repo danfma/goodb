@@ -761,7 +761,7 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
 }
 ```
 
-O método retorna `ValueTask<OrderPageResult>` (veja [Vários resultados sem `from`](../../guides/shapes-joins-and-subqueries.md#several-results-without-from) (em inglês)).
+O método retorna `ValueTask<OrderPageResult>` (veja [Vários resultados sem `from`](shapes-joins-and-subqueries.md#vários-resultados-sem-from)).
 
 ## As primeiras linhas de cada chave
 
@@ -781,7 +781,7 @@ query last_orders() {
 - `n` é um literal inteiro ou um parâmetro, como em `take`. Pode haver várias chaves: `pick 2 per o.customer, o.day`.
 - Um `order by` antes dele é obrigatório (`ORM667`). Linhas que empatam nele não têm ordem entre si, então termine-o com uma chave, como o `o.id`
   acima; senão, qual delas é mantida pode mudar de uma execução para outra.
-- Uma chave é o que uma chave de [`group`](../../guides/shapes-joins-and-subqueries.md#grouping) (em inglês) é: uma referência vale pela sua chave, as linhas em que ela está
+- Uma chave é o que uma chave de [`group`](shapes-joins-and-subqueries.md#agrupamento) é: uma referência vale pela sua chave, as linhas em que ela está
   ausente são as de uma única chave, e um tipo que não pode ser comparado é recusado (`ORM679`). Ela pode ser calculada, e não precisa de nome.
 - As linhas vêm na ordem daquele `order by`. O que é escrito depois de `pick` vale para as linhas escolhidas: outro `order by`, um
   `skip` ou `take`, e um `where`. Como depois de uma página, um `select distinct` de algo diferente do que as ordena precisa de um
