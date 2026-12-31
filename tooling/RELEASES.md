@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language, migrations — `postgres::no_overlap`, periods that do not overlap (108, #293)
+
+- `postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)` in `rules` refuses two rows of one room whose periods
+  share a moment, with an `EXCLUDE USING gist` of PostgreSQL. The two members are `DateTime`, `LocalDateTime` or `Date`, the end is
+  exclusive, and a missing end is no end.
+- The entity has to have `check(starts < ends)`, a `per:` needs `postgres::extension btree_gist`, and a project that runs on SQLite,
+  alone or too, is refused (`ORM036`).
+- `else discard` without `matched by` covers it. The guide shows how two inserts that race end in no deadlock.
+- **Migrations**: `add`, `adopt` and `remove postgres::no_overlap(…)`. `status` says `ORM645` of one that is missing or is another one.
+- The Tree-sitter grammars read `per: (room, code)`. The editors complete the rule and say what it is.
+
 ### Break — `distinct_nulls: false` of a `unique`, in place of `nulls: same` (101, #348)
 
 - `unique(shop, code, distinct_nulls: false)` is what `unique(shop, code, nulls: same)` was: two nulls are one value. The SQL of both
@@ -12,8 +23,7 @@
 - **Migrations that were applied are converted too**, in the order that the entry of 105 gives: convert, `goodb migration lock`, and then
   `goodb migration mark --converted` on each database, before `apply`. Nothing runs, and `create` finds no change.
 - The converter no longer moves a `unique` over one member to the member when it has this argument, which stands in `rules` alone.
-- Completion offers `distinct_nulls:` with `true` and `false`. The Tree-sitter grammars no longer read a name
-  as the value of a named argument, which `nulls: same` alone had.
+- Completion offers `distinct_nulls:` with `true` and `false`.
 
 ### Language — `matched by` takes a `unique` with `distinct_nulls: false` (101, #339)
 

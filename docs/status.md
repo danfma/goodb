@@ -29,6 +29,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | `Json` and `JsonText` | **Implemented** | |
 | Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
 | Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/types-and-constraints.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
+| Periods that do not overlap (`postgres::no_overlap`) | **Implemented** | PostgreSQL alone. A query does not use the period in the index. See [periods](guides/types-and-constraints.md#periods-that-do-not-overlap). |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
 | Spatial types | **Planned** | `Goodb.Spatial.PostgreSql` is not published yet. |
 

@@ -407,6 +407,105 @@ that the index carries without ordering by them. SQLite creates nothing for a `p
 on an `index` or a `unique` without the `postgres::` prefix, and `sqlite::index`. Whether the method can index the type
 of a column is left to PostgreSQL: `gin` over a `String`, say, needs an extension.
 
+### Periods That Do Not Overlap
+
+Two bookings of one room may not hold it at the same time. A `unique` refuses equal times only; `postgres::no_overlap`
+refuses two periods that share a moment:
+
+<!-- example:name booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+postgres::extension btree_gist
+
+entity Room { id: Uuid @primary; name: String }
+
+entity Booking {
+  id: Uuid @primary
+  room: Room
+  starts: DateTime
+  ends: DateTime
+  cancelled_at: DateTime?
+
+  rules {
+    check(starts < ends)
+    postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)
+  }
+}
+```
+
+```sql
+CONSTRAINT "booking_room_id_starts_ends_excl"
+  EXCLUDE USING gist ("room_id" WITH =, tstzrange("starts", "ends") WITH &&) WHERE ("cancelled_at" IS NULL)
+```
+
+- **PostgreSQL alone.** SQLite cannot refuse periods that overlap, and a test there would pass with a room booked twice. So a
+  project whose `GoodbDatabases` has `Sqlite`, alone or too, does not build with the rule (`ORM036`).
+- The start and the end are two members of one type: `DateTime`, `LocalDateTime` or `Date`, or a `scalar` over it.
+- **The end is exclusive**, for every type: a booking begins when the other ends. A `Date` is no exception: who leaves on the
+  12th frees the 12th. Where the last day belongs to the period, as in a leave or a rental by day, **store the day after the
+  last one**: with the last day itself, 10 to 12 and 12 to 14 would both be taken.
+- **It needs `check(starts < ends)`** in the `rules` of the entity, or brought by a trait or an abstract entity (`ORM036`). A
+  period of no length overlaps nothing, so two of them would both be taken. `check(ends > starts)` counts, and so does one
+  side of `&&`; `<=`, a side of `||` and a check in SQL do not.
+- **A missing end is no end**: the row holds from its start on. A missing start would hold since ever, so the start is
+  required, unless the rule leaves those rows out: `where: starts is not null`.
+- `per:` says what two periods have alike to be judged: a member, or several in parentheses, `per: (hall, seat)`. A reference
+  stands for all its columns, and one part of it is not taken. A collection, a `Json` and a column of `citext` are refused
+  (`ORM508`). A row without a value there overlaps with none. Without `per:`, no two periods of the table overlap.
+- `per:` needs the extension [`btree_gist`](custom-types-and-database-features.md#extensions-of-postgresql), in any schema:
+  `postgres::extension btree_gist`. Without `per:` none is needed.
+- `where:` is that of an index, SQL included: `where: "…", language: "sql", name: "…"`. The check is about all the rows, a
+  cancelled booking too.
+- The name is `{table}_{per}_{start}_{end}_excl`, or that of `name:`.
+- `EnsureCreatedAsync` makes the rule with the table, and adds it to no table that exists: a
+  [migration](migrations.md#periods-that-do-not-overlap) does.
+
+`UNIQUE (room_id, period WITHOUT OVERLAPS)` of PostgreSQL 18 is another thing: it is over one column of a range type.
+
+**Writing.** A refused row is the exception of the driver, as for a `unique`: `PostgresException` with `SqlState` `23P01`
+(`PostgresErrorCodes.ExclusionViolation`) and the name of the constraint. One that the check refuses is `23514`. The rule is no
+key: `matched by` cannot name it, so `else keep` and `else update` do not answer for it, and an upsert by another key that
+overlaps fails with `23P01`. `else discard` without `matched by` covers it, and is how one books a room if it is free:
+
+<!-- example:uses booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+# Null where the room is taken.
+mutation book_if_free(id: Uuid, room: Uuid, starts: DateTime, ends: DateTime) {
+  insert Booking b { b.id = id; b.room.id = room; b.starts = starts; b.ends = ends }
+  else discard
+  returning b
+}
+```
+
+It does not say which rule met, and does not cover the check. Of a list, the first of two that overlap stays.
+
+**Two plain inserts that race for one free period may end in a deadlock**: PostgreSQL answers one of them with `40P01`, after
+a second, in place of `23P01`. One row stays in every case. There are two ways to have none. One is `else discard`. The other
+is to lock the row of the parent first, in the same transaction:
+
+<!-- example:uses booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+query lock_room(id: Uuid) {
+  from r in Room
+  where r.id == id
+  for update
+  select r
+}
+```
+
+Call `lock_room` and then the insert. Those who book one room wait for each other, and those of other rooms do not. The rule
+stays needed: it holds where somebody forgets the lock.
+
+**Moving.** Each row is checked as it is written, so two bookings do not change places in two updates, and one `update` that
+moves two adjacent ones an hour later is refused. In one transaction, move the first to a time far away, then the second to
+its place, then the first to where the second was. To move many, all go far away and come back.
+
+**Reading.** `where b.room == room && b.starts < ends && b.ends > starts` finds what holds a room, and **does not use the period
+in the index**: the index finds the room, and every booking of that room is read. That is little for the bookings of one room,
+and the whole table where no room is given.
+
 ## DateTime
 
 A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `now()`, entities,
@@ -722,7 +821,7 @@ entity Company extending Party {
 | `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one. Two references whose keys are over the same columns and refer to other things derive one foreign key name, which PostgreSQL refuses and SQLite takes: it is reported unless `GoodbDatabases` is `Sqlite` alone. The same holds for two references that are one foreign key twice, with the same target, key of it and columns: remove one, or give each its own columns |
-| `ORM036` | More than one primary key (several members are one key with `primary(a, b)` in `rules`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, or a line break in a database name |
+| `ORM036` | More than one primary key (several members are one key with `primary(a, b)` in `rules`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, a line break in a database name, or a [`postgres::no_overlap`](#periods-that-do-not-overlap) that has no `check(starts < ends)`, no `btree_gist` or a project of SQLite |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
 | `ORM133` | An entity with no value and no reference to one entity |

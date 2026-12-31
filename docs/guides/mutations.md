@@ -405,8 +405,9 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
   out: the build writes it. An index over the one `Int` or `Long` key with other members is no target (`ORM093`) on
   SQLite; a project for [PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) takes it.
 - **`else discard`**: leaves the existing row untouched and returns `null` (or omits the row in a list). Without
-  `matched by`, it watches any unique key (and on PostgreSQL, any non-deferrable exclusion constraint such as
-  `EXCLUDE USING gist` added in `postgres::sql`, though not a deferrable one). Violations of `NOT NULL`, checks, or
+  `matched by`, it watches any unique key (and on PostgreSQL, any non-deferrable exclusion constraint: a
+  [`postgres::no_overlap`](types-and-constraints.md#periods-that-do-not-overlap), or an `EXCLUDE USING gist` added in
+  `postgres::sql`, though not a deferrable one). Violations of `NOT NULL`, checks, or
   foreign keys still fail.
 - **`else keep`**: leaves the existing row untouched and returns it (the second statement of the batch, in the same round
   trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. Over a list, optional

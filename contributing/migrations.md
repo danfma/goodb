@@ -93,6 +93,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
   `PostgreSqlIndexKey` does the same for a call in the key, with its collation; there a difference is another index
   ([101](../specs/101-index-functions/spec.md)). Both work over the copy of `PostgreSqlTableProbe`.
+- The rule of a period (108) is looked for as an index and is told as a constraint: `PostgreSqlPeriodLookup` finds it, and
+  `IndexReview.DifferingRules` has what differs (`ORM645`), a condition too. `TableElements` leaves it out, as a migration
+  adds it after the check, by a statement of its own: together, PostgreSQL answers a wrong row with `22000`.
 - A column of an index may take two places in the key of SQLite (`distinct_nulls: false`). Code that writes, pairs or compares the key
   of a database, for both databases or for SQLite, asks its renderer for `IndexKeyParts`, and never for the columns alone.
   What is of PostgreSQL alone asks for the columns, each of which is one place there.

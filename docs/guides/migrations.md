@@ -898,6 +898,54 @@ too, and `remove index(name: "…")` removes that constraint. On SQLite the key 
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 
+### Periods That Do Not Overlap
+
+[`postgres::no_overlap`](types-and-constraints.md#periods-that-do-not-overlap) is added, adopted and removed as an index is,
+and is a constraint of PostgreSQL:
+
+<!-- example:property GoodbDatabases=PostgreSql -->
+<!-- example:goml
+create module app;
+
+create postgres::extension btree_gist;
+
+create entity Booking {
+  id: Long @primary;
+  room: Int;
+  starts: DateTime;
+  ends: DateTime;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Booking {
+  add check(starts < ends)
+  add postgres::no_overlap(starts, ends, per: room)
+}
+```
+
+- `remove postgres::no_overlap(name: "…")` takes it away. The check is added and removed by itself, and at the end of a file a
+  rule has its check, as in a schema.
+- **Rows that overlap already** make `apply` fail (`ORM244`), with the query that lists the pairs, and nothing is left behind.
+  `create` warns of it. PostgreSQL takes no `NOT VALID` here.
+- **`add` locks the table for reads and writes** while it makes the index: 3.5 s for 200,000 rows, where a `unique` took
+  0.06 s.
+- A renamed member, reference or entity keeps the rule, and a derived name follows. Before a member of it is dropped or kept,
+  `create` writes the `remove`.
+- Another type of the start and the end takes a `declare`, as any type does, and `create` writes the `remove` of the rule
+  before it and the `add` after.
+- `status` says `ORM645`, and `apply` and `baseline` warn, of a rule that the database lacks or has as another one, with the SQL
+  that makes it. Its parts are compared in any order, with its `where:` and that it is not `DEFERRABLE`; the bounds `'[)'`
+  written out are the same rule. What could not be compared is a warning.
+- `adopt postgres::no_overlap(…, name: "…")` takes one that a `sql` block made, and refuses another one with both
+  definitions (`ORM575`): with `'[]'`, another `where:`, `DEFERRABLE`, or over a generated column of a range, which stays in
+  its `sql` block. It is of the rule alone: where the database has no such check, `create` writes `add check(starts < ends)`
+  beside it.
+
 ## Session Values And Policies
 
 `create` writes the [session values and policies](multi-tenancy.md) of the schema: a session value before what reads it, and
@@ -1158,7 +1206,7 @@ foreign key delete rules and referenced keys (`ORM598`), and constraints (`ORM64
 `@unique` constraints are matched by their columns in order, and foreign keys by their local columns, target table, and
 target columns, so a constraint that matches under another name is not reported missing. On PostgreSQL,
 a primary key or `@unique` that the database has as `DEFERRABLE`, whatever its `INITIALLY` says, is another one and is
-reported with them. Checks (`@check`, `@one_of`,
+reported with them, and so is a [`postgres::no_overlap`](#periods-that-do-not-overlap). Checks (`@check`, `@one_of`,
 `@length`, `@min`, …, and database-specific `@postgres::check` / `@sqlite::check`) are matched by name alone — their
 expression text is never compared, and a missing check notes how to pin an existing one with `name:`, or on PostgreSQL
 [how to rename it](existing-databases.md#a-check-that-has-another-name). Each missing
