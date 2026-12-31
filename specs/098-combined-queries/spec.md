@@ -7,11 +7,11 @@ page over both. Decided by the owner in issue #136.
 query statement(account: Uuid) {
   from e in (
     from p in Payment
-    where p.account == account
+    where p.account.id == account
     select { p.day; p.amount; kind = "payment"; reason = null }
   ) also (
     from r in Refund
-    where r.account == account
+    where r.account.id == account
     select { r.day; r.amount; kind = "refund"; r.reason }
   )
   order by e.day descending
@@ -62,6 +62,8 @@ query statement(account: Uuid) {
 - **FR-015**: The `when` of a query that is the source of the unit, or that a `let` before the `from` names, is its own wherever the
   name is read. What reads the name is not asked for the optional parameters of the query.
 - **FR-016**: A source joins at most 64 queries, and a unit has at most 256 in its sources. A query of a name counts, with all that is
-  in it, wherever the name is read: names made of names would multiply.
+  in it, wherever the name is a source: names made of names would multiply. Any other reading of the name, as `count(name)` or a
+  list of it, does not count here: the limit of what a query writes more than once holds it, as it holds every collection that a
+  `let` names.
 
 A list whose items are each of one of several types is another feature.

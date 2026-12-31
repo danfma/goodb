@@ -22,7 +22,8 @@ internal sealed class QueryLimits
 
     /// <summary>
     /// How many queries are a source in one unit (098). One that has a name is counted, with all that is in it, wherever
-    /// the name is read: a name is the query itself there, and names of names would multiply.
+    /// the name is a source: names of names would multiply. Any other reading of the name, as <c>count(name)</c>, is
+    /// held by <see cref="MaxParts"/>, as that of every collection that a <c>let</c> names.
     /// </summary>
     public const int MaxSourceQueriesOfUnit = 256;
 
@@ -256,10 +257,14 @@ internal sealed class QueryLimits
     {
         switch (expression)
         {
-            case NameExpression name:
-                return names.TryGetValue(name.Segments[0].Text, out var named)
+            case NameExpression path:
+                return names.TryGetValue(path.Segments[0].Text, out var named)
                     ? named
                     : new Extent(1, 0, 0, 1);
+
+            // What it nests was measured at its 'let', among the names that are there.
+            case SubqueryExpression { ReadBy: { } name }:
+                return Measure(name, names);
 
             case SubqueryExpression subquery:
                 var inside = Apart(names);

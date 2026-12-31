@@ -198,8 +198,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         foreach (var let in query.NamedQueries)
         {
             var isUsed = used.Any(x =>
-                ReferenceEquals(x, let.Value.Unwrapped)
-                || (x is NameExpression name && name.Segments[0].Text == let.Name)
+                x is NameExpression name && name.Segments[0].Text == let.Name
             );
 
             if (isUsed)

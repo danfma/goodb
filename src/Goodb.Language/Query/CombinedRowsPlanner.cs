@@ -76,7 +76,11 @@ internal sealed class CombinedRowsPlanner(
     // The clauses of the query and the values that it selects, each not yet of the type of the member.
     private PlannedQueryRows? PlanQuery(SubqueryExpression query)
     {
-        if (collections.Open(query, rowName: null) is not { Query: { } block } rows)
+        // By its name it is planned among the names of its 'let', whatever has them where it is read.
+        if (
+            collections.Open(query.ReadBy ?? (Expression)query, rowName: null)
+            is not { Query: { } block } rows
+        )
         {
             return null;
         }

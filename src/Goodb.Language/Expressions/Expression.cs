@@ -555,15 +555,22 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
     /// </summary>
     public bool OwnsGuards { get; init; }
 
+    /// <summary>
+    /// The name that a <c>let</c> gave to this query, where it is a source by that name (098); null where it is written.
+    /// It is planned among the names of the <c>let</c>, so what it is made of is read there and not here.
+    /// </summary>
+    public NameExpression? ReadBy { get; init; }
+
     // Its location is part of it, so two queries are never taken to say the same.
     protected override string Detail => Location.ToString();
 
     // Those written in the block, whose own parts are theirs: listing them here too would visit each of them again for
     // every query around it.
     public override IEnumerable<Expression> Children =>
-        Query.SourceSegments.Count > 1 || Query.IsLetSource
+        ReadBy is { } name ? [name]
+        : Query.SourceSegments.Count > 1 || Query.IsLetSource
             ? Query.Written.Prepend(new NameExpression(Query.SourceSegments, Location))
-            : Query.Written;
+        : Query.Written;
 }
 
 /// <summary>

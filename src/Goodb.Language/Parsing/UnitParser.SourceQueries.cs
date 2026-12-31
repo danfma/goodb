@@ -173,7 +173,7 @@ internal sealed partial class UnitParser
         if (_sourceQueries > QueryLimits.MaxSourceQueriesOfUnit)
         {
             Error(
-                $"at most {QueryLimits.MaxSourceQueriesOfUnit} queries are the source of others in one unit, and those of a name count wherever it is read"
+                $"at most {QueryLimits.MaxSourceQueriesOfUnit} queries are the source of others in one unit, and those of a name count wherever it is a source"
             );
 
             return null;
@@ -182,9 +182,13 @@ internal sealed partial class UnitParser
         if (named is var (ofName, _))
         {
             _said?.Use(Current, _names);
+            var name = new NameSegment(Current.Text, LocationOf(Current));
             _pos++;
 
-            return ofName;
+            return ofName with
+            {
+                ReadBy = new NameExpression(new EquatableArray<NameSegment>([name]), name.Location),
+            };
         }
 
         if (Current.Kind != TokenKind.LeftParen)

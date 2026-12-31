@@ -665,7 +665,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var translator = new PredicateTranslator(scope);
 
         // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
-        foreach (var value in values.Where(x => !scope.IsWholeItem(x)))
+        // The 'null' of a query that a 'let' names has a type only beside other queries (098).
+        foreach (var value in values.Where(x => x is not NullExpression && !scope.IsWholeItem(x)))
         {
             if (scope.IsKey(value.Unwrapped))
             {
