@@ -629,6 +629,101 @@ public class CreateKeyPartTests
         await Assert.That(problems).IsEmpty();
     }
 
+    // An index that names no part follows the columns of its reference, and 'create' says nothing of it.
+    [Test]
+    public async Task An_index_that_names_no_part_is_not_written_anew_as_the_columns_of_the_key_move()
+    {
+        static string School(string key) =>
+            "module school; entity Room { building: Int; number: Int; tenant_id: Int; "
+            + $"rules {{ primary({key}) }} }} "
+            + "entity Booking { id: Int @primary; tenant_id: Int; day: Int; "
+            + "room: Room by (building, number, tenant_id shared); rules { index(room, day) } }";
+
+        var rounds = new CreateRounds();
+
+        await Assert
+            .That(rounds.Create(Schemas.Project(School("building, number, tenant_id"))))
+            .IsNull();
+
+        await Assert
+            .That(rounds.Create(Schemas.Project(School("building, tenant_id, number"))))
+            .IsNull();
+
+        await Assert.That(rounds.Migrations[^1]).DoesNotContain("index(");
+    }
+
+    // The name of an index is that of its columns: it is removed before the key that names them changes (096).
+    [Test]
+    [Arguments("index(room.code, day)", "index(room.code, day)")]
+    [Arguments("index(room, day)", "index(room, day desc)")]
+    [Arguments(
+        "index(room.code, day, name: \"by_room\")",
+        "index(room.code, day, name: \"by_room\")"
+    )]
+    [Arguments("index(room.code, day, name: \"by_room\")", "index(room, day, name: \"by_room\")")]
+    [Arguments("unique(room.code, day, where: day > 0)", "unique(room.code, day, where: day > 0)")]
+    public async Task An_index_is_removed_before_the_key_that_gives_its_columns_changes(
+        string before,
+        string after
+    )
+    {
+        const string booking = "entity Booking { id: Int @primary; day: Int; room: Room; rules { ";
+
+        var room = "entity Room { code: Int @primary; tenant_id: Int; } ";
+
+        var rekeyed =
+            "entity Room { code: Int; tenant_id: Int; rules { primary(tenant_id, code) } } ";
+
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            string School(string target, string rule)
+            {
+                var referring = booking + rule + " } } ";
+
+                return "module school; " + (isRoomFirst ? target + referring : referring + target);
+            }
+
+            var rounds = new CreateRounds();
+
+            await Assert.That(rounds.Create(Schemas.Project(School(room, before)))).IsNull();
+            await Assert.That(rounds.Create(Schemas.Project(School(rekeyed, after)))).IsNull();
+        }
+    }
+
+    // The key of the target of the target changes, and with it the columns of both references (096).
+    [Test]
+    [Arguments("index(room.site, day)", "index(room.site, day)")]
+    [Arguments("index(room, day)", "index(room, day desc)")]
+    [Arguments("unique(room.site, day, where: day > 0)", "unique(room.site, day, where: day > 0)")]
+    public async Task An_index_is_removed_before_a_key_two_references_away_changes(
+        string before,
+        string after
+    )
+    {
+        string[] entities =
+        [
+            "entity Site { code: Int; zone: Int; rules { primary(KEY) } } ",
+            "entity Room { site: Site; number: Int; rules { primary(site, number) } } ",
+            "entity Booking { id: Int @primary; day: Int; room: Room; rules { RULE } } ",
+        ];
+
+        foreach (var isSiteFirst in new[] { true, false })
+        {
+            var written = string.Concat(isSiteFirst ? entities : entities.Reverse());
+
+            string School(string key, string rule) =>
+                "module school; " + written.Replace("KEY", key).Replace("RULE", rule);
+
+            var rounds = new CreateRounds();
+
+            await Assert
+                .That(rounds.Create(Schemas.Project(School("code, zone", before))))
+                .IsNull();
+
+            await Assert.That(rounds.Create(Schemas.Project(School("zone, code", after)))).IsNull();
+        }
+    }
+
     // A part that is renamed while the entity is kept is the same part, and its index comes back.
     [Test]
     public async Task A_kept_entity_comes_back_with_the_index_over_a_part_that_was_renamed()

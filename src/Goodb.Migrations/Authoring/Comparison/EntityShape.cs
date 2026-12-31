@@ -334,14 +334,15 @@ internal sealed record ComparedIndex(
     /// <summary>Every declaration that is this index, which a removal by its name takes together.</summary>
     public IEnumerable<IndexModel> Declarations => Repeats.Prepend(Declaration);
 
-    public bool SaysTheSameAs(ComparedIndex other) =>
-        Says == other.Says
-        && PartLayout.Equals(other.PartLayout)
-        && HeldPartsRule.IsMetBy(
-            HeldParts,
-            other.HeldParts,
-            Declaration.NamesAPart || other.Declaration.NamesAPart
-        );
+    public bool SaysTheSameAs(ComparedIndex other)
+    {
+        var isPartNamed = Declaration.NamesAPart || other.Declaration.NamesAPart;
+
+        // One that names no part follows the columns of its references, whatever their order.
+        return Says == other.Says
+            && (!isPartNamed || PartLayout.Equals(other.PartLayout))
+            && HeldPartsRule.IsMetBy(HeldParts, other.HeldParts, isPartNamed);
+    }
 
     public bool IsSameAs(ComparedIndex other) => SaysTheSameAs(other) && Name == other.Name;
 

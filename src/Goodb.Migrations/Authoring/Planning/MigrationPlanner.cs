@@ -544,10 +544,10 @@ internal sealed class MigrationPlanner
 
     private void WriteDeclare(IReadOnlyList<EntityShape> created)
     {
-        // What lets go of a key comes first.
-        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Unlinked.Count > 0))
+        // What reads a key as it was comes first.
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Ahead.Count > 0))
         {
-            _declare.Alter(pair.QualifiedName, changes.Unlinked);
+            _declare.Alter(pair.QualifiedName, changes.Ahead);
         }
 
         foreach (var entity in Kept().Where(IsReferrerOfRedefined))
