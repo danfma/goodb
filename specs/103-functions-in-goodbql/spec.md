@@ -54,10 +54,11 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
   A `let` of the body is held to the same rule.
 
   Computed once is once for each row, on both databases: what names nothing of the row is tied to what tells the rows apart,
-  which is the key of the source and of each row that is joined, all the members where there is no key, or the keys of the
+  which is the key of the source and of each row that is joined, all the members and references where there is no key, or the keys of the
   `group` before the page. One column is not enough on PostgreSQL, whose plan may keep what a costly function gave for a value
   that it saw before. This holds for every `let` of a query that calls a function of the database, whether a function with a
-  body is called or not. What calls none is the same for every row, and is not tied.
+  body is called or not. What calls none is the same for every row, and is not tied. Two things are as they were before: a
+  value that names a member is tied to nothing else, and a `let` after a `group` with no page is written where it is read.
 - **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. Nor
   is a `let` that only such arguments name. What it calls counts as called, as what an unused `let` calls does (FR-015).
   It is checked as one that is read more than once, whatever the statement reads: a `let` that it names stands for a value

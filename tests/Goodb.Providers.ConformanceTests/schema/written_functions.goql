@@ -287,6 +287,18 @@ query read_twice_inside() {
   }
 }
 
+# Its rows have no key, and no value beside the reference.
+view SoldTo {
+  from s in Sale
+  select { s.buyer }
+}
+
+query read_twice_of_a_view() {
+  from r in SoldTo
+  let made = costly_id()
+  select { buyer = r.buyer.id; made = made; again = made }
+}
+
 # What no body reads takes nothing from the 'let' that is read once.
 query read_once_and_named() {
   from s in Sale

@@ -2973,3 +2973,7 @@ create view GoodShop {
 create module written_functions
 create entity Buyer { id: Int @primary; name: String }
 create entity Sale { id: Int @primary; buyer: Buyer?; total: Decimal; discount: Decimal?; rate: Decimal; count: Int; name: String; note: String?; is_paid: Bool }
+create view SoldTo {
+  from s in Sale
+  select { s.buyer }
+}

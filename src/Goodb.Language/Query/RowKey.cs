@@ -27,15 +27,33 @@ internal static class RowKey
 
         return key.Count > 0
             ? key.Select(x => new ColumnExpr(alias, x.Column, x.Stored))
-            : rows
-                .Model.Properties.Where(x =>
-                    rows.Model.PlaceOf(x.Name) is null or CollectionStorage.Column
-                    && !EntityColumns.IsSeveralColumns(x)
-                )
-                .Select(x => new ColumnExpr(
-                    alias,
-                    EntityColumns.ValueColumn(x, context.Convention),
-                    x.Stored
-                ));
+            : ValuesOf(rows, alias, context).Concat(ReferencesOf(rows, alias, context));
     }
+
+    private static IEnumerable<ColumnExpr> ValuesOf(
+        CatalogEntity rows,
+        string alias,
+        PlanningContext context
+    ) =>
+        rows
+            .Model.Properties.Where(x =>
+                rows.Model.PlaceOf(x.Name) is null or CollectionStorage.Column
+                && !EntityColumns.IsSeveralColumns(x)
+            )
+            .Select(x => new ColumnExpr(
+                alias,
+                EntityColumns.ValueColumn(x, context.Convention),
+                x.Stored
+            ));
+
+    private static IEnumerable<ColumnExpr> ReferencesOf(
+        CatalogEntity rows,
+        string alias,
+        PlanningContext context
+    ) =>
+        rows
+            .Model.References.SelectMany(x =>
+                context.Entities.ReferenceKeyOf(rows, x, context.Convention)?.BoundParts ?? []
+            )
+            .Select(x => new ColumnExpr(alias, x.Column.Column, x.Column.Stored));
 }

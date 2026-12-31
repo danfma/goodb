@@ -292,6 +292,24 @@ public sealed class WrittenFunctionConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task Rows_that_only_a_reference_tells_apart_have_one_each(string provider)
+    {
+        await using var database = await SoldAsync(provider);
+        await database.CreateCostlyIdAsync();
+        await using var session = await database.OpenSessionAsync();
+        await session.AddBuyer(1, "first", sale: 1);
+        await session.AddBuyer(2, "second", sale: 3);
+
+        var rows = await session.ReadTwiceOfAView();
+
+        await Assert.That(rows.Select(x => x.Buyer).ToHashSet().SetEquals([1, 2, null])).IsTrue();
+        await Assert.That(rows.All(x => x.Made == x.Again)).IsTrue();
+        await Assert.That(rows.Select(x => x.Made).Distinct().Count()).IsEqualTo(3);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task What_is_not_read_leaves_a_let_that_is_read_once(string provider)
     {
         await using var database = await SoldAsync(provider);
