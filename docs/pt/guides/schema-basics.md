@@ -194,7 +194,7 @@ entity Account {
 }
 ```
 
-O membro primário é a identidade da entidade. Uma entidade tem uma chave primária. Uma chave de um único membro também pode ser declarada na entidade, `@primary(code)`, com o mesmo significado. Uma chave de vários membros é declarada ali, `@primary(order, line)`; veja [chaves compostas](references-and-collections.md#referências-a-uma-chave-composta). Uma segunda chave primária é um erro de build (`ORM036`).
+O membro primário é a identidade da entidade. Uma entidade tem uma chave primária. Uma chave de um único membro é escrita nesse membro, e `primary(code)` no bloco `rules`, para um membro que a própria entidade declara, é recusado (`ORM623`). Uma chave de vários membros é declarada nesse bloco, `primary(order, line)`; veja [chaves compostas](references-and-collections.md#referências-a-uma-chave-composta). Uma segunda chave primária é um erro de build (`ORM036`).
 
 Um membro `@concurrency` é um número que não é opcional nem faz parte da chave (`ORM030`, `ORM157`). O Goodb grava 0 no insert e soma 1 em cada `update` da entidade, na mesma instrução, por isso nenhum comando o atribui (`ORM158`). O Goodb não acrescenta uma condição: a mutation diz qual versão espera, e um resultado de zero linhas, ou `null` com `returning`, significa que outra pessoa alterou a linha antes.
 
@@ -309,7 +309,7 @@ A chave primária e cada constraint unique são as chaves que um [upsert](mutati
 
 ## Valores de sessão e policies
 
-`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `@policy(tenant_id == session::tenant_id)` antes de uma entidade ou de um trait restringe cada sessão às próprias linhas (`@postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `@policy`, `ORM696`). Veja [multi-tenancy](multi-tenancy.md), com o que uma policy não protege.
+`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `policy(tenant_id == session::tenant_id)` no bloco `rules` de uma entidade ou de um trait restringe cada sessão às próprias linhas (`postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `policy`, `ORM696`). Veja [multi-tenancy](multi-tenancy.md), com o que uma policy não protege.
 
 ## Exemplo atual
 

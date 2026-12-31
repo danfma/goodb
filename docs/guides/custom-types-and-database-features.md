@@ -212,8 +212,8 @@ A module is a database schema, an entity a table and a member a column. The name
 When `@column` changes the name of a column of a member that a migration already recorded, `migration create` writes an
 `alter` of the member, which renames the column and keeps its values.
 
-A `@unique(…)` or `@check(…)` of an entity names a reference by its member name, such as
-`@unique(writer, title)`, and it stands for its column, whatever that is called.
+A `unique` or a `check` in the `rules` block of an entity names a reference by its member name, such as
+`unique(writer, title)`, and it stands for its column, whatever that is called.
 
 On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `@table("…")` is the
 whole name of the table: `"recent_posts"`.
@@ -510,10 +510,10 @@ external entity Operator {
   not by the build.
 - `external` stands before `entity`, after the annotations. It does not go with `abstract entity` or `trait` (`ORM430`), and
   nothing extends an external entity (`ORM431`).
-- It takes no `@postgres::policy`, its own or inherited (`ORM433`): row level security of the table is its owner's.
-- It takes no `@index` and no `@postgres::index`, its own or inherited (`ORM551`): Goodb makes nothing in its table. It
-  takes a partial `@unique(…, where: …)`, which says that the table has that unique index: `matched by` may name it, and
-  `apply` does not look for it.
+- It takes no `postgres::policy`, its own or inherited (`ORM433`): row level security of the table is its owner's.
+- It takes no index, its own or inherited (`ORM551`), whether written `@index` or `@postgres::index` after a member or
+  `index` or `postgres::index` in `rules`: Goodb makes nothing in its table. It takes a partial `unique(…, where: …)` in
+  `rules`, which says that the table has that unique index: `matched by` may name it, and `apply` does not look for it.
 - One project may not declare an entity of one name both ways (`ORM432`).
 - See [migrations](migrations.md#external-entities) for what `apply` looks for in the database.
 

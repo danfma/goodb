@@ -86,8 +86,8 @@ entity Contract {
 - **What the database does by itself.** Cascade and set-null actions are executed by the database engine, outside Goodb's
   generated queries and mutations:
   - **Row-level security policies do not hold it.** On PostgreSQL, `ON DELETE CASCADE` and `ON DELETE SET NULL` bypass
-    `@postgres::policy` (including `force: true`): deleting a parent row deletes or nulls referencing rows even when a policy
-    hides them from the current session.
+    `postgres::policy` (including `force: true`): deleting a parent row deletes or nulls referencing rows even when a
+    policy hides them from the current session.
   - **A counted `@concurrency` member does not count.** `ON DELETE SET NULL` updates referencing rows without incrementing
     their `@concurrency` version.
   - **Affected row count is only the deleted table.** A `delete` mutation returns the number of rows removed from its own
@@ -141,9 +141,10 @@ mutation found_team(team: Uuid, captain: Uuid) {
 A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
 member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
 
-- **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
-  Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Say it
-  where that matters: `writer: User @index`, or [`@index(writer, …)`](types-and-constraints.md#indexes) in front of the entity.
+- **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the
+  index. Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table.
+  Say it where that matters: `writer: User @index`, or [`index(writer, …)`](types-and-constraints.md#indexes) in the
+  `rules` block of the entity.
 - **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are
   checked by each statement, so where two rows need each other there are two ways. Give one of the two references
   `@checked_at(commit)`: both may be required, and one transaction inserts first the row that has it and then the other,
@@ -202,7 +203,8 @@ one (such as `ON DELETE CASCADE` on an adopted database), or no `@checked_at(com
 
 ### References To A Composite Key
 
-A reference to an entity with `@primary(a, b)` is written as any other. It is held by one column for each part of the key:
+A reference to an entity with `primary(a, b)` in its `rules` block is written as any other. It is held by one column for
+each part of the key:
 
 ```goql
 entity Slot {
@@ -473,14 +475,14 @@ entity Sheet {
 ```
 
 - `enrollment.id` is the column that the reference holds for the part `id`, and no other. It is written the same in
-  `@unique`, `@primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) and
+  `unique`, `primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) and
   `.goml`. One step only: `a.b.c` and a part that the reference does not have are refused. A part that is a composite
   reference itself has the columns of its own: one that it shares is named by the member that holds it
-  (`@unique(grade.tenant_id, grade.enrollment)`).
+  (`unique(grade.tenant_id, grade.enrollment)`).
 - An [index](types-and-constraints.md#indexes) takes a part too, and so does `unique` with `where:`, which is one:
   `index(enrollment.id, sheet_date desc)`.
 - `ORM345` is a warning for a key that brings a shared column it does not name. Name the member too
-  (`@unique(tenant_id, enrollment, student_id, sheet_date)`), or the part alone. A project that treats every warning as
+  (`unique(tenant_id, enrollment, student_id, sheet_date)`), or the part alone. A project that treats every warning as
   an error keeps building with `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
 
 ## Collections
@@ -539,9 +541,9 @@ entity Mark { id: Long @primary; invoice: Invoice; text: String }
 ```
 
 Nothing of the options is in the database, and no migration changes because of them. They are about reading, save that
-[`index`](#list-with-an-index) also says what an `insert` writes. The
-`@unique` that a `key` asks for is an ordinary constraint. An option that the collection does not take, one written twice,
-a quoted name, and options on a member that is no collection do not build (`ORM300`).
+[`index`](#list-with-an-index) also says what an `insert` writes. The `unique` that a `key` asks for is an ordinary
+constraint. An option that the collection does not take, one written twice, a quoted name, and options on a member that
+is no collection do not build (`ORM300`).
 
 `@order_by(…)` and `@key(…)`, which earlier versions wrote on the member, are `ORM105` with the new declaration,
 and [`convert-annotations`](types-and-constraints.md#from-the-earlier-syntax) rewrites them.
@@ -674,7 +676,7 @@ mutation open_room(invoice: Long, at: Int) {
 ```
 
 A position does not have to be unique, and Goodb neither asks for a `@unique` nor creates one. Where you declare
-`@unique(invoice, position)`, the statement above can fail on both databases, which check the constraint row by row.
+`unique(invoice, position)`, the statement above can fail on both databases, which check the constraint row by row.
 
 **Two inserts at once may take the same position** on PostgreSQL: at the default isolation level neither sees the row of the
 other. Both rows are kept, and the primary key decides which comes first. Where that matters, update the owner first, in the
@@ -702,7 +704,8 @@ await session.AddLine(invoiceId, "Consulting");
 await transaction.CommitAsync();
 ```
 
-With a `@unique(invoice, position)` the second insert fails instead. SQLite runs one writer at a time, so this does not arise.
+With a `unique(invoice, position)` the second insert fails instead. SQLite runs one writer at a time, so this does not
+arise.
 
 **One member, one list.** An insert has to know which value to write, so `ORM313` refuses a list with `index` whose element
 has no single reference to the owner (say which with [`owner`](#owner)), and two lists that fill one member of an element
@@ -729,9 +732,9 @@ query invoice_discounts(id: Long) {
 
 - The member is a required value member of the element whose type is `K`; a custom scalar counts as its base (`ORM178`). `K` is
   any type a primary key takes: every value type but `Bytes`, `Json` and `JsonText` (`ORM180`).
-- One owner cannot have two elements under one key, so a primary key or a `@unique` of the element has to be made of the member,
-  the reference to the owner, or both (`ORM179`, which shows the `@unique` to write). It is the columns that count: one that
-  a composite reference shares is a column of that reference.
+- One owner cannot have two elements under one key, so a primary key or a unique constraint of the element has to be
+  made of the member, the reference to the owner, or both (`ORM179`, which shows the `unique` to write). It is the
+  columns that count: one that a composite reference shares is a column of that reference.
 - Texts are compared by .NET by ordinal. The order in which a dictionary is enumerated is not specified.
 - A database that was not created from the schema may lack the constraint. Two rows with one key then make the read throw
   `ArgumentException`.
@@ -915,7 +918,7 @@ element and no key of such a collection; the members of a `record` take both, an
 own, `<table>_policy`, which reaches a row only where the row of its owner is, for reads and writes. So SQL of your own
 cannot reach the items of an owner that the session does not see. Migrations write it with the policy of the owner. A
 role that the policies hold needs `GRANT`s on these tables as on that of the owner. On SQLite, which does not isolate, a
-`@policy` of the owner refuses these tables as it does that of the owner.
+`policy` of the owner refuses these tables as it does that of the owner.
 
 An entity with a policy for one command (`for:`) takes no collection with `table:` (`ORM552`): a role that may only read the
 owners could write their items. Keep the collection in a column (without `table:`), declare the items as an entity with

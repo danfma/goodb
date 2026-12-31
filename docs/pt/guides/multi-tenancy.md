@@ -350,7 +350,7 @@ entity Shelf {
 }
 ```
 
-O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre um `@unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `@unique` sobre essa referência a tem. Apenas `member == session::name`, sozinho ou unido por `&&`, conta como comparação de um membro.
+O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre uma constraint `unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `unique` sobre essa referência a tem. Apenas `member == session::name`, sozinho ou unido por `&&`, conta como comparação de um membro.
 
 ## Migrations
 

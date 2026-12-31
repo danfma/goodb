@@ -69,7 +69,7 @@ entity Contract {
   - `@when_deleted(restrict)` emite `ON DELETE RESTRICT` no PostgreSQL e no SQLite, sem restrição.
   - `@when_deleted(null)` emite `ON DELETE SET NULL ("lead_id")` (PostgreSQL 15+), limpando só as colunas próprias da referência (ou, quando todas as partes são compartilhadas, as colunas opcionais compartilhadas do dono) e mantendo intactas as colunas compartilhadas obrigatórias do dono. Como o SQLite não tem `SET NULL` restrito a colunas, é `ORM597` a menos que o projeto defina `<GoodbDatabases>PostgreSql</GoodbDatabases>` (um `ON DELETE SET NULL` simples funciona nos dois bancos quando todas as colunas da chave estrangeira são limpas).
 - **O que o banco faz sozinho.** As ações de cascade e set-null são executadas pelo motor do banco, fora das queries e mutations geradas pelo Goodb:
-  - **Policies de row-level security não as detêm.** No PostgreSQL, `ON DELETE CASCADE` e `ON DELETE SET NULL` ignoram `@postgres::policy` (inclusive `force: true`): excluir uma linha pai exclui ou anula as linhas que a referenciam mesmo quando uma policy as esconde da sessão atual.
+  - **Policies de row-level security não as detêm.** No PostgreSQL, `ON DELETE CASCADE` e `ON DELETE SET NULL` ignoram `postgres::policy` (inclusive `force: true`): excluir uma linha pai exclui ou anula as linhas que a referenciam mesmo quando uma policy as esconde da sessão atual.
   - **Um membro `@concurrency` contado não conta.** `ON DELETE SET NULL` atualiza as linhas que referenciam sem incrementar a versão `@concurrency` delas.
   - **A contagem de linhas afetadas é só a da tabela excluída.** Uma mutation `delete` retorna o número de linhas removidas da própria tabela, não as filhas excluídas em cascata ou anuladas.
   - **Triggers disparam.** Triggers `AFTER DELETE` e `AFTER UPDATE` do banco nas tabelas que referenciam disparam quando linhas são excluídas em cascata ou anuladas.
@@ -104,7 +104,7 @@ mutation found_team(team: Uuid, captain: Uuid) {
 
 Uma referência guarda a chave do alvo, então uma referência simples a uma entidade sem chave é um erro de build (`ORM166`): marque um membro do alvo com `@primary`, ou declare um membro de valor no lugar. Uma referência a uma entidade abstrata também é um erro (`ORM096`).
 
-- **Sem índice no PostgreSQL.** O PostgreSQL não indexa a coluna que referencia por conta própria, e o Goodb não cria o índice. Sem ele, um filtro pela referência, a leitura de uma coleção e a exclusão de uma linha referenciada varrem a tabela. Declare-o onde isso importa: `writer: User @index`, ou [`@index(writer, …)`](../../guides/types-and-constraints.md#indexes) antes da entidade.
+- **Sem índice no PostgreSQL.** O PostgreSQL não indexa a coluna que referencia por conta própria, e o Goodb não cria o índice. Sem ele, um filtro pela referência, a leitura de uma coleção e a exclusão de uma linha referenciada varrem a tabela. Declare-o onde isso importa: `writer: User @index`, ou [`index(writer, …)`](../../guides/types-and-constraints.md#indexes) no bloco `rules` da entidade.
 - **Referências nas duas direções.** Uma entidade pode referenciar a si mesma, e duas entidades, uma à outra. As constraints são verificadas a cada instrução, então, onde duas linhas precisam uma da outra, há duas saídas. Dê a uma das duas referências `@checked_at(commit)`: as duas podem ser obrigatórias, e uma transação insere primeiro a linha que a tem e depois a outra, ou as exclui na ordem inversa. Ou torne uma delas opcional (`Team?`): insira essa linha primeiro sem ela e depois a preencha. Excluí-las exige o mesmo passo no sentido contrário. Uma linha com uma referência obrigatória à própria entidade só pode ser inserida referenciando a si mesma ou uma linha que já existe, a menos que a referência tenha `@checked_at(commit)`.
 - **SQLite.** O provider liga `foreign_keys` em cada conexão que abre e recusa uma connection string com `Foreign Keys=False`. Outras ferramentas que gravam no mesmo arquivo precisam ligá-lo por conta própria.
 
@@ -132,7 +132,7 @@ Um banco assumido por [`baseline`](../../guides/existing-databases.md#migrations
 
 ### Referências a uma chave composta
 
-Uma referência a uma entidade com `@primary(a, b)` é escrita como qualquer outra. Ela é guardada em uma coluna para cada parte da chave:
+Uma referência a uma entidade com `primary(a, b)` no bloco `rules` é escrita como qualquer outra. Ela é guardada em uma coluna para cada parte da chave:
 
 ```goql
 entity Slot {
@@ -342,9 +342,9 @@ entity Sheet {
 }
 ```
 
-- `enrollment.id` é a coluna que a referência guarda para a parte `id`, e nenhuma outra. É escrita da mesma forma em `@unique`, `@primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) e `.goml`. Um passo só: `a.b.c` e uma parte que a referência não tem são recusados. Uma parte que é ela mesma uma referência composta tem as colunas próprias: uma que ela compartilha é nomeada pelo membro que a guarda (`@unique(grade.tenant_id, grade.enrollment)`).
+- `enrollment.id` é a coluna que a referência guarda para a parte `id`, e nenhuma outra. É escrita da mesma forma em `unique`, `primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) e `.goml`. Um passo só: `a.b.c` e uma parte que a referência não tem são recusados. Uma parte que é ela mesma uma referência composta tem as colunas próprias: uma que ela compartilha é nomeada pelo membro que a guarda (`unique(grade.tenant_id, grade.enrollment)`).
 - Um [índice](../../guides/types-and-constraints.md#indexes) também aceita uma parte, assim como um `unique` com `where:`, que é um índice: `index(enrollment.id, sheet_date desc)`.
-- `ORM345` é um warning para uma chave que traz uma coluna compartilhada que ela não nomeia. Nomeie também o membro (`@unique(tenant_id, enrollment, student_id, sheet_date)`), ou só a parte. Um projeto que trata todo warning como erro continua fazendo build com `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
+- `ORM345` é um warning para uma chave que traz uma coluna compartilhada que ela não nomeia. Nomeie também o membro (`unique(tenant_id, enrollment, student_id, sheet_date)`), ou só a parte. Um projeto que trata todo warning como erro continua fazendo build com `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
 
 ## Coleções
 
@@ -400,7 +400,7 @@ entity Note { id: Long @primary; invoice: Invoice; text: String }
 entity Mark { id: Long @primary; invoice: Invoice; text: String }
 ```
 
-Nenhuma das opções vai para o banco, e nenhuma migration muda por causa delas. Elas dizem respeito à leitura, com a exceção de que [`index`](#list-com-um-index) também diz o que um `insert` grava. O `@unique` que uma `key` pede é uma constraint comum. Uma opção que a coleção não aceita, uma escrita duas vezes, um nome entre aspas e opções em um membro que não é coleção não fazem build (`ORM300`).
+Nenhuma das opções vai para o banco, e nenhuma migration muda por causa delas. Elas dizem respeito à leitura, com a exceção de que [`index`](#list-com-um-index) também diz o que um `insert` grava. O `unique` que uma `key` pede é uma constraint comum. Uma opção que a coleção não aceita, uma escrita duas vezes, um nome entre aspas e opções em um membro que não é coleção não fazem build (`ORM300`).
 
 `@order_by(…)` e `@key(…)`, que versões anteriores escreviam no membro, são `ORM105` com a nova declaração, e o [`convert-annotations`](../../guides/types-and-constraints.md#from-the-earlier-syntax) os reescreve.
 
@@ -511,7 +511,7 @@ mutation open_room(invoice: Long, at: Int) {
 }
 ```
 
-Uma posição não precisa ser única, e o Goodb não pede nem cria um `@unique`. Onde você declarar `@unique(invoice, position)`, a instrução acima pode falhar nos dois bancos, que verificam a constraint linha por linha.
+Uma posição não precisa ser única, e o Goodb não pede nem cria um `@unique`. Onde você declarar `unique(invoice, position)`, a instrução acima pode falhar nos dois bancos, que verificam a constraint linha por linha.
 
 **Dois inserts ao mesmo tempo podem obter a mesma posição** no PostgreSQL: no nível de isolamento padrão, nenhum enxerga a linha do outro. As duas linhas são mantidas, e a chave primária decide qual vem primeiro. Onde isso importa, atualize o dono primeiro, na mesma transação, para que o segundo insert espere pelo primeiro:
 
@@ -537,7 +537,7 @@ await session.AddLine(invoiceId, "Consulting");
 await transaction.CommitAsync();
 ```
 
-Com um `@unique(invoice, position)`, o segundo insert falha. O SQLite executa um escritor por vez, então isso não ocorre.
+Com um `unique(invoice, position)`, o segundo insert falha. O SQLite executa um escritor por vez, então isso não ocorre.
 
 **Um membro, uma lista.** Um insert precisa saber qual valor gravar, então `ORM313` recusa um list com `index` cujo elemento não tenha uma única referência simples ao dono (diga qual com [`owner`](#owner)), e dois lists que preencham um mesmo membro de um elemento através de duas referências ou com dois starts.
 
@@ -559,7 +559,7 @@ query invoice_discounts(id: Long) {
 `invoice.Discounts["SPRING"].Amount` lê um. Um shape que deixa `code` de fora, como aqui, o tem como chave e não no elemento.
 
 - O membro é um membro de valor obrigatório do elemento cujo tipo é `K`; um scalar customizado conta como sua base (`ORM178`). `K` é qualquer tipo que uma chave primária aceita: todo tipo de valor exceto `Bytes`, `Json` e `JsonText` (`ORM180`).
-- Um dono não pode ter dois elementos sob uma mesma chave, então uma chave primária ou um `@unique` do elemento precisa ser formado pelo membro, pela referência ao dono, ou por ambos (`ORM179`, que mostra o `@unique` a escrever). O que conta são as colunas: uma que uma referência composta compartilha é uma coluna daquela referência.
+- Um dono não pode ter dois elementos sob uma mesma chave, então uma chave primária ou uma constraint unique do elemento precisa ser formada pelo membro, pela referência ao dono, ou por ambos (`ORM179`, que mostra o `unique` a escrever). O que conta são as colunas: uma que uma referência composta compartilha é uma coluna daquela referência.
 - Textos são comparados pelo .NET por ordinal. A ordem em que um dicionário é enumerado não é especificada.
 - Um banco que não foi criado a partir do schema pode não ter a constraint. Duas linhas com a mesma chave fazem então a leitura lançar `ArgumentException`.
 - Um `Map` sem `key` é `ORM177`.
@@ -693,6 +693,6 @@ query customers_first_street(street: String) {
 
 **Junto com tipos de coluna e tipos em C#.** Um scalar com `@csharp` (`ORM396`) ou `@postgres::column_type` (`ORM393`) não é elemento nem chave de uma coleção dessas; os membros de um `record` aceitam os dois, e a chave do dono também pode.
 
-**Sob uma policy.** Quando o dono tem uma [policy](schema-basics.md#valores-de-sessão-e-policies), cada uma das tabelas de coleção dele tem a sua própria, `<table>_policy`, que alcança uma linha apenas onde a linha do dono está, para leituras e escritas. Assim, um SQL seu não alcança os itens de um dono que a sessão não enxerga. As migrations a escrevem junto com a policy do dono. Uma role sujeita às policies precisa de `GRANT`s nessas tabelas, como na do dono. No SQLite, que não isola, uma `@policy` do dono recusa essas tabelas como recusa a do dono.
+**Sob uma policy.** Quando o dono tem uma [policy](schema-basics.md#valores-de-sessão-e-policies), cada uma das tabelas de coleção dele tem a sua própria, `<table>_policy`, que alcança uma linha apenas onde a linha do dono está, para leituras e escritas. Assim, um SQL seu não alcança os itens de um dono que a sessão não enxerga. As migrations a escrevem junto com a policy do dono. Uma role sujeita às policies precisa de `GRANT`s nessas tabelas, como na do dono. No SQLite, que não isola, uma `policy` do dono recusa essas tabelas como recusa a do dono.
 
 Uma entidade com uma policy para um único comando (`for:`) não aceita coleção com `table:` (`ORM552`): uma role que só pode ler os donos poderia gravar os itens deles. Mantenha a coleção em uma coluna (sem `table:`), declare os itens como uma entidade com policies próprias, ou remova o `for:` (o que dá àquela role todos os comandos).

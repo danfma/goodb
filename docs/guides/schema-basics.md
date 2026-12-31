@@ -221,10 +221,10 @@ entity Account {
 }
 ```
 
-The primary member is the entity identity. An entity has one primary key. A key of one member may also be declared on the
-entity, `@primary(code)`, and means the same. A key of several members is declared there,
-`@primary(order, line)`; see [composite keys](references-and-collections.md#references-to-a-composite-key). A second
-primary key is a build error (`ORM036`).
+The primary member is the entity identity. An entity has one primary key. A key of one member is written on that member,
+and `primary(code)` in the `rules` block for a member that the entity itself declares is refused (`ORM623`). A key of
+several members is declared in that block, `primary(order, line)`; see [composite
+keys](references-and-collections.md#references-to-a-composite-key). A second primary key is a build error (`ORM036`).
 
 A `@concurrency` member is a number that is not optional and no part of the key (`ORM030`, `ORM157`). Goodb writes 0 at
 the insert and adds 1 in every `update` of the entity, in the same statement, so no command assigns it (`ORM158`). Goodb
@@ -374,10 +374,10 @@ The primary key and each unique constraint are the keys an [upsert](mutations.md
 
 ## Session Values And Policies
 
-`session tenant_id: Uuid` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front
-of an entity or a trait keeps each session to its own rows (`@postgres::policy` on PostgreSQL alone, without isolation on
-SQLite; a project of SQLite alone does not build with `@policy`, `ORM696`).
-See [multi-tenancy](multi-tenancy.md), with what a policy does not protect.
+`session tenant_id: Uuid` declares a value that a session holds, and `policy(tenant_id == session::tenant_id)` in the
+`rules` block of an entity or a trait keeps each session to its own rows (`postgres::policy` on PostgreSQL alone,
+without isolation on SQLite; a project of SQLite alone does not build with `policy`, `ORM696`). See
+[multi-tenancy](multi-tenancy.md), with what a policy does not protect.
 
 ## Current Sample
 

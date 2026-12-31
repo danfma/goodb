@@ -582,7 +582,7 @@ A `Decimal` sum, minimum and maximum are exact on both databases, and an average
 that does not fit its type fails. On a column-stored collection of values, only `count(p.tags)` is supported (`ORM613`).
 The seven aggregate names are not reserved (members, aliases, parameters, and `let` bindings may still use them), but a
 schema `function` cannot have one of these names (`ORM614`). Invalid arguments, incompatible value types, and aggregates in
-disallowed places (`@check`, policies, `@index(where:)`, `@default`, mutations) are `ORM610`–`ORM612`.
+disallowed places (`@check`, policies, `index(…, where:)`, `@default`, mutations) are `ORM610`–`ORM612`.
 
 ### One Member Of Each Item
 
@@ -759,7 +759,7 @@ query order_count(customer: Uuid) {
 - `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
   `select` is `ORM059`.
 - Optional filters (`where … when`, `skip … when`, `take … when`) work inside the parenthesized queries of a query without
-  `from`, and so do `group`, `session::x`, and `@postgres::policy`.
+  `from`, and so do `group`, `session::x`, and `postgres::policy`.
 - Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
   `select { }` are refused (`ORM375`).
 

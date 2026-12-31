@@ -8,7 +8,7 @@
     "code": "df4336fbedf96a94992d2e2ea8a396d7b2f0620bafce32585dbbdeda832eed4a"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "d1b442511732a2f7a386c55a7ed635e3d918d35e65960047470e7b69a36760be",
+    "source": "5acb7d3dfb0865ca5db3e782ca6f2a79fcea6448d7c770e8a04a478d38577e78",
     "code": "3fcd192fda283e969cadef134778afdc7335f0574bd6d4e4f2c16729d575c330"
   },
   "guides/goodbql-schema.md": {
@@ -20,11 +20,11 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/multi-tenancy.md": {
-    "source": "84244d8bdaf96fdfdf3c4ba34c26fe40bebf3fa3ca1da1b19df8d9f3b1d80908",
+    "source": "38936b3feace8f660c53111a857047b37e4b33dddbbd552defefb880cccf162e",
     "code": "989abb7495bef8860ce52e5935389864f90ddbbbd7427dd73922ee4c5f454bcd"
   },
   "guides/mutations.md": {
-    "source": "729d19548efca730ac5980a7d7c3383186525afcbd5c374e6bdad3a7e50cc75a",
+    "source": "3364be62d8ffa20c71d417163685dc0d29b11d73be34abcd330a1e72e610ff47",
     "code": "afa43c90b7c998e4aef987130a1fb5060694ecf9817afec75142bf1e870126c9"
   },
   "guides/naming-and-generated-code.md": {
@@ -36,11 +36,11 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/references-and-collections.md": {
-    "source": "8b113eceb72f47b55cd10b6183af4068d6a8e021e391f25152e5d5869bbefb2e",
+    "source": "8e6a3b58e64c4746332cf9ff68eddc7be0c06869a0a642e870c3fe6f0b645060",
     "code": "f9947b8a0e4fcb20eb0cc3368d4e603425ef1964e27ef2763b078708c0e4fddc"
   },
   "guides/schema-basics.md": {
-    "source": "d8364a0aeb62e6d3c7367c6b17836efffc62bf34f85da40c8006d85bc012687e",
+    "source": "d66ef802e9aa9ccaed5cd544b1c55a45fd54dfbdb4293ca5e10515cce51e07d8",
     "code": "6038c6dc9c69079c5be59021b03ea92cd2480ade5bc6a1cc7a1e805d0b405947"
   },
   "guides/sessions-and-transactions.md": {
@@ -48,7 +48,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/testing.md": {
-    "source": "f96d975f701e38e2535bb7ec8812d5540699ce6734b191d828a1fb62384fa2ec",
+    "source": "428fd3f6c536f8210dcec17ec4438cb3c3d7e4282a231494e855f2ace5b8bf75",
     "code": "71401644fe84924a080d3c366d0e55303a1a45ef31e587b4abc5c932b6ef3707"
   },
   "index.md": {

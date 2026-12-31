@@ -175,7 +175,7 @@ Um módulo é um schema do banco, uma entidade, uma tabela, e um membro, uma col
 
 Quando `@column` muda o nome de uma coluna de um membro que uma migration já registrou, o `migration create` escreve um `alter` do membro, que renomeia a coluna e mantém os valores.
 
-Um `@unique(…)` ou `@check(…)` de uma entidade cita uma referência pelo nome do membro, como `@unique(writer, title)`, e ela vale pela coluna dela, chame-se como for.
+Um `unique` ou um `check` no bloco `rules` de uma entidade cita uma referência pelo nome do membro, como `unique(writer, title)`, e ela vale pela coluna dela, chame-se como for.
 
 No PostgreSQL, a tabela fica no schema do módulo: `"app"."user"`, ou `"app"."recent_posts"`. No SQLite, `@table("…")` é o nome inteiro da tabela: `"recent_posts"`.
 
@@ -399,8 +399,8 @@ external entity Operator {
 - Ela nunca é criada, alterada nem removida: nem pelo `EnsureCreated`, nem por uma migration.
 - Declare apenas os membros de que precisa. Um `insert` que omite uma coluna obrigatória da tabela é recusado pelo banco, não pelo build.
 - `external` fica antes de `entity`, depois das annotations. Não combina com `abstract entity` nem `trait` (`ORM430`), e nada estende uma entidade externa (`ORM431`).
-- Ela não aceita `@postgres::policy`, própria ou herdada (`ORM433`): row level security da tabela é do dono dela.
-- Ela não aceita `@index` nem `@postgres::index`, próprios ou herdados (`ORM551`): o Goodb não cria nada na tabela dela. Ela aceita um `@unique(…, where: …)` parcial, que diz que a tabela tem esse índice unique: `matched by` pode nomeá-lo, e o `apply` não o procura.
+- Ela não aceita `postgres::policy`, própria ou herdada (`ORM433`): row level security da tabela é do dono dela.
+- Ela não aceita índice, nem `@index` ou `@postgres::index` depois de um membro, nem `index` ou `postgres::index` em `rules`, próprios ou herdados (`ORM551`): o Goodb não cria nada na tabela dela. Ela aceita um `unique(…, where: …)` parcial em `rules`, que diz que a tabela tem esse índice unique: `matched by` pode nomeá-lo, e o `apply` não o procura.
 - Um projeto não pode declarar uma entidade de um mesmo nome das duas formas (`ORM432`).
 - Veja [migrations](../../guides/migrations.md#external-entities) (em inglês) para o que o `apply` procura no banco.
 

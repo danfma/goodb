@@ -336,7 +336,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 
 ### What may meet a row (`insert … matched by … else`)
 
-- **Key (`matched by`)**: names the primary key, one `@unique` constraint, or the members of a
+- **Key (`matched by`)**: names the primary key, one unique constraint, or the members of a
   [partial unique index](types-and-constraints.md#partial-unique-indexes), in any order; a reference stands for its foreign key, and
   `s.room.id` for the column of that part
   (`ORM090`). `matched by` is written also for the primary key. Only `else discard` goes without it, and then means any
@@ -526,8 +526,8 @@ every row is written or none.
     it twice never writes again.
 - An empty list writes nothing and sends nothing. A null list or item throws `ArgumentNullException`.
 - A position that an insert computes (`index:`) follows the order of the list, for each owner, after the positions the
-  owner has. Two inserts at once may take the same positions, as two plain inserts may; a `@unique` over the owner and the
-  position refuses the second, whole.
+  owner has. Two inserts at once may take the same positions, as two plain inserts may; a `unique` over the owner and
+  the position refuses the second, whole.
 - A reference that shares members of the row and gets a key of another owner refuses the whole statement
   (`SharedPartMismatchException`).
 - `matched by … else` (`else discard`, `else keep`, `else update`) applies to each item. In `else update`, `row.name` is
