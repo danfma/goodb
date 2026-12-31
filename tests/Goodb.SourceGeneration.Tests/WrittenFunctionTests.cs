@@ -327,6 +327,12 @@ public sealed class WrittenFunctionTests
     )]
     [Arguments("mutation m() { delete Order o where pair(new_id()) }")]
     [Arguments(
+        "query q() { from o in Order group o by o.name into g order by g.name take 2 where pair(new_id()) == (g.name != \"x\") select { name = g.name } }"
+    )]
+    [Arguments(
+        "query q() { from o in Order group o by o.name into g order by g.name take 2 select { name = g.name; v = pair(new_id()) } }"
+    )]
+    [Arguments(
         "query q() { from o in Order join c in Customer on c.id == o.count && pair(new_id()) select o }"
     )]
     public async Task What_may_change_and_cannot_be_computed_once_is_refused(string unit)

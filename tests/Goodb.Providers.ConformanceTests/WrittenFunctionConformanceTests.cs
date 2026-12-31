@@ -192,6 +192,25 @@ public sealed class WrittenFunctionConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task What_may_change_is_another_one_for_each_row_of_a_page(string provider)
+    {
+        await using var database = await SoldAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+
+        var paged = await session.MadeAfterAPage();
+
+        await Assert.That(paged.Select(x => x.Id)).IsEquivalentTo([1, 2]);
+        await Assert.That(paged.Select(x => x.Made).Distinct().Count()).IsEqualTo(2);
+
+        var picked = await session.MadeAfterAPick();
+
+        await Assert.That(picked.Select(x => x.Id)).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(picked.Select(x => x.Made).Distinct().Count()).IsEqualTo(3);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task What_is_not_read_leaves_the_row_of_what_is(string provider)
     {
         await using var database = await SaleDatabase.CreateAsync(provider);

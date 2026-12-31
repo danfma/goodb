@@ -174,6 +174,23 @@ function named(value: String, other: String) { value }
 function same_or(value: Int, other: Bool) { value }
 function given(value: Int, other: Uuid) { value }
 
+# What follows a page or a 'pick' reads its rows, and each has a value of its own.
+query made_after_a_page() {
+  from s in Sale
+  order by s.id
+  take 2
+  where is_same(fresh_id()) == (s.id > 0)
+  select { s.id; made = echoed(fresh_id()) }
+}
+
+query made_after_a_pick() {
+  from s in Sale
+  order by s.id
+  pick 1 per s.name
+  where is_same(fresh_id()) == (s.id > 0)
+  select { s.id; made = echoed(fresh_id()) }
+}
+
 # The row of an item is joined once, and what no body reads takes nothing from what is read.
 query read_beside_unread() {
   from w in items.Ware

@@ -147,6 +147,9 @@ internal sealed class QueryStages
     /// <summary>Whether any stage so far carries an explicit <c>order by</c> clause.</summary>
     public bool HasOrder => All.Any(x => x.OrderBy.Count > 0);
 
+    /// <summary>Whether any stage so far makes groups: the rows are then no rows of a table, and have no column of one.</summary>
+    public bool HasGroup => All.Any(x => x.IsGrouped);
+
     private IEnumerable<Stage> All => _closed.Append(Current);
 
     /// <summary>Makes what was read so far the source of what follows.</summary>

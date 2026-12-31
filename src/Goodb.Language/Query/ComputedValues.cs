@@ -26,7 +26,7 @@ internal sealed class ComputedValues(
     public const string NoAlias = "$none";
 
     /// <summary>
-    /// The column that holds the value, or null where the stage has no place for it: its rows are groups or a page
+    /// The column that holds the value, or null where the stage has no place for it: its rows are of groups or a page
     /// already, or the value reads a row that is not there before the clause.
     /// </summary>
     /// <param name="name">What names the value.</param>
@@ -92,7 +92,7 @@ internal sealed class ComputedValues(
     }
 
     private bool HasPlaceFor(Operand value) =>
-        !stages.Current.IsGrouped && !stages.Current.IsPaged && value.Key is null;
+        !stages.HasGroup && !stages.Current.IsPaged && value.Key is null;
 
     private ColumnExpr? AnyColumnOfTheRow()
     {
