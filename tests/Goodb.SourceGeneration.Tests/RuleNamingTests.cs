@@ -53,7 +53,7 @@ public sealed class RuleNamingTests
         "write flag or !flag"
     )]
     [Arguments(
-        "session t: Uuid\nentity E { id: Int @primary; t: Uuid; flag: Bool; rules { postgres::policy(t == session::t && flag == 1) } }",
+        "session t: Uuid\nentity E { id: Int @primary; t: Uuid; flag: Bool; rules { postgres::policy(t == session.t && flag == 1) } }",
         "write flag or !flag"
     )]
     [Arguments(
@@ -71,15 +71,15 @@ public sealed class RuleNamingTests
 
     [Test]
     [Arguments(
-        "email: String; n: Int; rules { postgres::policy(t == session::t); unique(email, n) }",
+        "email: String; n: Int; rules { postgres::policy(t == session.t); unique(email, n) }",
         "'unique' of"
     )]
     [Arguments(
-        "email: String; n: Int; rules { postgres::policy(t == session::t); unique(email, where: n > 0) }",
+        "email: String; n: Int; rules { postgres::policy(t == session.t); unique(email, where: n > 0) }",
         "'unique' of"
     )]
     [Arguments(
-        "email: String @unique; rules { postgres::policy(t == session::t) }",
+        "email: String @unique; rules { postgres::policy(t == session.t) }",
         "'@unique' of"
     )]
     public async Task A_unique_value_across_tenants_is_named_as_it_is_written(
@@ -98,7 +98,7 @@ public sealed class RuleNamingTests
     public async Task A_policy_of_roles_alone_is_advised_as_a_rule()
     {
         var message = MessagesOf(
-            "session t: Uuid\nentity E { id: Uuid @primary; t: Uuid; rules { postgres::policy(t == session::t, to: \"r\") } }"
+            "session t: Uuid\nentity E { id: Uuid @primary; t: Uuid; rules { postgres::policy(t == session.t, to: \"r\") } }"
         );
 
         await Assert.That(message).Contains("write 'postgres::policy(…)' without 'to:'");

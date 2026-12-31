@@ -56,6 +56,6 @@ entity Note {
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }

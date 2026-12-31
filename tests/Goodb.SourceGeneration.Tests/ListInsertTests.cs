@@ -28,7 +28,7 @@ public sealed class ListInsertTests
         entity Step {
           id: Long @primary @generated
           label: String @unique
-          at: DateTime @default(std::now())
+          at: DateTime @default(now())
           version: Int @concurrency
         }
         record NewShift {

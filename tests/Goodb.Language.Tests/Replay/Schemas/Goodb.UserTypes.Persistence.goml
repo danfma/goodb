@@ -30,7 +30,7 @@ entity Badge {
   member: Member
   state: String @one_of("open", "closed")
   mail: String
-  author: Uuid @postgres::column_type("varchar(36)") @default(session::viewer)
+  author: Uuid @postgres::column_type("varchar(36)") @default(session.viewer)
   replaces: Badge?
 
   rules {
@@ -78,12 +78,12 @@ create entity Entry {
 create
 entity Folder {
   id: Long @primary @generated
-  tenant: Uuid @default(session::tenant)
+  tenant: Uuid @default(session.tenant)
   name: String
   account: Account?
 
   rules {
-    postgres::policy(tenant == session::tenant)
+    postgres::policy(tenant == session.tenant)
   }
 }
 
@@ -91,10 +91,10 @@ create
 entity Document { id: Long @primary @generated; title: String; folder: Folder; rules { unique(folder, title) } }
 
 create
-entity Rack { tenant: Uuid @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
+entity Rack { tenant: Uuid @default(session.tenant); number: Int; label: String; rules { postgres::policy(tenant == session.tenant); primary(tenant, number) } }
 
 create
-entity Crate { tenant: Uuid @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
+entity Crate { tenant: Uuid @default(session.tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session.tenant); primary(tenant, number) } }
 
 create module absence
 

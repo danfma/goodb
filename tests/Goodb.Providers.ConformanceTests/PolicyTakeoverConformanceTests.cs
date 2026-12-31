@@ -14,11 +14,11 @@ public sealed class PolicyTakeoverConformanceTests
 
     private const string Policed =
         Session
-        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { postgres::policy(tenant_id == session::tenant_id) } }";
+        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { postgres::policy(tenant_id == session.tenant_id) } }";
 
     private const string PolicedEverywhere =
         Session
-        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { policy(tenant_id == session::tenant_id) } }";
+        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { policy(tenant_id == session.tenant_id) } }";
 
     private const string AddText = "module app; alter entity Note { add text: String? }";
 
@@ -121,7 +121,7 @@ public sealed class PolicyTakeoverConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 Policed,
-                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
+                "module app; alter entity Note { remove postgres::policy(tenant_id == session.tenant_id) }"
             ),
             allowDestructive: true
         );
@@ -151,10 +151,10 @@ public sealed class PolicyTakeoverConformanceTests
     public async Task Two_policies_added_in_another_order_are_the_same_schema()
     {
         const string low =
-            "module app; alter entity Note { add postgres::policy(id <= 100 && tenant_id == session::tenant_id) }";
+            "module app; alter entity Note { add postgres::policy(id <= 100 && tenant_id == session.tenant_id) }";
 
         const string high =
-            "module app; alter entity Note { add postgres::policy(id >= 1 && tenant_id == session::tenant_id) }";
+            "module app; alter entity Note { add postgres::policy(id >= 1 && tenant_id == session.tenant_id) }";
 
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -217,8 +217,8 @@ public sealed class PolicyTakeoverConformanceTests
         const string another = "module app; create entity Other { id: Int @primary }";
 
         const string narrowed =
-            "module app; alter entity Note { remove policy(tenant_id == session::tenant_id); "
-            + "add postgres::policy(tenant_id == session::tenant_id) }";
+            "module app; alter entity Note { remove policy(tenant_id == session.tenant_id); "
+            + "add postgres::policy(tenant_id == session.tenant_id) }";
 
         await using var database = SqliteAppliedDatabase.Create();
 

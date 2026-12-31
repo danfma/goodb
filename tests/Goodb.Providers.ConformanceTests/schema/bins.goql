@@ -83,14 +83,14 @@ stream query bins_with_parcels() {
 
 stream query bins_tagged(tag: String, name: String) {
   from b in Bin
-  where b.tags.Contains(tag) && b.prices.ContainsKey(name)
+  where tag in b.tags && has_key(b.prices, name)
   order by b.aisle, b.level
   select b { aisle; level }
 }
 
 stream query parcels_through_bin(tag: String) {
   from p in Parcel
-  where p.bin.tags.Contains(tag)
+  where tag in p.bin.tags
   order by p.id
   select { id = p.id; tags = p.bin.tags; steps = p.bin.steps; marks = p.bin.marks; prices = p.bin.prices }
 }

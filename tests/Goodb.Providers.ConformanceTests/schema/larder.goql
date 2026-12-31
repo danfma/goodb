@@ -8,7 +8,7 @@ entity Crock {
   name: String
 
   rules {
-    postgres::policy(id == session::crock_id)
+    postgres::policy(id == session.crock_id)
   }
 }
 
@@ -27,7 +27,7 @@ mutation larder_add_label(id: Int, crock: Int) {
 
 stream query larder_labels_of_session() {
   from l in Label
-  where l.crock.id == session::crock_id
+  where l.crock.id == session.crock_id
   order by l.id
   select l
 }

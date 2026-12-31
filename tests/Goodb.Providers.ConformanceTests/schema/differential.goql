@@ -17,7 +17,7 @@ mutation add_phrase(id: Int, text: String) {
 # EndsWith in statements that are assembled at run time.
 stream query phrases_ending(whole: String, id: Int? = null) {
   from p in Phrase
-  where whole.EndsWith(p.text)
+  where ends_with(whole, p.text)
   where p.id == id when id
   order by p.id
   select p
@@ -25,7 +25,7 @@ stream query phrases_ending(whole: String, id: Int? = null) {
 
 stream query phrases_ending_literal(id: Int? = null) {
   from p in Phrase
-  where "abc".EndsWith(p.text)
+  where ends_with("abc", p.text)
   where p.id == id when id
   order by p.id
   select p
@@ -34,7 +34,7 @@ stream query phrases_ending_literal(id: Int? = null) {
 stream query phrases_with_suffix(whole: String, suffix: String, id: Int? = null) {
   from p in Phrase
   where p.id == id when id
-  where p.id < 0 || whole.EndsWith(suffix)
+  where p.id < 0 || ends_with(whole, suffix)
   order by p.id
   select p
 }
@@ -43,7 +43,7 @@ stream query phrase_endings(whole: String, count: Int? = null) {
   from p in Phrase
   order by p.id
   take count when count
-  select { id = p.id; ends = whole.EndsWith(p.text) }
+  select { id = p.id; ends = ends_with(whole, p.text) }
 }
 
 # A text comparison or sort key with a Decimal comparison inside it.
@@ -503,7 +503,7 @@ mutation probe_converted(id: Int, x: Float) {
 mutation probe_bound_twice(id: Int, whole: String, x: Decimal, otherwise: Int) {
   insert Probe p matched by p.id { p.id = id; p.n = 0; p.d = 0; p.text = ""; p.mark = "a"; p.hits = 0 }
   else update {
-    p.hits = whole.EndsWith(p.text) && p.n == x ? 1 : otherwise
+    p.hits = ends_with(whole, p.text) && p.n == x ? 1 : otherwise
   }
   returning p.hits
 }
@@ -565,8 +565,8 @@ stream query nested_endings(other: String) {
   order by p.id
   select {
     id = p.id
-    in_argument = p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(other) ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z")
-    in_text = (((((((((((p.text.EndsWith(other) ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c")
+    in_argument = ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, ends_with(p.text, other) ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z")
+    in_text = ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with((ends_with(p.text, other) ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c") ? p.text : "z"), "c")
   }
 }
 

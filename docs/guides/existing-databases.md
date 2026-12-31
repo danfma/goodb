@@ -203,7 +203,7 @@ entity Brand {
 
   rules {
     primary(tenant_id, id)
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 ```
@@ -240,7 +240,7 @@ adopt @table("brand") entity Brand {
 }
 
 alter entity Brand {
-  add postgres::policy(tenant_id == session::tenant_id)
+  add postgres::policy(tenant_id == session.tenant_id)
 }
 ```
 
@@ -257,7 +257,7 @@ schema, and `status` does too.
 
 When the table **has the policy of Goodb already**, as one that another project of Goodb made, the `alter` fails, for the
 name is taken, and nothing is applied. Take the `alter` out and write the policy in the `rules` block of `adopt`:
-`adopt @table("brand") entity Brand { … rules { primary(tenant_id, id); postgres::policy(tenant_id == session::tenant_id) } }` says that it is there.
+`adopt @table("brand") entity Brand { … rules { primary(tenant_id, id); postgres::policy(tenant_id == session.tenant_id) } }` says that it is there.
 
 A `policy`, which is for every database, is not held by SQLite: the `alter` is refused there (`ORM243`), as any migration that
 brings one. `postgres::policy` runs there without the isolation.

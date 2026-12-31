@@ -79,7 +79,7 @@ public sealed class AliasReviewTests
 
     [Test]
     [Arguments("x: Text @generated;", "ORM155")]
-    [Arguments("x: Text @default(std::now());", "ORM156")]
+    [Arguments("x: Text @default(now());", "ORM156")]
     [Arguments("x: Text @default(1);", null)]
     [Arguments("x: Text @concurrency;", "ORM030")]
     [Arguments("x: Text @one_of(1);", null)]

@@ -23,9 +23,9 @@ public class CreateFallbackTests
     [Arguments("unique(o, where: (v ?? 3) > 1)", null, "add unique(o, where: (v ?? 3) > 1)")]
     [Arguments("index(o, where: (v ?? 3) > 1)", null, "add index(o, where: (v ?? 3) > 1)")]
     [Arguments(
-        "postgres::policy((o ?? \"nobody\") == session::reader)",
+        "postgres::policy((o ?? \"nobody\") == session.reader)",
         null,
-        "add postgres::policy((o ?? \"nobody\") == session::reader)"
+        "add postgres::policy((o ?? \"nobody\") == session.reader)"
     )]
     public async Task A_condition_with_a_fallback_is_written_as_the_schema_has_it(
         string condition,

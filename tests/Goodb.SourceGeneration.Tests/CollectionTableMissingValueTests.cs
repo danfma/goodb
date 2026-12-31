@@ -63,7 +63,7 @@ public sealed class CollectionTableMissingValueTests
     [Test]
     [Arguments("where p.tags.Contains(maybe)")]
     [Arguments("where maybe in p.steps")]
-    [Arguments("where p.titles.ContainsKey(maybe)")]
+    [Arguments("where has_key(p.titles, maybe)")]
     [Arguments("where p.tags.Contains(null)")]
     [Arguments("where p.addresses.Contains(maybe_address)")]
     [Arguments("where any(from x in p.tags where x == maybe)")]

@@ -16,7 +16,7 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 - On the connection of the caller Goodb writes no setting. `AppliedSettings` compares what is there before every
   statement that depends on it, and is never cached, because the caller may change it between two statements
   ([067](../specs/067-connection-values/spec.md)).
-- What depends on it is a statement over a table with a policy, and any statement of a unit that binds `session::x`
+- What depends on it is a statement over a table with a policy, and any statement of a unit that binds `session.x`
   (`AdmittedStatement.DependsOnSessionValues`).
 
 ## Policies and roles

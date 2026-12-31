@@ -168,7 +168,7 @@ may reach such a column, and has more decimals than it holds (zeros at the end d
 
 - a parameter, alone, in a branch of `? :`, or on either side of `??` and `??=`;
 - a member of a `record`, whether it is a parameter, an item of a list or an item of a collection;
-- a session value (`session::x`), assigned or taken by `@default(session::x)`;
+- a session value (`session.x`), assigned or taken by `@default(session.x)`;
 - the value of a `with` binding.
 
 It does not matter which branch or side the database would take: a parameter may be refused although it would not be
@@ -250,7 +250,7 @@ PostgreSQL; SQLite stores the number, and reading it fails. A `Float` no longer 
 ```goql
 entity Order {
   id: Long @primary @generated
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   status: String @default("open")
   total: Decimal
 }
@@ -264,14 +264,14 @@ you write the SQL. A `Uuid`
 key, a computed column and a value from a trigger are not supported.
 
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are,
-`std::now()` for a `DateTime`, or a [function of the database](#a-default-that-a-function-gives). The member of the [`index`](references-and-collections.md#list-with-an-index) of a `List` is filled too, by the next
+`now()` for a `DateTime`, or a [function of the database](#a-default-that-a-function-gives). The member of the [`index`](references-and-collections.md#list-with-an-index) of a `List` is filled too, by the next
 position. The insert writes the value, so it holds over a table without the default; the DDL and the
 migrations also give it to the column, so a required member with a default can be added to a table that has rows. In a
 JSON default each quote is written `\"`: `@default("{\"a\": \"b\"}")`.
 
 A key has no default, with two exceptions. A member of a key of **several** members may take a
-[session value](multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`, and the only member of a key may
-take a [function](#a-default-that-a-function-gives), since each row gets another value. A literal or `std::now()` on a key,
+[session value](multi-tenancy.md#the-tenant-in-the-key), `@default(session.tenant_id)`, and the only member of a key may
+take a [function](#a-default-that-a-function-gives), since each row gets another value. A literal or `now()` on a key,
 a session value on a key of one member, and a function on a part of a key of several, are `ORM156`. A reference takes no
 `@default`.
 
@@ -374,7 +374,7 @@ The primary key and each unique constraint are the keys an [upsert](mutations.md
 
 ## Session Values And Policies
 
-`session tenant_id: Uuid` declares a value that a session holds, and `policy(tenant_id == session::tenant_id)` in the
+`session tenant_id: Uuid` declares a value that a session holds, and `policy(tenant_id == session.tenant_id)` in the
 `rules` block of an entity or a trait keeps each session to its own rows (`postgres::policy` on PostgreSQL alone,
 without isolation on SQLite; a project of SQLite alone does not build with `policy`, `ORM696`). See
 [multi-tenancy](multi-tenancy.md), with what a policy does not protect.

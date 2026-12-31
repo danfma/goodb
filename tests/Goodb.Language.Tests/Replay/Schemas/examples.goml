@@ -13,14 +13,14 @@ create @table("authors") entity Author {
 create entity Customer {
   id: Long @primary @generated
   name: String @max_length(120)
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   email: String @unique @regex("^[^@]+@[^@]+$")
   fax: String?
 }
 
 create
 entity Book {
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   version: Int @concurrency
   id: Uuid @primary
   isbn: String @unique
@@ -105,7 +105,7 @@ module bookshop
 create session shop_id: Uuid
 create session reader_level: Int @setting("legacy.reader_level")
 create
-entity ShopNote { shop_id: Uuid @default(session::shop_id); id: Uuid @primary; level: Int; text: String; rules { postgres::policy(shop_id == session::shop_id); postgres::policy(level <= session::reader_level, name: "shop_note_policy") } }
+entity ShopNote { shop_id: Uuid @default(session.shop_id); id: Uuid @primary; level: Int; text: String; rules { postgres::policy(shop_id == session.shop_id); postgres::policy(level <= session.reader_level, name: "shop_note_policy") } }
 
 // Views (099).
 module bookshop

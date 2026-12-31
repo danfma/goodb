@@ -15,39 +15,39 @@ mutation add_lease(id: Int, at: DateTime) {
   insert Lease l { l.id = id; l.expires_at = at; l.stamp = at } returning l
 }
 
-stream query expired() { from l in Lease where l.expires_at < std::now() order by l.id select l }
-stream query expired_or_due() { from l in Lease where l.expires_at <= std::now() order by l.id select l }
-stream query alive() { from l in Lease where l.expires_at > std::now() order by l.id select l }
-stream query alive_or_due() { from l in Lease where l.expires_at >= std::now() order by l.id select l }
-stream query stamped_before() { from l in Lease where l.stamp < std::now() order by l.id select l }
-stream query now_on_the_left() { from l in Lease where std::now() > l.expires_at order by l.id select l }
-stream query other_than_now() { from l in Lease where l.expires_at != std::now() order by l.id select l }
+stream query expired() { from l in Lease where l.expires_at < now() order by l.id select l }
+stream query expired_or_due() { from l in Lease where l.expires_at <= now() order by l.id select l }
+stream query alive() { from l in Lease where l.expires_at > now() order by l.id select l }
+stream query alive_or_due() { from l in Lease where l.expires_at >= now() order by l.id select l }
+stream query stamped_before() { from l in Lease where l.stamp < now() order by l.id select l }
+stream query now_on_the_left() { from l in Lease where now() > l.expires_at order by l.id select l }
+stream query other_than_now() { from l in Lease where l.expires_at != now() order by l.id select l }
 stream query leases() { from l in Lease order by l.id select l }
 
 mutation see_expired() {
-  update Lease l where l.expires_at < std::now() set { l.seen_at = std::now() }
+  update Lease l where l.expires_at < now() set { l.seen_at = now() }
 }
 
-mutation delete_expired() { delete Lease l where l.expires_at < std::now() }
+mutation delete_expired() { delete Lease l where l.expires_at < now() }
 
 mutation mark_expired() {
   update Lease l
   where l.id > 0
   set {
-    l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
-    l.touched_at = l.touched_at ?? std::now()
+    l.seen_at = l.expires_at < now() ? now() : l.seen_at
+    l.touched_at = l.touched_at ?? now()
   }
 }
 
 mutation reseen(id: Int, at: DateTime) {
   insert Lease l matched by l.id { l.id = id; l.expires_at = at; l.stamp = at }
   else update {
-    l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
+    l.seen_at = l.expires_at < now() ? now() : l.seen_at
   } returning l
 }
 
 mutation touch_all() {
-  update Lease l where l.id > 0 set { l.seen_at = std::now(); l.touched_at = l.touched_at ?? std::now() }
+  update Lease l where l.id > 0 set { l.seen_at = now(); l.touched_at = l.touched_at ?? now() }
 }
 
-mutation touch(id: Int) { update Lease l where l.id == id set { l.touched_at = std::now() } }
+mutation touch(id: Int) { update Lease l where l.id == id set { l.touched_at = now() } }

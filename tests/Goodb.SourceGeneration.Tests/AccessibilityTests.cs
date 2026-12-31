@@ -37,7 +37,7 @@ public sealed class AccessibilityTests
           writer: Writer
 
           rules {
-            postgres::policy(tenant_id == session::tenant)
+            postgres::policy(tenant_id == session.tenant)
             primary(shelf, number)
           }
         }

@@ -22,8 +22,8 @@ public sealed class SelectedMemberFormTests
     [Arguments("select u.team.name", "select { u.team.name }")]
     [Arguments("join t in Team on t.id == u.id select t.name", "select { t.name }")]
     [Arguments("left join t in Team on t.id == u.id select t?.name", "select { t?.name }")]
-    [Arguments("select u.email.Length + 1", "select { name = … }")]
-    [Arguments("select u.email.ToLower()", "select { name = … }")]
+    [Arguments("select length(u.email) + 1", "select { name = … }")]
+    [Arguments("select lower(u.email)", "select { name = … }")]
     public async Task A_member_alone_is_told_what_to_write(string rest, string written)
     {
         var messages = Messages($"query q() {{ from u in User {rest} }}");

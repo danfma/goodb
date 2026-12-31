@@ -73,7 +73,7 @@ public sealed class IndexCallTests
     [Arguments("index(lower(missing));", "ORM031")]
     [Arguments("index(lower(lower(email)));", "ORM692")]
     [Arguments("index(lower(email + name));", "ORM692")]
-    [Arguments("index(lower(session::tenant));", "ORM692")]
+    [Arguments("index(lower(session.tenant));", "ORM692")]
     [Arguments("index(lower(shop.id));", "ORM692")]
     [Arguments("index(part(email, 1)); index(part(email, 2));", "ORM032")]
     public async Task What_no_index_may_call_is_refused(string rule, string expected)

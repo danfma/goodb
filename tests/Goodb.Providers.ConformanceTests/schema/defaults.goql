@@ -22,8 +22,8 @@ entity Entry {
   hour: Time @default("13:45:00")
   doc: Json @default("{}")
   raw: JsonText @default("[1,2]")
-  created_at: DateTime @default(std::now())
-  updated_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
+  updated_at: DateTime @default(now())
   tag: String? @default("maybe")
   title: String
 }

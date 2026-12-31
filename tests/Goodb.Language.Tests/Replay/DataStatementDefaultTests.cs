@@ -170,7 +170,7 @@ public sealed class DataStatementDefaultTests
             """
             create module app
             create session who: Uuid
-            create entity Note { id: Int @primary; owner: Uuid @default(session::who) }
+            create entity Note { id: Int @primary; owner: Uuid @default(session.who) }
             insert Note n { n.id = 1 }
             """
         );
@@ -187,7 +187,7 @@ public sealed class DataStatementDefaultTests
             """
             create module app
             create session who: Uuid
-            create entity Note { id: Int @primary; owner: Uuid @default(session::who) }
+            create entity Note { id: Int @primary; owner: Uuid @default(session.who) }
             insert Note n { n.id = 1; n.owner = "00000000-0000-0000-0000-000000000001" }
             """
         );

@@ -386,20 +386,20 @@ create session tenant: String;
 
 create entity Note {
   id: Uuid @primary;
-  tenant: String @default(session::tenant);
+  tenant: String @default(session.tenant);
 
   rules {
-    postgres::policy(tenant == session::tenant);
+    postgres::policy(tenant == session.tenant);
   }
 }
 -->
 ```goml
 module app
 
-alter entity Note { remove postgres::policy(tenant == session::tenant) }
+alter entity Note { remove postgres::policy(tenant == session.tenant) }
 
 declare {
-  alter entity Note { alter tenant: String @postgres::column_type("inet") @default(session::tenant) }
+  alter entity Note { alter tenant: String @postgres::column_type("inet") @default(session.tenant) }
 }
 run {
   postgres::sql {
@@ -410,7 +410,7 @@ run {
   }
 }
 
-alter entity Note { add postgres::policy(tenant == session::tenant) }
+alter entity Note { add postgres::policy(tenant == session.tenant) }
 ```
 
 Taking the policy off needs `--allow-destructive`. Goodb does not notice a default that was not put back.

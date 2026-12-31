@@ -164,7 +164,7 @@ public sealed class CreateAcrossModulesTests(string of)
     public async Task A_session_value_is_read_in_its_own_module_alone()
     {
         const string read =
-            "entity Item { id: Int @primary; tenant: Int; rules { postgres::policy(tenant == session::tenant) } }";
+            "entity Item { id: Int @primary; tenant: Int; rules { postgres::policy(tenant == session.tenant) } }";
 
         var before = Created(
             [],

@@ -208,7 +208,7 @@ public sealed class InsertCountTests
                   p.words = 1
                   p.price = 10
                   p.done = false
-                  p.created = std::now()
+                  p.created = now()
                   p.order = 1
                   p.writer = a
                 }
@@ -243,11 +243,11 @@ public sealed class InsertCountTests
 
                     entity Log {
                       id: Uuid @primary
-                      tenant_id: Uuid @default(session::tenant_id)
+                      tenant_id: Uuid @default(session.tenant_id)
                       message: String
 
                       rules {
-                        postgres::policy(tenant_id == session::tenant_id)
+                        postgres::policy(tenant_id == session.tenant_id)
                         postgres::policy(true, to: "writer", for: "insert")
                       }
                     }

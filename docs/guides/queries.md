@@ -199,7 +199,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
 | `at in zone "UTC"`, `at in zone tz` | [What the clocks of a time zone show](#the-day-of-an-instant) at a `DateTime`, a `LocalDateTime`. |
-| `std::now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
+| `now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
 
@@ -263,9 +263,9 @@ A value that an `insert` or an `update` assigns directly, not computed, is refus
 [schema](schema-basics.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others, a JSON document included. Two literals
 compared with each other are texts.
 
-### `std::now()`
+### `now()`
 
-`std::now()` is the instant by the clock of the database, compared and computed with as a `DateTime`:
+`now()` is the instant by the clock of the database, compared and computed with as a `DateTime`:
 
 <!-- example:goql
 entity Session {
@@ -277,34 +277,34 @@ entity Session {
 ```goql
 query expired_sessions() {
   from s in Session
-  where s.expires_at < std::now()
+  where s.expires_at < now()
   select s
 }
 
 mutation close_expired() {
   update Session s
-  where s.expires_at < std::now()
-  set { s.closed_at = std::now() }
+  where s.expires_at < now()
+  set { s.closed_at = now() }
 }
 ```
 
-It goes where a `DateTime` goes: `where`, a computed value such as `s.closed_at ?? std::now()`, and an assignment. An
-assignment of `std::now()` alone also takes a `String`, as [Values The Schema Fills](types-and-constraints.md#datetime) says. It
+It goes where a `DateTime` goes: `where`, a computed value such as `s.closed_at ?? now()`, and an assignment. An
+assignment of `now()` alone also takes a `String`, as [Values The Schema Fills](types-and-constraints.md#datetime) says. It
 is no `LocalDateTime` (`ORM048`), `Date` or `Time`, it takes no arithmetic, and a `@check` does not read it: SQLite takes no
 clock in a constraint. As any condition, one must read a member of the row (`ORM071`).
 
 The two databases agree within a statement and not within a transaction:
 
-| Two `std::now()` in | PostgreSQL | SQLite |
+| Two `now()` in | PostgreSQL | SQLite |
 | --- | --- | --- |
 | One statement, on every row | The same instant | The same instant |
 | Two statements of one transaction, such as the commands of an [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) block | The same instant: that at which the transaction began | Each statement reads the clock again |
 | Two transactions | Each has its own | Each has its own |
 
-So on PostgreSQL, inside a long transaction, `std::now()` stays behind: a row that was written with a later time of the
+So on PostgreSQL, inside a long transaction, `now()` stays behind: a row that was written with a later time of the
 application, or committed by others since the transaction began, can be after it. SQLite's clock stops at the millisecond
-while a `DateTime` holds microseconds, so a value written less than a millisecond before can also be after `std::now()`.
-Do not rely on `==` with `std::now()`.
+while a `DateTime` holds microseconds, so a value written less than a millisecond before can also be after `now()`.
+Do not rely on `==` with `now()`.
 
 The clock is that of the database: the machine of the server for PostgreSQL, the process itself for SQLite. The time zone
 of the session changes nothing, because a `DateTime` is an instant.
@@ -345,7 +345,7 @@ query sales_by_month() {
 | `Date` | `year`, `month` and `day` (each an `Int`) |
 | `DateTime` | None: `s.sold_at.date` is `ORM678`. No zone is assumed, neither UTC nor that of the server. |
 
-- The zone is a literal, a parameter, a member (`s.shop.tz`) or a value of the session (`session::tz`). It is a name of IANA,
+- The zone is a literal, a parameter, a member (`s.shop.tz`) or a value of the session (`session.tz`). It is a name of IANA,
   such as `America/Sao_Paulo` or `UTC`, and neither an abbreviation (`BRT`), an offset (`-03:00`) nor a file under
   `posix/` or `right/`.
 - A constant that names no zone, written after `in zone` or in the `let` that is named there, is a build error (`ORM677`).
@@ -607,7 +607,7 @@ written in a [check and a policy](types-and-constraints.md#check-constraints), a
 ```goql
 query posts_by_weight(bonus: Int) {
   from p in Post
-  order by p.author.name, p.title.Length * 2 + bonus descending, p.summary ?? p.title
+  order by p.author.name, length(p.title) * 2 + bonus descending, p.summary ?? p.title
   select p
 }
 ```
@@ -902,7 +902,7 @@ mutation refresh_customer_totals() {
 - **It has no policies.** What it keeps is what its owner read, and who may read the view reads all of it. So one that reads an entity
   with a policy is refused, through other views too (`ORM688`), and the database is asked for row level security that the schema does not say before the view is
   made, at the end of every migration, and when `EnsureCreated` finds the view there (`ORM699`).
-- It takes no `std::now()`, which would be the time of the last `refresh`.
+- It takes no `now()`, which would be the time of the last `refresh`.
 - It is made with its rows, which takes as long as its query does.
 
 ## Lists And Explicit Streams (`stream query`)

@@ -237,7 +237,7 @@ public sealed class RefusedReferenceColumnsTests
     [Arguments("unique(room, id)")]
     [Arguments("index(room, id)")]
     [Arguments("check(room is not null)")]
-    [Arguments("postgres::policy(room == session::tenant)")]
+    [Arguments("postgres::policy(room == session.tenant)")]
     public async Task Rules_referencing_a_refused_reference_do_not_report_follow_up_errors(
         string rule
     )
@@ -569,7 +569,7 @@ public sealed class RefusedReferenceColumnsTests
                   c: C by (missing)
                   rules {
                     unique(c, id)
-                    postgres::policy(tenant == session::tenant)
+                    postgres::policy(tenant == session.tenant)
                   }
                 }
                 """
@@ -584,7 +584,7 @@ public sealed class RefusedReferenceColumnsTests
                   b: B by (c, id)
                   rules {
                     unique(b, id)
-                    postgres::policy(tenant == session::tenant)
+                    postgres::policy(tenant == session.tenant)
                   }
                 }
                 """

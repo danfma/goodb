@@ -98,7 +98,7 @@ public sealed class ReplaySqliteNameTests
             + "b\") }\nkeep entity A"
     )]
     [Arguments(
-        "create module app\ncreate session operator_id: Int\ncreate entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id); postgres::policy(true, to: \""
+        "create module app\ncreate session operator_id: Int\ncreate entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id); postgres::policy(true, to: \""
             + Long
             + "a\") } }"
     )]

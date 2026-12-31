@@ -399,7 +399,7 @@ public sealed class PostgreSqlAloneUseCases
 
         await File.WriteAllTextAsync(
             solution.PathOf("App", "migrations/0002_normalize.goml"),
-            "module todo\nupdate Task t where t.title != \"\" set { t.title = t.title.ToLower() }\n"
+            "module todo\nupdate Task t where t.title != \"\" set { t.title = lower(t.title) }\n"
         );
 
         await run.RunAsync("lock");

@@ -34,7 +34,7 @@ public sealed class AdoptedPolicyConformanceTests
         + Members
         + " rules { primary(tenant_id, id); } }";
 
-    private const string Policy = "postgres::policy(tenant_id == session::tenant_id);";
+    private const string Policy = "postgres::policy(tenant_id == session.tenant_id);";
 
     private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\");";
 
@@ -158,9 +158,9 @@ public sealed class AdoptedPolicyConformanceTests
         string[] migrations =
         [
             External,
-            Adopted.Replace("session::tenant_id)", "session::tenant_id, name: \"own\")"),
+            Adopted.Replace("session.tenant_id)", "session.tenant_id, name: \"own\")"),
             "module app; create "
-                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; rules { postgres::policy(tenant_id == session::tenant_id) } }",
+                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; rules { postgres::policy(tenant_id == session.tenant_id) } }",
             "module app; declare { alter @table(\"label\") entity Brand } "
                 + "run { postgres::sql { ALTER TABLE app.brand RENAME TO label; } }",
         ];
@@ -269,8 +269,8 @@ public sealed class AdoptedPolicyConformanceTests
     public async Task No_name_of_a_policy_ends_the_comment_that_it_is_in(string lineEnd)
     {
         var adopted = Adopted.Replace(
-            "session::tenant_id)",
-            $"session::tenant_id, name: \"own{lineEnd}SELECT 1;\")",
+            "session.tenant_id)",
+            $"session.tenant_id, name: \"own{lineEnd}SELECT 1;\")",
             StringComparison.Ordinal
         );
 

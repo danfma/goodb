@@ -12,7 +12,7 @@ public sealed class CompletionPlaceTests
     private const string Local = """
         scalar Code extending String @max_length(3)
         trait Named { name: String }
-        abstract entity Stamped { stamp: DateTime @default(std::now()) }
+        abstract entity Stamped { stamp: DateTime @default(now()) }
         entity Local { id: Uuid @primary }
 
         """;

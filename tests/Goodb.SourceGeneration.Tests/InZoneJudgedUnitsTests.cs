@@ -103,7 +103,7 @@ public sealed class InZoneJudgedUnitsTests
     public async Task A_value_of_the_session_is_judged_before_the_first_statement(string form) =>
         await AssertJudged(
             Units[form].Replace("({P}, ", "(").Replace("({P})", "()"),
-            "session::tz",
+            "session.tz",
             "__appSessionValues.Tz"
         );
 
@@ -119,7 +119,7 @@ public sealed class InZoneJudgedUnitsTests
     public async Task A_value_of_the_session_in_an_optional_filter_is_judged() =>
         await AssertJudged(
             "query run(year: Int? = null) { from s in Sale where (s.sold_at in zone {Z}).year == year when year select s }",
-            "session::tz",
+            "session.tz",
             "__appSessionValues.Tz"
         );
 
@@ -215,7 +215,7 @@ public sealed class InZoneJudgedUnitsTests
               id: Int @primary
               owner: String
               sold_at: DateTime
-              rules { postgres::policy(owner == session::tz) }
+              rules { postgres::policy(owner == session.tz) }
             }
 
             {{unit}}

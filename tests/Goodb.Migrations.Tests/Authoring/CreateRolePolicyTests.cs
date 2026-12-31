@@ -5,7 +5,7 @@ public class CreateRolePolicyTests
 {
     private const string Session = "module app; session tenant_id: Uuid;";
 
-    private const string General = "postgres::policy(tenant_id == session::tenant_id)";
+    private const string General = "postgres::policy(tenant_id == session.tenant_id)";
 
     private const string Dispatcher = "postgres::policy(true, to: \"dispatcher\", name: \"all\")";
 

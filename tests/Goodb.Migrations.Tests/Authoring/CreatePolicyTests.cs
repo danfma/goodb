@@ -5,9 +5,9 @@ public class CreatePolicyTests
 {
     private const string Session = "module app; session tenant_id: Uuid;";
 
-    private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
+    private const string Member = "tenant_id: Uuid @default(session.tenant_id);";
 
-    private const string Tenant = "postgres::policy(tenant_id == session::tenant_id)";
+    private const string Tenant = "postgres::policy(tenant_id == session.tenant_id)";
 
     private static string Schema(string rules, string members = Member)
     {
@@ -26,7 +26,7 @@ public class CreatePolicyTests
         await Assert.That(text).Contains("create session tenant_id: Uuid");
         await Assert.That(text).Contains("create entity Note {");
         await Assert.That(text).Contains($"{Tenant}");
-        await Assert.That(text).Contains("@default(session::tenant_id)");
+        await Assert.That(text).Contains("@default(session.tenant_id)");
     }
 
     [Test]
@@ -80,12 +80,12 @@ public class CreatePolicyTests
     {
         var text = Schemas.Created(
             [First($"{Tenant};")],
-            Schema($"{Tenant}; postgres::policy(level <= 3 && tenant_id == session::tenant_id);")
+            Schema($"{Tenant}; postgres::policy(level <= 3 && tenant_id == session.tenant_id);")
         );
 
         await Assert
             .That(Lines(text))
-            .Contains("add postgres::policy(level <= 3 && tenant_id == session::tenant_id)");
+            .Contains("add postgres::policy(level <= 3 && tenant_id == session.tenant_id)");
     }
 
     [Test]
@@ -105,12 +105,12 @@ public class CreatePolicyTests
     {
         var text = Schemas.Created(
             [First($"{Tenant};")],
-            Schema("postgres::policy(tenant_id == session::tenant_id || level == 0);")
+            Schema("postgres::policy(tenant_id == session.tenant_id || level == 0);")
         );
 
         await Assert
             .That(Lines(text))
-            .Contains("add postgres::policy(tenant_id == session::tenant_id || level == 0)");
+            .Contains("add postgres::policy(tenant_id == session.tenant_id || level == 0)");
 
         await Assert
             .That(Lines(text))
@@ -121,7 +121,7 @@ public class CreatePolicyTests
     public async Task A_policy_that_holds_on_fewer_databases_keeps_the_stricter_one()
     {
         var text = Schemas.Created(
-            [First("policy(tenant_id == session::tenant_id);")],
+            [First("policy(tenant_id == session.tenant_id);")],
             Schema($"{Tenant};")
         );
 

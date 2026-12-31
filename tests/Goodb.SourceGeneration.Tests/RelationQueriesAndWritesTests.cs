@@ -748,7 +748,7 @@ public sealed class RelationQueriesAndWritesTests
             mutation trim_room_code(id: Uuid, room: String) {
               update Booking b
               where b.id == id
-              set { b.room.code = room.Trim() }
+              set { b.room.code = trim(room) }
             }
             """;
 

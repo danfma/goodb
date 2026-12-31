@@ -23,7 +23,7 @@ public class FunctionColumnTypeTests
     [Arguments("typed(e.period)", "\"pg_catalog\".\"upper_inf\"(\"period\")")]
     [Arguments("typed(e.note)", "\"pg_catalog\".\"upper_inf\"(\"note\"::daterange)")]
     [Arguments("typed(x)", "\"pg_catalog\".\"upper_inf\"($1::daterange)")]
-    [Arguments("typed(session::window)", "\"pg_catalog\".\"upper_inf\"($1::daterange)")]
+    [Arguments("typed(session.window)", "\"pg_catalog\".\"upper_inf\"($1::daterange)")]
     [Arguments("typed(\"empty\")", "\"pg_catalog\".\"upper_inf\"($1::daterange)")]
     [Arguments(
         "typed(hull(e.period, x))",

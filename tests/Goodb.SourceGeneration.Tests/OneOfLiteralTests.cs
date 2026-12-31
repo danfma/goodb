@@ -83,8 +83,8 @@ public sealed class OneOfLiteralTests
     [Arguments("query q() { from u in User where u.level == -1 || u.level == 5 select u }")]
     [Arguments("query q() { from u in User where u.rate == 1.50 || u.rate == 2.0 select u }")]
     [Arguments("query q() { from u in User where u.level < 3 select u }")]
-    [Arguments("query q() { from u in User where u.role.ToLower() == \"admin\" select u }")]
-    [Arguments("query q() { from u in User where u.role.Length == 2 select u }")]
+    [Arguments("query q() { from u in User where lower(u.role) == \"admin\" select u }")]
+    [Arguments("query q() { from u in User where length(u.role) == 2 select u }")]
     [Arguments(
         "query q() { from u in User where u.role != u.free && u.free == \"Boss\" select u }"
     )]

@@ -107,12 +107,12 @@ public sealed class ProjectDatabasesTests
 
     // 215: SQLite holds no policy, so one that every database has to hold is an error at its place.
     [Test]
-    [Arguments("Sqlite", "policy(t == session::t)", "ORM696")]
-    [Arguments("Sqlite", "postgres::policy(t == session::t)", "")]
-    [Arguments("Sqlite", "postgres::policy(t == session::t); policy(n == session::n)", "ORM696")]
-    [Arguments("Sqlite", "policy(t == session::t); policy(n == session::n)", "ORM696,ORM696")]
-    [Arguments("PostgreSql", "policy(t == session::t)", "")]
-    [Arguments("PostgreSql|Sqlite", "policy(t == session::t)", "")]
+    [Arguments("Sqlite", "policy(t == session.t)", "ORM696")]
+    [Arguments("Sqlite", "postgres::policy(t == session.t)", "")]
+    [Arguments("Sqlite", "postgres::policy(t == session.t); policy(n == session.n)", "ORM696")]
+    [Arguments("Sqlite", "policy(t == session.t); policy(n == session.n)", "ORM696,ORM696")]
+    [Arguments("PostgreSql", "policy(t == session.t)", "")]
+    [Arguments("PostgreSql|Sqlite", "policy(t == session.t)", "")]
     public async Task SQLite_alone_is_refused_a_policy_of_every_database(
         string value,
         string rules,
@@ -154,7 +154,7 @@ public sealed class ProjectDatabasesTests
     public async Task A_policy_of_a_trait_that_no_entity_extends_is_refused()
     {
         const string schema =
-            "module app\nsession t: Uuid\ntrait Owned { t: Uuid; rules { policy(t == session::t) } }";
+            "module app\nsession t: Uuid\ntrait Owned { t: Uuid; rules { policy(t == session.t) } }";
 
         await Assert.That(Ids(Run("Sqlite", former: null, schema))).IsEqualTo("ORM696");
     }
@@ -170,7 +170,7 @@ public sealed class ProjectDatabasesTests
               id: Int @primary
               t: Uuid
               tags: Set<String>(table: "tags")
-              rules { policy(t == session::t) }
+              rules { policy(t == session.t) }
             }
             """;
 
@@ -272,13 +272,13 @@ public sealed class ProjectDatabasesTests
     [Arguments("ORM386", "postgres::extension pg_trgm @schema(\"" + Long + "a\")")]
     [Arguments(
         "ORM520",
-        "entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id); postgres::policy(id == session::operator_id, to: \""
+        "entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id); postgres::policy(id == session.operator_id, to: \""
             + Long
             + "a\", name: \"p\") } }"
     )]
     [Arguments(
         "ORM522",
-        "entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id); postgres::policy(id == session::operator_id, to: \"r\", name: \""
+        "entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id); postgres::policy(id == session.operator_id, to: \"r\", name: \""
             + Long
             + "a\"); postgres::policy(true, to: \"r\", name: \""
             + Long
@@ -286,11 +286,11 @@ public sealed class ProjectDatabasesTests
     )]
     [Arguments(
         "ORM522",
-        "entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id); postgres::policy(id == session::operator_id, to: \"r\", name: \"p\"); postgres::policy(true, to: \"r\", name: \"p\") } }"
+        "entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id); postgres::policy(id == session.operator_id, to: \"r\", name: \"p\"); postgres::policy(true, to: \"r\", name: \"p\") } }"
     )]
     [Arguments(
         "ORM359",
-        "entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id, name: \"p\"); postgres::policy(session::operator_id == id, name: \"q\") } }"
+        "entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id, name: \"p\"); postgres::policy(session.operator_id == id, name: \"q\") } }"
     )]
     public async Task SQLite_alone_is_told_no_limit_of_PostgreSQL(string expected, string declared)
     {
@@ -311,7 +311,7 @@ public sealed class ProjectDatabasesTests
         "entity A { id: Int @primary } entity B { id: Int @primary; a: A @foreign_key(name: \"\") }"
     )]
     [Arguments(
-        "entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id); postgres::policy(id == session::operator_id, to: \"public\") } }"
+        "entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id); postgres::policy(id == session.operator_id, to: \"public\") } }"
     )]
     [Arguments("entity A { id: Int @primary; one: Int @column(\"c\"); two: Int @column(\"C\") }")]
     public async Task SQLite_alone_is_told_the_rules_of_the_language(string declared)

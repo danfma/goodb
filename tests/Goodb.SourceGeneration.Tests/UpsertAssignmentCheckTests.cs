@@ -24,7 +24,7 @@ public sealed class UpsertAssignmentCheckTests
     [Arguments("a.created = 1", "ORM046 '1':")]
     [Arguments("a.created = \"2024-01-31T10:00:00\"", "ORM046")]
     [Arguments("a.created = local", "ORM048")]
-    [Arguments("a.words = std::now()", "ORM058")]
+    [Arguments("a.words = now()", "ORM058")]
     [Arguments("a.words = d == f ? 1 : 2", "ORM065")]
     [Arguments("a.words = a.created == local ? 1 : 2", "ORM048")]
     [Arguments("a.words = a.created == \"yesterday\" ? 1 : 2", "ORM271")]

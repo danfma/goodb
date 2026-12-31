@@ -19,7 +19,7 @@ public sealed class BytesTypeTests
                 """
                 entity Sized { id: Uuid @primary; data: Bytes @min_length(1) @max_length(9); seal: Bytes? @length(32, 32) }
                 query sizes(all: List<Bytes>) {
-                  from f in File where f.data in all select { size = f.data.Length; written = f.data.Length() }
+                  from f in File where f.data in all select { size = length(f.data); written = length(f.data) }
                 }
                 """
             )
@@ -52,12 +52,12 @@ public sealed class BytesTypeTests
     [Arguments("query q(v: String) { from f in File where f.data == v select f }")]
     [Arguments("query q(v: Bytes) { from f in File where f.name == v select f }")]
     [Arguments("query q(v: Bytes) { from f in File where f.data.Contains(v) select f }")]
-    [Arguments("query q(v: Bytes) { from f in File where f.data.StartsWith(v) select f }")]
-    [Arguments("query q() { from f in File select { v = f.data.ToLower() } }")]
+    [Arguments("query q(v: Bytes) { from f in File where starts_with(f.data, v) select f }")]
+    [Arguments("query q() { from f in File select { v = lower(f.data) } }")]
     [Arguments("query q() { from f in File select { v = f.data + 1 } }")]
     [Arguments("query q(v: Bytes) { from f in File select { v = f.data + v } }")]
     [Arguments("query q() { from f in File select { v = -f.data } }")]
-    [Arguments("query q() { from f in File select { v = f.name.Length() } }")]
+    [Arguments("query q() { from f in File select { v = length(f.name) } }")]
     [Arguments("query q() { from g in File select { m = max(from f in File select f.data) } }")]
     [Arguments("mutation m() { insert File f { f.id = 1; f.data = \"00\"; f.name = \"a\" } }")]
     [Arguments("mutation m() { insert File f { f.id = 1; f.data = 0; f.name = \"a\" } }")]

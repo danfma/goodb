@@ -17,7 +17,7 @@ public sealed class ReferenceKeyReadTests
 
         session buffet_id: Int
 
-        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); rules { postgres::policy(id == session::buffet_id) } }
+        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); rules { postgres::policy(id == session.buffet_id) } }
         entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; n: Int }
 
         entity Shelf { buffet: Buffet; number: Int; label: String; rules { primary(buffet, number) } }
@@ -30,7 +30,7 @@ public sealed class ReferenceKeyReadTests
 
     [Test]
     [Arguments("query q(id: Int) { from l in Line where l.buffet.id == id select l }")]
-    [Arguments("query q() { from l in Line where l.buffet.id == session::buffet_id select l }")]
+    [Arguments("query q() { from l in Line where l.buffet.id == session.buffet_id select l }")]
     [Arguments("query q() { from l in Line order by l.buffet.id, l.spare.id select l }")]
     [Arguments("query q() { from l in Line select { a = l.buffet.id; b = l.spare.id } }")]
     [Arguments("query q() { from l in Line let a = l.buffet.id; where a > 1 select { a = a } }")]
@@ -50,7 +50,7 @@ public sealed class ReferenceKeyReadTests
     [Arguments("mutation m(id: Int) { update Line l where l.buffet.id == id set { l.n = 1 } }")]
     [Arguments("mutation m(id: Int) { delete Line l where l.spare.id == id }")]
     [Arguments(
-        "mutation m() { update Line l where l.buffet.id == session::buffet_id set { l.n = 1 } returning l }"
+        "mutation m() { update Line l where l.buffet.id == session.buffet_id set { l.n = 1 } returning l }"
     )]
     public async Task A_member_of_the_key_is_read_from_the_row(string unit)
     {

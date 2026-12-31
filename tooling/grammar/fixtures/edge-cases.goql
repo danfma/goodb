@@ -82,8 +82,8 @@ mutation purge(name: String) {
 stream query text_and_numbers(x: String, n: Int) {
   from b in Book
   where !b.title.Contains(x) && b.title like "a\\%_%" && b.pages -1 > -n * (b.pages + 2) % 3
-  where (n > 0 ? b.title.Trim().ToLower() : b.subtitle ?? "none").StartsWith("a")
-  order by b.editor.name ?? "", b.pages / 2 descending, b.title.Length ascending
+  where starts_with((n > 0 ? lower(trim(b.title)) : b.subtitle ?? "none"), "a")
+  order by b.editor.name ?? "", b.pages / 2 descending, length(b.title) ascending
   select { total = b.pages * b.price - 1.5; label = b.title + " (" + b.author.name + ")" }
 }
 
@@ -176,7 +176,7 @@ entity Purchase extending Timestamped {
 # 029: values that the schema fills, and `overwrite` over them. `overwrite` is also a name.
 entity Order {
   id: Long @primary @generated
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   status: String @default("open")
   priority: Int @default(-1)
   visible: Bool @default(true)
@@ -189,7 +189,7 @@ mutation import_order(id: Long, overwrite: Bool) {
     overwrite o.id = id
     overwrite o.version = 1
     o.overwrite = overwrite
-    overwrite.created_at = std::now()
+    overwrite.created_at = now()
   } returning o
 }
 

@@ -17,10 +17,10 @@ public sealed class RowLockFeatureEmitTests
 
             session tenant: Uuid
 
-            entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session::tenant) } }
+            entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session.tenant) } }
 
             query take_jobs() {
-              from j in Job where j.tenant == session::tenant order by j.id for update skip locked select j
+              from j in Job where j.tenant == session.tenant order by j.id for update skip locked select j
             }
             """;
 

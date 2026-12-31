@@ -477,7 +477,7 @@ public sealed class CompletionRefusedNameTests
         name switch
         {
             "new_id" => "new_id()",
-            "std::now" => "std::now()",
+            "std::now" => "now()",
             "into" => "into App.Built",
             "into X" => "into App.Built",
             _ => name,

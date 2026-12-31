@@ -17,7 +17,7 @@ query book_page(id: Uuid) {
 # Filters that are left out when the parameter is not given, and a page.
 query search(statuses: List<String>, size: Int, text: String? = null, offset: Int? = null) {
   from b in Book
-  where b.title.Contains(text) when text
+  where contains(b.title, text) when text
   where b.status in statuses && b.translator.id is null
   where b.title like "The %"
   order by b.price descending, b.title ascending
@@ -32,7 +32,7 @@ query ordered_books(country: String) {
   join b in Book on b.id == o.book.id
   left join r in Review on r.book.id == b.id
   let stars = r?.rating ?? 0
-  where o.customer.name.StartsWith("A") && b.author.country == country
+  where starts_with(o.customer.name, "A") && b.author.country == country
   order by o.placed_at, stars descending
   select distinct { title = b.title; buyer = o.customer.name; stars = stars; placed = o.placed_at }
 }
@@ -75,7 +75,7 @@ stream query book_cards() {
 group customers {
   query by_email(email: String) {
     from c in Customer
-    where c.email.Trim() == email
+    where trim(c.email) == email
     select c
   }
 
@@ -116,7 +116,7 @@ query find_books(title: String? = null, writer: String? = null, language: String
 # The value of the session, where a parameter could stand.
 stream query own_notes() {
   from n in ShopNote
-  where n.shop_id == session::shop_id && n.level <= session::reader_level
+  where n.shop_id == session.shop_id && n.level <= session.reader_level
   order by n.id
   select n
 }

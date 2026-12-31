@@ -54,7 +54,7 @@ stream query uploads_of(digests: List<Digest>) {
 stream query previous_or(fallback: Digest) {
   from u in Upload
   order by u.id
-  select { u.id;  digest = u.previous ?? fallback;  size = u.digest.Length }
+  select { u.id;  digest = u.previous ?? fallback;  size = length(u.digest) }
 }
 
 stream query shelf_uploads(id: Int) {

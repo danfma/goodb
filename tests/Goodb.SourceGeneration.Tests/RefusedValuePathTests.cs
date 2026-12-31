@@ -107,7 +107,7 @@ public sealed class RefusedValuePathTests
     )]
     [Arguments("index(n, where: nothing.year > 2000)", "nothing")]
     [Arguments(
-        "postgres::policy(at.year > 2000 && session::tz != \"\")",
+        "postgres::policy(at.year > 2000 && session.tz != \"\")",
         "a policy does not read the parts of a date or of a moment, such as 'at.year'; compare 'at' itself"
     )]
     public async Task An_index_and_a_policy_say_it_of_themselves(string rule, string message)
@@ -153,7 +153,7 @@ public sealed class RefusedValuePathTests
     [Test]
     public async Task A_policy_does_not_advise_comparing_a_JsonText()
     {
-        var result = Run("postgres::policy(text.total > 2 && session::tz != \"\")");
+        var result = Run("postgres::policy(text.total > 2 && session.tz != \"\")");
 
         await Assert.That(result).Contains("a policy does not read inside a JsonText");
         await Assert.That(result).DoesNotContain("compare 'text'");
@@ -162,14 +162,14 @@ public sealed class RefusedValuePathTests
     [Test]
     public async Task A_policy_still_advises_comparing_a_Json()
     {
-        var result = Run("postgres::policy(doc.total > 2 && session::tz != \"\")");
+        var result = Run("postgres::policy(doc.total > 2 && session.tz != \"\")");
 
         await Assert.That(result).Contains("compare 'doc' itself");
     }
 
     // The message names the rule that was written (#278).
     [Test]
-    [Arguments("postgres::policy(text == \"{}\" && session::tz != \"\")", "policy")]
+    [Arguments("postgres::policy(text == \"{}\" && session.tz != \"\")", "policy")]
     [Arguments("check(text == \"{}\")", "check")]
     public async Task A_comparison_of_a_JsonText_names_the_rule(string rule, string name)
     {

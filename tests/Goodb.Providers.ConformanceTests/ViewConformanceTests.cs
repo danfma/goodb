@@ -72,7 +72,7 @@ public sealed class ViewConformanceTests
     [Arguments("r.done == true")]
     [Arguments("r.code == \"0f8fad5b-d9cb-469f-a165-70867728950e\"")]
     [Arguments("r.at == \"2026-01-02T03:04:05Z\"")]
-    [Arguments("r.at < std::now()")]
+    [Arguments("r.at < now()")]
     [Arguments("r.wall == \"2026-01-02T03:04:05\"")]
     [Arguments("r.day == \"2026-01-02\"")]
     [Arguments("r.time == \"03:04:05\"")]

@@ -46,13 +46,13 @@ public sealed class ConflictKeepTests
 
         entity SecretTag {
           id: Int @primary
-          tenant_id: Int @default(session::tenant)
+          tenant_id: Int @default(session.tenant)
           name: String
           level: Int
 
           rules {
-            postgres::policy(tenant_id == session::tenant)
-            postgres::policy(level <= session::clearance)
+            postgres::policy(tenant_id == session.tenant)
+            postgres::policy(level <= session.clearance)
             unique(tenant_id, name)
           }
         }

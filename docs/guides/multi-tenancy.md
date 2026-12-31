@@ -12,10 +12,10 @@ module school
 session tenant_id: Uuid
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
@@ -28,7 +28,7 @@ entity Student extending TenantOwned {
 - `session tenant_id: Uuid` declares a value that a session holds. The setting of the database is `school.tenant_id`;
   `@setting("app.tenant_id")` after the type names another one, for a database that already has policies of this kind.
   The type is a value type, without `?`.
-- `session::tenant_id` reads it, in `policy`, `@default` and units.
+- `session.tenant_id` reads it, in `policy`, `@default` and units.
 - `postgres::policy(condition)` holds on PostgreSQL only. `policy(condition)` has to hold on every database. The
   condition is what `check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
   policy.
@@ -48,10 +48,10 @@ module school;
 session tenant_id: Uuid;
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid @default(session.tenant_id);
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session.tenant_id);
   }
 }
 -->
@@ -65,7 +65,7 @@ entity Secret extending TenantOwned {   // its own tenant, and no higher than it
   level: Int
 
   rules {
-    postgres::policy(level <= session::clearance)
+    postgres::policy(level <= session.clearance)
   }
 }
 ```
@@ -98,12 +98,12 @@ An application that keeps its own connection, and already sets these values itse
 [the session over that connection](#over-a-connection-that-sets-the-values-itself).
 
 A tenant may be kept in a column of [another type](custom-types-and-database-features.md#column-types), such as
-`tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: the session value stays a `Uuid`,
+`tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id)`: the session value stays a `Uuid`,
 and Goodb casts it where it meets the column.
 
-An `insert` that leaves out a member with `@default(session::name)` writes the value of the session. A key of another tenant,
+An `insert` that leaves out a member with `@default(session.name)` writes the value of the session. A key of another tenant,
 given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent. So does an
-`update` whose `where` says the tenant (`where p.tenant_id == session::tenant_id && p.id == id`). A policy does not count:
+`update` whose `where` says the tenant (`where p.tenant_id == session.tenant_id && p.id == id`). A policy does not count:
 an `update` that does not say the tenant can only compare the key with the row, so the statement throws the same
 exception, and [its transaction is over](shapes-joins-and-subqueries.md#a-key-of-another-owner).
 
@@ -114,12 +114,12 @@ The tenant may lead a key of several members, and still be left to the session:
 <!-- example:uses tenant_session -->
 ```goql
 entity Operation {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Uuid
   name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     primary(tenant_id, id)
   }
 }
@@ -229,11 +229,11 @@ depth requires the owner to be held by the policy too, add `force: true` to a ge
 ```goql
 entity Venue {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
 ```
@@ -275,12 +275,12 @@ session tenant_id: Uuid
 
 entity Message {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
   sent: Bool
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     postgres::policy(true, to: "dispatcher", name: "dispatcher_all")
   }
 }
@@ -320,7 +320,7 @@ foreach (var message in await session.PendingMessages(20))
   policy without `to:` is for every role. A dispatcher with `to:` `level > 2` and a session of a tenant reads the rows of
   level 3 and above, and those of the tenant.
 - A session without values passes for a role whose `to:` policy reads no `session::`. A role whose `to:` policy reads one
-  gives its values, as the application does. What a unit reads itself as `session::x`, a `@default(session::x)` included,
+  gives its values, as the application does. What a unit reads itself as `session.x`, a `@default(session.x)` included,
   still needs them.
 - A role has the policy when it **has the privileges** of the role of `to:`: the role itself, a role that inherits from
   it, or a member after `SET ROLE`. **Never grant the dispatcher role to the role of the application**: the application
@@ -346,11 +346,11 @@ session tenant_id: Uuid
 
 entity Message {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
     postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
   }
@@ -432,7 +432,7 @@ entity Shelf {
   id: Uuid
 
   rules {
-    postgres::policy(shop == session::shop_id)
+    postgres::policy(shop == session.shop_id)
     primary(shop, id)
   }
 }
@@ -440,7 +440,7 @@ entity Shelf {
 
 The build warns about a reference without them (`ORM360`). It warns about a `unique` constraint without the columns that
 the policy compares (`ORM361`): a refused insert would tell that the value exists in another tenant. A reference that
-shares the tenant holds its column, so a `unique` over that reference has it. Only `member == session::name`, alone or
+shares the tenant holds its column, so a `unique` over that reference has it. Only `member == session.name`, alone or
 joined by `&&`, counts as comparing a member.
 
 ## Migrations
@@ -476,7 +476,7 @@ The `goodb migration` command writes and applies session values and policies:
 A project whose `GoodbDatabases` is `Sqlite` alone is told of a `policy` by the build (`ORM696`), where it is written. Such
 a project has no isolation by the database: compare the session value in the `where` of each unit.
 
-`session::name` works in units and in `@default`: the value of the session is bound as a parameter, and a session
+`session.name` works in units and in `@default`: the value of the session is bound as a parameter, and a session
 without values throws. A column has no default of the database for it.
 
 Tests that run on SQLite prove nothing about isolation. Test it on PostgreSQL, with the role of the application, and two

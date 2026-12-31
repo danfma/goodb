@@ -7,7 +7,7 @@ namespace Goodb.Language.Tests.Replay;
 /// <summary>What tells one policy from another, and what a policy of the migration language may not say (041).</summary>
 public class PolicyIdentityTests
 {
-    private const string Tenant = "tenant_id == session::tenant_id";
+    private const string Tenant = "tenant_id == session.tenant_id";
 
     private const string Head = """
         create module app
@@ -101,13 +101,13 @@ public class PolicyIdentityTests
 
     [Test]
     [Arguments(
-        "create entity Other { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == owner_of(id) || tenant_id == session::tenant_id) } }"
+        "create entity Other { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == owner_of(id) || tenant_id == session.tenant_id) } }"
     )]
     [Arguments(
-        "alter entity Note { add policy(tenant_id == app::owner_of(id) && tenant_id == session::tenant_id) }"
+        "alter entity Note { add policy(tenant_id == app::owner_of(id) && tenant_id == session.tenant_id) }"
     )]
     [Arguments(
-        "declare { alter entity Note { add policy(owner_of(id) == session::tenant_id) } } run { postgres::sql { SELECT 1 } }"
+        "declare { alter entity Note { add policy(owner_of(id) == session.tenant_id) } } run { postgres::sql { SELECT 1 } }"
     )]
     public async Task A_call_of_a_function_in_a_policy_is_refused(string change)
     {

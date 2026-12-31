@@ -81,11 +81,11 @@ stream query typed() { from t in Typed order by t.id select t }
 # A policy that compares a member which may hold nothing: the database refuses the row that it would not give.
 entity Owned {
   id: Int @primary
-  owner: Int? @default(session::member)
+  owner: Int? @default(session.member)
   note: String?
 
   rules {
-    postgres::policy(owner == session::member)
+    postgres::policy(owner == session.member)
   }
 }
 
@@ -94,10 +94,10 @@ entity Keeper { id: Int @primary }
 # One that takes a missing value, as a member and as a reference.
 entity Reviewed {
   id: Int @primary
-  reviewer: Int? @default(session::member)
+  reviewer: Int? @default(session.member)
 
   rules {
-    postgres::policy(reviewer == session::member || reviewer is null)
+    postgres::policy(reviewer == session.member || reviewer is null)
   }
 }
 
@@ -106,7 +106,7 @@ entity Kept {
   keeper: Keeper?
 
   rules {
-    postgres::policy(keeper == session::member || keeper is null)
+    postgres::policy(keeper == session.member || keeper is null)
   }
 }
 
@@ -138,12 +138,12 @@ stream query kept() { from k in Kept order by k.id select k }
 
 # A shared member (040) that a policy compares, beside a reference that may be missing.
 entity Student {
-  tenant_id: Uuid @default(session::tenant)
+  tenant_id: Uuid @default(session.tenant)
   id: Int @primary
   name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
     unique(tenant_id, id)
   }
 }
@@ -154,19 +154,19 @@ entity Cohort {
   id: Int
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
     primary(tenant_id, id)
   }
 }
 
 entity Enrolment {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant)
+  tenant_id: Uuid @default(session.tenant)
   student: Student? by (tenant_id shared, id)
   cohort: Cohort? by (tenant_id shared, id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
   }
 }
 

@@ -18,7 +18,7 @@ public sealed class RuleMessageTests
     [Arguments("check(count(amount) > 0, name: \"c\")", "'check'")]
     [Arguments("check(\"count(amount) > 0\", name: \"c\")", "'check'")]
     [Arguments("check(fold(code) != \"\", name: \"c\")", "'check'")]
-    [Arguments("check(code == session::tenant && amount > 0, name: \"c\")", "'policy'")]
+    [Arguments("check(code == session.tenant && amount > 0, name: \"c\")", "'policy'")]
     [Arguments("index(code, where: count(amount) > 0, name: \"i\")", "'index'")]
     [Arguments("unique(code, where: fold(code) != \"\", name: \"u\")", "'unique'")]
     [Arguments("index(code, name: fold())", "'index'")]
@@ -288,11 +288,11 @@ public sealed class RuleMessageTests
     [Arguments("primary", "'primary' over an entity says which members: write 'primary(a, b)'")]
     [Arguments("unique(code, amount, using: \"gin\")", "write them on 'postgres::index'")]
     [Arguments(
-        "policy(code == session::tenant, to: \"r\")",
+        "policy(code == session.tenant, to: \"r\")",
         "write 'postgres::policy(…, to: \"…\")'"
     )]
     [Arguments(
-        "policy(code == session::tenant, force: true)",
+        "policy(code == session.tenant, force: true)",
         "write 'postgres::policy(…, force: true)'"
     )]
     public async Task A_rule_is_advised_as_a_rule(string rule, string expected)

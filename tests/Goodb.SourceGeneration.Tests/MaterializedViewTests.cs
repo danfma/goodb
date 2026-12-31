@@ -14,7 +14,7 @@ public sealed class MaterializedViewTests
           id: Int @primary
           tenant: Uuid
           text: String
-          rules { postgres::policy(tenant == session::tenant) }
+          rules { postgres::policy(tenant == session.tenant) }
         }
         """;
 
@@ -122,13 +122,13 @@ public sealed class MaterializedViewTests
 
     [Test]
     [Arguments(
-        "@materialized view Read { from a in Article where a.created < std::now() select { a.title } }"
+        "@materialized view Read { from a in Article where a.created < now() select { a.title } }"
     )]
     [Arguments(
-        "@materialized view Read { from a in Article select { a.title; late = count(from t in Tag where t.article.created < std::now()) } }"
+        "@materialized view Read { from a in Article select { a.title; late = count(from t in Tag where t.article.created < now()) } }"
     )]
     [Arguments(
-        "view Past { from a in Article where a.created < std::now() select { a.title } } @materialized view Read { from p in Past select { p.title } }"
+        "view Past { from a in Article where a.created < now() select { a.title } } @materialized view Read { from p in Past select { p.title } }"
     )]
     public async Task One_that_reads_the_time_is_an_error(string views)
     {
@@ -238,7 +238,7 @@ public sealed class MaterializedViewTests
             module store
             session shop: Int
             entity Open { id: Int @primary }
-            entity Sale { id: Int @primary; shop: Int; rules { postgres::policy(shop == session::shop) } }
+            entity Sale { id: Int @primary; shop: Int; rules { postgres::policy(shop == session.shop) } }
             entity Kept { id: Int @primary }
             """;
 

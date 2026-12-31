@@ -5,7 +5,7 @@ public class CreateTenantKeyTests
 {
     private const string Plain = "tenant_id: Uuid;";
 
-    private const string Defaulted = "tenant_id: Uuid @default(session::tenant_id);";
+    private const string Defaulted = "tenant_id: Uuid @default(session.tenant_id);";
 
     private static string Schema(string tenant) =>
         "module app; session tenant_id: Uuid; "
@@ -16,7 +16,7 @@ public class CreateTenantKeyTests
     [Test]
     public async Task The_first_migration_writes_the_default()
     {
-        await Assert.That(First(Defaulted)).Contains("@default(session::tenant_id)");
+        await Assert.That(First(Defaulted)).Contains("@default(session.tenant_id)");
     }
 
     [Test]

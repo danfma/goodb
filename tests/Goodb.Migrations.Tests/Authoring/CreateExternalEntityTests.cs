@@ -235,7 +235,7 @@ public sealed class CreateExternalEntityTests
                 + "external entity Seat { code: Int @primary } "
                 + "entity Ticket { id: Int @primary; seat: Seat; rules { "
                 + "check(\"seat_id > 0\", language: \"sql\", name: \"positive\"); "
-                + "postgres::policy(seat == session::tenant) } }"
+                + "postgres::policy(seat == session.tenant) } }"
         );
 
         var second = Created(
@@ -351,7 +351,7 @@ public sealed class CreateExternalEntityTests
             module platform
             session operator_id: Uuid
             @table("operator")
-            entity Operator { id: Uuid @primary; name: String; rules { postgres::policy(id == session::operator_id); postgres::policy(true, to: "auditor", name: "auditors") } }
+            entity Operator { id: Uuid @primary; name: String; rules { postgres::policy(id == session.operator_id); postgres::policy(true, to: "auditor", name: "auditors") } }
             """;
 
         var first = Created([], external);
@@ -375,7 +375,7 @@ public sealed class CreateExternalEntityTests
                   // makes it, take this block out and write the policy in the 'rules' block of the 'adopt' above.
                   // PostgreSQL joins permissive policies with OR: one that the table has widens this one. Drop it in this file
                   // too, in a statement of its own after this block: postgres::sql { DROP POLICY its_name ON its_table; }
-                  add postgres::policy(id == session::operator_id)
+                  add postgres::policy(id == session.operator_id)
                   // This policy gives its roles more rows than they see now; decide, then write:
                   // add postgres::policy(true, to: "auditor", name: "auditors")
                 }
@@ -396,7 +396,7 @@ public sealed class CreateExternalEntityTests
     )
     {
         const string managed =
-            "module m; session operator_id: Int; entity A { id: Int @primary; rules { postgres::policy(id == session::operator_id) } }";
+            "module m; session operator_id: Int; entity A { id: Int @primary; rules { postgres::policy(id == session.operator_id) } }";
 
         var target = Enum.Parse<TargetDatabase>(database);
         var first = CreatedFor(
@@ -406,7 +406,7 @@ public sealed class CreateExternalEntityTests
         );
         var second = CreatedFor(target, [first], managed);
 
-        await Assert.That(second).Contains("add postgres::policy(id == session::operator_id)");
+        await Assert.That(second).Contains("add postgres::policy(id == session.operator_id)");
         await Assert.That(second).DoesNotContain("postgres::sql");
         await Assert.That(second.Contains("PostgreSQL joins")).IsEqualTo(isTold);
         await Assert.That(second.Contains("block: sql { DROP POLICY")).IsEqualTo(isTold);

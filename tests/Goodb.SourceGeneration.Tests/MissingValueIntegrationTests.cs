@@ -19,9 +19,9 @@ public sealed class MissingValueIntegrationTests
 
         entity Student { id: Int @primary; tenant: Uuid; rules { unique(tenant, id) } }
 
-        entity Owned { id: Int @primary; owner: Int? @default(session::member); rules { postgres::policy(owner == session::member) } }
+        entity Owned { id: Int @primary; owner: Int? @default(session.member); rules { postgres::policy(owner == session.member) } }
 
-        entity Strict { id: Int @primary; owner: Int @default(session::member) }
+        entity Strict { id: Int @primary; owner: Int @default(session.member) }
 
         entity Enrolment { id: Int @primary; tenant: Uuid; student: Student? by (tenant shared, id) }
 
@@ -41,14 +41,14 @@ public sealed class MissingValueIntegrationTests
 
     [Test]
     [Arguments("query q(p: Int?) { from o in Owned where o.owner == p select o }")]
-    [Arguments("query q(p: Int?) { from o in Owned where session::member == p select o }")]
+    [Arguments("query q(p: Int?) { from o in Owned where session.member == p select o }")]
     [Arguments("query q(p: String?) { from a in Account where a.email == p select a }")]
-    [Arguments("query q(p: String?) { from a in Account where a.email.Contains(p) select a }")]
+    [Arguments("query q(p: String?) { from a in Account where contains(a.email, p) select a }")]
     [Arguments("query q(p: String?) { from b in Box select b { w = b.words[p] } }")]
     [Arguments("query q(p: String?) { from b in Box select b { t = b.titles[p] { text } } }")]
     [Arguments("query q(p: String?) { from b in Box where b.titles[p]?.text == \"x\" select b }")]
     [Arguments("query q(p: String?) { from b in Box where b.words[p] is null select b }")]
-    [Arguments("query q(p: String?) { from b in Box where b.locales.Contains(p) select b }")]
+    [Arguments("query q(p: String?) { from b in Box where p in b.locales select b }")]
     public async Task A_missing_parameter_is_not_sought_through_what_others_added(string unit)
     {
         var diagnostics = Filled.Diagnostics(Schema, unit);
@@ -58,10 +58,10 @@ public sealed class MissingValueIntegrationTests
 
     [Test]
     [Arguments(
-        "query q(p: Int?) { from o in Owned where o.owner == (p ?? session::member) select o }"
+        "query q(p: Int?) { from o in Owned where o.owner == (p ?? session.member) select o }"
     )]
     [Arguments(
-        "query q(p: Int?) { from o in Owned where p is null || o.owner == session::member select o }"
+        "query q(p: Int?) { from o in Owned where p is null || o.owner == session.member select o }"
     )]
     [Arguments("query q(p: String?) { from b in Box select b { w = b.words[p ?? \"en\"] } }")]
     [Arguments(

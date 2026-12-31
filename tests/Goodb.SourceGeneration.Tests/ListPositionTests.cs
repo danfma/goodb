@@ -316,7 +316,7 @@ public sealed class ListPositionTests
             """;
 
         const string Units =
-            "mutation add(id: Long) { insert Line l { l.id = id; l.day.at = std::now() } }";
+            "mutation add(id: Long) { insert Line l { l.id = id; l.day.at = now() } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();

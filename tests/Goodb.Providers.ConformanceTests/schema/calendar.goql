@@ -41,7 +41,7 @@ mutation add_meeting(id: Int, at: DateTime, host: Int) {
 mutation add_meeting_now(id: Int, host: Int) {
   insert Meeting m {
     m.id = id
-    m.at = std::now()
+    m.at = now()
     m.host.id = host
   } returning m
 }

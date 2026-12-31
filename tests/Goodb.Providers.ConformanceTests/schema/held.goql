@@ -57,14 +57,14 @@ mutation put_item(id: Int, n: Short, added: Byte) {
 # text functions
 stream query items_containing(part: Char) {
   from i in Item
-  where i.s.Contains(part)
+  where contains(i.s, part)
   order by i.id
   select i
 }
 
 stream query items_named(name: String) {
   from i in Item
-  where i.s.Trim().ToLower() == name.ToLower()
+  where lower(trim(i.s)) == lower(name)
   order by i.id
   select i
 }

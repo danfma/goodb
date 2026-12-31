@@ -10,7 +10,7 @@ public sealed class AbstractMemberRuleTests
     [Test]
     [Arguments("v: Int @default(\"x\");", "ORM058")]
     [Arguments("v: Byte @default(300);", "ORM058")]
-    [Arguments("v: String @default(std::now());", "ORM156")]
+    [Arguments("v: String @default(now());", "ORM156")]
     [Arguments("v: String @generated;", "ORM155")]
     [Arguments("v: Int? @primary @generated;", "ORM155")]
     [Arguments("v: Int? @concurrency;", "ORM157")]
@@ -28,7 +28,7 @@ public sealed class AbstractMemberRuleTests
 
     [Test]
     [Arguments("v: Int @default(\"x\");", "ORM058")]
-    [Arguments("v: String @default(std::now());", "ORM156")]
+    [Arguments("v: String @default(now());", "ORM156")]
     [Arguments("v: String @generated;", "ORM155")]
     [Arguments("v: Int? @concurrency;", "ORM157")]
     public async Task An_error_of_an_inherited_member_is_told_once(string member, string id)

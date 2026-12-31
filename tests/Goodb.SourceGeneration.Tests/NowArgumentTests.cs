@@ -10,11 +10,11 @@ public sealed class NowArgumentTests
     private const string Id = "id: Int @primary;";
 
     [Test]
-    [Arguments("at: DateTime @min(std::now());")]
-    [Arguments("at: DateTime @max(std::now());")]
-    [Arguments("at: DateTime @one_of(std::now());")]
-    [Arguments("at: DateTime @range(\"2024-01-01T00:00:00Z\", std::now());")]
-    [Arguments("at: DateTime @column(std::now());")]
+    [Arguments("at: DateTime @min(now());")]
+    [Arguments("at: DateTime @max(now());")]
+    [Arguments("at: DateTime @one_of(now());")]
+    [Arguments("at: DateTime @range(\"2024-01-01T00:00:00Z\", now());")]
+    [Arguments("at: DateTime @column(now());")]
     public async Task Now_belongs_to_default_alone(string member)
     {
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");

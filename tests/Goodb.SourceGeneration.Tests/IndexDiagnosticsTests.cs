@@ -25,9 +25,9 @@ public sealed class IndexDiagnosticsTests
     [Arguments("postgres::index(b, include: (b));", "ORM510", "in the key")]
     [Arguments("postgres::index(b, using: \"gin\", include: (s));", "ORM510", "no 'include:'")]
     [Arguments("sqlite::index(b);", "ORM510", "")]
-    [Arguments("index(b, where: std::now() == std::now());", "ORM509", "function")]
+    [Arguments("index(b, where: now() == now());", "ORM509", "function")]
     [Arguments("index(b, where: other.id.id == 1);", "ORM509", "")]
-    [Arguments("index(b, where: session::user == s);", "ORM357", "session::user")]
+    [Arguments("index(b, where: session.user == s);", "ORM357", "session.user")]
     [Arguments("index(b, name: \"n\"); index(s, name: \"n\");", "ORM032", "n")]
     [Arguments("index(b, name: \"n\"); index(b, name: \"N\");", "ORM032", "N")]
     [Arguments("unique(b, where: s > 0);", "ORM058", "String")]
@@ -171,7 +171,7 @@ public sealed class IndexDiagnosticsTests
     [Test]
     [Arguments("unique(b, where: s > 0);", "e.b", "ORM058")]
     [Arguments("unique(b, where: missing == 1);", "e.b", "ORM031")]
-    [Arguments("unique(b, where: std::now() == std::now());", "e.b", "ORM509")]
+    [Arguments("unique(b, where: now() == now());", "e.b", "ORM509")]
     [Arguments("unique(b, where: s > 0);", "e.b where e.s == \"x\"", "ORM058")]
     public async Task A_conflict_over_an_index_of_no_valid_condition_is_told_at_the_index(
         string annotations,

@@ -50,7 +50,7 @@ public sealed class ArithmeticDiagnosticsTests
     [Arguments("a.title += 1", "cannot be added to")]
     [Arguments("a.created += 1", "cannot be added to")]
     [Arguments("a.writer += n", "can only be replaced")]
-    [Arguments("a.created += std::now()", "is not a value to add")]
+    [Arguments("a.created += now()", "is not a value to add")]
     public async Task A_value_that_does_not_convert_is_refused(string assignment, string message)
     {
         var diagnostics = Update(assignment);
@@ -102,7 +102,7 @@ public sealed class ArithmeticDiagnosticsTests
             """
             mutation m(words: Int) {
               with t = (insert Article x { x.words = words; x.title = "t" } returning x.title)
-              insert Article a { a.words = t.Length; a.title = "u" }
+              insert Article a { a.words = length(t); a.title = "u" }
             }
             """
         );

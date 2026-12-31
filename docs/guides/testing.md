@@ -107,14 +107,14 @@ entity Note {
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
 mutation add_note(id: Uuid, body: String) {
   insert Note n {
     n.id = id
-    n.tenant_id = session::tenant_id
+    n.tenant_id = session.tenant_id
     n.body = body
   }
 }
@@ -640,7 +640,7 @@ A schema without policies and `session::` needs neither the `set_config` nor the
   (`JoinOrBeginTransactionAsync`, and a mutation with `with`, set a savepoint and work);
 - **it uses more than one connection**, such as sessions that it opens from a factory, a background worker, or two
   transactions that meet in a lock: another connection does not see the rows of your transaction;
-- **time matters**: `std::now()` is the time at which the transaction began, the same for the whole test;
+- **time matters**: `now()` is the time at which the transaction began, the same for the whole test;
 - **keys matter**: a `@generated` key that was rolled back is not given again.
 
 With session values, each statement that depends on them also costs one round trip more

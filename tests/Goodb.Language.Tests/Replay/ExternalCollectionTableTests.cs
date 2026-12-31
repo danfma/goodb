@@ -38,7 +38,7 @@ public sealed class ExternalCollectionTableTests
     {
         var said = Replayed.Said(
             "create module shop; create session tenant: Int; "
-                + $"create entity Customer {{ id: Int @primary; tenant: Int; {member} rules {{ postgres::policy(tenant == session::tenant); {policy} }} }}",
+                + $"create entity Customer {{ id: Int @primary; tenant: Int; {member} rules {{ postgres::policy(tenant == session.tenant); {policy} }} }}",
             $"module shop; alter entity Customer {{ {change} }}"
         );
 

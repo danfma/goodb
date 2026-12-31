@@ -18,11 +18,11 @@ public sealed class CommandPolicyEmitTests
 
         entity Student {
             id: Uuid @primary
-            tenant_id: Uuid @default(session::tenant_id)
+            tenant_id: Uuid @default(session.tenant_id)
             name: String
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id)
+              postgres::policy(tenant_id == session.tenant_id)
               postgres::policy(true, to: "janitor", for: "select")
               postgres::policy(true, to: "janitor", for: "insert", name: "janitor_insert")
             }
@@ -30,10 +30,10 @@ public sealed class CommandPolicyEmitTests
 
         entity Course {
             id: Uuid @primary
-            tenant_id: Uuid @default(session::tenant_id)
+            tenant_id: Uuid @default(session.tenant_id)
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id)
+              postgres::policy(tenant_id == session.tenant_id)
               postgres::policy(true, to: "janitor")
             }
         }

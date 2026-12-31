@@ -72,7 +72,7 @@ mutation add_product(id: Int, code: String, price: Decimal) {
 
 stream query orders_before_now() {
   from o in Order
-  let now = std::now()
+  let now = now()
   where o.day < "2100-01-01" && (o.id > 100 || now > "2000-01-01T00:00:00Z")
   order by o.id
   select { o.id; first = now; again = now }
@@ -80,11 +80,11 @@ stream query orders_before_now() {
 
 stream query latest_clock_of_orders() {
   from c in Customer
-  join o in Order on o.customer.id == c.id && std::now() > "2000-01-01T00:00:00Z"
+  join o in Order on o.customer.id == c.id && now() > "2000-01-01T00:00:00Z"
   order by c.id, o.id
   select {
     c.id
-    latest = max(from x in c.orders select std::now())
+    latest = max(from x in c.orders select now())
   }
 }
 
@@ -122,13 +122,13 @@ stream query chained(n: Int) {
   where four > n
   let label = o.code ?? "none"
   order by o.id
-  select { id = o.id; twice = twice; sum = four + twice; label = label; size = label.Length }
+  select { id = o.id; twice = twice; sum = four + twice; label = label; size = length(label) }
 }
 
 stream query names_of_owners() {
   from o in Order
   let owner = o.customer.name
-  let shout = owner.ToUpper()
+  let shout = upper(owner)
   where shout != "BOB"
   order by shout, o.id
   select { id = o.id; owner = owner; shout = shout }

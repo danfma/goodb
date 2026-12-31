@@ -46,7 +46,7 @@ public sealed class SizedTypeEmitTests
         entity Priced {
           id: Int @primary
           amount: Decimal(5, 2)?
-          fee: Decimal(5, 2) @default(session::rate)
+          fee: Decimal(5, 2) @default(session.rate)
         }
 
         entity Source {
@@ -377,12 +377,12 @@ public sealed class SizedTypeEmitTests
         "Within(other,"
     )]
     [Arguments(
-        "insert Priced p { p.id = id; p.amount = session::rate }",
+        "insert Priced p { p.id = id; p.amount = session.rate }",
         "Within(__appSessionValues.Rate,",
         "\"Priced.amount\""
     )]
     [Arguments(
-        "update Priced p where p.id == id set { p.amount = session::rate }",
+        "update Priced p where p.id == id set { p.amount = session.rate }",
         "Within(__appSessionValues.Rate,",
         "\"Priced.amount\""
     )]
@@ -469,7 +469,7 @@ public sealed class SizedTypeEmitTests
     )]
     [Arguments(
         "mutation write(id: Int, given: Decimal?) { insert Priced p matched by p.id { p.id = id; p.amount = 1 } "
-            + "else update { p.amount = given ?? session::rate } }",
+            + "else update { p.amount = given ?? session.rate } }",
         "DecimalPlaces.Within(__appSessionValues.Rate, 2, \"Priced.amount\""
     )]
     [Arguments(

@@ -17,17 +17,17 @@ public sealed class PolicyEmitTests
         session actor: String @setting("app.actor")
 
         trait TenantOwned {
-            tenant_id: Uuid @default(session::tenant_id)
+            tenant_id: Uuid @default(session.tenant_id)
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id)
+              postgres::policy(tenant_id == session.tenant_id)
             }
         }
 
         entity Student extending TenantOwned {
             id: Uuid @primary
             name: String
-            author: String @default(session::actor)
+            author: String @default(session.actor)
         }
 
         entity Note {
@@ -47,7 +47,7 @@ public sealed class PolicyEmitTests
 
         query of_tenant() {
             from n in Note
-            where n.id == session::tenant_id
+            where n.id == session.tenant_id
             select n
         }
 

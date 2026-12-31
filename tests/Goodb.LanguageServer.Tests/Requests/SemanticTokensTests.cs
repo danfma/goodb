@@ -201,7 +201,7 @@ public sealed class SemanticTokensTests
             "units.goql",
             "module shop\nquery q(count: Int, wanted: String) {\n  from u in User\n  "
                 + "where any(from b in u.books where b.title == wanted) && u.count == count\n  "
-                + "select { n = count(u.books); s = sum(from b in u.books select b.title.Length) }\n}\n"
+                + "select { n = count(u.books); s = sum(from b in u.books select length(b.title)) }\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");

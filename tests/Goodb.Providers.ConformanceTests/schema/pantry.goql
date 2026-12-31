@@ -138,7 +138,7 @@ stream query pantry_lines_of(buffet: Int) {
 
 stream query pantry_lines_of_session() {
   from l in Line
-  where l.buffet.id == session::buffet_id
+  where l.buffet.id == session.buffet_id
   order by l.id
   select l
 }
@@ -202,7 +202,7 @@ mutation pantry_serve(buffet: Int) {
 
 mutation pantry_serve_session(id: Int) {
   update Line l
-  where l.buffet.id == session::buffet_id && l.id == id
+  where l.buffet.id == session.buffet_id && l.id == id
   set { l.servings += 10 }
   returning l
 }

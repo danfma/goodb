@@ -64,7 +64,7 @@ mutation ship_product(id: Int, name: String, quantity: Int) {
   else update {
     p.units_in_stock -= quantity
     p.note = p.name + " shipped"
-    p.touched = std::now()
+    p.touched = now()
   }
   returning { p.units_in_stock; p.note }
 }

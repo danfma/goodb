@@ -23,7 +23,7 @@ public sealed class ViewTests
     )]
     [Arguments("from a in Article order by a.words take 3 select { a.title }")]
     [Arguments("from a in Article order by a.words pick 1 per a.writer select { a.title }")]
-    [Arguments("from a in Article where a.created < std::now() select { a.title }")]
+    [Arguments("from a in Article where a.created < now() select { a.title }")]
     [Arguments("from a in Article select distinct { a.title }")]
     [Arguments(
         "from a in Article group a by a.writer into g select { g.writer; total = sum(from a in g select a.price) }"
@@ -43,7 +43,7 @@ public sealed class ViewTests
     [Arguments(
         "query q() { from a in Article select { a.id; n = count(from t in Titles where t.title == a.title) } }"
     )]
-    [Arguments("view Brief { from t in Titles where t.title.Length < 9 select { t.title } }")]
+    [Arguments("view Brief { from t in Titles where length(t.title) < 9 select { t.title } }")]
     public async Task It_is_read_where_an_entity_is(string reader)
     {
         await Assert.That(UnitRun.Diagnostics($"{Titles}\n{reader}")).IsEmpty();
@@ -96,7 +96,7 @@ public sealed class ViewTests
         "an 'order by' that nothing keeps"
     )]
     [Arguments(
-        "from a in Article where a.id == session::tenant select { a.title }",
+        "from a in Article where a.id == session.tenant select { a.title }",
         "reads 'session::tenant'"
     )]
     [Arguments("from r in Read select { r.title }", "View 'Read' reads itself")]

@@ -241,7 +241,7 @@ public sealed class ValueCastTests
     [Arguments("from p in Part group p by p.quantity into g select { v = g.quantity as TYPE }")]
     [Arguments("from b in Box select b { number; v = b.inside.number as TYPE }")]
     [Arguments("from b in Box select b { number; v = b.part.quantity as TYPE }")]
-    [Arguments("from p in Part select p { id; v = session::share as TYPE }")]
+    [Arguments("from p in Part select p { id; v = session.share as TYPE }")]
     [Arguments("from p in Part select p { id; v = given as TYPE }")]
     [Arguments("from s in Slot select s { shelf; place; v = s.shelf as TYPE }")]
     [Arguments("from b in Box select b { number; v = b.slot.shelf as TYPE }")]

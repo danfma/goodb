@@ -320,8 +320,8 @@ public sealed class HoverTests
               select {
                 total = count(from b in Book where b.owner.id == u.id)
                 ok = all(from b in Book where b.owner.id == u.id select b.title != "")
-                letters = sum(from b in Book where b.owner.id == u.id select b.title.Length)
-                mean = average(from b in Book where b.owner.id == u.id select b.title.Length)
+                letters = sum(from b in Book where b.owner.id == u.id select length(b.title))
+                mean = average(from b in Book where b.owner.id == u.id select length(b.title))
                 first = min(from b in Book where b.owner.id == u.id select b.title)
                 last = max(from b in Book where b.owner.id == u.id select b.title)
               }
@@ -474,7 +474,7 @@ public sealed class HoverTests
 
             query grouped() {
               from b in Book
-              group { b.title; owner_name = b.owner.name } by b.owner, title_len = b.title.Length into g
+              group { b.title; owner_name = b.owner.name } by b.owner, title_len = length(b.title) into g
               select {
                 g.owner
                 g.title_len

@@ -125,7 +125,7 @@ public sealed class MapItemDiagnosticsTests
     }
 
     [Test]
-    [Arguments("from p in Product where p.names.ContainsKey(\"a\") select p")]
+    [Arguments("from p in Product where has_key(p.names, \"a\") select p")]
     [Arguments("from p in Product where p.names[\"a\"] == \"b\" select p")]
     [Arguments("from p in Product where count(p.names) > 0 select p")]
     [Arguments("from p in Product where any(from x in p.names where x == \"a\") select p")]

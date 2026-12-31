@@ -45,7 +45,7 @@ internal static class SeededRows
           id: Long @primary @generated
           sample: Sample
           state: String @default("new")
-          made: DateTime @default(std::now())
+          made: DateTime @default(now())
           said: DateTime
           version: Int @concurrency
           label: String @unique
@@ -93,11 +93,11 @@ internal static class SeededRows
           s.totals[-1] = 0.10
         }
 
-        insert Stamp s { s.sample.id = 2; s.said = std::now(); s.label = "by migration" }
+        insert Stamp s { s.sample.id = 2; s.said = now(); s.label = "by migration" }
 
-        insert Stamp s { s.sample.id = 2; s.said = std::now(); s.label = "removed" }
+        insert Stamp s { s.sample.id = 2; s.said = now(); s.label = "removed" }
 
-        insert Stamp s matched by s.label { s.sample.id = 2; s.said = std::now(); s.label = "by migration" }
+        insert Stamp s matched by s.label { s.sample.id = 2; s.said = now(); s.label = "by migration" }
           else discard
 
         update Stamp s where s.label == "removed" set { s.state = "gone" }

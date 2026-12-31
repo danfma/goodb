@@ -212,8 +212,8 @@ public sealed class SubqueryDiagnosticsTests
     public async Task A_member_named_and_read_twice_is_written_where_it_is_read()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "query q() { from a in Article let n = a.title.Length; where n > 0 order by n "
-                + "select distinct { v = a.title.Length } }"
+            "query q() { from a in Article let n = length(a.title); where n > 0 order by n "
+                + "select distinct { v = length(a.title) } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -342,10 +342,10 @@ public sealed class SubqueryDiagnosticsTests
 
     // std::now() is an expression like any other, also where the planners rewrite what reads it.
     [Test]
-    [Arguments("from a in Article let n = std::now(); where a.created < n select { x = n; y = n }")]
-    [Arguments("from a in Article select { n = max(from t in a.tags select std::now()) }")]
+    [Arguments("from a in Article let n = now(); where a.created < n select { x = n; y = n }")]
+    [Arguments("from a in Article select { n = max(from t in a.tags select now()) }")]
     [Arguments(
-        "from a in Article join t in Tag on t.article.id == a.id && a.created < std::now() select a"
+        "from a in Article join t in Tag on t.article.id == a.id && a.created < now() select a"
     )]
     public async Task The_clock_of_the_database_is_read_through_names_and_collections(string body)
     {

@@ -140,7 +140,7 @@ public sealed class EntityRulesTests
     [Arguments("entity E { id: Int @primary; rules { check(1 == 1); } }")]
     [Arguments("entity E { id: Int @primary; target: Target; rules { check(target > 0); } }")]
     [Arguments(
-        "entity E { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }"
+        "entity E { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }"
     )]
     public async Task Rules_that_belong_in_rules_are_accepted(string declaration)
     {

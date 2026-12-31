@@ -114,27 +114,27 @@ entity AutoTag {
 
 entity VaultEntry {
   id: Int @primary
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   name: String
   level: Int
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
-    postgres::policy(level <= session::clearance)
+    postgres::policy(tenant_id == session.tenant)
+    postgres::policy(level <= session.clearance)
     unique(tenant_id, name)
   }
 }
 
 entity GatedVault {
   id: Int @primary
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   name: String
   level: Int
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
     postgres::policy(true, to: "purge_select", for: "select")
     postgres::policy(true, to: "purge_insert", for: "insert")
     postgres::policy(true, to: "purge_update", for: "update")
@@ -515,7 +515,7 @@ mutation upsert_vault_insert_keep(id: Int, name: String, level: Int, body: Strin
 }
 
 mutation upsert_vault_update(id: Int, name: String, level: Int, body: String) {
-  update VaultEntry v matched by v.tenant_id == session::tenant, v.name == name {
+  update VaultEntry v matched by v.tenant_id == session.tenant, v.name == name {
     v.level = level
     v.body = body
   } else insert same {

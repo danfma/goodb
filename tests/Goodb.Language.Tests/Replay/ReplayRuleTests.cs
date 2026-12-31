@@ -167,10 +167,10 @@ public sealed class ReplayRuleTests
 
         var now = Replayed.Said(
             Module + "create entity Item { id: Int @primary }",
-            "alter entity Item { add b: Int = std::now() }"
+            "alter entity Item { add b: Int = now() }"
         );
 
-        await Assert.That(now).Contains("std::now()");
+        await Assert.That(now).Contains("now()");
 
         var reference = Replayed.Said(
             Module

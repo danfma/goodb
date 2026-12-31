@@ -241,12 +241,12 @@ public sealed class SeveralResultsTests
             """
             session tenant: Uuid
 
-            entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session::tenant) } }
+            entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session.tenant) } }
 
             group reports {
               query summary(flag: Bool? = null) {
                 select {
-                  total = count(from s in Secret where s.owner == session::tenant)
+                  total = count(from s in Secret where s.owner == session.tenant)
                   has_any = any(from a in Article where a.done == flag when flag)
                 }
               }

@@ -78,7 +78,7 @@ public sealed class AggregateFunctionTests
 
             query product_tag_counts() {
               from p in Product
-              where p.name.StartsWith("A") && p.tags.Contains("sale")
+              where starts_with(p.name, "A") && "sale" in p.tags
               select { p.id; tags = count(p.tags) }
             }
             """;
@@ -382,12 +382,12 @@ public sealed class AggregateFunctionTests
 
         var distinctCountSql = Filled.Generated(
             ReadValuesSchema,
-            "query q() { from c in Customer select { n = count(from x in c.notes select distinct x.Length) } }"
+            "query q() { from c in Customer select { n = count(from x in c.notes select distinct length(x)) } }"
         );
 
         var distinctSumSql = Filled.Generated(
             ReadValuesSchema,
-            "query q() { from c in Customer select { s = sum(from x in c.notes select distinct x.Length) } }"
+            "query q() { from c in Customer select { s = sum(from x in c.notes select distinct length(x)) } }"
         );
 
         var invalidSelect = Filled.Diagnostics(
@@ -441,7 +441,7 @@ public sealed class AggregateFunctionTests
         await Assert
             .That(diagnostics[0])
             .StartsWith("ORM105")
-            .And.Contains("any(from o in c.orders where o.code == session::tenant)");
+            .And.Contains("any(from o in c.orders where o.code == session.tenant)");
     }
 
     [Test]

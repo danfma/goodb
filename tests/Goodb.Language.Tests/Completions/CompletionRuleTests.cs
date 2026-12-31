@@ -17,7 +17,7 @@ public sealed class CompletionRuleTests
             label: String
             note: String?
             version: Int @concurrency
-            stamp: DateTime @default(std::now())
+            stamp: DateTime @default(now())
         }
 
         """;

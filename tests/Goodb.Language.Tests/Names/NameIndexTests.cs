@@ -39,8 +39,8 @@ public sealed class NameIndexTests
             query titles(wanted: String) {
               from b in Book
               let next = b.owner.name
-              where b.title == wanted && b.owner.name.Length > 0
-              select { next; b.title; size = b.title.Trim().Length; mine = any(from o in b.owner.books where o.title == wanted); tagged = b.owner.tags.Contains(wanted); other = any(from x in Book where x.title == wanted) }
+              where b.title == wanted && length(b.owner.name) > 0
+              select { next; b.title; size = length(trim(b.title)); mine = any(from o in b.owner.books where o.title == wanted); tagged = wanted in b.owner.tags; other = any(from x in Book where x.title == wanted) }
             }
             """
         );
@@ -178,7 +178,7 @@ public sealed class NameIndexTests
     public async Task An_undeclared_session_value_is_not_kept_in_the_index()
     {
         var names = Index(
-            "query check_session() { from b in Book where b.title == session::unknown select b }"
+            "query check_session() { from b in Book where b.title == session.unknown select b }"
         );
 
         await Assert.That(names).DoesNotContain("unknown:SessionValue");

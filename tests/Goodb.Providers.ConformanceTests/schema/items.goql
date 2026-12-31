@@ -115,7 +115,7 @@ stream query item_values(id: Int, label: String, day: Date, code: Uuid, weight: 
     ownSeen = w.seen[w.day]
     missing = w.labels["nothing"]
     fallback = w.labels["nothing"] ?? "none"
-    length = w.labels[label].Length
+    length = length(w.labels[label])
   }
 }
 
@@ -124,7 +124,7 @@ stream query item_entity(id: Int, locale: String) {
   where w.id == id
   select {
     text = w.titles[locale]?.text
-    upper = w.titles[locale]?.text.ToUpper()
+    upper = upper(w.titles[locale]?.text)
     owner = w.titles[locale]?.ware.id
     note = w.titles[locale]?.note
     whole = w.titles[locale]
@@ -225,21 +225,21 @@ stream query ware_asked(id: Int, text: String, key: String, address: String) {
     others = count(from x in w.texts where x != text)
     every = count(w.every_text)
     last = max(from x in w.ordered select x)
-    longest = max(from x in w.texts select x.Length)
-    letters = sum(from x in w.texts select x.Length)
-    everyLetter = sum(from x in w.every_text select x.Length)
-    has = w.texts.Contains(text)
+    longest = max(from x in w.texts select length(x))
+    letters = sum(from x in w.texts select length(x))
+    everyLetter = sum(from x in w.every_text select length(x))
+    has = text in w.texts
     hasIn = text in written
-    hasKey = w.names.ContainsKey(key)
+    hasKey = has_key(w.names, key)
     name = w.names[key]
-    mail = w.maker.emails.Contains(address)
+    mail = address in w.maker.emails
   }
 }
 
 # The key of a map is there under the 'when' that names it (100).
 stream query wares_named(key: String?, other: String? = null) {
   from w in Ware
-  where w.names.ContainsKey(key) when key
+  where has_key(w.names, key) when key
   where w.names[other] == "Chaise" when other
   order by w.id
   select { id = w.id }
@@ -247,14 +247,14 @@ stream query wares_named(key: String?, other: String? = null) {
 
 stream query wares_writing(text: String) {
   from w in Ware
-  where w.texts.Contains(text) && text in w.every_text
+  where text in w.texts && text in w.every_text
   order by w.id
   select { id = w.id }
 }
 
 stream query makers_of(address: String) {
   from w in Ware
-  where w.maker.emails.Contains(address)
+  where address in w.maker.emails
   order by w.id
   select { id = w.id }
 }

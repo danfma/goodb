@@ -92,7 +92,7 @@ public sealed class SharedPartComparisonTests
         "s.TenantId"
     )]
     [Arguments(
-        "session tenant: Int\nmutation m(p: Pair) { update U u where u.tenant_id == session::tenant set { u.p = p } }",
+        "session tenant: Int\nmutation m(p: Pair) { update U u where u.tenant_id == session.tenant set { u.p = p } }",
         "__appSessionValues.Tenant"
     )]
     [Arguments(
@@ -457,7 +457,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "session tenant: Int\n"
-                + "entity S { id: Int @primary; tenant_id: Int @default(session::tenant); p: Pair by (tenant_id shared, id) }\n"
+                + "entity S { id: Int @primary; tenant_id: Int @default(session.tenant); p: Pair by (tenant_id shared, id) }\n"
                 + "record R { t: Int; p: Pair }\n"
                 + unit
         );

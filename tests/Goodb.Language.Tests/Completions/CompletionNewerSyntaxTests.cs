@@ -516,14 +516,14 @@ public sealed class CompletionNewerSyntaxTests
             declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
         );
 
-        await Assert.That(ofUuid).IsEquivalentTo(["new_id", "session::tenant_id"]);
-        await Assert.That(ofInt).IsEquivalentTo(["next_int", "session::small_number"]);
+        await Assert.That(ofUuid).IsEquivalentTo(["new_id", "session.tenant_id"]);
+        await Assert.That(ofInt).IsEquivalentTo(["next_int", "session.small_number"]);
 
         await Assert
             .That(ofNullableInt)
-            .IsEquivalentTo(["maybe_int", "next_int", "session::small_number"]);
+            .IsEquivalentTo(["maybe_int", "next_int", "session.small_number"]);
 
-        await Assert.That(ofScalar).IsEquivalentTo(["make_code", "session::label"]);
+        await Assert.That(ofScalar).IsEquivalentTo(["make_code", "session.label"]);
         await Assert.That(ofDateTime).IsEquivalentTo(["clock", "std::now"]);
         await Assert.That(ofSessionPrefix).IsEquivalentTo(["tenant_id"]);
     }
@@ -552,8 +552,8 @@ public sealed class CompletionNewerSyntaxTests
             .IsEquivalentTo([
                 "new_id",
                 "next_int",
-                "session::label",
-                "session::tenant_id",
+                "session.label",
+                "session.tenant_id",
                 "std::now",
             ]);
     }
@@ -723,8 +723,8 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    [Arguments("a.at == |", "session::seen,stamped", "session::opened,walled")]
-    [Arguments("a.local == |", "session::opened,walled", "session::seen,stamped")]
+    [Arguments("a.at == |", "session.seen,stamped", "session.opened,walled")]
+    [Arguments("a.local == |", "session.opened,walled", "session.seen,stamped")]
     public async Task A_function_and_a_session_value_of_the_other_time_are_left_out(
         string written,
         string offered,
@@ -800,6 +800,6 @@ public sealed class CompletionNewerSyntaxTests
                 + $"entity A {{ id: Int @primary; owner: Int?; rules {{ postgres::policy({condition}) }} }}"
         );
 
-        await Assert.That(labels.Contains("session::member")).IsEqualTo(isOffered);
+        await Assert.That(labels.Contains("session.member")).IsEqualTo(isOffered);
     }
 }

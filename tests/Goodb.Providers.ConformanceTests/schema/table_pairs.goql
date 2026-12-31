@@ -77,7 +77,7 @@ mutation untag_badge(id: Uuid, tag: String, stop: Stop) {
 
 stream query badges_with(stop: Stop) {
   from b in Badge
-  where b.stops.Contains(stop)
+  where stop in b.stops
   select { id = b.id }
 }
 
@@ -196,7 +196,7 @@ query grouped_table_contains_navigated_sought() {
       order by g.label
       select {
         g.label
-        has_top = d.things.Contains(d.cabinet.drawers["top"]?.label ?? "")
+        has_top = (d.cabinet.drawers["top"]?.label ?? "") in d.things
         n = count(g)
       }
     )

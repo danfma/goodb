@@ -329,7 +329,7 @@ public sealed class CollectionTableDiagnosticsTests
             }
             query with_line(line: Line) {
               from o in Order
-              where o.lines.Contains(line)
+              where line in o.lines
               select o { id; lines; named }
             }
             query labelled(label: String) {
@@ -353,7 +353,7 @@ public sealed class CollectionTableDiagnosticsTests
     [Test]
     [Arguments("mutation u(n: N) { update E e where e.id == 1 set { e.items -= n } }")]
     [Arguments("mutation u(n: List<N>) { update E e where e.id == 1 set { e.items -= n } }")]
-    [Arguments("query u(n: N) { from e in E where e.items.Contains(n) select e { id } }")]
+    [Arguments("query u(n: N) { from e in E where n in e.items select e { id } }")]
     public async Task An_item_with_exact_json_is_not_compared(string unit)
     {
         var said = Filled.Diagnostics(

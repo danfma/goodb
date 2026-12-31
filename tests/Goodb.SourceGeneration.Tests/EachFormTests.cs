@@ -151,7 +151,7 @@ public sealed class EachFormTests
     [Arguments(
         "max(c.orders.each.code.Trim())",
         "ORM642",
-        "write 'max(from x in c.orders select x.code.Trim())'"
+        "write 'max(from x in c.orders select trim(x.code))'"
     )]
     [Arguments(
         "sum(c.orders.each.parts.each.cost)",

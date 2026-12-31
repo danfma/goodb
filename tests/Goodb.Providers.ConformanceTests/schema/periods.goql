@@ -38,7 +38,7 @@ stream query stays_open_by_note() {
 query is_open_period(period: String) {
   select {
     parameter = open_ended(period)
-    session_value = open_ended(session::window)
+    session_value = open_ended(session.window)
     literal = open_ended("[2024-01-01,)")
   }
 }
@@ -80,7 +80,7 @@ stream query open_joined_stays() {
 
 stream query stays_with_hull(other: String, hulls: List<String>) {
   from s in Stay
-  where hull(s.period, other) in hulls && hull(s.period, other).Contains("2024")
+  where hull(s.period, other) in hulls && contains(hull(s.period, other), "2024")
   order by s.id
   select s
 }

@@ -29,13 +29,13 @@ public sealed class NowExpressionTests
         """;
 
     [Test]
-    [Arguments("query q() { from m in Moment where m.at < std::now() select m }")]
-    [Arguments("query q() { from m in Moment where std::now() >= m.stamp select m }")]
-    [Arguments("query q() { from m in Moment where (m.seen ?? std::now()) != m.at select m }")]
-    [Arguments("mutation q() { delete Moment m where m.at < std::now() }")]
-    [Arguments("mutation q() { update Moment m where m.id == 1 set { m.seen = (std::now()) } }")]
+    [Arguments("query q() { from m in Moment where m.at < now() select m }")]
+    [Arguments("query q() { from m in Moment where now() >= m.stamp select m }")]
+    [Arguments("query q() { from m in Moment where (m.seen ?? now()) != m.at select m }")]
+    [Arguments("mutation q() { delete Moment m where m.at < now() }")]
+    [Arguments("mutation q() { update Moment m where m.id == 1 set { m.seen = (now()) } }")]
     [Arguments(
-        "mutation q(flag: Bool) { insert Moment m { m.id = 1; m.at = flag ? std::now() : std::now(); m.stamp = std::now(); m.wall = \"2024-01-01T00:00\"; m.day = \"2024-01-01\"; m.hour = \"00:00\"; m.title = \"t\" } }"
+        "mutation q(flag: Bool) { insert Moment m { m.id = 1; m.at = flag ? now() : now(); m.stamp = now(); m.wall = \"2024-01-01T00:00\"; m.day = \"2024-01-01\"; m.hour = \"00:00\"; m.title = \"t\" } }"
     )]
     public async Task It_is_compared_and_computed_with_as_a_DateTime(string unit)
     {
@@ -49,16 +49,16 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("m.day < std::now()", "ORM065", "DateTime")]
-    [Arguments("m.hour < std::now()", "ORM065", "DateTime")]
-    [Arguments("m.title == std::now()", "ORM065", "DateTime")]
-    [Arguments("m.wall < std::now()", "ORM048", "std::now()")]
+    [Arguments("m.day < now()", "ORM065", "DateTime")]
+    [Arguments("m.hour < now()", "ORM065", "DateTime")]
+    [Arguments("m.title == now()", "ORM065", "DateTime")]
+    [Arguments("m.wall < now()", "ORM048", "now()")]
     [Arguments("m.at < std::today()", "ORM065", "the functions of the language are")]
     [Arguments("m.at < app::now()", "ORM105", "'app.now'")]
     [Arguments("m.at < app.now()", "ORM372", "that of the language is 'std.now(…)'")]
-    [Arguments("m.at < std::now() + 1", "ORM065", "two numbers")]
-    [Arguments("std::now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
-    [Arguments("m.at in [std::now()]", "ORM001", "holds literals")]
+    [Arguments("m.at < now() + 1", "ORM065", "two numbers")]
+    [Arguments("now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
+    [Arguments("m.at in [now()]", "ORM001", "holds literals")]
     [Arguments("m.at < std::now(1)", "ORM001", "expected ')'")]
     public async Task What_is_no_instant_is_refused(string predicate, string id, string message)
     {
@@ -91,8 +91,8 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("m.title = std::now()")]
-    [Arguments("m.title = (std::now())")]
+    [Arguments("m.title = now()")]
+    [Arguments("m.title = (now())")]
     public async Task A_text_takes_it_alone_with_parentheses_or_without(string assignment)
     {
         var diagnostics = Diagnostics(
@@ -105,8 +105,8 @@ public sealed class NowExpressionTests
 
     // As it is written without them, so the statement is the same.
     [Test]
-    [Arguments("m.at = (std::now())")]
-    [Arguments("m.title = ((std::now()))")]
+    [Arguments("m.at = (now())")]
+    [Arguments("m.title = ((now()))")]
     public async Task A_call_alone_is_written_without_its_parentheses(string assignment)
     {
         var source =
@@ -120,7 +120,7 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("m.at += std::now()", "ORM065", "std::now() is not a value to add")]
+    [Arguments("m.at += now()", "ORM065", "std::now() is not a value to add")]
     [Arguments("m.at -= (std::today())", "ORM065", "'std.today' does not exist")]
     public async Task No_call_is_added_to_a_member(string assignment, string id, string message)
     {
@@ -137,8 +137,8 @@ public sealed class NowExpressionTests
     [Arguments("m.at = ", "std::today()", "ORM065")]
     [Arguments("m.at = ", "app.now()", "ORM372")]
     [Arguments("m.title = ", "std::today()", "ORM065")]
-    [Arguments("m.wall = ", "std::now()", "ORM049")]
-    [Arguments("m.day = ", "std::now()", "ORM058")]
+    [Arguments("m.wall = ", "now()", "ORM049")]
+    [Arguments("m.day = ", "now()", "ORM058")]
     public async Task A_refused_call_is_pointed_at(string target, string call, string id)
     {
         var source =
@@ -231,7 +231,7 @@ public sealed class NowExpressionTests
     public async Task A_check_does_not_read_the_clock()
     {
         var diagnostics = Diagnostics(
-            "module app; entity E { id: Int @primary; at: DateTime @check(at < std::now()) }"
+            "module app; entity E { id: Int @primary; at: DateTime @check(at < now()) }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

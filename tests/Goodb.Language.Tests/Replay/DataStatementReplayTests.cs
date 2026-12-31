@@ -29,7 +29,7 @@ public sealed class DataStatementReplayTests
         "insert Item i matched by i.id, i.code where i.price > 10 { i.id = 1; i.code = \"a\"; i.price = 9 } "
             + "else discard"
     )]
-    [Arguments("update Item i where i.code.ToLower() == \"a\" set { i.price = 1 }")]
+    [Arguments("update Item i where lower(i.code) == \"a\" set { i.price = 1 }")]
     public async Task A_statement_is_judged_for_PostgreSQL_alone(string statement)
     {
         const string item = """
@@ -291,13 +291,13 @@ public sealed class DataStatementReplayTests
 
     // A migration has no session, so no value of one is written by its statements.
     [Test]
-    [Arguments("insert Note n { n.id = 1; n.owner = session::user }", 37)]
-    [Arguments("insert Note n { n.id = 1; n.owner = \"u-\" + session::user }", 44)]
-    [Arguments("update Note n where n.owner == session::user set { n.id = 2 }", 32)]
-    [Arguments("update Note n where n.id == 1 set { n.owner = session::user }", 47)]
-    [Arguments("delete Note n where n.id == 1 && (n.owner == session::user)", 46)]
+    [Arguments("insert Note n { n.id = 1; n.owner = session.user }", 37)]
+    [Arguments("insert Note n { n.id = 1; n.owner = \"u-\" + session.user }", 44)]
+    [Arguments("update Note n where n.owner == session.user set { n.id = 2 }", 32)]
+    [Arguments("update Note n where n.id == 1 set { n.owner = session.user }", 47)]
+    [Arguments("delete Note n where n.id == 1 && (n.owner == session.user)", 46)]
     [Arguments(
-        "insert Note n matched by n.id { n.id = 1; n.owner = \"a\" } else update { n.owner = session::user }",
+        "insert Note n matched by n.id { n.id = 1; n.owner = \"a\" } else update { n.owner = session.user }",
         83
     )]
     public async Task A_session_value_that_is_written_is_ORM239_at_its_place(

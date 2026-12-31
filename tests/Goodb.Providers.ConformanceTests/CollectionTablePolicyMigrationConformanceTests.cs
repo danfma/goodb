@@ -27,7 +27,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
         + "'); INSERT INTO app.note_tags (note_id, value) VALUES (1, 'north'), (2, 'south'); }";
 
     private const string Isolate =
-        "module app; alter entity Note { add postgres::policy(tenant_id == session::tenant_id) }";
+        "module app; alter entity Note { add postgres::policy(tenant_id == session.tenant_id) }";
 
     private const string Policies = "note.note_policy,note_tags.note_tags_policy";
 
@@ -48,7 +48,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             Open,
             Rows,
             Isolate,
-            "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
+            "module app; alter entity Note { remove postgres::policy(tenant_id == session.tenant_id) }"
         );
 
         await Assert.That(await PoliciesAsync(database)).IsEmpty();
@@ -125,7 +125,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             create module app
             create session tenant_id: Uuid
             create
-            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(schema: "items", table: "{{table}}", owner: "id"); rules { postgres::policy(tenant_id == session::tenant_id) } }
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(schema: "items", table: "{{table}}", owner: "id"); rules { postgres::policy(tenant_id == session.tenant_id) } }
             """,
             "sql { INSERT INTO app.note (id, tenant_id) VALUES (1, '"
                 + North
@@ -148,7 +148,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             create module app
             create session tenant_id: Uuid
             create
-            entity Bay { shop: Int; code: Int; tenant_id: Uuid; labels: Set<String>(table: "bay_labels"); rules { postgres::policy(tenant_id == session::tenant_id); primary(shop, code) } }
+            entity Bay { shop: Int; code: Int; tenant_id: Uuid; labels: Set<String>(table: "bay_labels"); rules { postgres::policy(tenant_id == session.tenant_id); primary(shop, code) } }
             """,
             "sql { INSERT INTO app.bay (shop, code, tenant_id) VALUES (1, 1, '"
                 + North
@@ -165,7 +165,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
         create module app
         create session tenant_id: Uuid
         create
-        entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id) } }
+        entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session.tenant_id) } }
         """;
 
     // A database that exists, with the tables of the owner and of its items and no policy: the baseline runs nothing
@@ -222,7 +222,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 PolicedNote,
-                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
+                "module app; alter entity Note { remove postgres::policy(tenant_id == session.tenant_id) }"
             ),
             allowDestructive: true
         );

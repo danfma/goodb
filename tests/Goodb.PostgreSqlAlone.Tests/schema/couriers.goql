@@ -61,7 +61,7 @@ mutation add_parcels_atomically(rows: List<ParcelRow>) {
 stream query parcel_codes() {
   from p in Parcel
   order by p.id
-  select { code = p.code.ToLower() }
+  select { code = lower(p.code) }
 }
 
 query coded_parcels() {

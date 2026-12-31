@@ -13,7 +13,7 @@ entity Child {
   id: Uuid @primary
   label: String
   parent: Parent
-  made: DateTime @default(std::now())
+  made: DateTime @default(now())
 }
 
 entity Toy {

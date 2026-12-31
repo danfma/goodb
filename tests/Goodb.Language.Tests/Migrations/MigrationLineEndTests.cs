@@ -438,9 +438,9 @@ public sealed class MigrationLineEndTests
             module app
             create entity Venue {
               id: Int @primary
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(tenant_id == session.tenant_id, force: true)
               }
             }
             """

@@ -76,7 +76,7 @@ public sealed class ScalarBaseDisagreementTests
     )]
     [Arguments("entity F { id: Int @primary; values: Set<S> }")]
     [Arguments(
-        "session current: S\nquery q() { from e in E where e.name == session::current select e }"
+        "session current: S\nquery q() { from e in E where e.name == session.current select e }"
     )]
     [Arguments(
         "record R { value: S }\nquery q(x: List<R>) { from e in E where e.id == 1 select e }"
@@ -126,11 +126,11 @@ public sealed class ScalarBaseDisagreementTests
             "entity F { id: Int @primary; value: S }\nquery q(x: String) { from f in F where f.value == x select f }",
             "entity F { id: Int @primary; value: S }\nquery q(x: Int) { from f in F where f.value == x select f }",
             "entity F { id: Int @primary; value: S }\nentity G { id: Int @primary; f: F }\nquery q() { from g in G where g.f.value == 1 select g }",
-            "entity F { id: Int @primary; values: Set<S> }\nquery q(x: String) { from f in F where f.values.Contains(x) select f }",
-            "session current: S\nquery q() { from e in E where e.name == session::current select e }",
-            "session current: S\nquery q() { from e in E where e.id == session::current select e }",
-            "session current: S\nentity F {\n  id: Int @primary\n  name: String\n  rules { postgres::policy(name == session::current) }\n}",
-            "session current: S\nentity F {\n  id: Int @primary\n  name: String @default(session::current)\n}"
+            "entity F { id: Int @primary; values: Set<S> }\nquery q(x: String) { from f in F where x in f.values select f }",
+            "session current: S\nquery q() { from e in E where e.name == session.current select e }",
+            "session current: S\nquery q() { from e in E where e.id == session.current select e }",
+            "session current: S\nentity F {\n  id: Int @primary\n  name: String\n  rules { postgres::policy(name == session.current) }\n}",
+            "session current: S\nentity F {\n  id: Int @primary\n  name: String @default(session.current)\n}"
         )]
             string uses,
         [Matrix(true, false)] bool isTextFirst
@@ -148,7 +148,7 @@ public sealed class ScalarBaseDisagreementTests
     [Test]
     [Arguments("session current: a.S")]
     [Arguments(
-        "session current: S\nquery q() { from e in E where e.id == session::current select e }"
+        "session current: S\nquery q() { from e in E where e.id == session.current select e }"
     )]
     [Arguments(
         "entity F { id: Int @primary; value: a.S }\nquery q(x: Int) { from f in F where f.value == x select f }"

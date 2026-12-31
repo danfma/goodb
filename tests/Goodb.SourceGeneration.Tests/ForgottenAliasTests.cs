@@ -30,7 +30,7 @@ public sealed class ForgottenAliasTests
         "mutation m(id: Uuid) { update Article a where a.id == id set { a.done = a.done == a.done } }"
     )]
     [Arguments(
-        "mutation m(title: String) { delete Article a where a.done || title.Contains(title) }"
+        "mutation m(title: String) { delete Article a where a.done || contains(title, title) }"
     )]
     public async Task A_value_compared_with_itself_is_refused(string unit)
     {
@@ -173,7 +173,7 @@ public sealed class ForgottenAliasTests
     public async Task A_method_of_a_parameter_named_as_the_member_is_refused()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(id: Uuid, title: String) { update Article a where a.id == id set { a.title = title.Trim() } }"
+            "mutation m(id: Uuid, title: String) { update Article a where a.id == id set { a.title = trim(title) } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);

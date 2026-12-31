@@ -8,10 +8,10 @@ alias Day = Date
 session branch: Int
 
 trait Branched {
-  branch_id: Int @default(session::branch)
+  branch_id: Int @default(session.branch)
 
   rules {
-    postgres::policy(branch_id == session::branch)
+    postgres::policy(branch_id == session.branch)
   }
 }
 

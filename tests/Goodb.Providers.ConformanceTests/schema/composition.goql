@@ -8,7 +8,7 @@ alias Money = Amount
 alias Titles = Map<Language, Title>
 
 trait Audited {
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   updated_at: DateTime @default("2100-01-01T00:00:00Z")
 
   rules {

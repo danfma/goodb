@@ -83,7 +83,7 @@ public sealed class TypedKeyFeatureTests
         "ORM342"
     )]
     [Arguments(
-        "query q() { from f in Folder where f.owner == session::viewer select f }",
+        "query q() { from f in Folder where f.owner == session.viewer select f }",
         "ORM634"
     )]
     public async Task Anything_else_still_asks_for_a_member(string unit, string expectedId)

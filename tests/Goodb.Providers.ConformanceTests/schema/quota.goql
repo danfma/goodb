@@ -10,7 +10,7 @@ entity Gauge {
   n: Int
 
   rules {
-    postgres::policy(n + session::headroom > 10)
+    postgres::policy(n + session.headroom > 10)
   }
 }
 
@@ -20,7 +20,7 @@ entity Meter {
   r: Double
 
   rules {
-    postgres::policy((n * session::factor - session::headroom) % 100 >= 0 && -session::headroom < n / session::factor && r + session::rate > 1.5)
+    postgres::policy((n * session.factor - session.headroom) % 100 >= 0 && -session.headroom < n / session.factor && r + session.rate > 1.5)
   }
 }
 

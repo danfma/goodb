@@ -246,7 +246,7 @@ public sealed class SubqueryNestingLimitTests
         var reads = string.Join(" && ", Enumerable.Range(0, 200).Select(i => $"m > {i}"));
         var result = Run(
             "module app\nentity A { id: Int @primary; name: String }\n"
-                + $"query q() {{ from x in A let s = {text}; let m = s.Length; where {reads} select {{ x.id }} }}"
+                + $"query q() {{ from x in A let s = {text}; let m = length(s); where {reads} select {{ x.id }} }}"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();

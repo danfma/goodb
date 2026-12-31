@@ -12,7 +12,7 @@ public sealed class FilledDocumentationTests
 
         entity Order {
           id: Long @primary @generated
-          created_at: DateTime @default(std::now())
+          created_at: DateTime @default(now())
           status: String @default("open")
           note: String @default("a <b> & \"c\"
         d")
@@ -50,7 +50,7 @@ public sealed class FilledDocumentationTests
     public async Task What_the_command_writes_is_not_listed()
     {
         var documentation = Documentation(
-            "mutation import(id: Long) { insert Order o { overwrite o.id = id; overwrite o.version = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = std::now() } }"
+            "mutation import(id: Long) { insert Order o { overwrite o.id = id; overwrite o.version = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = now() } }"
         );
 
         await Assert.That(documentation).IsEmpty();
@@ -72,7 +72,7 @@ public sealed class FilledDocumentationTests
     public async Task An_upsert_says_both_halves()
     {
         var documentation = Documentation(
-            "mutation put() { insert Order o matched by o.id { overwrite o.id = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = std::now() } else update { o.total = 2 } }"
+            "mutation put() { insert Order o matched by o.id { overwrite o.id = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = now() } else update { o.total = 2 } }"
         );
 
         await Assert
@@ -86,7 +86,7 @@ public sealed class FilledDocumentationTests
     public async Task Several_commands_are_told_apart_by_their_entity()
     {
         var documentation = Documentation(
-            "mutation place() { with o = (insert Order x { x.total = 1; x.status = \"x\"; x.note = \"y\"; x.created_at = std::now() }); insert Line l { l.id = 1; l.order = o } }"
+            "mutation place() { with o = (insert Order x { x.total = 1; x.status = \"x\"; x.note = \"y\"; x.created_at = now() }); insert Line l { l.id = 1; l.order = o } }"
         );
 
         await Assert

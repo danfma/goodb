@@ -18,7 +18,7 @@ public sealed class TenantKeyMigrationConformanceTests
         "sql { INSERT INTO app.note (tenant_id, id, text) VALUES ('" + North + "', 1, 'kept'); }";
 
     private const string Added =
-        "module app; alter entity Note { alter tenant_id: Uuid @default(session::tenant_id) }";
+        "module app; alter entity Note { alter tenant_id: Uuid @default(session.tenant_id) }";
 
     private const string Dropped = "module app; alter entity Note { alter tenant_id: Uuid }";
 
@@ -38,7 +38,7 @@ public sealed class TenantKeyMigrationConformanceTests
         await using var database = await AppliedAsync(
             Created.Replace(
                 "{ tenant_id: Uuid;",
-                "{ tenant_id: Uuid @default(session::tenant_id);"
+                "{ tenant_id: Uuid @default(session.tenant_id);"
             ),
             Rows
         );
@@ -77,7 +77,7 @@ public sealed class TenantKeyMigrationConformanceTests
             LanguageMigrations.Directory(
                 Created,
                 Rows,
-                "module app; alter entity Note { add owner: Uuid @default(session::tenant_id) }"
+                "module app; alter entity Note { add owner: Uuid @default(session.tenant_id) }"
             ),
             allowDestructive: false
         );

@@ -90,7 +90,7 @@ query wall_times(tz: String) {
   }
 }
 
-query times_of_the_session() { from s in Sale order by s.id select { s.id; at = s.sold_at in zone session::tz } }
+query times_of_the_session() { from s in Sale order by s.id select { s.id; at = s.sold_at in zone session.tz } }
 
 query sold_on(day: Date, tz: String) {
   from s in Sale
@@ -122,7 +122,7 @@ query sales_of_zone_year(tz: String, year: Int? = null) {
 
 query sales_of_session_year(year: Int? = null) {
   from s in Sale
-  where (s.sold_at in zone session::tz).year == year when year
+  where (s.sold_at in zone session.tz).year == year when year
   order by s.id
   select { s.id }
 }

@@ -818,13 +818,13 @@ query order_count(customer: Uuid) {
   A query that others read as their source names the members that it gives (`select { o.id; o.total }`), and those are the ones
   that `m` has; selecting the row (`select o`) is `ORM687`.
 - Each selected value may be a query in parentheses (a collection or an aggregate), a call of a declared function, a parameter,
-  a `let` defined before `select`, `session::name`, `std::now()`, or an expression over them.
+  a `let` defined before `select`, `session.name`, `now()`, or an expression over them.
 - Aggregates over no rows follow the rules above: `count` is `0`, `any` is `false`, `all` is `true`, `sum` is `0`, and
   `average`, `min`, and `max` are `null`.
 - `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
   `select` is `ORM059`.
 - [Optional filters](queries.md#optional-filters) (`when` and `or where`) work inside the parenthesized queries, as in those of any
-  query, and so do `group`, `session::x`, and `postgres::policy`.
+  query, and so do `group`, `session.x`, and `postgres::policy`.
 - Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
   `select { }` are refused (`ORM375`).
 

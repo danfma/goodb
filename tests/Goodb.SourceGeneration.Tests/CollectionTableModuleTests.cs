@@ -95,8 +95,8 @@ public sealed class CollectionTableModuleTests
             (
                 "schema/units.goql",
                 $$"""
-                module app;
-                query marked(mark: {{written}}) { from c in Crate where c.marks.Contains(mark) select c { id } }
+                module app
+                query marked(mark: {{written}}) { from c in Crate where mark in c.marks select c { id } }
                 """
             )
         );
@@ -257,7 +257,7 @@ public sealed class CollectionTableModuleTests
                 + ""
                 + ""
                 + ""
-                + "entity E { id: Int @primary; tenant: Int; x: Set<String>(table: \"t\"); rules { postgres::policy(tenant == session::tenant); postgres::policy(true, to: \"a_b\", name: \"one\"); postgres::policy(true, to: (\"a\", \"b\"), name: \"two\"); } }",
+                + "entity E { id: Int @primary; tenant: Int; x: Set<String>(table: \"t\"); rules { postgres::policy(tenant == session.tenant); postgres::policy(true, to: \"a_b\", name: \"one\"); postgres::policy(true, to: (\"a\", \"b\"), name: \"two\") } }",
             string.Empty
         );
 
@@ -312,7 +312,7 @@ public sealed class CollectionTableModuleTests
     )
     {
         var policies =
-            "@postgres::policy(tenant == session::tenant) "
+            "@postgres::policy(tenant == session.tenant) "
             + $"@postgres::policy(true, to: \"janitor\", for: \"{command}\") ";
 
         const string members = "id: Int @primary; tenant: Int; tags: Set<String>(table: \"t\");";
@@ -336,9 +336,9 @@ public sealed class CollectionTableModuleTests
             (
                 "schema/app.goql",
                 "module app; session tenant: Int; "
-                    + "@postgres::policy(tenant == session::tenant) "
-                    + "@postgres::policy(true, to: \"janitor\", for: \"delete\") "
-                    + "entity E { id: Int @primary; tenant: Int; tags: Set<String>(table: \"t\"); }"
+                    + ""
+                    + ""
+                    + "entity E { id: Int @primary; tenant: Int; tags: Set<String>(table: \"t\"); rules { postgres::policy(tenant == session.tenant); postgres::policy(true, to: \"janitor\", for: \"delete\") } }"
             )
         );
 

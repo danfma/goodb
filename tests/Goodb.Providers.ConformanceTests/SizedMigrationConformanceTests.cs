@@ -329,7 +329,7 @@ public sealed class SizedMigrationConformanceTests
               price: Decimal(10, 2)
 
               rules {
-                postgres::policy(tenant == session::tenant, force: true)
+                postgres::policy(tenant == session.tenant, force: true)
               }
             }
             """;

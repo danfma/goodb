@@ -41,7 +41,7 @@ public sealed class GroupByTests
           tags: Set<String>
 
           rules {
-            postgres::policy(tenant == session::tenant_id)
+            postgres::policy(tenant == session.tenant_id)
           }
         }
 
@@ -508,7 +508,7 @@ public sealed class GroupByTests
         const string Unit = """
             query q() {
               from o in Order
-              group o by shop_upper = o.shop.name.ToUpper() into g
+              group o by shop_upper = upper(o.shop.name) into g
               order by g.shop_upper
               select { g.shop_upper; n = count(g) }
             }
@@ -1036,23 +1036,23 @@ public sealed class GroupByTests
             session tenant_id: Uuid
 
             entity Pupil {
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
               id: Int @primary
 
               rules {
                 unique(tenant_id, id)
-                postgres::policy(tenant_id == session::tenant_id)
+                postgres::policy(tenant_id == session.tenant_id)
               }
             }
 
             entity Mark {
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
               id: Int @primary
               pupil: Pupil by (tenant_id shared, id)
               grade: Int
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id)
+                postgres::policy(tenant_id == session.tenant_id)
               }
             }
 

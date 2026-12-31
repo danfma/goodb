@@ -138,9 +138,9 @@ public sealed class IndexSqlConditionTests
     }
 
     [Test]
-    [Arguments("check(at < std::now(), name: \"c\");", "")]
+    [Arguments("check(at < now(), name: \"c\");", "")]
     [Arguments("check(\"at < std::now()\", name: \"c\");", "")]
-    [Arguments("", "@check(at < std::now())")]
+    [Arguments("", "@check(at < now())")]
     public async Task A_check_that_calls_a_function_is_told_so(string annotations, string member)
     {
         var diagnostics = Diagnostics(annotations, "", member);
@@ -158,7 +158,7 @@ public sealed class IndexSqlConditionTests
         var diagnostics = Diagnostics(
             "",
             "",
-            declarations: "scalar Past extending DateTime @check(value < std::now())",
+            declarations: "scalar Past extending DateTime @check(value < now())",
             type: "Past"
         );
 

@@ -50,7 +50,7 @@ public sealed class OperandWrittenOnceTests
     public async Task A_decimal_made_of_a_length_still_narrows_the_whole_column()
     {
         var generated = UnitRun.Generated(
-            "query q() { from a in Article where a.words == a.title.Length * a.price select a }"
+            "query q() { from a in Article where a.words == length(a.title) * a.price select a }"
         );
 
         await Assert.That(generated).Contains("AS INTEGER)");

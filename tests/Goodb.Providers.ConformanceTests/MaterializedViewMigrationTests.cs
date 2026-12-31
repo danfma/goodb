@@ -59,7 +59,7 @@ public sealed class MaterializedViewMigrationTests
         """;
 
     private const string Policy =
-        "module sales\nalter entity Sale { add postgres::policy(shop == session::shop_id) }";
+        "module sales\nalter entity Sale { add postgres::policy(shop == session.shop_id) }";
 
     private const string OverSeen =
         "module sales\ncreate @materialized view Daily { from s in Seen select { s.shop } }";
@@ -475,7 +475,7 @@ public sealed class MaterializedViewMigrationTests
                     Secured,
                     Seen,
                     Another,
-                    $"{OverSeen}\n{ExternalDaily}\nalter entity Sale {{ add postgres::policy(shop == session::shop_id) }}",
+                    $"{OverSeen}\n{ExternalDaily}\nalter entity Sale {{ add postgres::policy(shop == session.shop_id) }}",
                 ]
             ),
             ("a policy, through an external view", [Secured, Seen, Another, OverSeen, Policy]),

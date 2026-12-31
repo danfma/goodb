@@ -255,7 +255,7 @@ public sealed class DatabaseChangeConformanceTests
               level: Int @default(5)
               note: String?
               other: String?
-              seen: DateTime @default(std::now())
+              seen: DateTime @default(now())
               version: Int @concurrency
               code: String? @unique @max_length(3)
             }

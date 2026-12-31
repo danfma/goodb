@@ -106,7 +106,7 @@ public sealed class SchemaCacheabilityTests
             "module platform\nsession tenant: Int\n"
             + "function next_code(prefix: String): String = \"public.next_code\"\n"
             + ""
-            + $"entity Operator {{ id: Int @primary; {members} rules {{ postgres::policy(tenant == session::tenant) }} }}";
+            + $"entity Operator {{ id: Int @primary; {members} rules {{ postgres::policy(tenant == session.tenant) }} }}";
 
         var compilation = CSharpCompilation.Create("Tests");
         var second = new TestAdditionalText("schema/platform.goql", platform);

@@ -82,7 +82,7 @@ mutation rewrite(id: Uuid, raw: String) {
   update Account a
   where a.id == id
   set {
-    a.email = raw.ToLower()
+    a.email = lower(raw)
     a.backup_email = a.email
     a.nickname = a.nickname ?? raw
     a.address = a.address
@@ -142,14 +142,14 @@ stream query accounts_by_legacy(legacy: Uuid) {
 
 stream query accounts_by_text(part: String) {
   from a in Account
-  where a.email.Contains(part) || a.address.StartsWith(part)
+  where contains(a.email, part) || starts_with(a.address, part)
   order by a.email
-  select a { email; shout = a.email.ToUpper(); size = a.email.Length; both = a.email + " " + a.feeling }
+  select a { email; shout = upper(a.email); size = length(a.email); both = a.email + " " + a.feeling }
 }
 
 stream query accounts_like_lowered(email: String) {
   from a in Account
-  where a.email == email.ToLower() && a.email != ""
+  where a.email == lower(email) && a.email != ""
   select { email = a.email }
 }
 

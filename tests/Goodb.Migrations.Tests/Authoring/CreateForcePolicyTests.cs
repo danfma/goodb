@@ -12,11 +12,11 @@ public sealed class CreateForcePolicyTests
 {
     private const string Session = "module app; session tenant_id: Uuid;";
 
-    private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
+    private const string Member = "tenant_id: Uuid @default(session.tenant_id);";
 
-    private const string Unforced = "postgres::policy(tenant_id == session::tenant_id)";
+    private const string Unforced = "postgres::policy(tenant_id == session.tenant_id)";
 
-    private const string Forced = "postgres::policy(tenant_id == session::tenant_id, force: true)";
+    private const string Forced = "postgres::policy(tenant_id == session.tenant_id, force: true)";
 
     [Test]
     public async Task First_migration_writes_force_true()
@@ -56,10 +56,10 @@ public sealed class CreateForcePolicyTests
             session tenant_id: Uuid
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
 

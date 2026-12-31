@@ -33,7 +33,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 
 create module batches
 create entity Parent { id: Uuid @primary; name: String @unique; stock: Int; version: Long @concurrency }
-create entity Child { id: Uuid @primary; label: String; parent: Parent; made: DateTime @default(std::now()) }
+create entity Child { id: Uuid @primary; label: String; parent: Parent; made: DateTime @default(now()) }
 create
 entity Toy { id: Uuid @primary; label: String @unique; owner: Child }
 create entity Counter { id: Int @primary @generated; label: String }
@@ -228,7 +228,7 @@ create
 entity Publisher {
   id: Uuid @primary
   name: String
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   updated_at: DateTime @default("2100-01-01T00:00:00Z")
   version: Int @concurrency
   label: String @max_length(20)
@@ -287,8 +287,8 @@ create entity Entry {
   hour: Time @default("13:45:00")
   doc: Json @default("{}")
   raw: JsonText @default("[1,2]")
-  created_at: DateTime @default(std::now())
-  updated_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
+  updated_at: DateTime @default(now())
   tag: String? @default("maybe")
   title: String
 }
@@ -1145,7 +1145,7 @@ create entity Stamp {
   id: Long @primary @generated
   sample: Sample
   state: String @default("new")
-  made: DateTime @default(std::now())
+  made: DateTime @default(now())
   said: DateTime
   version: Int @concurrency
   label: String @unique
@@ -1155,30 +1155,30 @@ create module isolation
 create session tenant_id: Uuid
 create session clearance: Int
 create
-entity Lesson { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; title: String; rules { postgres::policy(tenant_id == session::tenant_id); unique(tenant_id, id) } }
+entity Lesson { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; title: String; rules { postgres::policy(tenant_id == session.tenant_id); unique(tenant_id, id) } }
 create
-entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; name: String; credits: Int; rules { postgres::policy(tenant_id == session::tenant_id); unique(tenant_id, id) } }
+entity Pupil { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; name: String; credits: Int; rules { postgres::policy(tenant_id == session.tenant_id); unique(tenant_id, id) } }
 create
-entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; pupil: Pupil by (tenant_id shared, id); lesson: Lesson by (tenant_id shared, id); grade: Int; rules { postgres::policy(tenant_id == session::tenant_id) } }
+entity Mark { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; pupil: Pupil by (tenant_id shared, id); lesson: Lesson by (tenant_id shared, id); grade: Int; rules { postgres::policy(tenant_id == session.tenant_id) } }
 create
-entity Secret { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; level: Int; text: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(level <= session::clearance) } }
+entity Secret { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; level: Int; text: String; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(level <= session.clearance) } }
 create
-entity Ledger { tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id); id: Int @primary; note: String; rules { postgres::policy(tenant_id == session::tenant_id) } }
+entity Ledger { tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id); id: Int @primary; note: String; rules { postgres::policy(tenant_id == session.tenant_id) } }
 create
-entity Crate { tenant_id: Uuid; aisle: Int; level: Int; label: String; stock: Int; tags: Set<String>; prices: Map<String, Decimal>; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, aisle, level) } }
+entity Crate { tenant_id: Uuid; aisle: Int; level: Int; label: String; stock: Int; tags: Set<String>; prices: Map<String, Decimal>; rules { postgres::policy(tenant_id == session.tenant_id); primary(tenant_id, aisle, level) } }
 create
-entity Parcel { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; aisle: Int; crate: Crate by (tenant_id shared, aisle shared, level); note: String; rules { postgres::policy(tenant_id == session::tenant_id) } }
+entity Parcel { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; aisle: Int; crate: Crate by (tenant_id shared, aisle shared, level); note: String; rules { postgres::policy(tenant_id == session.tenant_id) } }
 create
-entity Operation { tenant_id: Uuid @default(session::tenant_id); id: Int; name: String; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, id) } }
+entity Operation { tenant_id: Uuid @default(session.tenant_id); id: Int; name: String; rules { postgres::policy(tenant_id == session.tenant_id); primary(tenant_id, id) } }
 create
-entity Step { tenant_id: Uuid @default(session::tenant_id); id: Int; operation: Operation by (tenant_id shared, id); title: String; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, id) } }
+entity Step { tenant_id: Uuid @default(session.tenant_id); id: Int; operation: Operation by (tenant_id shared, id); title: String; rules { postgres::policy(tenant_id == session.tenant_id); primary(tenant_id, id) } }
 create
-entity Folder { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; tags: Set<String>(table: "folder_tags"); steps: List<String>(table: "folder_steps"); rules { postgres::policy(tenant_id == session::tenant_id) } }
+entity Folder { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; tags: Set<String>(table: "folder_tags"); steps: List<String>(table: "folder_steps"); rules { postgres::policy(tenant_id == session.tenant_id) } }
 create
-entity Shift { tenant_id: Uuid @default(session::tenant_id); operation: Operation by (tenant_id shared, id); code: Int; tags: Set<String>(table: "shift_tags"); rules { postgres::policy(tenant_id == session::tenant_id); primary(operation, code) } }
+entity Shift { tenant_id: Uuid @default(session.tenant_id); operation: Operation by (tenant_id shared, id); code: Int; tags: Set<String>(table: "shift_tags"); rules { postgres::policy(tenant_id == session.tenant_id); primary(operation, code) } }
 create
 entity Guest {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Int
   email: String
   badge: String
@@ -1189,13 +1189,13 @@ entity Guest {
     unique(tenant_id, email, where: left_at is null)
     unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
     primary(tenant_id, id)
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 create module stalls
 create session branch: String
 create
-entity Stall { id: Int @primary; branch: String @default(session::branch); name: String; rules { postgres::policy(branch == session::branch) } }
+entity Stall { id: Int @primary; branch: String @default(session.branch); name: String; rules { postgres::policy(branch == session.branch) } }
 
 create module items
 create entity Maker { id: Int @primary }
@@ -1408,18 +1408,18 @@ create entity Typed {
   membership: Membership?
 }
 create
-entity Owned { id: Int @primary; owner: Int? @default(session::member); note: String?; rules { postgres::policy(owner == session::member) } }
+entity Owned { id: Int @primary; owner: Int? @default(session.member); note: String?; rules { postgres::policy(owner == session.member) } }
 create entity Keeper { id: Int @primary }
 create
-entity Reviewed { id: Int @primary; reviewer: Int? @default(session::member); rules { postgres::policy(reviewer == session::member || reviewer is null) } }
+entity Reviewed { id: Int @primary; reviewer: Int? @default(session.member); rules { postgres::policy(reviewer == session.member || reviewer is null) } }
 create
-entity Kept { id: Int @primary; keeper: Keeper?; rules { postgres::policy(keeper == session::member || keeper is null) } }
+entity Kept { id: Int @primary; keeper: Keeper?; rules { postgres::policy(keeper == session.member || keeper is null) } }
 create
-entity Student { tenant_id: Uuid @default(session::tenant); id: Int @primary; name: String; rules { postgres::policy(tenant_id == session::tenant); unique(tenant_id, id) } }
+entity Student { tenant_id: Uuid @default(session.tenant); id: Int @primary; name: String; rules { postgres::policy(tenant_id == session.tenant); unique(tenant_id, id) } }
 create
-entity Cohort { tenant_id: Uuid; id: Int; rules { postgres::policy(tenant_id == session::tenant); primary(tenant_id, id) } }
+entity Cohort { tenant_id: Uuid; id: Int; rules { postgres::policy(tenant_id == session.tenant); primary(tenant_id, id) } }
 create
-entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session::tenant); student: Student? by (tenant_id shared, id); cohort: Cohort? by (tenant_id shared, id); rules { postgres::policy(tenant_id == session::tenant) } }
+entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session.tenant); student: Student? by (tenant_id shared, id); cohort: Cohort? by (tenant_id shared, id); rules { postgres::policy(tenant_id == session.tenant) } }
 create
 entity Label { id: Int @primary; box: Box; locale: String; text: String; rules { unique(box, locale) } }
 create entity Box { id: Int @primary; words: Map<String, String>; chosen: Keeper?; text: String? }
@@ -1432,24 +1432,24 @@ create module outbox
 create session tenant_id: Uuid
 create session audit_tenant: Uuid
 create
-entity Message { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); body: String; sent: Bool; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all") } }
+entity Message { id: Int @primary; tenant_id: Uuid @default(session.tenant_id); body: String; sent: Bool; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all") } }
 create
-entity Event { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); kind: Int; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(kind == 1, to: "outbox_relay"); postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor")) } }
+entity Event { id: Int @primary; tenant_id: Uuid @default(session.tenant_id); kind: Int; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(kind == 1, to: "outbox_relay"); postgres::policy(tenant_id == session.audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor")) } }
 create entity Journal { id: Int @primary; note: String }
 create
-entity Delivery { id: Int @primary; tenant_id: Uuid; body: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all") } }
+entity Delivery { id: Int @primary; tenant_id: Uuid; body: String; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all") } }
 create
-entity Tenant { id: Uuid @primary; name: String; rules { postgres::policy(id == session::tenant_id) } }
+entity Tenant { id: Uuid @primary; name: String; rules { postgres::policy(id == session.tenant_id) } }
 create
-entity Job { id: Int @primary; tenant: Tenant; rules { postgres::policy(tenant == session::tenant_id); postgres::policy(true, to: "outbox_dispatcher") } }
+entity Job { id: Int @primary; tenant: Tenant; rules { postgres::policy(tenant == session.tenant_id); postgres::policy(true, to: "outbox_dispatcher") } }
 
 create module purge
 create session tenant_id: Uuid
 create session audit_tenant: Uuid
 create
-entity Folder { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); title: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "purge_select", for: "select"); unique(tenant_id, id) } }
+entity Folder { id: Int @primary; tenant_id: Uuid @default(session.tenant_id); title: String; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(true, to: "purge_select", for: "select"); unique(tenant_id, id) } }
 create
-entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); folder: Folder by (tenant_id shared, id); body: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "purge_select", for: "select"); postgres::policy(true, to: "purge_insert", for: "insert"); postgres::policy(true, to: "purge_update", for: "update"); postgres::policy(true, to: "purge_delete", for: "delete"); postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read"); postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete"); postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select") } }
+entity Note { id: Int @primary; tenant_id: Uuid @default(session.tenant_id); folder: Folder by (tenant_id shared, id); body: String; rules { postgres::policy(tenant_id == session.tenant_id); postgres::policy(true, to: "purge_select", for: "select"); postgres::policy(true, to: "purge_insert", for: "insert"); postgres::policy(true, to: "purge_update", for: "update"); postgres::policy(true, to: "purge_delete", for: "delete"); postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read"); postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete"); postgres::policy(tenant_id == session.audit_tenant, to: "purge_auditor", for: "select") } }
 create entity Log { id: Int @primary }
 
 create module completed_keys
@@ -1584,12 +1584,12 @@ create entity Page {
 }
 
 create entity Note {
-  branch_id: Int @default(session::branch)
+  branch_id: Int @default(session.branch)
   id: Int @primary
   title: String
 
   rules {
-    postgres::policy(branch_id == session::branch)
+    postgres::policy(branch_id == session.branch)
   }
 }
 
@@ -1633,7 +1633,7 @@ create entity Place { id: Int @primary; tenant_id: Int; kind: String; note: Stri
 create module larder
 create session crock_id: Int
 create
-entity Crock { id: Int @primary; name: String; rules { postgres::policy(id == session::crock_id) } }
+entity Crock { id: Int @primary; name: String; rules { postgres::policy(id == session.crock_id) } }
 create entity Label { id: Int @primary; crock: Crock }
 
 create module pantry
@@ -1653,9 +1653,9 @@ create session headroom: Int
 create session factor: Long
 create session rate: Double
 create
-entity Gauge { id: Int @primary; n: Int; rules { postgres::policy(n + session::headroom > 10) } }
+entity Gauge { id: Int @primary; n: Int; rules { postgres::policy(n + session.headroom > 10) } }
 create
-entity Meter { id: Int @primary; n: Int; r: Double; rules { postgres::policy((n * session::factor - session::headroom) % 100 >= 0 && -session::headroom < n / session::factor && r + session::rate > 1.5) } }
+entity Meter { id: Int @primary; n: Int; r: Double; rules { postgres::policy((n * session.factor - session.headroom) % 100 >= 0 && -session.headroom < n / session.factor && r + session.rate > 1.5) } }
 
 create module rack
 
@@ -1719,7 +1719,7 @@ create entity Shift {
 create entity Step {
   id: Long @primary @generated
   label: String @unique
-  at: DateTime @default(std::now())
+  at: DateTime @default(now())
 }
 create entity Sample {
   id: Int @primary
@@ -1788,14 +1788,14 @@ create session audit_tenant: Uuid
 create
 entity Parcel {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   labels: Set<String>(table: "parcel_labels")
   stops: List<record { place: String }>(table: "parcel_stops")
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
-    postgres::policy(tenant_id == session::audit_tenant, to: "outbox_auditor")
+    postgres::policy(tenant_id == session.audit_tenant, to: "outbox_auditor")
   }
 }
 
@@ -1976,7 +1976,7 @@ create session reader: String
 create
 entity Fallbacks { id: Int @primary; level: Int? @check((level ?? 0) <= 5, name: "fallback_int"); ratio: Double? @check((ratio ?? 0.5) <= 1.0, name: "fallback_double") @check(ratio is not null || (ratio ?? 3) / 2 > 1.2, name: "fallback_whole_literal"); score: Long?; note: String? @check((note ?? "none") != "", name: "fallback_text"); mail: String? @postgres::column_type("public.citext") @check((mail ?? "a@b.c") != "nobody", name: "fallback_column_type"); due: Date? @check((due ?? "2024-01-01") >= "2024-01-01", name: "fallback_date"); seen: DateTime? @check((seen ?? "2024-01-01T00:00:00Z") >= "2020-01-01T00:00:00Z", name: "fallback_instant"); open: Bool? @check(open ?? true, name: "fallback_condition"); rules { check((score ?? level ?? 0) <= 100, name: "fallback_chain"); check(level != 3 || (level ?? ratio) / 2 > 1.2, name: "fallback_whole_column") } }
 create
-entity Shelf { id: Int @primary; owner: String?; rules { postgres::policy((owner ?? "nobody") == session::reader) } }
+entity Shelf { id: Int @primary; owner: String?; rules { postgres::policy((owner ?? "nobody") == session.reader) } }
 create entity Lease { id: Int @primary; note: String?; touched_at: DateTime?; level: Int?; title: String; version: Int @concurrency }
 create
 entity Slot { id: Int @primary @generated; code: String; weight: Double?; amount: Int?; rules { unique(code, where: (weight ?? 3) / 2 > 1.2, name: "slot_heavy") } }
@@ -2013,12 +2013,12 @@ create entity VolatileItem {
 }
 create
 entity TenantNote {
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   id: Int
   label: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
     primary(tenant_id, id)
   }
 }
@@ -2077,13 +2077,13 @@ create entity Link {
 create
 entity SecretTag {
   id: Int @primary
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   name: String
   level: Int
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
-    postgres::policy(level <= session::clearance)
+    postgres::policy(tenant_id == session.tenant)
+    postgres::policy(level <= session.clearance)
     unique(tenant_id, name)
   }
 }
@@ -2101,44 +2101,44 @@ create module forced
 create session tenant_id: Uuid
 create
 entity Venue {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Int @primary
   name: String
   tags: Set<String>(table: "venue_tags")
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
     unique(tenant_id, id)
   }
 }
 create
 entity Booking {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   venue: Venue by (tenant_id shared, id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
 create
 entity UnforcedNote {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 create
 entity ForcedDispatch {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
     postgres::policy(true, to: "purge_select", for: "select", name: "forced_dispatch_read")
   }
 }
@@ -2248,27 +2248,27 @@ create entity AutoTag {
 create
 entity VaultEntry {
   id: Int @primary
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   name: String
   level: Int
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
-    postgres::policy(level <= session::clearance)
+    postgres::policy(tenant_id == session.tenant)
+    postgres::policy(level <= session.clearance)
     unique(tenant_id, name)
   }
 }
 create
 entity GatedVault {
   id: Int @primary
-  tenant_id: Int @default(session::tenant)
+  tenant_id: Int @default(session.tenant)
   name: String
   level: Int
   body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(tenant_id == session.tenant)
     postgres::policy(true, to: "purge_select", for: "select")
     postgres::policy(true, to: "purge_insert", for: "insert")
     postgres::policy(true, to: "purge_update", for: "update")
@@ -2477,7 +2477,7 @@ create @table("guarded_prices")
 entity Price {
   id: Int @primary
   amount: Decimal(5, 2)?
-  fee: Decimal(5, 2) @default(session::guarded_fee)
+  fee: Decimal(5, 2) @default(session.guarded_fee)
 }
 create @table("guarded_sources")
 entity Source {
@@ -2943,21 +2943,21 @@ create module pruning_wards
 create session tenant_id: Uuid
 create entity Ward {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   status: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
 create entity WardEntry {
   id: Int @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   ward: Int
   done: Bool
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
 

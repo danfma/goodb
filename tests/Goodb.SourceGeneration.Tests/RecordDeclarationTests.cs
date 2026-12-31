@@ -159,7 +159,7 @@ public sealed class RecordDeclarationTests
         "module app; trait record { note: String } entity E extending record { id: Int @primary }"
     )]
     [Arguments(
-        "module app; session record: Int; entity E { id: Int @primary; n: Int @default(session::record) }"
+        "module app; session record: Int; entity E { id: Int @primary; n: Int @default(session.record) }"
     )]
     [Arguments(
         "module app; function record(): String = \"record\"; entity E { id: Int @primary; n: String @default(record()) }"

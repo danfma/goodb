@@ -135,7 +135,7 @@ public sealed class SpecificationExampleTests
 
             create entity Order {
               id: Long @primary @generated
-              created_at: DateTime @default(std::now())
+              created_at: DateTime @default(now())
               status: String @default("open")
               version: Int @concurrency
             }

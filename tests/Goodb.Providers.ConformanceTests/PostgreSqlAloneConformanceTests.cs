@@ -136,7 +136,7 @@ public sealed class PostgreSqlAloneConformanceTests
 
               rules {
                 unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote")
-                postgres::policy((amount ?? 0.0) >= session::floor_price)
+                postgres::policy((amount ?? 0.0) >= session.floor_price)
               }
             }
             """;
@@ -232,8 +232,8 @@ public sealed class PostgreSqlAloneConformanceTests
                 """
                 module held
                 alter entity Parcel {
-                  add postgres::policy(price * 2 <= session::most && price * session::most > -session::most
-                    && session::prefix + "-" + suffix == code)
+                  add postgres::policy(price * 2 <= session.most && price * session.most > -session.most
+                    && session.prefix + "-" + suffix == code)
                 }
                 """
             )

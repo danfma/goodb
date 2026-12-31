@@ -865,7 +865,7 @@ public sealed class CheckedAtMigrationConformanceTests
                 id: Int @primary
                 tenant: Int
                 team: Team @checked_at(commit)
-                rules { postgres::policy(tenant == session::tenant, force: true) }
+                rules { postgres::policy(tenant == session.tenant, force: true) }
             }
             """;
 

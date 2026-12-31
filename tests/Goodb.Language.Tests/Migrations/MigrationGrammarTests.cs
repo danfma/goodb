@@ -171,7 +171,7 @@ public sealed class MigrationGrammarTests
     [Arguments("true", "true", false, false)]
     [Arguments("false", "false", false, false)]
     [Arguments("\"todo\"", "todo", true, false)]
-    [Arguments("std::now()", "std::now()", false, true)]
+    [Arguments("now()", "now()", false, true)]
     public async Task Reads_each_value_for_existing_rows(
         string written,
         string value,
@@ -193,7 +193,7 @@ public sealed class MigrationGrammarTests
     [Test]
     [Arguments("fold(\"a\")")]
     [Arguments("app::fold(\"a\")")]
-    [Arguments("session::code")]
+    [Arguments("session.code")]
     public async Task Takes_no_call_of_a_function_of_the_database_for_existing_rows(string written)
     {
         var file = Parse($"alter entity A {{ add x: String = {written} }}");

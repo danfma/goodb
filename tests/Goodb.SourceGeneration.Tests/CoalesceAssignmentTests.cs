@@ -59,7 +59,7 @@ public sealed class CoalesceAssignmentTests
     [Arguments("l.name ??= p", "l.name = l.name ?? p")]
     [Arguments("l.level ??= n + 1", "l.level = l.level ?? n + 1")]
     [Arguments("l.ratio ??= n", "l.ratio = l.ratio ?? n")]
-    [Arguments("l.touched_at ??= std::now()", "l.touched_at = l.touched_at ?? std::now()")]
+    [Arguments("l.touched_at ??= now()", "l.touched_at = l.touched_at ?? now()")]
     [Arguments("l.status ??= \"open\"", "l.status = l.status ?? \"open\"")]
     [Arguments("l.code ??= p", "l.code = l.code ?? p")]
     [Arguments("l.zip ??= p", "l.zip = l.zip ?? p")]

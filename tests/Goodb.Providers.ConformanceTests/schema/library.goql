@@ -62,77 +62,77 @@ mutation add_note(id: Int, body: String, book: Int) {
 
 stream query titles_containing(x: String) {
   from b in Book
-  where b.title.Contains(x)
+  where contains(b.title, x)
   order by b.id
   select b
 }
 
 stream query titles_not_containing(x: String) {
   from b in Book
-  where !b.title.Contains(x)
+  where !contains(b.title, x)
   order by b.id
   select b
 }
 
 stream query titles_starting(x: String) {
   from b in Book
-  where b.title.StartsWith(x)
+  where starts_with(b.title, x)
   order by b.id
   select b
 }
 
 stream query titles_ending(x: String) {
   from b in Book
-  where b.title.EndsWith(x)
+  where ends_with(b.title, x)
   order by b.id
   select b
 }
 
 stream query subtitles_containing(x: String) {
   from b in Book
-  where b.subtitle.Contains(x)
+  where contains(b.subtitle, x)
   order by b.id
   select b
 }
 
 stream query subtitles_ending_empty() {
   from b in Book
-  where b.subtitle.EndsWith("")
+  where ends_with(b.subtitle, "")
   order by b.id
   select b
 }
 
 stream query titles_ending_with_subtitle() {
   from b in Book
-  where b.title.EndsWith(b.subtitle)
+  where ends_with(b.title, b.subtitle)
   order by b.id
   select b
 }
 
 stream query titles_not_ending_with_subtitle() {
   from b in Book
-  where !b.title.EndsWith(b.subtitle)
+  where !ends_with(b.title, b.subtitle)
   order by b.id
   select b
 }
 
 stream query subtitles_not_ending(x: String) {
   from b in Book
-  where !b.subtitle.EndsWith(x)
+  where !ends_with(b.subtitle, x)
   order by b.id
   select b
 }
 
 stream query titles_holding_author() {
   from b in Book
-  where b.title.Contains(b.author.name) || b.title.StartsWith(b.initial) && b.title.EndsWith("!")
+  where contains(b.title, b.author.name) || starts_with(b.title, b.initial) && ends_with(b.title, "!")
   order by b.id
   select b
 }
 
 stream query titles_holding_initial(c: Char) {
   from b in Book
-  where b.title.Contains(c)
+  where contains(b.title, c)
   order by b.id
   select b
 }
@@ -160,21 +160,21 @@ stream query titles_like_glob_characters() {
 
 stream query titles_by_case(lower: String, upper: String) {
   from b in Book
-  where b.title.ToLower() == lower || b.title.ToUpper() == upper
+  where lower(b.title) == lower || upper(b.title) == upper
   order by b.id
   select b
 }
 
 stream query titles_of_length(n: Int) {
   from b in Book
-  where b.title.Length == n
+  where length(b.title) == n
   order by b.id
   select b
 }
 
 stream query titles_trimmed_to(x: String) {
   from b in Book
-  where b.title.Trim() == x && b.title.Trim().Length > 0
+  where trim(b.title) == x && length(trim(b.title)) > 0
   order by b.id
   select b
 }
@@ -207,8 +207,8 @@ stream query book_facts() {
     mixed = b.pages > 100 ? b.price : b.pages
     half = b.pages / 2
     exact = b.pages / 2.0
-    letters = b.subtitle.Length
-    shouting = b.title.ToUpper()
+    letters = length(b.subtitle)
+    shouting = upper(b.title)
     big = b.pages >= 100
     editorName = b.editor.name ?? "none"
   }
@@ -240,7 +240,7 @@ stream query by_editor_name() {
 
 stream query by_author_name_length() {
   from b in Book
-  order by b.author.name.Length descending, b.title.ToLower(), b.id
+  order by length(b.author.name) descending, lower(b.title), b.id
   select b
 }
 
@@ -262,23 +262,23 @@ stream query page_by_editor_name_descending(take: Int, author: String? = null) {
 
 mutation annotate(id: Int, suffix: String) {
   update Book b
-  where b.id == id && !b.title.Contains(suffix)
+  where b.id == id && !contains(b.title, suffix)
   set {
     b.title += suffix
     b.subtitle = b.subtitle ?? b.title
-    b.pages = b.title.Length > 3 ? b.pages + 1 : b.pages
+    b.pages = length(b.title) > 3 ? b.pages + 1 : b.pages
   }
 }
 
 mutation drop_short(n: Int) {
   delete Book b
-  where b.title.Length < n
+  where length(b.title) < n
 }
 
 # Values bound in the select list and in the keys of a statement assembled at run time.
 stream query ranked(weight: Int, bonus: Int, x: String? = null, take: Int? = null) {
   from b in Book
-  where b.title.Contains(x) when x
+  where contains(b.title, x) when x
   where b.pages > bonus - bonus
   order by b.pages * weight % 7 descending, b.price * -1, b.id
   take take when take
@@ -287,7 +287,7 @@ stream query ranked(weight: Int, bonus: Int, x: String? = null, take: Int? = nul
 
 stream query subtitles_without_length() {
   from b in Book
-  where b.subtitle.Length is null
+  where length(b.subtitle) is null
   order by b.id
   select b
 }
@@ -304,7 +304,7 @@ mutation take_pages(id: Int, from: Int) {
 
 mutation shout_edited_by(name: String) {
   update Book b
-  where b.editor.name.StartsWith(name) && b.title.Length > 0
+  where starts_with(b.editor.name, name) && length(b.title) > 0
   set { b.title += "!" }
 }
 
@@ -312,8 +312,8 @@ mutation shout_edited_by(name: String) {
 # before the closing brace and before 'returning', on one line and on several.
 mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
   atomic {
-    with a = (insert Author x { x.name = title.Trim(); x.id = writer })
-    insert Book b { b.id = id; b.title = title; b.author = a; b.editor.id = writer; b.subtitle = title.ToUpper(); b.extra = count - 1; b.price = count * 2; b.pages = big ? count * 10 : count; b.initial = "x" } returning b
+    with a = (insert Author x { x.name = trim(title); x.id = writer })
+    insert Book b { b.id = id; b.title = title; b.author = a; b.editor.id = writer; b.subtitle = upper(title); b.extra = count - 1; b.price = count * 2; b.pages = big ? count * 10 : count; b.initial = "x" } returning b
   }
 }
 
@@ -342,7 +342,7 @@ mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, w
 mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
   update Book b
   where b.id == id
-  set { b.author.id = writer; b.pages = pages + b.pages; b.subtitle = title.Trim(); b.extra = pages > 1 ? pages : 0; b.title = title }
+  set { b.author.id = writer; b.pages = pages + b.pages; b.subtitle = trim(title); b.extra = pages > 1 ? pages : 0; b.title = title }
   returning b.pages
 }
 

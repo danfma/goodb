@@ -33,7 +33,7 @@ create entity Ticket {
   title: String
   status: String @default("open")
   weight: Decimal @default(1.5)
-  opened_at: DateTime @default(std::now())
+  opened_at: DateTime @default(now())
   version: Int @concurrency
 }
 create entity Basket { id: Int @primary }

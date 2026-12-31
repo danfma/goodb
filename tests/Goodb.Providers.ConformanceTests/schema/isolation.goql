@@ -5,10 +5,10 @@ session tenant_id: Uuid
 session clearance: Int
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
@@ -54,24 +54,24 @@ entity Secret extending TenantOwned {
   text: String
 
   rules {
-    postgres::policy(level <= session::clearance)
+    postgres::policy(level <= session.clearance)
   }
 }
 
 # The tenant is kept as a text (044): what the policy compares and what the session gives the column are cast to it.
 entity Ledger {
-  tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)
+  tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id)
   id: Int @primary
   note: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 
 stream query isolated_ledgers() {
   from l in Ledger
-  where l.tenant_id == session::tenant_id
+  where l.tenant_id == session.tenant_id
   order by l.id
   select l
 }
@@ -88,7 +88,7 @@ stream query isolated_folders() {
 
 stream query isolated_folders_tagged(tag: String) {
   from f in Folder
-  where f.tags.Contains(tag)
+  where tag in f.tags
   order by f.id
   select f { id }
 }
@@ -125,7 +125,7 @@ stream query isolated_pupils() {
 
 stream query isolated_pupils_of_session() {
   from p in Pupil
-  where p.tenant_id == session::tenant_id
+  where p.tenant_id == session.tenant_id
   order by p.id
   select p
 }
@@ -134,7 +134,7 @@ function same(value: Uuid): Uuid = postgres::"public.goodb_same", sqlite::"goodb
 
 # A query without 'from' reads no table, and may take a value of the session.
 query isolated_who() {
-  select { tenant = same(session::tenant_id) }
+  select { tenant = same(session.tenant_id) }
 }
 
 stream query isolated_report() {
@@ -300,7 +300,7 @@ entity Crate {
   parcels: Set<Parcel>
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     primary(tenant_id, aisle, level)
   }
 }
@@ -345,14 +345,14 @@ stream query reach_crates_with_parcels() {
 
 stream query reach_parcels_through_crate(tag: String) {
   from p in Parcel
-  where p.crate.tags.Contains(tag)
+  where tag in p.crate.tags
   order by p.id
   select { id = p.id; label = p.crate.label; prices = p.crate.prices }
 }
 
 stream query reach_tagged(tag: String, name: String) {
   from c in Crate
-  where c.tags.Contains(tag) && c.prices.ContainsKey(name)
+  where tag in c.tags && has_key(c.prices, name)
   order by c.aisle, c.level
   select c { label }
 }
@@ -457,7 +457,7 @@ mutation reach_move_parcel_silently(id: Int, crate: Crate) {
 
 mutation reach_move_parcel_of_session(id: Int, crate: Crate) {
   update Parcel p
-  where p.tenant_id == session::tenant_id && p.id == id
+  where p.tenant_id == session.tenant_id && p.id == id
   set { p.crate = crate }
 }
 
@@ -547,7 +547,7 @@ stream query isolated_pupils_shared() {
 
 stream query isolated_pupils_taken(count: Int) {
   from p in Pupil
-  where p.tenant_id == session::tenant_id
+  where p.tenant_id == session.tenant_id
   order by p.id
   take count
   for update skip locked
@@ -567,13 +567,13 @@ entity Operation extending TenantOwned {
 
 # Declared on the entity itself, beside a reference that shares the part (040).
 entity Step {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Int
   operation: Operation by (tenant_id shared, id)
   title: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
     primary(tenant_id, id)
   }
 }
@@ -668,7 +668,7 @@ stream query tenant_key_shifts() {
 
 # 063: partial unique indexes over the tenant of the session, one with its condition in GoodbQL and one in SQL.
 entity Guest {
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
   id: Int
   email: String
   badge: String
@@ -679,7 +679,7 @@ entity Guest {
     unique(tenant_id, email, where: left_at is null)
     unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
     primary(tenant_id, id)
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 

@@ -38,7 +38,7 @@ public sealed class GeneratedCodeAfterErrorsTests
           tenant: Int
 
           rules {
-            postgres::policy(tenant == session::tenant)
+            postgres::policy(tenant == session.tenant)
           }
         }
 

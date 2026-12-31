@@ -77,7 +77,7 @@ public sealed class UpsertTests
     [Arguments("i.id", "else update { i.name = ghost }", "ORM012")]
     [Arguments("i.id", "else update { i.stock = name }", "ORM058")]
     [Arguments("i.id", "else update { i.stock = \"many\" }", "ORM058")]
-    [Arguments("i.id", "else update { i.name += std::now() }", "ORM065")]
+    [Arguments("i.id", "else update { i.name += now() }", "ORM065")]
     [Arguments("i.id", "else update { i.owner += 1 }", "ORM065")]
     [Arguments("i.id", "else update { i.name = i.owner.name }", "ORM065")]
     [Arguments("i.id", "else update { i.name = i.note }", "ORM065")]

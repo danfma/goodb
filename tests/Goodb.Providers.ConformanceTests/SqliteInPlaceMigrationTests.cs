@@ -199,7 +199,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_member_with_the_default_of_now_is_added_in_place_while_the_table_is_empty()
     {
-        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()) }";
+        const string Change = "alter entity Customer { add seen: DateTime @default(now()) }";
 
         await using var database = SqliteAppliedDatabase.Create();
 
@@ -212,7 +212,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_member_with_the_default_of_now_is_added_by_a_rebuild_when_the_table_has_rows()
     {
-        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()) }";
+        const string Change = "alter entity Customer { add seen: DateTime @default(now()) }";
 
         await using var database = await WithRowsAsync();
         var orders = await database.DataAsync("shop.order");

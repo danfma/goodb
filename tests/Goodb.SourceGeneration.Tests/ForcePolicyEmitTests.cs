@@ -27,19 +27,19 @@ public sealed class ForcePolicyEmitTests
 
             entity ForcedVenue {
                 id: Uuid @primary
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
 
             entity PlainVenue {
                 id: Uuid @primary
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id)
+                  postgres::policy(tenant_id == session.tenant_id)
                 }
             }
             """;
@@ -74,10 +74,10 @@ public sealed class ForcePolicyEmitTests
             session clearance: Int
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
 
@@ -87,15 +87,15 @@ public sealed class ForcePolicyEmitTests
                 tags: Set<String>(table: "venue_tags")
 
                 rules {
-                  postgres::policy(level <= session::clearance)
+                  postgres::policy(level <= session.clearance)
                 }
             }
 
             trait ForcedTrait {
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
 
@@ -120,13 +120,13 @@ public sealed class ForcePolicyEmitTests
     }
 
     [Test]
-    [Arguments("policy(tenant_id == session::tenant_id, force: true);")]
+    [Arguments("policy(tenant_id == session.tenant_id, force: true);")]
     [Arguments("postgres::policy(true, to: \"dispatcher\", force: true);")]
     [Arguments("postgres::policy(true, to: \"janitor\", for: \"select\", force: true);")]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: false);")]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: \"true\");")]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: 1);")]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: (true));")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, force: false);")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, force: \"true\");")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, force: 1);")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, force: (true));")]
     public async Task Invalid_force_reports_ORM583(string rule)
     {
         var schema = $$"""
@@ -134,7 +134,7 @@ public sealed class ForcePolicyEmitTests
 
             entity Venue {
                 id: Int @primary;
-                tenant_id: Uuid @default(session::tenant_id);
+                tenant_id: Uuid @default(session.tenant_id);
 
                 rules {
                   {{rule}}
@@ -160,10 +160,10 @@ public sealed class ForcePolicyEmitTests
             session clearance: Int
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
 
@@ -172,7 +172,7 @@ public sealed class ForcePolicyEmitTests
                 level: Int
 
                 rules {
-                  postgres::policy(level <= session::clearance, force: false)
+                  postgres::policy(level <= session.clearance, force: false)
                 }
             }
             """;
@@ -195,7 +195,7 @@ public sealed class ForcePolicyEmitTests
                 tenant_id: Uuid
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                 }
             }
             """;
@@ -215,10 +215,10 @@ public sealed class ForcePolicyEmitTests
 
             entity Venue {
                 id: Int @primary
-                tenant_id: Uuid @default(session::tenant_id)
+                tenant_id: Uuid @default(session.tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(tenant_id == session.tenant_id, force: true)
                   postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
                 }
             }

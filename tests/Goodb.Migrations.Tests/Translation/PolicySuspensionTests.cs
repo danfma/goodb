@@ -29,7 +29,7 @@ public sealed class PolicySuspensionTests
           body: String @default("none")
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id)
+            postgres::policy(tenant_id == session.tenant_id)
           }
         }
         """;
@@ -90,7 +90,7 @@ public sealed class PolicySuspensionTests
     {
         var statements = StatementsOfTheLast(
             "create module app\ncreate session level: Int\n"
-                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level) } }",
+                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session.level) } }",
             "module app\nalter entity Note { alter rank: Long }"
         );
 
@@ -119,8 +119,8 @@ public sealed class PolicySuspensionTests
     {
         var statements = StatementsOfTheLast(
             Created,
-            "module app\nalter entity Note { remove postgres::policy(tenant_id == session::tenant_id); "
-                + "drop tenant_id; add tenant_id: Uuid?; add postgres::policy(tenant_id == session::tenant_id) }"
+            "module app\nalter entity Note { remove postgres::policy(tenant_id == session.tenant_id); "
+                + "drop tenant_id; add tenant_id: Uuid?; add postgres::policy(tenant_id == session.tenant_id) }"
         );
 
         await Assert.That(statements).StartsWith("DROP POLICY IF EXISTS \"note_policy\"");

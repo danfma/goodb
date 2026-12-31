@@ -117,10 +117,10 @@ public class ViewReplayTests
 
     [Test]
     [Arguments(
-        "create session tenant: Int\nalter entity Sale { add postgres::policy(id == session::tenant) }"
+        "create session tenant: Int\nalter entity Sale { add postgres::policy(id == session.tenant) }"
     )]
     [Arguments(
-        "create session tenant: Int\nalter entity Shop { add postgres::policy(id == session::tenant) }\nalter view PaidSale { from s in Sale select { s.shop; name = s.shop.name } }\nalter @materialized view Kept { from p in PaidSale select { p.name } }"
+        "create session tenant: Int\nalter entity Shop { add postgres::policy(id == session.tenant) }\nalter view PaidSale { from s in Sale select { s.shop; name = s.shop.name } }\nalter @materialized view Kept { from p in PaidSale select { p.name } }"
     )]
     public async Task A_policy_that_comes_under_one_that_keeps_its_rows_is_refused(string change)
     {
@@ -200,7 +200,7 @@ public class ViewReplayTests
 
     [Test]
     [Arguments("from s in Sale take 10 select { s.id }")]
-    [Arguments("from s in Sale select { s.id; state = s.status.ToLower() }")]
+    [Arguments("from s in Sale select { s.id; state = lower(s.status) }")]
     public async Task What_the_build_warns_of_is_not_refused(string query)
     {
         var told = Replayed.Said(

@@ -13,7 +13,7 @@ create @table("tb_customer", schema: "shop") entity Customer {
   limit: Decimal @min(0) @min(10, name: "floor") @check(limit > 0, name: "positive") = -1.5
   code: Int = 0
   phone: String?
-  since: DateTime = std::now()
+  since: DateTime = now()
   active: Bool = true
   note: String = "a \"quoted\" { } value"
   nickname: String = todo

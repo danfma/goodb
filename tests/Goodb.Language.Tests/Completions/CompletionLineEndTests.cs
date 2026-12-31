@@ -189,8 +189,8 @@ public sealed class CompletionLineEndTests
     [Arguments("o.total = p in [1,\n    2\n    , |]")]
     [Arguments("o.total = p in [true,\n    false,\n    |]")]
     [Arguments("o.total = p in [\n    p,\n    |]")]
-    [Arguments("o.total = p in [1,\n    std::now(),\n    |]")]
-    [Arguments("o.total = p in [\n    std::now() |]")]
+    [Arguments("o.total = p in [1,\n    now(),\n    |]")]
+    [Arguments("o.total = p in [\n    now() |]")]
     [Arguments("o.total = p in [\n    (\n    o.total + |)\n  ]")]
     public async Task A_list_over_several_lines_offers_no_names(string assignments)
     {

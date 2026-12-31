@@ -48,7 +48,7 @@ public sealed class OrderedInsertTests
         }
 
         entity TenantScoped {
-          tenant_id: Int @default(session::tenant)
+          tenant_id: Int @default(session.tenant)
           id: Int
           name: String
 

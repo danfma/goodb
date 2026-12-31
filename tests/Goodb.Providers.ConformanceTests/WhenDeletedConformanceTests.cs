@@ -445,7 +445,7 @@ public sealed class WhenDeletedConformanceTests
                 lead: Lead? @when_deleted(null)
 
                 rules {
-                  postgres::policy(secret == session::secret, force: true)
+                  postgres::policy(secret == session.secret, force: true)
                 }
             }
             """

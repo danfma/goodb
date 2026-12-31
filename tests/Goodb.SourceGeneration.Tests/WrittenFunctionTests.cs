@@ -432,7 +432,7 @@ public sealed class WrittenFunctionTests
     [Test]
     [Arguments("let m = o.count + 1 select { o.id; m; again = m }")]
     [Arguments("let m = lower(o.name) select { o.id; m; again = m }")]
-    [Arguments("let m = std::now() select { o.id; m; again = m }")]
+    [Arguments("let m = now() select { o.id; m; again = m }")]
     [Arguments("let m = count(from c in Customer select c) select { o.id; m; again = m }")]
     public async Task A_let_that_is_the_same_for_every_row_keeps_its_sql(string clauses)
     {
@@ -441,7 +441,7 @@ public sealed class WrittenFunctionTests
 
     // The value itself says already of which outer row it is, or is the same for all.
     [Test]
-    [Arguments("let m = std::now() select { x.id; m; again = m }")]
+    [Arguments("let m = now() select { x.id; m; again = m }")]
     [Arguments("let m = x.name + \"!\" select { x.id; m; again = m }")]
     [Arguments("let m = lower(o.name) select { x.id; m; again = m }")]
     public async Task An_inner_let_that_is_of_one_outer_row_is_not_tied_to_it(string inner)
@@ -717,7 +717,7 @@ public sealed class WrittenFunctionTests
     [Arguments("function f(a: Int) { count(from o in Order select o) }", "ORM700")]
     [Arguments("function f(a: Int) { (from o in Order take 1 select o.id) }", "ORM700")]
     [Arguments("function f(a: Int) { from o in Order select o.id }", "ORM700")]
-    [Arguments("function f(a: Int) { session::tenant }", "ORM700")]
+    [Arguments("function f(a: Int) { session.tenant }", "ORM700")]
     [Arguments("function f(a: Int): Int { f(a) }", "ORM701")]
     [Arguments("function f(a: Int): String { a }", "ORM702")]
     [Arguments("function f(a: Int?): Int { a }", "ORM702")]

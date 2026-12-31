@@ -40,7 +40,7 @@ public sealed class InZoneTests
     [Arguments("tz")]
     [Arguments("s.tz")]
     [Arguments("s.shop.tz")]
-    [Arguments("session::tz")]
+    [Arguments("session.tz")]
     public async Task A_zone_is_a_literal_a_parameter_a_member_or_a_value_of_the_session(
         string zone
     )
@@ -57,7 +57,7 @@ public sealed class InZoneTests
     [Arguments("s.paid_at in zone tz", "global::System.DateTime? Value")]
     [Arguments("s.sold_at in zone s.other_tz", "global::System.DateTime? Value")]
     [Arguments("(s.sold_at in zone s.other_tz).year", "int? Value")]
-    [Arguments("std::now() in zone tz", "global::System.DateTime Value")]
+    [Arguments("now() in zone tz", "global::System.DateTime Value")]
     public async Task A_missing_instant_or_zone_gives_a_missing_time(
         string expression,
         string member
@@ -176,7 +176,7 @@ public sealed class InZoneTests
     )]
     [Arguments("check(sold_at in zone \"UTC\" > at)", "ORM001", "'in zone' is not taken")]
     [Arguments(
-        "postgres::policy(at.year > 2000 && session::tz != \"\")",
+        "postgres::policy(at.year > 2000 && session.tz != \"\")",
         "ORM358",
         "does not read the parts of a date or of a moment"
     )]
@@ -221,7 +221,7 @@ public sealed class InZoneTests
 
     [Test]
     [Arguments("tz", "Require(tz);")]
-    [Arguments("session::tz", "Require(__appSessionValues.Tz);")]
+    [Arguments("session.tz", "Require(__appSessionValues.Tz);")]
     public async Task A_zone_that_is_given_is_judged_by_generated_code(string zone, string judged)
     {
         var result = Run(

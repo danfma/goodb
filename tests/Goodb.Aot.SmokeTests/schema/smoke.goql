@@ -20,7 +20,7 @@ session probe: String
 
 stream query probed_badges() {
   from b in Badge
-  where b.label == session::probe
+  where b.label == session.probe
   select b
 }
 
@@ -243,11 +243,11 @@ stream query payment_shares(id: Int) {
 
 stream query items_matching(part: String) {
   from i in Item
-  where i.name.Contains(part) && i.name.StartsWith("joined") && i.name like "%-%"
-  order by i.name.Length + i.quantity
+  where contains(i.name, part) && starts_with(i.name, "joined") && i.name like "%-%"
+  order by length(i.name) + i.quantity
   select {
-    label = i.name.Trim() + "!"
-    size = i.name.Length
+    label = trim(i.name) + "!"
+    size = length(i.name)
     kind = i.quantity > 0 ? "some" : "none"
   }
 }
@@ -324,7 +324,7 @@ entity Ticket {
   title: String
   status: String @default("open")
   weight: Decimal @default(1.5)
-  opened_at: DateTime @default(std::now())
+  opened_at: DateTime @default(now())
   version: Int @concurrency
 }
 
@@ -454,7 +454,7 @@ mutation change_sticker(id: Int, tag: String, at: DateTime) {
 }
 
 stream query sticker(tag: String) {
-  from s in Sticker where s.tags.Contains(tag) select s { id; tags; amounts; seen; alarms }
+  from s in Sticker where tag in s.tags select s { id; tags; amounts; seen; alarms }
 }
 
 stream query drawer_stickers(id: Int) {

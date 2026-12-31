@@ -156,7 +156,7 @@ public sealed class AssignedValueTests
     public async Task Now_assigned_to_a_member_that_is_not_an_instant_is_refused(string member)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = now() } }"""
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
@@ -168,7 +168,7 @@ public sealed class AssignedValueTests
     public async Task Now_assigned_to_an_instant_or_a_text_is_accepted(string member)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = now() } }"""
         );
 
         await Assert.That(diagnostics).IsEmpty();

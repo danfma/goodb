@@ -125,18 +125,18 @@ public sealed class SuggestionAcrossModulesTests
             [
                 "create module a @schema(\"public\"); create session t: Int; create "
                     + Keep
-                    + "; create entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }",
+                    + "; create entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session.t) } }",
             ],
             A + "session t: Int; " + Keep,
             B
-                + "session t: Int; entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }"
+                + "session t: Int; entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session.t) } }"
         );
 
     // Written above the entity that goes, a 'drop' of what it reads would be refused.
     [Test]
     [Arguments(
         "session t: Int",
-        "entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }",
+        "entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session.t) } }",
         "drop session t",
         "module a; drop session t"
     )]

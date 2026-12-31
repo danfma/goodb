@@ -20,7 +20,7 @@ public sealed class StatusStrictUseCases
           tenant_id: Uuid
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id)
+            postgres::policy(tenant_id == session.tenant_id)
           }
         }
         """;
@@ -109,7 +109,7 @@ public sealed class StatusStrictUseCases
               tenant_id: Uuid
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(tenant_id == session.tenant_id, force: true)
               }
             }
             """;
@@ -321,7 +321,7 @@ public sealed class StatusStrictUseCases
             "module app\n"
             + "create session tenant_id: Uuid\n"
             + "adopt @table(\"brand\") "
-            + "entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); policy(tenant_id == session::tenant_id) } }\n";
+            + "entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); policy(tenant_id == session.tenant_id) } }\n";
 
         WriteMigrations(solution, ("0001_ext.goml", external), ("0002_adopt.goml", adopted));
 

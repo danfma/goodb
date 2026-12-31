@@ -105,7 +105,7 @@ query list_products(size: Int, category: String? = null, min_price: Decimal? = n
   from p in Product
   where p.category == category when category
   where p.price >= min_price when min_price
-  where p.name.Contains(text) when text
+  where contains(p.name, text) when text
   order by p.price, p.id
   take size
   select p

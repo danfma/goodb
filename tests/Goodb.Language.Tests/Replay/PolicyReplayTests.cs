@@ -13,11 +13,11 @@ public class PolicyReplayTests
         create
         entity Note {
           id: Uuid @primary
-          tenant_id: Uuid @default(session::tenant_id)
+          tenant_id: Uuid @default(session.tenant_id)
           level: Int
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id)
+            postgres::policy(tenant_id == session.tenant_id)
           }
         }
         """;
@@ -41,12 +41,12 @@ public class PolicyReplayTests
     {
         var added = Replayed.State(
             Created,
-            "module app\nalter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id) }"
+            "module app\nalter entity Note { add postgres::policy(level <= 3 && tenant_id == session.tenant_id) }"
         );
 
         var removed = Replayed.State(
             Created,
-            "module app\nalter entity Note { remove postgres::policy(tenant_id == session::tenant_id); add policy(tenant_id == session::tenant_id) }"
+            "module app\nalter entity Note { remove postgres::policy(tenant_id == session.tenant_id); add policy(tenant_id == session.tenant_id) }"
         );
 
         await Assert.That(added.Modules.Single().Entities.Single().Policies.Count).IsEqualTo(2);
@@ -64,7 +64,7 @@ public class PolicyReplayTests
         var brought = Created.Replace("postgres::policy", "policy");
 
         const string corrected =
-            "module app\nalter entity Note { remove policy(tenant_id == session::tenant_id) }";
+            "module app\nalter entity Note { remove policy(tenant_id == session.tenant_id) }";
 
         var said = Replayed.Said(Replayed.Run(TargetDatabase.Sqlite, brought, corrected));
 
@@ -75,7 +75,7 @@ public class PolicyReplayTests
     [Test]
     public async Task The_general_policy_is_not_taken_from_one_of_a_role_for_a_statement()
     {
-        const string General = "postgres::policy(tenant_id == session::tenant_id)";
+        const string General = "postgres::policy(tenant_id == session.tenant_id)";
         const string OfRole = "postgres::policy(true, to: \"dispatcher\")";
 
         const string WithRole = "module app\nalter entity Note { add " + OfRole + "; }";
@@ -95,7 +95,7 @@ public class PolicyReplayTests
         var replaced = Replayed.State(
             Created,
             WithRole,
-            $"module app\nalter entity Note {{ remove {General}; add postgres::policy(tenant_id == session::tenant_id && level <= 3) }}"
+            $"module app\nalter entity Note {{ remove {General}; add postgres::policy(tenant_id == session.tenant_id && level <= 3) }}"
         );
 
         await Assert.That(alone).Contains("ORM521");
@@ -104,7 +104,7 @@ public class PolicyReplayTests
     }
 
     [Test]
-    [Arguments("alter entity Note { remove policy(tenant_id == session::tenant_id) }")]
+    [Arguments("alter entity Note { remove policy(tenant_id == session.tenant_id) }")]
     [Arguments("alter entity Note { remove postgres::policy(level <= 3) }")]
     public async Task A_removal_of_a_policy_that_is_not_there_is_refused(string change)
     {

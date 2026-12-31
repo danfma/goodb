@@ -93,7 +93,7 @@ public sealed class HoverTests
                 tenant_id: Uuid
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id)
+                  postgres::policy(tenant_id == session.tenant_id)
                   postgres::policy(true, to: "janitor", for: "delete")
                 }
             }

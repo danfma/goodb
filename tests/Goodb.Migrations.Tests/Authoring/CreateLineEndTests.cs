@@ -25,7 +25,7 @@ public class CreateLineEndTests
           label: String @max_length(10)
 
           rules {
-            postgres::policy(owner == session::tenant && owner != "no
+            postgres::policy(owner == session.tenant && owner != "no
         body")
           }
         }

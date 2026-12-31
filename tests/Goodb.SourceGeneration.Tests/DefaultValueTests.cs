@@ -13,7 +13,7 @@ public sealed class DefaultValueTests
         entity Order {
           id: Int @primary
           status: String @default("open")
-          created_at: DateTime @default(std::now())
+          created_at: DateTime @default(now())
           price: Decimal @default(1.50)
           note: String? @default("maybe")
           total: Int
@@ -34,7 +34,7 @@ public sealed class DefaultValueTests
     [Arguments("Bool", "true")]
     [Arguments("Uuid", "\"0f8fad5b-d9cb-469f-a165-70867728950e\"")]
     [Arguments("DateTime", "\"2024-01-02T03:04:05Z\"")]
-    [Arguments("DateTime", "std::now()")]
+    [Arguments("DateTime", "now()")]
     [Arguments("LocalDateTime", "\"2024-01-02T03:04:05\"")]
     [Arguments("Date", "\"2024-01-02\"")]
     [Arguments("Time", "\"13:45\"")]
@@ -69,9 +69,9 @@ public sealed class DefaultValueTests
     [Arguments("Date", "\"2024-13-01\"", "ORM058")]
     [Arguments("Decimal", "\"many\"", "ORM047")]
     [Arguments("DateTime", "\"2024-01-02T03:04:05\"", "ORM046")]
-    [Arguments("LocalDateTime", "std::now()", "ORM156")]
-    [Arguments("String", "std::now()", "ORM156")]
-    [Arguments("Date", "std::now()", "ORM156")]
+    [Arguments("LocalDateTime", "now()", "ORM156")]
+    [Arguments("String", "now()", "ORM156")]
+    [Arguments("Date", "now()", "ORM156")]
     [Arguments("String", "null", "ORM058")]
     public async Task A_value_of_another_type_is_refused(string type, string value, string id)
     {
@@ -135,13 +135,13 @@ public sealed class DefaultValueTests
     // Feature 062: the tenant is a part of the key, and every row of a session has it.
     [Test]
     [Arguments(
-        "entity E { tenant: Uuid @default(session::tenant); id: Int; rules { primary(tenant, id) } }"
+        "entity E { tenant: Uuid @default(session.tenant); id: Int; rules { primary(tenant, id) } }"
     )]
     [Arguments(
-        "trait T { tenant: Uuid @default(session::tenant) } entity E extending T { id: Int; rules { primary(tenant, id) } }"
+        "trait T { tenant: Uuid @default(session.tenant) } entity E extending T { id: Int; rules { primary(tenant, id) } }"
     )]
     [Arguments(
-        "abstract entity A { tenant: Uuid @default(session::tenant) } entity E extending A { id: Int; rules { primary(tenant, id) } }"
+        "abstract entity A { tenant: Uuid @default(session.tenant) } entity E extending A { id: Int; rules { primary(tenant, id) } }"
     )]
     public async Task A_part_of_a_key_of_several_takes_a_session_value(string declarations)
     {
@@ -154,10 +154,10 @@ public sealed class DefaultValueTests
     }
 
     [Test]
-    [Arguments("entity E { id: Uuid @primary @default(session::tenant) }")]
-    [Arguments("entity E { id: Uuid @default(session::tenant) @primary }")]
+    [Arguments("entity E { id: Uuid @primary @default(session.tenant) }")]
+    [Arguments("entity E { id: Uuid @default(session.tenant) @primary }")]
     [Arguments(
-        "trait T { id: Uuid @default(session::tenant) } entity E extending T { rules { primary(id) } }"
+        "trait T { id: Uuid @default(session.tenant) } entity E extending T { rules { primary(id) } }"
     )]
     public async Task A_key_of_one_member_takes_no_session_value(string declarations)
     {
@@ -172,7 +172,7 @@ public sealed class DefaultValueTests
 
     [Test]
     [Arguments("a: Int @default(1);")]
-    [Arguments("a: DateTime @default(std::now());")]
+    [Arguments("a: DateTime @default(now());")]
     public async Task A_key_of_several_parts_takes_no_value_of_the_schema(string member)
     {
         var diagnostics = Filled.Diagnostics(
@@ -192,7 +192,7 @@ public sealed class DefaultValueTests
     {
         var diagnostics = Filled.Diagnostics(
             "module d; session shop: Uuid; entity Shop { id: Uuid @primary } "
-                + "entity E { shop: Shop @default(session::shop); id: Int; rules { primary(shop, id) } }"
+                + "entity E { shop: Shop @default(session.shop); id: Int; rules { primary(shop, id) } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");

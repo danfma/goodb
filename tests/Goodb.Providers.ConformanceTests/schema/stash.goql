@@ -74,7 +74,7 @@ stream query shelf_notes(id: Long) {
   select { id = s.id; notes = (from n in Note order by n.id select { t = n.crate.tags; i = n.crate.images; m = n.crate.titles }) }
 }
 
-stream query crates_flag_keyed() { from c in Crate where c.answers.ContainsKey(true) order by c.id select c }
+stream query crates_flag_keyed() { from c in Crate where has_key(c.answers, true) order by c.id select c }
 
 mutation answer_crate(id: Long) { update Crate c where c.id == id set { c.answers[true] = "yes" } }
 
@@ -227,7 +227,7 @@ mutation count_tag(id: Long, version: Int, tag: String) {
 
 stream query counter(id: Long) { from c in Counter where c.id == id select c }
 
-stream query crates_tagged(tag: String) { from c in Crate where c.tags.Contains(tag) order by c.id select c }
+stream query crates_tagged(tag: String) { from c in Crate where tag in c.tags order by c.id select c }
 
 stream query crates_in(tag: String) { from c in Crate where tag in c.tags order by c.id select c }
 
@@ -238,50 +238,50 @@ stream query crates_pinned() { from c in Crate where "pinned" in c.tags order by
 stream query crates_let(tag: String) {
   from c in Crate
   let t = c.tags
-  where tag in t && t.Contains(tag)
+  where tag in t && tag in t
   order by c.id
   select c
 }
 
-stream query crates_marked(mark: Int) { from c in Crate where c.marks.Contains(mark) order by c.id select c }
+stream query crates_marked(mark: Int) { from c in Crate where mark in c.marks order by c.id select c }
 
 stream query crates_of_shelf_tagged(id: Long, tag: String) {
   from s in Shelf
   where s.id == id
-  select { id = s.id; crates = (from c in s.crates where c.tags.Contains(tag) order by c.id select c { id }) }
+  select { id = s.id; crates = (from c in s.crates where tag in c.tags order by c.id select c { id }) }
 }
 
 stream query notes_tagged(tag: String) { from n in Note where tag in n.crate.tags order by n.id select n }
 
 stream query crates_amount(amount: Decimal) {
-  from c in Crate where c.amounts.Contains(amount) order by c.id select c
+  from c in Crate where amount in c.amounts order by c.id select c
 }
 
 stream query crates_at(instant: DateTime, clock: LocalDateTime, day: Date, time: Time, id: Uuid) {
   from c in Crate
-  where c.instants.Contains(instant) && c.clocks.Contains(clock) && c.days.Contains(day) && c.times.Contains(time)
-    && c.ids.Contains(id)
+  where instant in c.instants && clock in c.clocks && day in c.days && time in c.times
+    && id in c.ids
   select c
 }
 
-stream query crates_flagged() { from c in Crate where c.flags.Contains(true) && c.bytes.Contains(7) select c }
+stream query crates_flagged() { from c in Crate where true in c.flags && 7 in c.bytes select c }
 
 stream query crates_keyed(language: String) {
-  from c in Crate where c.titles.ContainsKey(language) order by c.id select c
+  from c in Crate where has_key(c.titles, language) order by c.id select c
 }
 
-stream query crates_priced(amount: Int) { from c in Crate where c.prices.ContainsKey(amount) order by c.id select c }
+stream query crates_priced(amount: Int) { from c in Crate where has_key(c.prices, amount) order by c.id select c }
 
-stream query crates_logged(at: DateTime) { from c in Crate where c.log.ContainsKey(at) order by c.id select c }
+stream query crates_logged(at: DateTime) { from c in Crate where has_key(c.log, at) order by c.id select c }
 
 stream query crate_sizes() {
   from c in Crate
   order by c.id
-  select { tags = count(c.tags); images = count(c.images); titles = count(c.titles); tagged = c.tags.Contains("b") }
+  select { tags = count(c.tags); images = count(c.images); titles = count(c.titles); tagged = "b" in c.tags }
 }
 
 stream query crates_with_many(minimum: Int) {
   from c in Crate where count(c.tags) + count(c.titles) >= minimum order by c.id select c
 }
 
-mutation drop_tagged(tag: String) { delete Crate c where c.tags.Contains(tag) }
+mutation drop_tagged(tag: String) { delete Crate c where tag in c.tags }

@@ -28,11 +28,11 @@ public sealed class ForcePolicyTranslationTests
         create
         entity Venue {
           id: Int @primary
-          tenant_id: Uuid @default(session::tenant_id)
+          tenant_id: Uuid @default(session.tenant_id)
           name: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id)
+            postgres::policy(tenant_id == session.tenant_id)
           }
         }
         """;
@@ -43,11 +43,11 @@ public sealed class ForcePolicyTranslationTests
         create
         entity Venue {
           id: Int @primary
-          tenant_id: Uuid @default(session::tenant_id)
+          tenant_id: Uuid @default(session.tenant_id)
           name: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true)
+            postgres::policy(tenant_id == session.tenant_id, force: true)
           }
         }
         """;
@@ -61,8 +61,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id)
-              add postgres::policy(tenant_id == session::tenant_id, force: true)
+              remove postgres::policy(tenant_id == session.tenant_id)
+              add postgres::policy(tenant_id == session.tenant_id, force: true)
             }
             """
         );
@@ -84,8 +84,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id, force: true)
-              add postgres::policy(tenant_id == session::tenant_id)
+              remove postgres::policy(tenant_id == session.tenant_id, force: true)
+              add postgres::policy(tenant_id == session.tenant_id)
             }
             """
         );
@@ -111,7 +111,7 @@ public sealed class ForcePolicyTranslationTests
             """
             module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id, force: true)
+              remove postgres::policy(tenant_id == session.tenant_id, force: true)
             }
             """
         );
@@ -308,11 +308,11 @@ public sealed class ForcePolicyTranslationTests
             create
             entity Venue {
               id: Int @primary
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
               score: Int
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(tenant_id == session.tenant_id, force: true)
               }
             }
             """;
@@ -395,10 +395,10 @@ public sealed class ForcePolicyTranslationTests
             adopt
             entity Venue {
               id: Int @primary
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(tenant_id == session.tenant_id, force: true)
               }
             }
             """
@@ -420,11 +420,11 @@ public sealed class ForcePolicyTranslationTests
             create
             entity Venue {
               id: Int @primary
-              tenant_id: Uuid @default(session::tenant_id)
+              tenant_id: Uuid @default(session.tenant_id)
               tags: Set<String>(table: "venue_tags")
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(tenant_id == session.tenant_id, force: true)
               }
             }
             """
@@ -541,8 +541,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id)
-              add postgres::policy(tenant_id == session::tenant_id, force: true)
+              remove postgres::policy(tenant_id == session.tenant_id)
+              add postgres::policy(tenant_id == session.tenant_id, force: true)
             }
             """
         );

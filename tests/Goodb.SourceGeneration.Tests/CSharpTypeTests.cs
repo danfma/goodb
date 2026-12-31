@@ -75,7 +75,7 @@ public sealed class CSharpTypeTests
             fallback = u.code ?? "x"
             either = u.boss.email ?? u.email
             boss = u.boss.id
-            upper = u.email.ToUpper()
+            upper = upper(u.email)
           }
         }
 
@@ -541,7 +541,7 @@ public sealed class CSharpTypeTests
 
         stream query values(email: Email) {
           from s in Shop
-          where s.emails.Contains(email)
+          where email in s.emails
           select s { id; contacts: { email }; levels; emails }
         }
 
@@ -640,18 +640,18 @@ public sealed class CSharpTypeTests
         session wall: Local
         session plain: Uuid
 
-        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; rules { postgres::policy(tenant == session::tenant) } }
+        entity Note { id: Int @primary; tenant: UserId @default(session.tenant); text: String; rules { postgres::policy(tenant == session.tenant) } }
 
         stream query mine() {
           from n in Note
-          where n.tenant == session::tenant && n.tenant != session::plain
-          select { n.id; tenant = session::tenant; plain = session::plain; since = session::since }
+          where n.tenant == session.tenant && n.tenant != session.plain
+          select { n.id; tenant = session.tenant; plain = session.plain; since = session.since }
         }
 
         function fold(id: Uuid): String = "public.fold"
 
         query folded(id: UserId) {
-          select { given = fold(id); held = fold(session::tenant) }
+          select { given = fold(id); held = fold(session.tenant) }
         }
 
         mutation add(id: Int, text: String) { insert Note n { n.id = id; n.text = text } returning n }
@@ -1357,9 +1357,9 @@ public sealed class CSharpTypeTests
             scalar Tenant extending Uuid @csharp("Domain.class")
             session tenant: Tenant
 
-            entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); rules { postgres::policy(tenant == session::tenant) } }
+            entity Note { id: Int @primary; tenant: Tenant @default(session.tenant); rules { postgres::policy(tenant == session.tenant) } }
 
-            stream query mine() { from n in Note where n.tenant == session::tenant select n }
+            stream query mine() { from n in Note where n.tenant == session.tenant select n }
             """
         );
 

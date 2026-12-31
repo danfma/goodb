@@ -14,7 +14,7 @@ public sealed class RefusedValueCollectionTests
 {
     private const string Uses = """
         query named(id: Long) { from p in Product where p.id == id select { p.values } }
-        query having(value: String) { from p in Product where p.values.Contains(value) select p }
+        query having(value: String) { from p in Product where value in p.values select p }
         mutation add(id: Long, value: String) {
           update Product p where p.id == id set { p.values += value }
         }

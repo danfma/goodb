@@ -137,7 +137,7 @@ public sealed class LongerWayReplayTests
             create module notebook
             create session tenant_id: Uuid
             create
-            entity notebook.Note { id: Uuid @primary; tenant_id: Uuid; body: String; rules { postgres::policy(tenant_id == session::tenant_id) } }
+            entity notebook.Note { id: Uuid @primary; tenant_id: Uuid; body: String; rules { postgres::policy(tenant_id == session.tenant_id) } }
             """
         );
 
@@ -220,7 +220,7 @@ public sealed class LongerWayReplayTests
               alter priority: Int @default(-1)
               alter visible: Bool @default(true)
               alter version: Int @concurrency
-              alter created_at: DateTime @default(std::now())
+              alter created_at: DateTime @default(now())
               keep overwrite
             }
 

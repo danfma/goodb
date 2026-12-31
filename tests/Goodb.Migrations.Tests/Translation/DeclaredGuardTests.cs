@@ -18,10 +18,10 @@ public sealed class DeclaredGuardTests
         create module app
         create session tenant_id: Uuid
         create
-        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session::tenant_id); author: Uuid?; rules { postgres::policy(tenant_id == session::tenant_id) } }
+        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session.tenant_id); author: Uuid?; rules { postgres::policy(tenant_id == session.tenant_id) } }
         """;
 
-    private const string Condition = "tenant_id == session::tenant_id";
+    private const string Condition = "tenant_id == session.tenant_id";
 
     [Test]
     [Arguments(
@@ -33,7 +33,7 @@ public sealed class DeclaredGuardTests
         "another name"
     )]
     [Arguments(
-        "alter owner: Uuid?; alter author: Uuid? @default(session::tenant_id);",
+        "alter owner: Uuid?; alter author: Uuid? @default(session.tenant_id);",
         "a default"
     )]
     public async Task A_declare_that_changes_what_keeps_rows_apart_is_refused(
@@ -80,7 +80,7 @@ public sealed class DeclaredGuardTests
             create module app
             create session tenant_id: Uuid
             create
-            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id) } }
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session.tenant_id) } }
             """;
 
         await Assert

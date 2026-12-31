@@ -290,7 +290,7 @@ public sealed class InstantRangeTests
             """
             query read(tz: String) {
               from s in Sale
-              let today = (std::now() in zone tz).date
+              let today = (now() in zone tz).date
               where (s.sold_at in zone tz).date == today
               select { s.id; today }
             }

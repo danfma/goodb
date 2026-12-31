@@ -11,7 +11,7 @@ public sealed class RolePolicyDiagnosticsTests
 {
     private const string Tenant = "module school\nsession tenant_id: Uuid\n";
 
-    private const string General = "postgres::policy(tenant_id == session::tenant_id);";
+    private const string General = "postgres::policy(tenant_id == session.tenant_id);";
 
     private static string Student(string rules) =>
         $"entity Student {{ id: Uuid @primary; tenant_id: Uuid; kind: Int; rules {{ {rules} }} }}";
@@ -32,7 +32,7 @@ public sealed class RolePolicyDiagnosticsTests
     [Arguments(
         "postgres::policy(kind == 1, to: \"relay\"); postgres::policy(true, to: \"audit\");"
     )]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, to: \"Audit Role\");")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, to: \"Audit Role\");")]
     public async Task A_policy_of_roles_is_accepted(string rules)
     {
         await Assert.That(Ids(Tenant + Student($"{General} {rules}"))).IsEmpty();
@@ -84,7 +84,7 @@ public sealed class RolePolicyDiagnosticsTests
         "postgres::policy(true, to: \"relay\"); postgres::policy(kind == 1, to: \"relay\");"
     )]
     [Arguments(
-        "postgres::policy(session::tenant_id == tenant_id, name: \"x\"); postgres::policy(true, to: \"relay\", name: \"x\");"
+        "postgres::policy(session.tenant_id == tenant_id, name: \"x\"); postgres::policy(true, to: \"relay\", name: \"x\");"
     )]
     [Arguments(
         "postgres::policy(true, to: \"a\", name: \"x\"); postgres::policy(true, to: \"b\", name: \"x\");"
@@ -109,8 +109,8 @@ public sealed class RolePolicyDiagnosticsTests
         var ids = Ids(
             Tenant
                 + Student(
-                    "postgres::policy(kind <= 1 && session::tenant_id == session::tenant_id); "
-                        + "postgres::policy(tenant_id == session::tenant_id, to: \"relay\"); "
+                    "postgres::policy(kind <= 1 && session.tenant_id == session.tenant_id); "
+                        + "postgres::policy(tenant_id == session.tenant_id, to: \"relay\"); "
                         + "unique(tenant_id, kind);"
                 )
         );
@@ -147,8 +147,8 @@ public sealed class RolePolicyDiagnosticsTests
     }
 
     [Test]
-    [Arguments("postgres::policy(tenant_id == session::tenant_id, for: \"select\");")]
-    [Arguments("policy(tenant_id == session::tenant_id, for: \"delete\");")]
+    [Arguments("postgres::policy(tenant_id == session.tenant_id, for: \"select\");")]
+    [Arguments("policy(tenant_id == session.tenant_id, for: \"delete\");")]
     public async Task A_command_without_a_role_reports_ORM535(string rule)
     {
         await Assert.That(Ids(Tenant + Student(rule))).IsEquivalentTo(["ORM535"]);

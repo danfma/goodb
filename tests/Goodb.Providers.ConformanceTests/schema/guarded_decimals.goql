@@ -7,7 +7,7 @@ session guarded_fee: Decimal
 entity Price {
   id: Int @primary
   amount: Decimal(5, 2)?
-  fee: Decimal(5, 2) @default(session::guarded_fee)
+  fee: Decimal(5, 2) @default(session.guarded_fee)
 }
 
 @table("guarded_sources")
@@ -48,11 +48,11 @@ mutation copy_price(id: Int, source: Int) {
 }
 
 mutation price_from_session(id: Int) {
-  insert Price p { p.id = id; p.amount = session::guarded_fee; p.fee = 1 }
+  insert Price p { p.id = id; p.amount = session.guarded_fee; p.fee = 1 }
 }
 
 mutation price_of_session(id: Int) {
-  update Price p where p.id == id set { p.amount = session::guarded_fee }
+  update Price p where p.id == id set { p.amount = session.guarded_fee }
 }
 
 mutation price_by_default(id: Int) {

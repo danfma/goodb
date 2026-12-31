@@ -120,7 +120,7 @@ stream query attachments_not_in(digests: List<Bytes>) {
 stream query attachment_sizes() {
   from a in Attachment
   order by a.id ascending
-  select { id = a.id; content = a.content.Length; preview = a.preview.Length() }
+  select { id = a.id; content = length(a.content); preview = length(a.preview) }
 }
 
 stream query attachment_bytes() {
@@ -133,7 +133,7 @@ stream query attachment_previews_or(other: Bytes) {
   from a in Attachment order by a.id ascending select { value = a.preview ?? other }
 }
 
-stream query distinct_previews() { from a in Attachment where a.preview is not null select distinct { size = a.preview.Length() } }
+stream query distinct_previews() { from a in Attachment where a.preview is not null select distinct { size = length(a.preview) } }
 
 stream query attachment_twins(id: Int) {
   from a in Attachment

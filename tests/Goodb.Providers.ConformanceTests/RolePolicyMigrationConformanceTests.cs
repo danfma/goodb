@@ -9,7 +9,7 @@ public sealed class RolePolicyMigrationConformanceTests
 {
     private const string North = "11111111-1111-1111-1111-111111111111";
 
-    private const string General = "postgres::policy(tenant_id == session::tenant_id)";
+    private const string General = "postgres::policy(tenant_id == session.tenant_id)";
 
     private const string Dispatcher = "postgres::policy(true, to: \"outbox_dispatcher\")";
 
@@ -28,7 +28,7 @@ public sealed class RolePolicyMigrationConformanceTests
         create session tenant_id: Uuid
         create entity Note {
           id: Int @primary
-          tenant_id: Uuid @default(session::tenant_id)
+          tenant_id: Uuid @default(session.tenant_id)
           level: Int
 
           rules {

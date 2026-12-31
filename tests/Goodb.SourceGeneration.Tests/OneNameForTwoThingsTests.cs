@@ -486,9 +486,9 @@ public sealed class OneNameForTwoThingsTests
             [
                 """
                 session tenant: Int
-                entity AppSessionValues { id: Int @primary; tenant: Int; rules { postgres::policy(tenant == session::tenant) } }
+                entity AppSessionValues { id: Int @primary; tenant: Int; rules { postgres::policy(tenant == session.tenant) } }
                 query a() { from x in AppSessionValues select x }
-                query b() { from x in AppSessionValues where x.tenant == session::tenant select { x.id } }
+                query b() { from x in AppSessionValues where x.tenant == session.tenant select { x.id } }
                 """,
             ],
             """

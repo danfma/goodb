@@ -194,7 +194,7 @@ public sealed class ExternalEntityConformanceTests
     [Arguments("@default(\"x\")", true)]
     [Arguments("@default(make_code())", true)]
     [Arguments("@default(postgres_code())", false)]
-    [Arguments("@default(session::code)", false)]
+    [Arguments("@default(session.code)", false)]
     public async Task A_column_without_the_default_of_the_declaration_is_named(
         string written,
         bool isOneOfSqlite

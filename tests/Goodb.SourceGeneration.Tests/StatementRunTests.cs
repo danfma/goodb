@@ -18,7 +18,7 @@ public sealed class StatementRunTests
         + "entity Line { id: Uuid @primary; number: Int }\n"
         + "entity Slot { id: Uuid @primary; pair: Pair }\n"
         + "session who: String\n"
-        + "entity Entry { id: Uuid @primary; by: String @default(session::who); nick: String? }\n";
+        + "entity Entry { id: Uuid @primary; by: String @default(session.who); nick: String? }\n";
 
     private const string Batch = "ExecuteBatchAsync(";
 

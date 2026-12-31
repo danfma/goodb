@@ -124,10 +124,10 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    [Arguments("tenant: Uuid @default(|);", "next_id,session::tenant_id")]
-    [Arguments("tenant: Uuid @default(session::tenant_id, |);", "")]
-    [Arguments("tenant: Uuid @default(session::tenant_id, session::|);", "")]
-    [Arguments("tenant: Uuid @default(session::tenant_id, shop.|);", "")]
+    [Arguments("tenant: Uuid @default(|);", "next_id,session.tenant_id")]
+    [Arguments("tenant: Uuid @default(session.tenant_id, |);", "")]
+    [Arguments("tenant: Uuid @default(session.tenant_id, session::|);", "")]
+    [Arguments("tenant: Uuid @default(session.tenant_id, shop.|);", "")]
     [Arguments("tenant: Uuid @default(next_id(1 |));", "")]
     [Arguments("tenant: Uuid @default(count(|));", "")]
     [Arguments("created: DateTime @default(std::now(|));", "")]
@@ -173,8 +173,8 @@ public sealed class CompletionAnnotationArgumentTests
         );
 
         var crossModuleAbstract = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; x: shared.Base @default(session::|); }",
-            "module shared;\nabstract entity Base { id: Int @primary; }"
+            Preamble + "entity Order { id: Int @primary; x: shared.Base @default(session::|) }",
+            "module shared\nabstract entity Base { id: Int @primary }"
         );
 
         var ambiguousEntity = Asked.Labels(
@@ -193,7 +193,7 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(crossModuleAbstract).IsEmpty();
         await Assert.That(ambiguousEntity).IsEmpty();
         await Assert.That(scalarShadowingOtherModuleEntity).Contains("next_id");
-        await Assert.That(scalarShadowingOtherModuleEntity).Contains("session::tenant_id");
+        await Assert.That(scalarShadowingOtherModuleEntity).Contains("session.tenant_id");
     }
 
     [Test]
@@ -261,7 +261,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("entity Order { @policy(session::|) }", "")]
     [Arguments("entity Order { @policy(|) }", "")]
     [Arguments("entity Order { @policy(|) rules { } }", "")]
-    [Arguments("entity Order { @policy(session::|)\n titles: Set<String>(from: ); }", "")]
+    [Arguments("entity Order { titles: Set<String>(from: ) @policy(session::|) }", "")]
     [Arguments("@policy(session::|)\nentity", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
@@ -369,7 +369,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(|)", "name")]
     [Arguments("@unique(where: amount is |)", "")]
     [Arguments("@unique(where: amount > 0, |)", "")]
-    [Arguments("@policy(|)", "session::tenant_id")]
+    [Arguments("@policy(|)", "session.tenant_id")]
     public async Task Dangling_annotations_without_a_declaration_respect_positional_and_condition_expectations(
         string annotation,
         string expected
@@ -699,8 +699,8 @@ public sealed class CompletionAnnotationArgumentTests
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),
-            ("@policy(|)", "id,code,amount,tenant,account,session::tenant_id"),
-            ("@postgres::policy(|)", "id,code,amount,tenant,account,session::tenant_id"),
+            ("@policy(|)", "id,code,amount,tenant,account,session.tenant_id"),
+            ("@postgres::policy(|)", "id,code,amount,tenant,account,session.tenant_id"),
             ("@setting(|)", ""),
             ("@postgres::column_type(|)", ""),
             ("@csharp(|)", ""),
@@ -733,8 +733,8 @@ public sealed class CompletionAnnotationArgumentTests
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),
-            ("@policy(|)", "code,amount,tenant,account,session::tenant_id"),
-            ("@postgres::policy(|)", "code,amount,tenant,account,session::tenant_id"),
+            ("@policy(|)", "code,amount,tenant,account,session.tenant_id"),
+            ("@postgres::policy(|)", "code,amount,tenant,account,session.tenant_id"),
             ("@setting(|)", ""),
             ("@postgres::column_type(|)", ""),
             ("@csharp(|)", ""),

@@ -12,14 +12,14 @@ create @table("authors") entity Author {
 create entity Customer {
   id: Long @primary @generated
   name: String @max_length(120)
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   email: String @unique @regex("^[^@]+@[^@]+$")
   fax: String?
 }
 
 create
 entity Book {
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   version: Int @concurrency
   id: Uuid @primary
   isbn: String @unique

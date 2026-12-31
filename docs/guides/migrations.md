@@ -577,7 +577,7 @@ sqlite::sql { CREATE INDEX "audit_at" ON "app.audit" (at); }
 ```
 
 `sql { … }` runs on every database, `postgres::sql { … }` on PostgreSQL alone and `sqlite::sql { … }` on SQLite alone:
-`database::thing` exists in that database only, as `std::now()` belongs to `std`. There is no form for a list of
+`database::thing` exists in that database only, as `now()` belongs to `std`. There is no form for a list of
 databases: write one block for each. Neither `postgres` nor `sqlite` is a reserved word.
 
 Earlier versions wrote `sql(postgres) { … }` and `sql(sqlite) { … }`. Each is now `ORM105` with the new text, and the
@@ -635,7 +635,7 @@ lets it run. A new database, or a check that is added again later, gets the old 
 ## Data Statements
 
 A migration writes rows with the `insert`, `update` and `delete` of a
-[mutation](mutations.md), with literals and `std::now()`; `set` takes `+=`, `-=` and
+[mutation](mutations.md), with literals and `now()`; `set` takes `+=`, `-=` and
 [`??=`](mutations.md#assigning-only-what-is-missing):
 
 <!-- example:goml
@@ -676,8 +676,8 @@ literal, name the key part (`t.boss.id == 1`).
 An `insert` that leaves out a member whose `@default` calls a function calls it, as that of a mutation does: the function
 as the migrations declare it at that line. A function without a name for a database, such as one of `postgres::` alone
 on SQLite, leaves the migration without SQL there: `apply` runs no pending migration and `script` writes nothing, so
-assign the member. A migration has no session: a `session::x` written in a statement is `ORM239`, and a member whose
-`@default` is `session::x` has to be assigned.
+assign the member. A migration has no session: a `session.x` written in a statement is `ORM239`, and a member whose
+`@default` is `session.x` has to be assigned.
 
 `apply` runs the statements in the transaction of their migration, in the order written, and says how many rows each
 affected (not those of a cascade or a trigger). A migration `without transaction` holds none. When the database refuses
@@ -916,10 +916,10 @@ create session tenant_id: Uuid
 
 create entity Note {
   id: Uuid @primary
-  tenant_id: Uuid @default(session::tenant_id)
+  tenant_id: Uuid @default(session.tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(tenant_id == session.tenant_id)
   }
 }
 ```

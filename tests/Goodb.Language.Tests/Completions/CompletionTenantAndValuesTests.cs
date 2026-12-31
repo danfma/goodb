@@ -110,14 +110,14 @@ public sealed class CompletionTenantAndValuesTests
             Tenant + "entity Product { id: Int @primary; created: DateTime @default(|) }"
         );
 
-        await Assert.That(inUnit).Contains("session::tenant_id");
-        await Assert.That(inPolicy).Contains("session::tenant_id").And.Contains("tenant");
-        await Assert.That(inDefault).Contains("session::tenant_id").And.DoesNotContain("std::now");
+        await Assert.That(inUnit).Contains("session.tenant_id");
+        await Assert.That(inPolicy).Contains("session.tenant_id").And.Contains("tenant");
+        await Assert.That(inDefault).Contains("session.tenant_id").And.DoesNotContain("std::now");
 
         await Assert
             .That(inDateTimeDefault)
             .Contains("std::now")
-            .And.DoesNotContain("session::tenant_id");
+            .And.DoesNotContain("session.tenant_id");
     }
 
     // '@check' reads no value of the session (041).
@@ -132,7 +132,7 @@ public sealed class CompletionTenantAndValuesTests
                 + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|) }"
         );
 
-        await Assert.That(whole).DoesNotContain("session::tenant_id");
+        await Assert.That(whole).DoesNotContain("session.tenant_id");
         await Assert.That(prefixed).DoesNotContain("tenant_id");
     }
 
@@ -146,7 +146,7 @@ public sealed class CompletionTenantAndValuesTests
         );
         var inPolicy = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::ten|) } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session.ten|) } }"
         );
         var inDefault = Asked.Labels(
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
@@ -298,8 +298,8 @@ public sealed class CompletionTenantAndValuesTests
         var with = Asked.Labels(Tenant + Body);
         var without = Asked.Labels("module shop\n" + Body);
 
-        await Assert.That(with).Contains("same").And.Contains("session::tenant_id");
-        await Assert.That(without).Contains("same").And.DoesNotContain("session::tenant_id");
+        await Assert.That(with).Contains("same").And.Contains("session.tenant_id");
+        await Assert.That(without).Contains("same").And.DoesNotContain("session.tenant_id");
     }
 
     // 'skip', 'take' and 'when' take the name of a parameter.
@@ -313,7 +313,7 @@ public sealed class CompletionTenantAndValuesTests
         var skip = Asked.Labels(Tenant + Unit + "skip | select p }");
         var guard = Asked.Labels(Tenant + Unit + "take size when | select p }");
 
-        await Assert.That(skip).Contains("size").And.DoesNotContain("session::tenant_id");
+        await Assert.That(skip).Contains("size").And.DoesNotContain("session.tenant_id");
         await Assert.That(skip).DoesNotContain("next");
         await Assert.That(guard).IsEquivalentTo(["top"]);
     }
@@ -335,7 +335,7 @@ public sealed class CompletionTenantAndValuesTests
         var inPolicyName = Asked.Labels(
             Tenant
                 + ""
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::tenant_id, name: session::|) } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session.tenant_id, name: session::|) } }"
         );
 
         await Assert.That(inPolicyName).IsEmpty();
@@ -378,15 +378,15 @@ public sealed class CompletionTenantAndValuesTests
     public async Task Force_is_offered_on_general_postgres_policy_and_not_with_to_or_on_plain_policy()
     {
         var general = Asked.Labels(
-            VenueWithRule("postgres::policy(tenant == session::tenant_id, |);")
+            VenueWithRule("postgres::policy(tenant == session.tenant_id, |);")
         );
 
-        var plain = Asked.Labels(VenueWithRule("policy(tenant == session::tenant_id, |);"));
+        var plain = Asked.Labels(VenueWithRule("policy(tenant == session.tenant_id, |);"));
 
         var withRole = Asked.Labels(VenueWithRule("postgres::policy(true, to: \"janitor\", |);"));
 
         var afterForce = Asked.Labels(
-            VenueWithRule("postgres::policy(tenant == session::tenant_id, force: true, |);")
+            VenueWithRule("postgres::policy(tenant == session.tenant_id, force: true, |);")
         );
 
         await Assert.That(general).IsEquivalentTo(["force", "name", "to"]);
@@ -401,13 +401,13 @@ public sealed class CompletionTenantAndValuesTests
     public async Task True_is_offered_after_force(string argument)
     {
         var list = Asked.At(
-            VenueWithRule($"postgres::policy(tenant == session::tenant_id, {argument});")
+            VenueWithRule($"postgres::policy(tenant == session.tenant_id, {argument});")
         );
 
         await Assert.That(list.Items.Select(x => x.Text)).IsEquivalentTo(["true"]);
 
         var onPlain = Asked.Labels(
-            VenueWithRule($"policy(tenant == session::tenant_id, {argument});")
+            VenueWithRule($"policy(tenant == session.tenant_id, {argument});")
         );
 
         var withRole = Asked.Labels(

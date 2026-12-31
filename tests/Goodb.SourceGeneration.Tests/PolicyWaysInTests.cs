@@ -88,7 +88,7 @@ public sealed class PolicyWaysInTests
     public async Task A_policy_of_SQLite_is_refused(string declaration)
     {
         var diagnostics = Diagnostics(
-            "sqlite::policy(tenant_id == session::tenant_id);",
+            "sqlite::policy(tenant_id == session.tenant_id);",
             declaration
         );
 
@@ -100,15 +100,15 @@ public sealed class PolicyWaysInTests
     }
 
     [Test]
-    [Arguments("entity", "tenant_id == owner_of(id) || tenant_id == session::tenant_id")]
-    [Arguments("trait", "tenant_id == owner_of(1) || tenant_id == session::tenant_id")]
-    [Arguments("abstract entity", "tenant_id == owner_of(1) || tenant_id == session::tenant_id")]
-    [Arguments("entity", "tenant_id == school::owner_of(id) && tenant_id == session::tenant_id")]
-    [Arguments("trait", "school::owner_of(1) == session::tenant_id")]
-    [Arguments("entity", "session::tenant_id == school::owner_of(id)")]
-    [Arguments("entity", "owner_of(id) is null && tenant_id == session::tenant_id")]
-    [Arguments("entity", "tenant_id == (owner_of(id) ?? session::tenant_id)")]
-    [Arguments("entity", "!(tenant_id != owner_of(id)) && tenant_id == session::tenant_id")]
+    [Arguments("entity", "tenant_id == owner_of(id) || tenant_id == session.tenant_id")]
+    [Arguments("trait", "tenant_id == owner_of(1) || tenant_id == session.tenant_id")]
+    [Arguments("abstract entity", "tenant_id == owner_of(1) || tenant_id == session.tenant_id")]
+    [Arguments("entity", "tenant_id == school::owner_of(id) && tenant_id == session.tenant_id")]
+    [Arguments("trait", "school::owner_of(1) == session.tenant_id")]
+    [Arguments("entity", "session.tenant_id == school::owner_of(id)")]
+    [Arguments("entity", "owner_of(id) is null && tenant_id == session.tenant_id")]
+    [Arguments("entity", "tenant_id == (owner_of(id) ?? session.tenant_id)")]
+    [Arguments("entity", "!(tenant_id != owner_of(id)) && tenant_id == session.tenant_id")]
     public async Task A_call_of_a_function_in_a_policy_is_refused(
         string declaration,
         string condition

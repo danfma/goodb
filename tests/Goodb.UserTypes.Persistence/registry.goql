@@ -26,14 +26,14 @@ entity Entry {
 
 entity Folder {
   id: FolderId @primary @generated
-  tenant: TenantId @default(session::tenant)
+  tenant: TenantId @default(session.tenant)
   name: String
   account: Account?
   documents: Map<String, Document>(key: title)
   titles: Set<String>(from: Document, value: title)
 
   rules {
-    postgres::policy(tenant == session::tenant)
+    postgres::policy(tenant == session.tenant)
   }
 }
 
@@ -152,9 +152,9 @@ stream query folders_holding(title: Title, folder: FolderId) {
 # column type.
 function written_length(value: Uuid? @postgres::column_type("varchar(36)")): Int? = postgres::"pg_catalog.length", sqlite::"length"
 
-entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
+entity Rack { tenant: TenantId @default(session.tenant); number: Int; label: String; rules { postgres::policy(tenant == session.tenant); primary(tenant, number) } }
 
-entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
+entity Crate { tenant: TenantId @default(session.tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session.tenant); primary(tenant, number) } }
 
 mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number; r.label = label } returning r }
 

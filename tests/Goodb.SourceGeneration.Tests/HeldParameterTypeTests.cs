@@ -39,7 +39,7 @@ public sealed class HeldParameterTypeTests
     [Arguments("query q(x: String) { from a in A order by a.n + x select a }", "ORM065")]
     [Arguments("query q(x: Double) { from a in A order by a.price * x select a }", "ORM065")]
     [Arguments(
-        "query q(x: Int) { from a in A order by a.s.Contains(x) ? 0 : 1 select a }",
+        "query q(x: Int) { from a in A order by contains(a.s, x) ? 0 : 1 select a }",
         "ORM065"
     )]
     // skip and take
@@ -66,14 +66,14 @@ public sealed class HeldParameterTypeTests
     [Arguments("mutation m(x: Long) { # else update { a.n = a.n + x } }", "ORM065")]
     [Arguments("mutation m(x: String) { # else update { a.n = a.n == x ? 1 : 2 } }", "ORM058")]
     // text functions
-    [Arguments("query q(x: Int) { from a in A where a.s.Contains(x) select a }", "ORM065")]
-    [Arguments("query q(x: Json) { from a in A where a.s.StartsWith(x) select a }", "ORM065")]
-    [Arguments("query q(x: Int) { from a in A where x.ToLower() == a.s select a }", "ORM065")]
-    [Arguments("query q(x: Int) { from a in A where a.n == x.Length select a }", "ORM065")]
-    [Arguments("query q(x: String) { from a in A where a.s.Length == x select a }", "ORM065")]
-    [Arguments("query q(x: Int) { from a in A where a.s.Trim() == x select a }", "ORM065")]
+    [Arguments("query q(x: Int) { from a in A where contains(a.s, x) select a }", "ORM065")]
+    [Arguments("query q(x: Json) { from a in A where starts_with(a.s, x) select a }", "ORM065")]
+    [Arguments("query q(x: Int) { from a in A where lower(x) == a.s select a }", "ORM065")]
+    [Arguments("query q(x: Int) { from a in A where a.n == length(x) select a }", "ORM065")]
+    [Arguments("query q(x: String) { from a in A where length(a.s) == x select a }", "ORM065")]
+    [Arguments("query q(x: Int) { from a in A where trim(a.s) == x select a }", "ORM065")]
     // A document is read as text where it is compared with a member, not with what is computed from one.
-    [Arguments("query q(x: Json) { from a in A where a.s.Trim() == x select a }", "ORM065")]
+    [Arguments("query q(x: Json) { from a in A where trim(a.s) == x select a }", "ORM065")]
     public async Task A_parameter_of_another_type_is_refused(string unit, string id)
     {
         var diagnostics = Diagnostics(unit);
@@ -87,7 +87,7 @@ public sealed class HeldParameterTypeTests
     [Arguments("query q(x: Decimal) { from a in A where a.price + 1 > x select a }")]
     [Arguments("mutation m(x: Short) { # else update { a.n = x } }")]
     [Arguments("mutation m(x: Short) { # else update { a.n += x } }")]
-    [Arguments("query q(x: Char) { from a in A where a.s.Contains(x) select a }")]
+    [Arguments("query q(x: Char) { from a in A where contains(a.s, x) select a }")]
     public async Task A_parameter_of_the_type_it_meets_is_accepted(string unit)
     {
         await Assert

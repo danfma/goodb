@@ -36,8 +36,8 @@ public sealed class DatabasePrefixAnnotationTests
         "module d; scalar S extending Int @min(0); entity E { id: Int @primary; s: S; }"
     )]
     [Arguments(
-        "module d; entity E { id: Int @primary; at: DateTime @postgres::default(std::now()); }",
-        "module d; entity E { id: Int @primary; at: DateTime @default(std::now()); }"
+        "module d; entity E { id: Int @primary; at: DateTime @postgres::default(now()) }",
+        "module d; entity E { id: Int @primary; at: DateTime @default(now()) }"
     )]
     [Arguments(
         "module d; entity E { id: Int @primary; tags: Set<String> @sqlite::column(\"t\"); }",

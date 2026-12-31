@@ -31,7 +31,7 @@ public sealed class ReferencesTests
 
         entity Menu extending Owned {
           id: Int @primary
-          number: Int @default(session::tenant)
+          number: Int @default(session.tenant)
           code: platform.Code
           operator: platform.Operator
           dishes: List<Dish>(order: price, owner: menu)
@@ -54,7 +54,7 @@ public sealed class ReferencesTests
         query menus(wanted: String) {
           from m in Menu
           let who = m.operator.name
-          where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session::tenant
+          where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session.tenant
           select m { owner_name; dishes: { owner_name; price } }
         }
 
@@ -84,7 +84,7 @@ public sealed class ReferencesTests
                 """
                 app.goql: [owner_name]: String @max_length(10)
                 app.goql: unique([owner_name], number)
-                units.goql: where m.[owner_name] == wanted && who == platform.slug(wanted) && m.number == session::tenant
+                units.goql: where m.[owner_name] == wanted && who == platform.slug(wanted) && m.number == session.tenant
                 units.goql: select m { [owner_name]; dishes: { owner_name; price } }
                 units.goql: select m { owner_name; dishes: { [owner_name]; price } }
                 units.goql: set { d.[owner_name] = name }
@@ -115,7 +115,7 @@ public sealed class ReferencesTests
                 app.goql: code: [platform].Code
                 app.goql: operator: [platform].Operator
                 platform.goql: module [platform]
-                units.goql: where m.owner_name == wanted && who == [platform].slug(wanted) && m.number == session::tenant
+                units.goql: where m.owner_name == wanted && who == [platform].slug(wanted) && m.number == session.tenant
                 """
             );
 

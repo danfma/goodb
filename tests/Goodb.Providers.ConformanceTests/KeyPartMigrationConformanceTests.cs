@@ -944,7 +944,7 @@ public sealed class KeyPartMigrationConformanceTests
     [Arguments(
         OneColumn + Referrer,
         "entity Enrollment { code: Int; tenant_id: Int; "
-            + "rules { primary(tenant_id, code); index(code, tenant_id); postgres::policy(tenant_id == session::tenant) } } "
+            + "rules { primary(tenant_id, code); index(code, tenant_id); postgres::policy(tenant_id == session.tenant) } } "
             + Referrer,
         "module school; session tenant: Int; "
     )]

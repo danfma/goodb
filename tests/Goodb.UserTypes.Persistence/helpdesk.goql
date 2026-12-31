@@ -42,7 +42,7 @@ entity Badge {
   member: Member
   state: State
   mail: Email
-  author: BadgeId @default(session::viewer)
+  author: BadgeId @default(session.viewer)
   replaces: Badge?
 
   rules {
@@ -237,9 +237,9 @@ stream query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids o
 
 stream query badges_of_the_viewer() {
   from b in Badge
-  where b.author == session::viewer
+  where b.author == session.viewer
   order by b.mail
-  select { id = b.id; viewer = session::viewer }
+  select { id = b.id; viewer = session.viewer }
 }
 
 stream query badge_items(state: State) {
@@ -266,7 +266,7 @@ stream query badge_items_of_staff(state: State) {
 
 stream query mails_of(mail: Email) {
   from m in Member
-  where m.mails.Contains(mail)
+  where mail in m.mails
   select m { mails; badges: { mail } }
 }
 

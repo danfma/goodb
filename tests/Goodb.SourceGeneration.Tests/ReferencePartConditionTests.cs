@@ -81,11 +81,11 @@ public sealed class ReferencePartConditionTests
     public async Task A_policy_reads_no_part_and_is_not_told_to_write_one()
     {
         var part = GeneratedOutput.Run(
-            Seat("postgres::policy(room.id == session::room)", "session room: Int")
+            Seat("postgres::policy(room.id == session.room)", "session room: Int")
         );
 
         var whole = GeneratedOutput.Run(
-            Seat("postgres::policy(room is null || session::room > 0)", "session room: Int")
+            Seat("postgres::policy(room is null || session.room > 0)", "session room: Int")
         );
 
         await Assert

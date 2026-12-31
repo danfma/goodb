@@ -275,7 +275,7 @@ public sealed class ParameterSyntaxTests
                 a.words = {{word}}
                 a.price = {{word}} + 0
                 a.done = false
-                a.created = std::now()
+                a.created = now()
                 a.order = {{word}}
                 a.writer = w
               }

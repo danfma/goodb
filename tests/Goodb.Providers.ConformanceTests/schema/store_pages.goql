@@ -109,7 +109,7 @@ query orders_with_params_and_clock(label: String, note: String?, count_floor: In
   select {
     label = label
     note = note
-    now = std::now()
+    now = now()
     above_floor = count(from o in Order where o.quantity >= count_floor)
   }
 }

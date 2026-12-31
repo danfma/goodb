@@ -57,7 +57,7 @@ public sealed class ModuleReferenceFeatureTests
             Platform,
             "module app\nsession tenant: platform.TenantId\n"
                 + ""
-                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; rules { postgres::policy(tenant_id == session::tenant) } }",
+                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; rules { postgres::policy(tenant_id == session.tenant) } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -159,7 +159,7 @@ public sealed class ModuleReferenceFeatureTests
             module platform
             session tenant_id: Uuid
 
-            abstract entity Isolated { tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id) } }
+            abstract entity Isolated { tenant_id: Uuid @default(session.tenant_id); rules { postgres::policy(tenant_id == session.tenant_id) } }
             """;
 
         const string extends =
@@ -178,7 +178,7 @@ public sealed class ModuleReferenceFeatureTests
 
     [Test]
     [Arguments(
-        "external entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }"
+        "external entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }"
     )]
     [Arguments("external entity Op extending platform.Isolated { id: Int @primary }")]
     public async Task An_external_entity_takes_no_policy(string declaration)
@@ -186,7 +186,7 @@ public sealed class ModuleReferenceFeatureTests
         var problems = Problems(
             "module platform\nsession tenant_id: Uuid\n"
                 + ""
-                + "abstract entity Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }",
+                + "abstract entity Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }",
             "module app\nsession tenant_id: Uuid\n" + declaration
         );
 
@@ -200,11 +200,11 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             "module platform\nsession tenant_id: Uuid\n"
-                + "entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; rules { unique(tenant_id, id) } }\n"
-                + "external entity Room { tenant_id: Uuid @default(session::tenant_id); id: Int @primary }",
+                + "entity Pupil { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; rules { unique(tenant_id, id) } }\n"
+                + "external entity Room { tenant_id: Uuid @default(session.tenant_id); id: Int @primary }",
             "module app\nsession tenant_id: Uuid\n"
                 + ""
-                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil by (tenant_id shared, id); rules { primary(tenant_id, id) } }\n"
+                + "entity Mark { tenant_id: Uuid @default(session.tenant_id); id: Int; pupil: platform.Pupil by (tenant_id shared, id); rules { primary(tenant_id, id) } }\n"
                 + "mutation add(id: Int) { insert platform.Room r { r.id = id } }",
         };
 
@@ -234,7 +234,7 @@ public sealed class ModuleReferenceFeatureTests
     [Arguments("from p in Page let lines = p.parts; select { n = count(lines) }")]
     [Arguments("from p in Page select { n = sum(from lines in p.parts select lines.total) }")]
     [Arguments(
-        "from p in Page where any(from lines in p.parts where lines.name.Contains(\"a\")) select p"
+        "from p in Page where any(from lines in p.parts where contains(lines.name, \"a\")) select p"
     )]
     public async Task A_let_or_a_lambda_parameter_may_have_the_name_of_a_module(string body)
     {
@@ -470,7 +470,7 @@ public sealed class ModuleReferenceFeatureTests
             "module app\nsession tenant: Uuid\n"
                 + ""
                 + ""
-                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; rules { postgres::policy(tenant_id == session::tenant); postgres::policy(true, to: \"auditor\") } }\n"
+                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; rules { postgres::policy(tenant_id == session.tenant); postgres::policy(true, to: \"auditor\") } }\n"
                 + "query q() { from s in Seat select { s.id; name = s.user.name } }",
         };
 

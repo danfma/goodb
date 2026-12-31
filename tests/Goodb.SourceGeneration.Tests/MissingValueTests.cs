@@ -98,7 +98,7 @@ public sealed class MissingValueTests
     [Arguments("query q(p: String?) { from a in Author where a.name != p select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words < p + 1 select a }")]
     [Arguments("query q(p: String?) { from a in Author where a.name.Contains(p) select a }")]
-    [Arguments("query q(p: String?) { from a in Author where p.StartsWith(\"a\") select a }")]
+    [Arguments("query q(p: String?) { from a in Author where starts_with(p, \"a\") select a }")]
     [Arguments("query q(p: String?) { from a in Author where p like \"a%\" select a }")]
     [Arguments("query q(p: String?) { from a in Author where p in [\"a\"] select a }")]
     [Arguments("query q(p: Bool?) { from a in Article where p select a }")]
@@ -286,7 +286,7 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article let x = p + 1; where a.words > x && a.words < x select a }"
     )]
     [Arguments(
-        "query q(p: String?) { from a in Article let x = p.Trim(); where a.title == x || a.title.Contains(x) select a }"
+        "query q(p: String?) { from a in Article let x = trim(p); where a.title == x || a.title.Contains(x) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article let x = p + 1; let y = x + 1; where a.words > y || a.words < y || x == 1 select a }"
@@ -311,17 +311,17 @@ public sealed class MissingValueTests
     [Arguments("query q(p: Int?) { from a in Article where a.words > -p select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words > p % 2 select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words > 1 + (p * 2) select a }")]
-    [Arguments("query q(p: String?) { from a in Article where a.words > p.Length select a }")]
-    [Arguments("query q(p: String?) { from a in Article where a.title == p.ToLower() select a }")]
+    [Arguments("query q(p: String?) { from a in Article where a.words > length(p) select a }")]
+    [Arguments("query q(p: String?) { from a in Article where a.title == lower(p) select a }")]
     [Arguments(
-        "query q(p: String?) { from a in Article where a.title == p.ToUpper() + \"x\" select a }"
+        "query q(p: String?) { from a in Article where a.title == upper(p) + \"x\" select a }"
     )]
     [Arguments("query q(p: String?) { from a in Article where a.title == \"x\" + p select a }")]
     [Arguments("query q(p: Bool?) { from a in Article where a.words > 0 && !(p) select a }")]
     [Arguments("query q(p: Bool?) { from a in Article where a.done == p select a }")]
     [Arguments("query q(p: Int?) { from a in Article where p in [1, 2] && a.words > 0 select a }")]
     [Arguments(
-        "query q(p: String?) { from a in Article where a.title like \"x\" && p.EndsWith(\"a\") select a }"
+        "query q(p: String?) { from a in Article where a.title like \"x\" && ends_with(p, \"a\") select a }"
     )]
     [Arguments("query q(p: Double?) { from a in Article where a.rating > p select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words > (p ?? p) select a }")]
@@ -402,7 +402,7 @@ public sealed class MissingValueTests
     {
         const string units =
             "entity Box { id: Int @primary; scores: Map<Int, String> }\n"
-            + "query q(p: Int?) { from b in Box where b.scores.ContainsKey(p) select b }";
+            + "query q(p: Int?) { from b in Box where has_key(b.scores, p) select b }";
 
         var diagnostics = UnitRun.Diagnostics(units);
 
@@ -414,7 +414,7 @@ public sealed class MissingValueTests
     {
         const string units =
             "entity Box { id: Int @primary; scores: Map<Date, String> }\n"
-            + "query q(p: Date?) { from b in Box where b.scores.ContainsKey(p) select b }";
+            + "query q(p: Date?) { from b in Box where has_key(b.scores, p) select b }";
 
         var diagnostics = UnitRun.Diagnostics(units);
 

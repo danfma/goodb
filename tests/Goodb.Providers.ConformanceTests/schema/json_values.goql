@@ -145,7 +145,7 @@ query orders_missing_int() {
 
 query orders_in_and_like(prefix_match: String) {
   from e in JsonEvent
-  where e.payload["v"] as Int in [1, 100] || (e.payload["v"] as String).Trim() == prefix_match
+  where e.payload["v"] as Int in [1, 100] || trim((e.payload["v"] as String)) == prefix_match
   order by e.id ascending
   select e { id }
 }

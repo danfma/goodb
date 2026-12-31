@@ -15,7 +15,7 @@ public sealed class ViewSourceTests
           id: Int @primary
           tenant: Uuid
           text: String
-          rules { postgres::policy(tenant == session::tenant) }
+          rules { postgres::policy(tenant == session.tenant) }
         }
         view Card { from n in Note select { n.id; n.text } }
         view Excerpt { from c in Card select { c.text } }

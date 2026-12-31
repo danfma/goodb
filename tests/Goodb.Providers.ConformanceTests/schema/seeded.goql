@@ -40,7 +40,7 @@ entity Stamp {
   id: Long @primary @generated
   sample: Sample
   state: String @default("new")
-  made: DateTime @default(std::now())
+  made: DateTime @default(now())
   said: DateTime
   version: Int @concurrency
   label: String @unique
@@ -87,7 +87,7 @@ mutation fill_sample_first() {
 }
 
 mutation write_stamp() {
-  insert Stamp s { s.sample.id = 1; s.said = std::now(); s.label = "by hand" } returning s
+  insert Stamp s { s.sample.id = 1; s.said = now(); s.label = "by hand" } returning s
 }
 
 stream query sample_matching(
@@ -105,9 +105,9 @@ stream query sample_matching(
 
 stream query samples_holding(word: String, count: Int, price: Decimal, instant: DateTime, wall: LocalDateTime, day: Date, hour: Time, key: Uuid, mark: String, total: Int) {
   from s in Sample
-  where s.words.Contains(word) && s.counts.Contains(count) && s.prices.Contains(price) && s.instants.Contains(instant)
-    && s.walls.Contains(wall) && s.days.Contains(day) && s.hours.Contains(hour) && s.keys.Contains(key)
-    && s.marks.ContainsKey(mark) && s.totals.ContainsKey(total)
+  where word in s.words && count in s.counts && price in s.prices && instant in s.instants
+    && wall in s.walls && day in s.days && hour in s.hours && key in s.keys
+    && has_key(s.marks, mark) && has_key(s.totals, total)
   order by s.id
   select s
 }

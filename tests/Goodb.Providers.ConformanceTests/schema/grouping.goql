@@ -527,7 +527,7 @@ query grouped_summary_counts() {
 # Computed grouping key over a navigated to-one reference.
 query groups_by_navigated_computed_key() {
   from s in Sale
-  group s by shop_upper = s.shop.name.ToUpper() into g
+  group s by shop_upper = upper(s.shop.name) into g
   order by g.shop_upper
   select {
     g.shop_upper
@@ -795,7 +795,7 @@ query grouped_fitted_decimal_aggregates(rate: Decimal, threshold: Decimal) {
     flat_max = max(from x in g where x.total > 1000 select x.total) ?? sum(from x in g select rate)
     cond_any = any(from x in g where x.status == "paid") ? revenue / count(g) : 0.0
     cond_all = all(from x in g select x.flag == true) ? rate * count(g) : flat_sum + 1.0
-    ends_p = (any(from x in g where x.tag == "vip") ? "vip" : "no").EndsWith("p")
+    ends_p = ends_with((any(from x in g where x.tag == "vip") ? "vip" : "no"), "p")
   }
 }
 
@@ -877,7 +877,7 @@ query grouped_having_subquery_wrappers(rate: Decimal) {
   group s by shop = s.shop into g
   where sum(from x in g select rate) > 2.0
     && sum(from x in g select rate) in [3.0, 4.5]
-    && (any(from x in g where x.tag == "vip") ? "vip" : "no").EndsWith("p")
+    && ends_with((any(from x in g where x.tag == "vip") ? "vip" : "no"), "p")
   order by g.shop ascending
   select {
     g.shop

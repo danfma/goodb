@@ -84,7 +84,7 @@ with nothing after it, `ORM109` wrong arguments.
 
 ### One Database Only
 
-`database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
+`database::thing` exists in that database only, as `now()` belongs to `std`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency`
 and `@unique` never may. Four names take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
@@ -274,7 +274,7 @@ entity Ticket {
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
   It reads the members of the entity, and a part of the key of a reference that the entity holds, as a
   [check](#check-constraints) does: `index(room.id, day, where: room.id is not null)`. Any other path through a reference, a
-  subquery, a parameter, `std::now()` and `session::` are refused (`ORM509`), as the databases refuse them.
+  subquery, a parameter, `now()` and `session::` are refused (`ORM509`), as the databases refuse them.
 - What GoodbQL cannot say is written in SQL, as in a [check](#checks-written-in-sql): `index(at, where: "deleted_at IS
   NULL", language: "sql", name: "ix_live")` in `rules`, and the same on `unique(…, where:)`. It names columns, takes a
   `name:` (`ORM502`), and the database reads it, not the build. A renamed column leaves the text as it was: remove the
@@ -404,7 +404,7 @@ of a column is left to PostgreSQL: `gin` over a `String`, say, needs an extensio
 
 ## DateTime
 
-A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `std::now()`, entities,
+A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `now()`, entities,
 shapes and collections.
 
 - **Writing.** A `Utc` value is stored as it is and a `Local` value is converted to UTC. An `Unspecified` value does not say
@@ -417,7 +417,7 @@ shapes and collections.
 - **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
   constraint. Anything else is a build error (`ORM046`).
 - **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
-  offset), so that the order of the texts is the order of the instants. `std::now()` produces the same format, to the
+  offset), so that the order of the texts is the order of the instants. `now()` produces the same format, to the
   millisecond that SQLite's clock has.
 
 For a date and time of day with no zone, such as an appointment or opening hours, use `LocalDateTime`.
@@ -463,7 +463,7 @@ entity Appointment {
 | SQLite column | `TEXT`, in UTC | `TEXT`, as written |
 | `Kind` to write | `Utc` or `Local` | `Unspecified` |
 | `Kind` read back | `Utc` | `Unspecified` |
-| `std::now()` | Yes | No (`ORM049` assigned, `ORM048` compared) |
+| `now()` | Yes | No (`ORM049` assigned, `ORM048` compared) |
 | Literal | `"2024-01-31T13:45:00Z"` (`ORM046`) | `"2024-01-31T13:45:00"` (`ORM050`) |
 
 - **Writing.** A `Utc` or `Local` value throws `ArgumentException` before anything is sent, since storing it would drop its zone.
@@ -714,7 +714,7 @@ entity Company extending Party {
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number |
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
-| `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
+| `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one. Two references whose keys are over the same columns and refer to other things derive one foreign key name, which PostgreSQL refuses and SQLite takes: it is reported unless `GoodbDatabases` is `Sqlite` alone. The same holds for two references that are one foreign key twice, with the same target, key of it and columns: remove one, or give each its own columns |
 | `ORM036` | More than one primary key (several members are one key with `primary(a, b)` in `rules`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, or a line break in a database name |
@@ -732,7 +732,7 @@ A `Uuid` literal in a constraint is checked too, and written in the form SQLite 
 a `Guid` parameter is bound as. A constraint that already had one stays until you replace it. On SQLite, a key
 that another tool stored in lower case is still another text.
 
-`std::now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
+`now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
 it. Units also [compare and compute with it](queries.md#stdnow). On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 

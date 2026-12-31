@@ -155,11 +155,11 @@ public sealed class PostgreSqlAloneTests
 
     // A policy is written with the type that each number of it is computed in, that of a session value too (041).
     [Test]
-    [Arguments("price * session::most > 0", "PostgreSql")]
-    [Arguments("price > -session::most", "PostgreSql")]
-    [Arguments("n * session::step > 0", null)]
-    [Arguments("n > -session::step", null)]
-    [Arguments("n * session::step > 0", "PostgreSql")]
+    [Arguments("price * session.most > 0", "PostgreSql")]
+    [Arguments("price > -session.most", "PostgreSql")]
+    [Arguments("n * session.step > 0", null)]
+    [Arguments("n > -session.step", null)]
+    [Arguments("n * session.step > 0", "PostgreSql")]
     public async Task A_policy_computes_with_a_session_value(string policy, string? database)
     {
         var schema = $$"""
@@ -210,7 +210,7 @@ public sealed class PostgreSqlAloneTests
         const string schema = """
             module app
             entity A { id: Int @primary; s: String }
-            query lower() { from a in A select { t = a.s.ToLower() } }
+            query lower() { from a in A select { t = lower(a.s) } }
             """;
 
         await Assert.That(Diagnostics(null, schema).Select(x => x[..6])).IsEquivalentTo(["ORM066"]);

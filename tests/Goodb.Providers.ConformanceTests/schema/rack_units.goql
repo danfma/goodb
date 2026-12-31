@@ -15,14 +15,14 @@ stream query product_values(id: Int) {
 
 stream query products_tagged(tag: String) {
   from p in Product
-  where p.tags.Contains(tag)
+  where tag in p.tags
   order by p.id
   select { id = p.id; tags = count(p.tags); steps = count(from x in p.steps where x == tag) }
 }
 
 stream query products_titled(locale: String) {
   from p in Product
-  where p.titles.ContainsKey(locale)
+  where has_key(p.titles, locale)
   order by p.id
   select { id = p.id }
 }
@@ -209,7 +209,7 @@ mutation remove_place(id: Long, label: String) {
 
 stream query customers_at(address: Address) {
   from c in Customer
-  where c.addresses.Contains(address)
+  where address in c.addresses
   order by c.id
   select { id = c.id }
 }
@@ -246,7 +246,7 @@ stream query meter_values(id: Int) {
 
 stream query meters_with(reading: Reading) {
   from m in Meter
-  where m.readings.Contains(reading)
+  where reading in m.readings
   select m { id }
 }
 
@@ -289,7 +289,7 @@ stream query product_values_locked(id: Int) {
 
 stream query products_tagged_locked(tag: String) {
   from p in Product
-  where p.tags.Contains(tag)
+  where tag in p.tags
   order by p.id
   for update nowait
   select p { id; tags }

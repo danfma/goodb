@@ -132,7 +132,7 @@ No parameter of a mutation has a default (`ORM062`): an argument that is forgott
 a value that nobody said.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
-twice (`ORM028`), a function of the standard library other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
+twice (`ORM028`), a function of the standard library other than `now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 
@@ -150,7 +150,7 @@ entity Lease {
 ```goql
 mutation touch_lease(id: Uuid, note: String?) {
   update Lease l where l.id == id
-  set { l.touched_at ??= std::now(); l.note ??= note ?? "none" }
+  set { l.touched_at ??= now(); l.note ??= note ?? "none" }
 }
 ```
 
@@ -227,7 +227,7 @@ may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Con
 ```goql
 entity Order {
   id: Long @primary @generated
-  created_at: DateTime @default(std::now())
+  created_at: DateTime @default(now())
   status: String @default("open")
   version: Int @concurrency
   total: Decimal
@@ -241,7 +241,7 @@ entity Order {
 | `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
 | [the `index` of a `List`](references-and-collections.md#list-with-an-index) | The statement of an `insert` that leaves it out: the next position of the owner | Yes, with a plain assignment |
 
-A `@default(session::name)` is such a default, also on a member of a
+A `@default(session.name)` is such a default, also on a member of a
 [key of several members](multi-tenancy.md#the-tenant-in-the-key): the `insert` still returns the whole key.
 
 <!-- example:uses order_entity -->
@@ -259,7 +259,7 @@ command did not write: "Filled by the database: `id`. Filled by the schema: `cre
 - An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
 - A default stands for a member that is **left out**. An optional member that is assigned a
   [missing value](#writing-a-missing-value), `null` or a `Type?` parameter without a value, is stored as missing.
-- Every [`std::now()`](queries.md#stdnow) of one statement is the same instant.
+- Every [`now()`](queries.md#stdnow) of one statement is the same instant.
 - A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
 
 ### Writing Over A Filled Value
@@ -418,7 +418,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
   what it takes in `set`, `+=` and `-=` change the stored value, and `??=` fills a missing one. Assigning a `matched by`
   member is `ORM091`; assigning a primary key member is `ORM592`. Defaults do not touch the row; a counted `@concurrency`
   member gets 1 more; `overwrite` and `@generated` are refused; the alias cannot be `excluded` (`ORM093`).
-- **Condition (`if`)**: takes members of the row, parameters, list item members, `session::x`, and literals — no other
+- **Condition (`if`)**: takes members of the row, parameters, list item members, `session.x`, and literals — no other
   entity, no subquery, no aggregate (`ORM093`), and it must read the stored row (`ORM594`). When `if` does not hold, the
   row stays completely untouched: no value changes, no `@concurrency` bump, no `UPDATE` trigger fires. **A comparison with
   a missing (`NULL`) value does not hold**; write `r.seen_at is null || r.seen_at <= seen_at` if a missing stored value

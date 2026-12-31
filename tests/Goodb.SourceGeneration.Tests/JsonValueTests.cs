@@ -77,7 +77,7 @@ public sealed class JsonValueTests
                 && n.parent.payload["flag"] as Bool is not null
                 && opt?.payload["kind"] as String is not null
                 && (doc["total"] as Decimal ?? 0) >= limit_total
-                && (doc["name"] as String).Trim() == "ada"
+                && trim((doc["name"] as String)) == "ada"
               order by doc["total"] as Decimal descending
               select distinct n {
                 id
@@ -317,7 +317,7 @@ public sealed class JsonValueTests
         "entity Bad { id: Uuid @primary; payload: Json @check(payload[\"total\"] as Decimal > 0) }"
     )]
     [Arguments(
-        "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant) } }"
+        "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session.tenant) } }"
     )]
     [Arguments(
         "entity Bad { id: Uuid @primary; payload: Json; rules { index(id, where: payload[\"active\"] as Bool == true) } }"
