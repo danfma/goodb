@@ -10,6 +10,15 @@
 - A reference that is one foreign key with another is no longer told to write `@foreign_key`, which `ORM625` refuses.
   When a third one over the same columns refers to something else, the message says to name that one.
 
+### Language — `matched by` of an `update` takes a part of a reference (#226)
+
+- `update Mark m matched by m.team.id == team, m.id == id { … } else insert …` compiles, as `matched by m.team.id` of an
+  `insert` does. It was `ORM590`, "cannot take a dotted reference part", though `ORM635` advised it. A reference is
+  compared by the own parts that the key has.
+- What `ORM635` and `ORM636` advise in `matched by` is written with `==`, as `'m.team.id == team'`, and no longer with `=`.
+- The converter of old syntax advises the same for a plain value compared with a reference there, and no longer to
+  rewrite the statement as an `insert`.
+
 ### Language — what a message advises about a rule can be written as it says (#198)
 
 - A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in

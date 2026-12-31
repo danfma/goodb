@@ -2775,8 +2775,8 @@ public sealed class AnnotationConverterTests
             await Assert.That(exitCode).IsEqualTo(1);
             await Assert.That(after).Contains("matched by t.boss == 1");
             await Assert.That(after).Contains("else insert { t.id = 1; t.boss.id = 1 }");
-            await Assert.That(output).Contains("t.boss");
-            await Assert.That(output).Contains("insert");
+            await Assert.That(output).Contains("'t.boss' in 'update … matched by'");
+            await Assert.That(output).Contains("as 't.boss.<part> == …'");
         }
         finally
         {

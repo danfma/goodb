@@ -72,7 +72,7 @@ internal sealed class WithBindingValidator(
                 isValid = Report(
                     DiagnosticDescriptors.InvalidMatchedByOrElse,
                     assignment.Value.Location,
-                    ConflictClause.MissingKeyValue(assignment.Column)
+                    ConflictClause.MissingKeyValue(assignment.WrittenTarget)
                 );
             }
         }
@@ -265,7 +265,7 @@ internal sealed class WithBindingValidator(
                 assignment.Value.Location,
                 new EquatableArray<string>([
                     $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not plain '{value.TypeName}' binding '{assignment.Value.Text}'; "
-                        + $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} = {assignment.Value.Text}'",
+                        + $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} {assignment.AdvisedOperator} {assignment.Value.Text}'",
                 ])
             )
         );

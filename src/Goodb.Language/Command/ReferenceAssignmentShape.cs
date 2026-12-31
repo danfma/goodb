@@ -110,7 +110,7 @@ internal static class ReferenceAssignmentShape
                 var part = string.Join(".", uncarried.Path);
 
                 return $"'{reference.Name}' has own part '{part}' not carried by '{resolved.KeyType.Name}'; "
-                    + $"assign by parts ({string.Join(", ", own.Select(x => $"'{alias}.{reference.Name}.{string.Join(".", x.Path)} = …'"))}) "
+                    + $"assign by parts ({string.Join(", ", own.Select(x => $"'{alias}.{reference.Name}.{string.Join(".", x.Path)} {assignment.AdvisedOperator} …'"))}) "
                     + $"or share '{part}' with an owner member";
             }
         }

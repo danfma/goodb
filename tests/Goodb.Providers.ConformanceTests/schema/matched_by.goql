@@ -30,6 +30,52 @@ entity SitePage {
   }
 }
 
+entity Team {
+  id: Int @primary
+  name: String
+}
+
+entity Seat {
+  zone: Int
+  number: Int
+
+  rules {
+    primary(zone, number)
+  }
+}
+
+entity TeamTally {
+  id: Int @primary
+  team: Team @unique
+  amount: Decimal
+}
+
+entity TeamMark {
+  team: Team
+  id: Int
+  amount: Decimal
+
+  rules {
+    primary(team, id)
+  }
+}
+
+entity SeatTally {
+  id: Int @primary
+  seat: Seat @unique
+  amount: Decimal
+}
+
+entity ZoneTally {
+  id: Int @primary
+  seat: Seat
+  amount: Decimal
+
+  rules {
+    unique(seat.zone)
+  }
+}
+
 entity Coupon {
   id: Int @primary
   code: String
@@ -201,6 +247,57 @@ mutation record_site_page_update(id: Int, site: Site, path: String, hits: Int) {
     sp.hits = hits
   }
   returning sp
+}
+
+# --- Parts of a reference in matched by, from the update side (#226) ---
+
+mutation add_team(id: Int, name: String) {
+  insert Team t { t.id = id; t.name = name }
+}
+
+mutation add_seat(zone: Int, number: Int) {
+  insert Seat s { s.zone = zone; s.number = number }
+}
+
+mutation tally_team(id: Int, team: Int, plus: Decimal) {
+  update TeamTally t matched by t.team.id == team {
+    t.amount += plus
+  } else insert same {
+    t.id = id
+    t.amount = plus
+  }
+  returning { t.amount }
+}
+
+mutation mark_team(team: Int, id: Int, plus: Decimal) {
+  update TeamMark m matched by m.team.id == team, m.id == id {
+    m.amount += plus
+  } else insert same {
+    m.amount = plus
+  }
+  returning { m.amount }
+}
+
+mutation tally_seat(id: Int, zone: Int, number: Int, plus: Decimal) {
+  update SeatTally t matched by t.seat.number == number, t.seat.zone == zone {
+    t.amount += plus
+  } else insert same {
+    t.id = id
+    t.amount = plus
+  }
+  returning { t.amount }
+}
+
+// The key has one of the two parts, and the new row gets the other in its block.
+mutation tally_zone(id: Int, zone: Int, number: Int, plus: Decimal) {
+  update ZoneTally t matched by t.seat.zone == zone {
+    t.amount += plus
+  } else insert {
+    t.id = id
+    t.seat.number = number
+    t.amount = plus
+  }
+  returning t
 }
 
 # --- Partial unique index ---
@@ -645,6 +742,24 @@ stream query all_site_pages() {
   from sp in SitePage
   order by sp.id
   select sp
+}
+
+stream query all_team_tallies() {
+  from t in TeamTally
+  order by t.team.id
+  select { t.id; team_id = t.team.id; t.amount }
+}
+
+stream query all_team_marks() {
+  from m in TeamMark
+  order by m.team.id, m.id
+  select { team_id = m.team.id; m.id; m.amount }
+}
+
+stream query all_seat_tallies() {
+  from t in SeatTally
+  order by t.seat.zone, t.seat.number
+  select { t.id; zone = t.seat.zone; number = t.seat.number; t.amount }
 }
 
 stream query all_coupons() {

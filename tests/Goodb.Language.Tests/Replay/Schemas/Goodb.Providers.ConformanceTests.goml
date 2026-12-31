@@ -2096,6 +2096,49 @@ entity SitePage {
     unique(site, path)
   }
 }
+create entity Team {
+  id: Int @primary
+  name: String
+}
+create
+entity Seat {
+  zone: Int
+  number: Int
+
+  rules {
+    primary(zone, number)
+  }
+}
+create entity TeamTally {
+  id: Int @primary
+  team: Team @unique
+  amount: Decimal
+}
+create
+entity TeamMark {
+  team: Team
+  id: Int
+  amount: Decimal
+
+  rules {
+    primary(team, id)
+  }
+}
+create entity SeatTally {
+  id: Int @primary
+  seat: Seat @unique
+  amount: Decimal
+}
+create
+entity ZoneTally {
+  id: Int @primary
+  seat: Seat
+  amount: Decimal
+
+  rules {
+    unique(seat.zone)
+  }
+}
 create
 entity Coupon {
   id: Int @primary

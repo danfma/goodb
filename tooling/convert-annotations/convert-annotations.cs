@@ -10770,8 +10770,8 @@ internal sealed class MigrationDataReferencesRewriter
                 _notes.Add(
                     new Note(
                         line,
-                        $"'{alias}.{memberName}' in 'update … matched by' cannot use a dotted part; "
-                            + "rewrite the statement from the 'insert … matched by' side"
+                        $"'{alias}.{memberName}' in 'update … matched by' was not rewritten; "
+                            + $"compare it by the parts of its key, as '{alias}.{memberName}.<part> == …'"
                     )
                 );
             }

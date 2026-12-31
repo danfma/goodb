@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Expectations;
@@ -17,6 +18,17 @@ internal sealed partial class UnitParser
         Expression? Condition,
         LocationInfo Location
     );
+
+    // A member of the row that 'matched by' names, or a part of a reference of it.
+    private sealed record ConflictMember(
+        string Column,
+        EquatableArray<string> PartPath,
+        LocationInfo ColumnLocation,
+        LocationInfo? PartLocation
+    )
+    {
+        public string Name => PartPath.Aggregate(Column, PartName.Of);
+    }
 
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
@@ -49,8 +61,8 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            written?.Add(member);
-            key.Add(member);
+            written?.Add(member.Name);
+            key.Add(member.Name);
         } while (ConsumeToken(TokenKind.Comma));
 
         var condition = default(Expression);
@@ -112,19 +124,6 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            var columnLocation = LocationOf(_tokens[_pos - 1]);
-
-            if (member.Contains('.'))
-            {
-                ReportMatchedByOrElse(
-                    columnLocation,
-                    mutation,
-                    $"'update … matched by' cannot take a dotted reference part '{alias}.{member}'; write it from the 'insert' side"
-                );
-
-                return false;
-            }
-
             if (Current.Kind != TokenKind.EqualEqual)
             {
                 ReportMatchedByOrElse(
@@ -138,20 +137,26 @@ internal sealed partial class UnitParser
             var opLocation = LocationOf(Current);
             _pos++; // '=='
 
-            var value = ParseValue(assignedNull: null, new AssignedMember(alias, member));
+            var value = ParseValue(
+                assignedNull: null,
+                new AssignedMember(alias, member.Column) { PartPath = member.PartPath }
+            );
 
             if (value is null)
             {
                 return false;
             }
 
-            written?.Add(member);
-            matchedKey.Add(member);
+            written?.Add(member.Name);
+            matchedKey.Add(member.Name);
 
             matchedByAssignments.Add(
-                new Assignment(member, value, AssignmentOperator.Replace, opLocation)
+                new Assignment(member.Column, value, AssignmentOperator.Replace, opLocation)
                 {
-                    ColumnLocation = columnLocation,
+                    ColumnLocation = member.ColumnLocation,
+                    PartPath = member.PartPath,
+                    PartLocation = member.PartLocation,
+                    IsMatchedBy = true,
                 }
             );
         } while (ConsumeToken(TokenKind.Comma));
@@ -825,14 +830,17 @@ internal sealed partial class UnitParser
 
     // A member of the row, or 'reference.part' of it (040). Further steps are read too, so that the whole name is
     // refused as no key.
-    private string? ParseConflictMember(string alias)
+    private ConflictMember? ParseConflictMember(string alias)
     {
-        var member = ParseMemberRef(alias);
-        var reference = member;
-        var part = default(Token?);
-        var parts = 0;
+        if (ParseMemberRef(alias) is not { } column)
+        {
+            return null;
+        }
 
-        while (member is not null && Current.Kind == TokenKind.Dot)
+        var columnLocation = LocationOf(_tokens[_pos - 1]);
+        var parts = new List<Token>();
+
+        while (Current.Kind == TokenKind.Dot)
         {
             _pos++;
 
@@ -843,18 +851,21 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            part = Current;
-            parts++;
-            member = PartName.Of(member, Current.Text);
+            parts.Add(Current);
             _pos++;
         }
 
-        if (parts == 1 && reference is not null && part is { } token)
+        if (parts.Count == 1)
         {
-            _said?.ReferencePartAfter(alias, reference, token, _names);
+            _said?.ReferencePartAfter(alias, column, parts[0], _names);
         }
 
-        return member;
+        return new ConflictMember(
+            column,
+            new EquatableArray<string>([.. parts.Select(x => x.Text)]),
+            columnLocation,
+            parts.Count > 0 ? LocationOf(parts[0]) : null
+        );
     }
 
     // The row that 'old' would name is the one the database holds before the update.

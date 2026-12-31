@@ -261,6 +261,12 @@ internal sealed record Assignment(
     public string WrittenTarget =>
         PartPath.Count == 0 ? Column : $"{Column}.{string.Join(".", PartPath)}";
 
+    /// <summary>Whether it was written as <c>matched by member == value</c> of an <c>update</c> (083).</summary>
+    public bool IsMatchedBy { get; init; }
+
+    /// <summary>The operator that gives a whole value to the member where this stands, for a message to advise.</summary>
+    public string AdvisedOperator => IsMatchedBy ? "==" : "=";
+
     /// <summary>Whether this assignment was copied from the other branch by <c>same</c> (083).</summary>
     public bool IsCopied { get; init; }
 }

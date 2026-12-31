@@ -761,6 +761,88 @@ public sealed class MatchedByConformanceTests
         }
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Parts_of_a_reference_in_matched_by_of_an_update_meet_one_row_and_insert_another(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddTeam(1, "red");
+        await session.AddTeam(2, "blue");
+        await session.AddSeat(1, 2);
+        await session.AddSeat(2, 1);
+
+        // The key is one part of a reference.
+        await Assert.That((await session.TallyTeam(1, 1, 1.5m)).Amount).IsEqualTo(1.5m);
+        await Assert.That((await session.TallyTeam(2, 1, 2m)).Amount).IsEqualTo(3.5m);
+        await Assert.That((await session.TallyTeam(3, 2, 7m)).Amount).IsEqualTo(7m);
+
+        // The key is that part and a member of the row.
+        await Assert.That((await session.MarkTeam(1, 10, 1.5m)).Amount).IsEqualTo(1.5m);
+        await Assert.That((await session.MarkTeam(1, 10, 2m)).Amount).IsEqualTo(3.5m);
+        await Assert.That((await session.MarkTeam(2, 10, 7m)).Amount).IsEqualTo(7m);
+
+        // The key is two parts of a reference, written in another order than declared.
+        await Assert.That((await session.TallySeat(1, 1, 2, 1.5m)).Amount).IsEqualTo(1.5m);
+        await Assert.That((await session.TallySeat(2, 1, 2, 2m)).Amount).IsEqualTo(3.5m);
+        await Assert.That((await session.TallySeat(3, 2, 1, 7m)).Amount).IsEqualTo(7m);
+
+        var teamTallies = new List<(int Id, int Team, decimal Amount)>();
+        var teamMarks = new List<(int Team, int Id, decimal Amount)>();
+        var seatTallies = new List<(int Id, int Zone, int Number, decimal Amount)>();
+
+        await foreach (var row in session.AllTeamTallies())
+        {
+            teamTallies.Add((row.Id, row.TeamId, row.Amount));
+        }
+
+        await foreach (var row in session.AllTeamMarks())
+        {
+            teamMarks.Add((row.TeamId, row.Id, row.Amount));
+        }
+
+        await foreach (var row in session.AllSeatTallies())
+        {
+            seatTallies.Add((row.Id, row.Zone, row.Number, row.Amount));
+        }
+
+        await Assert.That(teamTallies).IsEquivalentTo([(1, 1, 3.5m), (3, 2, 7m)]);
+        await Assert.That(teamMarks).IsEquivalentTo([(1, 10, 3.5m), (2, 10, 7m)]);
+        await Assert.That(seatTallies).IsEquivalentTo([(1, 1, 2, 3.5m), (3, 2, 1, 7m)]);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_key_with_one_part_of_a_reference_of_two_meets_the_row_of_that_part(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddSeat(1, 1);
+        await session.AddSeat(1, 2);
+        await session.AddSeat(2, 1);
+
+        var inserted = await session.TallyZone(1, 1, 1, 1.5m);
+        var updated = await session.TallyZone(2, 1, 2, 2m);
+        var other = await session.TallyZone(3, 2, 1, 7m);
+
+        await Assert
+            .That((inserted.Id, inserted.Seat.Number, inserted.Amount))
+            .IsEqualTo((1, 1, 1.5m));
+
+        await Assert
+            .That((updated.Id, updated.Seat.Number, updated.Amount))
+            .IsEqualTo((1, 1, 3.5m));
+        await Assert.That((other.Id, other.Seat.Number, other.Amount)).IsEqualTo((3, 1, 7m));
+    }
+
     private static async Task<int> UpdateTriggerCountAsync(ProviderHarness harness, string provider)
     {
         if (provider == "postgres")

@@ -84,7 +84,7 @@ internal sealed class ConflictClauseValidator(
                     DiagnosticDescriptors.InvalidMatchedByOrElse,
                     x.Value.Location,
                     command.Name,
-                    ConflictClause.MissingKeyValue(x.Column)
+                    ConflictClause.MissingKeyValue(x.WrittenTarget)
                 )
             );
 

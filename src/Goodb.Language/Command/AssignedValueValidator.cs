@@ -125,9 +125,9 @@ internal sealed class AssignedValueValidator(
         var partHint = ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities);
 
         var literalAdvice = entities.HasNoSession
-            ? $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} = …'"
+            ? $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} {assignment.AdvisedOperator} …'"
             : $"pass a '{ReferenceAssignmentShape.ParameterSyntax(resolved)}' parameter or assign by parts "
-                + $"as '{command.Alias}.{reference.Name}.{partHint} = …'";
+                + $"as '{command.Alias}.{reference.Name}.{partHint} {assignment.AdvisedOperator} …'";
 
         var problem = assignment.Value.Kind switch
         {
@@ -196,7 +196,7 @@ internal sealed class AssignedValueValidator(
                 DiagnosticDescriptors.IncompatibleKeyTypes,
                 assignment.Value.Location,
                 $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not plain '{parameter.TypeAsWritten}' parameter '{parameter.Name}'; "
-                    + $"declare '{parameter.Name}' as '{paramSyntax}' or assign by parts as '{command.Alias}.{reference.Name}.{partHint} = {parameter.Name}'"
+                    + $"declare '{parameter.Name}' as '{paramSyntax}' or assign by parts as '{command.Alias}.{reference.Name}.{partHint} {assignment.AdvisedOperator} {parameter.Name}'"
             );
         }
 

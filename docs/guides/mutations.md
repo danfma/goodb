@@ -378,6 +378,9 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
   new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`. So is a
   key value that may be missing (`null`, a `name: Type?`, an optional member of a record, an optional `with` value): a
   missing value meets no row, and each call would insert one more. A computed value (`a ?? b`, a function) is not judged.
+- A reference in the key is compared whole with its key (`m.team == team`, with `team: Team`) or by the own parts that
+  the key has (`m.team.id == team_id`; `t.seat.zone == zone, t.seat.number == number`). A part that the key leaves out,
+  as in `unique(seat.zone)`, is assigned in `else insert`.
 - The `where` of a partial index only chooses the index: it does not filter the row that is updated. A new row that does
   not satisfy it stays outside the index, so the next call does not meet it and inserts another. Assign in `else insert`
   the members that the `where` reads.

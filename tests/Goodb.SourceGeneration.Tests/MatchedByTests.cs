@@ -63,6 +63,19 @@ public sealed class MatchedByTests
     private const string ListBlock =
         "{ i.id = row.id; i.code = row.code; i.stock = row.stock; i.name = row.name; i.active = row.active; i.owner.id = row.owner; i.shelf = row.shelf }";
 
+    private const string PartSchema = """
+        module league
+        entity Team { id: Uuid @primary; name: String }
+        entity Seat { zone: Int; number: Int; rules { primary(zone, number) } }
+        entity Mark { team: Team; id: Uuid; amount: Decimal; rules { primary(team, id) } }
+        entity Tally { id: Int @primary; seat: Seat @unique; amount: Decimal }
+        entity Pin { id: Uuid @primary; team: Team? @unique; amount: Decimal }
+        entity Gate { id: Int @primary; seat: Seat; amount: Decimal; rules { unique(seat.zone) } }
+        entity Player { id: Uuid @primary; zone: Int; rules { unique(zone, id) } }
+        entity Locker { id: Int @primary; player: Player by (zone, id) @unique; amount: Decimal }
+
+        """;
+
     [Test]
     [Arguments("on conflict ignore", "'else discard'")]
     [Arguments("on conflict (i.id) ignore", "'matched by i.id'")]
@@ -1041,6 +1054,133 @@ public sealed class MatchedByTests
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains("TargetKey");
     }
+
+    [Test]
+    [Arguments(
+        "mutation m(team: Uuid, id: Uuid, plus: Decimal) { update Mark m matched by m.team.id == team, m.id == id { m.amount += plus } else insert same { m.amount = plus } returning { m.amount } }",
+        "ON CONFLICT (\"team_id\", \"id\") DO UPDATE SET \"amount\" = goodb_decimal_fit(goodb_decimal_add(\"m\".\"amount\""
+    )]
+    [Arguments(
+        "mutation m(id: Int, zone: Int, number: Int, plus: Decimal) { update Tally t matched by t.seat.zone == zone, t.seat.number == number { t.amount += plus } else insert { t.id = id; t.amount = plus } }",
+        "ON CONFLICT (\"seat_zone\", \"seat_number\") DO UPDATE SET \"amount\" = goodb_decimal_fit(goodb_decimal_add(\"t\".\"amount\""
+    )]
+    public async Task A_part_of_a_reference_is_taken_in_matched_by_of_an_update(
+        string unit,
+        string expectedSql
+    )
+    {
+        await Assert.That(PartDiagnostics(unit)).IsEmpty();
+
+        var generated = string.Join('\n', RunRaw(PartSchema + unit).GeneratedTrees);
+
+        await Assert.That(generated).Contains(expectedSql);
+    }
+
+    [Test]
+    [Arguments("team: Uuid", "team", "assign by parts as 'm.team.id == team'")]
+    [Arguments("team: Uuid", "\"a\"", "assign by parts as 'm.team.id == …'")]
+    [Arguments(
+        "team: Uuid?, other: Uuid",
+        "(team ?? other)",
+        "assign by parts as 'm.team.id == …'"
+    )]
+    public async Task ORM635_in_matched_by_advises_a_comparison(
+        string parameter,
+        string value,
+        string advice
+    )
+    {
+        var diagnostics = PartDiagnostics(
+            $"mutation m({parameter}, id: Uuid, plus: Decimal) {{ update Mark m matched by m.team == {value}, m.id == id {{ m.amount += plus }} else insert {{ m.amount = plus }} }}"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM635 ");
+        await Assert.That(diagnostics[0]).Contains(advice);
+    }
+
+    [Test]
+    public async Task ORM635_of_a_binding_in_matched_by_advises_a_comparison()
+    {
+        var diagnostics = PartDiagnostics(
+            "mutation m(first: Uuid, id: Uuid, plus: Decimal) { atomic { with made = (insert Pin p { p.id = first; p.amount = 0 } returning p.amount); update Mark m matched by m.team == made, m.id == id { m.amount += plus } else insert { m.amount = plus } } }"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM635 ");
+        await Assert.That(diagnostics[0]).Contains("'m.team.id == made'");
+    }
+
+    [Test]
+    public async Task ORM635_in_the_block_of_an_update_with_matched_by_advises_an_assignment()
+    {
+        var diagnostics = PartDiagnostics(
+            "mutation m(id: Uuid, team: Uuid) { update Pin p matched by p.id == id { p.team = team } else insert same { p.amount = 0 } }"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("'p.team.id = team'");
+    }
+
+    [Test]
+    public async Task ORM636_in_matched_by_advises_a_comparison()
+    {
+        var diagnostics = PartDiagnostics(
+            "mutation m(id: Int, player: Player) { update Locker l matched by l.player == player { l.amount += 1 } else insert { l.id = id; l.amount = 1 } }"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM636 ");
+        await Assert.That(diagnostics[0]).Contains("'l.player.zone == …', 'l.player.id == …'");
+    }
+
+    [Test]
+    public async Task The_parts_that_a_key_leaves_out_are_assigned_in_else_insert()
+    {
+        const string Unit =
+            "mutation m(id: Int, zone: Int, number: Int) { update Gate g matched by g.seat.zone == zone { g.amount += 1 } else insert { g.id = id; g.seat.number = number; g.amount = 1 } }";
+
+        await Assert.That(PartDiagnostics(Unit)).IsEmpty();
+
+        await Assert
+            .That(string.Join('\n', RunRaw(PartSchema + Unit).GeneratedTrees))
+            .Contains("ON CONFLICT (\"seat_zone\") DO UPDATE SET \"amount\" = ");
+    }
+
+    [Test]
+    [Arguments("t.seat.zone == zone", "ORM090,ORM636")]
+    [Arguments("t.seat.zone == zone, t.seat.zone == zone", "ORM090,ORM028,ORM636")]
+    [Arguments("t.seat.row == zone, t.seat.number == zone", "ORM636,ORM090")]
+    [Arguments("t.amount.zone == zone", "ORM636,ORM090,ORM026")]
+    public async Task Parts_that_are_no_key_are_refused_in_matched_by_of_an_update(
+        string key,
+        string codes
+    )
+    {
+        var diagnostics = PartDiagnostics(
+            $"mutation m(zone: Int) {{ update Tally t matched by {key} {{ t.amount += 1 }} else insert {{ t.id = 1; t.amount = 1 }} }}"
+        );
+
+        await Assert.That(string.Join(",", diagnostics.Select(x => x[..6]))).IsEqualTo(codes);
+    }
+
+    [Test]
+    public async Task A_part_that_may_be_missing_in_matched_by_of_an_update_is_ORM590()
+    {
+        var diagnostics = PartDiagnostics(
+            "mutation m(id: Uuid, team: Uuid?) { update Pin p matched by p.team.id == team { p.amount += 1 } else insert { p.id = id; p.amount = 1 } }"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+        await Assert.That(diagnostics[0]).Contains("'team.id' may be missing");
+    }
+
+    private static string[] PartDiagnostics(string unit) =>
+        [
+            .. RunRaw(PartSchema + unit)
+                .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}"),
+        ];
 
     private static string[] Diagnostics(string unit) =>
         [
