@@ -47,6 +47,24 @@ public sealed class KeyPartMigrationConformanceTests
 
     private const string Exact = "UNIQUE (tenant_id, enrollment_id, sheet_date)";
 
+    private const string Indexes =
+        "SELECT regexp_replace(indexdef, '^CREATE (.*)INDEX (.*) ON .* USING btree ', '\\1\\2 ') FROM pg_indexes "
+        + "WHERE schemaname = 'school' AND tablename = 'sheet' AND indexname <> 'sheet_pkey' ORDER BY 1";
+
+    private const string SqliteIndexes =
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'school.sheet' AND sql IS NOT NULL "
+        + "ORDER BY name";
+
+    private const string IndexesOfAPart =
+        "index(enrollment.id, sheet_date desc); unique(enrollment.id, where: student_id > 0)";
+
+    private const string Keyed =
+        "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } } ";
+
+    private const string IndexedSheet =
+        "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment; "
+        + "rules { index(enrollment.id, seat) } }";
+
     [Test]
     public async Task A_key_is_added_and_removed_under_the_names_of_parts()
     {
@@ -297,17 +315,6 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(Authored(Replayed(first), Sheet)).IsEmpty();
     }
 
-    private const string Indexes =
-        "SELECT regexp_replace(indexdef, '^CREATE (.*)INDEX (.*) ON .* USING btree ', '\\1\\2 ') FROM pg_indexes "
-        + "WHERE schemaname = 'school' AND tablename = 'sheet' AND indexname <> 'sheet_pkey' ORDER BY 1";
-
-    private const string SqliteIndexes =
-        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'school.sheet' AND sql IS NOT NULL "
-        + "ORDER BY name";
-
-    private const string IndexesOfAPart =
-        "index(enrollment.id, sheet_date desc); unique(enrollment.id, where: student_id > 0)";
-
     // An index over a part (096): added, followed through both renames, removed, and as one made at once.
     [Test]
     public async Task An_index_over_a_part_follows_the_renames_of_the_reference_and_of_the_part()
@@ -431,13 +438,6 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
     }
 
-    private const string Keyed =
-        "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } } ";
-
-    private const string IndexedSheet =
-        "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment; "
-        + "rules { index(enrollment.id, seat) } }";
-
     // The part leaves the key of the target: the index is removed by the name that the database has for it by then,
     // whatever was renamed in the same migration. The 'run' drops it under that name, which fails if it is another (096).
     [Test]
@@ -555,6 +555,7 @@ public sealed class KeyPartMigrationConformanceTests
     {
         const string referred =
             "entity Enrollment { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
+
         const string members = "entity Sheet { code: Int @primary; seat: Int; tenant_id: Int; ";
 
         var first = Authored(

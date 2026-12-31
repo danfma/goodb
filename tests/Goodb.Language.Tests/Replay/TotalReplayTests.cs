@@ -63,6 +63,16 @@ public sealed class TotalReplayTests
             A,
             i => $"alter entity A {{ add a{i}: Int; add unique(a{i}, id) }}"
         ),
+        // What changes nothing of a key asks nothing of those that refer to it, whose indexes may name its parts (096).
+        new(
+            "changes of what is referred to",
+            PerStatement,
+            "create entity H { a: Int; b: Int; n: Int; rules { primary(a, b); index(n, a) } }; "
+                + "create entity P { id: Int @primary; h: H; rules { index(h.b) } }",
+            i =>
+                $"create entity E{i} {{ id: Int @primary; h: H? }}; "
+                + "alter entity H { remove index(name: \"h_n_a_idx\"); add index(n, a) }"
+        ),
         new(
             "entity renames",
             PerStatement,

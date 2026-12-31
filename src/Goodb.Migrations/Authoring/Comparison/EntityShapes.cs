@@ -93,7 +93,11 @@ internal static class EntityShapes
     // What is one index is compared once, and still knows each declaration that a replay has of it.
     private static IReadOnlyList<ComparedIndex> WithRepeats(IReadOnlyList<ComparedIndex> declared)
     {
-        var kept = IndexDefinitions.WithoutRepeats(declared, x => x.Name != DerivedName, IsOne);
+        var kept = IndexDefinitions.WithoutRepeats(
+            declared,
+            x => x.Name != DerivedName,
+            IsSameIndex
+        );
 
         return
         [
@@ -103,14 +107,14 @@ internal static class EntityShapes
                     Repeats =
                     [
                         .. declared
-                            .Where(y => !kept.Contains(y) && IsOne(y, x))
+                            .Where(y => !kept.Contains(y) && IsSameIndex(y, x))
                             .Select(y => y.Declaration),
                     ],
                 }
             ),
         ];
 
-        static bool IsOne(ComparedIndex first, ComparedIndex second) =>
+        static bool IsSameIndex(ComparedIndex first, ComparedIndex second) =>
             first.SaysTheSameAs(second)
             && SqliteNameComparer.Instance.Equals(first.DatabaseName, second.DatabaseName);
     }
@@ -181,13 +185,13 @@ internal static class EntityShapes
         Dictionary<string, string> byColumn
     )
     {
-        var columns = PartLayout([.. key.Select(x => x.Column)], byColumn);
+        var layout = PartLayout([.. key.Select(x => x.Column)], byColumn);
 
         var hasMixedDirections = key.GroupBy(x => byColumn[x.Column])
             .Any(x => x.Select(y => y.Descending).Distinct().Count() > 1);
 
-        return columns.Count == 0 && !hasMixedDirections
-            ? columns
+        return layout.Count == 0 && !hasMixedDirections
+            ? layout
             : new([
                 .. key.Select(x =>
                     Label(x.Column, byColumn) + (x.Descending ? " desc" : string.Empty)

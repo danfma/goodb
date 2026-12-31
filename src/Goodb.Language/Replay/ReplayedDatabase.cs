@@ -34,9 +34,7 @@ internal sealed class ReplayedDatabase
     private readonly HashSet<ReplayedEntity> _unindexed = [];
     private readonly KeptRecords _kept = new();
     private readonly HashSet<ReplayedEntity> _changed = [];
-
-    // What changed since the columns of the parts that indexes name were last held (096).
-    private readonly HashSet<ReplayedEntity> _unheld = [];
+    private readonly IndexPartColumns _partColumns;
 
     // What may have come to another database schema since it was last asked for.
     private readonly HashSet<ReplayedModule> _placedModules = [];
@@ -44,9 +42,6 @@ internal sealed class ReplayedDatabase
 
     // Whether any default ever named the module of its function (072).
     private bool _hasCallsAcross;
-
-    // Whether any index ever named a part of a reference (096).
-    private bool _hasIndexesOfParts;
 
     private int _order;
     private int _sequence;
@@ -64,6 +59,7 @@ internal sealed class ReplayedDatabase
         Target = target;
         _tables = new TableIndex(target);
         _references = new ReferenceBindings(Module);
+        _partColumns = new IndexPartColumns(_references, convention);
     }
 
     public NamingConvention Convention { get; }
@@ -307,58 +303,8 @@ internal sealed class ReplayedDatabase
         MarkChanged(entity);
     }
 
-    /// <summary>
-    /// Leaves in the indexes of the live entities the columns of each part of a reference that they name (096): once the
-    /// part leaves the key of its target, nothing else says what the index is called. It is asked after each change, and
-    /// reads what changed since and what refers to it, however far.
-    /// </summary>
-    public void HoldPartColumns()
-    {
-        if (!_hasIndexesOfParts)
-        {
-            _unheld.Clear();
-
-            return;
-        }
-
-        var pending = new Queue<ReplayedEntity>(_unheld);
-        var seen = new HashSet<ReplayedEntity>(_unheld);
-        _unheld.Clear();
-
-        while (pending.Count > 0)
-        {
-            var entity = pending.Dequeue();
-            HoldPartColumns(entity);
-
-            foreach (var referrer in Referrers(entity).Where(seen.Add))
-            {
-                pending.Enqueue(referrer);
-            }
-        }
-    }
-
-    private void HoldPartColumns(ReplayedEntity entity)
-    {
-        if (entity.IsKept || entity.IsDropped || !entity.Model.Indexes.Any(x => x.NamesAPart))
-        {
-            return;
-        }
-
-        var targets = _references.TargetsOf(entity, entity.Model);
-
-        var columns = EntityColumns.ColumnsByMember(
-            entity.Model,
-            x => targets.ColumnsOf(entity.Model, x, Convention),
-            Convention
-        );
-
-        entity.Model = entity.Model with
-        {
-            Indexes = new EquatableArray<IndexModel>([
-                .. entity.Model.Indexes.Select(x => x.HoldingPartColumns(columns)),
-            ]),
-        };
-    }
+    /// <summary>After each change: the indexes hold the columns of the parts that they name (096).</summary>
+    public void HoldPartColumns() => _partColumns.Hold();
 
     /// <summary>Gives an entity another name, another module or both, and follows it wherever it is named.</summary>
     public void Move(ReplayedEntity entity, ReplayedModule module, string name, Touch touch)
@@ -667,7 +613,7 @@ internal sealed class ReplayedDatabase
     private void MarkChanged(ReplayedEntity entity)
     {
         _changed.Add(entity);
-        _unheld.Add(entity);
+        _partColumns.Changed(entity);
     }
 
     // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.
@@ -676,7 +622,6 @@ internal sealed class ReplayedDatabase
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
         _hasCallsAcross |= entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null);
-        _hasIndexesOfParts |= entity.Model.Indexes.Any(x => x.NamesAPart);
 
         if (entity.IsKept)
         {

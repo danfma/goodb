@@ -43,8 +43,9 @@
 - `insert … from row in rows matched by … else discard returning … order by row` over a partial unique index whose columns
   `matched by` gives by other names than the index could return rows out of the order of the list, where a row that met the
   index had the key of a later one.
-- `create` lost a `unique` over a shared part, or wrote a file that does not replay (`ORM031`), where the reference stopped to
-  share the part and the project had the `unique` over the member that holds it. It is removed and added.
+- `create` wrote a file that does not replay (`ORM031`) where a reference stopped sharing a part that a `unique` names and
+  the project has the `unique` over the member that holds it: it is removed and added now. And where the `unique` still
+  names the part, `create` added the new one and then removed it, so that a second `create` had to add it again.
 
 ### Language — what a message advises about a rule can be written as it says (#198)
 

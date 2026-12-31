@@ -479,26 +479,7 @@ internal sealed class MigrationPlanner
 
         var line = new ChangeLine($"restore entity {pair.Name}", comments);
 
-        // A 'unique' without a name goes after its twins, when it is the one that is left.
-        var removals = pair
-            .ConstraintsOfPartsThatLeft.OrderBy(x => x.SqlName is null)
-            .Select(ConstraintChanges.RemovalOf)
-            .Concat(
-                pair.IndexesOfPartsThatLeft.Select(x =>
-                        IndexDefinitions.NameOf(
-                            pair.Source.Model,
-                            x,
-                            pair.Source.Table.Name,
-                            pair.Source.Targets,
-                            _convention
-                        )
-                    )
-                    .OfType<string>()
-                    .Distinct()
-                    .Select(DeclarationText.OfIndexNamed)
-            )
-            .Select(x => new ChangeLine($"remove {x}"))
-            .ToList();
+        var removals = RemovalsOfPartsThatLeft(pair);
 
         // A target whose key this migration changes has the other one until its 'declare'.
         if (
@@ -525,6 +506,31 @@ internal sealed class MigrationPlanner
         {
             _migration.Add(pair.Module, line);
         }
+    }
+
+    // What a kept entity comes back with, over a part that the key of a reference has no more.
+    private List<ChangeLine> RemovalsOfPartsThatLeft(EntityPair pair)
+    {
+        // A 'unique' without a name goes after its twins, when it is the one that is left.
+        return pair
+            .ConstraintsOfPartsThatLeft.OrderBy(x => x.SqlName is null)
+            .Select(ConstraintChanges.RemovalOf)
+            .Concat(
+                pair.IndexesOfPartsThatLeft.Select(x =>
+                        IndexDefinitions.NameOf(
+                            pair.Source.Model,
+                            x,
+                            pair.Source.Table.Name,
+                            pair.Source.Targets,
+                            _convention
+                        )
+                    )
+                    .OfType<string>()
+                    .Distinct()
+                    .Select(DeclarationText.OfIndexNamed)
+            )
+            .Select(x => new ChangeLine($"remove {x}"))
+            .ToList();
     }
 
     // A kept column takes the type of the key it comes back to by the rules of 'alter'.

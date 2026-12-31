@@ -37,7 +37,7 @@ entity Booking {
   whole reference and from the same parts in another order, and removes and adds the index for each.
 - **FR-008**: `index(room.tenant_id, day)` and `index(tenant_id, day)` are one index where the reference shares the part, and
   `create` says nothing of a change from one to the other. Where the same migration takes the part away, because the
-  reference goes or stops to share it, the index is written again under the name that stays. The same holds of a `unique`
+  reference goes or stops sharing it, the index is written again under the name that stays. The same holds of a `unique`
   of the entity.
 
 ## Decided here

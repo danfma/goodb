@@ -47,6 +47,32 @@ public class CreateKeyPartTests
         "seat: Int; tenant_id: Int @default(1); enrollment: Enrollment by (tenant_id shared, id);",
     ];
 
+    private static readonly string[] Indexes =
+    [
+        "",
+        "@index",
+        "index(enrollment desc);",
+        "index(enrollment.id);",
+        "index(enrollment.id desc);",
+        "index(enrollment.tenant_id);",
+        "index(enrollment.id, enrollment.tenant_id);",
+        "index(enrollment.tenant_id, enrollment.id);",
+        "index(enrollment.tenant_id desc, enrollment.id);",
+        "index(enrollment.id, seat, enrollment.tenant_id);",
+        "unique(enrollment.id, where: seat > 0);",
+        "unique(enrollment.id, seat, where: seat > 0, name: \"one_seat\");",
+        "index(enrollment.id); postgres::index(enrollment.id, seat);",
+    ];
+
+    private const string Keyed =
+        "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
+
+    private const string Rekeyed =
+        "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
+        + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }";
+
+    private const string SheetMembers = "code: Int @primary; seat: Int; enrollment: Enrollment;";
+
     [Test]
     public async Task A_unique_that_changes_is_written_so_that_it_replays()
     {
@@ -162,23 +188,6 @@ public class CreateKeyPartTests
             await Assert.That(rounds.Migrations.Count).IsEqualTo(2);
         }
     }
-
-    private static readonly string[] Indexes =
-    [
-        "",
-        "@index",
-        "index(enrollment desc);",
-        "index(enrollment.id);",
-        "index(enrollment.id desc);",
-        "index(enrollment.tenant_id);",
-        "index(enrollment.id, enrollment.tenant_id);",
-        "index(enrollment.tenant_id, enrollment.id);",
-        "index(enrollment.tenant_id desc, enrollment.id);",
-        "index(enrollment.id, seat, enrollment.tenant_id);",
-        "unique(enrollment.id, where: seat > 0);",
-        "unique(enrollment.id, seat, where: seat > 0, name: \"one_seat\");",
-        "index(enrollment.id); postgres::index(enrollment.id, seat);",
-    ];
 
     // The same of an index (096), which has the columns that it names and no constraint.
     [Test]
@@ -412,14 +421,17 @@ public class CreateKeyPartTests
     {
         const string single =
             "module school; entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
+
         const string composite =
             "module school; entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id) } } ";
+
         const string members = "entity Sheet { id: Int @primary; seat: Int; tenant_id: Int; ";
 
         foreach (var student in new[] { single, composite })
         {
             var shared =
                 $"{student}{members}student: Student by (tenant_id shared, id); rules {{ {before} }} }}";
+
             var own = $"{student}{members}student: Student; rules {{ {after} }} }}";
 
             await Assert.That(Problem(shared, own)).IsNull();
@@ -499,6 +511,27 @@ public class CreateKeyPartTests
         await Assert.That(Schemas.Created([first, second], project)).IsEmpty();
     }
 
+    // The name is that of the last rename, two references away and before the part left.
+    [Test]
+    public async Task An_index_over_a_part_that_is_a_reference_is_removed_by_the_name_that_a_rename_gave_it()
+    {
+        const string created =
+            "create module school; "
+            + "create entity Course { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }; "
+            + "create entity Enrollment { course: Course; year: Int; number: Int; rules { primary(course, year) } }; "
+            + "create entity Sheet { code: Int @primary; seat: Int; entry: Enrollment; "
+            + "rules { index(entry.course, seat) } }; ";
+
+        const string changed =
+            "alter entity Course { rename id to code }; "
+            + "declare { alter entity Enrollment { remove primary(course, year); add primary(year, number) }; "
+            + "alter entity Sheet { remove index(name: "
+            + "\"sheet_entry_course_tenant_id_entry_course_code_seat_idx\") } } "
+            + "run { sql { SELECT 1 } }";
+
+        await Assert.That(() => Schemas.Replayed(created + changed)).ThrowsNothing();
+    }
+
     [Test]
     [Arguments("index(enrollment.tenant_id, seat); index(tenant_id, seat);")]
     [Arguments("index(tenant_id, seat); index(enrollment.tenant_id, seat);")]
@@ -556,21 +589,13 @@ public class CreateKeyPartTests
 
         var problems = schemas
             .SelectMany(before => schemas.Select(after => (before, after)))
-            .Select(x => $"{x.before}\n=> {x.after}\n{Problem(x.before, x.after)}")
-            .Where(x => !x.EndsWith('\n'))
+            .Select(x => (x.before, x.after, Problem: Problem(x.before, x.after)))
+            .Where(x => x.Problem is not null)
+            .Select(x => $"{x.before}\n=> {x.after}\n{x.Problem}")
             .ToList();
 
         await Assert.That(problems).IsEmpty();
     }
-
-    private const string Keyed =
-        "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
-
-    private const string Rekeyed =
-        "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
-        + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }";
-
-    private const string SheetMembers = "code: Int @primary; seat: Int; enrollment: Enrollment;";
 
     // A part that is renamed while the entity is kept is the same part, and its index comes back.
     [Test]

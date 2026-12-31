@@ -222,8 +222,8 @@ internal static class IndexDefinitions
         IndexMember member,
         Dictionary<string, IReadOnlyList<string>> columns
     ) =>
-        ColumnsNowOrHeld(member, columns) is { Count: > 0 } held
-            ? held
+        ColumnsNowOrHeld(member, columns) is { Count: > 0 } known
+            ? known
             : ColumnsOf(entity, member.Name, columns);
 
     private static IReadOnlyList<string> ColumnsNowOrHeld(

@@ -11,5 +11,6 @@ internal sealed record DeclaredMembers(IReadOnlySet<string> Members)
 
     public bool Touches(ComparedConstraint constraint) =>
         constraint.Role == ConstraintRole.PrimaryKey && Members.Count > 0
-        || constraint.Members.Any(Has);
+        // The name of a shared part is of the reference, though its column is of another member (040).
+        || constraint.Members.Concat(constraint.NamedMembers).Any(Has);
 }
