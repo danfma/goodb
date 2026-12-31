@@ -67,38 +67,6 @@ jobs:
           path: ${{ runner.temp }}/results
           retention-days: 7
 
-  schema-template:
-    # The same comparison when no test creates the schema: each copies a database that has it (#219). After the engines, so
-    # that five jobs at most run at once.
-    needs: [ engines ]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSIONS }}
-          # No cache, as above.
-
-      - name: Measure
-        run: |
-          dotnet build tooling/ci/engines/measure.cs -v q
-          docker pull --quiet postgres:16-alpine
-          tooling/ci/engines/schema-template.sh "$RUNNER_TEMP/copied"
-          python3 -B tooling/ci/engines/summary.py --results "$RUNNER_TEMP/copied" --markdown "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: schema-template
-          path: ${{ runner.temp }}/copied
-          retention-days: 7
-
   unchanged:
     # What no engine changes: the suites that open no database, and the lint check.
     runs-on: ubuntu-latest

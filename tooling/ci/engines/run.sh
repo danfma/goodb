@@ -20,7 +20,6 @@ esac
 suites_of() { # <part>: a line for each suite, its project and its filter
   case $1 in
     provider) echo 'Goodb.Provider.PostgreSql.Tests /*/*/*/*' ;;
-    chosen) echo 'Goodb.Providers.ConformanceTests /*/*/(GroupBy*)|(PolicyC*)|(Upsert*)|(Transaction*)|(SharedPart*)/*' ;;
     conformance-1) echo 'Goodb.Providers.ConformanceTests /*/*/(A*)|(B*)|(D*)|(I*)/*' ;;
     conformance-2) echo 'Goodb.Providers.ConformanceTests /*/*/(C*)&(!Comm*)/*' ;;
     conformance-3) echo 'Goodb.Providers.ConformanceTests /*/*/(Comm*)|(E*)|(L*)|(M*)|(R*)/*' ;;
