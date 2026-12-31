@@ -70,8 +70,9 @@ internal static class IndexDefinitions
         ];
 
     /// <summary>
-    /// The name of one declaration in the database, or null when it has none because a member of it has no column. It
-    /// asks nothing of the rest of the declaration, which may be one that no database takes.
+    /// The name of one declaration in the database, or null when it has none because a member of it has no column. A part
+    /// that left the key of its target has those that a replay held (096). It asks nothing of the rest of the
+    /// declaration, which may be one that no database takes.
     /// </summary>
     public static string? NameOf(
         EntityModel entity,
@@ -92,8 +93,10 @@ internal static class IndexDefinitions
             convention
         );
 
-        return index.Members.All(x => columns.ContainsKey(x.Name))
-            ? DerivedName(table, index, index.Members.SelectMany(x => columns[x.Name]).Distinct())
+        var ofKey = index.Members.Select(x => ColumnsNowOrHeld(x, columns)).ToList();
+
+        return ofKey.All(x => x.Count > 0)
+            ? DerivedName(table, index, ofKey.SelectMany(x => x).Distinct())
             : null;
     }
 
@@ -154,7 +157,7 @@ internal static class IndexDefinitions
         // A column shared across members is taken once, at its first place (040, 063).
         var key = index
             .Members.SelectMany(x =>
-                ColumnsOf(entity, x.Name, columns).Select(c => new IndexColumn(c, x.Descending))
+                KeyColumnsOf(entity, x, columns).Select(c => new IndexColumn(c, x.Descending))
             )
             .Where(x => seen.Add(x.Column))
             .ToArray();
@@ -212,6 +215,21 @@ internal static class IndexDefinitions
     /// <summary>The name that a declaration over these columns has when none is written.</summary>
     public static string DerivedName(string table, IndexModel index, IEnumerable<string> columns) =>
         ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
+
+    // What a kept table holds of a part stays under the columns that it had, whatever the part is called since.
+    private static IReadOnlyList<string> KeyColumnsOf(
+        EntityModel entity,
+        IndexMember member,
+        Dictionary<string, IReadOnlyList<string>> columns
+    ) =>
+        ColumnsNowOrHeld(member, columns) is { Count: > 0 } held
+            ? held
+            : ColumnsOf(entity, member.Name, columns);
+
+    private static IReadOnlyList<string> ColumnsNowOrHeld(
+        IndexMember member,
+        Dictionary<string, IReadOnlyList<string>> columns
+    ) => columns.TryGetValue(member.Name, out var now) ? now : member.HeldColumns;
 
     private static IReadOnlyList<string> ColumnsOf(
         EntityModel entity,

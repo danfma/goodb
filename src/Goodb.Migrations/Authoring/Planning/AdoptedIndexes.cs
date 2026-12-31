@@ -64,7 +64,7 @@ internal static class AdoptedIndexes
         foreach (var index in renamed)
         {
             var same = pair.Target.Indexes.FirstOrDefault(x =>
-                x.Says == index.Says && !stated.Contains(x)
+                x.SaysTheSameAs(index) && !stated.Contains(x)
             );
 
             if (same is not null)

@@ -730,6 +730,7 @@ internal sealed class EntityAlteration
         Rekey(_migration.LaterKeys, from, to);
         Replace(model, location);
         RenameShared(from, to, location);
+        Database.HoldPartColumns(_entity);
         Database.RenameKeyMember(_entity, from, to);
         _keyNames.Renamed(from, to);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
@@ -748,6 +749,7 @@ internal sealed class EntityAlteration
             if (renamed != owner.Model)
             {
                 Database.Replace(owner, renamed, Database.Touch(location));
+                Database.HoldPartColumns(owner);
             }
         }
     }
@@ -899,6 +901,7 @@ internal sealed class EntityAlteration
     private bool Index(AddIndex change)
     {
         Replace(Model.WithIndexes([change.Index]), change.Location);
+        Database.HoldPartColumns(_entity);
 
         return true;
     }

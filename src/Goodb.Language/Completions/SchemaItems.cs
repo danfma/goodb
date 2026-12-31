@@ -236,7 +236,11 @@ internal static class SchemaItems
 
         return properties
             .Concat(references)
-            .Concat(expected.IsOfKey ? PartItems.OfSharedReferences(entity, subject) : [])
+            .Concat(
+                expected.IsOfKey || expected.IsOfIndex
+                    ? PartItems.OfSharedReferences(entity, subject)
+                    : []
+            )
             .Concat(argumentNames);
     }
 

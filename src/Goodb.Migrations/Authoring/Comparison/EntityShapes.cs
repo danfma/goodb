@@ -82,7 +82,7 @@ internal static class EntityShapes
                 [.. Indexes(entity, table.Table.Name, byColumn, targets, convention)],
                 x => x.Name != DerivedName,
                 (x, y) =>
-                    x.Says == y.Says
+                    x.SaysTheSameAs(y)
                     && SqliteNameComparer.Instance.Equals(x.DatabaseName, y.DatabaseName)
             ),
             Database = target,
@@ -136,8 +136,33 @@ internal static class EntityShapes
                 index.IsNameWritten ? index.Name : DerivedName,
                 index.Name,
                 declaration
-            );
+            )
+            {
+                PartLayout = PartLayout(index.Columns, byColumn),
+                HeldParts = HeldParts(
+                    entity,
+                    [.. index.Columns.Select(x => x.Column)],
+                    targets,
+                    convention
+                ),
+            };
         }
+    }
+
+    // The members say the rest: a layout is told only where they do not tell it.
+    private static EquatableArray<string> PartLayout(
+        IReadOnlyList<IndexColumn> key,
+        Dictionary<string, string> byColumn
+    )
+    {
+        var columns = PartLayout([.. key.Select(x => x.Column)], byColumn);
+
+        var hasMixedDirections = key.GroupBy(x => byColumn[x.Column])
+            .Any(x => x.Select(y => y.Descending).Distinct().Count() > 1);
+
+        return columns.Count == 0 && !hasMixedDirections
+            ? columns
+            : new([.. key.Select(x => x.Descending ? $"{x.Column} desc" : x.Column)]);
     }
 
     // SQL is compared as it is written: nothing of it is read.

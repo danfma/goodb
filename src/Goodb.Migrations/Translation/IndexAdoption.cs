@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation;
 
@@ -126,7 +127,12 @@ internal sealed record IndexAdoption(
     }
 
     private static IReadOnlyList<string> MembersOf(IndexModel adopted) =>
-        [.. adopted.Members.Concat(adopted.Include).Select(x => x.Name).Distinct()];
+        [
+            .. adopted
+                .Members.Concat(adopted.Include)
+                .Select(x => PartName.MemberOf(x.Name))
+                .Distinct(),
+        ];
 
     private static string Listed(IndexModel adopted) =>
         string.Join(", ", adopted.Members.Select(x => x.Name));

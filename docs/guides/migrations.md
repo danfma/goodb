@@ -526,6 +526,8 @@ alter entity Ticket {
 - A partial unique index that is added over rows that repeat makes `apply` fail (`ORM244`), and `create` warns of it.
 - A renamed member or entity keeps its indexes, and a derived name follows. A member that is dropped or kept takes with it
   the indexes that name it, in their members or in their condition.
+- An index over a part of a reference (`index(room.id, day)`) follows a rename of the reference and of the part. Where the
+  part leaves the key of the reference, `create` writes the `remove index(name: "…")` of it.
 - A rebuild of a SQLite table makes its indexes again. It is refused (`ORM249`) while the SQL condition of an index names
   a column that was renamed or dropped, as for a [check in SQL](#checks-written-in-sql): remove the index, or add it with
   the new SQL.

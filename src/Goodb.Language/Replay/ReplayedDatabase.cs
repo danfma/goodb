@@ -301,6 +301,33 @@ internal sealed class ReplayedDatabase
         _changed.Add(entity);
     }
 
+    /// <summary>
+    /// Leaves in the indexes of a live entity the columns of each part of a reference that they name (096): once the part
+    /// leaves the key of its target, nothing else says what the index is called.
+    /// </summary>
+    public void HoldPartColumns(ReplayedEntity entity)
+    {
+        if (entity.IsKept || !entity.Model.Indexes.Any(x => x.NamesAPart))
+        {
+            return;
+        }
+
+        var targets = _references.TargetsOf(entity, entity.Model);
+
+        var columns = EntityColumns.ColumnsByMember(
+            entity.Model,
+            x => targets.ColumnsOf(entity.Model, x, Convention),
+            Convention
+        );
+
+        entity.Model = entity.Model with
+        {
+            Indexes = new EquatableArray<IndexModel>([
+                .. entity.Model.Indexes.Select(x => x.HoldingPartColumns(columns)),
+            ]),
+        };
+    }
+
     /// <summary>Gives an entity another name, another module or both, and follows it wherever it is named.</summary>
     public void Move(ReplayedEntity entity, ReplayedModule module, string name, Touch touch)
     {
@@ -399,6 +426,7 @@ internal sealed class ReplayedDatabase
     )
     {
         entity.Module.Take(entity.Id);
+        HoldPartColumns(entity);
         entity.Kept = new KeptState(++_order, since, references) { Shared = shared };
         entity.Touched = touch;
         Place(entity);

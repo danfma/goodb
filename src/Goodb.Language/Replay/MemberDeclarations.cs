@@ -317,6 +317,21 @@ internal static class MemberDeclarations
                     }
                 ),
             ]),
+            Indexes = new EquatableArray<IndexModel>([
+                .. entity.Indexes.Select(x =>
+                    x with
+                    {
+                        Members = new EquatableArray<IndexMember>([
+                            .. x.Members.Select(m =>
+                                m with
+                                {
+                                    Name = PartName.WithPartRenamed(m.Name, reference, from, to),
+                                }
+                            ),
+                        ]),
+                    }
+                ),
+            ]),
         };
 
     private static EquatableArray<ConstraintModel> Renaming(
@@ -348,7 +363,10 @@ internal static class MemberDeclarations
         EquatableArray<IndexMember> members,
         string from,
         string to
-    ) => new([.. members.Select(x => x.Name == from ? x with { Name = to } : x)]);
+    ) =>
+        new([
+            .. members.Select(x => x with { Name = PartName.WithMemberRenamed(x.Name, from, to) }),
+        ]);
 
     private static Expression Renaming(Expression expression, string from, string to) =>
         expression is NameExpression name && name.Segments[0].Text == from

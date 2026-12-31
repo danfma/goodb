@@ -280,14 +280,85 @@ public sealed class KeyPartNameTests
             .Contains("UNIQUE (\"school_id\", \"row\")");
     }
 
+    // The column of the part and no other (096); that of a shared one is the column of the member that holds it.
     [Test]
-    [Arguments("index(enrollment.id);")]
-    [Arguments("index(sheet_date, enrollment.id desc);")]
-    public async Task An_index_takes_no_part_of_a_reference(string index)
+    [Arguments(
+        "index(enrollment.id);",
+        "CREATE INDEX IF NOT EXISTS \"sheet_enrollment_id_idx\" ON \"school\".\"sheet\" (\"enrollment_id\")"
+    )]
+    [Arguments(
+        "index(sheet_date, enrollment.id desc);",
+        "\"sheet_sheet_date_enrollment_id_idx\" ON \"school\".\"sheet\" (\"sheet_date\", \"enrollment_id\" DESC)"
+    )]
+    [Arguments(
+        "index(enrollment.student_id, sheet_date);",
+        "\"sheet_student_id_sheet_date_idx\" ON \"school\".\"sheet\" (\"student_id\", \"sheet_date\")"
+    )]
+    [Arguments(
+        "index(enrollment.id, enrollment);",
+        "ON \"school\".\"sheet\" (\"enrollment_id\", \"tenant_id\", \"student_id\")"
+    )]
+    [Arguments(
+        "postgres::index(enrollment.id, using: \"hash\");",
+        "ON \"school\".\"sheet\" USING hash (\"enrollment_id\")"
+    )]
+    [Arguments(
+        "unique(tenant_id, enrollment.id, where: sheet_date is null);",
+        "CREATE UNIQUE INDEX IF NOT EXISTS \"sheet_tenant_id_enrollment_id_key\" ON \"school\".\"sheet\" (\"tenant_id\", \"enrollment_id\") WHERE"
+    )]
+    public async Task An_index_takes_a_part_of_a_reference(string index, string statement)
     {
         var result = Run(Sheet(index));
 
-        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM508"]);
+        await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+        await Assert.That(GeneratedOutput.Sources(result)).Contains(statement);
+    }
+
+    [Test]
+    [Arguments("index(enrollment.missing);", "ORM031", "enrollment.missing")]
+    [Arguments("index(enrollment.id.id);", "ORM031", "enrollment.id.id")]
+    [Arguments("index(sheet_date.year);", "ORM031", "sheet_date.year")]
+    [Arguments("unique(enrollment.missing, where: id == id);", "ORM031", "enrollment.missing")]
+    [Arguments("index(enrollment, enrollment.id);", "ORM508", "leave 'enrollment.id' out")]
+    [Arguments(
+        "index(tenant_id, enrollment.tenant_id);",
+        "ORM508",
+        "already brought by 'tenant_id'"
+    )]
+    [Arguments("index(enrollment.id, enrollment.id);", "ORM508", "named twice")]
+    [Arguments(
+        "postgres::index(enrollment.id, tenant_id, using: \"hash\");",
+        "ORM510",
+        "one column"
+    )]
+    public async Task An_index_of_a_part_that_names_nothing_new_is_refused(
+        string index,
+        string id,
+        string message
+    )
+    {
+        var result = Run(Sheet(index));
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo([id]);
+        await Assert.That(GeneratedOutput.Messages(result)).Contains(x => x.Contains(message));
+    }
+
+    // A part that is a composite reference has its columns, and the direction is of each.
+    [Test]
+    public async Task An_index_takes_a_part_that_is_a_reference_of_several_columns()
+    {
+        var result = Run(
+            "module m; entity School { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
+                + "entity Student { school: School; id: Int; rules { primary(school, id) } } "
+                + "entity Seat { id: Int @primary; student: Student; rules { index(student.school desc, student.id) } }"
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+        await Assert
+            .That(GeneratedOutput.Sources(result))
+            .Contains(
+                "(\"student_school_tenant_id\" DESC, \"student_school_id\" DESC, \"student_id\")"
+            );
     }
 
     // The unique that ORM352 asks for, once it is written, is taken.
@@ -326,16 +397,30 @@ public sealed class KeyPartNameTests
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM345"]);
     }
 
-    // An index has no part of a reference (063), and says so where the way out would be looked for.
+    // Found by its columns, so the shared one goes by either name (096).
     [Test]
-    public async Task A_partial_unique_index_takes_the_whole_reference_alone()
+    [Arguments("s.tenant_id, s.enrollment.id", null)]
+    [Arguments("s.enrollment.tenant_id, s.enrollment.id", null)]
+    [Arguments("s.enrollment", "ORM090")]
+    public async Task A_conflict_finds_a_partial_unique_index_over_a_part(string target, string? id)
     {
-        var result = Run(Sheet("unique(tenant_id, enrollment.id, where: sheet_date is null);"));
+        var result = Run(
+            Sheet("unique(tenant_id, enrollment.id, where: id == tenant_id);")
+                + " mutation put(id: Uuid, t: Uuid, st: Uuid, day: Date, en: Enrollment) { "
+                + $"insert Sheet s matched by {target} {{ s.id = id; s.tenant_id = t; s.student_id = st; "
+                + "s.sheet_date = day; s.enrollment = en } else discard }"
+        );
 
-        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM508");
         await Assert
-            .That(GeneratedOutput.Messages(result))
-            .Contains(x => x.Contains("write 'enrollment'"));
+            .That(GeneratedOutput.Ids(result))
+            .IsEquivalentTo(id is null ? [] : new[] { id });
+
+        if (id is null)
+        {
+            await Assert
+                .That(GeneratedOutput.Sources(result))
+                .Contains("ON CONFLICT (\"tenant_id\", \"enrollment_id\") WHERE");
+        }
     }
 
     [Test]

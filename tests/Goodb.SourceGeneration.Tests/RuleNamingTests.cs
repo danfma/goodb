@@ -29,10 +29,6 @@ public sealed class RuleNamingTests
 
     [Test]
     [Arguments(
-        "entity R { x: Int; y: Int; rules { primary(x, y) } } entity E { id: Int @primary; r: R; rules { index(r.x) } }",
-        "as 'unique' with 'where:' is"
-    )]
-    [Arguments(
         "entity E { id: Int @primary; a: Int; b: Int; rules { index(a, b, using: \"gin\") } }",
         "write 'postgres::index(…)'"
     )]

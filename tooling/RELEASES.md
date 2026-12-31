@@ -33,6 +33,16 @@
   cannot hold the name that each of them has.
 - SQLite renames no constraint, and its message is as it was.
 
+### Indexes — a part of a reference (096, #143)
+
+- `index(room.id, day desc)`, `postgres::index(room.id, …)` and `unique(tenant_id, room.id, where: …)` take the column that
+  a reference holds for one part of its target and no other, as `unique` and `primary` do. It was refused with `ORM508`.
+  `matched by b.tenant_id, b.room.id` finds such a partial unique index, migrations add, adopt, follow and remove it, and
+  completion offers the part. A part that the reference does not have is `ORM031`. `include:` takes whole members alone.
+- `insert … from row in rows matched by … else discard returning … order by row` over a partial unique index whose columns
+  `matched by` gives by other names than the index could return rows out of the order of the list, where a row that met the
+  index had the key of a later one.
+
 ### Language — what a message advises about a rule can be written as it says (#198)
 
 - A second primary key is advised as `'primary(a, b)'` in the `rules` block. The message asked for `@primary(a, b)` in

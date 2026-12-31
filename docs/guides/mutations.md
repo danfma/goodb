@@ -336,7 +336,8 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 ### What may meet a row (`insert … matched by … else`)
 
 - **Key (`matched by`)**: names the primary key, one `@unique` constraint, or the members of a
-  [partial unique index](types-and-constraints.md#partial-unique-indexes), in any order; a reference stands for its foreign key
+  [partial unique index](types-and-constraints.md#partial-unique-indexes), in any order; a reference stands for its foreign key, and
+  `s.room.id` for the column of that part
   (`ORM090`). `matched by` is written also for the primary key. Only `else discard` goes without it, and then means any
   unique key; `else keep` or `else update` without `matched by`, and `matched by` without `else`, are `ORM590`.
 - **`where` after `matched by`**: picks between two partial unique indexes over the same members (`ORM512`). It matches

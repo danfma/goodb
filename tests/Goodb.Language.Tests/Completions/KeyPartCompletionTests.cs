@@ -44,6 +44,39 @@ public sealed class KeyPartCompletionTests
     }
 
     [Test]
+    [Arguments("index(|);")]
+    [Arguments("index(sheet_date desc, |);")]
+    [Arguments("postgres::index(|, using: \"btree\");")]
+    public async Task An_index_is_offered_the_part_of_a_reference_that_shares(string rule)
+    {
+        var labels = Asked.Labels(SheetWithRule(rule));
+
+        await Assert.That(labels).Contains("enrollment");
+        await Assert.That(labels).Contains("enrollment.id");
+        await Assert.That(labels).DoesNotContain("enrollment.tenant_id");
+    }
+
+    [Test]
+    [Arguments("index(sheet_date, where: |);")]
+    [Arguments("postgres::index(sheet_date, include: |);")]
+    public async Task What_an_index_takes_beside_its_members_is_offered_no_part(string rule)
+    {
+        await Assert.That(Asked.Labels(SheetWithRule(rule))).DoesNotContain("enrollment.id");
+    }
+
+    [Test]
+    public async Task A_conflict_is_offered_the_part_that_a_partial_unique_names()
+    {
+        var labels = Asked.Labels(
+            SheetWithRule("unique(tenant_id, enrollment.id, where: id == id);")
+                + "\nmutation m(t: Uuid) { insert Sheet s matched by s.tenant_id, | { s.tenant_id = t } else discard }"
+        );
+
+        await Assert.That(labels).Contains("s.enrollment.id");
+        await Assert.That(labels).DoesNotContain("s.enrollment");
+    }
+
+    [Test]
     public async Task A_partial_unique_where_condition_is_not_offered_a_reference_part()
     {
         var labels = Asked.Labels(SheetWithRule("unique(tenant_id, where: |);"));

@@ -5,14 +5,17 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
 
-/// <summary>The <c>reference.part</c> names that a key or an <c>on conflict</c> may write (040).</summary>
+/// <summary>The <c>reference.part</c> names that a key, an index or an <c>on conflict</c> may write (040, 096).</summary>
 internal static class PartItems
 {
-    /// <summary>Those that a key of the entity is written with.</summary>
+    /// <summary>Those that a key of the entity, or a partial unique index of it (096), is written with.</summary>
     public static IEnumerable<Completion> OfKeys(EntityModel entity) =>
         UniqueKeys
             .Of(entity)
             .SelectMany(x => x)
+            .Concat(
+                entity.Indexes.Where(x => x.IsUnique).SelectMany(x => x.Members).Select(x => x.Name)
+            )
             .Where(x => PartName.PartOf(x) is not null)
             .Distinct()
             .Select(Item);

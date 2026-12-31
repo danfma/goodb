@@ -45,6 +45,7 @@ alter entity Customer {
   add unique(customer, number)
   add check(issued_at <= due_at, name: "invoice_dates")
   adopt index(customer, number)
+  add index(customer.id, number desc)
   adopt unique(number, where: number > 0, name: "live_number")
   remove unique(customer, number, name: "u")
   remove primary(id)

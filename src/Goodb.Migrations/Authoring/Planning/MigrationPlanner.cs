@@ -479,23 +479,34 @@ internal sealed class MigrationPlanner
 
         var line = new ChangeLine($"restore entity {pair.Name}", comments);
 
-        var ofPartsThatLeft = pair.ConstraintsOfPartsThatLeft.ToList();
+        // A 'unique' without a name goes after its twins, when it is the one that is left.
+        var removals = pair
+            .ConstraintsOfPartsThatLeft.OrderBy(x => x.SqlName is null)
+            .Select(ConstraintChanges.RemovalOf)
+            .Concat(
+                pair.IndexesOfPartsThatLeft.Select(x =>
+                        IndexDefinitions.NameOf(
+                            pair.Source.Model,
+                            x,
+                            pair.Source.Table.Name,
+                            pair.Source.Targets,
+                            _convention
+                        )
+                    )
+                    .OfType<string>()
+                    .Select(DeclarationText.OfIndexNamed)
+            )
+            .Select(x => new ChangeLine($"remove {x}"))
+            .ToList();
 
         // A target whose key this migration changes has the other one until its 'declare'.
         if (
             _keys.IsReferredBy(pair.Target)
-            || ofPartsThatLeft.Count > 0
+            || removals.Count > 0
             || references.Any(x => !HasKeyFor(pair, x))
         )
         {
             _declare.Add(pair.QualifiedName, name => line with { Code = $"restore entity {name}" });
-
-            // A 'unique' without a name goes after its twins, when it is the one that is left.
-            var removals = ofPartsThatLeft
-                .OrderBy(x => x.SqlName is null)
-                .Select(ConstraintChanges.RemovalOf)
-                .Select(x => new ChangeLine($"remove {x}"))
-                .ToList();
 
             if (removals.Count > 0)
             {

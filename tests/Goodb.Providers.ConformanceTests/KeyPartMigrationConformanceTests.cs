@@ -297,6 +297,305 @@ public sealed class KeyPartMigrationConformanceTests
         await Assert.That(Authored(Replayed(first), Sheet)).IsEmpty();
     }
 
+    private const string Indexes =
+        "SELECT regexp_replace(indexdef, '^CREATE (.*)INDEX (.*) ON .* USING btree ', '\\1\\2 ') FROM pg_indexes "
+        + "WHERE schemaname = 'school' AND tablename = 'sheet' AND indexname <> 'sheet_pkey' ORDER BY 1";
+
+    private const string SqliteIndexes =
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'school.sheet' AND sql IS NOT NULL "
+        + "ORDER BY name";
+
+    private const string IndexesOfAPart =
+        "index(enrollment.id, sheet_date desc); unique(enrollment.id, where: student_id > 0)";
+
+    // An index over a part (096): added, followed through both renames, removed, and as one made at once.
+    [Test]
+    public async Task An_index_over_a_part_follows_the_renames_of_the_reference_and_of_the_part()
+    {
+        string[] texts =
+        [
+            Created,
+            "alter entity Sheet { add index(enrollment.id, sheet_date desc); "
+                + "add unique(enrollment.id, where: student_id > 0) }",
+            "alter entity Sheet { rename enrollment to course }",
+            "alter entity Enrollment { rename id to number }",
+        ];
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Indexes))
+            .IsEquivalentTo([
+                "UNIQUE sheet_course_number_key (course_number) WHERE (student_id > 0)",
+                "sheet_course_number_sheet_date_idx (course_number, sheet_date DESC)",
+            ]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+        await Assert.That((await sqlite.RowsAsync(SqliteIndexes)).Count).IsEqualTo(2);
+
+        string[] removed =
+        [
+            .. texts,
+            "alter entity Sheet { remove index(name: \"sheet_course_number_sheet_date_idx\"); "
+                + "remove index(name: \"sheet_course_number_key\") }",
+        ];
+
+        await using var without = await AppliesAsync(removed);
+        await Assert.That(await without.RowsAsync(Indexes)).IsEmpty();
+        await sqlite.AppliesAsync(removed);
+        await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_create_writes_of_an_index_over_a_part_gives_it_and_finds_nothing_more()
+    {
+        var bare = Enrollment + "entity Sheet { " + Members + "}";
+
+        var indexed =
+            Enrollment + "entity Sheet { " + Members + "rules { " + IndexesOfAPart + " } }";
+
+        var first = Authored(SchemaState.Empty, bare);
+        var added = Authored(Replayed(first), indexed);
+
+        await Assert.That(added).Contains("add index(enrollment.id, sheet_date desc)");
+        await Assert.That(Authored(Replayed(first, added), indexed)).IsEmpty();
+
+        await using var database = await AppliesAsync(first, added);
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(first, added);
+
+        await Assert.That(await sqlite.DifferenceAsync(first, added)).IsEmpty();
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(database, first, added)).Divergences)
+            .IsEmpty();
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(sqlite, first, added)).Divergences)
+            .IsEmpty();
+    }
+
+    // Each change of the columns of a reference that an index has reaches the database.
+    [Test]
+    [Arguments("enrollment", "enrollment.id", "(enrollment_id, sheet_date)")]
+    [Arguments("enrollment.id", "enrollment.tenant_id", "(enrollment_tenant_id, sheet_date)")]
+    [Arguments(
+        "enrollment.id, enrollment.tenant_id",
+        "enrollment",
+        "(enrollment_tenant_id, enrollment_id, sheet_date)"
+    )]
+    [Arguments(
+        "enrollment.id desc, enrollment.tenant_id",
+        "enrollment.id, enrollment.tenant_id desc",
+        "(enrollment_id, enrollment_tenant_id DESC, sheet_date)"
+    )]
+    public async Task Create_sees_which_columns_of_a_reference_an_index_has(
+        string before,
+        string after,
+        string catalogue
+    )
+    {
+        string Indexed(string named) =>
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
+            + "entity Sheet { id: Int @primary; enrollment: Enrollment; sheet_date: Date; "
+            + $"rules {{ index({named}, sheet_date) }} }}";
+
+        var first = Authored(SchemaState.Empty, Indexed(before));
+        var changed = Authored(Replayed(first), Indexed(after));
+
+        await using var database = await AppliesAsync(first, changed);
+        await Assert.That((await database.RowsAsync(Indexes)).Single()).EndsWith(catalogue);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(first, changed);
+        await Assert.That(await sqlite.DifferenceAsync(first, changed)).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_index_goes_with_the_reference_whose_part_it_names()
+    {
+        string[] texts =
+        [
+            Created,
+            "alter entity Sheet { add index(enrollment.id, sheet_date) }",
+            "alter entity Sheet { keep enrollment }",
+        ];
+
+        await using var database = await AppliesAsync(texts);
+        await Assert.That(await database.RowsAsync(Indexes)).IsEmpty();
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
+    }
+
+    private const string Keyed =
+        "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } } ";
+
+    private const string IndexedSheet =
+        "entity Sheet { code: Int @primary; seat: Int; enrollment: Enrollment; "
+        + "rules { index(enrollment.id, seat) } }";
+
+    // The part leaves the key of the target: the index is removed by the name that the database has for it by then,
+    // whatever was renamed in the same migration. The 'run' drops it under that name, which fails if it is another (096).
+    [Test]
+    [Arguments("", "enrollment", "seat")]
+    [Arguments("alter entity Sheet { rename seat to place }; ", "enrollment", "place")]
+    [Arguments("alter entity Sheet { rename enrollment to course }; ", "course", "seat")]
+    public async Task An_index_is_removed_as_the_part_leaves_the_key_of_the_target(
+        string rename,
+        string reference,
+        string member
+    )
+    {
+        var index = $"sheet_{reference}_id_{member}_idx";
+
+        var project =
+            Keyed.Replace(", id)", ", number)")
+            + $"entity Sheet {{ code: Int @primary; {member}: Int; {reference}: Enrollment }}";
+
+        var run =
+            $"postgres::sql {{ DROP INDEX school.{index}; "
+            + $"ALTER TABLE school.sheet DROP CONSTRAINT sheet_{reference}_tenant_id_{reference}_id_fkey; "
+            + "ALTER TABLE school.enrollment DROP CONSTRAINT enrollment_pkey; "
+            + "ALTER TABLE school.enrollment ADD CONSTRAINT enrollment_pkey PRIMARY KEY (tenant_id, number); "
+            + $"ALTER TABLE school.sheet RENAME COLUMN {reference}_id TO {reference}_number; "
+            + ForeignKey(reference, "number")
+            + " }; "
+            + await MadeAgainOnSqliteAsync(index, project);
+
+        string[] texts =
+        [
+            Authored(SchemaState.Empty, Keyed + IndexedSheet),
+            "module school; "
+                + rename
+                + "declare { alter entity Enrollment { remove primary(tenant_id, id); add primary(tenant_id, number) }; "
+                + $"alter entity Sheet {{ remove index(name: \"{index}\") }} }} run {{ {run} }}",
+        ];
+
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+        await Assert.That(await database.RowsAsync(Indexes)).IsEmpty();
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That(await sqlite.RowsAsync(SqliteIndexes)).IsEmpty();
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    // A kept table keeps the column and the index as they were, and both are given the name that the part has now (096).
+    [Test]
+    public async Task A_kept_entity_comes_back_with_its_index_after_the_part_was_renamed()
+    {
+        const string was = "sheet_enrollment_id_seat_idx";
+        const string now = "sheet_enrollment_code_seat_idx";
+
+        var project =
+            Keyed.Replace(" id:", " code:").Replace(", id)", ", code)")
+            + IndexedSheet.Replace("enrollment.id", "enrollment.code");
+
+        string[] kept =
+        [
+            Authored(SchemaState.Empty, Keyed + IndexedSheet),
+            "module school; keep entity Sheet",
+            "module school; alter entity Enrollment { rename id to code }",
+        ];
+
+        var restored = Authored(Replayed(kept), project);
+        await Assert.That(restored).DoesNotContain("index(");
+
+        var run =
+            "postgres::sql { ALTER TABLE school.sheet RENAME COLUMN enrollment_id TO enrollment_code; "
+            + $"ALTER INDEX school.{was} RENAME TO {now}; "
+            + ForeignKey("enrollment", "code")
+            + " }; "
+            + await MadeAgainOnSqliteAsync(was, project);
+
+        string[] texts = [.. kept, restored.Replace("  todo", run)];
+        await Assert.That(Authored(Replayed(texts), project)).IsEmpty();
+
+        await using var database = await AppliesAsync(texts);
+
+        await Assert
+            .That(await database.RowsAsync(Indexes))
+            .IsEquivalentTo([$"{now} (enrollment_code, seat)"]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(texts);
+        await Assert.That((await sqlite.RowsAsync(SqliteIndexes)).Single()).Contains(now);
+        await Assert.That(await sqlite.DifferenceAsync(texts)).IsEmpty();
+    }
+
+    private static string ForeignKey(string reference, string part) =>
+        $"ALTER TABLE school.sheet ADD CONSTRAINT sheet_{reference}_tenant_id_{reference}_{part}_fkey "
+        + $"FOREIGN KEY ({reference}_tenant_id, {reference}_{part}) REFERENCES school.enrollment (tenant_id, {part});";
+
+    // SQLite changes no key of a table: the index is dropped by its name, and both tables are made as the project has them.
+    private static async Task<string> MadeAgainOnSqliteAsync(string index, string project)
+    {
+        await using var made = SqliteAppliedDatabase.Create();
+        await made.AppliesAsync(Authored(SchemaState.Empty, project));
+
+        var statements = await made.RowsAsync(
+            "SELECT sql FROM sqlite_master WHERE tbl_name LIKE 'school.%' AND sql IS NOT NULL ORDER BY rowid"
+        );
+
+        return $"sqlite::sql {{ DROP INDEX \"school.{index}\"; DROP TABLE \"school.sheet\"; "
+            + $"DROP TABLE \"school.enrollment\"; {string.Join("; ", statements)}; }}";
+    }
+
+    // One made by hand over exactly the column of the part is adopted, and one over the whole reference is not it.
+    [Test]
+    [Arguments("(enrollment_id, sheet_date)", null)]
+    [Arguments("(tenant_id, enrollment_id, student_id, sheet_date)", "ORM575")]
+    public async Task An_index_over_the_column_of_a_part_is_adopted(string columns, string? refusal)
+    {
+        const string adoption =
+            "alter entity Sheet { adopt index(enrollment.id, sheet_date, name: \"by_hand\") }";
+
+        await using var database = await AppliesAsync(Created);
+        await database.ExecuteAsync($"CREATE INDEX by_hand ON school.sheet {columns}");
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(Created, adoption)
+        );
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo(refusal);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(Created);
+        await sqlite.ExecuteAsync($"CREATE INDEX by_hand ON \"school.sheet\" {columns}");
+        var ofSqlite = await sqlite.ApplyAsync(Created, adoption);
+
+        await Assert.That(ofSqlite.Refusal?.Code).IsEqualTo(refusal);
+    }
+
+    [Test]
+    [Arguments("enrollment")]
+    [Arguments("enrollment.id")]
+    public async Task A_kept_index_over_a_dropped_entity_can_be_planned(string named)
+    {
+        var created = Authored(
+            SchemaState.Empty,
+            Enrollment + "entity Sheet { " + Members + $"rules {{ index({named}, sheet_date) }} }}"
+        );
+
+        var state = Replayed(
+            created,
+            "module school; keep entity Sheet; keep entity Enrollment",
+            "module school; drop entity Enrollment"
+        );
+
+        await Assert
+            .That(() =>
+                Planned(state, "entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int }")
+            )
+            .ThrowsNothing();
+    }
+
     private static SchemaState Replayed(params string[] texts) =>
         MigrationReplay
             .Run(

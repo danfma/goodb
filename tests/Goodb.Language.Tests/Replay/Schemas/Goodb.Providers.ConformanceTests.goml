@@ -1570,6 +1570,7 @@ create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_d
 create entity Wide { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { unique(tenant_id, enrollment, sheet_date) } }
 create entity Grade { tenant_id: Int; student_id: Int; score: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { primary(tenant_id, enrollment.id) } }
 create entity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id) }
+create entity Seating { id: Int @primary; tenant_id: Int; student_id: Int; day: Int; is_cancelled: Bool; note: String; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { index(enrollment.id, day desc); unique(tenant_id, enrollment.id, day, where: is_cancelled == false) } }
 
 create module larder
 create session crock_id: Int

@@ -163,6 +163,264 @@ public class CreateKeyPartTests
         }
     }
 
+    private static readonly string[] Indexes =
+    [
+        "",
+        "@index",
+        "index(enrollment desc);",
+        "index(enrollment.id);",
+        "index(enrollment.id desc);",
+        "index(enrollment.tenant_id);",
+        "index(enrollment.id, enrollment.tenant_id);",
+        "index(enrollment.tenant_id, enrollment.id);",
+        "index(enrollment.tenant_id desc, enrollment.id);",
+        "index(enrollment.id, seat, enrollment.tenant_id);",
+        "unique(enrollment.id, where: seat > 0);",
+        "unique(enrollment.id, seat, where: seat > 0, name: \"one_seat\");",
+        "index(enrollment.id); postgres::index(enrollment.id, seat);",
+    ];
+
+    // The same of an index (096), which has the columns that it names and no constraint.
+    [Test]
+    public async Task An_index_that_changes_is_written_so_that_it_replays()
+    {
+        await Assert.That(Problems(Indexes, Own, "id: Int @primary; ")).IsEmpty();
+        await Assert.That(Problems(Indexes, Shared, "id: Int @primary; ")).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_index_stays_right_when_its_reference_starts_or_stops_sharing()
+    {
+        string[] members = [Own[0], "tenant_id: Int; " + Own[0], Shared[0]];
+
+        await Assert.That(Problems(Indexes, members, "id: Int @primary; ")).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_index_goes_with_the_reference_that_it_names_a_part_of()
+    {
+        var alone = Schema("", "id: Int @primary; seat: Int; tenant_id: Int;");
+
+        string[] with =
+        [
+            .. Indexes.Select(x => Schema(x, "id: Int @primary; " + Own[0])),
+            .. Indexes.Select(x => Schema(x, "id: Int @primary; " + Shared[0])),
+        ];
+
+        var problems = with.SelectMany(before => with.Select(after => (before, after)))
+            .Select(x => (x.before, x.after, Problem: Problem(x.before, alone, x.after)))
+            .Where(x => x.Problem is not null)
+            .Select(x => $"{x.before}\n=> {x.after}\n{x.Problem}")
+            .ToList();
+
+        await Assert.That(problems).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("@index", "index(enrollment.id)")]
+    [Arguments("index(enrollment.id)", "index(enrollment.tenant_id)")]
+    [Arguments("index(enrollment.id, enrollment.tenant_id)", "@index")]
+    [Arguments(
+        "index(enrollment.id desc, enrollment.tenant_id)",
+        "index(enrollment.id, enrollment.tenant_id desc)"
+    )]
+    public async Task Which_part_an_index_has_is_told(string before, string after)
+    {
+        var first = Schemas.Created([], [Schema(before, "id: Int @primary; " + Own[0])]);
+        var second = Schemas.Created([first], [Schema(after, "id: Int @primary; " + Own[0])]);
+
+        await Assert.That(second).Contains("remove index(name: \"sheet_");
+
+        await Assert
+            .That(second)
+            .Contains("add " + (after == "@index" ? "index(enrollment)" : after));
+    }
+
+    // The names of all the parts are the whole reference in another way: the same index.
+    [Test]
+    public async Task An_index_over_every_part_in_order_is_that_of_the_reference()
+    {
+        var first = Schemas.Created([], [Schema("@index", "id: Int @primary; " + Own[0])]);
+
+        await Assert
+            .That(
+                Schemas.Created(
+                    [first],
+                    [
+                        Schema(
+                            "index(enrollment.tenant_id, enrollment.id);",
+                            "id: Int @primary; " + Own[0]
+                        ),
+                    ]
+                )
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_part_that_leaves_the_key_of_a_live_reference_takes_the_index_with_it(
+        bool shared
+    )
+    {
+        string School(string key, string part)
+        {
+            var reference = shared
+                ? $"enrollment: Enrollment by (tenant_id shared, {key});"
+                : "enrollment: Enrollment;";
+
+            return $"module school; entity Enrollment {{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, {key}) }} }} "
+                + $"entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} rules {{ index(enrollment.{part}, seat) }} }}";
+        }
+
+        foreach (var part in new[] { "number", "tenant_id" })
+        {
+            var rounds = new CreateRounds();
+
+            await Assert.That(rounds.Create(Schemas.Project(School("id", "id")))).IsNull();
+            await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
+
+            await Assert
+                .That(rounds.Migrations[^1])
+                .Contains("remove index(name: \"sheet_enrollment_id_seat_idx\")");
+
+            await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
+            await Assert.That(rounds.Migrations.Count).IsEqualTo(2);
+        }
+    }
+
+    // A kept entity comes back without the index over a part that left meanwhile: nothing is lost with an index.
+    [Test]
+    [Arguments("index(enrollment.id, seat);", "")]
+    [Arguments("index(enrollment.id, seat);", "index(enrollment.number, seat);")]
+    [Arguments("unique(enrollment.id, seat, where: seat > 0, name: \"one_seat\");", "")]
+    public async Task A_kept_entity_comes_back_without_the_index_over_a_part_that_left(
+        string was,
+        string next
+    )
+    {
+        const string enrollment =
+            "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, number) } }";
+
+        var rules = next.Length == 0 ? "" : $" rules {{ {next} }}";
+
+        var name = was.StartsWith("unique", System.StringComparison.Ordinal)
+            ? "one_seat"
+            : "sheet_enrollment_id_seat_idx";
+
+        foreach (var shared in new[] { false, true })
+        {
+            string Members(string part) =>
+                "code: Int @primary; tenant_id: Int; seat: Int; enrollment: Enrollment"
+                + (shared ? $" by (tenant_id shared, {part});" : ";");
+
+            string[] migrations =
+            [
+                "create module school; create entity Enrollment "
+                    + "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }; "
+                    + $"create entity Sheet {{ {Members("id")} rules {{ {was} }} }}",
+                "module school; keep entity Sheet",
+                "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
+                    + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }",
+            ];
+
+            await Assert
+                .That(Schemas.Created(migrations, $"module school; {enrollment}"))
+                .IsEmpty();
+
+            string[] project =
+            [
+                $"module school; {enrollment} entity Sheet {{ {Members("number")}{rules} }}",
+            ];
+
+            var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
+
+            await Assert.That(restored).Contains($"remove index(name: \"{name}\")");
+            await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
+        }
+    }
+
+    private const string Keyed =
+        "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
+
+    private const string Rekeyed =
+        "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
+        + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }";
+
+    private const string SheetMembers = "code: Int @primary; seat: Int; enrollment: Enrollment;";
+
+    // A part that is renamed while the entity is kept is the same part, and its index comes back.
+    [Test]
+    public async Task A_kept_entity_comes_back_with_the_index_over_a_part_that_was_renamed()
+    {
+        string[] migrations =
+        [
+            $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ index(enrollment.id, seat) }} }}",
+            "module school; keep entity Sheet",
+            "module school; alter entity Enrollment { rename id to code }",
+        ];
+
+        string[] project =
+        [
+            $"module school; entity Enrollment {Keyed.Replace(" id:", " code:").Replace(", id)", ", code)")} "
+                + $"entity Sheet {{ {SheetMembers} rules {{ index(enrollment.code, seat) }} }}",
+        ];
+
+        var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
+
+        await Assert.That(restored).DoesNotContain("index(");
+        await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
+    }
+
+    // The migration that keeps the entity is the one that gave it the index.
+    [Test]
+    public async Task An_index_that_was_added_as_its_entity_was_kept_goes_with_the_part()
+    {
+        string[] migrations =
+        [
+            $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} }}",
+            "module school; alter entity Sheet { add index(enrollment.id, seat) }; keep entity Sheet",
+            Rekeyed,
+        ];
+
+        string[] project =
+        [
+            $"module school; entity Enrollment {Keyed.Replace(", id)", ", number)")} entity Sheet {{ {SheetMembers} }}",
+        ];
+
+        var restored = Schemas.Created(migrations, project).Replace("todo", "sql { SELECT 1 }");
+
+        await Assert
+            .That(restored)
+            .Contains("remove index(name: \"sheet_enrollment_id_seat_idx\")");
+        await Assert.That(Schemas.Created([.. migrations, restored], project)).IsEmpty();
+    }
+
+    // The name is made of the names that the migration has given by then.
+    [Test]
+    [Arguments("alter entity Sheet { rename seat to place }", "sheet_enrollment_id_place_idx")]
+    [Arguments("alter entity Sheet { rename enrollment to course }", "sheet_course_id_seat_idx")]
+    [Arguments("rename entity Sheet to Page", "page_enrollment_id_seat_idx")]
+    public async Task An_index_over_a_part_that_left_is_removed_by_its_name_after_a_rename(
+        string rename,
+        string name
+    )
+    {
+        var entity = rename.EndsWith("Page", System.StringComparison.Ordinal) ? "Page" : "Sheet";
+
+        await Assert
+            .That(() =>
+                Schemas.Replayed(
+                    $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ index(enrollment.id, seat) }} }}",
+                    $"module school; {rename}; declare {{ alter entity Enrollment {{ remove primary(tenant_id, id); "
+                        + $"add primary(tenant_id, number) }}; alter entity {entity} {{ remove index(name: \"{name}\") }} }} "
+                        + "run { sql { SELECT 1 } }"
+                )
+            )
+            .ThrowsNothing();
+    }
+
     // The new key of the target can be held, but it has not the part that the key of the kept entity names.
     [Test]
     [Arguments("unique(enrollment.id, seat);", "")]
@@ -458,11 +716,9 @@ public class CreateKeyPartTests
 
     private static string Schema(string key, string members)
     {
-        if (key == "@unique")
+        if (key.StartsWith('@'))
         {
-            var annotated = members.EndsWith(';')
-                ? members[..^1] + " @unique;"
-                : members + " @unique;";
+            var annotated = members.EndsWith(';') ? $"{members[..^1]} {key};" : $"{members} {key};";
 
             return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
                 + $"entity Sheet {{ {annotated} }}";

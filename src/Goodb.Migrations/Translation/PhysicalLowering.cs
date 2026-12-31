@@ -147,7 +147,7 @@ internal static class PhysicalLowering
                 : ReferenceTargets.OfKept(written.Declared, borrowed);
 
         var lowered = TableLowering.BuildCreateTable(
-            WithoutUnready(model, referred, convention, database),
+            WithoutUnready(model, entity.IsKept, referred, convention, database),
             entity.Schema,
             convention,
             referred,
@@ -396,6 +396,7 @@ internal static class PhysicalLowering
     // statement of the file takes it away with, and without what names a part that a reference does not have yet.
     private static EntityModel WithoutUnready(
         EntityModel model,
+        bool isKept,
         ReferenceTargets referred,
         NamingConvention convention,
         TargetDatabase database
@@ -409,8 +410,13 @@ internal static class PhysicalLowering
             convention
         );
 
+        // The columns of a kept table stay when a part of the key of what it referred to is renamed, or leaves it (096).
+        bool HasColumns(IndexMember member) =>
+            named.ContainsKey(member.Name) || (isKept && member.HeldColumns.Count > 0);
+
         var typed = model.WithoutIndexes(x =>
-            (x.Method is { } method && !IndexAccessMethod.Exists(method))
+            !x.Members.All(HasColumns)
+            || (x.Method is { } method && !IndexAccessMethod.Exists(method))
             || (
                 x.Where is not null
                 && CheckDefinition.ConditionOfIndex(

@@ -40,6 +40,16 @@ internal sealed record EntityPair(
                 && !Source.Model.Constraints.Contains(x)
             );
 
+    /// <summary>The indexes that it comes back with and that name such a part (096).</summary>
+    public IEnumerable<IndexModel> IndexesOfPartsThatLeft =>
+        Kept is null
+            ? []
+            : Kept.Entity.Indexes.Where(x =>
+                x.NamesAPart
+                && x.NamedMembers.All(Source.Model.Has)
+                && !Source.Model.Indexes.Contains(x)
+            );
+
     /// <summary>
     /// Whether the entity is external on either side (049): one statement declares it whole and touches no column, so
     /// that the rules of a change to its members ask nothing of it.

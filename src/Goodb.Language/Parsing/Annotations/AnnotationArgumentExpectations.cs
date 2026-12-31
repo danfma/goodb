@@ -200,6 +200,7 @@ internal static class AnnotationArgumentExpectations
                 !isInCondition
                 && !annotation.IsConditional
                 && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
+            IsOfIndex = !isInCondition && definition?.Name == AnnotationCatalog.Index,
             IsInCondition = isInCondition,
         };
     }

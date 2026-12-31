@@ -756,7 +756,6 @@ internal static class AnnotationReader
         var definition = AnnotationCatalog.Find(forms.Annotation);
         var takesFunction = definition?.CallsFunctions == true;
 
-        // An index has no part of a reference, and says so of the whole name.
         var takesMembers =
             forms.IsOfAnIndex
             || definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique;
@@ -961,7 +960,7 @@ internal static class AnnotationReader
             : null;
     }
 
-    // A member of a key, or 'reference.part' (040). Further steps are read too, so that the whole name is refused.
+    // A member of a key or of an index, or 'reference.part' (040, 096). Further steps are read too, so that the whole name is refused.
     private static AnnotationArgument? ReadMember(TokenStream tokens, string? name)
     {
         var read = ReadValue(tokens, name);

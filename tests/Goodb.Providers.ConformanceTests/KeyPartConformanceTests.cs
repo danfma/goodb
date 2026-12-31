@@ -149,6 +149,93 @@ public sealed class KeyPartConformanceTests
         await Assert.That(string.Join("|", sqlite)).IsEqualTo("1:8|3:7");
     }
 
+    // The same of an index (096), which EnsureCreated makes on both databases.
+    [Test]
+    [Arguments(
+        "postgres",
+        "SELECT string_agg(indexdef, ' | ' ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'key_parts' "
+            + "AND tablename = 'seating' AND indexname <> 'seating_pkey'",
+        "(enrollment_id, day DESC) | CREATE UNIQUE INDEX seating_tenant_id_enrollment_id_day_key ON "
+            + "key_parts.seating USING btree (tenant_id, enrollment_id, day) WHERE (is_cancelled = false)"
+    )]
+    [Arguments(
+        "sqlite",
+        "SELECT group_concat(sql, ' | ') FROM (SELECT sql FROM sqlite_master WHERE type = 'index' "
+            + "AND tbl_name = 'key_parts.seating' AND sql IS NOT NULL ORDER BY name)",
+        "(\"enrollment_id\", \"day\" DESC) | CREATE UNIQUE INDEX \"key_parts.seating_tenant_id_enrollment_id_day_key\" "
+            + "ON \"key_parts.seating\" (\"tenant_id\", \"enrollment_id\", \"day\") WHERE"
+    )]
+    public async Task An_index_has_the_columns_that_are_written(
+        string provider,
+        string catalogued,
+        string expected
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await Assert.That(await ScalarAsync(provider, harness, catalogued)).Contains(expected);
+    }
+
+    // 'matched by' finds the partial unique index of a part, for one row and for each of a list; a row that the
+    // condition leaves out meets nothing.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_conflict_hits_the_partial_unique_index_of_a_part(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var first = new EnrollmentKey(1, 5);
+        var second = new EnrollmentKey(1, 6);
+
+        await session.AddEnrollment(1, 5, 9);
+        await session.AddEnrollment(1, 6, 9);
+        await session.SaveSeating(1, 1, 9, 2, first, false, "first");
+        await session.SaveSeating(2, 1, 9, 2, first, false, "again");
+        await session.SaveSeating(3, 1, 9, 2, first, true, "cancelled");
+        await session.SaveSeating(4, 1, 9, 2, second, false, "other");
+
+        await session.AddSeatings(
+            1,
+            9,
+            [new(5, 2, false, "met", first), new(6, 3, false, "new", first)]
+        );
+
+        var seatings = await session.Seatings().ToListAsync();
+
+        await Assert
+            .That(string.Join(",", seatings.Select(x => $"{x.Id}:{x.Note}")))
+            .IsEqualTo("1:again,3:cancelled,4:other,6:new");
+    }
+
+    // The first row of the list meets the index and lends its place to no later one of its key.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Rows_come_back_in_the_order_of_the_list_past_one_that_met_the_index(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var enrollment = new EnrollmentKey(1, 5);
+
+        await session.AddEnrollment(1, 5, 9);
+        await session.SaveSeating(1, 1, 9, 2, enrollment, false, "first");
+
+        var placed = await session.PlaceSeatings(
+            1,
+            9,
+            [
+                new(200, 2, false, "met", enrollment),
+                new(201, 3, false, "new", enrollment),
+                new(200, 2, true, "cancelled", enrollment),
+            ]
+        );
+
+        await Assert.That(placed.Select(x => x.Id).SequenceEqual([201, 200])).IsTrue();
+    }
+
     private static async Task<string?> ScalarAsync(
         string provider,
         ProviderHarness harness,

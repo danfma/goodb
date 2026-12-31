@@ -637,13 +637,13 @@ internal static class CommandStatements
 
         if (!ignore.IsForAnyKey)
         {
-            var keySet = new HashSet<string>(ignore.Key, StringComparer.Ordinal);
+            // By columns, as the target finds its index: a part and the member that holds it are one (040, 096).
+            var keyColumns = new HashSet<string>(translated.ConflictKey, StringComparer.Ordinal);
 
             var matchingPartial = uniqueIndexes
                 .Where(x =>
                     (x.Where is not null || x.Sql is not null)
-                    && x.Members.Count == keySet.Count
-                    && x.Members.All(m => keySet.Contains(m.Name))
+                    && keyColumns.SetEquals(x.Members.SelectMany(m => ColumnsOf(m.Name)))
                 )
                 .ToList();
 
@@ -653,10 +653,8 @@ internal static class CommandStatements
             }
 
             var conditionColumns = matchingPartial
-                .SelectMany(x => x.NamedMembers)
-                .SelectMany(member =>
-                    columnsByMember.TryGetValue(member, out var cols) ? cols : []
-                );
+                .SelectMany(x => x.WrittenNames)
+                .SelectMany(ColumnsOf);
 
             return translated.ConflictKey.Concat(conditionColumns);
         }
@@ -669,8 +667,11 @@ internal static class CommandStatements
         return UniqueKeys
             .Of(root.Model)
             .SelectMany(x => x)
-            .Concat(uniqueIndexes.SelectMany(x => x.NamedMembers))
-            .SelectMany(member => columnsByMember.TryGetValue(member, out var cols) ? cols : []);
+            .Concat(uniqueIndexes.SelectMany(x => x.WrittenNames))
+            .SelectMany(ColumnsOf);
+
+        IReadOnlyList<string> ColumnsOf(string name) =>
+            columnsByMember.TryGetValue(name, out var columns) ? columns : [];
     }
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>

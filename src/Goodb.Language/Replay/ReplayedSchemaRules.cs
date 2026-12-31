@@ -387,6 +387,7 @@ internal sealed class ReplayedSchemaRules
             }
 
             _tables.Set(entity, table.Table);
+            _database.HoldPartColumns(entity);
         }
     }
 

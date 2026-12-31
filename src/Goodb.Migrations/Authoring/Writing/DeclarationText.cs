@@ -108,6 +108,9 @@ internal static class DeclarationText
         return $"{annotation}({string.Join(", ", arguments)})";
     }
 
+    /// <summary>An index by the name that the database has for it, as it stands after <c>remove</c>.</summary>
+    public static string OfIndexNamed(string name) => $"index(name: {GoodbqlText.Quoted(name)})";
+
     /// <summary>A single-member index formatted as a member annotation (063, 085).</summary>
     public static string OfMemberIndex(IndexModel index)
     {

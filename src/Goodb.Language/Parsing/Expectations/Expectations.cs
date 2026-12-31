@@ -129,6 +129,9 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether it is a member of a <c>@primary(…)</c> or a <c>@unique(…)</c>, which may be a part of one.</summary>
     public bool IsOfKey { get; init; }
 
+    /// <summary>Whether it is a member of an <c>index(…)</c>, which may be a part of one too (096).</summary>
+    public bool IsOfIndex { get; init; }
+
     /// <summary>Whether it stands inside a condition (<c>@check</c>, <c>@policy</c>, or <c>where:</c>).</summary>
     public bool IsInCondition { get; init; }
 

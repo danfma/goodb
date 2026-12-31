@@ -134,3 +134,68 @@ mutation n(a: Int) {
           (expression
             (identifier)))
         (else_clause)))))
+
+==================
+A part of a reference in an index (096)
+==================
+
+entity Booking {
+  room: Room by (tenant_id shared, id)
+
+  rules {
+    index(room.id, day desc)
+    unique(tenant_id, room.id, where: day > 0)
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
+          (identifier))
+        (reference_by_part
+          (reference_by_name
+            (identifier)))))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (number_literal))))))))))

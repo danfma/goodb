@@ -256,8 +256,11 @@ entity Ticket {
   indexes to who extends them, each over its own table.
 - A reference stands for its columns. A collection of values is one column and may be a member; a collection of entities
   and a `JsonText` may not (`ORM508`), and neither may a member named twice.
+- `reference.part` is the column that the reference holds for one part of its target and no other, as in
+  [a key](references-and-collections.md#a-key-names-every-column-it-has): `index(room.id, day)`, and
+  `unique(tenant_id, room.id, day, where: cancelled_at is null)`. `include:` takes whole members alone.
 - A column that several members bring, as [references that share](references-and-collections.md#references-that-share-members-of-the-owner) a tenant do,
-  is in the index once, at its first place. A member that adds no column is refused (`ORM508`): write `@index(tenant_id, child)`, not `@index(child, tenant_id)`.
+  is in the index once, at its first place. A member that adds no column is refused (`ORM508`): write `@index(tenant_id, child)`, not `@index(child, tenant_id)`, and not `index(room, room.id)`.
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
   It reads the members of the entity alone: a path through a reference, a subquery, a parameter, `std::now()` and
   `session::` are refused (`ORM509`), as the databases refuse them.

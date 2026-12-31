@@ -95,7 +95,7 @@ internal static class IndexRules
 
         foreach (var member in index.Members)
         {
-            if (ProblemOfMember(entity, member, members) is { } problem)
+            if (ProblemOfMember(entity, member, members, columns) is { } problem)
             {
                 yield return problem;
 
@@ -136,7 +136,7 @@ internal static class IndexRules
 
         foreach (var member in index.Include)
         {
-            if (ProblemOfMember(entity, member, members) is { } problem)
+            if (ProblemOfMember(entity, member, members, columns) is { } problem)
             {
                 yield return problem;
 
@@ -179,7 +179,8 @@ internal static class IndexRules
     private static DiagnosticInfo? ProblemOfMember(
         EntityModel entity,
         IndexMember member,
-        IReadOnlyList<PropertyModel> members
+        IReadOnlyList<PropertyModel> members,
+        Dictionary<string, IReadOnlyList<string>> columns
     )
     {
         if (entity.Collections.Any(x => x.Name == member.Name))
@@ -191,22 +192,13 @@ internal static class IndexRules
             );
         }
 
-        var property = members.FirstOrDefault(x => x.Name == member.Name);
-
-        if (
-            PartName.PartOf(member.Name) is not null
-            && EntityColumns
-                .ToOne(entity)
-                .FirstOrDefault(x => x.Name == PartName.MemberOf(member.Name))
-                is { } whole
-        )
+        // A part has the type of a key, which every index takes.
+        if (PartName.PartOf(member.Name) is not null && columns.ContainsKey(member.Name))
         {
-            return Unusable(
-                entity,
-                member,
-                $"a part of a reference is named by a key, and not by an index, as 'unique' with 'where:' is; write '{whole.Name}', whose columns are all in the index then"
-            );
+            return null;
         }
+
+        var property = members.FirstOrDefault(x => x.Name == member.Name);
 
         if (property is null)
         {

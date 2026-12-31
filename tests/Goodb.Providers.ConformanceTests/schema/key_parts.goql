@@ -46,6 +46,30 @@ entity Remark {
   grade: Grade by (tenant_id shared, enrollment.id)
 }
 
+// What an index has of a reference (096): the column of one part and no other.
+entity Seating {
+  id: Int @primary
+  tenant_id: Int
+  student_id: Int
+  day: Int
+  is_cancelled: Bool
+  note: String
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared)
+
+  rules {
+    index(enrollment.id, day desc)
+    unique(tenant_id, enrollment.id, day, where: is_cancelled == false)
+  }
+}
+
+record NewSeating {
+  id: Int
+  day: Int
+  is_cancelled: Bool
+  note: String
+  enrollment: Enrollment
+}
+
 record NewSheet {
   id: Int
   sheet_date: Date
@@ -93,4 +117,34 @@ stream query remarks() {
   from r in Remark
   order by r.id
   select r { id; grade: { score } }
+}
+
+mutation save_seating(id: Int, tenant: Int, student: Int, day: Int, enrollment: Enrollment, is_cancelled: Bool, note: String) {
+  insert Seating s matched by s.tenant_id, s.enrollment.id, s.day {
+    s.id = id; s.tenant_id = tenant; s.student_id = student; s.day = day; s.enrollment = enrollment; s.is_cancelled = is_cancelled; s.note = note
+  }
+  else update { s.note = note } returning s
+}
+
+mutation add_seatings(tenant: Int, student: Int, seatings: List<NewSeating>) {
+  insert Seating s from row in seatings matched by s.tenant_id, s.enrollment.id, s.day {
+    s.id = row.id; s.tenant_id = tenant; s.student_id = student; s.day = row.day; s.enrollment = row.enrollment; s.is_cancelled = row.is_cancelled; s.note = row.note
+  }
+  else discard
+}
+
+// The index is found by its columns, and here the shared one goes by its other name.
+mutation place_seatings(tenant: Int, student: Int, seatings: List<NewSeating>) {
+  insert Seating s from item in seatings matched by s.enrollment.tenant_id, s.enrollment.id, s.day {
+    s.id = item.id; s.tenant_id = tenant; s.student_id = student; s.day = item.day; s.enrollment = item.enrollment; s.is_cancelled = item.is_cancelled; s.note = item.note
+  }
+  else discard
+  returning s
+  order by item
+}
+
+stream query seatings() {
+  from s in Seating
+  order by s.id
+  select s { id; note }
 }

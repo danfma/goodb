@@ -174,8 +174,8 @@ which are to name the shared member too, or to name the part alone.
   `a.b.c` is refused, as is a part that the reference does not have (`ORM031`). A part that is a composite reference
   itself has the columns of its own; one that it shares is named by the member that holds it, as in
   `@unique(grade.tenant_id, grade.enrollment)`, and `ORM345` does not look into it.
-- An index takes a whole reference alone (`ORM508`), and so does a `@unique` with `where:` (063), which is one. `ORM345`
-  is not said of it, as it has no other way out than to name the member.
+- An index takes a part too, and so does a `@unique` with `where:` (063), which is one, since
+  [096](../096-index-members/spec.md). `ORM345` is not said of it.
 - The name is kept as written wherever a constraint is compared: `add`, `remove` and `create` of migrations, renames of
   the reference and of the part included, and the grammar.
 - Nothing is dropped from `@unique(enrollment)` by itself: that would forbid one id in two tenants.

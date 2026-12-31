@@ -634,7 +634,7 @@ internal sealed class EntityChanges
 
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove index(name: {GoodbqlText.Quoted(NameOf(index))})"),
+                new ChangeLine($"remove {DeclarationText.OfIndexNamed(NameOf(index))}"),
                 members.Any(_declared.Has)
             );
         }
@@ -645,7 +645,7 @@ internal sealed class EntityChanges
 
             var canFail =
                 index.Declaration.IsUnique
-                && !Source.Indexes.Any(x => x.Says == index.Says)
+                && !Source.Indexes.Any(index.SaysTheSameAs)
                 && members.Any(HasValues);
 
             _changes.Add(

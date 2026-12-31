@@ -37,7 +37,8 @@ insert Product p { … } on conflict ignore
 - Members stand in the order of the index, each followed by `asc` or `desc` if wanted, as a term of `order by`. The
   language writes no `nulls first` / `nulls last` in `order by`, so an index has neither: each database keeps its own
   place for NULL.
-- A reference stands for its columns, in the order of the key of its target; its `desc` applies to each of them.
+- A reference stands for its columns, in the order of the key of its target; its `desc` applies to each of them. One part
+  of it is named as in a key ([096](../096-index-members/spec.md)).
 - A collection of values is a column, and may be a member of an index. A collection of entities has no column, and a
   `JsonText` has no order in PostgreSQL: both are `ORM508`, as are a collection with a table of its own (048) and a member
   named twice.

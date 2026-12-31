@@ -298,9 +298,31 @@ internal sealed record ComparedIndex(
     IndexModel Declaration
 )
 {
-    public bool IsSameAs(ComparedIndex other) => Says == other.Says && Name == other.Name;
+    /// <summary>
+    /// What its key has, column by column with the directions, when it takes a reference of several columns in any other
+    /// way than whole, in their order and in one direction; else empty (096).
+    /// </summary>
+    public EquatableArray<string> PartLayout { get; init; } = new([]);
 
-    /// <summary>Whether two rows that the condition takes cannot have one value of that member.</summary>
+    /// <summary>
+    /// The part that each column of its key holds of the key that a reference refers to, and nothing for a column of a
+    /// value or of another member.
+    /// </summary>
+    public EquatableArray<string> HeldParts { get; init; } = new([]);
+
+    public bool SaysTheSameAs(ComparedIndex other) =>
+        Says == other.Says
+        && PartLayout.Equals(other.PartLayout)
+        && (
+            HeldParts.Equals(other.HeldParts)
+            || !(Declaration.NamesAPart || other.Declaration.NamesAPart)
+        );
+
+    public bool IsSameAs(ComparedIndex other) => SaysTheSameAs(other) && Name == other.Name;
+
+    /// <summary>Whether two rows that the condition takes cannot have one value of that member, or of a part of it.</summary>
     public bool IsUniqueOver(string member) =>
-        Declaration.IsUnique && Declaration.Members is [var only] && only.Name == member;
+        Declaration.IsUnique
+        && Declaration.Members is [var only]
+        && PartName.MemberOf(only.Name) == member;
 }

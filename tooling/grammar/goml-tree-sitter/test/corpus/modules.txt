@@ -65,3 +65,29 @@ alter entity Sale { adopt index(code); add index(at); }
           (argument
             (expression
               (identifier))))))))
+
+==================
+A part of a reference in an index (096)
+==================
+
+alter entity Booking { add index(room.id, day desc) }
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (argument
+            (expression
+              (identifier))))))))

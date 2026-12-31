@@ -477,7 +477,8 @@ entity Sheet {
   `.goml`. One step only: `a.b.c` and a part that the reference does not have are refused. A part that is a composite
   reference itself has the columns of its own: one that it shares is named by the member that holds it
   (`@unique(grade.tenant_id, grade.enrollment)`).
-- An index takes a whole reference alone, and so does `@unique` with `where:`, which is one: `ORM508`.
+- An [index](types-and-constraints.md#indexes) takes a part too, and so does `unique` with `where:`, which is one:
+  `index(enrollment.id, sheet_date desc)`.
 - `ORM345` is a warning for a key that brings a shared column it does not name. Name the member too
   (`@unique(tenant_id, enrollment, student_id, sheet_date)`), or the part alone. A project that treats every warning as
   an error keeps building with `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.

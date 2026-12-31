@@ -176,10 +176,14 @@ internal sealed class ReplayedSchema(
             convention
         );
 
-        return entity.WithoutConstraints(
-            (constraint, _) =>
-                constraint.Targets.Any(x => PartName.PartOf(x) is not null && !named.ContainsKey(x))
-        );
+        return entity
+            .WithoutIndexes(x => x.Members.Any(m => m.IsPart && !named.ContainsKey(m.Name)))
+            .WithoutConstraints(
+                (constraint, _) =>
+                    constraint.Targets.Any(x =>
+                        PartName.PartOf(x) is not null && !named.ContainsKey(x)
+                    )
+            );
     }
 
     // What a kept reference holds is what its columns say. A target of it that has no key that can be held at this
@@ -306,6 +310,9 @@ internal sealed class ReplayedSchema(
                 .. kept.Entity.Constraints.Where(x =>
                     !x.Targets.Select(PartName.MemberOf).Any(gone.Contains)
                 ),
+            ]),
+            Indexes = new EquatableArray<IndexModel>([
+                .. kept.Entity.Indexes.Where(x => !x.NamedMembers.Any(gone.Contains)),
             ]),
         };
     }
