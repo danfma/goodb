@@ -412,11 +412,11 @@ shell does not have.
 
 PostgreSQL alters no table that still has rows to check. So in a schema with `@checked_at(commit)`, any change of the
 schema that comes after a data statement or a `sql` block, a new entity too, has the rows checked first
-(`SET CONSTRAINTS ALL IMMEDIATE`): write rows that need each other with no such change between them. A data
-statement over a table with a [forced policy](multi-tenancy.md) has them checked too, its own rows and those that wait. Goodb does not know what a
-`sql` block does: begin one that alters a table after rows were written with `SET CONSTRAINTS ALL IMMEDIATE;`, or
-PostgreSQL refuses it (`pending trigger events`). The rows that data statements write after the block wait for the
-commit again.
+(`SET CONSTRAINTS ALL IMMEDIATE`): write rows that need each other with no such change between them. A data statement
+over a table with a [forced policy](multi-tenancy.md) has them checked too, its own rows and those that wait. Goodb does
+not know what a `sql` block does: begin one that alters a table after rows were written with
+`SET CONSTRAINTS ALL IMMEDIATE;`, or PostgreSQL refuses it (`pending trigger events`). The rows that data statements
+write after the block wait for the commit again.
 
 ## Applying
 
