@@ -207,6 +207,24 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first, second], Sales(Distinct, Counted))).IsEmpty();
     }
 
+    // A replay reads the view with the function until that is dropped, which is for a person to write.
+    [Test]
+    public async Task A_view_whose_distinct_is_a_call_no_more_says_what_to_write()
+    {
+        var first = Created([], Sales(Distinct, Counted));
+        var second = Created([first], Sales(Counted));
+
+        await Assert.That(second).Contains("todo");
+        await Assert.That(second).DoesNotContain("\nalter view");
+        await Assert.That(second).Contains("write 'drop function distinct', and then:");
+        await Assert.That(second).Contains("// create view Counted {");
+
+        const string written =
+            "module sales\ndrop view Counted\ndrop function distinct\ncreate " + Counted;
+
+        await Assert.That(Created([first, written], Sales(Counted))).IsEmpty();
+    }
+
     private static int Count(string text, string part) =>
         text.Split(part, StringSplitOptions.None).Length - 1;
 

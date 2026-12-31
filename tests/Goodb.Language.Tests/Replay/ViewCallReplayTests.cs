@@ -60,6 +60,10 @@ public sealed class ViewCallReplayTests
             .Contains("The view 'shop.Sized' still calls 'magnitude'");
 
         await Assert
+            .That(Replayed.Said(Created, shop, "drop entity sales.Sale\ndrop module sales"))
+            .Contains("calls 'sales.magnitude', which is not declared");
+
+        await Assert
             .That(Replayed.Said(shop))
             .Contains("calls 'sales.magnitude', which is not declared");
     }
@@ -69,10 +73,10 @@ public sealed class ViewCallReplayTests
     {
         var said = Replayed.Said(
             Created,
-            "module sales; create view Odd { from s in Sale let t = \"a\" where t.contains(\"a\") select { s.id } }"
+            "module sales; create entity Shop { id: Int @primary; name: String }; create view Odd { from s in Shop let t = s.name where t.Contains(\"a\") select { s.id } }"
         );
 
-        await Assert.That(said).DoesNotContain("which is not declared");
+        await Assert.That(said).IsEmpty();
     }
 
     [Test]
@@ -100,6 +104,26 @@ public sealed class ViewCallReplayTests
         await Assert
             .That(Replayed.Said(Created, $"module sales; {both}"))
             .Contains("calls 'distinct', which is not declared");
+    }
+
+    // The build refuses it too, and distinct values are not what it says there.
+    [Test]
+    public async Task A_query_that_cannot_be_read_with_the_function_is_refused()
+    {
+        const string view =
+            "create view Odd { from s in Sale select { n = count(from t in Sale select distinct (from u in Sale select u.amount)) } }";
+
+        await Assert
+            .That(Replayed.Said(Created, $"module sales; {Distinct}; {view}"))
+            .Contains("has a function 'distinct'");
+    }
+
+    [Test]
+    public async Task A_data_statement_calls_none_and_still_knows_the_view()
+    {
+        await Assert
+            .That(Replayed.Said(Created, Sized, "module sales\ndelete Sized v where v.n > 1"))
+            .Contains("'Sized' is a view");
     }
 
     [Test]

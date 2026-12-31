@@ -95,10 +95,11 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A file is read alone, and what the query of a view means may depend on the functions of the module: `distinct (…)` is a call
-  where it has that function (#291). So the parser gives both readings (`DeclareView.QueryCallingDistinct`), and the replay
+  where it has that function (#291). So the parser gives both readings (`DeclareView.QueryWhere`), and the replay
   takes one. `ViewShape.Says` compares the calls beside the text, since the same text may say another thing.
 - The modules of a replay have their functions as `ModuleFunctions` alone, which defaults and indexes read. Who resolves
-  views gives them by `ModuleFunctions.DeclaredByModules`; a data statement does not, and so calls none.
+  views gives them by `ModuleFunctions.DeclaredByModules`. A data statement calls none, so its judge gives them to the views
+  alone.
 - A materialized view has no row level security, so nothing that has some may be under it (099). The build knows the policies of the
   schema (`MaterializedViewRules`). What is external, or was turned on by hand, is asked of the catalog with `RowSecurityUnderView`: in front of the
   `CREATE` by the names that the query will read, and of a view that is there from its oid, as a name may be that of another table since.

@@ -51,6 +51,7 @@ internal sealed partial class MigrationParser
 
         return new DeclareView(name, declared.Table, declared.Schema, query, isNew, location)
         {
+            MayCallDistinct = read.MayCallDistinct,
             QueryCallingDistinct = read.QueryCallingDistinct,
             IsMaterialized = declared.IsMaterialized,
             Indexes = indexes,

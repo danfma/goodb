@@ -47,6 +47,9 @@ internal sealed class ViewLines(
             view.External is { } external ? ExternalLines(external) : LinesOf(view, VerbOver(known))
         );
 
+    /// <summary>The statement that makes a view of the schema, whatever the migrations have of it.</summary>
+    public static IReadOnlyList<string> CreationOf(ViewShape view) => LinesOf(view, "create");
+
     private bool IsExternalEntity(ViewShape view) =>
         entities.Any(x => x.Model.IsExternal && x.Module == view.Module && x.Name == view.Name);
 

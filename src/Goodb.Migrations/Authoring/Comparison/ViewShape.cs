@@ -29,6 +29,27 @@ internal sealed record ViewShape(string Module, EntityModel Model)
     public IEnumerable<ViewCall> Calls => ViewCalls.Of(Model, Module);
 
     /// <summary>
+    /// Whether it has a <c>select distinct (…)</c>, which is the call of a <c>function distinct</c> where the module has one.
+    /// </summary>
+    public bool HasDistinctBeforeParenthesis
+    {
+        get
+        {
+            var tokens = Lexer.Tokenize(Text, out _);
+
+            return tokens
+                .Skip(2)
+                .Where(
+                    (x, i) =>
+                        x.Kind == TokenKind.LeftParen
+                        && tokens[i + 1].Text == UnitParser.DistinctFunction
+                        && tokens[i].Text == "select"
+                )
+                .Any();
+        }
+    }
+
+    /// <summary>
     /// Whether both say the same, whatever the layout. A view whose text is the same reads the same members, so that
     /// what became of those is told by their own entities.
     /// </summary>

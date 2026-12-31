@@ -23,9 +23,21 @@ internal static class ViewStatements
             return false;
         }
 
+        var hasDistinct = module.Function(UnitParser.DistinctFunction) is not null;
+
+        if (statement.QueryWhere(hasDistinct) is not { } query)
+        {
+            migration.Refuse(
+                location,
+                $"Module '{module.Name}' has a function 'distinct', so 'distinct (' in the view '{name}' is its call, and the rest cannot be read after it."
+            );
+
+            return false;
+        }
+
         if (statement.IsAdopted)
         {
-            return Adopt(migration, module, statement);
+            return Adopt(migration, module, statement, query);
         }
 
         if (!statement.IsNew && !Exists(migration, module, statement.View))
@@ -55,7 +67,7 @@ internal static class ViewStatements
             return false;
         }
 
-        module.PutView(Model(module, statement));
+        module.PutView(Model(module, statement, query));
 
         return true;
     }
@@ -129,7 +141,8 @@ internal static class ViewStatements
     private static bool Adopt(
         ReplayedMigration migration,
         ReplayedModule module,
-        DeclareView statement
+        DeclareView statement,
+        QueryModel query
     )
     {
         var name = statement.View.Name;
@@ -147,7 +160,7 @@ internal static class ViewStatements
         }
 
         EntityStatements.Forget(migration, external, statement.Location);
-        module.PutView(Model(module, statement));
+        module.PutView(Model(module, statement, query));
 
         return true;
     }
@@ -214,13 +227,11 @@ internal static class ViewStatements
         return false;
     }
 
-    // As the build reads it, which knows the functions of the module.
-    private static QueryModel QueryIn(ReplayedModule module, DeclareView statement) =>
-        module.Function(UnitParser.DistinctFunction) is null
-            ? statement.Query
-            : statement.QueryCallingDistinct ?? statement.Query;
-
-    private static EntityModel Model(ReplayedModule module, DeclareView statement) =>
+    private static EntityModel Model(
+        ReplayedModule module,
+        DeclareView statement,
+        QueryModel query
+    ) =>
         new(
             statement.View.Name,
             new EquatableArray<PropertyModel>([]),
@@ -233,10 +244,7 @@ internal static class ViewStatements
         )
         {
             Module = module.Name,
-            View = new ViewModel(QueryIn(module, statement))
-            {
-                IsMaterialized = statement.IsMaterialized,
-            },
+            View = new ViewModel(query) { IsMaterialized = statement.IsMaterialized },
             Indexes = statement.Indexes,
         };
 }

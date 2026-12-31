@@ -880,7 +880,8 @@ One that views alone call is written, with the views that change.
 
 `select distinct (…)` in a view is the call of a `function distinct` where the module has one at that statement, as in the
 build, and distinct values elsewhere. So a schema that begins to declare it gets an `alter view`, though the text of the
-view is the same. One that declares it no more needs `drop view`, `drop function distinct` and `create view`, in this order.
+view is the same. For one that declares it no more `create` leaves a `todo`: write `drop view`, `drop function distinct` and `create view`, in
+this order.
 
 The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
 that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows

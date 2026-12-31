@@ -7,6 +7,7 @@ using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -78,6 +79,9 @@ internal sealed class MigrationPlanner
 
     private IEnumerable<EntityShape> Created =>
         _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName) && !x.Model.IsExternal);
+
+    // While something is left to decide, what the views read is not known to be there.
+    private bool ViewsAwaitDecision => _blockage.Entities.Count > 0;
 
     public static MigrationPlan Plan(
         SchemaState state,
@@ -224,7 +228,7 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // After all that they may read. While something is left to decide, what they read is not known to be there.
+    // After all that they may read.
     private void WriteViews()
     {
         foreach (var (view, lines) in _views.Declared)
@@ -242,7 +246,21 @@ internal sealed class MigrationPlanner
                     )
                 );
             }
-            else if (_blockage.Entities.Count == 0)
+            else if (IsReadAsCallOfFormerFunction(view))
+            {
+                _migration.Add(
+                    view.Module,
+                    new ChangeLine(
+                        "todo",
+                        [
+                            $"'{view.Name}' selects distinct values, and 'distinct (' calls 'function distinct' while the migrations have it.",
+                            "Drop the view, with those that read it, write 'drop function distinct', and then:",
+                            .. ViewLines.CreationOf(view),
+                        ]
+                    )
+                );
+            }
+            else if (!ViewsAwaitDecision)
             {
                 _migration.AddVerbatim(view.Module, lines);
             }
@@ -255,6 +273,15 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    // The schema has the function no more, and a replay reads the view with it until a person drops it.
+    private bool IsReadAsCallOfFormerFunction(ViewShape view) =>
+        view.HasDistinctBeforeParenthesis
+        && HasDistinct(_replayed.FunctionsOf(view.Module))
+        && !HasDistinct(_project.Module(view.Module)?.Functions ?? []);
+
+    private static bool HasDistinct(IReadOnlyList<DatabaseFunction> functions) =>
+        functions.Any(x => x.Name == UnitParser.DistinctFunction);
 
     // Its name is that of a view now: the statement of the view says what becomes of it.
     private bool IsUnderAView(EntityShape entity) =>
@@ -357,7 +384,7 @@ internal sealed class MigrationPlanner
                         .Where(x => moved.All(y => y.Name != x.Name)),
                 ],
                 x => _replayed.CallerOf(module.Name, x),
-                leavesViews: _blockage.Entities.Count > 0
+                ViewsAwaitDecision
             );
 
             var calledHere = called
@@ -808,21 +835,22 @@ internal sealed class MigrationPlanner
             .Where(caller =>
                 caller.Entity.Module != module
                 && _leaving.All(x => x.QualifiedName != caller.Entity)
-                && (
-                    caller.Place == CallPlace.View
-                        ? StaysForNow(caller)
-                        : caller.Place == CallPlace.KeptColumn
-                            || _blockage.Holds(caller.Entity)
-                            || !IsDeclared(caller)
-                )
+                && Stays(caller)
             )
             .Select(x => (FunctionCaller?)x)
             .FirstOrDefault();
 
     // A view that the schema still declares is written before the modules leave, unless that waits for a decision.
-    private bool StaysForNow(FunctionCaller view) =>
-        _blockage.Entities.Count > 0
-        && _views.Dropped.All(x => QualifiedEntityName.From(x.Module, x.Name) != view.Entity);
+    private bool Stays(FunctionCaller caller) =>
+        caller.Place switch
+        {
+            CallPlace.View => ViewsAwaitDecision
+                && _views.Dropped.All(x =>
+                    QualifiedEntityName.From(x.Module, x.Name) != caller.Entity
+                ),
+            CallPlace.KeptColumn => true,
+            _ => _blockage.Holds(caller.Entity) || !IsDeclared(caller),
+        };
 
     private bool IsDeclared(FunctionCaller caller) =>
         _project.Entity(caller.Entity.Module, caller.Entity.Entity) is { } entity

@@ -148,11 +148,18 @@ internal sealed record DeclareView(
     LocationInfo Location
 ) : StructuralStatement(Location)
 {
-    /// <summary>
-    /// What <see cref="Query"/> is where the module has a <c>function distinct</c> at this statement; null when it is the
-    /// same.
-    /// </summary>
+    /// <summary>Whether <see cref="Query"/> is another one where the module has a <c>function distinct</c>.</summary>
+    public bool MayCallDistinct { get; init; }
+
+    /// <summary>That other one; null when it cannot be read so.</summary>
     public QueryModel? QueryCallingDistinct { get; init; }
+
+    /// <summary>
+    /// The query as the build reads it, which knows whether the module declares a <c>function distinct</c>; null when it
+    /// cannot be read with it.
+    /// </summary>
+    public QueryModel? QueryWhere(bool moduleHasDistinct) =>
+        moduleHasDistinct && MayCallDistinct ? QueryCallingDistinct : Query;
 
     /// <summary>Whether it is <c>adopt view</c>: an external view is of the project from here on, as it is.</summary>
     public bool IsAdopted { get; init; }

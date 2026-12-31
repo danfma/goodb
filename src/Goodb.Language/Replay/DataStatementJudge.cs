@@ -83,14 +83,15 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
     private ProjectEntities EntitiesOf(SchemaState state) =>
         _entities ??= ProjectEntities.Of(
-            state.Modules,
+            ModuleFunctions.DeclaredByModules(state.Modules),
             new ProjectSettings(null, null, database.Convention, new EquatableArray<FileLink>([]))
             {
                 Database = database.Target,
             },
-            // A statement calls no function that is written in it; its defaults find theirs at this line.
+            // A statement calls no function that is written in it; its defaults find theirs at this line, and so do the views.
             state.Function,
-            hasNoSession: true
+            hasNoSession: true,
+            viewsAloneCall: true
         );
 
     private ReplayedEntity? RootOf(string name, string module, ProjectEntities entities) =>

@@ -240,7 +240,7 @@ internal sealed class ProjectEntities
     public ReferenceTargets Targets { get; }
 
     /// <summary>The functions of the database that the modules declare (042).</summary>
-    public ProjectFunctions Functions { get; }
+    public ProjectFunctions Functions { get; private set; }
 
     /// <summary>
     /// Where the <c>@default</c> of a member left out finds its function: in <see cref="Functions"/>, but for a data statement
@@ -516,6 +516,9 @@ internal sealed class ProjectEntities
     /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
     /// <param name="names">Told what the queries of the views name (099); null where nobody asks.</param>
     /// <param name="hasNoSession">See <see cref="HasNoSession"/>.</param>
+    /// <param name="viewsAloneCall">
+    /// Whether the queries of the views alone find <see cref="Functions"/>, and what is planned over these entities has none.
+    /// </param>
     /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
     public static ProjectEntities Of(
         IEnumerable<SchemaModel> schemas,
@@ -523,12 +526,18 @@ internal sealed class ProjectEntities
         FunctionLookup? defaultFunctions = null,
         NameIndex? names = null,
         bool hasNoSession = false,
+        bool viewsAloneCall = false,
         WithheldDeclarations? withheld = null
     )
     {
         var entities = new ProjectEntities([.. schemas], settings, defaultFunctions, withheld);
 
         entities.ResolveViews(names);
+
+        if (viewsAloneCall)
+        {
+            entities.Functions = new ProjectFunctions([]);
+        }
 
         // After the views, which are planned as those of the application are.
         entities.HasNoSession = hasNoSession;
