@@ -33,8 +33,8 @@ public sealed class AggregateConverterTests
         "module app\n\nquery q() {\n  select count(from o in Order where o.paid)\n}\n"
     )]
     [Arguments(
-        "module app;\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = p.tags.Count() }\n}\n",
-        "module app\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = count(p.tags) }\n}\n"
+        "module app;\n\nentity Product { id: Int @primary; name: String; tags: Set<String> }\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = p.tags.Count() }\n}\n",
+        "module app\n\nentity Product { id: Int @primary; name: String; tags: Set<String> }\n\nquery q() {\n  from p in Product\n  where starts_with(p.name, \"A\") && \"x\" in p.tags\n  select { n = count(p.tags) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  select { codes = (from o in c.orders select distinct o.code).Count() }\n}\n",
@@ -306,7 +306,7 @@ public sealed class AggregateConverterTests
 
             query q(tenant: String) {
               from c in Customer
-              where any(from tenant1 in c.orders where tenant1.code == session::tenant)
+              where any(from tenant1 in c.orders where tenant1.code == session.tenant)
               select c
             }
             """;
@@ -363,7 +363,7 @@ public sealed class AggregateConverterTests
         var (exitCode, converted, _) = Run("qualified-receiver.goql", source);
 
         await Assert.That(exitCode).IsEqualTo(0);
-        await Assert.That(converted).IsEqualTo(source);
+        await Assert.That(converted).IsEqualTo(source.Replace("session::", "session."));
     }
 
     [Test]

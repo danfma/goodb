@@ -17309,6 +17309,11 @@ internal sealed record ValueShape(ValueKind Kind)
 
     public ValueShape? Key { get; init; }
 
+    /// <summary>
+    /// Whether it is a field that <c>x.Length</c> gave its name to, which is called <c>length</c> from now on.
+    /// </summary>
+    public bool IsLengthField { get; init; }
+
     public Func<string, ValueShape?> Members { get; init; } = _ => null;
 
     /// <summary>
@@ -18121,8 +18126,7 @@ internal sealed class ExpressionShapes
                 new ValueShape(ValueKind.Collection)
                 {
                     Item = _code.Is(group + 1, "{") ? ShapeOf(group + 1, null) : Of(group + 1, by),
-                    Members = name =>
-                        keys.TryGetValue(name, out var key) ? Of(key.Start, key.End) : null,
+                    Members = name => MemberOf(keys, name),
                 }
         );
     }
@@ -18300,12 +18304,41 @@ internal sealed class ExpressionShapes
 
         return new ValueShape(ValueKind.Row)
         {
-            Members = name =>
-                fields.TryGetValue(name, out var field) && field.End > field.Start + 1
-                    ? Of(field.Start, field.End)
-                    : row?.Members(name),
+            Members = name => MemberOf(fields, name) ?? row?.Members(name),
         };
     }
+
+    // A name alone, as in 'row { name }', is of the row.
+    private ValueShape? MemberOf(Dictionary<string, (int Start, int End)> fields, string name)
+    {
+        if (!fields.TryGetValue(name, out var field) || field.End <= field.Start + 1)
+        {
+            return null;
+        }
+
+        var isOfText =
+            name == "Length"
+            && _code.Is(field.End - 1, name)
+            && _code.Is(field.End - 2, ".")
+            && !_code.Is(field.Start - 1, "=")
+            && Of(field.Start, StartOfDot(field.End - 2))?.Kind
+                is ValueKind.Text
+                    or ValueKind.Value;
+
+        return isOfText
+            ? ValueShape.Value with
+            {
+                IsLengthField = !fields.ContainsKey("length"),
+            }
+            : Of(field.Start, field.End);
+    }
+
+    // Where the '.' or the '?.' whose '.' is given starts.
+    private int StartOfDot(int dot) =>
+        _code.Is(dot - 1, "?") && _code[dot - 1].End == _code[dot].Start ? dot - 1 : dot;
+
+    /// <summary>Whether the list of fields between the two tokens has one of that name.</summary>
+    public bool HasField(int start, int end, string name) => FieldsOf(start, end).ContainsKey(name);
 
     private Dictionary<string, (int Start, int End)> FieldsOf(int start, int end)
     {
@@ -18699,6 +18732,9 @@ internal sealed class OneSyntaxRewriter
 
         /// <summary><c>session::</c> and <c>std::</c>, whose name stays.</summary>
         Prefix,
+
+        /// <summary>The name of a field that <c>x.Length</c> gave, where it is read.</summary>
+        FieldName,
     }
 
     /// <summary>
@@ -18876,6 +18912,17 @@ internal sealed class OneSyntaxRewriter
             return because.Length == 0 ? null : Left(name, because);
         }
 
+        if (method == "Length" && IsLengthField(receiver, receiverEnd))
+        {
+            return new OldForm(Form.FieldName, name, name + 1, function, name, name);
+        }
+
+        // An item that only its path names keeps the name that it has in C#.
+        var field =
+            method == "Length" && !isCall && FieldsAround(receiver, name + 1) is not null
+                ? "length = "
+                : string.Empty;
+
         if (method == "Contains" && IsCollection(receiver, receiverEnd))
         {
             var isNegated = _code.Is(receiver - 1, "!");
@@ -18891,7 +18938,7 @@ internal sealed class OneSyntaxRewriter
         }
 
         return NameOf(function, name) is { } written
-            ? new OldForm(Form.Function, receiver, close + 1, written, receiver, name)
+            ? new OldForm(Form.Function, receiver, close + 1, field + written, receiver, name)
             : null;
     }
 
@@ -18918,70 +18965,108 @@ internal sealed class OneSyntaxRewriter
             .Range(start, end - start)
             .All(i => _code.Word(i) || _code.Is(i, ".") || _code.Is(i, "?"));
 
+    private bool IsLengthField(int start, int end) =>
+        _shapes.Of(start, end)?.Members("Length") is { IsLengthField: true };
+
     // Empty where it is a member of that name, which stays and needs no word.
     private string? ReasonAgainstLength(int start, int end, int last)
     {
-        var shape = _shapes.Of(start, end);
-        var isRowAlone = end == start + 1 && _shapes.IsRow(_code[start].Value, start);
+        if (IsLengthField(start, end))
+        {
+            return null;
+        }
 
-        if (shape?.Kind == ValueKind.Row)
+        var shape = _shapes.Of(start, end);
+
+        if (shape?.Kind == ValueKind.Row || shape?.Members("Length") is not null)
         {
             return string.Empty;
         }
 
+        var isRowAlone = end == start + 1 && _shapes.IsRow(_code[start].Value, start);
         var isKnown = shape is not null and not { Kind: ValueKind.InDoubt };
+        var fields = FieldsAround(start, last + 1);
 
-        if (!isKnown && (isRowAlone || _schema.HasMemberNamed("Length")))
+        if (!isKnown && (isRowAlone || fields is not null || _schema.HasMemberNamed("Length")))
         {
             return "it is not known whether 'Length' is that of a text or a member of that name";
         }
 
-        return NamesField(start, last + 1)
-            ? "the field takes its name from '.Length': write 'name = length(…)' with the name that it should have"
+        return fields is var (first, close) && _shapes.HasField(first, close, "length")
+            ? "the field takes its name from '.Length', and another one is called 'length': write 'name = length(…)' with a name of its own"
             : null;
     }
 
-    // 'b.title.Length' alone, as an item of a shape or a key of a group.
-    private bool NamesField(int start, int end)
+    // The list that 'b.title.Length' is an item of, with no name but its own: a shape, or the keys of a group.
+    private (int Start, int End)? FieldsAround(int start, int end)
     {
+        if (!IsPath(start, end))
+        {
+            return null;
+        }
+
         var around = _brackets.Around(start);
-        var close = around < 0 ? _code.Count : _brackets.PartnerOf(around);
+        var close = _brackets.EndAround(start);
 
         var isLast =
             end == close || _code.Is(end, ";") || _code.Is(end, "into") || _shapes.StartsField(end);
 
-        if (around >= 0 && _code.Is(around, "{") && isLast)
+        var isItem =
+            around >= 0
+            && _code.Is(around, "{")
+            && isLast
+            && (_code.Is(start - 1, "{") || _code.Is(start - 1, ";") || _shapes.StartsField(start));
+
+        if (isItem)
         {
-            if (_code.Is(start - 1, "{") || _code.Is(start - 1, ";") || _shapes.StartsField(start))
+            return (around + 1, close);
+        }
+
+        if (!isLast && !_code.Is(end, ","))
+        {
+            return null;
+        }
+
+        var by = GroupedBy(start - 1);
+
+        return by < 0 ? null : (by + 1, EndOfKeys(end, close));
+    }
+
+    private int EndOfKeys(int from, int close)
+    {
+        for (var i = from; i < close; i++)
+        {
+            if (_code.Is(i, "into"))
             {
-                return true;
+                return i;
             }
         }
 
-        return (isLast || _code.Is(end, ",")) && IsKeyOfGroup(start - 1);
+        return close;
     }
 
-    private bool IsKeyOfGroup(int before)
+    // The 'by' of the keys that go on after the token, or -1.
+    private int GroupedBy(int before)
     {
         if (!_code.Is(before, "by") && !_code.Is(before, ","))
         {
-            return false;
+            return -1;
         }
 
         for (var i = before; i >= 0 && !_code.Is(i, "{") && !_code.Is(i, "("); i--)
         {
             if (_code.Is(i, "by"))
             {
-                return !_code.Is(i - 1, "order");
+                return _code.Is(i - 1, "order") ? -1 : i;
             }
 
-            i =
-                _code.Is(i, ")") || _code.Is(i, "]") || _code.Is(i, "}")
-                    ? Math.Min(i, _brackets.PartnerOf(i) < 0 ? i : _brackets.PartnerOf(i))
-                    : i;
+            if (_code.Is(i, ")") || _code.Is(i, "]") || _code.Is(i, "}"))
+            {
+                i = Math.Max(0, _brackets.PartnerOf(i));
+            }
         }
 
-        return false;
+        return -1;
     }
 
     private int CountOfArguments(int open, int close) =>
@@ -19138,6 +19223,10 @@ internal sealed class OneSyntaxRewriter
                 AddComments(_code[form.Start].End, _code[form.Start + 1].Start, pieces);
                 AddComments(_code[form.Start + 1].End, _code[form.Name].Start, pieces);
                 pieces.Add(new Piece(_code[form.Name].Start, _code[form.Name].End, null));
+
+                break;
+            case Form.FieldName:
+                pieces.Add(Piece.Of(form.Written));
 
                 break;
             case Form.Function:

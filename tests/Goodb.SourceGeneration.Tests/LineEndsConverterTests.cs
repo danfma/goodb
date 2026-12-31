@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -14,6 +15,11 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Feature 090: <c>tooling/convert-annotations</c> rewrites GoodbQL and GOML to line-ended items.</summary>
 public sealed class LineEndsConverterTests
 {
+    // The compiler does not read the new ones yet, so the repository still has them.
+    private static readonly Regex FormsOf105 = new(
+        @"session::|std::|\.(ToUpper|ToLower|Trim|StartsWith|EndsWith|Contains|ContainsKey|Length)\b"
+    );
+
     [Test]
     public async Task Removes_trailing_semicolons_and_keeps_same_line_separators()
     {
@@ -432,7 +438,7 @@ public sealed class LineEndsConverterTests
 
             query q(fallback: String) {
               from u in Upload
-              select { u.id; digest = u.previous ?? fallback; size = u.digest.Length }
+              select { u.id; digest = u.previous ?? fallback; size = length(u.digest) }
             }
 
             mutation fill(id: Int, a: String?, b: String?) {
@@ -607,7 +613,7 @@ public sealed class LineEndsConverterTests
 
             entity E {
               id: Int @primary
-              tenant: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)
+              tenant: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id)
               note: String
               code: String @sqlite::check(code != "") @max_length(20)
               state: String @postgres::column_type("text") @one_of("a", "b")
@@ -630,7 +636,7 @@ public sealed class LineEndsConverterTests
                 @primary
               tenant: Uuid
                 @postgres::column_type("varchar(36)")
-                @default(session::tenant_id)
+                @default(session.tenant_id)
               note: String
                 @sqlite::check(note != "")
                 @max_length(20)
@@ -942,7 +948,7 @@ public sealed class LineEndsConverterTests
     }
 
     [Test]
-    public async Task Finds_nothing_to_change_in_the_schemas_and_migrations_of_the_repository()
+    public async Task Finds_only_the_forms_of_105_in_the_schemas_and_migrations_of_the_repository()
     {
         var root = RepositoryRoot();
         var copy = Directory.CreateTempSubdirectory("goodb-convert-090-all-");
@@ -974,10 +980,27 @@ public sealed class LineEndsConverterTests
 
             await Assert.That(schemas).IsNotEmpty();
 
-            var (exitCode, output) = Convert(copy.FullName);
+            var others = schemas
+                .Select(x => Path.Combine(copy.FullName, x))
+                .Where(x => !FormsOf105.IsMatch(File.ReadAllText(x)))
+                .ToDictionary(x => x, File.ReadAllText);
 
-            await Assert.That(output).IsEqualTo(string.Empty);
-            await Assert.That(exitCode).IsEqualTo(0);
+            Convert(copy.FullName);
+
+            foreach (var (path, text) in others)
+            {
+                await Assert.That(File.ReadAllText(path)).IsEqualTo(text);
+            }
+
+            // Nothing is left for a second run, of these forms nor of the earlier ones.
+            var (_, output) = Convert(copy.FullName);
+
+            // The examples of the grammars have no schema that says what 'b.title' is.
+            var said = output
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Where(x => !x.Contains("/tooling/grammar/") || !x.Contains("'.Contains'"));
+
+            await Assert.That(said).IsEmpty();
         }
         finally
         {

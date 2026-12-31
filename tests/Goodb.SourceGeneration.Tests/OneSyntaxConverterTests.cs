@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -181,6 +183,25 @@ public sealed class OneSyntaxConverterTests
         "where (b.payload[\"a\"] as String).Contains(x)",
         "where contains((b.payload[\"a\"] as String), x)"
     )]
+    // A path alone names its field, and what reads the field follows the new name.
+    [Arguments("select { b.id; b.title.Length }", "select { b.id; length = length(b.title) }")]
+    [Arguments(
+        "select {\n    b.data.Length\n    b.id\n  }",
+        "select {\n    length = length(b.data)\n    b.id\n  }"
+    )]
+    [Arguments(
+        "group b by b.title.Length, b.pages into g where g.Length > 1 order by g.Length select { g.Length; n = count(g) }",
+        "group b by length = length(b.title), b.pages into g where g.length > 1 order by g.length select { g.length; n = count(g) }"
+    )]
+    [Arguments(
+        "let r = (from a in Author select { a.name.Length }) where any(from a in r where a.Length > 1)",
+        "let r = (from a in Author select { length = length(a.name) }) where any(from a in r where a.length > 1)"
+    )]
+    [Arguments(
+        "let r = (from a in Author select { Length = a.id }) where any(from a in r where a.Length > 1)",
+        "let r = (from a in Author select { Length = a.id }) where any(from a in r where a.Length > 1)"
+    )]
+    [Arguments("order by b.title.Length, b.id", "order by length(b.title), b.id")]
     public async Task Tells_a_text_from_a_collection_by_the_schema(string before, string after)
     {
         using var folder = new Folder();
@@ -196,6 +217,25 @@ public sealed class OneSyntaxConverterTests
         await Assert.That(File.ReadAllText(file)).IsEqualTo("module shop\n\n" + QueryOf(after));
     }
 
+    // The compiler does not read 'length(…)' yet: it is the name before it that has to give the same C#.
+    [Test]
+    [Arguments("select { b.id; b.title.Length }", "select { b.id; length = b.title.Length }")]
+    [Arguments(
+        "group b by b.title.Length into g select { g.Length; n = count(g) }",
+        "group b by length = b.title.Length into g select { g.length; n = count(g) }"
+    )]
+    public async Task The_name_that_a_field_gets_is_the_same_in_CSharp(string before, string after)
+    {
+        const string book =
+            "module shop\nentity Book { id: Int @primary; title: String }\nquery q() { from b in Book ";
+
+        var first = Generated(book + before + " }");
+        var second = Generated(book + after + " }");
+
+        await Assert.That(first).Contains("int Length");
+        await Assert.That(second).Contains("int Length");
+    }
+
     [Test]
     [Arguments("where b.unknown.Contains(x)", "it is not known whether '.Contains'")]
     [Arguments("where stranger.Contains(x)", "it is not known whether '.Contains'")]
@@ -205,8 +245,8 @@ public sealed class OneSyntaxConverterTests
     [Arguments("where b.title.Contains(x, x)", "does not take what is given to it")]
     [Arguments("where b.title.Trim(x) == x", "does not take what is given to it")]
     [Arguments("where b.payload[\"a\"] as String.Length > 1", "is not read as a call of a value")]
-    [Arguments("select { b.id; b.title.Length }", "takes its name from '.Length'")]
-    [Arguments("group b by b.title.Length into g", "takes its name from '.Length'")]
+    [Arguments("select { b.title.Length; length = b.pages }", "another one is called 'length'")]
+    [Arguments("select { b.id; b.unknown.Length }", "it is not known whether 'Length'")]
     public async Task Leaves_what_it_cannot_tell_and_names_the_place(string clause, string reason)
     {
         using var folder = new Folder();
@@ -647,11 +687,28 @@ public sealed class OneSyntaxConverterTests
         await Assert.That(File.ReadAllText(file)).IsEqualTo(text);
     }
 
+    private static string Generated(string schema)
+    {
+        var driver = GeneratorTestHarness.CreateUntrackedDriver(
+            new TestAdditionalText("/schema/shop.goql", schema)
+        );
+
+        var result = driver.RunGenerators(CSharpCompilation.Create("Shop")).GetRunResult();
+
+        return result.Diagnostics.IsEmpty
+            ? string.Concat(result.GeneratedTrees.Select(x => x.ToString()))
+            : throw new InvalidOperationException(string.Join('\n', result.Diagnostics));
+    }
+
     private static string UnitOf(string condition) => Schema + QueryOf("where " + condition);
 
     private static string QueryOf(string clause)
     {
-        var select = clause.StartsWith("select", StringComparison.Ordinal) ? "" : "\n  select b";
+        var select =
+            clause.StartsWith("select", StringComparison.Ordinal)
+            || clause.Contains("select { g.", StringComparison.Ordinal)
+                ? ""
+                : "\n  select b";
 
         return $$"""
             query q(x: String, all_tags: List<String>, m: Mark) {

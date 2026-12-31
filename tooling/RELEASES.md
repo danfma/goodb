@@ -121,7 +121,9 @@ yours. A query that is a source says `ORM687`, as before.
 - It writes `std.lower(x)` where the module declares a function `lower`, and `lower(x)` everywhere else.
 - It reads the schema of the project, or the migrations before a `.goml`, to tell a text from a collection. Where that does
   not tell, it leaves the call and prints the line.
-- It leaves, and lists: `b.title.Length` alone in a shape or as a key of a group, whose field is named by it; a
+- `{ b.title.Length }` is `{ length = length(b.title) }`, as is a key of a group, so that the member keeps its name in C#. What
+  reads it, `g.Length`, is `g.length`.
+- It leaves, and lists: such a member beside another one called `length`; a
   `session::x` where a row, a binding, a parameter, a module or a member of the entity is called `session`; and a text of
   C# or a code span that may be no GoodbQL, such as `value.Trim()`.
 - In Markdown it now also reads the code spans of a sentence and the `<!-- example:… -->` comments, for these forms alone.
