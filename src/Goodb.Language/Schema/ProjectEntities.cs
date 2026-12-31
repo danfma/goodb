@@ -46,7 +46,9 @@ internal sealed class ProjectEntity(
             .Prepend(model)
             .Select(x => EntityTables.Of(x, defaultSchema, convention));
 
-    /// <summary>The same entity with the members that were found for it.</summary>
+    /// <summary>
+    /// The same entity with the members that were found for it, and withheld where one of them names a withheld type.
+    /// </summary>
     public ProjectEntity With(EntityModel found, bool namesWithheldType) =>
         new(
             found,

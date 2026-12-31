@@ -40,7 +40,13 @@ internal sealed class SchemaLinker
             )
             .ToList();
 
-        _index = new DeclarationIndex(declarations.Select(x => (x.Module, x.Entity.Name)));
+        // A view has its name among those of the entities: that of the module of the writer comes first, whatever it is.
+        _index = new DeclarationIndex(
+            ordered.SelectMany(
+                x => x.Declared,
+                (file, declared) => (file.ModuleName, declared.Name)
+            )
+        );
 
         _records = new DeclarationIndex(
             ordered.SelectMany(x => x.Records, (file, record) => (file.ModuleName, record.Name))
@@ -212,7 +218,7 @@ internal sealed class SchemaLinker
                 x => IsDeclared(x, file.ModuleName),
                 x => IsDeclaredRecord(x, file.ModuleName),
                 x => IsRecord(x, file.ModuleName),
-                x => _views.Meant(x, file.ModuleName).Module is not null
+                x => IsView(x, file.ModuleName)
             )
             : linked;
     }
@@ -296,6 +302,14 @@ internal sealed class SchemaLinker
         var meant = _index.Meant(written, module);
 
         return meant.Module is not null || meant.IsAmbiguous;
+    }
+
+    // Whether the name, as a file of the module writes it, means a view.
+    private bool IsView(string written, string module)
+    {
+        var meant = _index.Meant(written, module);
+
+        return meant.Module is { } found && _views.Declares(found, meant.Name);
     }
 
     // Whether the name, as a file of the module writes it, is that of a record of the project.

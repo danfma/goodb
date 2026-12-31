@@ -280,4 +280,76 @@ public sealed class ViewTests
             .That(said.Where(x => !x.Contains("'view'", System.StringComparison.Ordinal)))
             .IsEmpty();
     }
+
+    private const string ViewShop = """
+        module a
+        entity Stall { id: Int @primary }
+        view Shop { from s in Stall select { s.id } }
+        """;
+
+    private const string ExternalViewShop = """
+        module a
+        external view Shop { id: Int }
+        """;
+
+    private const string EntityShop = "module b\nentity Shop { id: Int @primary }";
+
+    // 049: the module of the file comes first, also for a view, which no reference leads to.
+    [Test]
+    [Arguments(ViewShop)]
+    [Arguments(ExternalViewShop)]
+    public async Task A_name_of_its_module_that_is_a_view_is_not_looked_for_in_another(string view)
+    {
+        var said = ProjectDiagnostics(
+            view,
+            "module a\nentity Note { id: Int @primary; shop: Shop }",
+            EntityShop
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM689").And.Contains("targets 'Shop', a view");
+    }
+
+    [Test]
+    [Arguments(ViewShop)]
+    [Arguments(ExternalViewShop)]
+    public async Task A_view_and_an_entity_of_two_other_modules_are_ambiguous(string view)
+    {
+        var said = ProjectDiagnostics(
+            view,
+            EntityShop,
+            "module c\nentity Note { id: Int @primary; shop: Shop }"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM043");
+    }
+
+    // The entity of the module is the one that is meant, whatever another module reads under its name.
+    [Test]
+    [Arguments(ViewShop)]
+    [Arguments(ExternalViewShop)]
+    public async Task A_view_of_another_module_is_not_meant_by_an_element(string view)
+    {
+        var said = ProjectDiagnostics(
+            view,
+            EntityShop + "\nentity Note { id: Int @primary; seen: List<Shop>(table: \"seen\") }"
+        );
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).DoesNotStartWith("ORM689");
+    }
+
+    private static string[] ProjectDiagnostics(params string[] files) =>
+        [
+            .. GeneratorTestHarness
+                .CreateDriver([
+                    .. files.Select((x, i) => new TestAdditionalText($"schema/app{i}.goql", x)),
+                ])
+                .RunGenerators(CSharpCompilation.Create("Tests"))
+                .GetRunResult()
+                .Diagnostics.Select(x =>
+                    $"{x.Id} {x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"
+                ),
+        ];
 }
