@@ -35,12 +35,18 @@ internal sealed class ReplayedDatabase
     private readonly KeptRecords _kept = new();
     private readonly HashSet<ReplayedEntity> _changed = [];
 
+    // What changed since the columns of the parts that indexes name were last held (096).
+    private readonly HashSet<ReplayedEntity> _unheld = [];
+
     // What may have come to another database schema since it was last asked for.
     private readonly HashSet<ReplayedModule> _placedModules = [];
     private readonly HashSet<ReplayedEntity> _placedEntities = [];
 
     // Whether any default ever named the module of its function (072).
     private bool _hasCallsAcross;
+
+    // Whether any index ever named a part of a reference (096).
+    private bool _hasIndexesOfParts;
 
     private int _order;
     private int _sequence;
@@ -238,7 +244,7 @@ internal sealed class ReplayedDatabase
             };
 
             Place(entity);
-            _changed.Add(entity);
+            MarkChanged(entity);
         }
 
         _kept.ChangeColumns(x =>
@@ -275,7 +281,7 @@ internal sealed class ReplayedDatabase
 
             owner.Model = Retargeted(owner.Model, [member], written);
             Place(owner);
-            _changed.Add(owner);
+            MarkChanged(owner);
         }
     }
 
@@ -287,7 +293,7 @@ internal sealed class ReplayedDatabase
         Place(entity);
         _references.Follow(entity);
         _references.Arrived(entity);
-        _changed.Add(entity);
+        MarkChanged(entity);
 
         return entity;
     }
@@ -298,16 +304,42 @@ internal sealed class ReplayedDatabase
         entity.Touched = touch;
         _references.Follow(entity);
         Place(entity);
-        _changed.Add(entity);
+        MarkChanged(entity);
     }
 
     /// <summary>
-    /// Leaves in the indexes of a live entity the columns of each part of a reference that they name (096): once the part
-    /// leaves the key of its target, nothing else says what the index is called.
+    /// Leaves in the indexes of the live entities the columns of each part of a reference that they name (096): once the
+    /// part leaves the key of its target, nothing else says what the index is called. It is asked after each change, and
+    /// reads what changed since and what refers to it, however far.
     /// </summary>
-    public void HoldPartColumns(ReplayedEntity entity)
+    public void HoldPartColumns()
     {
-        if (entity.IsKept || !entity.Model.Indexes.Any(x => x.NamesAPart))
+        if (!_hasIndexesOfParts)
+        {
+            _unheld.Clear();
+
+            return;
+        }
+
+        var pending = new Queue<ReplayedEntity>(_unheld);
+        var seen = new HashSet<ReplayedEntity>(_unheld);
+        _unheld.Clear();
+
+        while (pending.Count > 0)
+        {
+            var entity = pending.Dequeue();
+            HoldPartColumns(entity);
+
+            foreach (var referrer in Referrers(entity).Where(seen.Add))
+            {
+                pending.Enqueue(referrer);
+            }
+        }
+    }
+
+    private void HoldPartColumns(ReplayedEntity entity)
+    {
+        if (entity.IsKept || entity.IsDropped || !entity.Model.Indexes.Any(x => x.NamesAPart))
         {
             return;
         }
@@ -364,13 +396,13 @@ internal sealed class ReplayedDatabase
             var members = new HashSet<string>(referrer.Select(x => x.Member));
             owner.Model = Retargeted(owner.Model, members, WrittenIn(owner, entity));
             Place(owner);
-            _changed.Add(owner);
+            MarkChanged(owner);
         }
 
         Place(entity);
         _references.Follow(entity);
         _references.Arrived(entity);
-        _changed.Add(entity);
+        MarkChanged(entity);
         _kept.Relocate(entity);
         Retarget(old, new KeptTarget(entity.QualifiedName, name));
     }
@@ -426,12 +458,15 @@ internal sealed class ReplayedDatabase
     )
     {
         entity.Module.Take(entity.Id);
-        HoldPartColumns(entity);
         entity.Kept = new KeptState(++_order, since, references) { Shared = shared };
         entity.Touched = touch;
         Place(entity);
-        _changed.Add(entity);
-        _changed.UnionWith(Referrers(entity));
+        MarkChanged(entity);
+
+        foreach (var referrer in Referrers(entity).ToList())
+        {
+            MarkChanged(referrer);
+        }
     }
 
     public void Restore(ReplayedEntity entity, Touch touch)
@@ -440,7 +475,7 @@ internal sealed class ReplayedDatabase
         entity.Kept = null;
         entity.Touched = touch;
         Place(entity);
-        _changed.Add(entity);
+        MarkChanged(entity);
     }
 
     public void Drop(ReplayedEntity entity)
@@ -454,8 +489,13 @@ internal sealed class ReplayedDatabase
         entity.Module.Entities.Remove(entity.Name);
         entity.Module.Take(entity.Id);
         entity.IsDropped = true;
-        _changed.Add(entity);
-        _changed.UnionWith(referrers.Where(x => x != entity));
+        MarkChanged(entity);
+
+        foreach (var referrer in referrers.Where(x => x != entity))
+        {
+            MarkChanged(referrer);
+        }
+
         Retarget(entity.QualifiedName, new KeptTarget(null, entity.Name));
     }
 
@@ -491,7 +531,7 @@ internal sealed class ReplayedDatabase
     {
         _kept.Add(entity, ++_order, column);
         entity.Touched = touch;
-        _changed.Add(entity);
+        MarkChanged(entity);
     }
 
     /// <summary>Records a kept column that changed, of a member or of a reference of a kept entity.</summary>
@@ -499,14 +539,14 @@ internal sealed class ReplayedDatabase
     {
         _kept.Change(entity, column);
         entity.Touched = touch;
-        _changed.Add(entity);
+        MarkChanged(entity);
     }
 
     public void RemoveColumn(ReplayedEntity entity, string member, Touch touch)
     {
         _kept.Remove(entity, member);
         entity.Touched = touch;
-        _changed.Add(entity);
+        MarkChanged(entity);
     }
 
     /// <summary>Takes the column of a reference that a kept entity drops.</summary>
@@ -624,12 +664,19 @@ internal sealed class ReplayedDatabase
         }
     }
 
+    private void MarkChanged(ReplayedEntity entity)
+    {
+        _changed.Add(entity);
+        _unheld.Add(entity);
+    }
+
     // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.
     private void Place(ReplayedEntity entity)
     {
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
         _hasCallsAcross |= entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null);
+        _hasIndexesOfParts |= entity.Model.Indexes.Any(x => x.NamesAPart);
 
         if (entity.IsKept)
         {
@@ -650,7 +697,7 @@ internal sealed class ReplayedDatabase
         {
             Place(entity);
             entity.Touched = touch;
-            _changed.Add(entity);
+            MarkChanged(entity);
         }
     }
 

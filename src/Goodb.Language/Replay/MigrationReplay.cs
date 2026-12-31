@@ -222,6 +222,7 @@ internal static class MigrationReplay
         };
 
         migration.JudgeLaterKeys();
+        migration.Database.HoldPartColumns();
 
         return applied ? qualified : null;
     }

@@ -427,6 +427,22 @@ public class CreateKeyPartTests
         }
     }
 
+    // The columns of a part are known at each statement, and not only where a file ends.
+    [Test]
+    public async Task An_index_of_the_same_file_is_removed_by_its_name_once_the_part_left()
+    {
+        await Assert
+            .That(() =>
+                Schemas.Replayed(
+                    $"create module school; create entity Enrollment {Keyed}; create entity Sheet {{ {SheetMembers} rules {{ index(enrollment.id, seat) }} }}; "
+                        + "declare { alter entity Enrollment { remove primary(tenant_id, id); add primary(tenant_id, number) }; "
+                        + "alter entity Sheet { remove index(name: \"sheet_enrollment_id_seat_idx\") } } "
+                        + "run { sql { SELECT 1 } }"
+                )
+            )
+            .ThrowsNothing();
+    }
+
     private const string Keyed =
         "{ tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, id) } }";
 
