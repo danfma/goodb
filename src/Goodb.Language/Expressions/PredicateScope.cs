@@ -330,7 +330,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             DiagnosticDescriptors.FunctionNotCalledHere,
             call.Location,
             call.Written,
-            "a definition"
+            "a definition",
+            ReasonsOfNoCall.MayChange
         );
 
         return null;

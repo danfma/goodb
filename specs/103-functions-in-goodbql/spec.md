@@ -72,7 +72,7 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
 | `let` of a query | yes | The same, computed once where it is read twice |
 | An aggregate and a query in parentheses | yes | The same; an argument is not held there (FR-012) |
 | The value of a `set` or of an insert, the `where` of a mutation, a `with` | yes, where one of the database is | The same; an argument is not held there |
-| A `view` | as in any query, when it lands | It is a query |
+| A `view` (099) | no (`ORM374`), nor in the argument of another call | A view is kept in migrations as it is written, and is replayed with no body of a function. A body that changes would change the view with no migration that says so. The expression is written in the view, or the function is called in the query that reads it |
 | `check` | no (`ORM374`) | A check is kept in migrations and compared with the database. A body that changes would change the rows that a table takes with no migration that says so, and a check computes by rules of its own |
 | `policy`, `postgres::policy` | no (`ORM374`) | The same, and it isolates rows |
 | `index`, `unique`, `where:` of one | no (`ORM508`, `ORM374`) | An index has members and calls of the database (101), and no expression |

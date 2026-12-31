@@ -223,10 +223,10 @@ function net(total: Decimal, discount: Decimal?) {
 - An argument is one value, however often the body reads it: one that may change is computed once for the row, or is `ORM703`
   where it cannot be.
 - New errors: `ORM700` (the body reads a query, an aggregate or the session), `ORM701` (it calls itself), `ORM702` (it is of
-  another type than it says), `ORM703`, and `ORM704` (a call becomes too large). A `check`, a `policy`, an index and a
-  `@default` call none.
+  another type than it says), `ORM703`, and `ORM704` (a call becomes too large). A `check`, a `policy`, a `view`,
+  an index and a `@default` call none.
 - The grammars read the body, and the language server completes, shows and finds the parameters and the `let`s in it. The
-  Zed extension pins them, as version 0.40.0.
+  Zed extension pins them, as version 0.44.0.
 
 ### Indexes — the call of a function (101, #203)
 

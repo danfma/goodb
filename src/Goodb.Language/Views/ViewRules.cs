@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Views;
 
@@ -15,6 +16,31 @@ internal static class ViewRules
             .Concat(Lock(view))
             .Concat(Targets(view))
             .Concat(MembersThatAreNoColumn(view));
+
+    /// <summary>
+    /// The calls of functions that are written in GoodbQL (103), as <c>ORM374</c>: a view is kept as it is written, and
+    /// the body of one is not there.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> CallsOfWritten(
+        QueryModel view,
+        string module,
+        WrittenFunctions functions
+    ) =>
+        view
+            .Body.Expressions.OfType<FunctionExpression>()
+            .Where(x =>
+                x.IsOfTheDatabase && functions.Find(x.Library ?? module, x.Name) is not null
+            )
+            .GroupBy(x => x.Location)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                x.Key,
+                new EquatableArray<string>([
+                    x.First().Written,
+                    $"view '{view.Name}'",
+                    ReasonsOfNoCall.ViewKeepsNoBody,
+                ])
+            ));
 
     public static DiagnosticInfo ReadsItself(ViewCycle cycle)
     {

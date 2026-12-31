@@ -80,6 +80,9 @@ internal sealed class ViewResolution(
 
         var problems = ViewRules
             .Problems(written)
+            .Concat(
+                ViewRules.CallsOfWritten(written, view.Schema.ModuleName, project.Functions.Written)
+            )
             .Where(x => !written.Unfinished.Explains(x))
             .ToList();
 

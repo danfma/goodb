@@ -1186,7 +1186,8 @@ internal static class AnnotationReader
             DiagnosticDescriptors.FunctionNotCalledHere,
             tokens.LocationOf(at),
             written,
-            RuleNaming.Quoted(tokens, annotation ?? string.Empty, isRule)
+            RuleNaming.Quoted(tokens, annotation ?? string.Empty, isRule),
+            ReasonsOfNoCall.MayChange
         );
 
         return null;

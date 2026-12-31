@@ -307,8 +307,8 @@ serves a `where` that calls it.
 - A parameter is a value type, with `?` where it takes null. Collections and `@postgres::column_type` are of functions of the
   database (`ORM370`).
 - It is called where a function of the database is, in queries and mutations, as `module.name` from another module and from
-  other bodies. The database keeps what is in a `check`, a `policy`, an index or a `@default`, and none of them calls one
-  (`ORM374`, `ORM508`, `ORM156`).
+  other bodies. The database keeps what is in a `check`, a `policy`, a `view`, an index or a `@default`, and none of them calls
+  one (`ORM374`, `ORM508`, `ORM156`). Write the expression in the view, or call the function in the query that reads it.
 - A body only computes: it reads no query, aggregates no rows and reads no `session::` value (`ORM700`). Give it those as
   arguments.
 - A function does not call itself, directly or through others (`ORM701`, with the path), and what a call becomes has a limit

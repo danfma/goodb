@@ -1935,7 +1935,13 @@ internal sealed class ExpressionParser(
 
     // A check writes no call of a function of the database.
     private Expression? RefuseCall() =>
-        Report(DiagnosticDescriptors.FunctionNotCalledHere, Current, Current.Text, checkedBy);
+        Report(
+            DiagnosticDescriptors.FunctionNotCalledHere,
+            Current,
+            Current.Text,
+            checkedBy,
+            ReasonsOfNoCall.MayChange
+        );
 
     // Without the parenthesis it is no call, as in the 'a::int' of PostgreSQL.
     private bool NamesCall() =>
@@ -1961,7 +1967,8 @@ internal sealed class ExpressionParser(
                 DiagnosticDescriptors.FunctionNotCalledHere,
                 Current,
                 Current.Text + "::" + name.Text,
-                checkedBy
+                checkedBy,
+                ReasonsOfNoCall.MayChange
             );
         }
 

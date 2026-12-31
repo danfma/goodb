@@ -2100,7 +2100,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor FunctionNotCalledHere = new(
         id: "ORM374",
         title: "Function not called here",
-        messageFormat: "'{0}' is not called in {1}: the database asks there for what the declaration of a function does not say, that it gives the same result every time",
+        messageFormat: "'{0}' is not called in {1}: {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

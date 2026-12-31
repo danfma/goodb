@@ -276,6 +276,41 @@ public sealed class WrittenFunctionTests
     }
 
     [Test]
+    [Arguments("from o in Order select { o.id; n = net(o.total, o.discount) }")]
+    [Arguments("from o in Order where net(o.total, o.discount) > 1 select { o.id }")]
+    [Arguments("from o in Order let n = app.net(o.total, o.discount) select { o.id; n }")]
+    [Arguments("from o in Order select { o.id; n = given_back(net(o.total, o.discount)) }")]
+    [Arguments(
+        "from c in Customer select { c.id; n = count(from o in Order where net(o.total, o.discount) > 1 select o) }"
+    )]
+    public async Task A_view_calls_none(string body)
+    {
+        const string given = "function given_back(value: Decimal): Decimal = \"abs\"\n";
+
+        var result = GeneratedOutput.Run(
+            Schema + given + $"view Read {{ {body} }}\nquery q() {{ from r in Read select r }}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM374"]);
+
+        await Assert
+            .That(GeneratedOutput.Messages(result).Single())
+            .Contains("write the expression in the view");
+    }
+
+    [Test]
+    public async Task A_query_calls_one_over_a_view()
+    {
+        await Assert
+            .That(
+                Reported(
+                    "view Read { from o in Order select { o.id; o.total; o.discount } }\nquery q() { from r in Read select { v = net(r.total, r.discount) } }"
+                )
+            )
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task What_an_unused_let_reads_of_another_one_is_not_looked_into()
     {
         await Assert
