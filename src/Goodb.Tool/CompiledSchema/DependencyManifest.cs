@@ -48,9 +48,17 @@ internal static class DependencyManifest
 
             return version is null ? null : ReleaseVersion.From(version);
         }
-        catch (Exception exception) when (exception is JsonException or KeyNotFoundException)
+        catch (Exception exception)
+            when (exception
+                    is JsonException
+                        or KeyNotFoundException
+                        or InvalidOperationException
+                        or ArgumentException
+                        or IOException
+                        or UnauthorizedAccessException
+            )
         {
-            // Not a manifest that this tool knows: it says nothing about the version.
+            // Not a manifest that this tool can read: it says nothing about the version, and hides no other failure.
             return null;
         }
     }

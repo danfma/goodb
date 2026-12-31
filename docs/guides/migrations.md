@@ -162,8 +162,9 @@ goodb migration create --no-build
   `--framework` as that build, and remember that a schema changed after it is not seen. To run several `goodb` commands
   at once over one project, build the project once first and pass `--no-build` to each command so concurrent builds do
   not contend over the same output files.
-- After an update of the packages of Goodb, build the project again before you use `--no-build`. The tool refuses what an
-  earlier version built, and says which version that was.
+- After an update of the packages of Goodb, build the project again before you use `--no-build`. When an
+  earlier version built it, the tool refuses it and says which version that was. An older project that it refers to is
+  named when it cannot be loaded.
 - A project with several target frameworks needs `--framework`.
 - When the build fails, the tool shows its errors and ends with the exit code of the build.
 
@@ -882,6 +883,7 @@ be reached, a refused command, a `Diverged` history, or a warning or an error un
 | --- | --- |
 | `has no Goodb schema` | Run it for the project that has the `.goql` files, or one that refers to it |
 | `was built against Goodb.Abstractions …` | Install the same version of `Goodb.Tool` as the project's Goodb packages (or from the same sources in local development) |
+| `was built with Goodb.Abstractions …`, `may have been built with another version of Goodb` | Build the project, or the one that is named, again with packages of the version of the tool |
 | `which the tool cannot load` | The project targets a newer .NET than the tool runs on, or not .NET at all |
 
 The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-alpha.1` is not

@@ -49,10 +49,12 @@ public sealed class OlderBinaryUseCases
         var stale = await solution.GoodbAsync("App", "migration", command, "--no-build");
 
         await Assert.That(stale.ExitCode).IsNotEqualTo(0).Because(stale.Transcript);
+
         await Assert
             .That(stale.Error)
             .Contains($"'App' was built with Goodb.Abstractions {Earlier}")
             .Because(stale.Transcript);
+
         await Assert.That(stale.Error).Contains($"this tool has {Current}");
         await Assert.That(stale.Error).Contains("Build it again");
         await Assert.That(stale.Error).DoesNotContain("TypeLoadException");
@@ -80,20 +82,48 @@ public sealed class OlderBinaryUseCases
         var stale = await solution.GoodbAsync("App", "migration", "create", "--no-build");
 
         await Assert.That(stale.ExitCode).IsNotEqualTo(0).Because(stale.Transcript);
+
         await Assert
             .That(stale.Error)
             .Contains($"'Entities' was built with Goodb.Abstractions {Earlier}")
             .Because(stale.Transcript);
+
         await Assert.That(stale.Error).Contains("Build it again");
         await Assert.That(stale.Error).Contains("TypeLoadException");
+
+        // JSON that is no manifest does not hide the failure.
+        var manifest = Directory
+            .GetFiles(
+                solution.PathOf("Entities", "bin"),
+                "*.deps.json",
+                SearchOption.AllDirectories
+            )
+            .Single();
+
+        await File.WriteAllTextAsync(manifest, "[]");
+        var unknown = await solution.GoodbAsync("App", "migration", "create", "--no-build");
+
+        await Assert.That(unknown.Error).Contains("TypeLoadException").Because(unknown.Transcript);
+
+        await Assert.That(unknown.Error).Contains("may have been built with another version");
     }
 
     [Test]
-    public async Task Without_a_manifest_the_failure_says_what_may_be_wrong()
+    [Arguments("Goodb.Abstractions.Gone", "TypeLoadException")]
+    [Arguments("Goodb.Abstractions.Mapping.DecimalPlaces", "MissingMethodException")]
+    public async Task Without_a_manifest_the_failure_says_what_may_be_wrong(
+        string type,
+        string failure
+    )
     {
         using var solution = await SolutionWithBothVersionsAsync();
         AddProject(solution, "App", UserSolution.Tasks);
-        solution.Write("App/Start.cs", CallsWhatIsGone);
+
+        solution.Write(
+            "App/Start.cs",
+            CallsWhatIsGone.Replace("Goodb.Abstractions.Gone", type, StringComparison.Ordinal)
+        );
+
         await BuildAsync(solution, "App", "-p:GenerateDependencyFile=false");
 
         UseVersion(solution, Current);
@@ -102,19 +132,22 @@ public sealed class OlderBinaryUseCases
         var stale = await solution.GoodbAsync("App", "migration", "create", "--no-build");
 
         await Assert.That(stale.ExitCode).IsNotEqualTo(0).Because(stale.Transcript);
-        await Assert.That(stale.Error).Contains("TypeLoadException").Because(stale.Transcript);
+        await Assert.That(stale.Error).Contains(failure).Because(stale.Transcript);
+
         await Assert
             .That(stale.Error)
             .Contains("may have been built with another version of Goodb");
+
         await Assert.That(stale.Error).Contains(Current);
     }
 
-    // A feed with Goodb.Abstractions as it is, and with an earlier version that has a type more. The numbers of both
-    // assemblies are the same, as in two previews.
+    // A feed with Goodb.Abstractions as it is, and with an earlier version that has a type and a method more. The numbers
+    // of both assemblies are the same, as in two previews.
     private static async Task<UserSolution> SolutionWithBothVersionsAsync()
     {
         var solution = new UserSolution();
-        var sources = Path.GetDirectoryName(Repository.Source("Goodb.Abstractions"));
+        var sources = Path.GetDirectoryName(Repository.Source("Goodb.Abstractions"))!;
+        var kept = Path.Combine(sources, "Mapping", "DecimalPlaces.cs");
 
         solution.Write(
             "Abstractions/Goodb.Abstractions.csproj",
@@ -128,15 +161,38 @@ public sealed class OlderBinaryUseCases
               </PropertyGroup>
               <ItemGroup>
                 <Compile Include="{sources}/**/*.cs" Exclude="{sources}/bin/**;{sources}/obj/**" />
-                <Compile Remove="Gone.cs" Condition="'$(Version)' != '{Earlier}'" />
+                <Compile Remove="Earlier/**" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(Version)' == '{Earlier}'">
+                <Compile Remove="{kept}" />
+                <Compile Include="Earlier/*.cs" />
               </ItemGroup>
             </Project>
             """
         );
 
         solution.Write(
-            "Abstractions/Gone.cs",
-            "namespace Goodb.Abstractions; public static class Gone { public static void Call() { } }"
+            "Abstractions/Earlier/Gone.cs",
+            """
+            namespace Goodb.Abstractions;
+
+            public static class Gone
+            {
+                public static void Call() { }
+            }
+            """
+        );
+
+        const string opening = "public static class DecimalPlaces\n{";
+        var source = await File.ReadAllTextAsync(kept);
+
+        solution.Write(
+            "Abstractions/Earlier/DecimalPlaces.cs",
+            source.Replace(
+                opening,
+                opening + "\npublic static void Call() { }",
+                StringComparison.Ordinal
+            )
         );
 
         foreach (var version in new[] { Earlier, Current })
@@ -151,13 +207,20 @@ public sealed class OlderBinaryUseCases
             );
         }
 
+        // The published package of the same version never stands in for the one of the sources.
         solution.Write(
             "nuget.config",
             """
             <configuration>
               <packageSources>
+                <clear />
                 <add key="local" value="feed" />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
               </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local"><package pattern="Goodb.*" /></packageSource>
+                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
             </configuration>
             """
         );
