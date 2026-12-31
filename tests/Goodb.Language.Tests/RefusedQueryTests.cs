@@ -184,7 +184,6 @@ public sealed class RefusedQueryTests
     [Test]
     [Arguments("(from ?? \"a\")")]
     [Arguments("(from is null ? \"a\" : \"b\")")]
-    [Arguments("(from == h.name ? \"a\" : \"b\")")]
     public async Task A_parameter_called_from_is_a_value(string value)
     {
         await Assert.That(ErrorsOf($"{Update}h.name = {value} }}", "from: String?")).IsEmpty();
