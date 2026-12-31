@@ -24,7 +24,7 @@ internal sealed partial class UnitParser
         }
 
         var written = TextBetween(_tokens[typeStart], _tokens[_pos - 1]);
-        var question = _tokens.Skip(typeStart).Take(_pos - typeStart).LastOrDefault(IsQuestion);
+        var question = _tokens.GetRange(typeStart, _pos - typeStart).LastOrDefault(IsQuestion);
         var isRemoved = removed is not null;
 
         var parameter = WithDefault(
