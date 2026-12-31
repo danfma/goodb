@@ -53,6 +53,9 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// <summary>Whether these are rules inside a <c>rules</c> block or <c>alter entity</c> (085), rather than annotations before <c>entity</c>.</summary>
     public bool IsRuleBlock { get; init; }
 
+    /// <summary>Whether the rules are those of a materialized view (099), which has no <c>check</c> and no policy.</summary>
+    public bool IsOfAView { get; init; }
+
     /// <summary>Whether this target stands inside a <c>record</c> (048), which has no <c>rules</c> block or key/default/index annotations.</summary>
     public bool IsInRecord { get; init; }
 

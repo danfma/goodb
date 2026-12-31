@@ -102,6 +102,48 @@ public sealed class ViewEditorTests
         await Assert.That(read.Diagnostics.Count).IsEqualTo(written == "view" ? 2 : 1);
     }
 
+    // As those of an entity: nothing is said of the members, nor of who reads the view.
+    [Test]
+    [Arguments("rules", "ORM001")]
+    [Arguments("rules {", "ORM001, ORM001, ORM622")]
+    [Arguments("rules { primary", "ORM001, ORM001, ORM036")]
+    [Arguments("rules { primary(", "ORM001, ORM001, ORM001")]
+    [Arguments("rules { primary(amount", "ORM001, ORM001, ORM001")]
+    [Arguments("rules { primary(amount) }", "ORM001")]
+    public async Task Rules_half_written_are_told_as_they_are_written(string rules, string expected)
+    {
+        var said = Check(
+            $"@materialized view Large {{ from s in Sale select {{ s.amount }} {rules}"
+        ).Diagnostics;
+
+        await Assert
+            .That(
+                string.Join(", ", said.Select(x => x.Descriptor.Id).Order(StringComparer.Ordinal))
+            )
+            .IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task A_member_that_its_rules_name_is_that_of_the_select()
+    {
+        var text =
+            $"{Schema}\n\n@materialized view Large {{ from s in Sale select {{ s.amount; memo = s.note }} rules {{ index(memo) }} }}";
+
+        var names = new NameIndex();
+
+        ProjectCheck.Run(
+            [new ProjectFile("app.goql", text)],
+            new ProjectSettings("", "", NamingConvention.SnakeCase, default),
+            names
+        );
+
+        var used = names.At("app.goql", text.IndexOf("(memo)", StringComparison.Ordinal) + 1)!;
+
+        await Assert
+            .That(used.Declaration!.TextSpan.Start)
+            .IsEqualTo(text.IndexOf("memo = s.note", StringComparison.Ordinal));
+    }
+
     [Test]
     public async Task One_of_an_unknown_entity_is_told_that_alone()
     {

@@ -167,4 +167,53 @@ public sealed class CompletionViewTests
         ProjectCheck
             .Run([new ProjectFile("/sample/a.goql", text)], RepositoryProjects.Settings)
             .Diagnostics.All(x => !x.IsError);
+
+    [Test]
+    [Arguments("@|")]
+    [Arguments("@| view Kept { from s in Sale select { s.id } }")]
+    public async Task What_keeps_its_rows_is_offered_before_it(string declaration)
+    {
+        await Assert
+            .That(Asked.Labels(Sales + declaration))
+            .Contains("materialized")
+            .And.Contains("table");
+    }
+
+    [Test]
+    [Arguments("@| external view Kept { id: Int }")]
+    [Arguments("@| entity Kept { id: Int @primary }")]
+    public async Task What_keeps_its_rows_is_not_offered_before_another(string declaration)
+    {
+        await Assert.That(Asked.Labels(Sales + declaration)).DoesNotContain("materialized");
+    }
+
+    [Test]
+    public async Task The_rules_are_offered_after_the_query_of_one_that_keeps_its_rows()
+    {
+        const string query = "view Kept { from s in Sale select { s.id } |";
+
+        await Assert.That(Asked.Labels($"{Sales}@materialized {query} }}")).Contains("rules");
+        await Assert.That(Asked.Labels($"{Sales}{query} }}")).DoesNotContain("rules");
+    }
+
+    [Test]
+    public async Task Its_rules_offer_a_key_and_indexes_over_its_members()
+    {
+        const string kept =
+            "@materialized view Kept { from s in Sale select { s.id; twice = s.amount * 2 } rules { ";
+
+        await Assert
+            .That(Asked.Labels($"{Sales}{kept}| }} }}"))
+            .Contains("primary")
+            .And.Contains("unique")
+            .And.Contains("index")
+            .And.DoesNotContain("check")
+            .And.DoesNotContain("policy");
+
+        await Assert
+            .That(Asked.Labels($"{Sales}{kept}primary(|) }} }}"))
+            .Contains("id")
+            .And.Contains("twice")
+            .And.DoesNotContain("amount");
+    }
 }

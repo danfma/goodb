@@ -146,9 +146,7 @@ internal sealed class ViewResolution(
 
         var naming = project.Settings.Naming;
 
-        var refused = ProblemsOfNames(model, naming)
-            .Concat(MaterializedViewRules.ProblemsOfRules(model, project))
-            .ToList();
+        var refused = ProblemsOfNames(model, naming).ToList();
 
         if (refused.Count > 0)
         {
@@ -157,6 +155,7 @@ internal sealed class ViewResolution(
             return null;
         }
 
+        var problemsOfRules = MaterializedViewRules.ProblemsOfRules(model, project).ToList();
         var catalog = new EntityCatalog(project, unitNamespace: string.Empty);
 
         var seen = new CatalogEntity(
@@ -188,17 +187,22 @@ internal sealed class ViewResolution(
             Tables = tables,
             ReadsViews = readsViews,
             OwnExternalReads = project.ExternalAmong(tables),
-            Indexes = IndexDefinitions.Of(
-                model,
-                name.Name,
-                project.Targets,
-                naming,
-                new DeclaredFunctions(view.Schema.ModuleName, project.Functions.Find)
-            ),
+            // A rule that names what is not there makes no index.
+            Indexes =
+                problemsOfRules.Count == 0
+                    ? IndexDefinitions.Of(
+                        model,
+                        name.Name,
+                        project.Targets,
+                        naming,
+                        new DeclaredFunctions(view.Schema.ModuleName, project.Functions.Find)
+                    )
+                    : [],
             ReadsClock = readsClock || readsViews.Any(x => x.ReadsClock),
         };
 
         // Its members are known all the same, so that the units that read it are read.
+        _problems.AddRange(problemsOfRules);
         _problems.AddRange(MaterializedViewRules.Problems(resolved, project));
 
         return resolved;

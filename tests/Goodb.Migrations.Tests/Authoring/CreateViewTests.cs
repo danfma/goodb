@@ -99,6 +99,35 @@ public class CreateViewTests
     }
 
     [Test]
+    public async Task One_that_keeps_its_rows_is_written_with_its_annotation_and_its_rules()
+    {
+        const string kept =
+            "\n@materialized @table(\"paid\")\nview PaidSale {\n  from s in Sale\n  select { s.shop; s.amount }\n\n  rules { index(amount desc) }\n}";
+
+        var before = Schemas.Created([], Sales + Paid);
+        var text = Schemas.Created([before], Sales + kept);
+        var other = kept.Replace(" desc", "", StringComparison.Ordinal);
+        var plain = kept.Replace("@materialized ", "", StringComparison.Ordinal)
+            .Replace("\n\n  rules { index(amount desc) }", "", StringComparison.Ordinal);
+
+        await Assert
+            .That(text)
+            .IsEqualTo(
+                "module sales\n\nalter @materialized @table(\"paid\") view PaidSale {\n  from s in Sale\n  select { s.shop; s.amount }\n\n  rules { index(amount desc) }\n}\n"
+            );
+
+        await Assert.That(Schemas.Created([before, text], Sales + kept)).IsEmpty();
+
+        await Assert
+            .That(Schemas.Created([before, text], Sales + other))
+            .Contains("rules { index(amount) }");
+
+        await Assert
+            .That(Schemas.Created([before, text], Sales + plain))
+            .StartsWith("module sales\n\nalter @table(\"paid\") view PaidSale {");
+    }
+
+    [Test]
     public async Task A_text_over_two_lines_keeps_its_lines()
     {
         const string View =

@@ -27,6 +27,12 @@ internal static class AnnotationTelling
                     + "{table}_{column}_fkey. Its columns and its target are those of the reference; "
                     + "'@when_deleted' says its ON DELETE action."
             ),
+            AnnotationCatalog.Materialized => (
+                "@materialized",
+                "The view keeps its rows on PostgreSQL (CREATE MATERIALIZED VIEW): a query reads those of the last "
+                    + "'refresh', and 'rules' gives it a key and indexes. It has no row security, so it is refused over "
+                    + "a table with a policy. On SQLite it is a view as any other, whose rows are the present ones."
+            ),
             _ => null,
         };
 
@@ -35,7 +41,8 @@ internal static class AnnotationTelling
         {
             "primary" => (
                 "primary(member, ... [, name: \"...\"])",
-                "Declares a composite primary key of the entity over the named members."
+                "Declares a composite primary key of the entity over the named members. "
+                    + "Of a materialized view it is a unique index, and no key."
             ),
             AnnotationCatalog.Unique => (
                 "unique(member, ... [, where: condition] [, name: \"...\"])",

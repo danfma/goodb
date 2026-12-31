@@ -331,6 +331,7 @@ internal static class DeclarationAnnotations
         IReadOnlyCollection<string> written
     ) =>
         AppliesToTarget(definition, target)
+        && !(target.IsOfAView && ViewRulesBlock.IsOfATableAlone(definition.Name))
         && (!target.IsEntity || target.IsRuleBlock || definition.Name == AnnotationCatalog.Table)
         && (MayRepeat(definition, target) || !written.Contains(definition.Name));
 

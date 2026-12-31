@@ -116,6 +116,26 @@ public class ViewReplayTests
     }
 
     [Test]
+    [Arguments(
+        "create session tenant: Int\nalter entity Sale { add postgres::policy(id == session::tenant) }"
+    )]
+    [Arguments(
+        "create session tenant: Int\nalter entity Shop { add postgres::policy(id == session::tenant) }\nalter view PaidSale { from s in Sale select { s.shop; name = s.shop.name } }\nalter @materialized view Kept { from p in PaidSale select { p.name } }"
+    )]
+    public async Task A_policy_that_comes_under_one_that_keeps_its_rows_is_refused(string change)
+    {
+        const string kept =
+            "module sales\ncreate @materialized view Kept { from p in PaidSale select { p.amount } rules { index(amount) } }";
+
+        var told = Replayed.Said(Created, kept, "module sales\n" + change);
+
+        await Assert.That(Replayed.Said(Created, kept)).IsEmpty();
+        await Assert.That(told).Contains("ORM236 0003");
+        await Assert.That(told).Contains("'Kept' is materialized and reads 'sales.S");
+        await Assert.That(told).Contains("which has a policy");
+    }
+
+    [Test]
     [Arguments("create view V")]
     [Arguments("create view V {")]
     [Arguments("create view V { from s in Sale }")]

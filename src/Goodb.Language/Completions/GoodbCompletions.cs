@@ -164,7 +164,12 @@ internal static class GoodbCompletions
         List<SchemaModel> schemas =
         [
             .. files.Where(x => x.Path != question.Path).Select(x => x.Schema),
-            WithWhatWasLost(schema, before),
+            // What is half written is an error, which withholds nothing from who completes it: a view (099) has its members
+            // by the entities of its file.
+            WithWhatWasLost(schema, before) with
+            {
+                Diagnostics = new EquatableArray<DiagnosticInfo>([]),
+            },
         ];
 
         var entities = ProjectEntities.Of(

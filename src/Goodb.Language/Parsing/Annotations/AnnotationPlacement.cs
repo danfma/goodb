@@ -95,6 +95,11 @@ internal static class AnnotationPlacement
         {
             var named = RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name);
 
+            if (target.IsOfAView)
+            {
+                return $"{named} of a view says which members: write '{definition.Name}(a, b)' in the 'rules' block of 'view {target.Name}'";
+            }
+
             return $"{named} over an entity says which members: write '{definition.Name}(a, b)' in "
                 + $"the 'rules' block of 'entity {target.Name}', or '@{definition.Name}' after the type of the member";
         }

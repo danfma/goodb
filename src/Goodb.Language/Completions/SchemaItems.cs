@@ -13,12 +13,13 @@ internal static class SchemaItems
 {
     public static IEnumerable<Completion> Annotations(ExpectedAnnotation expected)
     {
-        // Where no declaration follows yet, an annotation may be of an entity or of a member.
+        // Where no declaration follows yet, an annotation may be of an entity, of a view or of a member.
         var targets = expected.Target is { } known
             ? [known]
             : new[]
             {
                 new AnnotationTarget(DeclarationKind.Entity, "entity"),
+                new AnnotationTarget(DeclarationKind.View, "view"),
                 new AnnotationTarget(DeclarationKind.Member, "member"),
             };
 

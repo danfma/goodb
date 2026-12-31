@@ -51,6 +51,11 @@ internal static class ViewRulesBlock
         return IndexesOf(tokens, view, rules);
     }
 
+    /// <summary>Whether the rule is one that a table has and a materialized view has not.</summary>
+    public static bool IsOfATableAlone(string rule) =>
+        rule == AnnotationCatalog.Policy
+        || AnnotationCatalog.Find(rule)?.Constraint == ConstraintKind.Check;
+
     // After the '}' of a 'select', so that 'select rules { … }' of a row of that name is a projection.
     private static bool StartsRules(TokenStream tokens) =>
         tokens.Previous.Kind is TokenKind.RightBrace or TokenKind.Semicolon
@@ -63,7 +68,7 @@ internal static class ViewRulesBlock
     )
     {
         MemberNamesInAnnotations.Say(tokens.Said, rules, view, isOfEntity: true);
-        var refused = rules.Where(IsOfATableAlone).ToList();
+        var refused = rules.Where(x => IsOfATableAlone(x.Name)).ToList();
 
         foreach (var rule in refused)
         {
@@ -78,7 +83,11 @@ internal static class ViewRulesBlock
         var declared = DeclarationAnnotations.Read(
             tokens,
             [.. rules.Except(refused)],
-            new AnnotationTarget(DeclarationKind.Entity, view) { IsRuleBlock = true }
+            new AnnotationTarget(DeclarationKind.Entity, view)
+            {
+                IsRuleBlock = true,
+                IsOfAView = true,
+            }
         );
 
         return new EquatableArray<IndexModel>([
@@ -86,10 +95,6 @@ internal static class ViewRulesBlock
             .. declared.Indexes,
         ]);
     }
-
-    private static bool IsOfATableAlone(Annotation rule) =>
-        rule.Name == AnnotationCatalog.Policy
-        || AnnotationCatalog.Find(rule.Name)?.Constraint == ConstraintKind.Check;
 
     // PostgreSQL has no constraint of a materialized view, and a unique index says the same.
     private static IndexModel AsIndex(ConstraintModel key) =>
