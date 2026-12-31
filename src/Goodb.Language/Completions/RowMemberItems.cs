@@ -26,6 +26,9 @@ internal static class RowMemberItems
         var members = expected.Use switch
         {
             RowMemberUse.Selection => MemberItems.Properties(entity, subject),
+            RowMemberUse.Projection => MemberItems
+                .Properties(entity, subject)
+                .Concat(MemberItems.References(entity, subject)),
             RowMemberUse.LoneSelection => MemberItems
                 .Properties(entity, subject)
                 .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),
@@ -51,7 +54,9 @@ internal static class RowMemberItems
             );
 
         // What looks like a list of members of the row may go on to be a result of named values.
-        return expected.Use == RowMemberUse.Selection && !expected.IsQualified
+        return
+            expected.Use is RowMemberUse.Selection or RowMemberUse.Projection
+            && !expected.IsQualified
             ? written.Concat(OtherNames(expected))
             : written;
     }

@@ -61,4 +61,31 @@ public sealed class CompletionViewTests
             .DoesNotContain("Big")
             .And.Contains("Sold");
     }
+
+    [Test]
+    [Arguments("view Other { from l in Line select { l.id; l.| } }")]
+    [Arguments("query q() { from l in Line select { l.id; l.| } }")]
+    public async Task A_reference_is_offered_as_what_is_selected(string unit)
+    {
+        const string Lines = "entity Line { id: Int @primary; sale: Sale; note: String }\n";
+
+        await Assert.That(Asked.Labels(Sales + Lines + unit)).Contains("sale").And.Contains("note");
+    }
+
+    [Test]
+    public async Task A_reference_is_not_offered_as_what_is_returned()
+    {
+        const string Lines = "entity Line { id: Int @primary; sale: Sale; note: String }\n";
+
+        await Assert
+            .That(
+                Asked.Labels(
+                    Sales
+                        + Lines
+                        + "mutation m() { delete Line l where l.id == 1 returning { l.id; l.| } }"
+                )
+            )
+            .Contains("note")
+            .And.DoesNotContain("sale");
+    }
 }

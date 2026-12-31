@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Editors — completion offers a reference where a member is selected
+
+- In `select { a.title; a.| }`, of a query or of a `view`, the references of the row are offered with its values. They were
+  left out, though `a.writer` may be selected.
+
 ### Break — a parameter says what it is when it is left out, and `optional` is gone (100, #252)
 
 `?` says that the value of a parameter may be missing, and `=` what it is when the caller leaves it out.

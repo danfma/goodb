@@ -4942,7 +4942,7 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (ExpectsRowMember(alias, RowMemberUse.Selection, written))
+            if (ExpectsRowMember(alias, RowMemberUse.Projection, written))
             {
                 continue;
             }

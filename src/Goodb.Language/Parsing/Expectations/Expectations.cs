@@ -416,6 +416,9 @@ internal enum RowMemberUse
 {
     Selection,
 
+    /// <summary>The members of a <c>select</c>, where a reference may stand for its key, as none may in a <c>returning</c>.</summary>
+    Projection,
+
     /// <summary>The one member that a <c>returning</c> gives where there may be no row, which is not an optional one.</summary>
     LoneSelection,
     Insert,
