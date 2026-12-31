@@ -21,6 +21,8 @@
   the other key stayed in the database. The key of the schema now stays until the SQL runs. When the part takes another
   type, `apply` drops the key before, as it did, and makes no other.
 - A database that such a migration ran on may still have that key of one column. Drop it by hand.
+- A `declare` that is not applied yet and drops `enrollment_student_id_fkey` for that reason has to drop the key of the
+  schema instead, with `IF EXISTS` where the part takes another type.
 
 ### Migrations — a shared part that changes on both sides is planned (#162)
 

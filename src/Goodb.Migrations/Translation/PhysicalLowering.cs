@@ -626,12 +626,12 @@ internal static class PhysicalLowering
                 && HasWhatItRefersTo(model, member, referred, convention)
             )
             {
-                // The key of one that does not fit yet waits too, over the columns that it had: one that the database
-                // has stays as it is, and none is made of what the reference falls back to.
-                var isWaiting = waiting.TryGetValue(member.Name, out var had);
+                // The key of one that does not fit yet waits too, over the columns that it fits with: one that the
+                // database has stays as it is, and none is made of what the reference falls back to.
+                var isWaiting = waiting.TryGetValue(member.Name, out var fitting);
 
                 (isThere && !isWaiting ? foreignKeys : awaited).Add(
-                    ForeignKeyOf(model, member, had ?? parts, there, convention)
+                    ForeignKeyOf(model, member, fitting ?? parts, there, convention)
                 );
             }
 

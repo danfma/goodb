@@ -44,7 +44,7 @@ internal sealed record PhysicalForeignKey(
 /// columns among them. Which of them a database keeps is for <see cref="IDatabaseTranslation"/> to say.
 /// </param>
 /// <param name="References">The members that are live references, with a foreign key or waiting. One whose target has no
-/// constraint over what it shares, or over what it named where it last fitted, has no foreign key, and is not among
+/// constraint over what it shares, or over what it names where it fits, has no foreign key, and is not among
 /// them: a database that has its key drops it.</param>
 /// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
 internal sealed record PhysicalTable(
