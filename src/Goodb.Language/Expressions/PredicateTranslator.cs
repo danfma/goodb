@@ -587,9 +587,18 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        return function == LanguageFunctions.HasKey ? HasKey(call)
-            : function.Text is { } text ? Texts.Function(call, text)
-            : new Operand(new NowExpr(), function.Result) { Input = call.Written + "()" };
+        return function switch
+        {
+            { Text: { } text } => Texts.Function(call, text),
+            _ when function == LanguageFunctions.HasKey => HasKey(call),
+            _ when function == LanguageFunctions.Now => new Operand(new NowExpr(), function.Result)
+            {
+                Input = call.Written + "()",
+            },
+            _ => throw new System.InvalidOperationException(
+                $"'{function.Name}' is a function of the language that is not translated."
+            ),
+        };
     }
 
     private bool TakesAsMany(FunctionExpression call, LanguageFunction function)

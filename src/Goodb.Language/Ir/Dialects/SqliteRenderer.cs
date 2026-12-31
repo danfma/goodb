@@ -274,6 +274,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     private const string LastMicrosecond = "9999-12-31 23:59:59.999999";
 
+    // The same characters as PostgreSQL trims.
+    private const string WhiteSpace =
+        "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
     private const string FirstDate = "0001-01-01";
 
     private const string LastDate = "9999-12-31";
@@ -650,11 +653,31 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "goodb_decimal_neg(" + operand + ")"
             : base.RenderNegation(negation, operand);
 
+    // LIKE ignores the case of ASCII letters, so texts are searched with instr and substr, which compare bytes.
     protected override string RenderTextFunction(
         TextFunction function,
         string text,
         string argument
-    ) => LanguageFunctions.SqlOf(function).Sqlite(text, argument);
+    ) =>
+        function switch
+        {
+            TextFunction.Contains => "(instr(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "(instr(" + text + ", " + argument + ") = 1)",
+            // SQLite cannot read a text backwards. The subquery names the text and the argument, so that each is
+            // written once, however deep they are nested. A start before the text takes less than the argument is
+            // long, so it never matches.
+            TextFunction.EndsWith =>
+                "(SELECT substr(\"v\", length(\"v\") - length(\"s\") + 1) = \"s\" FROM (SELECT "
+                    + text
+                    + " AS \"v\", "
+                    + argument
+                    + " AS \"s\") AS \"__end\")",
+            TextFunction.ByteLength => "length(" + text + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
 
     // A date and a time are a text of one width, 'yyyy-MM-dd HH:mm:ss.ffffff'. A time alone is stored with another number
     // of digits, which a function of the provider writes.

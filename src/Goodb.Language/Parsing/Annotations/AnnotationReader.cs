@@ -1246,20 +1246,13 @@ internal static class AnnotationReader
             new OldForm(
                 location,
                 $"{library.Text}::{called.Text}()",
-                DeclaresItsOwn(tokens, called.Text)
-                    ? LanguageFunctions.Now.Qualified + "()"
-                    : MemberDefault.Clock
+                // Another file of the module may declare a 'now', and this is right with it and without it.
+                LanguageFunctions.Now.Qualified + "()"
             ).Problem()
         );
 
         return new AnnotationArgument(name, MemberDefault.Clock, TokenKind.DoubleColon);
     }
-
-    // Of the file alone, which is all that is read here.
-    private static bool DeclaresItsOwn(TokenStream tokens, string function) =>
-        tokens
-            .Tokens.Zip(tokens.Tokens.Skip(1), (x, y) => (Word: x, Name: y))
-            .Any(x => x.Word.Text == "function" && x.Name.Text == function);
 
     // A function of the database (042) is what '@default' alone takes (066), and a value of the session has no '()'.
     private static AnnotationArgument? RefuseDatabaseCall(

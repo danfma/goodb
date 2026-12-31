@@ -13,14 +13,6 @@ internal sealed record LanguageParameter(string Name, string? Type)
     public string Written => Type is null ? Name : Name + ": " + Type;
 }
 
-/// <summary>What a function of a text is in each database, over operands that are already written.</summary>
-/// <param name="PostgreSql">Its SQL in PostgreSQL; the second operand is empty for one that takes a text alone.</param>
-/// <param name="Sqlite">Its SQL in SQLite.</param>
-internal sealed record TextFunctionSql(
-    System.Func<string, string, string> PostgreSql,
-    System.Func<string, string, string> Sqlite
-);
-
 /// <summary>A function of the language (105).</summary>
 /// <param name="Name">Its name, which a module may give a function of its own.</param>
 /// <param name="Parameters">What it takes, in order.</param>
@@ -56,19 +48,13 @@ internal sealed record LanguageFunction(
 
 /// <summary>
 /// The functions of the language (105). This is the only table of them: the parser, the translators, a completion, a
-/// hover and the messages ask it which there are, what each takes and what SQL it is.
+/// hover and the messages ask it which there are and what each takes. The SQL of one is that of its <see
+/// cref="TextFunction"/>, which the renderer of each database writes.
 /// </summary>
 internal static class LanguageFunctions
 {
     /// <summary>What stands before the <c>.</c> of a call that is always one of the language.</summary>
     public const string Library = "std";
-
-    // What C# trims (char.IsWhiteSpace); PostgreSQL and SQLite trim spaces alone by themselves.
-    private const string PostgreSqlWhiteSpace =
-        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
-
-    private const string SqliteWhiteSpace =
-        "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
 
     /// <summary>The clock of the database.</summary>
     public static LanguageFunction Now { get; } =
@@ -138,48 +124,6 @@ internal static class LanguageFunctions
         Now,
     ];
 
-    private static readonly Dictionary<string, LanguageFunction> ByName = All.ToDictionary(
-        x => x.Name,
-        System.StringComparer.Ordinal
-    );
-
-    // LIKE ignores the case of ASCII letters in SQLite, so texts are searched with what compares their bytes.
-    private static readonly Dictionary<TextFunction, TextFunctionSql> Sql = new Dictionary<
-        TextFunction,
-        TextFunctionSql
-    >
-    {
-        [TextFunction.ToUpper] = Same(text => $"upper({text})"),
-        [TextFunction.ToLower] = Same(text => $"lower({text})"),
-        [TextFunction.Trim] = new(
-            (text, _) => $"btrim({text}, {PostgreSqlWhiteSpace})",
-            (text, _) => $"trim({text}, {SqliteWhiteSpace})"
-        ),
-        [TextFunction.Length] = Same(text => $"length({text})"),
-        [TextFunction.ByteLength] = new(
-            (bytes, _) => $"octet_length({bytes})",
-            (bytes, _) => $"length({bytes})"
-        ),
-        [TextFunction.Contains] = new(
-            (text, sought) => $"(strpos({text}, {sought}) > 0)",
-            (text, sought) => $"(instr({text}, {sought}) > 0)"
-        ),
-        [TextFunction.StartsWith] = new(
-            (text, sought) => $"starts_with({text}, {sought})",
-            (text, sought) => $"(instr({text}, {sought}) = 1)"
-        ),
-        // A suffix is a prefix of the text read backwards: 'right' would write the argument twice, which doubles the
-        // statement with every level it is nested in. SQLite cannot read a text backwards, so a subquery names the text
-        // and the argument, and each is written once. A start before the text takes less than the argument is long, so
-        // it never matches.
-        [TextFunction.EndsWith] = new(
-            (text, sought) => $"starts_with(reverse({text}), reverse({sought}))",
-            (text, sought) =>
-                "(SELECT substr(\"v\", length(\"v\") - length(\"s\") + 1) = \"s\" FROM (SELECT "
-                + $"{text} AS \"v\", {sought} AS \"s\") AS \"__end\")"
-        ),
-    };
-
     /// <summary>The function that took the place of a method, or null; that of <c>Contains</c> depends on the type.</summary>
     public static LanguageFunction? InPlaceOf(string method) =>
         method switch
@@ -194,8 +138,7 @@ internal static class LanguageFunctions
             _ => null,
         };
 
-    public static LanguageFunction? Find(string name) =>
-        ByName.TryGetValue(name, out var function) ? function : null;
+    public static LanguageFunction? Find(string name) => All.FirstOrDefault(x => x.Name == name);
 
     /// <summary>Whether <paramref name="value"/> is the clock and nothing more, parentheses aside.</summary>
     public static bool IsClock(Expression? value) =>
@@ -203,18 +146,12 @@ internal static class LanguageFunctions
         && call.Library == Library
         && call.Name == Now.Name;
 
-    /// <summary>What a function of a text is in each database.</summary>
-    public static TextFunctionSql SqlOf(TextFunction function) => Sql[function];
-
     /// <summary>What an author is told about a function that the language does not have.</summary>
     public static string Unknown(string name) =>
         $"'{Library}.{name}' does not exist; the functions of the language are {Names}";
 
     /// <summary>All of them, as a message lists them.</summary>
     public static string Names => string.Join(", ", All.Select(x => $"'{x.Name}'"));
-
-    private static TextFunctionSql Same(System.Func<string, string> sql) =>
-        new((text, _) => sql(text), (text, _) => sql(text));
 
     private static LanguageFunction OfText(string name, TextFunction function, string summary) =>
         new(name, [new("text", "String")], GoodbType.String, summary)

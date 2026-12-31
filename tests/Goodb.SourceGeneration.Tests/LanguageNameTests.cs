@@ -24,6 +24,23 @@ public sealed class LanguageNameTests
 
         """;
 
+    // Another file of the module may declare a 'now', which is not read where the annotation is.
+    [Test]
+    public async Task The_old_clock_of_a_default_is_told_with_the_one_of_the_language()
+    {
+        var diagnostics = Filled.DiagnosticsOfSchemas(
+            (
+                "schema/a.goql",
+                "module app\nentity Item { id: Int @primary; at: DateTime @default(std::now()) }"
+            ),
+            ("schema/b.goql", "module app\nfunction now(): DateTime = \"own_now\"")
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("ORM105");
+        await Assert.That(diagnostics[0]).Contains("write 'std.now()'");
+    }
+
     [Test]
     [Arguments("query q(#: String) { from p in Post where p.title == # select p }")]
     [Arguments("query q() { from # in Post select # }")]

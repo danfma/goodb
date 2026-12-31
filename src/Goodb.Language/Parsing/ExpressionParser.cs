@@ -385,13 +385,13 @@ internal sealed class ExpressionParser(
             return Fail(start, "'in' takes a list, or a member that is a collection of values");
         }
 
+        // The parentheses that 'in' asks for are of the text, and none of the SQL.
+        var written = IsLooserThanIn(sought.Unwrapped) ? sought.Unwrapped : sought;
+
         var contains = new CallExpression(
             collection,
             "Contains",
-            // The parentheses that 'in' asks for are of the text, and none of the SQL.
-            new EquatableArray<Expression>([
-                IsLooserThanIn(sought.Unwrapped) ? sought.Unwrapped : sought,
-            ]),
+            new EquatableArray<Expression>([written]),
             location
         )
         {
@@ -1315,8 +1315,9 @@ internal sealed class ExpressionParser(
     private string NewText(int start, int end)
     {
         var text = new List<Token>();
+        var i = start;
 
-        for (var i = start; i < end; )
+        while (i < end)
         {
             var form = _newTexts
                 .Where(x => x.Start == i && x.End <= end)
