@@ -264,7 +264,7 @@ internal static class AnnotationReader
                 DiagnosticDescriptors.UnknownDatabaseAnnotation,
                 annotation.Location,
                 RuleNaming.Quoted(annotation.IsNamedAsRule, $"{database.Text}::{annotation.Name}"),
-                AnnotationCatalog.Listed()
+                AnnotationCatalog.Listed(annotation.IsNamedAsRule)
             );
 
             return null;

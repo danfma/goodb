@@ -16,9 +16,13 @@ internal static class RuleNaming
     public static bool IsLeftOutsideRules(TokenStream tokens, string name) =>
         tokens.IsInRulesBlock || (tokens.OldRuleSite != OldRuleSite.None && IsEntityRule(name));
 
+    /// <summary>Whether what is being read is a rule, or has to be written as one.</summary>
+    public static bool IsNamedAsRule(TokenStream tokens, string name, bool isRule) =>
+        isRule || IsLeftOutsideRules(tokens, name);
+
     /// <summary>What stands before <paramref name="name"/> where it is read: <c>@</c>, or nothing for a rule.</summary>
     public static string PrefixOf(TokenStream tokens, string name, bool isRule) =>
-        PrefixOf(isRule || IsLeftOutsideRules(tokens, name));
+        PrefixOf(IsNamedAsRule(tokens, name, isRule));
 
     /// <summary>What stands before the name of what is read already.</summary>
     public static string PrefixOf(bool isNamedAsRule) => isNamedAsRule ? string.Empty : "@";

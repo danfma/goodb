@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -30,7 +31,7 @@ internal static class ConstraintShape
                 constraint.Args.Count == 0 ? null : "takes no argument",
             ConstraintKind.Check => constraint.Check is not null || constraint.Sql is not null
                 ? null
-                : "takes an expression, such as @check(a < b)",
+                : $"takes an expression, such as {RuleNaming.PrefixOf(constraint.IsNamedAsRule)}check(a < b)",
             ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint)
                 ? null
                 : "takes one bound, such as @min(5)",

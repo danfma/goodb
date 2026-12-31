@@ -149,11 +149,15 @@ internal static class AnnotationCatalog
     public static AnnotationDefinition? Find(string name) =>
         All.FirstOrDefault(x => x.Name == name);
 
-    /// <summary>Every name, in order, as an error lists them.</summary>
-    public static string Listed() =>
+    /// <summary>
+    /// Every name, in order, as an error lists them: where a rule is written, those of the rules alone.
+    /// </summary>
+    public static string Listed(bool isOfRules) =>
         string.Join(
             ", ",
-            All.Select(x => $"'@{x.Name}'").OrderBy(x => x, System.StringComparer.Ordinal)
+            All.Where(x => !isOfRules || RuleNaming.IsEntityRule(x.Name))
+                .Select(x => RuleNaming.Quoted(isOfRules, x.Name))
+                .OrderBy(x => x, System.StringComparer.Ordinal)
         );
 
     /// <summary>The name that takes the fewest edits to reach from <paramref name="name"/>.</summary>

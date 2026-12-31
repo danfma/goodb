@@ -139,6 +139,17 @@ internal static class DeclarationAnnotations
         return declared;
     }
 
+    // The name that is meant is written as it has to be where the misspelt one stands, which may not be as that one was.
+    private static string Suggested(Annotation annotation, AnnotationTarget target, string meant)
+    {
+        var isRule =
+            RuleNaming.IsEntityRule(meant) && (annotation.IsNamedAsRule || target.IsEntity);
+
+        return !isRule && annotation.IsNamedAsRule && AnnotationCatalog.IsOfAMember(meant)
+            ? $"'@{meant}' after the type of a member"
+            : RuleNaming.Quoted(isRule, meant);
+    }
+
     // Null once what is wrong with '@when_deleted' is said (ORM595).
     private static DeclaredDeleteRule? DeleteRuleOf(
         TokenStream tokens,
@@ -352,10 +363,7 @@ internal static class DeclarationAnnotations
                 DiagnosticDescriptors.UnknownAnnotation,
                 annotation.Location,
                 RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name),
-                RuleNaming.Quoted(
-                    annotation.IsNamedAsRule,
-                    AnnotationCatalog.ClosestTo(annotation.Name)
-                )
+                Suggested(annotation, target, AnnotationCatalog.ClosestTo(annotation.Name))
             );
 
             return null;

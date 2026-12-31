@@ -275,7 +275,11 @@ public sealed class RuleMessageTests
         "'primary' concerns the model and not one database, so it takes no prefix; write 'primary'"
     )]
     [Arguments("chek(amount)", "Unknown annotation 'chek'; did you mean 'check'?")]
-    [Arguments("postgres::chek(amount)", "Unknown annotation 'postgres::chek'")]
+    [Arguments(
+        "postgres::chek(amount)",
+        "Unknown annotation 'postgres::chek'; the annotations are 'check', 'index', 'policy', 'primary', 'unique'"
+    )]
+    [Arguments("max_lenght(3)", "did you mean '@max_length' after the type of a member?")]
     [Arguments(
         "sqlite::index(amount)",
         "'sqlite::index' is refused: write 'index' for an index of every database, or 'postgres::index'"
@@ -363,13 +367,26 @@ public sealed class RuleMessageTests
     }
 
     [Test]
-    public async Task A_rule_after_the_name_of_alter_entity_is_refused_once()
+    [Arguments("alter entity A @check(amount > 0, name: \"c\");")]
+    [Arguments("alter entity A @max_length(3);")]
+    public async Task What_stands_after_the_name_of_alter_entity_is_refused_once(string text)
     {
-        var messages = Parse("alter entity A @check(amount > 0, name: \"c\");")
-            .Diagnostics.Select(x => x.Message)
-            .ToArray();
+        var messages = Parse(text).Diagnostics.Select(x => x.Message).ToArray();
 
         await Assert.That(messages.Length).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("@chek(amount) entity E", "did you mean 'check'?")]
+    [Arguments("@uniqe(amount) entity E", "did you mean 'unique'?")]
+    public async Task A_misspelt_rule_before_an_entity_is_advised_as_a_rule(
+        string declaration,
+        string expected
+    )
+    {
+        var messages = MessagesOf($"module d; {declaration} {{ id: Int @primary; amount: Int; }}");
+
+        await Assert.That(string.Join("\n", messages)).Contains(expected);
     }
 
     [Test]

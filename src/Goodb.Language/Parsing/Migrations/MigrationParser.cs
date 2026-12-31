@@ -1005,7 +1005,7 @@ internal sealed partial class MigrationParser
             .Read(_tokens, annotations, new AnnotationTarget(DeclarationKind.Module, module.Name))
             .Schema;
 
-    // Those in front of 'entity', which is their place, and any after the name, which are refused and applied.
+    // Those in front of 'entity', which is their place, and any after the name, which are refused; 'table' is applied.
     private DeclaredAnnotations ReadEntityAnnotations(
         IReadOnlyList<Annotation> annotations,
         DeclarationName entity,
@@ -1014,7 +1014,8 @@ internal sealed partial class MigrationParser
     {
         var afterName = AnnotationReader.ReadAfterName(_tokens, $"entity {entity.Name}", site);
 
-        // 'alter entity' has no rules of its own: a rule after its name is refused, and nothing else is said of it.
+        // 'alter entity' takes no rule and no member: what is one of them after its name is refused already, and nothing
+        // else is said of it.
         if (site == OldRuleSite.Change)
         {
             afterName.RemoveAll(x =>

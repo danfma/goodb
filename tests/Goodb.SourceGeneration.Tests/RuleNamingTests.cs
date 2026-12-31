@@ -50,8 +50,21 @@ public sealed class RuleNamingTests
     )]
     [Arguments(
         "entity E { id: Int @primary; tags: Set<Int>; n: Int; rules { unique(tags, n) } }",
-        "'unique'"
+        "'unique' is about one value, and 'tags' is a collection of values"
     )]
+    [Arguments(
+        "entity E { id: Int @primary; flag: Bool; n: Int; rules { index(n, where: flag == 1) } }",
+        "write flag or !flag"
+    )]
+    [Arguments(
+        "session t: Uuid\nentity E { id: Int @primary; t: Uuid; flag: Bool; rules { postgres::policy(t == session::t && flag == 1) } }",
+        "write flag or !flag"
+    )]
+    [Arguments(
+        "entity E { id: Int @primary; rules { check(name: \"c\") } }",
+        "takes an expression, such as check(a < b)"
+    )]
+    [Arguments("entity E { id: Int @primary; n: Int @check; }", "expected '(' after '@check'")]
     public async Task A_message_about_the_model_names_it_as_it_is_written(
         string declarations,
         string expected

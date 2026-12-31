@@ -332,8 +332,7 @@ internal static class CheckDefinition
                     member.Name,
                     // A check has no word for true or false.
                     type == "Bool"
-                        ? $"write {RuleNaming.PrefixOf(IsNamedAsRule)}check({member.Name}) or "
-                            + $"{RuleNaming.PrefixOf(IsNamedAsRule)}check(!{member.Name})"
+                        ? HowToTest(member.Name)
                         : ConstraintArguments.HowToWrite(type)
                 );
 
@@ -342,6 +341,13 @@ internal static class CheckDefinition
 
             Report(descriptor, literal.Location, literal.Text, member.Name);
         }
+
+        // Only a check is written again as a whole: the condition of an index or of a policy is what has to change.
+        private string HowToTest(string member) =>
+            IsOfAnIndex || IsPolicy
+                ? $"write {member} or !{member}"
+                : $"write {RuleNaming.PrefixOf(IsNamedAsRule)}check({member}) or "
+                    + $"{RuleNaming.PrefixOf(IsNamedAsRule)}check(!{member})";
 
         public override void Invalid(LocationInfo location, string message)
         {

@@ -157,7 +157,7 @@ internal static class CheckConditionReader
         string member
     )
     {
-        if (!isRule && !RuleNaming.IsLeftOutsideRules(tokens, annotation))
+        if (!RuleNaming.IsNamedAsRule(tokens, annotation, isRule))
         {
             return member;
         }
