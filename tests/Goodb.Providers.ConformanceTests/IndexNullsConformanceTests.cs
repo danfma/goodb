@@ -27,6 +27,16 @@ public sealed class IndexNullsConformanceTests
     private const string Adopted =
         "alter entity Sale { adopt unique(shop, code, nulls: same, name: \"by_code\") }";
 
+    private const string Priced =
+        "create module shop; create function lower(value: String?): String? = \"lower\"; "
+        + "create entity Sale { id: Int @primary; code: String?; price: Decimal? }";
+
+    private const string OverPrice =
+        "alter entity Sale { add unique(lower(code), price, nulls: same) }";
+
+    private const string AdoptedOverPrice =
+        "alter entity Sale { adopt unique(lower(code), price, nulls: same, name: \"by_code\") }";
+
     private const string PostgreSqlKeys =
         "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i WHERE i.indrelid = 'shop.sale'::regclass "
         + "AND NOT i.indisprimary ORDER BY 1";
@@ -130,6 +140,59 @@ public sealed class IndexNullsConformanceTests
             .DoesNotContain("NULLS");
 
         await Assert.That(await sqlite.RowsAsync(SqliteKeys)).IsEmpty();
+    }
+
+    // In the key of SQLite a call takes two places, as a column does, and a Decimal says its collation again.
+    [Test]
+    public async Task Status_is_up_to_date_over_a_call_and_a_decimal()
+    {
+        string[] texts = [Priced, OverPrice];
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await AppliesAsync(postgres, texts);
+        await sqlite.AppliesAsync(texts);
+
+        await Assert
+            .That((await sqlite.RowsAsync(SqliteKeys)).Single())
+            .Contains("ifnull(\"price\", '0') COLLATE goodb_decimal, \"price\" IS NULL)");
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(postgres, texts)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(sqlite, texts)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    [Arguments("ifnull(price, '0') COLLATE goodb_decimal", null)]
+    [Arguments("ifnull(price, '0')", "COLLATE goodb_decimal")]
+    public async Task Sqlite_adopts_it_over_a_decimal_with_its_collation_alone(
+        string price,
+        string? said
+    )
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Priced);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX by_code ON \"shop.sale\" "
+                + $"(ifnull(lower(code), ''), lower(code) IS NULL, {price}, price IS NULL)"
+        );
+
+        var refusal = (await database.ApplyAsync(Priced, AdoptedOverPrice)).Refusal;
+
+        if (said is null)
+        {
+            await Assert.That(refusal?.Message).IsNull();
+        }
+        else
+        {
+            await Assert.That(refusal?.Code).IsEqualTo("ORM575");
+            await Assert.That(refusal?.Message).Contains(said);
+        }
     }
 
     [Test]
