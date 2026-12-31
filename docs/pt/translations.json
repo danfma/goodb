@@ -3,6 +3,10 @@
     "source": "d25778defa17e7aea11ba43a4959cd72476dabba9d8e5e09717d53c853fd0a2c",
     "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
   },
+  "guides/goodbql-schema.md": {
+    "source": "de023009d510ddca1ef8421c7c5c432f9074a54aee531ecc1bae3872747860c9",
+    "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
   "guides/schema-basics.md": {
     "source": "d8364a0aeb62e6d3c7367c6b17836efffc62bf34f85da40c8006d85bc012687e",
     "code": "6038c6dc9c69079c5be59021b03ea92cd2480ade5bc6a1cc7a1e805d0b405947"
