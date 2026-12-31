@@ -49,7 +49,7 @@ rest is planned over that. An opening that does not replay is not written, so th
 constraint or an index the name of a relation stands for every column, the shared ones included, so that the replay has to
 write `relation.part` in the place of the member (`MemberConversion`), or the index grows a column without a word.
 Two cases stay as they were before there were conversions, because a file that a database ran has to give what it gave: a `declare`
-follows no rule and refuses nothing, and neither does an entity that comes later in the file. A relation that becomes a value
+follows no rule and refuses nothing, and no rule follows a relation to an entity that comes later in the file. A relation that becomes a value
 is followed, but a file may still remove a rule by the name that it had, which `FormerRules` remembers for that migration.
 
 ## A new change

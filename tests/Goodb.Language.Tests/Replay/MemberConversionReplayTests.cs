@@ -315,6 +315,40 @@ public sealed class MemberConversionReplayTests
             .IsEqualTo(Rules(Booking(members, "", "")));
     }
 
+    // The rules are written anew by each of these, and stay the ones that the file names.
+    [Test]
+    [Arguments("alter owner: Int; alter guest: Int; ", "a")]
+    [Arguments("alter guest: Int; alter owner: Int; ", "a")]
+    [Arguments(
+        "alter owner: Int }; alter entity Desk { rename a to c }; alter entity Booking { ",
+        "c"
+    )]
+    public async Task A_rule_is_removed_by_the_name_that_it_had_whatever_comes_between(
+        string changes,
+        string part
+    )
+    {
+        const string desk = "; create entity Desk { a: Int; b: Int; rules { primary(a, b) } }";
+        const string members = "id: Int @primary; owner: Room; guest: Room; desk: Desk";
+
+        const string rules =
+            "unique(owner.id, guest.id); unique(owner.id, desk.a); index(owner.id, guest.id); index(owner.id, desk.a)";
+
+        var removals =
+            $"remove unique(owner.id, guest.id); remove unique(owner.id, desk.{part}); "
+            + "remove index(name: \"booking_owner_id_guest_id_idx\"); "
+            + $"remove index(name: \"booking_owner_id_desk_{part}_idx\")";
+
+        await Assert
+            .That(Rules(Booking(members, rules, "") + desk, Altering(changes + removals)))
+            .IsEqualTo(
+                Rules(
+                    Booking(members, "", "") + desk,
+                    Altering(changes + "add note: String?; drop note")
+                )
+            );
+    }
+
     [Test]
     public async Task A_primary_key_is_removed_by_the_name_that_it_had()
     {

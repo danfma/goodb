@@ -9,11 +9,13 @@ namespace Goodb.SourceGeneration.Replay;
 /// <summary>An entity of a <see cref="ReplayedDatabase"/>, the same one through renames, moves and keeping.</summary>
 internal sealed class ReplayedEntity
 {
+    private EntityModel _model;
+
     public ReplayedEntity(int id, ReplayedModule module, EntityModel model)
     {
         Id = id;
         Module = module;
-        Model = model;
+        _model = model;
     }
 
     /// <summary>What tells it from another of the same name, and gives its place among the live ones.</summary>
@@ -21,7 +23,18 @@ internal sealed class ReplayedEntity
 
     public ReplayedModule Module { get; set; }
 
-    public EntityModel Model { get; set; }
+    public EntityModel Model
+    {
+        get => _model;
+        set
+        {
+            FormerRules.Changed(_model, value);
+            _model = value;
+        }
+    }
+
+    /// <summary>Its rules as they were before the migration that is replayed made a relation a value (086).</summary>
+    public FormerRules FormerRules { get; set; } = new();
 
     public string Name => Model.Name;
 

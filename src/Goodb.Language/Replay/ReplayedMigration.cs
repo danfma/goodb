@@ -16,7 +16,7 @@ namespace Goodb.SourceGeneration.Replay;
 internal sealed class ReplayedMigration
 {
     private readonly List<DiagnosticInfo> _diagnostics = [];
-    private readonly Dictionary<ReplayedEntity, FormerRules> _formerRules = [];
+    private readonly HashSet<ReplayedEntity> _withFormerRules = [];
 
     public ReplayedMigration(ReplayedDatabase database, string path)
     {
@@ -69,13 +69,13 @@ internal sealed class ReplayedMigration
     /// <summary>The rules of the entity as they were written before this migration made a relation a value.</summary>
     public FormerRules FormerRulesOf(ReplayedEntity entity)
     {
-        if (!_formerRules.TryGetValue(entity, out var rules))
+        // Those of a migration before this one ended with it.
+        if (_withFormerRules.Add(entity))
         {
-            rules = new FormerRules();
-            _formerRules.Add(entity, rules);
+            entity.FormerRules = new FormerRules();
         }
 
-        return rules;
+        return entity.FormerRules;
     }
 
     /// <summary>Leaves nothing of a member for the end: it is written anew, or it is gone.</summary>

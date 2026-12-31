@@ -273,15 +273,15 @@ internal sealed class EntityAlteration
             _migration.LaterKeys[(_entity, name)] = new LaterKey(location, value);
         }
 
+        if (conversion is { IsToRelation: false })
+        {
+            _migration.FormerRulesOf(_entity).Followed(stripped, followed!);
+        }
+
         Replace(model, location);
 
         if (conversion is not null)
         {
-            if (!conversion.IsToRelation)
-            {
-                _migration.FormerRulesOf(_entity).Followed(stripped, followed!);
-            }
-
             Conversions.FollowParts(conversion, location);
         }
 
@@ -403,7 +403,7 @@ internal sealed class EntityAlteration
             Refuse(
                 location,
                 $"{_entity.Name}.{name} shares every part of its key and has no column of its own to restore; "
-                    + "drop the member and add it."
+                    + "write it with 'declare'."
             );
 
             return true;
@@ -678,8 +678,8 @@ internal sealed class EntityAlteration
         Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
         Rekey(_migration.LaterKeys, from, to);
-        _migration.FormerRulesOf(_entity).Renamed(Model, model, from, to);
         Replace(model, location);
+        _migration.FormerRulesOf(_entity).Rename(Model, x => x.Renamed(from, to));
         RenameShared(from, to, location);
         Database.RenameKeyMember(_entity, from, to);
         _keyNames.Renamed(from, to);
@@ -700,6 +700,10 @@ internal sealed class EntityAlteration
             {
                 Database.Replace(owner, renamed, Database.Touch(location));
             }
+
+            _migration
+                .FormerRulesOf(owner)
+                .Rename(owner.Model, x => x.WithPartRenamed(member, from, to));
 
             Database.RenameKeptPart(owner, member, from, to);
         }
