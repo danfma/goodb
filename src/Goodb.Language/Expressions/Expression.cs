@@ -162,8 +162,8 @@ internal sealed record NotExpression(Expression Operand, LocationInfo Location)
 }
 
 /// <summary>
-/// A query that was refused where none may be. It stands for a value only while what is around it is read: the parser
-/// gives no expression that has one.
+/// A query that was refused where none may be. It stands for a value only while what is around it is read: what the
+/// parser returns has none, and only what a completion is told of the text before the cursor may.
 /// </summary>
 internal sealed record RefusedQueryExpression(LocationInfo Location) : Expression(Location)
 {

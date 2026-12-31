@@ -62,7 +62,9 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
   and then `ORM655` and `ORM024` about what was left of the query, which advised `h.from`. Now `ORM140` alone is told.
   It is the same for an aggregate of a query, as `count(from p in Payment)`, and its `ORM612`.
 - What follows the query is read on, so what is wrong there is told in the same build. A query that is still being
-  written is refused as one from `(from p` on, and an upsert that ends in it is not asked for its `else` (`ORM590`).
+  written is refused as one from `(from p` on.
+- An upsert is not asked for its `else` (`ORM590`) where the file ends in or right after its block and an error of the
+  block was told. It is asked once that is corrected.
 
 ### Language — `ORM032` of two foreign keys names the two references (#197)
 

@@ -1184,8 +1184,8 @@ internal sealed class ExpressionParser(
             Position = openParen + 1;
         }
 
-        // The function that would be advised takes the query that was just refused.
-        if (receiver.Unwrapped is RefusedQueryExpression)
+        // The function that is advised would take the query that was just refused.
+        if (receiver.DescendantsAndSelf().Any(x => x is RefusedQueryExpression))
         {
             return;
         }
@@ -1353,7 +1353,7 @@ internal sealed class ExpressionParser(
     private bool StartsRefusedQuery() =>
         parseSubquery is null
         && !parameterNames.Contains("from")
-        && Next.Text is not ("is" or "like" or "as");
+        && Next.Text is not ("is" or "like" or "as" or "and" or "or");
 
     private Expression? ParseQueryInParentheses(Token open)
     {
@@ -1402,7 +1402,10 @@ internal sealed class ExpressionParser(
                 case TokenKind.LeftParen:
                     parentheses++;
                     break;
-                case TokenKind.RightParen when --parentheses == 0:
+                case TokenKind.RightParen when parentheses > 1:
+                    parentheses--;
+                    break;
+                case TokenKind.RightParen:
                     var close = Current;
                     Position++;
 
@@ -1410,7 +1413,10 @@ internal sealed class ExpressionParser(
                 case TokenKind.LeftBrace:
                     braces++;
                     break;
-                case TokenKind.RightBrace when --braces < 0:
+                case TokenKind.RightBrace when braces > 0:
+                    braces--;
+                    break;
+                case TokenKind.RightBrace:
                     return null;
             }
         }
@@ -1442,7 +1448,10 @@ internal sealed class ExpressionParser(
 
         if (StartsDistinctInAggregate())
         {
-            return RefuseDistinctInAggregate(kind);
+            RefuseDistinctInAggregate(kind);
+
+            // A check has no query to pass over.
+            return inCheck || parseSubquery is not null ? null : PassOverQuery(open);
         }
 
         if (StartsQuery())
@@ -1486,14 +1495,14 @@ internal sealed class ExpressionParser(
                 or TokenKind.LeftParen
             );
 
-    private Expression? RefuseDistinctInAggregate(AggregateKind kind)
+    private void RefuseDistinctInAggregate(AggregateKind kind)
     {
         var message =
             kind == AggregateKind.Count
                 ? "there is no 'count(distinct …)'; write 'count(from x in … select distinct …)'"
                 : "'distinct' cannot be written here; write 'count(from x in … select distinct …)'";
 
-        return Report(DiagnosticDescriptors.InvalidAggregateArgument, Current, message);
+        Report(DiagnosticDescriptors.InvalidAggregateArgument, Current, message);
     }
 
     private Expression? ParseAggregateSubquery(Token nameToken, AggregateKind kind, Token open)

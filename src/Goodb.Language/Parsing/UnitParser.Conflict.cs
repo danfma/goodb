@@ -223,7 +223,7 @@ internal sealed partial class UnitParser
 
         if (!IsKeyword("else"))
         {
-            if (!EndsInside(updateWhole))
+            if (!IsCutShortAfterBlock(updateWhole))
             {
                 ReportMatchedByOrElse(
                     matchedLocation,
@@ -641,8 +641,9 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    // Whether the text ends in a block that could not be read whole, which was said already: its 'else' may follow.
-    private bool EndsInside(bool isWhole) => !isWhole && Current.Kind == TokenKind.EndOfFile;
+    // Whether the text ends in or right after a block with an error, which was said already: its 'else' may follow.
+    private bool IsCutShortAfterBlock(bool isWhole) =>
+        !isWhole && Current.Kind == TokenKind.EndOfFile;
 
     private bool CanEndElseUpdate() =>
         Current.Kind is TokenKind.RightBrace or TokenKind.RightParen or TokenKind.Semicolon

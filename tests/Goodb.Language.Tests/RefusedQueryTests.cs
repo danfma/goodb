@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Completions;
 using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -37,6 +38,8 @@ public sealed class RefusedQueryTests
     [Arguments($"h.name = {Query} is null ? \"a\" : \"b\"")]
     [Arguments($"h.count = {Query}.Length")]
     [Arguments($"h.count = {Query}.Count()")]
+    [Arguments($"h.count = ({Query} ?? h.name).Count()")]
+    [Arguments($"h.count = h.name.Replace({Query}, \"a\").Count()")]
     [Arguments($"h.count = -{Query}")]
     [Arguments($"h.count += {Query}")]
     [Arguments($"h.note ??= {Query}")]
@@ -62,6 +65,17 @@ public sealed class RefusedQueryTests
         await Assert
             .That(ErrorsOf($"{Update}{assignment} }}"))
             .IsEquivalentTo([$"ORM612 at '{function}'"]);
+    }
+
+    [Test]
+    [Arguments("h.count = count(distinct from p in Payment select p.id)", "ORM610 at 'distinct'")]
+    [Arguments("h.count = h.id in (from p in Payment select p.id) ? 1 : 2", "ORM001 at '('")]
+    public async Task A_query_where_no_query_would_take_it_tells_one_error(
+        string assignment,
+        string expected
+    )
+    {
+        await Assert.That(ErrorsOf($"{Update}{assignment} }}")).IsEquivalentTo([expected]);
     }
 
     [Test]
@@ -180,6 +194,41 @@ public sealed class RefusedQueryTests
         }
     }
 
+    // The 'else' may follow where the text ends, but not where something else follows the block.
+    [Test]
+    [Arguments($"insert Holder h matched by h.id {{ h.name = {Query} }}")]
+    [Arguments($"update Holder h matched by h.id == 1 {{ h.name = {Query} }}")]
+    public async Task An_upsert_is_asked_for_its_else_unless_the_text_ends(string upsert)
+    {
+        await Assert.That(ErrorsOf(upsert, isClosed: false)).IsEquivalentTo(["ORM140 at 'from'"]);
+
+        await Assert
+            .That(ErrorsOf(upsert))
+            .IsEquivalentTo(["ORM140 at 'from'", "ORM590 at 'matched'"]);
+    }
+
+    [Test]
+    [Arguments($"h.name = {Query} ?? h.|", "note")]
+    [Arguments($"h.name = {Query}; h.|", "count")]
+    [Arguments($"h.name = {Query} == h.| ? \"a\" : \"b\"", "note")]
+    public async Task What_follows_the_query_is_completed(string assignments, string member)
+    {
+        await Assert.That(CompletedIn(assignments)).Contains(member);
+    }
+
+    [Test]
+    [Arguments($"h.name = {Query}.|")]
+    [Arguments($"h.name = {Query} == |")]
+    [Arguments($"h.name = {Query} in |")]
+    [Arguments($"h.name = {Query} as |")]
+    [Arguments($"h.name = {Query}.Contains(|)")]
+    [Arguments($"h.name = {Query} in zone |")]
+    [Arguments("h.name = (from p in |)")]
+    public async Task A_completion_at_the_query_reads_no_type_of_it(string assignments)
+    {
+        await Assert.That(() => CompletedIn(assignments)).ThrowsNothing();
+    }
+
     // A parameter may be called 'from', so only 'from x in' is a query there.
     [Test]
     [Arguments("(from ?? \"a\")")]
@@ -188,6 +237,9 @@ public sealed class RefusedQueryTests
     {
         await Assert.That(ErrorsOf($"{Update}h.name = {value} }}", "from: String?")).IsEmpty();
     }
+
+    private static IReadOnlyList<string> CompletedIn(string assignments) =>
+        Asked.Labels($"{Schema}mutation m() {{ {Update}{assignments} }} }}");
 
     private static string[] ErrorsOf(string command, string parameters = "", bool isClosed = true)
     {

@@ -2674,7 +2674,7 @@ internal sealed partial class UnitParser
 
         if (matched is not null)
         {
-            if (!EndsInside(isWhole))
+            if (!IsCutShortAfterBlock(isWhole))
             {
                 ReportMatchedByOrElse(
                     matched.Location,
