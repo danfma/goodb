@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
@@ -13,17 +14,14 @@ internal static class BlockedEntities
     /// <returns>The blocked entities, and what is which when the modules that cannot move stay.</returns>
     public static (SchemaMatch Match, Blockage Blockage) Of(
         ReplayedSchema replayed,
-        SchemaShape project
+        SchemaShape project,
+        bool externalReadersWait
     )
     {
         var blockage = new Blockage();
-        var match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+        var match = Matched(blockage.UnmovedModules);
 
-        var before = SchemaMatch.Between(
-            replayed,
-            project,
-            project.Modules.Select(x => x.Name).ToHashSet()
-        );
+        var before = Matched(project.Modules.Select(x => x.Name).ToHashSet());
 
         var unmoved = -1;
 
@@ -33,7 +31,7 @@ internal static class BlockedEntities
             unmoved = blockage.UnmovedModules.Count;
             var moving = ModuleMoveOrder.Of(project, match, replayed, blockage.UnmovedModules);
             ModuleMoveRule.Apply(match, before, moving, blockage);
-            match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+            match = Matched(blockage.UnmovedModules);
         }
 
         SharedColumnRule.Apply(match, blockage);
@@ -53,5 +51,8 @@ internal static class BlockedEntities
         }
 
         return (match, blockage);
+
+        SchemaMatch Matched(IReadOnlySet<string> stationary) =>
+            SchemaMatch.Between(replayed, project, stationary, externalReadersWait);
     }
 }

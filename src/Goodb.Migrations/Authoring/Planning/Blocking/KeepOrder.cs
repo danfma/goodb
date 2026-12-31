@@ -36,15 +36,27 @@ internal static class KeepOrder
         return ReferrersFirst(keepable);
     }
 
-    // A person makes way for the view of a table, and the views that are written after it wait with it, as all do for what
-    // is blocked. Until then what has their name is there.
+    // A person makes way for the view of a table. Until then the table is there, and so is an external entity that it
+    // refers to, or whose view waits. While something is blocked, all that have the name of a view are.
     private static IReadOnlyList<EntityShape> StayingUnderViews(
         SchemaMatch match,
         Blockage blockage
-    ) =>
-        blockage.Entities.Count > 0 || match.UnderViews.Any(x => !x.Model.IsExternal)
-            ? [.. match.UnderViews.Intersect(match.GoneEntities)]
-            : [];
+    )
+    {
+        var tables = match.UnderViews.Where(x => !x.Model.IsExternal).ToList();
+
+        return
+        [
+            .. match
+                .UnderViews.Intersect(match.GoneEntities)
+                .Where(x =>
+                    blockage.Entities.Count > 0
+                    || !x.Model.IsExternal
+                    || tables.Any(y => y.RefersTo(x.QualifiedName))
+                    || match.ViewsBehindATable.Contains(x.QualifiedName)
+                ),
+        ];
+    }
 
     /// <summary>
     /// Whether a blocked entity would take the table of one that left: it may be the same under another name, and a rename

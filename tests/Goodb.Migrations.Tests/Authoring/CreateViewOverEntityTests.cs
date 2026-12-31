@@ -23,6 +23,8 @@ public class CreateViewOverEntityTests
     private const string Widened =
         "view Sized { from s in Sale select { s.id; n = magnitude(s.amount, 0) } }\n";
 
+    private static readonly string ExternalTodo = ExternalTodoWith("");
+
     // The last two have the name of the view on one of the databases.
     [Test]
     [Arguments("")]
@@ -377,7 +379,6 @@ public class CreateViewOverEntityTests
 
     [Test]
     [Arguments("view Revenue { from s in Sale select { s.id } }")]
-    [Arguments("external view Revenue { id: Int }")]
     public async Task The_only_view_that_reads_it_waits(string revenue)
     {
         var first = Schemas.Created([], Sale + "entity Revenue { id: Int @primary }");
@@ -535,9 +536,9 @@ public class CreateViewOverEntityTests
 
     // The external view is declared by the schema and reads nothing; what reads it comes after it.
     [Test]
-    [Arguments("view Large { from r in Revenue select { r.id } }")]
+    [Arguments("view Large { from r in Revenue select { r.total } }")]
     [Arguments(
-        "view Middle { from r in Revenue select { r.id } } view Large { from m in Middle select { m.id } }"
+        "view Middle { from r in Revenue select { r.id; r.total } } view Large { from m in Middle select { m.id } }"
     )]
     public async Task What_reads_an_external_view_that_waits_comes_after_it(string readers)
     {
@@ -550,7 +551,7 @@ public class CreateViewOverEntityTests
             [first],
             Sale
                 + readers
-                + "\nview Alpha { from s in Sale select { s.id } }\nexternal view Revenue { id: Int }"
+                + "\nview Alpha { from s in Sale select { s.id } }\nexternal view Revenue { id: Int; total: Int }"
         );
 
         await Assert.That(second).DoesNotContain("\ncreate view Large");
@@ -620,6 +621,228 @@ public class CreateViewOverEntityTests
 
         await Assert.That(Schemas.Created([first, decided], after)).IsEmpty();
     }
+
+    // The table stays and has what the external view declares, so that what reads it reads the table until then.
+    [Test]
+    [Arguments("")]
+    [Arguments("; total: Int")]
+    public async Task What_reads_an_external_view_that_the_table_answers_is_written(string more)
+    {
+        const string first =
+            "create module app\n"
+            + "create entity Sale { id: Int @primary; note: String }\n"
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Large { from s in Sale select { s.id; s.note } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            "module app\nentity Sale { id: Int @primary }\nexternal view Revenue { id: Int"
+                + more
+                + " }\n"
+                + "view Large { from r in Revenue select { r.id } }"
+        );
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module app\n\nalter entity Sale {\n  keep note            // drop note\n}\n\n"
+                    + ExternalTodoWith(more)
+                    + "\nalter view Large {\n  from r in Revenue select { r.id }\n}\n"
+            );
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("; total: Int")]
+    public async Task A_function_that_such_a_reader_calls_is_altered(string more)
+    {
+        const string first =
+            "create module app\n"
+            + Created
+            + "create entity Sale { id: Int @primary; amount: Int }\n"
+            + "create entity Revenue { id: Int @primary }\n"
+            + "create view Late { from r in Revenue select { r.id; n = magnitude(r.id) } }\n";
+
+        var second = Schemas.Created(
+            [first],
+            "module app\n"
+                + Wide
+                + "entity Sale { id: Int @primary; amount: Int @default(magnitude(1, 0)) }\n"
+                + "external view Revenue { id: Int"
+                + more
+                + " }\n"
+                + "view Late { from r in Revenue select { r.id; n = magnitude(r.id, 0) } }"
+        );
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module app\n\nalter function magnitude(value: Int, least: Int): Int = \"max\"\n\n"
+                    + "alter entity Sale {\n  alter amount: Int @default(magnitude(1, 0))\n}\n\n"
+                    + ExternalTodoWith(more)
+                    + "\nalter view Late {\n  from r in Revenue select { r.id; n = magnitude(r.id, 0) }\n}\n"
+            );
+    }
+
+    // No table refers to what the external entity refers to, so that it holds nothing for the one that waits.
+    [Test]
+    public async Task An_external_entity_that_no_table_refers_to_holds_nothing()
+    {
+        var first = Schemas.Created(
+            [],
+            "module app\nentity Sale { id: Int @primary }\nentity Shop { id: Int @primary }\n"
+                + "entity Revenue { id: Int @primary }\nexternal entity Rate { id: Int @primary; shop: Shop }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            "module app\nentity Sale { id: Int @primary }\nexternal view Revenue { id: Int }\n"
+                + "external view Rate { id: Int }"
+        );
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module app\n\n"
+                    + ExternalTodo
+                    + "\nexternal view Rate {\n  id: Int\n}\n\nkeep entity Shop     // drop entity Shop\n"
+            );
+    }
+
+    [Test]
+    public async Task An_external_entity_that_a_renamed_one_takes_over_is_not_told_to_go()
+    {
+        const string sale = "module app\nentity Sale { id: Int @primary; amount: Int }\n";
+        const string table = "@table(\"revenue\") external entity ";
+        const string members = " { id: Int @primary; total: Int }\n";
+
+        const string view = "@table(\"revenue_v\") view Revenue { from s in Sale select { s.id } }";
+
+        var first = Schemas.Created([], sale + table + "Revenue" + members);
+
+        var second = Schemas.Created([first], sale + table + "Entry" + members + view);
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                "module app\n\n// `Entry` has the table of `Revenue`: if it is the same entity, write this instead.\n"
+                    + "// rename entity Revenue to Entry\ntodo\n\n// Once what is left above is decided, write:\n"
+                    + "// create @table(\"revenue_v\") view Revenue {\n//   from s in Sale select { s.id }\n// }\ntodo\n"
+            );
+
+        var decided = string.Join(
+            '\n',
+            second
+                .Split('\n')
+                .Where(x => x != "todo" && !x.StartsWith("// `", StringComparison.Ordinal))
+                .Where(x => !x.StartsWith("// Once what", StringComparison.Ordinal))
+                .Select(x => x.StartsWith("//", StringComparison.Ordinal) ? x[3..] : x)
+        );
+
+        await Assert
+            .That(Schemas.Created([first, decided], sale + table + "Entry" + members + view))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("@table(\"old_i\") ")]
+    public async Task One_of_two_external_entities_lets_go_before_the_other_is_forgotten(
+        string invoice
+    )
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "@table(\"old_c\") external entity Customer { id: Int @primary; last: Invoice? }\n"
+                + invoice
+                + "external entity Invoice { id: Int @primary; customer: Customer }"
+        );
+        var after =
+            Sale
+            + "view Customer { from s in Sale select { s.id } }\n"
+            + "view Invoice { from s in Sale select { s.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("entity Invoice { id: Int @primary }", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("drop entity Customer", StringComparison.Ordinal));
+        await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_new_reader_of_what_the_table_has_is_written()
+    {
+        var first = Schemas.Created([], Sale + "entity Revenue { id: Int @primary }");
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + "external view Revenue { id: Int; total: Int }\nview Large { from r in Revenue select { r.id } }"
+        );
+
+        await Assert.That(second).Contains("\ncreate view Large");
+    }
+
+    [Test]
+    public async Task A_reader_of_what_the_table_lacks_waits()
+    {
+        var first = Schemas.Created([], Sale + "entity Revenue { id: Int @primary }");
+
+        var second = Schemas.Created(
+            [first],
+            Sale
+                + "external view Revenue { id: Int; total: Int }\nview Large { from r in Revenue select { r.total } }"
+        );
+
+        await Assert.That(second).Contains("// create view Large");
+        await Assert.That(second).DoesNotContain("\ncreate view Large");
+    }
+
+    [Test]
+    public async Task A_todo_holds_its_view_when_what_it_reads_is_written_above()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale + "entity Alpha { id: Int @primary } entity Beta { id: Int @primary }"
+        );
+        const string middle = "view Middle { from b in Beta select { b.id } }\n";
+        const string alpha = "view Alpha { from m in Middle select { m.id } }\n";
+        var after = Sale + "external view Beta { id: Int }\n" + middle + alpha;
+
+        var second = Schemas.Created([first], after);
+
+        await Assert.That(second).DoesNotContain("a view that is written below");
+        await Assert
+            .That(second.IndexOf("// create view Alpha", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("write 'drop entity Alpha'", StringComparison.Ordinal))
+            .And.IsLessThan(second.IndexOf("write 'drop entity Beta'", StringComparison.Ordinal));
+
+        // Each 'todo' as it says: the 'drop' of its table, and then what it holds.
+        var decided = string.Join(
+            '\n',
+            second
+                .Split('\n')
+                .Where(x => x != "todo" && !x.StartsWith("// Once what", StringComparison.Ordinal))
+                .Select(x =>
+                    x.Contains("had a table", StringComparison.Ordinal)
+                        ? $"drop entity {x.Split('\'')[1]}"
+                    : x.StartsWith("//", StringComparison.Ordinal) ? x[3..]
+                    : x
+                )
+        );
+
+        await Assert.That(Schemas.Created([first, decided], after)).IsEmpty();
+    }
+
+    // The external view as it is written, with the members after 'id' that the argument of a test adds.
+    private static string ExternalTodoWith(string more) =>
+        "// 'Revenue' had a table of this project, and is an external view now. Move the rows that you need, write 'drop entity Revenue', and then:\n"
+        + "// external view Revenue {\n//   id: Int\n"
+        + more.Replace("; ", "//   ", StringComparison.Ordinal)
+        + (more.Length > 0 ? "\n" : "")
+        + "// }\ntodo\n";
 
     private static IEnumerable<string> Statements(string text) =>
         text.Split('\n').Where(x => x.Length > 0 && !x.StartsWith("//", StringComparison.Ordinal));

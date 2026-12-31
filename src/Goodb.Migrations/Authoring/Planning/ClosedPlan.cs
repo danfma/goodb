@@ -32,14 +32,24 @@ internal static class ClosedPlan
         TargetDatabase target = TargetDatabase.Every
     )
     {
-        var plan = MigrationPlanner.Plan(given, project, convention, extensions, target);
+        var written = PlanOf(externalReadersWait: false);
 
-        if (plan.Refused.Count > 0)
+        // What reads an external view over a table reads the table until a person drops it. Where that does not replay,
+        // it waits for the view; where that does not either, the first is given, whose message says why.
+        if (written.LeftReadersToATable && written.Refused.Count == 0 && !Replays(written))
         {
-            return plan;
+            var waiting = PlanOf(externalReadersWait: true);
+
+            if (waiting.Refused.Count == 0 && Replays(waiting))
+            {
+                written = waiting;
+            }
         }
 
-        var written = plan.HasDeclare ? WithRetypedColumns(plan) : plan;
+        if (written.Refused.Count > 0)
+        {
+            return written;
+        }
 
         if (written.MovedFunctions.Count == 0)
         {
@@ -50,8 +60,24 @@ internal static class ClosedPlan
 
         return MovedFunctionClosing.Of(written, after, convention, target);
 
+        MigrationPlan PlanOf(bool externalReadersWait)
+        {
+            var plan = MigrationPlanner.Plan(
+                given,
+                project,
+                convention,
+                extensions,
+                target,
+                externalReadersWait: externalReadersWait
+            );
+
+            return plan.Refused.Count == 0 && plan.HasDeclare
+                ? WithRetypedColumns(plan, externalReadersWait)
+                : plan;
+        }
+
         // What a 'declare' retypes is read off the replay of the plan, which is then written again with it.
-        MigrationPlan WithRetypedColumns(MigrationPlan planned)
+        MigrationPlan WithRetypedColumns(MigrationPlan planned, bool externalReadersWait)
         {
             var replay = ReplayOf(planned.Text);
 
@@ -63,8 +89,19 @@ internal static class ClosedPlan
 
             var retyped = RetypedColumns.Of(replay.Steps, Planned, convention, target);
 
-            return MigrationPlanner.Plan(given, project, convention, extensions, target, retyped);
+            return MigrationPlanner.Plan(
+                given,
+                project,
+                convention,
+                extensions,
+                target,
+                retyped,
+                externalReadersWait
+            );
         }
+
+        bool Replays(MigrationPlan planned) =>
+            !ReplayOf(planned.Text).Diagnostics.Any(x => x.IsErrorBesidesTodo);
 
         ReplayResult ReplayOf(string text) =>
             MigrationReplay.Run(

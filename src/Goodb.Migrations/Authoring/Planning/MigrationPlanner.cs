@@ -45,7 +45,8 @@ internal sealed class MigrationPlanner
         SchemaShape project,
         NamingConvention convention,
         ExtensionLines extensions,
-        IReadOnlyList<string> retyped
+        IReadOnlyList<string> retyped,
+        bool externalReadersWait
     )
     {
         _retyped = retyped;
@@ -53,7 +54,7 @@ internal sealed class MigrationPlanner
         _extensions = extensions;
         _replayed = replayed;
         _project = project;
-        (_match, _blockage) = BlockedEntities.Of(replayed, project);
+        (_match, _blockage) = BlockedEntities.Of(replayed, project, externalReadersWait);
 
         _views = new ViewLines(
             replayed.Live.Views,
@@ -63,7 +64,7 @@ internal sealed class MigrationPlanner
         );
 
         _leaving = KeepOrder.Of(_match, _blockage);
-        _succession = new ViewSuccession(_views, _match, _blockage, _leaving, replayed, project);
+        _succession = new ViewSuccession(_views, _match, _blockage, _leaving, project);
         _keys = KeyRedefinitions.Of(Writable, project);
 
         _externals = ExternalKeyChanges.Of(
@@ -105,7 +106,8 @@ internal sealed class MigrationPlanner
         NamingConvention convention,
         IReadOnlyList<DatabaseExtension> extensions,
         TargetDatabase target = TargetDatabase.Every,
-        IReadOnlyList<string>? retyped = null
+        IReadOnlyList<string>? retyped = null,
+        bool externalReadersWait = false
     )
     {
         var planner = new MigrationPlanner(
@@ -113,7 +115,8 @@ internal sealed class MigrationPlanner
             project,
             convention,
             new ExtensionLines(state.Extensions, extensions),
-            retyped ?? []
+            retyped ?? [],
+            externalReadersWait
         );
 
         planner.WriteAll();
@@ -131,6 +134,7 @@ internal sealed class MigrationPlanner
             ],
             MovedFunctions = planner._moved,
             HasDeclare = !planner._declare.IsEmpty,
+            LeftReadersToATable = planner._match.LeftReadersToATable,
         };
     }
 

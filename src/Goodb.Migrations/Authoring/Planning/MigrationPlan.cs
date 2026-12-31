@@ -20,6 +20,12 @@ internal sealed record MigrationPlan(
     /// <summary>Whether it has a <c>declare</c>, whose SQL a person writes.</summary>
     public bool HasDeclare { get; init; }
 
+    /// <summary>
+    /// Whether what reads an <c>external view</c> over a table was written as reading that table, which only a replay can
+    /// say to hold.
+    /// </summary>
+    public bool LeftReadersToATable { get; init; }
+
     /// <summary>Those that <see cref="MovedFunctionClosing"/> still has to close.</summary>
     public IReadOnlyList<MovedFunction> MovedFunctions { get; init; } = [];
 }

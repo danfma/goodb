@@ -22,13 +22,22 @@ internal sealed record SchemaMatch(
     /// <summary>Those of the entities that left, live or kept, whose name a view of the project has (099).</summary>
     public IReadOnlyList<EntityShape> UnderViews { get; private init; } = [];
 
+    /// <summary>The views that wait for a person to drop one of them.</summary>
+    public IReadOnlySet<QualifiedEntityName> ViewsBehindATable { get; private init; } =
+        new HashSet<QualifiedEntityName>();
+
+    /// <summary>Whether an external view over a table was left for its readers to read the table of.</summary>
+    public bool LeftReadersToATable { get; private init; }
+
     /// <param name="replayed">What the migrations give.</param>
     /// <param name="project">The schema of the project.</param>
     /// <param name="stationary">The modules that stay where they are, though the project moves them.</param>
+    /// <param name="externalReadersWait">See <see cref="WaitingViews.BehindATable"/>.</param>
     public static SchemaMatch Between(
         ReplayedSchema replayed,
         SchemaShape project,
-        IReadOnlySet<string> stationary
+        IReadOnlySet<string> stationary,
+        bool externalReadersWait
     )
     {
         var pairs = new List<EntityPair>();
@@ -73,13 +82,25 @@ internal sealed record SchemaMatch(
             .Select(x => replayed.ShapeOf(x, SchemaAfter(x.Module)))
             .ToList();
 
+        List<EntityShape> underViews =
+        [
+            .. gone.Concat(leftBehind)
+                .Where(x => project.Views.Any(y => y.Module == x.Module && y.Name == x.Name)),
+        ];
+
+        var (behind, leftReaders) = WaitingViews.BehindATable(
+            replayed,
+            project,
+            gone,
+            underViews,
+            externalReadersWait
+        );
+
         return new SchemaMatch(pairs, added, gone, leftBehind, MovedModules(replayed, project))
         {
-            UnderViews =
-            [
-                .. gone.Concat(leftBehind)
-                    .Where(x => project.Views.Any(y => y.Module == x.Module && y.Name == x.Name)),
-            ],
+            UnderViews = underViews,
+            ViewsBehindATable = behind,
+            LeftReadersToATable = leftReaders,
         };
     }
 

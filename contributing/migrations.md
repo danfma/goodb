@@ -95,8 +95,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - Tables and views have one space of names, so a view over the name of an entity with a table is a `todo`, and `keep` does not make
   room for it. `ViewSuccession` has the order (#308): an entity gives its name up after what refers to it, a view comes after
   those that it reads, and `adopt view` is resolved where it stands. What a table under a view refers to stays (`KeepOrder`).
-  It alone says which views wait, which `FunctionLines` and `StayingCallerOf` ask: what reads a name that a table still
-  has, and every caller of a function that a waiting view holds. While something is blocked, all of them.
+  Which views wait is said by `WaitingViews`, and all do while something is blocked. `FunctionLines` and
+  `StayingCallerOf` ask it: what reads a name that a table still has, and every caller of a function that a waiting view
+  holds. What reads an `external view` over a table reads the table until then; only where the replay refuses that does
+  `ClosedPlan` plan again with those readers waiting.
 - On SQLite every statement gives an `AlterSqliteTable` of each table, and most have no SQL. Ask `SqliteAlterationPlanner` before
   one is taken for a change.
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
