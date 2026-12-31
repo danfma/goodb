@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language — a `policy` over a `JsonText` is no longer told to compare it (#278)
+
+- `ORM358` of a path into a `JsonText` in a `policy` ended with "compare '…' itself", which is refused too.
+- `ORM030` of a comparison of a `JsonText` in a `policy` names the `policy`, and not a `check`.
+
 ### `select distinct` before a parenthesis (#291)
 
 `count(from s in Staff select distinct (s.code ?? ""))` counts the distinct values of the expression. In a query in

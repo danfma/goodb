@@ -314,10 +314,16 @@ internal static class CheckDefinition
                 entity
             );
 
-        // A policy has no SQL of its own to fall back to, so it is told to compare the value. The 'where' of a 'matched
-        // by', which names the row, picks no condition that is written in SQL: nothing is advised there.
+        // A policy has no SQL of its own to fall back to, so it is told to compare the value, where its type is compared.
+        // The 'where' of a 'matched by', which names the row, picks no condition that is written in SQL: nothing is
+        // advised there.
         private string InsteadOfPart(PropertyModel member) =>
-            IsPolicy ? $"; compare '{member.Name}' itself"
+            IsPolicy
+                ? (
+                    GoodbType.From(member.DslType).IsComparable
+                        ? $"; compare '{member.Name}' itself"
+                        : ""
+                )
             : Alias is not null ? ""
             : IsOfAnIndex
                 ? "; write the condition of 'where:' in SQL, with language: \"sql\" and a name:, which every database "
@@ -473,7 +479,9 @@ internal static class CheckDefinition
             Report(
                 DiagnosticDescriptors.ConstraintTypeMismatch,
                 location,
-                IsOfAnIndex ? "where" : "check",
+                IsOfAnIndex ? "where"
+                    : IsPolicy ? "policy"
+                    : "check",
                 member?.Name ?? "a literal",
                 type
             );

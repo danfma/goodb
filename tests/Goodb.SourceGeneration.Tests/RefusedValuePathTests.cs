@@ -148,6 +148,39 @@ public sealed class RefusedValuePathTests
         await Assert.That(result).IsEmpty();
     }
 
+    // PostgreSQL compares no 'json', so there is no value of a JsonText to send the writer to (#278).
+    [Test]
+    public async Task A_policy_does_not_advise_comparing_a_JsonText()
+    {
+        var result = Run("postgres::policy(text.total > 2 && session::tz != \"\")");
+
+        await Assert.That(result).Contains("a policy does not read inside a JsonText");
+        await Assert.That(result).DoesNotContain("compare 'text'");
+    }
+
+    [Test]
+    public async Task A_policy_still_advises_comparing_a_Json()
+    {
+        var result = Run("postgres::policy(doc.total > 2 && session::tz != \"\")");
+
+        await Assert.That(result).Contains("compare 'doc' itself");
+    }
+
+    // The message names the rule that was written (#278).
+    [Test]
+    [Arguments("postgres::policy(text == \"{}\" && session::tz != \"\")", "policy")]
+    [Arguments("check(text == \"{}\")", "check")]
+    public async Task A_comparison_of_a_JsonText_names_the_rule(string rule, string name)
+    {
+        var result = Run(rule);
+
+        await Assert
+            .That(result)
+            .Contains(
+                $"ORM030 Constraint '{name}' cannot be applied to member 'text' of type 'JsonText'"
+            );
+    }
+
     private static string Run(string rule, string? databases = null, string unit = "")
     {
         var schema = $$"""
