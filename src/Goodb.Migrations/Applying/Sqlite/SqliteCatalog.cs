@@ -210,14 +210,14 @@ internal sealed class SqliteCatalog(IDbSession session)
         );
 
     /// <summary>The views but that of <paramref name="name"/>, and the triggers, whose statements name it.</summary>
-    public ValueTask<List<string>> ViewsAndTriggersWritingAsync(
+    public ValueTask<List<string>> ViewsAndTriggersMentioningAsync(
         string name,
         CancellationToken cancellationToken
     ) =>
         TextsAsync(
             "SELECT type || ' \"' || name || '\"' FROM main.sqlite_schema WHERE type IN ('view', 'trigger') "
                 + "AND NOT (type = 'view' AND name = @p1 COLLATE NOCASE) "
-                + $"AND ({SqliteTableGuard.IsNamedInStatement(name)}) ORDER BY 1",
+                + $"AND ({SqliteTableGuard.NamedInStatementCondition(name)}) ORDER BY 1",
             cancellationToken,
             name
         );

@@ -13,6 +13,11 @@ internal static class SqliteTableGuard
 {
     private const string Probe = "goodb_probe_table";
 
+    // To SQLite a '$' and a character that is not ASCII go on with a name, but the byte order mark, which is a space. The
+    // ranges are made by 'char', so that the text of a script stays ASCII.
+    private const string NoPartOfAName =
+        "[^a-z0-9_$' || char(128, 45, 65278, 65280, 45, 1114111) || ']";
+
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
 
     /// <summary>Refuses a table that holds what <paramref name="expected"/> does not declare.</summary>
@@ -192,7 +197,7 @@ internal static class SqliteTableGuard
     )
     {
         var naming = await catalog
-            .ViewsAndTriggersWritingAsync(drop.View, cancellationToken)
+            .ViewsAndTriggersMentioningAsync(drop.View, cancellationToken)
             .ConfigureAwait(false);
 
         naming.RemoveAll(x => drop.Others.Any(y => x == $"view \"{y}\""));
@@ -208,15 +213,20 @@ internal static class SqliteTableGuard
 
     /// <summary>
     /// The condition that a row of <c>sqlite_schema</c> has where its statement names <paramref name="name"/>. A name with a
-    /// point is in quotes; another may stand alone, and then it is no part of a longer one.
+    /// point is in quotes; another may stand alone too, where SQLite takes it so, and then it is no part of a longer one.
     /// </summary>
-    public static string IsNamedInStatement(string name)
+    public static string NamedInStatementCondition(string name)
     {
         var folded = SqliteNameComparer.Fold(name);
 
         if (folded.All(x => char.IsAsciiLetterOrDigit(x) || x == '_'))
         {
-            return $"' ' || lower(sql) || ' ' GLOB '*[^a-z0-9_]{folded}[^a-z0-9_]*'";
+            return NamedAlone(folded, "[^a-z0-9_]");
+        }
+
+        if (folded.All(x => char.IsAsciiLetterOrDigit(x) || x is '_' or '$' || !char.IsAscii(x)))
+        {
+            return NamedAlone(folded, NoPartOfAName);
         }
 
         string[] written = [$"\"{folded}\"", $"[{folded}]", $"`{folded}`", $"'{folded}'"];
@@ -240,6 +250,10 @@ internal static class SqliteTableGuard
             $"\"{table}\" {problem}; a rebuild or a drop would lose or break it.",
             cited
         );
+
+    // Where the name stands with neither side of it going on.
+    private static string NamedAlone(string folded, string limit) =>
+        $"' ' || lower(sql) || ' ' GLOB '*{limit}{folded}{limit}*'";
 
     private static string Described(SqliteColumnFacts column) =>
         string.Join(

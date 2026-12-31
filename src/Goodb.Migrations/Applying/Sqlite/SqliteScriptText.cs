@@ -292,7 +292,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         Guard(
             script,
             "NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type IN ('view', 'trigger') "
-                + $"AND {others} AND ({SqliteTableGuard.IsNamedInStatement(table)}))",
+                + $"AND {others} AND ({SqliteTableGuard.NamedInStatementCondition(table)}))",
             $"{DiagnosticDescriptors.SqliteWouldLose.Id}: a view or a trigger refers to {table}"
         );
     }

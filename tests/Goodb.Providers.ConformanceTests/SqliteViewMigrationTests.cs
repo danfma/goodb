@@ -197,6 +197,60 @@ public sealed class SqliteViewMigrationTests
         await Assert.That(said.Contains("ORM249", StringComparison.Ordinal)).IsEqualTo(isRefused);
     }
 
+    // SQLite takes a name with '$' or with a letter that is not ASCII without quotes too, and both are part of a name
+    // for it.
+    [Test]
+    [Arguments("vendé", "SELECT id FROM vendé", true)]
+    [Arguments("vendé", "SELECT id FROM VENDé", true)]
+    [Arguments("sa$le", "SELECT id FROM sa$le", true)]
+    [Arguments("vendé", "SELECT 1 AS vendéx, 2 AS évendé, 3 AS vendé$", false)]
+    [Arguments("sa$le", "SELECT 1 AS sa$les, 2 AS ésa$le", false)]
+    public async Task A_name_that_is_not_plain_ascii_is_found_without_quotes(
+        string view,
+        string body,
+        bool isRefused
+    )
+    {
+        var named = $$"""
+            create module shop
+            create entity Item { id: Int @primary }
+            create entity Other { id: Int @primary }
+            create @table("{{view}}") view Sale { from i in Item select { i.id } }
+            """;
+
+        await AssertStopsAsync(
+            named,
+            "alter entity shop.Other { add note: String? }",
+            $"CREATE TRIGGER mine AFTER INSERT ON \"shop.item\" BEGIN {body}; END",
+            isRefused
+        );
+    }
+
+    [Test]
+    [Arguments("sale", "SELECT id FROM sale", true)]
+    [Arguments("sale", "SELECT 1 AS wholesale, 2 AS sales", false)]
+    [Arguments("vendé", "SELECT id FROM vendé", true)]
+    [Arguments("vendé", "SELECT 1 AS vendéx", false)]
+    public async Task A_table_without_a_point_is_dropped_unless_a_trigger_names_it(
+        string table,
+        string body,
+        bool isRefused
+    )
+    {
+        var named = $$"""
+            create module shop
+            create @table("{{table}}") entity Item { id: Int @primary }
+            create entity Other { id: Int @primary }
+            """;
+
+        await AssertStopsAsync(
+            named,
+            "drop entity shop.Item",
+            $"CREATE TRIGGER mine AFTER INSERT ON \"shop.other\" BEGIN {body}; END",
+            isRefused
+        );
+    }
+
     [Test]
     public async Task A_view_that_no_migration_knows_stops_the_change()
     {
@@ -208,5 +262,32 @@ public sealed class SqliteViewMigrationTests
 
         await Assert.That(report.Refusal?.Message).Contains("mine");
         await Assert.That(await database.RowsAsync("SELECT id FROM mine")).IsEquivalentTo(["2"]);
+    }
+
+    // Whether 'apply' and a script both stop at what was made by hand, when the change comes after the first migration.
+    private static async Task AssertStopsAsync(
+        string first,
+        string change,
+        string byHand,
+        bool isRefused
+    )
+    {
+        string[] texts = [first, change];
+        await using var applied = SqliteAppliedDatabase.Create();
+        await using var scripted = SqliteAppliedDatabase.Create();
+        await applied.AppliesAsync(first);
+        await scripted.AppliesAsync(first);
+        await applied.ExecuteAsync(byHand);
+        await scripted.ExecuteAsync(byHand);
+
+        var script = MigrationScript
+            .Write(SqliteDirectory(texts).Sequence, "1", from: 2, allowDestructive: true)
+            .Script!;
+
+        var report = await applied.ApplyAsync(texts);
+        var said = await scripted.RunScriptAsync(script);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo(isRefused ? "ORM249" : null);
+        await Assert.That(said.Contains("ORM249", StringComparison.Ordinal)).IsEqualTo(isRefused);
     }
 }
