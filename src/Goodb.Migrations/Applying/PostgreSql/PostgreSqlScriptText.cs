@@ -126,6 +126,11 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrati
             Line(script, record);
         }
 
+        if (migration.FirstQuestion is { } first)
+        {
+            Line(script, first.Terminated);
+        }
+
         for (var i = 0; i < migration.Statements.Count; i++)
         {
             Unmade(script, migration, i);

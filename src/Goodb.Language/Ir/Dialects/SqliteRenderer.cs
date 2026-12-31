@@ -372,7 +372,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string RefuseRowSecurityUnderAny(
         IReadOnlyList<KeptRows> views,
-        bool staysWhenRefused
+        RowSecurityAsked asked
     ) => string.Empty;
 
     public override string ViewExists(TableRef view, bool isMaterialized) =>

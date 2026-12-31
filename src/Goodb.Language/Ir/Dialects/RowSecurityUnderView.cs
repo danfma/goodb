@@ -12,6 +12,10 @@ internal static class RowSecurityUnderView
     /// <summary>The code of the refusal, which <c>RAISE</c> starts its message with.</summary>
     public const string Code = "ORM699";
 
+    // It stands in a literal of SQL, which 'dropped' interrupts.
+    private const string LetItRun =
+        "Drop the view in a migration before it, with ' || dropped || ', or turn row level security off again; then run it once more";
+
     private const string Advice = "it would show the rows of every tenant; remove '@materialized'";
 
     // From each relation through every view under it. PostgreSQL knows what a view reads by its oid, whatever it is called now.
@@ -83,21 +87,56 @@ internal static class RowSecurityUnderView
     /// <param name="table">The table, as PostgreSQL quotes it.</param>
     /// <param name="through">What it is read through, or empty.</param>
     public static string Message(string view, string table, string through) =>
-        Said(view, table, through.Length == 0 ? string.Empty : $" through '{through}'");
+        Said(view, table, Way(through));
+
+    /// <summary>What is said of it where the project has a plain view, and the database one that keeps its rows.</summary>
+    /// <param name="view">The view, as the project names it.</param>
+    /// <param name="table">The table, as PostgreSQL quotes it.</param>
+    /// <param name="through">What it is read through, or empty.</param>
+    public static string MessageOfPlain(string view, string table, string through) =>
+        $"'{view}' is materialized in the database alone and reads {table}{Way(through)}, and that table has row level security: "
+        + "it would show the rows of every tenant; drop it, and run the 'CREATE VIEW' that 'goodb migration script' writes";
+
+    private static string Way(string through) =>
+        through.Length == 0 ? string.Empty : $" through '{through}'";
 
     /// <summary>The body of the block that fails, before the view is made, with every table that has it.</summary>
     public static string RefusalBefore(KeptRows view) =>
         Refusal(QuestionBefore(view), advice: string.Empty);
 
     /// <summary>The body of the block that fails with every table that has it under those that are there.</summary>
-    public static string RefusalAfter(IReadOnlyList<KeptRows> views, bool staysWhenRefused) =>
-        Refusal(
-            Question(views),
-            staysWhenRefused
-                ? " || chr(10) || 'What ran of it stays, and it is not recorded. Drop the view in a migration before it, with ' || dropped "
-                    + "|| ', or turn row level security off again; then run it once more.'"
-                : string.Empty
-        );
+    public static string RefusalUnder(IReadOnlyList<KeptRows> views, RowSecurityAsked asked) =>
+        Refusal(Question(views), AdviceOf(views, asked));
+
+    // What is joined to the message, in SQL.
+    private static string AdviceOf(IReadOnlyList<KeptRows> views, RowSecurityAsked asked) =>
+        asked switch
+        {
+            RowSecurityAsked.BeforeItsStatements =>
+                " || chr(10) || 'This is asked before its first statement. " + LetItRun + ".'",
+            RowSecurityAsked.AfterItsStatements =>
+                " || chr(10) || 'What ran of it stays, and it is not recorded. "
+                    + LetItRun
+                    + ". It starts from its first statement then, so each has to bear running twice.'",
+            RowSecurityAsked.ByEnsureCreated =>
+                " || chr(10) || 'The view that is there stays until it is dropped. Once ''@materialized'' is removed, drop it, with "
+                    + "every view that reads it, and EnsureCreated makes those of the project again: ' || "
+                    + $"({DropsOf(views)})",
+            _ => string.Empty,
+        };
+
+    // Each view that reads one of these goes before it, as PostgreSQL drops none that another reads.
+    private static string DropsOf(IReadOnlyList<KeptRows> views) =>
+        "WITH RECURSIVE going AS (SELECT pg_catalog.to_regclass(root.name)::oid AS relation, 0 AS depth "
+        + $"FROM (VALUES {string.Join(", ", views.Select(x => $"({Literal(Named(x.Name))})"))}) AS root(name) "
+        + "UNION SELECT r.ev_class, going.depth + 1 FROM going "
+        + "JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::pg_catalog.regclass "
+        + "AND d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.refobjid = going.relation "
+        + "JOIN pg_catalog.pg_rewrite r ON r.oid = d.objid AND r.ev_class <> going.relation) "
+        + "SELECT string_agg(format('DROP %s %I.%I;', CASE c.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END, "
+        + "n.nspname, c.relname), ' ' ORDER BY one.depth DESC, n.nspname, c.relname) "
+        + "FROM (SELECT going.relation, max(going.depth) AS depth FROM going GROUP BY 1) AS one "
+        + "JOIN pg_catalog.pg_class c ON c.oid = one.relation JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace";
 
     private static string Refusal(string question, string advice)
     {

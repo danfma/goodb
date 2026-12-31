@@ -116,8 +116,8 @@ internal interface ISqlDialectRenderer
     /// level security (099, <c>ORM699</c>). One that is not there is passed over. Empty for a database that has none.
     /// </summary>
     /// <param name="views">The views, one at least.</param>
-    /// <param name="staysWhenRefused">Whether what turned it on is not taken back, which the message then says.</param>
-    string RefuseRowSecurityUnderAny(IReadOnlyList<KeptRows> views, bool staysWhenRefused);
+    /// <param name="asked">When it is asked, for the message to say what is left to do.</param>
+    string RefuseRowSecurityUnderAny(IReadOnlyList<KeptRows> views, RowSecurityAsked asked);
 
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its

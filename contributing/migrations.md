@@ -102,7 +102,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - Row security may come under a materialized view by any statement of any file, or by hand between two. So `CatchUp` ends every
   migration with the question of `ORM699`, and looks for no cause: one `RefuseRowSecurity` for all the views that the schema had at
   any moment of it (`_keeping`, which only grows), before it reads any view again. Without a transaction it is no statement of the file but
-  `PreparedMigration.LastQuestion`, asked before the record.
+  `PreparedMigration.LastQuestion`, asked before the record. `FirstQuestion` asks the same before anything runs, as nothing
+  can be taken back. In a transaction the end is enough.
 - PostgreSQL has the indexes of a view among the names of its schema, and no table of the model has them:
   `RelationNameRules.OfViews` compares them in a project, and `ReplayedSchemaRules.NamesTakenFrom` in a replay. Neither may run
   for who only completes a file, whose tables may not be ones yet.

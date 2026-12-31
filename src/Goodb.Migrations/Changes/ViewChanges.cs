@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Changes;
@@ -87,15 +88,16 @@ internal sealed class RefreshView(TableRef view) : DatabaseChange
 
 /// <summary>
 /// Fails where a table under a materialized view that is there has row level security (099, <c>ORM699</c>): the view would
-/// go on showing the rows of every tenant. It is the last question of a migration, whatever the migration did.
+/// go on showing the rows of every tenant. It is the last question of a migration, whatever the migration did, and the first
+/// one too of a migration without a transaction.
 /// </summary>
 /// <param name="views">Every view that may be there: each that the schema has at any moment of the migration.</param>
 internal sealed class RefuseRowSecurity(IReadOnlyList<ResolvedView> views) : DatabaseChange
 {
     public IReadOnlyList<ResolvedView> Views { get; } = views;
 
-    /// <summary>Whether what the migration did is not taken back, as without a transaction.</summary>
-    public bool StaysWhenRefused { get; init; }
+    /// <summary>When it is asked, which the message depends on.</summary>
+    public RowSecurityAsked Asked { get; init; } = RowSecurityAsked.InTransaction;
 
     // It changes nothing.
     public override IEnumerable<string> Schemas => [];

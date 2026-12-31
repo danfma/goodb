@@ -235,6 +235,14 @@ internal sealed class MigrationRun(
                 .PrepareSessionAsync(Session, forTransactionOnly: false, cancellationToken)
                 .ConfigureAwait(false);
 
+            var refusal = await RefusalByAsync(migration.FirstQuestion, ran, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (refusal is not null)
+            {
+                return RunOutcome.Refused(refusal);
+            }
+
             await history.CreateIfMissingAsync(Session, cancellationToken).ConfigureAwait(false);
 
             foreach (var statement in migration.Statements)
@@ -289,7 +297,11 @@ internal sealed class MigrationRun(
             return RunOutcome.Refused(Failed(null, failure, ran));
         }
 
-        if (await RefusalAfterAsync(ran).ConfigureAwait(false) is { } refusal)
+        // What is not as it has to be keeps the migration from being recorded, though its statements stay.
+        var refusal = await RefusalByAsync(migration.LastQuestion, ran, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        if (refusal is not null)
         {
             return RunOutcome.Refused(refusal);
         }
@@ -311,10 +323,14 @@ internal sealed class MigrationRun(
         }
     }
 
-    // What is not as it has to be keeps the migration from being recorded, though its statements stay.
-    private async ValueTask<MigrationRefusal?> RefusalAfterAsync(IReadOnlyList<ChangeSql> ran)
+    // Why the migration does not go on, or null. The question changes nothing.
+    private async ValueTask<MigrationRefusal?> RefusalByAsync(
+        ChangeSql? question,
+        IReadOnlyList<ChangeSql> ran,
+        CancellationToken cancellationToken
+    )
     {
-        if (migration.LastQuestion is not { } question)
+        if (question is null)
         {
             return null;
         }
@@ -322,7 +338,7 @@ internal sealed class MigrationRun(
         try
         {
             await statements
-                .ExecuteAsync(Session, question, CancellationToken.None)
+                .ExecuteAsync(Session, question, cancellationToken)
                 .ConfigureAwait(false);
 
             return null;

@@ -55,7 +55,7 @@ internal static class ViewSql
         new RefuseRowSecuritySql(
             Renderer.RefuseRowSecurityUnderAny(
                 [.. change.Views.Select(x => x.KeptRows)],
-                change.StaysWhenRefused
+                change.Asked
             ),
             source
         );

@@ -118,6 +118,48 @@ public sealed class RefreshConformanceTests
             );
     }
 
+    // To remove '@materialized' leaves the one that is there, whose name the plain view needs. What the message says to run
+    // makes room for it, with the views that read it: one of the project, and one of somebody else.
+    [Test]
+    public async Task What_it_says_to_run_drops_the_view_that_is_there()
+    {
+        const string views =
+            "SELECT relname FROM pg_class WHERE relname IN ('shop_taking', 'good_shop', 'Of \"others\"') ORDER BY 1";
+
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+        await using var session = await dataSource.OpenAsync();
+        await SchemaInitializer.EnsureCreatedAsync(session);
+
+        await harness.ExecuteAsync(
+            "CREATE MATERIALIZED VIEW takings.\"Of \"\"others\"\"\" AS SELECT g.shop, s.total FROM takings.good_shop g JOIN takings.shop_taking s ON s.shop = g.shop; "
+                + "ALTER TABLE takings.taking ENABLE ROW LEVEL SECURITY"
+        );
+
+        var before = await harness.RowsAsync(views);
+
+        var refused = await Assert
+            .That(async () => await SchemaInitializer.EnsureCreatedAsync(session))
+            .Throws<PostgresException>();
+
+        var said = refused!.MessageText;
+        await harness.ExecuteAsync(said[said.IndexOf("DROP ", StringComparison.Ordinal)..]);
+
+        await Assert.That(before.Count).IsEqualTo(3);
+        await Assert.That(await harness.RowsAsync(views)).IsEmpty();
+
+        await harness.ExecuteAsync(
+            "CREATE VIEW takings.shop_taking WITH (security_invoker = true) AS SELECT shop, amount AS total FROM takings.taking; "
+                + "DROP VIEW takings.shop_taking; ALTER TABLE takings.taking DISABLE ROW LEVEL SECURITY"
+        );
+
+        await SchemaInitializer.EnsureCreatedAsync(session);
+
+        await Assert
+            .That(await harness.RowsAsync(views))
+            .IsEquivalentTo(["good_shop", "shop_taking"]);
+    }
+
     [Test]
     public async Task It_is_logged_as_a_statement_where_it_is_sent()
     {

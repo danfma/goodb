@@ -331,10 +331,12 @@ alter @materialized view shop.StatusTotal {
 - `apply` asks PostgreSQL whether a table under it has row level security, and refuses it then (`ORM699`) before the view is made. A script asks
   the same. Both ask again at the end of every file, whatever is in it, with one statement for all the materialized views that the
   schema had at any moment of the file: where row level security came under one, by the file or by hand since, the whole file is
-  refused. Drop the view, or remove `@materialized`, in that file. `status` tells of one that got it outside the migrations.
-- A file `without transaction` is asked after its last statement. What ran stays, and the file is not recorded: drop the view in a
+  refused. Drop the view, or remove `@materialized`, in that file. `status` tells of one that got it outside the migrations, also
+  where the view differs from what they made.
+- A file `without transaction` is asked before its first statement too, and refused there with nothing done. Where the file itself
+  turns row level security on, the question at its end finds it: what ran stays, and the file is not recorded. Drop the view in a
   migration before it, or turn row level security off again, and apply once more. The file runs from its first statement then, so
-  each has to bear running twice.
+  after a refusal at its end each has to bear running twice.
 - A view that an earlier file left to something else (`external view`) belongs to whoever has it now, and is not asked about.
 
 ### External Views

@@ -112,7 +112,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract string RefuseRowSecurityUnderAny(
         IReadOnlyList<KeptRows> views,
-        bool staysWhenRefused
+        RowSecurityAsked asked
     );
 
     public abstract string ParameterCast(string dslType);

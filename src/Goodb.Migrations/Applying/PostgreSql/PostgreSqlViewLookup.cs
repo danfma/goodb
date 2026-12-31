@@ -158,10 +158,28 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     public async ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
         IReadOnlyList<ResolvedView> views,
         CancellationToken cancellationToken
+    ) =>
+        [
+            .. await RowSecurityUnderAsync(
+                    [.. views.Where(x => x.IsMaterialized).Select(x => x.KeptRows)],
+                    RowSecurityUnderView.Message,
+                    cancellationToken
+                )
+                .ConfigureAwait(false),
+            .. await RowSecurityUnderAsync(
+                    [.. views.Where(x => !x.IsMaterialized).Select(x => x.KeptRows)],
+                    RowSecurityUnderView.MessageOfPlain,
+                    cancellationToken
+                )
+                .ConfigureAwait(false),
+        ];
+
+    private async ValueTask<IReadOnlyList<string>> RowSecurityUnderAsync(
+        IReadOnlyList<KeptRows> kept,
+        Func<string, string, string, string> message,
+        CancellationToken cancellationToken
     )
     {
-        var kept = views.Where(x => x.IsMaterialized).Select(x => x.KeptRows).ToList();
-
         if (kept.Count == 0)
         {
             return [];
@@ -184,7 +202,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         await foreach (var (table, through, view) in rows.ConfigureAwait(false))
         {
-            said.Add(RowSecurityUnderView.Message(view, Renderer.QualifyTable(table), through));
+            said.Add(message(view, Renderer.QualifyTable(table), through));
         }
 
         return said;

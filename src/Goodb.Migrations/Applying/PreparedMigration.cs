@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using AddPolicy = Goodb.Migrations.Changes.AddPolicy;
@@ -68,6 +69,12 @@ internal sealed class PreparedMigration
     public MigrationHash Hash { get; }
 
     public IReadOnlyList<ChangeSql> Statements { get; }
+
+    /// <summary>
+    /// What is asked of a migration without a transaction before anything of it is done (099), as none of it can be taken back:
+    /// the same as <see cref="LastQuestion"/>, of what is there then. Null when nothing is asked.
+    /// </summary>
+    public ChangeSql? FirstQuestion { get; private init; }
 
     /// <summary>
     /// What is asked of a migration without a transaction once its statements ran, and before it is recorded (099): it is
@@ -168,7 +175,12 @@ internal sealed class PreparedMigration
                 : []
         )
         {
-            LastQuestion = writer.Write([.. asked.Select(Staying)]).SingleOrDefault(),
+            FirstQuestion = writer
+                .Write([.. asked.Select(x => At(RowSecurityAsked.BeforeItsStatements, x))])
+                .SingleOrDefault(),
+            LastQuestion = writer
+                .Write([.. asked.Select(x => At(RowSecurityAsked.AfterItsStatements, x))])
+                .SingleOrDefault(),
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
@@ -185,12 +197,13 @@ internal sealed class PreparedMigration
         };
     }
 
-    private static SourcedChange Staying(SourcedChange asked) =>
+    // It has SQL alone, which gives no view of the schema another name, so the same views are asked about at both ends.
+    private static SourcedChange At(RowSecurityAsked moment, SourcedChange asked) =>
         asked with
         {
             Change = new RefuseRowSecurity(((RefuseRowSecurity)asked.Change).Views)
             {
-                StaysWhenRefused = true,
+                Asked = moment,
             },
         };
 

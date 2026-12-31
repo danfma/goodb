@@ -34,6 +34,7 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
         var differing = new List<string>();
         var warnings = new List<string>();
         var there = new List<ResolvedView>();
+        var keeping = new List<ResolvedView>();
 
         foreach (var view in source.ViewsAfter(applied))
         {
@@ -56,6 +57,12 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
                 warnings.Add(warning);
             }
 
+            // It shows what it keeps, whatever else of it is another. A plain view that differs may be one that keeps rows.
+            if (found.IsThere && (view.IsMaterialized || found.Differences.Count > 0))
+            {
+                keeping.Add(view);
+            }
+
             if (found.IsThere && found.Differences.Count == 0)
             {
                 there.Add(view);
@@ -63,7 +70,7 @@ internal sealed record ViewReview(IReadOnlyList<string> Differing, IReadOnlyList
         }
 
         var overRowSecurity = await catalog
-            .RowSecurityUnderAsync(there, cancellationToken)
+            .RowSecurityUnderAsync(keeping, cancellationToken)
             .ConfigureAwait(false);
 
         return new ViewReview(differing, warnings)

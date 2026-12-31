@@ -79,7 +79,7 @@ internal static class ViewBindingEmitter
                 writer,
                 "    ",
                 "dialect",
-                x => x.RefuseRowSecurityUnderAny([view.KeptRows], staysWhenRefused: false),
+                x => x.RefuseRowSecurityUnderAny([view.KeptRows], RowSecurityAsked.ByEnsureCreated),
                 ";"
             );
         }

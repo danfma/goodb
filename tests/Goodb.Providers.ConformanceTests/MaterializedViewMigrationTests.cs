@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
@@ -751,6 +752,7 @@ public sealed class MaterializedViewMigrationTests
 
         await Assert.That(said).Contains("'Daily' is materialized and reads \"sales\".\"sale\"");
         await Assert.That(said).Contains("with 'drop view sales.Daily'");
+        await Assert.That(said).Contains("each has to bear running twice");
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(2);
 
         await GiveAsync(
@@ -762,6 +764,53 @@ public sealed class MaterializedViewMigrationTests
 
         await Assert.That(await database.RowsAsync(Kind)).IsEmpty();
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(4);
+    }
+
+    // Somebody turned it on before the file: nothing of it runs, so nothing is there twice when it is applied again. The
+    // statement that the message gives, in a migration before it, lets it through, and so does turning it off.
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
+    public async Task A_file_without_a_transaction_does_not_begin_over_one(
+        bool byScript,
+        bool isDropped
+    )
+    {
+        const string index =
+            "without transaction;\nsql { CREATE INDEX CONCURRENTLY sale_shop ON sales.sale (shop); }";
+
+        const string made = "SELECT indexname FROM pg_indexes WHERE indexname = 'sale_shop'";
+
+        await using var database = await GivenAsync(byScript, Sales, Direct);
+        await database.ExecuteAsync(RowSecurity);
+
+        var said = byScript
+            ? await database.RunWithPsqlAsync(
+                ScriptOf([Sales, Direct, index], from: 3),
+                stopsAtAnError: true
+            )
+            : await RefusedAsync(database, byScript, from: 3, [Sales, Direct, index]);
+
+        await Assert.That(said).Contains("'Daily' is materialized and reads \"sales\".\"sale\"");
+        await Assert.That(said).Contains("asked before its first statement");
+        await Assert.That(await database.RowsAsync(made)).IsEmpty();
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(2);
+
+        if (isDropped)
+        {
+            var drop = Regex.Match(said, "with '(drop view [^']+)'").Groups[1].Value;
+            await GiveAsync(database, byScript, from: 3, [Sales, Direct, drop, index]);
+        }
+        else
+        {
+            await database.ExecuteAsync("ALTER TABLE sales.sale DISABLE ROW LEVEL SECURITY");
+            await GiveAsync(database, byScript, from: 3, [Sales, Direct, index]);
+        }
+
+        await Assert.That(await database.RowsAsync(made)).HasSingleItem();
+        await Assert.That((await database.RowsAsync(Kind)).Count).IsEqualTo(isDropped ? 0 : 1);
     }
 
     // It may turn it on where the view is gone when the file ends, or is no longer one that keeps its rows.
@@ -921,6 +970,39 @@ public sealed class MaterializedViewMigrationTests
         await Assert
             .That(status.Divergences.Single(x => x.Code == "ORM699").Message)
             .Contains("reads \"sales\".\"former\"");
+    }
+
+    // It shows the rows that it keeps, whatever else of it is another.
+    [Test]
+    [Arguments(Daily, "lacks the columns \"total\"", "; remove '@materialized'")]
+    [Arguments(
+        $"module sales\ncreate view Daily {{ {Query} }}",
+        "is a materialized view, and the migrations made a view",
+        "is materialized in the database alone"
+    )]
+    public async Task Status_says_it_of_one_that_also_differs(
+        string made,
+        string difference,
+        string refused
+    )
+    {
+        await using var database = await GivenAsync(byScript: false, Sales, made);
+        var kind = made == Daily ? "MATERIALIZED VIEW" : "VIEW";
+
+        await database.ExecuteAsync(
+            $"DROP {kind} sales.daily; CREATE MATERIALIZED VIEW sales.daily AS SELECT s.shop FROM sales.sale s; "
+                + RowSecurity
+        );
+
+        var status = await StatusAsync(database, Sales, made);
+
+        await Assert
+            .That(status.Divergences.Single(x => x.Code == "ORM691").Message)
+            .Contains(difference);
+
+        await Assert
+            .That(status.Divergences.Single(x => x.Code == "ORM699").Message)
+            .Contains(refused);
     }
 
     [Test]
