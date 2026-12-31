@@ -123,6 +123,31 @@ public sealed class WhenDeletedTranslationTests
         await Assert.That(sqlite.Unwritable?.Message).Contains("GoodbDatabase");
     }
 
+    // The tool refuses SQLite for such a directory before it looks at the database, so no comparison with one has a rule
+    // that SQLite cannot write (ORM598).
+    [Test]
+    [Arguments("alter entity app.Contract { alter lead: Lead? by (tenant_id shared, id) }")]
+    [Arguments("drop entity app.Contract")]
+    public async Task Shared_part_null_that_a_later_migration_takes_away_is_of_PostgreSql_alone_too(
+        string later
+    )
+    {
+        const string first = """
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
+            create entity Contract {
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
+            }
+            """;
+
+        var reading = ReadDirectory(first, later);
+
+        await Assert.That(reading.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(reading.Directory!.Target).IsEqualTo(TargetDatabase.PostgreSql);
+    }
+
     [Test]
     public async Task Altering_table_with_existing_shared_part_null_refuses_Sqlite_without_throwing()
     {
