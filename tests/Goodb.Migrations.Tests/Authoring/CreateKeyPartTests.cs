@@ -888,6 +888,41 @@ public class CreateKeyPartTests
         }
     }
 
+    // Two declarations of one index have one name until the key grows: then each derives its own, and all of them that
+    // are dropped are removed by the name that the database has.
+    [Test]
+    [Arguments("index(room.a, room.b, day); index(room, day)", "")]
+    [Arguments("index(room, day); index(room.a, room.b, day)", "")]
+    [Arguments("index(room.a, room.b, day); index(room, day)", "index(room, day)")]
+    [Arguments("index(room, day); index(room.a, room.b, day)", "index(room, day)")]
+    [Arguments("index(room.a, room.b, day); index(room, day)", "index(room.a, room.b, day)")]
+    [Arguments("index(room, day); index(room.a, room.b, day)", "index(room.a, room.b, day)")]
+    public async Task An_index_that_is_declared_twice_is_removed_as_the_key_grows(
+        string before,
+        string after
+    )
+    {
+        const string booking = "entity Booking { id: Int @primary; day: Int; room: Room; ";
+
+        foreach (var isRoomFirst in new[] { true, false })
+        {
+            string School(string key, string indexes)
+            {
+                var room = $"entity Room {{ a: Int; b: Int; c: Int; rules {{ primary({key}) }} }} ";
+
+                var rules = indexes.Length == 0 ? "" : $"rules {{ {indexes} }} ";
+                var referring = booking + rules + "} ";
+
+                return "module school; " + (isRoomFirst ? room + referring : referring + room);
+            }
+
+            var rounds = new CreateRounds();
+
+            await Assert.That(rounds.Create(Schemas.Project(School("a, b", before)))).IsNull();
+            await Assert.That(rounds.Create(Schemas.Project(School("a, b, c", after)))).IsNull();
+        }
+    }
+
     // A part that is renamed while the entity is kept is the same part, and its index comes back.
     [Test]
     public async Task A_kept_entity_comes_back_with_the_index_over_a_part_that_was_renamed()

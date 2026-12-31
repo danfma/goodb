@@ -642,7 +642,7 @@ internal sealed class EntityChanges
                 index.Declarations.SelectMany(x => x.NamedMembers).Any(_declared.Has)
                 || declaredNames.Contains(index.DatabaseName);
 
-            if (isDeclared && IsNamedByColumnsThatChange(index.Declaration))
+            if (isDeclared && index.Declarations.Any(IsNamedByColumnsThatChange))
             {
                 _changes.RemoveAhead(line);
             }
@@ -674,6 +674,7 @@ internal sealed class EntityChanges
 
     // A derived name is made of the columns of the key. Once a key that they follow has changed, or lost a part that the
     // index names, in whichever block, the index may be known by another one.
+    // Declarations of one index may follow different columns, and then have one name only until the key changes.
     private bool IsNamedByColumnsThatChange(IndexModel index) =>
         index.SqlName is null
         && index.Members.Any(x =>
