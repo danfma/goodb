@@ -14,7 +14,7 @@ internal sealed class ClausePlanner(
     UnitScope scope,
     PlanningContext context,
     QueryStages stages,
-    IReadOnlyDictionary<LetClause, int> uses
+    IReadOnlyDictionary<LetClause, LetUse> uses
 )
 {
     private readonly GroupPlanner _groups = new(scope, context);
@@ -252,7 +252,7 @@ internal sealed class ClausePlanner(
 
     private void Let(LetClause clause)
     {
-        var count = uses.TryGetValue(clause, out var found) ? found : 0;
+        var use = uses.TryGetValue(clause, out var found) ? found : default;
         var readsRow = scope.ReadsAnyRow(clause.Value);
 
         if (
@@ -286,7 +286,7 @@ internal sealed class ClausePlanner(
             && !scope.IsOfATable(item)
         )
         {
-            LetItem(clause, item, count, readsRow);
+            LetItem(clause, item, use.Reads, readsRow);
 
             return;
         }
@@ -301,50 +301,54 @@ internal sealed class ClausePlanner(
             scope.Declare(clause.Name, named);
 
             // It is checked where it is used, so one that is never used is checked here.
-            if (count == 0)
+            if (!use.IsChecked)
             {
-                Unused(() => scope.Collections!.Check(clause.Value));
+                scope.ReadApart(() => scope.Collections!.Check(clause.Value));
             }
 
             return;
         }
 
-        var checkpoint = scope.Checkpoint();
-        var joins = new List<SqlJoin>();
-        scope.Joins = joins;
-        var value = new PredicateTranslator(scope).ReadWhole(clause.Value);
+        scope.Declare(
+            clause.Name,
+            new LetSymbol(LetValue(clause, use.Reads), null, readsRow)
+            {
+                Declaration = clause.Location,
+                IsUnused = use.Reads == 0,
+                IsChecked = use.IsChecked,
+            }
+        );
+    }
+
+    private Operand? LetValue(LetClause clause, int count)
+    {
+        var translator = new PredicateTranslator(scope);
 
         if (count == 0)
         {
-            scope.Forget(checkpoint);
-        }
-        else if (value is not null)
-        {
-            stages.Current.Steps.AddRange(joins);
-            value = Held(clause, value, count);
+            return scope.ReadApart(() => translator.ReadWhole(clause.Value));
         }
 
-        scope.Declare(
-            clause.Name,
-            new LetSymbol(value, null, readsRow)
-            {
-                Declaration = clause.Location,
-                IsUnused = count == 0,
-            }
-        );
+        var joins = new List<SqlJoin>();
+        scope.Joins = joins;
+
+        if (translator.ReadWhole(clause.Value) is not { } value)
+        {
+            return null;
+        }
+
+        stages.Current.Steps.AddRange(joins);
+
+        return Held(clause, value, count);
     }
 
     // The name of an item of entities is that of its row, which may not be there.
     private void LetItem(LetClause clause, ItemExpression item, int count, bool readsRow)
     {
-        var checkpoint = scope.Checkpoint();
         var joins = new List<SqlJoin>();
-        scope.Joins = joins;
 
-        if (scope.Collections?.ItemRow(item) is not { } row)
+        if (ItemRow(item, count, joins) is not { } row)
         {
-            scope.Forget(checkpoint);
-
             scope.Declare(
                 clause.Name,
                 new LetSymbol(null, null, readsRow) { Declaration = clause.Location }
@@ -353,16 +357,21 @@ internal sealed class ClausePlanner(
             return;
         }
 
+        stages.Current.Steps.AddRange(joins);
+        scope.Declare(row with { Name = clause.Name, Declaration = clause.Location });
+    }
+
+    // Read by nothing, it joins nothing.
+    private RowSymbol? ItemRow(ItemExpression item, int count, List<SqlJoin> joins)
+    {
         if (count == 0)
         {
-            scope.Forget(checkpoint);
-        }
-        else
-        {
-            stages.Current.Steps.AddRange(joins);
+            return scope.ReadApart(() => scope.Collections?.ItemRow(item));
         }
 
-        scope.Declare(row with { Name = clause.Name, Declaration = clause.Location });
+        scope.Joins = joins;
+
+        return scope.Collections?.ItemRow(item);
     }
 
     // A value read once is written where it is read; one read twice is computed once.
@@ -387,14 +396,6 @@ internal sealed class ClausePlanner(
         }
 
         return new ComputedValues(scope, context, stages, RootAlias).Add(clause.Name, value);
-    }
-
-    private void Unused(System.Action check)
-    {
-        var checkpoint = scope.Checkpoint();
-        scope.Joins = [];
-        check();
-        scope.Forget(checkpoint);
     }
 
     private void Join(JoinClause clause)

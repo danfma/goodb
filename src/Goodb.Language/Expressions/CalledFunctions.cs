@@ -34,6 +34,9 @@ internal sealed class CalledFunctions
 
     public void AddRefused() => AnyWasRefused = true;
 
+    /// <summary>Adds what a function that is written in GoodbQL calls (103), whatever its calls read of it.</summary>
+    public void Add(IReadOnlyList<UnavailableOn> unavailable) => _found.AddRange(unavailable);
+
     public void Add(DatabaseFunction function, string written, string? member = null)
     {
         _found.AddRange(

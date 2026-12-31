@@ -4,21 +4,30 @@ using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
+/// <summary>How the rest of a block uses the value of a <c>let</c>.</summary>
+/// <param name="Reads">How many times it is read; none where it is not in the SQL.</param>
+/// <param name="IsChecked">
+/// Whether something names it: with no read, arguments that no body reads (103), which are held to what it is.
+/// </param>
+internal readonly record struct LetUse(int Reads, bool IsChecked);
+
 /// <summary>
 /// How many times the value of each <c>let</c> of a block is read, which decides between writing it where it is read
 /// and computing it once. A use inside an aggregate or a query in parentheses is evaluated many times, and counts twice; so
-/// does one that a function written in GoodbQL reads more than once (103).
+/// does one that a function written in GoodbQL reads more than once (103). What such a function does not read counts as
+/// no read, and is named all the same.
 /// </summary>
 internal static class LetUses
 {
-    public static IReadOnlyDictionary<LetClause, int> Of(
+    public static IReadOnlyDictionary<LetClause, LetUse> Of(
         IReadOnlyList<QueryClause> clauses,
         IEnumerable<Expression> result,
         System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf = null
     )
     {
+        // A name that is here with no read is one that is only checked.
         var uses = new Dictionary<string, int>();
-        var lets = new Dictionary<LetClause, int>();
+        var lets = new Dictionary<LetClause, LetUse>();
         var isPaged = false;
 
         Count(result, uses, weight: 1, readsOf);
@@ -28,17 +37,17 @@ internal static class LetUses
         {
             if (clause is LetClause let)
             {
-                var count = uses.TryGetValue(let.Name, out var found) ? found : 0;
+                var isNamed = uses.TryGetValue(let.Name, out var count);
                 uses.Remove(let.Name);
-                lets[let] = count;
+                lets[let] = new LetUse(count, isNamed);
 
-                if (count > 0)
+                if (isNamed)
                 {
                     // A collection is written again wherever it is used, and so is what it reads.
                     Count(
                         let.Expressions,
                         uses,
-                        weight: let.Value.ReadsCollection ? count : 1,
+                        weight: let.Value.ReadsCollection ? count : System.Math.Min(count, 1),
                         readsOf
                     );
                 }
@@ -89,15 +98,21 @@ internal static class LetUses
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
-                    var isReadAgain = i < reads.Count && reads[i] > 1;
-                    Count([call.Arguments[i]], uses, isReadAgain ? 2 : weight, readsOf);
+                    var times = i < reads.Count ? reads[i] : 1;
+                    Count([call.Arguments[i]], uses, Within(weight, times), readsOf);
                 }
 
                 continue;
             }
 
-            var isRepeated = expression is SubqueryExpression;
-            Count(expression.Children, uses, isRepeated ? 2 : weight, readsOf);
+            var ofChildren = expression is SubqueryExpression ? 2 : 1;
+            Count(expression.Children, uses, Within(weight, ofChildren), readsOf);
         }
     }
+
+    // Twice is as much as a value that is computed once has to be read, and what is not read reads nothing.
+    private static int Within(int weight, int times) =>
+        weight == 0 || times == 0 ? 0
+        : times > 1 ? 2
+        : weight;
 }

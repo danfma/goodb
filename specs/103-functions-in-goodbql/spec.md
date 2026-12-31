@@ -52,12 +52,14 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
     clause with `when`, and in a part that may be skipped (`? :`, `??`, `&&`, `||`), where computing it before would run
     what the query says not to run.
   A `let` of the body is held to the same rule.
-- **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. It
-  counts as called, as what an unused `let` calls does (FR-015).
+- **FR-013**: An argument that no part of the body reads is checked and not written, so what it would do is not done. Nor
+  is a `let` that only such arguments name. What it calls counts as called, as what an unused `let` calls does (FR-015).
+  It is checked as one that is read, so a call inside it whose own argument cannot be computed once there is `ORM703`, as
+  in `o.count > 1 && first_of(o.count, pair(new_id())) > 1`.
 - **FR-014**: What a call becomes has at most 512 levels and 4096 parts, and functions call one another at most 32 deep
   (`ORM704`): functions that call others twice double at each step.
 - **FR-015**: A unit that calls one does not run on a database where a function that the body calls has no name, as if it
-  called that function itself.
+  called that function itself. That holds for a call in an argument that is not read and in a `let` that nothing reads.
 
 ## Where it is called
 

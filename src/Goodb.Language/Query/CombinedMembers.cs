@@ -173,14 +173,8 @@ internal sealed class CombinedMembers(UnitScope scope, PlanningContext context)
             : new PredicateTranslator(scope).Translate(literal.Member.Value, type);
 
     // Without a trace: a value that is bound and not written would be a parameter of no type.
-    private Operand? Tried(SelectedValue literal, GoodbType? type)
-    {
-        var checkpoint = scope.Checkpoint();
-        var value = Written(literal, type);
-        scope.Forget(checkpoint);
-
-        return value;
-    }
+    private Operand? Tried(SelectedValue literal, GoodbType? type) =>
+        scope.ReadApart(() => Written(literal, type));
 
     // The first two of different types are said, at the second one.
     private Side? Combined(Side? before, Side side, SelectedValue selected)

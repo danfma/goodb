@@ -131,7 +131,7 @@ internal sealed class QueryLimits
                 var extent = Read(expression, names);
 
                 var written = clause is LetClause let
-                    ? Name(let, extent, uses[let], isGrouped, names, localLets)
+                    ? Name(let, extent, uses[let].Reads, isGrouped, names, localLets)
                     : extent;
 
                 keys = clause is OrderClause ? Extent.Sum(keys, extent.Parts) : keys;

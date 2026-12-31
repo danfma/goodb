@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.Sqlite;
+using Goodb.Providers.ConformanceTests.Schema.Items;
 using Goodb.Providers.ConformanceTests.Schema.WrittenFunctions;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -187,6 +188,64 @@ public sealed class WrittenFunctionConformanceTests
 
         await Assert.That(given.All(x => x.One && x.Most == "some")).IsTrue();
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_is_not_read_leaves_the_row_of_what_is(string provider)
+    {
+        await using var database = await SaleDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        await AddWareAsync(session, 1, "fr");
+        await AddWareAsync(session, 2, "de");
+        await session.AddWareTitle(10, 1, "en", "Chair");
+        await session.AddWareTitle(11, 1, "fr", "Chaise");
+
+        var read = await session.ReadBesideUnread();
+
+        await Assert
+            .That(read.Select(x => x.Text).SequenceEqual(["chair/chair", "none/none"]))
+            .IsTrue();
+
+        await Assert.That(read.Select(x => x.Language).SequenceEqual(["fr", "de"])).IsTrue();
+
+        var named = await session.ReadBesideUnreadByName();
+
+        await Assert
+            .That(named.Select(x => x.Text).SequenceEqual(["chair/chair", "none/none"]))
+            .IsTrue();
+
+        await Assert.That(named.Select(x => x.Language).SequenceEqual(["fr", "de"])).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_let_that_no_body_reads_is_not_computed(string provider)
+    {
+        await using var database = await SoldAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+
+        var sales = await session.UnreadNames("Y");
+
+        await Assert.That(sales.Select(x => x.Id).SequenceEqual([1, 3])).IsTrue();
+        await Assert.That(sales.Select(x => x.Count).SequenceEqual([5, 7])).IsTrue();
+        await Assert.That(sales.All(x => x.Once == x.Count && x.Again == x.Count)).IsTrue();
+        await Assert.That(sales.Select(x => x.Name).SequenceEqual(["one", "three"])).IsTrue();
+        await Assert.That(sales.Select(x => x.Label).SequenceEqual(["one!", "three!"])).IsTrue();
+    }
+
+    private static async Task AddWareAsync(ISession session, int id, string language) =>
+        await session.AddWare(
+            id,
+            language,
+            new DateOnly(2026, 3, 4),
+            Guid.NewGuid(),
+            new Dictionary<string, string>(),
+            new Dictionary<int, decimal>(),
+            new Dictionary<Guid, bool>(),
+            new Dictionary<DateOnly, DateTime>()
+        );
 
     private static async Task<SaleDatabase> SoldAsync(string provider)
     {

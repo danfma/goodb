@@ -31,7 +31,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // The rows of the items read so far, each with how many values were bound when it was first read.
     private readonly List<(ItemRow Item, int Binds)> _items = [];
 
-    // Transactional journal of grouped-stage mutations and sealed post-group lets, rolled back by Forget (087).
+    // Transactional journal of grouped-stage mutations and sealed post-group lets, rolled back by ReadApart (087).
     private readonly GroupedStageJournal _groupStages = new();
 
     private readonly GroupKeyPathResolver _groupKeyPaths = new(unit, diagnostics);
@@ -61,6 +61,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     // Active grouped stage of the current query block while still open, so outer-row joins cannot enter GROUP BY (087).
     private Stage? _openGroupedStage;
+
+    // How many reads that leave nothing in the statement are around this one (103).
+    private int _readsApart;
 
     // Block depth of the group currently being aggregated by 'from x in g', or null outside a group aggregate (087).
     private int? _groupAggregateDepth;
@@ -248,18 +251,40 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return true;
     }
 
-    /// <summary>Captures a rollback mark for parameter binds, map items, and grouped-stage mutations.</summary>
-    public ScopeCheckpoint Checkpoint() => ScopeCheckpoint.Capture(this);
-
     /// <summary>
-    /// Forgets every bind, map item, value computed once (103) and grouped-stage mutation added after
-    /// <paramref name="checkpoint"/>.
+    /// Reads what is checked and is not in the statement: an unused <c>let</c>, or an argument that no body reads (103).
+    /// What it binds and joins is forgotten, and nothing is computed for it, so there is nothing of that to take back.
     /// </summary>
-    public void Forget(ScopeCheckpoint checkpoint) => checkpoint.Restore(this);
-
-    private void Restore(int binds, int groupMutations, int held)
+    public T ReadApart<T>(System.Func<T> read)
     {
-        Computed?.RollbackTo(held);
+        var checkpoint = ScopeCheckpoint.Capture(this);
+        var around = Joins;
+        Joins = [];
+        _readsApart++;
+
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            _readsApart--;
+            Joins = around;
+            checkpoint.Restore(this);
+        }
+    }
+
+    /// <inheritdoc cref="ReadApart{T}"/>
+    public void ReadApart(System.Action check) =>
+        ReadApart(() =>
+        {
+            check();
+
+            return true;
+        });
+
+    private void Restore(int binds, int groupMutations)
+    {
         _binds.RemoveRange(binds, _binds.Count - binds);
         _items.RemoveAll(x => x.Binds > binds);
 
@@ -369,7 +394,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         // Unused lets keep no dead SQL after their hover type is recorded, so sealing a grouped stage never emits them.
-        _names = _names.With(name, let.IsUnused ? let with { Value = null } : let);
+        // An argument that no body reads is still held to what one is (103), by a column that no statement has.
+        _names = _names.With(
+            name,
+            let.IsUnused
+                ? let with
+                {
+                    Value = null,
+                    Unread = let.IsChecked
+                        ? let.Value?.AsColumn(ComputedValues.NoAlias, name)
+                        : null,
+                }
+                : let
+        );
     }
 
     // A value that was refused has no type to tell, and what holds rows is read where it is used.
@@ -384,7 +421,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
     public LetSymbol? Let(string name) =>
-        _names.Lets.TryGetValue(name, out var let) ? _groupStages.Resolve(let) : null;
+        !_names.Lets.TryGetValue(name, out var let) ? null
+        : _readsApart > 0 && let.IsUnused ? let with { Value = let.Unread }
+        : _groupStages.Resolve(let);
 
     /// <summary>Whether an expression reads a member of a row or group, itself or through a <c>let</c>.</summary>
     public bool ReadsAnyRow(Expression expression) =>
@@ -1883,7 +1922,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             && BlockDepth == 0
             && Guards.Count == 0
             && !IsInsideGroupAggregate
-            && Computed?.Hold(name, value, joins) is { } held
+            && Held(name, value, joins) is { } held
         )
         {
             return held;
@@ -1893,17 +1932,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     /// <inheritdoc />
-    public override bool AcceptsUnread(System.Func<Operand?> read)
-    {
-        var checkpoint = Checkpoint();
-        var around = Joins;
-        Joins = [];
-        var isAccepted = base.AcceptsUnread(read);
-        Joins = around;
-        Forget(checkpoint);
+    public override bool AcceptsUnread(System.Func<Operand?> read) =>
+        ReadApart(() => base.AcceptsUnread(read));
 
-        return isAccepted;
-    }
+    private Operand? Held(string name, Operand value, IReadOnlyList<SqlJoin> joins) =>
+        _readsApart > 0 ? Computed?.HoldApart(name, value) : Computed?.Hold(name, value, joins);
 
     public override bool IsListOf(string parameter, string element) =>
         unit.Parameters.Any(x => x.Name == parameter && x.IsList && x.DslType == element);
@@ -2489,11 +2522,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         private readonly UnitScope? _owner;
         private readonly int _binds;
         private readonly int _groupMutations;
-        private readonly int _held;
 
-        private ScopeCheckpoint(UnitScope owner, int binds, int groupMutations, int held)
+        private ScopeCheckpoint(UnitScope owner, int binds, int groupMutations)
         {
-            _held = held;
             _owner = owner;
             _binds = binds;
             _groupMutations = groupMutations;
@@ -2508,11 +2539,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 );
             }
 
-            scope.Restore(_binds, _groupMutations, _held);
+            scope.Restore(_binds, _groupMutations);
         }
 
         internal static ScopeCheckpoint Capture(UnitScope scope) =>
-            new(scope, scope._binds.Count, scope._groupStages.Mark, scope.Computed?.Mark ?? 0);
+            new(scope, scope._binds.Count, scope._groupStages.Mark);
     }
 
     /// <summary>
@@ -2617,6 +2648,12 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
 
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }
+
+    /// <summary>Whether something names this binding, if only an argument that no body reads (103).</summary>
+    public bool IsChecked { get; init; }
+
+    /// <summary>What stands for the value of an unused binding where it is only checked (103).</summary>
+    public Operand? Unread { get; init; }
 
     /// <summary>Whether nothing in the unit reads this binding, so its SQL and binds were discarded.</summary>
     public bool IsUnused { get; init; }

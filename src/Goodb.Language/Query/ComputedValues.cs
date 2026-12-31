@@ -22,11 +22,8 @@ internal sealed class ComputedValues(
     string? root
 )
 {
-    // What 'Hold' added, so that a value that is read only to be checked leaves nothing.
-    private readonly List<(Stage Stage, SqlJoinClause Step)> _held = [];
-
-    /// <summary>How much is held, for <see cref="RollbackTo"/>.</summary>
-    public int Mark => _held.Count;
+    /// <summary>The alias of what no statement has, which no row and no value computed once is given.</summary>
+    public const string NoAlias = "$none";
 
     /// <summary>
     /// The column that holds the value, or null where the stage has no place for it: its rows are groups or a page
@@ -39,7 +36,7 @@ internal sealed class ComputedValues(
     {
         var stage = stages.Current;
 
-        if (stage.IsGrouped || stage.IsPaged || value.Key is not null)
+        if (!HasPlaceFor(value))
         {
             return null;
         }
@@ -58,12 +55,9 @@ internal sealed class ComputedValues(
             return null;
         }
 
-        var before = stage.Steps.Count;
         stage.Steps.AddRange(joins);
-        var held = Add(name, value, perRowOf);
-        _held.AddRange(stage.Steps.Skip(before).Select(x => (stage, x)));
 
-        return held;
+        return Add(name, value, perRowOf);
 
         bool IsThere(string alias) =>
             alias == root
@@ -73,16 +67,12 @@ internal sealed class ComputedValues(
             );
     }
 
-    /// <summary>Takes out of the stages what was held after <paramref name="mark"/>.</summary>
-    public void RollbackTo(int mark)
-    {
-        foreach (var (stage, step) in _held.Skip(mark))
-        {
-            stage.Steps.RemoveAll(x => ReferenceEquals(x, step));
-        }
-
-        _held.RemoveRange(mark, _held.Count - mark);
-    }
+    /// <summary>
+    /// What <see cref="Hold"/> gives for a value that is only checked, with nothing computed for it: a column that no
+    /// statement has. Null where the stage has no place for the value.
+    /// </summary>
+    public Operand? HoldApart(string name, Operand value) =>
+        HasPlaceFor(value) ? value.AsColumn(NoAlias, name) : null;
 
     /// <summary>Computes a value in the current stage, and reads it as a column from there on.</summary>
     public Operand Add(string name, Operand value, ColumnExpr? perRowOf = null)
@@ -100,6 +90,9 @@ internal sealed class ComputedValues(
 
         return value.AsColumn(alias, name);
     }
+
+    private bool HasPlaceFor(Operand value) =>
+        !stages.Current.IsGrouped && !stages.Current.IsPaged && value.Key is null;
 
     private ColumnExpr? AnyColumnOfTheRow()
     {

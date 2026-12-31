@@ -169,3 +169,49 @@ query counted(name: String, most: Int?) {
     label = s.name + "!"
   }
 }
+
+function named(value: String, other: String) { value }
+function same_or(value: Int, other: Bool) { value }
+function given(value: Int, other: Uuid) { value }
+
+# The row of an item is joined once, and what no body reads takes nothing from what is read.
+query read_beside_unread() {
+  from w in items.Ware
+  order by w.id
+  select {
+    w.id
+    text = repeated(lower(w.titles["en"]?.text ?? "NONE"))
+    language = named(w.language, repeated(lower(w.titles["en"]?.text ?? "NONE")))
+  }
+}
+
+query read_beside_unread_by_name() {
+  from w in items.Ware
+  let title = w.titles["en"]
+  order by w.id
+  select {
+    w.id
+    text = repeated(lower(title?.text ?? "NONE"))
+    language = named(w.language, repeated(lower(title?.text ?? "NONE")))
+  }
+}
+
+# A 'let' that only arguments that no body reads name is not in the SQL, nor is what it binds.
+query unread_names(text: String) {
+  from s in Sale
+  let same = is_same(fresh_id())
+  let made = fresh_id()
+  let lowered = lower("X")
+  let written = lower(text)
+  let both = repeated(written)
+  where s.count > 4
+  order by s.id
+  select {
+    s.id
+    count = same_or(s.count, same)
+    once = given(s.count, made)
+    again = given(s.count, made)
+    name = named(s.name, lowered)
+    label = named(s.name, both) + "!"
+  }
+}

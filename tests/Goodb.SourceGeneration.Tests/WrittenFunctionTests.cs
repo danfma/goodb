@@ -28,6 +28,17 @@ public sealed class WrittenFunctionTests
 
         entity Customer { id: Int @primary; name: String }
 
+        entity Ware { id: Int @primary; language: String; titles: Map<String, WareTitle>(key: locale) }
+
+        entity WareTitle {
+          id: Int @primary
+          ware: Ware
+          locale: String
+          text: String
+
+          rules { unique(ware, locale) }
+        }
+
         function new_id(): Uuid = postgres::"gen_random_uuid", sqlite::"new_id"
         function lower(value: String): String = "lower"
 
@@ -142,6 +153,44 @@ public sealed class WrittenFunctionTests
     [Arguments("select { v = named(o.name, joined(lower(\"x\"))) }", "\"lower\"", 0)]
     [Arguments("let unused = joined(lower(\"x\")) select { o.id }", "\"lower\"", 0)]
     [Arguments("let unused = pair(new_id()) select { o.id }", "gen_random_uuid", 0)]
+    [Arguments("let x = pair(new_id()) select { v = first_of(o.count, x) }", "gen_random_uuid", 0)]
+    [Arguments(
+        "let m = new_id() select { a = first(o.count, m); b = first(o.count, m) }",
+        "gen_random_uuid",
+        0
+    )]
+    [Arguments("let m = lower(\"x\") select { v = named(o.name, m) }", "\"lower\"", 0)]
+    [Arguments(
+        "let m = lower(\"x\"); let n = joined(m) select { v = named(o.name, n) }",
+        "\"lower\"",
+        0
+    )]
+    [Arguments(
+        "let m = new_id() select { a = first(o.count, m); b = first_of(o.count, pair(m)) }",
+        "gen_random_uuid",
+        0
+    )]
+    [Arguments("let m = new_id() select { a = first(o.count, m); m }", "gen_random_uuid", 1)]
+    [Arguments(
+        "let m = new_id() where first(o.count, m) > 1 select { o.id }",
+        "gen_random_uuid",
+        0
+    )]
+    [Arguments(
+        "let c = (from x in Customer where x.id > o.id select x) select { v = first_of(o.count, count(c) > 1) }",
+        "count(*)",
+        0
+    )]
+    [Arguments(
+        "group o by o.name into g let n = count(g) select { name = g.name; v = first_of(1, n > 1) }",
+        "count(*)",
+        0
+    )]
+    [Arguments(
+        "select { v = count(from c in Customer let m = new_id() where first(c.id, m) > o.id select c) }",
+        "gen_random_uuid",
+        0
+    )]
     public async Task What_may_change_is_written_once_or_not_at_all(
         string clauses,
         string called,
@@ -164,6 +213,99 @@ public sealed class WrittenFunctionTests
         await Assert.That(result.Results.Single().Exception?.ToString()).IsNull();
         await Assert.That(GeneratedOutput.Ids(result)).IsEmpty();
         await Assert.That(Count(Sql(result), called)).IsEqualTo(times);
+    }
+
+    [Test]
+    [Arguments(
+        "select { a = joined(lower(w.titles[\"en\"]?.text ?? \"\")); b = named(w.language, joined(lower(w.titles[\"en\"]?.text ?? \"\"))) }",
+        1
+    )]
+    [Arguments(
+        "let t = w.titles[\"en\"] select { a = joined(lower(t?.text ?? \"\")); b = named(w.language, joined(lower(t?.text ?? \"\"))) }",
+        1
+    )]
+    [Arguments(
+        "let t = w.titles[\"en\"] select { b = named(w.language, joined(lower(t?.text ?? \"\"))) }",
+        0
+    )]
+    public async Task What_is_not_read_takes_no_join_from_what_is(string clauses, int joins)
+    {
+        const string functions = """
+            function joined(text: String) { text + text }
+            function named(value: String, other: String) { value }
+
+            """;
+
+        var result = GeneratedOutput.Run(
+            Schema + functions + $"query q() {{ from w in Ware {clauses} }}"
+        );
+
+        await Assert.That(GeneratedOutput.Messages(result)).IsEmpty();
+        await Assert.That(Count(Sql(result), "LEFT JOIN")).IsEqualTo(joins);
+    }
+
+    [Test]
+    [Arguments("let m = o.name select { v = twice(first(o.count, m)) }", "ORM373")]
+    [Arguments("let m = o.name; let n = m select { v = first(o.count, n) }", "ORM373")]
+    [Arguments("let m = o.nothing select { v = first(o.count, m) }", "ORM011")]
+    [Arguments("let c = o.nothing; let m = c select { v = first(o.count, m) }", "ORM011")]
+    [Arguments("select { v = o.count > 1 && first_bool(true, pair(new_id())) }", "ORM703")]
+    public async Task What_is_not_read_is_checked_and_told_once(string clauses, string code)
+    {
+        const string function = "function first_bool(value: Bool, other: Bool) { value }\n";
+
+        await Assert
+            .That(Reported(function + $"query q() {{ from o in Order {clauses} }}"))
+            .IsEquivalentTo([code]);
+    }
+
+    [Test]
+    [Arguments("let m = lower(\"unsent\") select { v = m }", true)]
+    [Arguments("let m = lower(\"unsent\") select { v = first_text(o.name, m) }", false)]
+    [Arguments("select { v = first_text(o.name, lower(\"unsent\")) }", false)]
+    public async Task What_is_not_read_binds_nothing(string clauses, bool isBound)
+    {
+        const string function = "function first_text(value: String, other: String) { value }\n";
+
+        var result = GeneratedOutput.Run(
+            Schema + function + $"query q() {{ from o in Order {clauses} }}"
+        );
+
+        await Assert.That(GeneratedOutput.Messages(result)).IsEmpty();
+        await Assert.That(Statements(result).Contains("unsent")).IsEqualTo(isBound);
+    }
+
+    [Test]
+    public async Task What_an_unused_let_reads_of_another_one_is_not_looked_into()
+    {
+        await Assert
+            .That(Reported("query q() { from o in Order let a = 1; let b = a + o.name select o }"))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("function f(a: Int) { first(a, only_here()) }")]
+    [Arguments("function f(a: Int) { let unused = only_here(); a }")]
+    [Arguments("function g(a: Int) { first(a, only_here()) } function f(a: Int) { g(a) }")]
+    public async Task What_a_body_calls_and_does_not_read_is_called(string functions)
+    {
+        const string onlyHere = "function only_here(): Uuid = postgres::\"gen_random_uuid\"\n";
+        const string query = "\nquery q() { from o in Order select { v = f(o.count) } }";
+
+        var result = GeneratedOutput.Run(Schema + onlyHere + functions + query);
+
+        await Assert.That(GeneratedOutput.Messages(result)).IsEmpty();
+
+        await Assert
+            .That(
+                result
+                    .Results.Single()
+                    .GeneratedSources.Any(x =>
+                        x.SourceText.ToString()
+                            .Contains("function 'only_here' has no name for sqlite")
+                    )
+            )
+            .IsTrue();
     }
 
     [Test]
@@ -332,6 +474,16 @@ public sealed class WrittenFunctionTests
             .Replace("\\\"", "\"")
             .Replace("\"\"", "\"");
     }
+
+    // All that is generated but the text of the schema, which is kept as it is written.
+    private static string Statements(GeneratorDriverRunResult result) =>
+        string.Join(
+            "\n",
+            result
+                .Results.Single()
+                .GeneratedSources.Select(x => x.SourceText.ToString())
+                .Where(x => !x.Contains("module app"))
+        );
 
     private static int Count(string text, string part) =>
         (text.Length - text.Replace(part, string.Empty).Length) / part.Length;

@@ -202,12 +202,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 continue;
             }
 
-            var checkpoint = scope.Checkpoint();
-            var joins = scope.Joins;
-            scope.Joins = [];
-            collections.Check(let.Value);
-            scope.Forget(checkpoint);
-            scope.Joins = joins;
+            scope.ReadApart(() => collections.Check(let.Value));
         }
     }
 

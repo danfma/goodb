@@ -131,6 +131,8 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
+        site.Called.Add(judged.Unavailable);
+
         var absence = judged.ResultCanBeNull
             ? arguments.Values.Aggregate(Absence.Possible, (all, x) => all | x.Absence)
             : Absence.None;

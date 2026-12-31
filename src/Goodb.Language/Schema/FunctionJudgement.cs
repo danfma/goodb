@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -22,6 +23,11 @@ internal sealed record FunctionJudgement(IReadOnlyList<DiagnosticInfo> Problems)
 
     /// <summary>How often each parameter and each <c>let</c> is read to compute the result: 0, 1, or 2 for more.</summary>
     public IReadOnlyDictionary<string, int> Reads { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
+    /// The databases that have no name for a function that it calls, itself or through others, one entry for each.
+    /// </summary>
+    public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
 
     /// <summary>The types of its result, its parameters and its <c>let</c>s.</summary>
     public IReadOnlyList<DeclaredValue> Values { get; init; } = [];

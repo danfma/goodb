@@ -59,6 +59,7 @@ internal static class FunctionBodyJudge
             ResultType = isRefused ? null : result?.Type,
             ResultCanBeNull = function.DeclaredResult?.CanBeNull ?? result?.CanBeNull ?? false,
             Reads = reads,
+            Unavailable = called.Unavailable,
             Values = [.. Values(function, scope, isRefused ? null : result)],
         };
     }

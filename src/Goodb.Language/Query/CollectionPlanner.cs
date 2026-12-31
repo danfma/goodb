@@ -652,12 +652,13 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             ? [one]
             : select.Composition?.Members.Select(x => x.Value).ToList() ?? [];
 
-        var checkpoint = scope.Checkpoint();
-        var joins = scope.Joins;
-        scope.Joins = [];
-        var translator = new PredicateTranslator(scope);
-
         RefuseUntypedNulls(query);
+        scope.ReadApart(() => CheckValues(values));
+    }
+
+    private void CheckValues(IReadOnlyList<Expression> values)
+    {
+        var translator = new PredicateTranslator(scope);
 
         // An item of entities that is selected whole is no value to check; complete entity keys are valid projections (086).
         foreach (var value in values.Where(x => x is not NullExpression && !scope.IsWholeItem(x)))
@@ -671,9 +672,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
             translator.Read(value);
         }
-
-        scope.Forget(checkpoint);
-        scope.Joins = joins;
     }
 
     // The 'null' of a query that a 'let' names takes its type from the queries beside it (098). Where the name is a source,

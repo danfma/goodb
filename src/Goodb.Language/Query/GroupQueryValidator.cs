@@ -191,31 +191,22 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
         return false;
     }
 
-    private void ValidateDiscardedRead(Expression expression, string groupName)
-    {
-        var checkpoint = scope.Checkpoint();
-        var joins = scope.Joins;
-        scope.Joins = [];
-
-        try
+    private void ValidateDiscardedRead(Expression expression, string groupName) =>
+        scope.ReadApart(() =>
         {
-            if (new PredicateTranslator(scope).ReadWhole(expression) is { } operand)
+            if (new PredicateTranslator(scope).ReadWhole(expression) is not { } operand)
             {
-                foreach (var part in operand.Key?.Parts ?? [operand])
+                return;
+            }
+
+            foreach (var part in operand.Key?.Parts ?? [operand])
+            {
+                if (RejectNestedAggregateOrSubquery(part.Sql, expression.Location, groupName))
                 {
-                    if (RejectNestedAggregateOrSubquery(part.Sql, expression.Location, groupName))
-                    {
-                        break;
-                    }
+                    break;
                 }
             }
-        }
-        finally
-        {
-            scope.Forget(checkpoint);
-            scope.Joins = joins;
-        }
-    }
+        });
 
     private static string ClauseName(QueryClause clause) =>
         clause switch

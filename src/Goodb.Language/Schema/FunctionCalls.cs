@@ -137,15 +137,13 @@ internal sealed class FunctionCalls
 
     private List<string> ToldAt(FunctionInModule function)
     {
-        if (_told.TryGetValue(function, out var told))
+        if (!_told.TryGetValue(function, out var told))
         {
-            return told;
+            told = [];
+            _told[function] = told;
         }
 
-        var first = new List<string>();
-        _told[function] = first;
-
-        return first;
+        return told;
     }
 
     private static IEnumerable<Expression> Written(FunctionInModule declared)
