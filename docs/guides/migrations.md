@@ -960,7 +960,8 @@ Alongside the migration history, `status` checks the live database catalog for t
 foreign key delete rules and referenced keys (`ORM598`), and constraints (`ORM645`) declared by the applied migrations
 (collection tables included; `external` entities are left out, except for their columns via `ORM436`). Primary keys and
 `@unique` constraints are matched by their columns in order, and foreign keys by their local columns, target table, and
-target columns, so a constraint that matches under another name is not reported missing. Checks (`@check`, `@one_of`,
+target columns, so a constraint that matches under another name is not reported missing. On PostgreSQL,
+a primary key or `@unique` that the database has as `DEFERRABLE`, whatever its `INITIALLY` says, is another one and is reported with them. Checks (`@check`, `@one_of`,
 `@length`, `@min`, …, and database-specific `@postgres::check` / `@sqlite::check`) are matched by name alone — their
 expression text is never compared, and a missing check notes how to pin an existing one with `name:`, or on PostgreSQL
 [how to rename it](existing-databases.md#a-check-that-has-another-name). Each missing

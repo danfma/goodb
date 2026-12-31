@@ -10,7 +10,14 @@ internal sealed record FoundKeyConstraint(
     string? Name,
     IReadOnlyList<string> Columns,
     bool IsValid = true
-);
+)
+{
+    /// <summary>
+    /// Whether it is <c>DEFERRABLE</c>, whatever its <c>INITIALLY</c> says. Read from PostgreSQL alone: SQLite defers no key
+    /// but a foreign one.
+    /// </summary>
+    public bool IsDeferrable { get; init; }
+}
 
 /// <summary>A named check constraint read from a database catalog.</summary>
 /// <param name="Name">Its name in the database.</param>
@@ -38,7 +45,9 @@ internal sealed record InspectedTable(PhysicalTable Table, FoundTableConstraints
 /// <summary>
 /// Compares the constraints declared by the applied migrations with those present in the database.
 /// </summary>
-/// <param name="Missing">Constraints declared by the schema that the database lacks (<c>ORM645</c>).</param>
+/// <param name="Missing">
+/// Constraints declared by the schema that the database lacks, or has as deferrable ones (<c>ORM645</c>).
+/// </param>
 /// <param name="Warnings">Constraints that exist in PostgreSQL as <c>NOT VALID</c>.</param>
 internal sealed record ConstraintReview(
     IReadOnlyList<string> Missing,

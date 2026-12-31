@@ -301,7 +301,9 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   (with or without `@when_deleted`, collection tables included) — together with the PostgreSQL `ALTER TABLE … ADD CONSTRAINT`
   statement or SQLite table-rebuild instructions that add it. Primary keys and `@unique` are compared by their columns
   in order, and foreign keys by their local columns, target table, and target columns, so one that matches under another
-  name is not reported missing; checks are compared by name alone (their text is never compared, and a missing check
+  name is not reported missing. On PostgreSQL, a primary key or `@unique` that the database has as `DEFERRABLE`, whatever
+  its `INITIALLY` says, is listed with them as another one, since `on conflict` does not take it. Checks are compared by
+  name alone (their text is never compared, and a missing check
   notes how to pin an existing one with `name:`, or [how to rename it](#a-check-that-has-another-name)). `status` reports each missing constraint as `Diverged` (`ORM645`) and
   `apply` warns of it until the database has it; on PostgreSQL, a constraint that exists as `NOT VALID` is a warning
   with `ALTER TABLE … VALIDATE CONSTRAINT`. No later migration creates missing baseline constraints. A later migration

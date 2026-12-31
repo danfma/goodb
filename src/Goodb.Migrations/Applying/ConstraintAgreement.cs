@@ -116,6 +116,15 @@ internal static class ConstraintAgreement
             && ColumnsInOrderMatch(constraint.Columns, found.Columns, dialect)
         )
         {
+            if (found.IsDeferrable)
+            {
+                missing.Add(
+                    DeferrableMessage(table, tableLabel, "primary key", constraint, found, dialect)
+                );
+
+                return;
+            }
+
             if (
                 !found.IsValid
                 && found.Name is { } name
@@ -150,7 +159,27 @@ internal static class ConstraintAgreement
             .Uniques.Where(x => ColumnsInOrderMatch(constraint.Columns, x.Columns, dialect))
             .ToList();
 
-        var matched = candidates.FirstOrDefault(x => x.IsValid) ?? candidates.FirstOrDefault();
+        // The one that is as declared, where the table has more than one over these columns.
+        var matched = candidates
+            .OrderBy(x => x.IsDeferrable)
+            .ThenByDescending(x => x.IsValid)
+            .FirstOrDefault();
+
+        if (matched is { IsDeferrable: true })
+        {
+            missing.Add(
+                DeferrableMessage(
+                    table,
+                    tableLabel,
+                    "unique constraint",
+                    constraint,
+                    matched,
+                    dialect
+                )
+            );
+
+            return;
+        }
 
         if (matched is not null)
         {
@@ -183,6 +212,19 @@ internal static class ConstraintAgreement
                 + dialect.FormatConstraintRemedy(table.Table, constraint, sameName)
         );
     }
+
+    // No declaration says that a key is deferrable, and 'on conflict' does not take such a one.
+    private static string DeferrableMessage(
+        PhysicalTable table,
+        string tableLabel,
+        string subject,
+        ConstraintDef constraint,
+        FoundKeyConstraint found,
+        IConstraintDialect dialect
+    ) =>
+        $"{tableLabel} does not have the {subject} \"{constraint.Name}\" over {QuotedNames(constraint.Columns)} "
+        + "as the migrations have it: it is deferrable, and the declared one is not. "
+        + dialect.FormatConstraintRemedy(table.Table, constraint, found.Name);
 
     private static void CompareCheck(
         PhysicalTable table,

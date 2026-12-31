@@ -611,6 +611,137 @@ public sealed class ConstraintDriftConformanceTests
         await Assert.That(validated.Warnings).IsEmpty();
     }
 
+    // Issue #298: 'ON CONFLICT' refuses a deferrable constraint, whatever its INITIALLY says.
+    [Test]
+    [Arguments(
+        "booking_room_id_day_key",
+        "UNIQUE (room_id, day) DEFERRABLE INITIALLY DEFERRED",
+        "booking_room_id_day_key",
+        "UNIQUE (\"room_id\", \"day\")"
+    )]
+    [Arguments(
+        "booking_room_id_day_key",
+        "UNIQUE (room_id, day) DEFERRABLE INITIALLY IMMEDIATE",
+        "by_hand",
+        "UNIQUE (\"room_id\", \"day\")"
+    )]
+    [Arguments(
+        "booking_pkey",
+        "PRIMARY KEY (id) DEFERRABLE INITIALLY DEFERRED",
+        "by_hand",
+        "PRIMARY KEY (\"id\")"
+    )]
+    [Arguments(
+        "booking_pkey",
+        "PRIMARY KEY (id) DEFERRABLE INITIALLY IMMEDIATE",
+        "booking_pkey",
+        "PRIMARY KEY (\"id\")"
+    )]
+    public async Task PostgreSql_status_tells_a_deferrable_key_from_the_declared_one(
+        string declaredName,
+        string byHand,
+        string nameByHand,
+        string declared
+    )
+    {
+        var fixSql =
+            $"ALTER TABLE \"app\".\"booking\" DROP CONSTRAINT \"{nameByHand}\", "
+            + $"ADD CONSTRAINT \"{declaredName}\" {declared};";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, RoomAndBookingSchema);
+
+        await database.ExecuteAsync(
+            $"ALTER TABLE app.booking DROP CONSTRAINT {declaredName}, ADD CONSTRAINT {nameByHand} {byHand}"
+        );
+
+        var status = await StatusAsync(database, RoomAndBookingSchema);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        await Assert
+            .That(status.Divergences.Single().Message)
+            .Contains($"\"{declaredName}\"")
+            .And.Contains("it is deferrable, and the declared one is not")
+            .And.Contains(fixSql);
+
+        await database.ExecuteAsync(fixSql);
+
+        var resolved = await StatusAsync(database, RoomAndBookingSchema);
+
+        await Assert.That(resolved.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(resolved.Warnings).IsEmpty();
+    }
+
+    [Test]
+    public async Task PostgreSql_apply_and_baseline_tell_a_deferrable_key_from_the_declared_one()
+    {
+        const string later = "alter entity Booking { add remark: String? }";
+
+        const string byHand = """
+            ALTER TABLE app.booking DROP CONSTRAINT booking_pkey,
+              ADD CONSTRAINT booking_pkey PRIMARY KEY (id) DEFERRABLE;
+            ALTER TABLE app.booking DROP CONSTRAINT booking_room_id_day_key,
+              ADD CONSTRAINT booking_room_id_day_key UNIQUE (room_id, day) DEFERRABLE;
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, RoomAndBookingSchema);
+        await database.ExecuteAsync(byHand);
+
+        // Why it is another one, though it is checked by each statement.
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO app.booking (id, room_id, day, kind) VALUES (1, 1, 'mon', 'vip') "
+                        + "ON CONFLICT DO NOTHING"
+                )
+            )
+            .Throws<Exception>()
+            .WithMessageContaining("ON CONFLICT does not support deferrable");
+
+        var applied = await ApplyAsync(database, RoomAndBookingSchema, later);
+
+        // The same tables, in a database that no migration was recorded in.
+        await database.ExecuteAsync("DROP SCHEMA goodb CASCADE");
+
+        var baseline = await new MigrationRecorder(
+            Directory(RoomAndBookingSchema, later),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        await Assert.That(baseline.Refusal?.Message).IsNull();
+
+        using (Assert.Multiple())
+        {
+            await Assert
+                .That(applied.Notes.Count(x => x.Contains("it is deferrable")))
+                .IsEqualTo(2);
+
+            await Assert
+                .That(baseline.Notes.Count(x => x.Contains("it is deferrable")))
+                .IsEqualTo(2);
+        }
+    }
+
+    // The deferrable one is then one more than the schema declares, which is not compared.
+    [Test]
+    public async Task PostgreSql_takes_the_declared_unique_where_a_deferrable_one_is_beside_it()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, RoomAndBookingSchema);
+
+        await database.ExecuteAsync(
+            "ALTER TABLE app.booking ADD CONSTRAINT a_first UNIQUE (room_id, day) DEFERRABLE"
+        );
+
+        var status = await StatusAsync(database, RoomAndBookingSchema);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
     [Test]
     public async Task Foreign_key_with_when_deleted_reports_ORM645_when_missing_on_both_databases()
     {

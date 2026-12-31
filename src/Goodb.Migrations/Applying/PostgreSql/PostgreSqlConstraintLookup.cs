@@ -197,12 +197,18 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                         row.Name,
                         SplitColumns(row.Columns),
                         row.IsValid
-                    );
+                    )
+                    {
+                        IsDeferrable = row.IsDeferrable,
+                    };
 
                     break;
                 case "u":
                     _uniques.Add(
                         new FoundKeyConstraint(row.Name, SplitColumns(row.Columns), row.IsValid)
+                        {
+                            IsDeferrable = row.IsDeferrable,
+                        }
                     );
 
                     break;

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
+
+On PostgreSQL, `status` says `ORM645`, and `apply` and `baseline` warn, of a primary key or `unique` that the database
+has as `DEFERRABLE`, also `INITIALLY IMMEDIATE`, with the `ALTER TABLE` that makes it again as declared. They took it for the
+declared one, though `else discard` and the other forms of `on conflict` fail with it at run time.
+
 ### Editors — completion offers the rows alone after `group` (#301)
 
 - A `let`, and a row of an outer query, were offered there, and the build refused them (`ORM616`).
