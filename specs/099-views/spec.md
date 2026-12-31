@@ -1,8 +1,7 @@
 # Feature 099: Views (`view`, `external view`, `@materialized`, `refresh`)
 
 **Status**: Approved (#155). It is built in three parts, which land one at a time. What the issue left open was decided
-afterwards, and [What was decided, and why](#what-was-decided-and-why) has the reasons. One point is still
-[open](#open): a key, and `GetAsync`.
+afterwards, and [What was decided, and why](#what-was-decided-and-why) has the reasons.
 
 Every example is over this module:
 
@@ -75,7 +74,8 @@ The whole text of both, as `EnsureCreated` runs it, is in [the generated C#](#th
 - **FR-004**: An `order by` is refused where neither `take` nor `pick` follows it: no database promises the order of a
   view to who reads it. `std::now()` is taken, and is the time of the read.
 - **FR-005**: It is read wherever an entity is read: `from`, `join`, a query in parentheses, a shape, a `stream query`,
-  and another view. It has no key and no `GetAsync`, which is what is still [open](#open).
+  and another view. No view has a key type or a `GetAsync`, a materialized one with a `primary` included: a query that
+  compares the members reads by them.
 - **FR-006**: It is never written: `insert`, `update`, `delete` and a row lock are errors of the build, also over a view
   that PostgreSQL would write through (R9).
 - **FR-007**: Its values are written in the text of the SQL, as those of a check are. Neither database takes a parameter
@@ -112,8 +112,23 @@ external view ShopRevenue { shop: Uuid; total: Decimal }
   (R13).
 - **FR-014**: An `external entity` over a view is an error that says `external view`. Only the database knows that it is
   one, so the error is that of `apply`, `status` and `baseline` (`ORM436`), and not of the build. It is a **break**:
-  such an entity could be written, where the database let it, and one with a `primary` loses its `GetAsync`
-  ([open](#open)).
+  such an entity could be written, where the database let it, and one with a `primary` loses its key type and its
+  `GetAsync`. For one with a `primary` the error also has the query to write instead, over the members of that key, and
+  so has the entry of `tooling/RELEASES.md`:
+
+  ```goql
+  query shop_revenue_by_shop(shop: Uuid) {
+    from r in ShopRevenue
+    where r.shop == shop
+    select r
+  }
+  ```
+
+  ```csharp
+  var before = await session.GetAsync(new ShopRevenueKey(shop));
+  var after = (await session.ShopRevenueByShop(shop)).SingleOrDefault();
+  ```
+
 - **FR-015**: The history of a project that had such an `external entity` stays valid. `create` writes `external view
   sales.ShopRevenue { … }`, which takes the place of the `external entity` of that name in the replay, and runs nothing.
   What is looked for is what the last migration says. The way back is the same.
@@ -209,6 +224,8 @@ The numbers of the new ones are taken when their part is written: the next after
 | `refresh ShopRevenue` | build | new | 'ShopRevenue' is not materialized, so its rows are always the present ones; remove the 'refresh' |
 | `refresh … concurrently` without a key | build | new | 'refresh DailySales concurrently' needs a 'primary' or a 'unique' without 'where:' in the 'rules' of 'DailySales'; add one, or remove 'concurrently' |
 | an `external entity` that is a view | `apply`, `status`, `baseline` | `ORM436` | "sales"."shop_revenue" is a view; write 'external view ShopRevenue' in place of 'external entity ShopRevenue' |
+| the same, where the `external entity` has a `primary` | the same | `ORM436` | the text above, and: A view has no key, so in place of 'GetAsync' write 'query shop_revenue_by_shop(shop: Uuid) { from r in ShopRevenue where r.shop == shop select r }' |
+| `@primary` or `rules` in an `external view` | build | new | 'ShopRevenue' is an external view, which has no key and no rules; remove '@primary', and read by 'shop' with a query that compares it |
 | an `external view` that is a table, or is not there | `apply`, `status`, `baseline` | `ORM436` | "sales"."shop_revenue" is a table; write 'external entity ShopRevenue' in place of 'external view ShopRevenue'. Or: the view "sales"."shop_revenue" is not there |
 | an `external view` that lets rows of a policy out | `status`, a warning | new | The external view "sales"."shop_revenue" reads "sales"."sale", which has row level security, through a view without 'security_invoker': it shows what the owner of that view may read. Its owner corrects it with 'ALTER VIEW … SET (security_invoker = true)' |
 | the same, through a materialized view | `status`, a warning | the same | The external view "sales"."shop_revenue" reads "sales"."sale", which has row level security, through the materialized view "sales"."daily", which has none: it shows every row that the last refresh read |
@@ -567,7 +584,7 @@ In the order of the work, each step green:
 | Tests | Prove |
 | --- | --- |
 | `Goodb.SourceGeneration.Tests`, `Goodb.Language.Tests`, `Goodb.Parity.Tests` | the declaration, that it is never written, the replay of a history that had an `external entity` |
-| `Goodb.Migrations.FunctionalTests` | the lines of part 2 of the table of migrations. On both: one that is missing, that is a table, that lacks a column; an `external entity` over a view. On PostgreSQL: the warning for each line of (R13), a column of another type, `adopt view` with each refusal |
+| `Goodb.Migrations.FunctionalTests` | the lines of part 2 of the table of migrations. On both: one that is missing, that is a table, that lacks a column; an `external entity` over a view, with a `primary` and without, and that the query of its error is accepted. On PostgreSQL: the warning for each line of (R13), a column of another type, `adopt view` with each refusal |
 | the same | names given with `@table`, `@column` and `@postgres::column_type` |
 | `Goodb.Providers.ConformanceTests` | one that SQL of the test made is read as a `view` is |
 
@@ -612,15 +629,11 @@ The issue left these open, and the owner decided them on 2026-12-30. The numbers
   second meaning. `IEntityBinding` stays what it is, for tables.
 - **O11. `apply` refuses a materialized view over row level security that the build could not see** (FR-019).
 - **O12. A `refresh` gives no count** (FR-025), since PostgreSQL gives none.
+- **O13. No key and no `GetAsync` at first** (FR-005, FR-014). A `primary` of a materialized view is an index and no
+  more, and an `external view` declares none. Adding a key later breaks nothing. An `external entity` over a view is simply
+  wrong once there is an `external view`, so its error stays, and who read by key gets the query to write.
 - **O14. A script for SQLite drops all the views first** (FR-041), since the tool that runs it has no functions of
   Goodb.
-
-## Open
-
-- **O13. A key, and `GetAsync`.** This is not decided. `primary(shop)` of a materialized view could give `DailySalesKey`
-  and `GetAsync`, and so could a key that an `external view` declares, which is what who had an `external entity` over a
-  view loses. *Recommendation*: neither at first. Adding it later breaks nothing. The break is in `tooling/RELEASES.md`,
-  with the query to write instead. Until it is answered, the text above says what holds without a key.
 
 ## What was run
 
@@ -650,6 +663,7 @@ brings.
 | R16 | SQLite: under a view, drop a column that it reads; rename one; make the table again under another name, drop the old one and rename | `error in view … after drop column`; done, and the view follows; `error in view …: no such table`, and done when the view was dropped first |
 | R17 | The statements of FR-037, on 15 to 18, by a role that is a member of the owner: a view with a grant, one with its option, one on a column to `PUBLIC`, a comment on it and on a column; a materialized one with a grant, and `MAINTAIN` from 17 on; a view without any; default privileges of the role that migrates | owner, privileges and comments were equal before and after; without the statements the new views had another owner, no grant of before, and that of the default |
 | R18 | SQLite, in a connection without `goodb_*`: drop two views, one over the other, then drop and rename a column of a table that they do not read, and make the views again | done; the same without the drops is in R14 |
+| R19 | SQLite 3.54.0, with what `main` generates: an `external entity` with a `primary` over a view, read by `GetAsync` and by the query of FR-014 | the same row from both; the query gives no row for a key that is not there |
 
 The C# above was compiled as it stands beside what `main` generates for `Sale`, in a copy of `main` with `IViewBinding`,
 FR-046, the order of FR-010 and the question of FR-031, and ran on PostgreSQL 17.12 and on SQLite 3.54.0.
