@@ -529,7 +529,7 @@ mutation try_reserve(id: Uuid) {
 - `atomic` só é uma palavra especial onde um comando começa e `{` ou `(` vem em seguida: um parâmetro, um membro, uma função ou um alias com esse nome é lido como antes.
 - **`ORM585` (warning):** uma mutation com mais de um comando de escrita que não estejam todos em um único bloco `atomic` gera um warning quando eles não podem ser enviados em uma única ida ao banco no PostgreSQL (por exemplo, porque um comando posterior precisa de uma chave `@generated` ou `@default(f())` de um `with` anterior), ou para qualquer mutation de escrita com vários comandos em um projeto cujo `GoodbDatabases` seja só `Sqlite`. O warning cita o primeiro comando que permaneceria gravado e aparece mesmo que o chamador sempre abra uma transação, já que o build não consegue ver isso; envolva os comandos em `atomic { … }` (o que não custa nada dentro de uma transação da sessão), ou deixe assim de propósito com `<NoWarn>$(NoWarn);ORM585</NoWarn>` no arquivo de projeto. Um comando único nunca gera o warning, mesmo quando o Goodb faz dele várias instruções, e tampouco uma mutation com `atomic(mode: "checkpoint")` (que já se recusa a rodar fora de uma transação).
 
-O que cada modo envia e o que uma falha deixa está em [Sessões e transações](../../guides/sessions-and-transactions.md#all-or-nothing-atomic).
+O que cada modo envia e o que uma falha deixa está em [Sessões e transações](sessions-and-transactions.md#tudo-ou-nada-atomic).
 
 ## Fluxo de valores com with
 

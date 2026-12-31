@@ -23,6 +23,10 @@
     "source": "d8364a0aeb62e6d3c7367c6b17836efffc62bf34f85da40c8006d85bc012687e",
     "code": "6038c6dc9c69079c5be59021b03ea92cd2480ade5bc6a1cc7a1e805d0b405947"
   },
+  "guides/sessions-and-transactions.md": {
+    "source": "25dfe0bae6f94f6e918ec489398e7097ab4b206f51336024c9e20c228d1c634e",
+    "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
+  },
   "index.md": {
     "source": "f98a7379c32713a8a7ce9851071239e988e4354d5547419cf1eb48b2a52001fb",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
