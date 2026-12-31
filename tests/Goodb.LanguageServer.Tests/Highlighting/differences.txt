@@ -50,6 +50,7 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | var
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/table_pairs.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/value_casts.goql | g | variable | variable.special
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
 
 # A 'let' written alone in 'select { ... }' or 'group { ... }': by its syntax it is a member of the row.
