@@ -118,7 +118,13 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
                     context.Entities,
                     context.Diagnostics,
                     context.Names
-                ).Validate(shape.Nodes, ofRow.Row.Entity, recordType: null, isElement: true);
+                ).Validate(
+                    shape.Nodes,
+                    ofRow.Row.Entity,
+                    recordType: null,
+                    into: null,
+                    isElement: true
+                );
             }
             else
             {

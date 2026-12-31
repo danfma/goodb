@@ -160,6 +160,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
   na raiz, nem o contrário. O record da raiz ou de um nó cita o tipo do usuário por aquele tipo.
 - O construtor é chamado com argumentos nomeados, como depois de uma composição, e os tipos não precisam de interface nem de referência ao
   Goodb. O SQL é o do shape sem `into`.
+- O seu tipo pode ter um membro que nenhum record gerado pode, como `clone` ou `equals`; só um nome repetido é erro.
 - Uma referência opcional sem linha dá `null`, então o parâmetro que ela preenche precisa aceitá-lo.
 - Uma coleção mantém o tipo com que foi declarada: `IReadOnlySet`, `IReadOnlyList` ou `IReadOnlyDictionary` do seu tipo.
 - **Um `Set` compara o seu tipo pela chave dos elementos dele**, que o shape precisa selecionar: pelas propriedades com os nomes dos

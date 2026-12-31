@@ -310,7 +310,7 @@ O build também recusa, na linha que o escreve, um nome que o banco ou o C# não
 | Código | Caso |
 | --- | --- |
 | `ORM028` | Dois membros de um resultado, shape, lista de `returning` ou entidade com um mesmo nome em C#, como `a_b` e `aB` |
-| `ORM115` | Um membro ou unit cujo nome não deixa nenhum nome em C# (`_`), é um que um record já tem (`equals`, `get_type`, `clone`) ou é o nome do tipo que o contém |
+| `ORM115` | Um membro ou unit cujo nome não deixa nenhum nome em C# (`_`), é um que um record já tem (`equals`, `get_type`, `clone`) ou é o nome do tipo que o contém. Os membros de um tipo que `into` cita só precisam de um nome em C# |
 | `ORM116` | Uma coluna chamada `ctid`, `xmin`, `xmax`, `cmin`, `cmax` ou `tableoid`, que o PostgreSQL adiciona a toda tabela |
 | `ORM131` | Dois tipos de um namespace com o mesmo nome: uma entidade, o `<Entity>Binding` dela, `<Module>Queries`, `<Module>Commands`, a struct de um grupo, `<Module>SessionValues` onde o módulo declara um valor de `session`, um `record` e os records de resultados e shapes (`<Unit>Result` e `<Unit>Result<Reference>` para um shape aninhado) |
 | `ORM150` | `returning` de um único membro opcional em um `update` ou um `delete` |

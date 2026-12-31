@@ -160,6 +160,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
   of the root, nor the reverse. The record of the root or of a node names the type of the user by that type.
 - The constructor is called with named arguments, as after a composition, and the types need no interface and no reference to
   Goodb. The SQL is that of the shape without `into`.
+- Your type may have a member that no generated record can, as `clone` or `equals`; only a repeated name is an error.
 - An optional reference without a row gives `null`, so the parameter it fills has to take it.
 - A collection keeps the kind it was declared with: `IReadOnlySet`, `IReadOnlyList` or `IReadOnlyDictionary` of your type.
 - **A `Set` compares your type by the key of its elements**, which the shape has to select: by the properties named as the

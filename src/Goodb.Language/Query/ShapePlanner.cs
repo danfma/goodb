@@ -460,7 +460,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             Entities,
             context.Diagnostics,
             context.Names
-        ).Validate(node.Children, row.Entity, type, isElement: true);
+        ).Validate(node.Children, row.Entity, type, node.Into, isElement: true);
 
         if (!isValid || PresenceOf(row, value.Location, columns) is not { } isAbsent)
         {
@@ -608,12 +608,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 Entities,
                 context.Diagnostics,
                 context.Names
-            ).Validate(shape.Nodes, rows.Entity, recordType, isElement: true);
+            ).Validate(shape.Nodes, rows.Entity, recordType, select.Into, isElement: true);
 
             if (!isValid)
             {
                 // Also where the schema is what is wrong, and nothing was reported here.
                 context.IsUnreadable = true;
+                _refusedQueries.Add(rows.Query!.Location);
 
                 return null;
             }
@@ -646,7 +647,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         var built = Built(recordType, select.Into?.TypeName);
-        CheckNames(built, members, rows.Query!);
+        CheckNames(built, members, rows.Query!, rows.Entity);
 
         return Record(built, members, columns, joins);
     }
@@ -655,7 +656,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     private void CheckNames(
         BuiltType built,
         EquatableArray<CompositionMember> members,
-        QueryBlockModel query
+        QueryBlockModel query,
+        CatalogEntity row
     )
     {
         var isProjection = query.Select.Composition is null;
@@ -678,8 +680,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                     Naming.ToPascalCase(x.Name),
                     x.Location,
                     advice
-                )),
-                areEntityMembers: isProjection
+                )
+                {
+                    IsOfAnEntity = isProjection && !row.IsOfQueries,
+                })
             )
             .ToList();
 

@@ -122,7 +122,10 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
             return;
         }
 
-        var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'");
+        var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'")
+        {
+            IsOfTheUser = query.IntoType is not null,
+        };
 
         context.Diagnostics.AddRange(
             GeneratedName.Check(

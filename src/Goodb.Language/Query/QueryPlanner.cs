@@ -291,7 +291,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 context.Entities,
                 context.Diagnostics,
                 context.Names
-            ).Validate(shaped, root, ResultType());
+            ).Validate(shaped, root, ResultType(), query.Body.Select.Into);
 
         context.Diagnostics.AddRange(ResultMemberProblems());
 
@@ -308,14 +308,16 @@ internal sealed class QueryPlanner(PlanningContext context)
     // The members of the record a composition or a projection returns; ShapeValidator has those of a shape.
     private IEnumerable<DiagnosticInfo> ResultMemberProblems()
     {
-        var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'");
+        var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'")
+        {
+            IsOfTheUser = query.IntoType is not null,
+        };
 
         if (!query.IsComposed)
         {
             return GeneratedName.Check(
                 type,
-                query.ProjectionFields.Select(x => SelectedMembers.Declared(x, "the query")),
-                areEntityMembers: true
+                query.ProjectionFields.Select(x => SelectedMembers.Declared(x, root, "the query"))
             );
         }
 

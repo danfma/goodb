@@ -13,7 +13,14 @@ internal sealed record DeclaredMember(
     string CSharpName,
     LocationInfo? Location,
     string Advice
-);
+)
+{
+    /// <summary>
+    /// Whether it is a member of an entity that a unit lists. A name that no type can take is then reported at the entity,
+    /// and not here. The row of a query that is a source is no entity, and neither is a value that a unit names.
+    /// </summary>
+    public bool IsOfAnEntity { get; init; }
+}
 
 /// <summary>A type the generator writes.</summary>
 /// <param name="Name">Its C# name.</param>
@@ -74,14 +81,9 @@ internal static class GeneratedName
     /// </summary>
     /// <param name="type">The type that holds the members.</param>
     /// <param name="members">Its members, in the order they are declared.</param>
-    /// <param name="areEntityMembers">
-    /// Whether they are members of an entity that a unit lists. The names no type can take are then reported at the
-    /// entity.
-    /// </param>
     public static IEnumerable<DiagnosticInfo> Check(
         GeneratedType type,
-        IEnumerable<DeclaredMember> members,
-        bool areEntityMembers = false
+        IEnumerable<DeclaredMember> members
     )
     {
         var declared = new Dictionary<string, string>(System.StringComparer.Ordinal);
@@ -93,7 +95,7 @@ internal static class GeneratedName
                     ? null
                     : Problem(member.CSharpName);
 
-            if (general is not null && areEntityMembers)
+            if (general is not null && member.IsOfAnEntity)
             {
                 continue;
             }

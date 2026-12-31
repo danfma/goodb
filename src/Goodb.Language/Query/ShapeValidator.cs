@@ -26,21 +26,24 @@ internal sealed class ShapeValidator(
     /// <param name="recordType">
     /// The record that holds them, or <see langword="null"/> where they are read and none is written.
     /// </param>
+    /// <param name="into">The type of the user that holds them instead of the record, or <see langword="null"/>.</param>
     public bool Validate(
         EquatableArray<ShapeNode> nodes,
         CatalogEntity entity,
-        string recordType
-    ) => Validate(nodes, entity, recordType, isElement: false);
+        string recordType,
+        IntoTarget? into
+    ) => Validate(nodes, entity, recordType, into, isElement: false);
 
     /// <summary>As the other overload, for the shape of an element of a collection.</summary>
     public bool Validate(
         EquatableArray<ShapeNode> nodes,
         CatalogEntity entity,
         string? recordType,
+        IntoTarget? into,
         bool isElement
     )
     {
-        var clashes = recordType is null ? [] : Clashes(nodes, recordType);
+        var clashes = recordType is null ? [] : Clashes(nodes, entity, recordType, into);
         diagnostics.AddRange(clashes);
 
         var isValid = clashes.Count == 0;
@@ -50,10 +53,10 @@ internal sealed class ShapeValidator(
             var node = TableCollectionNodes.Expanded(written, entity.Model);
             Say(written, entity);
 
-            if (node is { IsSingleMember: true, Into: { } into })
+            if (node is { IsSingleMember: true, Into: { } target })
             {
                 isValid = Report(
-                    into.Location,
+                    target.Location,
                     DiagnosticDescriptors.IntoAfterOneMember,
                     node.Name
                 );
@@ -107,19 +110,36 @@ internal sealed class ShapeValidator(
         }
     }
 
-    private List<DiagnosticInfo> Clashes(EquatableArray<ShapeNode> nodes, string recordType) =>
+    private List<DiagnosticInfo> Clashes(
+        EquatableArray<ShapeNode> nodes,
+        CatalogEntity entity,
+        string recordType,
+        IntoTarget? into
+    ) =>
         GeneratedName
             .Check(
-                new GeneratedType(recordType, $"a member of the shape of query '{queryName}'"),
-                nodes.Select(x => new DeclaredMember(
-                    x.Name,
-                    Naming.ToPascalCase(x.Name),
-                    x.Location,
-                    "select it once"
-                )),
-                areEntityMembers: true
+                new GeneratedType(recordType, $"a member of the shape of query '{queryName}'")
+                {
+                    IsOfTheUser = into is not null,
+                },
+                nodes.Select(x => Declared(x, entity))
             )
             .ToList();
+
+    private static DeclaredMember Declared(ShapeNode node, CatalogEntity entity)
+    {
+        var isOfAnEntity = node.Value is null && !entity.IsOfQueries;
+
+        return new DeclaredMember(
+            node.Name,
+            Naming.ToPascalCase(node.Name),
+            node.Location,
+            isOfAnEntity ? "select it once" : "write another name before '='"
+        )
+        {
+            IsOfAnEntity = isOfAnEntity,
+        };
+    }
 
     private static bool IsReadValues(ShapeNode node, EntityModel entity) =>
         entity.StorageOf(node.Name) is { IsReadByRows: true };
@@ -176,7 +196,7 @@ internal sealed class ShapeValidator(
 
             return !reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model)
                 ? ReportMissingKey(node, target.Model)
-                : Validate(node.Children, target, nestedType, isElement);
+                : Validate(node.Children, target, nestedType, node.Into, isElement);
         }
 
         if (isElement)
@@ -229,7 +249,7 @@ internal sealed class ShapeValidator(
             // The values of a collection with a table are told apart as values are.
             1 when node.IsSingleMember => reference.Place == CollectionStorage.Table
                 || CanStandAlone(node, reference, target),
-            1 => Validate(node.Children, target, nestedType, isElement: true)
+            1 => Validate(node.Children, target, nestedType, node.Into, isElement: true)
                 && HasKey(node, reference, target),
             _ => Report(
                 node,

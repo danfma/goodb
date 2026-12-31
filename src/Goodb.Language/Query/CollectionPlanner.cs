@@ -645,7 +645,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 context.Entities,
                 context.Diagnostics,
                 context.Names
-            ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
+            ).Validate(shape.Nodes, rows.Entity, recordType: null, into: null, isElement: true);
         }
 
         var values = select.Value is { } one

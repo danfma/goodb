@@ -928,7 +928,7 @@ internal sealed class AggregatePlanner(
             context.Entities,
             context.Diagnostics,
             context.Names
-        ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
+        ).Validate(shape.Nodes, rows.Entity, recordType: null, into: null, isElement: true);
 
         // Also where the schema is what is wrong, and nothing was reported here.
         context.IsUnreadable |= !isValid;

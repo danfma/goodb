@@ -24,6 +24,15 @@
 query that a `let` names. So is a name that no record can have, as `equals` (`ORM115`), where no `into` names a type of
 yours. A query that is a source says `ORM687`, as before.
 
+### Language — a name that no record can have is `ORM115` in every `select`, and `into` takes it in all (#327)
+
+- `from e in (from o in Order select { equals = o.id }) select { e.equals }` built, and the C# that it gave did not compile
+  (`CS8866`). So did `select e` and `select e { equals }` there, in a unit and in a nested query, and a value that a shape
+  names, as `select o { id; equals = o.total }`. They are `ORM115` now.
+- With `into`, the type is yours and may have such a member, or one with the name of the record that is not made:
+  `select { clone = o.id } into My.Copied` was `ORM115` in the `select` of a unit and in a shape. Only a repeated name
+  (`ORM028`) and one that leaves no C# name, as `_`, are refused.
+
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 
 On PostgreSQL, `status` says `ORM645`, and `apply` and `baseline` warn, of a primary key or `unique` that the database
