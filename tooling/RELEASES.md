@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Language — a parameter says what it is when it is left out, and `optional` is gone (100, #252)
+### Break — a parameter says what it is when it is left out, and `optional` is gone (100, #252)
 
-**Breaking.** `?` says that the value of a parameter may be missing, and `=` what it is when the caller leaves it out.
+`?` says that the value of a parameter may be missing, and `=` what it is when the caller leaves it out.
 
 ```goql
 # before
@@ -23,8 +23,9 @@ query search(status: String, name: String? = null, ids: List<Int>? = null, size:
 - A `Type? = null` parameter may be selected, sorted by, and given to `??` and `is null`, as a `Type?` one. As `optional` it
   was `ORM065` or `ORM061` there.
 - No parameter of a mutation has a default (`ORM062`), and those of a query that have none come first (`ORM063`).
-- The grammars read the default and no longer take `optional` as a word of the language. Hover shows the default, and
-  completion offers `= null` after the `?`, and `null`, `true` and `false` after the `=`.
+- The grammars read the default and no longer take `optional` as a word of the language. The Zed extension pins them, as
+  version 0.39.0. Hover shows the default, and completion offers `= null` after the `?`, and `null`, `true` and `false`
+  after the `=`.
 
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 

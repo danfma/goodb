@@ -374,7 +374,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A negative literal in <c>skip</c> or <c>take</c>.</summary>
+    /// <summary>A negative number in <c>skip</c>, <c>take</c> or <c>pick</c>, or as the default of its parameter.</summary>
     public static readonly DiagnosticDescriptor NegativePageBound = new(
         id: "ORM068",
         title: "Negative page bound",

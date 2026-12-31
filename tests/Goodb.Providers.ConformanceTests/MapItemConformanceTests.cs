@@ -264,10 +264,12 @@ public sealed class MapItemConformanceTests
 
         var all = await Ids(session.WaresNamed(null));
         await Assert.That(all).Contains("1").And.Contains("3");
+
         await Assert
             .That(await Ids(session.WaresNamed("fr")))
             .Contains("1")
             .And.DoesNotContain("3");
+
         await Assert.That(await Ids(session.WaresNamed(null, "fr"))).IsEqualTo("1");
         await Assert.That(await Ids(session.WaresNamed("none"))).IsEqualTo("");
         await Assert.That(await Ids(session.MakersOf("a@x"))).IsEqualTo("1,2");
