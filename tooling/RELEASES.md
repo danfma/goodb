@@ -110,7 +110,7 @@ query search(tenant: Uuid, name: String? = null, code: String? = null, since: Da
 - **Changed:** a parameter that may be missing, in the filter of a query in parentheses, is asked for at that filter. `ORM061` used to
   show the outer clause, and now shows the inner one. Where the `when` of the outer clause names it, nothing changes.
 - The Tree-sitter and TextMate grammars read `or where`, and completion offers it after a `where`. The Zed extension pins them, as
-  version 0.40.0.
+  version 0.41.0.
 
 ### Language — a key compared with a scalar of yours names the scalar (#240)
 
