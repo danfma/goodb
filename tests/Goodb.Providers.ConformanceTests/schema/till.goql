@@ -122,7 +122,7 @@ query closings_in_a_zone(day: Date, tz: String? = null) {
   from c in Closing
   let z = tz ?? "UTC"
   order by c.id
-  select { c.id; z; paid = count(from p in Payment where (p.paid_at in zone z).date == day) }
+  select { c.id; used = z; paid = count(from p in Payment where (p.paid_at in zone z).date == day) }
 }
 
 mutation move_day(tz: String, day: Date, due: Date) { update Payment p where (p.paid_at in zone tz).date == day set { p.due = due } }
