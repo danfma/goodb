@@ -430,6 +430,25 @@ var sales = await session.SalesBetween(
 
 `ConvertTimeToUtc` lança uma exceção onde os relógios pulam a meia-noite, como acontecia em São Paulo no primeiro dia do horário de verão.
 
+**Um fim exclusivo não se filtra pelo dia.** Quando uma linha diz até quando vale, e o fim do dia 10 é guardado como a
+meia-noite do dia 11, esse instante tem a data do dia 11. `(s.until in zone tz).date >= day` devolve então a linha também no
+dia 11, quando ela já não vale. Compare o fim com o instante em que o dia começa, calculado como acima:
+
+<!-- example:goql
+entity Stay {
+  id: Uuid @primary;
+  since: DateTime;
+  until: DateTime;
+}
+-->
+```goql
+query stays_of_day(begins: DateTime, ends: DateTime) {
+  from s in Stay
+  where s.since < ends && s.until > begins
+  select s
+}
+```
+
 ## Aritmética
 
 `+ - * / %` e `-` unário funcionam com números, no `where`, nos membros de `select { … }`, no `order by` e no lado direito de uma
