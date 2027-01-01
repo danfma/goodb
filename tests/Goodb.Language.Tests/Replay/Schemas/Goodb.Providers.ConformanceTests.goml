@@ -3457,4 +3457,9 @@ create entity Token {
   }
 }
 
+create entity Rental {
+  id: Int @primary; starts: DateTime; wall: LocalDateTime; length: Int
+  finish: DateTime @stored(starts + hours(length)) @index; wall_finish: LocalDateTime @stored(wall - seconds(length))
+}
+
 create view LeaseEnd { from l in Lease select { l.id; ends = l.until + seconds(l.length); closes = l.closed - hours(1) } }

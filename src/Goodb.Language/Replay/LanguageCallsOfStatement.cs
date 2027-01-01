@@ -23,7 +23,7 @@ internal static class LanguageCallsOfStatement
         };
 
     private static LanguageCalls CallsIn(ReplayedDatabase database, string module) =>
-        new(x => database.Module(module)?.Function(x) is not null);
+        new(x => database.Module(module)?.Function(x) is not null) { AreAsWritten = true };
 
     private static CreateEntity Of(CreateEntity statement, LanguageCalls calls) =>
         statement with

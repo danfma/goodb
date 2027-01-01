@@ -171,8 +171,7 @@ internal sealed class DateArithmetic(PredicateScope scope)
         string number
     ) =>
         moment.Name == "Time" ? "; compute it in C#, and give it as a parameter"
-        : !IsWhole(type)
-            ? $"; give it as an Int or a Short, in 'seconds(…)', 'minutes(…)' or 'hours(…)'"
+        : !IsWhole(type) ? ", as an Int or a Short"
         : $"; write '{text} {symbol} minutes({number})', or 'hours' or 'seconds'";
 
     private static string OrOfDays(WrittenSide moment, string symbol, WrittenSide number) =>

@@ -625,7 +625,7 @@ query expired() {
   ano 10000: um `where` compara com ele, uma escrita o grava, e o C# falha ao lê-lo. No SQLite a instrução falha, também em um `where`, e
   também quando o resultado é o próprio primeiro ou último instante. `DateTime.MaxValue` e `DateTime.MinValue` continuam os mesmos com
   qualquer duração, então um lease sem fim continua sem fim.
-- Um `check`, um membro calculado e um índice sobre ele aceitam o mesmo: `check(until >= starts + minutes(5))`. O SQLite calcula com
+- Um `check`, um membro calculado, também com `@stored`, e um índice sobre ele aceitam o mesmo: `check(until >= starts + minutes(5))`. O SQLite calcula com
   `goodb_add_seconds`, que o provider registra em cada conexão, então outra ferramenta que escreve em uma tabela assim, ou que lê uma
   `view` com esse cálculo, precisa dela.
 - Uma função do seu módulo chamada `minutes` [vem primeiro](#as-funções-da-linguagem), e `std.minutes(n)` é a da linguagem.

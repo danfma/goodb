@@ -387,6 +387,26 @@ public sealed class DurationConformanceTests
         );
 
     [Test]
+    public async Task A_table_keeps_it_in_a_column() =>
+        await AssertSameOnBoth(
+            async session =>
+            {
+                var at = At("2028-02-28 23:59:59.999999");
+                await session.AddRental(1, at, Wall(at), 1);
+                await session.AddRental(2, at, Wall(at), -1);
+
+                return
+                [
+                    .. (await session.Rentals()).Select(x =>
+                        $"{x.Id} {Text(x.Finish)} {Text(x.WallFinish)}"
+                    ),
+                ];
+            },
+            "2 2028-02-28 22:59:59.999999 2028-02-29 00:00:00.999999",
+            "1 2028-02-29 00:59:59.999999 2028-02-28 23:59:58.999999"
+        );
+
+    [Test]
     public async Task A_mutation_moves_the_instant_of_a_row() =>
         await AssertSameOnBoth(
             async session =>
@@ -468,6 +488,17 @@ public sealed class DurationConformanceTests
         var onSqlite = await sqlite.ApplyAsync(Jobs, JobEnds, JobRules);
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(onSqlite.Refusal?.Message).IsNull();
+
+        var onPostgresIndexes = await postgres.RowsAsync(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'job_own'"
+        );
+
+        var ofSqliteIndexes = await sqlite.RowsAsync(
+            "SELECT sql FROM sqlite_master WHERE name = 'job_own'"
+        );
+
+        await Assert.That(onPostgresIndexes.Single()).Contains("abs(wait)");
+        await Assert.That(ofSqliteIndexes.Single()).Contains("\"abs\"(\"wait\")");
 
         const string Row = "2026-02-28 22:59:59.999999 2026-03-01 00:04:59.999999";
 

@@ -11,6 +11,12 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="declares">Whether the module where they are written declares a function of the name.</param>
 internal sealed class LanguageCalls(System.Func<string, bool> declares)
 {
+    /// <summary>
+    /// Whether the calls come as the parser of a migration reads them, which gives the language a name that it knows before
+    /// what the module declares is known.
+    /// </summary>
+    public bool AreAsWritten { get; init; }
+
     public PropertyModel Of(PropertyModel member) =>
         member with
         {
@@ -61,6 +67,17 @@ internal sealed class LanguageCalls(System.Func<string, bool> declares)
     // One that is written with 'std.' and does not need it is the same call as one that is written alone.
     private FunctionExpression Of(FunctionExpression call)
     {
+        // A file from before the durations (126) means the function of its module by such a name.
+        if (
+            AreAsWritten
+            && call.IsNamedAlone
+            && LanguageFunctions.Find(call.Name) is { Duration: not null }
+            && declares(call.Name)
+        )
+        {
+            return call with { Library = null, IsNamedAlone = false };
+        }
+
         var isOfLanguage =
             call.Library == LanguageFunctions.Library
             || call is { Library: null, UsesColons: false }

@@ -38,6 +38,20 @@ entity Token {
   }
 }
 
+# The table keeps the sum, which PostgreSQL takes only of what never changes (116).
+entity Rental { id: Int @primary; starts: DateTime; wall: LocalDateTime; length: Int; rules { index(finish) } }
+
+extension Rental {
+  finish @stored { this.starts + hours(this.length) }
+  wall_finish @stored { this.wall - seconds(this.length) }
+}
+
+mutation add_rental(id: Int, at: DateTime, shown: LocalDateTime, n: Int) {
+  insert Rental r { r.id = id; r.starts = at; r.wall = shown; r.length = n }
+}
+
+query rentals() { from r in Rental order by r.finish, r.id select { r.id; r.finish; r.wall_finish } }
+
 view LeaseEnd { from l in Lease select { l.id; ends = l.until + seconds(l.length); closes = l.closed - hours(1) } }
 
 query lease_ends() { from e in LeaseEnd order by e.id select e }
