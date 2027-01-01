@@ -17,6 +17,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable
 {
+    // To fill a table may take more than the 30 seconds of the default on a server that many tests share.
+    private const int PreparationTimeoutSeconds = 180;
+
     private static readonly PostgresTemplate Template = new(async connectionString =>
         await GoodbPostgres.EnsureCreatedAsync(connectionString)
     );
@@ -256,6 +259,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
         await using var connection = await OpenConnectionAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
+        command.CommandTimeout = PreparationTimeoutSeconds;
         await command.ExecuteNonQueryAsync();
     }
 
