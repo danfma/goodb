@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — a project on PostgreSQL alone is not told of SQLite in the body of a function (#368)
+
+- `ORM066`, that SQLite changes the case of ASCII letters alone, was told of `lower(…)` and `upper(…)` in the body of a `function`, also with
+  `<GoodbDatabases>PostgreSql</GoodbDatabases>`. It is not now. A project that SQLite runs still gets it there, once.
+- A `scalar` as a parameter or the result of a `function` is still `ORM370`, which now names the type to write: `DateTime` for a
+  `scalar Instant extending DateTime`. It takes the members and the parameters of the scalar as they are.
+
 ### Language — a query in a value that the SQL reads more than once runs once for each row (#369)
 
 - On PostgreSQL a query in parentheses ran several times for each row, up to seven, where it stands in

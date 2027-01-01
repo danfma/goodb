@@ -448,7 +448,8 @@ With `PostgreSql` as the one value:
 - A [`check`](types-and-constraints.md#check-constraints), a policy and the `where:` of an index may compute `+ - * / %` and a sign over
   `Decimal`, and join texts with `+`, which the database gets as `||`. Arithmetic on a `Float` and `%` of a `Double`
   stay refused (`ORM132`): C# and PostgreSQL do not compute them alike.
-- `ORM066` of `ToLower()` and `ToUpper()` is not told.
+- `ORM066` of `lower(…)` and `upper(…)` is not told, wherever they are written: a query, a mutation, a `view`, the body of
+  a function, a migration.
 - The generated code has no SQL of SQLite. A SQLite session refuses each unit and `GetAsync` of such a schema, and
   `GoodbSqlite.EnsureCreatedAsync` refuses the whole schema before any statement, each naming `GoodbDatabases`.
 - `goodb migration apply`, `status`, `baseline`, `mark` and `script` refuse SQLite, when the project says so or when the
@@ -569,7 +570,8 @@ The text is the name in the database, `name` or `schema.name`, with its case. Ea
 identifier**: nothing of it is SQL.
 
 - A parameter is a value type, with `?` where it takes null, or a `Set`, `List`, `Bag` or `Map` of values. The result is a
-  value type, with `?` when it may be null. **The build believes the declaration**: it cannot ask the database. A result
+  value type, with `?` when it may be null. Neither is a `scalar` (`ORM370`): write the type that it extends, which takes the
+  values of the scalar as they are. **The build believes the declaration**: it cannot ask the database. A result
   declared without `?` that is null fails when the row is read.
 - Without a type, as `function lock_key(key: Long) = "lock_key"`, the function gives nothing, and a mutation
   [calls it as a statement](mutations.md#calling-a-function-that-gives-nothing).

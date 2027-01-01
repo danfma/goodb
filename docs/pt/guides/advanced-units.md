@@ -268,7 +268,7 @@ query totals() {
 
 - `=` nomeia uma função do banco, e `{ }` é um corpo: qualquer número de `let`, e então uma expressão, que é o resultado. Não há `return`.
 - O tipo do resultado pode ser omitido, e então é o do corpo, com `?` quando o corpo pode ser null. O hover o mostra. Onde ele é escrito, o corpo precisa ser desse tipo (`ORM702`).
-- Um parâmetro é um tipo de valor, com `?` onde aceita null. Coleções e `@postgres::column_type` são de funções do banco (`ORM370`).
+- Um parâmetro é um tipo de valor, com `?` onde aceita null. Coleções e `@postgres::column_type` são de funções do banco (`ORM370`). Um `scalar` não é de nenhuma das duas: escreva o tipo que ele estende, `at: DateTime` para um `scalar Instant extending DateTime`, que aceita os valores do scalar como eles são.
 - Ela é chamada onde uma função do banco é, em queries e mutations, como `module.name` a partir de outro módulo e a partir de outros corpos. O banco guarda o que está em um `check`, uma `policy`, uma `view`, um índice ou um `@default`, e nenhum deles chama uma (`ORM374`, `ORM508`, `ORM156`). Escreva a expressão na view, ou chame a função na query que a lê.
 - Um corpo só calcula: ele não lê nenhuma query, não agrega linhas e não lê nenhum valor `session::` (`ORM700`). Passe-os a ele como argumentos.
 - Uma função não chama a si mesma, diretamente ou através de outras (`ORM701`, com o caminho), e aquilo em que uma chamada se transforma tem um limite de tamanho (`ORM704`).
