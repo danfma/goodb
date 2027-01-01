@@ -3305,3 +3305,20 @@ create entity Entry {
 }
 create entity Keyed { id: Int @primary; codes: Map<Uuid, String>; times: Map<DateTime, String> }
 create entity Mark { id: Int @primary; entry: Entry; size: Int }
+
+create module present_keys
+
+create entity Shop { id: Int @primary; opened_at: DateTime? }
+
+create entity Item {
+  id: Int @primary
+  shop: Shop?
+  published_at: DateTime?
+  failed_at: DateTime? @index
+  rank: Int?
+  is_hidden: Bool
+
+  rules {
+    index(shop, published_at desc, id desc)
+  }
+}

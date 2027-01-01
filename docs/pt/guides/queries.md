@@ -787,8 +787,39 @@ Um membro pode ser alcançado por referências. Uma chave que pode estar ausente
 bancos: primeiro na ordem ascendente, por último na descendente.
 
 O PostgreSQL faz o contrário por conta própria, então, para uma chave dessas, o SQL diz `NULLS FIRST` ou `NULLS LAST`. Um índice com a ordem
-padrão não serve a uma cláusula dessas, e o PostgreSQL ordena as linhas. Onde isso importar, crie o índice na sua própria migration como
-`(column ASC NULLS FIRST)`, que serve a uma ordenação nessa coluna em qualquer direção. Membros obrigatórios, e o SQLite, não são afetados.
+padrão não serve a uma cláusula dessas, e o PostgreSQL ordena as linhas. Membros obrigatórios, e o SQLite, não são afetados.
+
+A cláusula fica de fora onde o `where` mostra que o membro está lá, o que não muda nenhuma linha nem a ordem:
+
+<!-- example:goql
+entity Item {
+  id: Uuid @primary
+  shop_id: Uuid
+  published_at: DateTime?
+
+  rules { index(shop_id, published_at desc, id desc) }
+}
+-->
+```goql
+query newest(shop: Uuid, since: DateTime) {
+  from p in Item
+  where p.shop_id == shop && p.published_at >= since      # an item without a date does not pass
+  order by p.published_at descending, p.id descending     # so PostgreSQL reads four rows of the index
+  take 4
+  select { p.id }
+}
+```
+
+O que mostra isso é uma comparação desse mesmo membro com `==`, `<`, `<=`, `>` ou `>=`, ou `is not null`, sozinha ou unida por `&&`. Um lado de um
+`||` ou de um `or where`, uma condição sob `!`, uma com `when` e o `on` de um `join` não mostram nada, já que uma linha sem o valor pode passar.
+Uma chave que é uma expressão também não perde a cláusula. Qual índice serve a qual consulta no PostgreSQL:
+
+| A consulta | O índice |
+| --- | --- |
+| O `where` dela deixa de fora os ausentes | O comum, como `index(shop_id, published_at desc, id desc)` o declara |
+| Ela os mantém, `ascending` ou `descending` | Um da sua própria migration, com `(published_at ASC NULLS FIRST)` ou `(published_at DESC NULLS LAST)`, e cada um também serve à outra direção |
+
+Nenhum dos dois índices serve à outra consulta. Onde as linhas sem valor não interessam, escreva `is not null`.
 
 ### Texto
 

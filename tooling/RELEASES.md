@@ -28,6 +28,16 @@
 - **Who wraps `ISession` or writes a provider** has a member more to forward: `ISession.BeginTransactionAsync` and
   `IDbSession.BeginAsync`, each with the options.
 
+### Language — an `order by` over an optional member uses the usual index where the `where` shows that it is there (#441)
+
+- On PostgreSQL the SQL says `NULLS FIRST` or `NULLS LAST` for a key that may be missing, which an index in the usual order does not serve. It
+  no longer says so where every row has to pass a comparison (`==`, `<`, `<=`, `>`, `>=`) or an `is not null` over that very member, as in
+  `where p.shop_id == shop && p.published_at >= since order by p.published_at descending`. `index(shop_id, published_at desc)` then gives a page
+  row by row. The rows and their order are the same, and so is the SQL of SQLite.
+- **Look at your indexes**: one made by hand with `NULLS FIRST` or `NULLS LAST`, as the guide advised, no longer serves a query whose `where`
+  leaves the missing ones out. That query wants the usual index, which `index(…)` declares. The one made by hand still serves a query that
+  keeps them. [The guide](../docs/guides/queries.md#order) says which index serves which query.
+
 ### Fixed — SQL of your own on PostgreSQL binds each parameter by its number (#429)
 
 - `parameters.Write(2, …)` before `parameters.Write(1, …)` exchanged the two values on PostgreSQL, and nothing said so: the number was not read,

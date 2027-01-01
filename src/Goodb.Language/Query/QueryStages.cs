@@ -67,6 +67,9 @@ internal sealed class Stage(int number)
     public IReadOnlyList<SqlExpr> Conditions =>
         SharedPartGuards.WithoutNeedless(Where, AfterComputed());
 
+    /// <summary>The keys of its own <c>order by</c>, as its conditions leave them.</summary>
+    public IReadOnlyList<SqlOrderExpr> Keys => PresentKeys.Judged(OrderBy, Where.Concat(Having));
+
     // The aliases of the values that are computed for each row, and of the joins that read one of them.
     private HashSet<string> AfterComputed() =>
         Steps
@@ -397,7 +400,7 @@ internal sealed class QueryStages
 
         var held = HeldKeys(selection.Joins);
         var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, computed, held));
-        var hasOwnKeys = Current.OrderBy.Count > 0;
+        var ownKeys = Current.Keys;
 
         return
         [
@@ -406,7 +409,7 @@ internal sealed class QueryStages
                 .Select(x =>
                     (Key: x, Value: selected[Meaning(x.Expr, computed, held)].FirstOrDefault())
                 )
-                .Where(x => x.Value is not null || !hasOwnKeys || Current.OrderBy.Contains(x.Key))
+                .Where(x => x.Value is not null || ownKeys.Count == 0 || ownKeys.Contains(x.Key))
                 .Select(x => x.Value is null ? x.Key : x.Key with { Expr = x.Value }),
         ];
     }
@@ -549,8 +552,12 @@ internal sealed class QueryStages
         rows is null ? block : BlockSealer.Seal(rows, block, alias!);
 
     // The keys of this stage, then those that ordered the rows it starts from.
-    private static List<SqlOrderExpr> Order(Stage stage, IReadOnlyList<SqlOrderExpr> earlier) =>
-        [.. stage.OrderBy, .. earlier.Where(x => stage.OrderBy.All(k => !Equals(k.Expr, x.Expr)))];
+    private static List<SqlOrderExpr> Order(Stage stage, IReadOnlyList<SqlOrderExpr> earlier)
+    {
+        var keys = stage.Keys;
+
+        return [.. keys, .. earlier.Where(x => keys.All(k => !Equals(k.Expr, x.Expr)))];
+    }
 
     // Each path is joined once, under its alias.
     private static List<SqlJoinClause> Join(params IEnumerable<SqlJoinClause>[] groups)

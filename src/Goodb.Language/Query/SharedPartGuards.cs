@@ -71,10 +71,4 @@ internal static class SharedPartGuards
                 .Select(RowColumn.Of),
             _ => [],
         };
-
-    // Neither what a column is stored as nor its place in a key tells two of them apart.
-    private readonly record struct RowColumn(string? Alias, string Name)
-    {
-        public static RowColumn Of(ColumnExpr column) => new(column.Alias, column.Column);
-    }
 }

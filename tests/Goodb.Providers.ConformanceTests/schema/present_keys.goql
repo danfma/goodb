@@ -1,0 +1,194 @@
+module present_keys
+
+# An order over members that may be missing, with conditions that leave those rows out and with ones that do not (#441).
+entity Shop {
+  id: Int @primary
+  opened_at: DateTime?
+  items: Bag<Item>
+}
+
+entity Item {
+  id: Int @primary
+  shop: Shop?
+  published_at: DateTime?
+  failed_at: DateTime? @index
+  rank: Int?
+  is_hidden: Bool
+
+  rules {
+    index(shop, published_at desc, id desc)
+  }
+}
+
+mutation add_shop(id: Int, opened_at: DateTime?) { insert Shop s { s.id = id; s.opened_at = opened_at } }
+
+mutation add_item(id: Int, shop: Int?, published_at: DateTime?, failed_at: DateTime?, rank: Int?, is_hidden: Bool) {
+  insert Item i {
+    i.id = id
+    i.shop.id = shop
+    i.published_at = published_at
+    i.failed_at = failed_at
+    i.rank = rank
+    i.is_hidden = is_hidden
+  }
+}
+
+# The conditions that leave the missing ones out.
+query newest(shop: Int, since: DateTime) {
+  from i in Item
+  where i.shop.id == shop && i.published_at >= since
+  order by i.published_at descending, i.id descending
+  take 4
+  select i
+}
+
+query next_failed(before: DateTime) {
+  from i in Item
+  where i.failed_at is not null && i.failed_at < before
+  order by i.failed_at, i.id
+  take 1
+  select i
+}
+
+query ranked_over(least: Long) {
+  from i in Item
+  where least < i.rank
+  order by i.rank descending, i.id
+  select i
+}
+
+query of_shops_opened() {
+  from i in Item
+  where i.shop.opened_at is not null
+  order by i.shop.opened_at, i.id
+  select i
+}
+
+# The conditions that do not.
+query newest_of_all(shop: Int) {
+  from i in Item
+  where i.shop.id == shop
+  order by i.published_at descending, i.id descending
+  take 4
+  select i
+}
+
+query since_or_hidden(since: DateTime) {
+  from i in Item
+  where i.published_at >= since || i.is_hidden
+  order by i.published_at descending, i.id
+  select i
+}
+
+query since_or_where_hidden(since: DateTime, hidden: Bool? = null) {
+  from i in Item
+  where i.published_at >= since
+  or where i.is_hidden == hidden when hidden
+  order by i.published_at descending, i.id
+  select i
+}
+
+query not_published_and_hidden() {
+  from i in Item
+  where !(i.published_at is not null && i.is_hidden)
+  order by i.published_at, i.id
+  select i
+}
+
+query since_if(since: DateTime? = null) {
+  from i in Item
+  where i.published_at >= since when since
+  order by i.published_at descending, i.id
+  select i
+}
+
+query shops_with_since(since: DateTime) {
+  from s in Shop
+  left join i in Item on i.shop.id == s.id && i.published_at >= since
+  order by i?.published_at descending, s.id, i?.id
+  select { s.id; item = i?.id }
+}
+
+query shops_with_published() {
+  from s in Shop
+  left join i in Item on i.shop.id == s.id
+  where i?.published_at is not null
+  order by i?.published_at descending, s.id, i?.id
+  select { s.id; item = i?.id }
+}
+
+query since_or_else(since: DateTime, otherwise: DateTime) {
+  from i in Item
+  where (i.published_at ?? otherwise) >= since
+  order by i.published_at, i.id
+  select i
+}
+
+query ranked_by_date(least: Int) {
+  from i in Item
+  where i.rank >= least
+  order by i.published_at descending, i.id
+  select i
+}
+
+# The places where an order is.
+query newest_of_each_shop(since: DateTime) {
+  from i in Item
+  where i.published_at >= since
+  order by i.published_at descending, i.id
+  pick 2 per i.shop.id
+  select i
+}
+
+query newest_of_each_shop_since(since: DateTime) {
+  from i in Item
+  order by i.published_at, i.id
+  pick 12 per i.shop.id
+  where i.rank >= 0 || i.published_at >= since
+  select i
+}
+
+query first_shops(since: DateTime) {
+  from s in Shop
+  where s.opened_at is not null
+  order by s.opened_at descending, s.id
+  take 2
+  select {
+    s.id
+    newest = (from i in s.items where i.published_at >= since order by i.published_at descending, i.id take 3 select i.id)
+    oldest = (from i in s.items order by i.published_at, i.id take 3 select i.id)
+  }
+}
+
+query dates(since: DateTime) {
+  from i in Item
+  where i.published_at >= since
+  group i by i.published_at into g
+  order by g.published_at descending
+  select { g.published_at; n = count(g) }
+}
+
+query dates_of_all() {
+  from i in Item
+  group i by i.published_at into g
+  order by g.published_at descending
+  select { g.published_at; n = count(g) }
+}
+
+mutation hide_first_failed(before: DateTime) {
+  update Item i
+  where i.failed_at < before
+  order by i.failed_at, i.id
+  take 2
+  set { i.is_hidden = true }
+  returning i.id
+}
+
+mutation hide_first(before: DateTime) {
+  update Item i
+  where i.failed_at < before || i.failed_at is null
+  order by i.failed_at, i.id
+  take 2
+  set { i.is_hidden = true }
+  returning i.id
+}

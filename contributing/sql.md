@@ -50,6 +50,10 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   sees a block that selects the average alone, as that of `average(from …)` over no group. In a group, which takes no query there, a call
   is made twice for each row by an average, and on SQLite by a `count` of distinct values that may be null. A `let` does not help, as
   one that is read once is written where it is read (#384).
+- A key of an `order by` that may be missing has `NULLS FIRST` or `NULLS LAST` on PostgreSQL, and no usual index then. `PresentKeys` takes it
+  off where the conditions of the same stage leave no row without it (#441). One with a `when` shows nothing, as the text of the
+  `ORDER BY` is one for all the combinations. The order that a `List` has of its own is not judged. In doubt the clause stays: to lack it
+  changes the order, and nothing says so.
 - What a piece binds asks for nothing that the piece does not: a value is numbered where its placeholder is appended, so a
   guard on the value alone would shift every number after it.
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte

@@ -543,6 +543,7 @@ internal static class MutationPlanner
                 command,
                 terminal,
                 takeBound,
+                where ?? [],
                 scope,
                 nonNegative,
                 diagnostics
@@ -581,6 +582,7 @@ internal static class MutationPlanner
         CommandModel command,
         CommandModel terminal,
         PageBound takeBound,
+        IReadOnlyList<SqlExpr> where,
         UnitScope scope,
         List<QueryParameter> nonNegative,
         List<DiagnosticInfo> diagnostics
@@ -618,7 +620,9 @@ internal static class MutationPlanner
             diagnostics
         );
 
-        return take is null ? null : new TranslatedUpdateSelection(orderBy, orderJoins, take);
+        return take is null
+            ? null
+            : new TranslatedUpdateSelection(PresentKeys.Judged(orderBy, where), orderJoins, take);
     }
 
     // A name of inside a block is not known after it, and the one that binds the block is known from there on.

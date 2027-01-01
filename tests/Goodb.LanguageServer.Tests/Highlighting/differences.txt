@@ -70,6 +70,7 @@ tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | g | variable | 
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/present_keys.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/passes.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/stays.goql | g | variable | variable.special

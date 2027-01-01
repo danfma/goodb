@@ -786,8 +786,39 @@ A member may be reached through references. A key that can be missing
 database: first when ascending, last when descending.
 
 PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
-order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
-`(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
+order cannot serve such a clause, and PostgreSQL sorts the rows instead. Required members, and SQLite, are not affected.
+
+The clause is left out where the `where` shows that the member is there, which changes no row and no order:
+
+<!-- example:goql
+entity Item {
+  id: Uuid @primary
+  shop_id: Uuid
+  published_at: DateTime?
+
+  rules { index(shop_id, published_at desc, id desc) }
+}
+-->
+```goql
+query newest(shop: Uuid, since: DateTime) {
+  from p in Item
+  where p.shop_id == shop && p.published_at >= since      # an item without a date does not pass
+  order by p.published_at descending, p.id descending     # so PostgreSQL reads four rows of the index
+  take 4
+  select { p.id }
+}
+```
+
+What shows it is a comparison of that very member with `==`, `<`, `<=`, `>` or `>=`, or `is not null`, alone or joined by `&&`. A side of an
+`||` or of an `or where`, a condition under `!`, one with a `when`, and the `on` of a `join` show nothing, since a row without the value may pass.
+Nor does a key that is an expression lose the clause. Which index serves which query on PostgreSQL:
+
+| The query | The index |
+| --- | --- |
+| Its `where` leaves the missing ones out | The usual one, as `index(shop_id, published_at desc, id desc)` declares it |
+| It keeps them, `ascending` or `descending` | One of your own migration, with `(published_at ASC NULLS FIRST)` or `(published_at DESC NULLS LAST)`, each of which also serves the other direction |
+
+Neither index serves the other query. Where the rows without a value are not wanted, write `is not null`.
 
 ### Text
 
