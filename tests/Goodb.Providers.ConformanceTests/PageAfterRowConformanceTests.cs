@@ -47,6 +47,8 @@ public sealed class PageAfterRowConformanceTests
         ["optional"] = (s, x, n) => s.Seen(x?.SeenAt, x?.Id, n),
         ["first of writers"] = (s, x, n) => s.FirstOfWriters(x?.At, x?.Id, n),
         ["among oldest"] = (s, x, n) => s.AmongOldest(x?.At, x?.Id, n),
+        ["optional, among oldest"] = (s, x, n) => s.SeenAmongOldest(x?.SeenAt, x?.Id, n),
+        ["optional, first of writers"] = (s, x, n) => s.SeenFirstOfWriters(x?.SeenAt, x?.Id, n),
     };
 
     private static readonly Dictionary<string, int> Counts = new()
@@ -54,6 +56,8 @@ public sealed class PageAfterRowConformanceTests
         ["optional"] = Enumerable.Range(1, Posts).Count(x => x % 3 != 0),
         ["first of writers"] = 6,
         ["among oldest"] = 30,
+        ["optional, among oldest"] = 30,
+        ["optional, first of writers"] = 4,
     };
 
     public static IEnumerable<string> Orders() => Walks.Keys;
@@ -149,6 +153,23 @@ public sealed class PageAfterRowConformanceTests
         });
 
     [Test]
+    public async Task A_computed_key_that_may_be_missing_is_one_where_the_same_is_there() =>
+        await OnBothAsync(async session =>
+        {
+            var lengths = new Dictionary<int, int> { [1] = 2, [3] = 5 };
+            var whole = await session.ByLengthOfNick(null, null, Everything);
+
+            var walked = await WalkAsync(
+                session,
+                (s, x, n) => s.ByLengthOfNick(x is null ? null : lengths[x.Author.Id], x?.Id, n),
+                7
+            );
+
+            await Assert.That(whole.Count).IsEqualTo(40);
+            await Assert.That(Ids(walked)).IsEquivalentTo(Ids(whole), CollectionOrdering.Matching);
+        });
+
+    [Test]
     public async Task Distinct_rows_have_pages_too() =>
         await OnBothAsync(async session =>
         {
@@ -184,6 +205,28 @@ public sealed class PageAfterRowConformanceTests
             }
 
             await Assert.That(writers.Count).IsEqualTo(3);
+        });
+
+    [Test]
+    public async Task A_query_in_parentheses_begins_after_the_value_of_its_let() =>
+        await OnBothAsync(async session =>
+        {
+            var byTime = await session.NewestFirstAdded(null, null, Everything);
+            var afterKey = await session.PostsOfWritersAfterKey(byTime[20].Id);
+
+            var byPrice = await session.ByPrice(null, null, Everything);
+            var afterPrice = await session.PostsOfWritersAfterPrice(byPrice[20].Id);
+
+            await Assert
+                .That(afterKey.SelectMany(x => x.Posts.Select(y => (x.Id, y.Id))))
+                .IsEquivalentTo(
+                    ThreeOfEach([1, 2, 3], byTime.Skip(21)),
+                    CollectionOrdering.Matching
+                );
+
+            await Assert
+                .That(afterPrice.SelectMany(x => x.Posts.Select(y => (x.Id, y.Id))))
+                .IsEquivalentTo(ThreeOfEach([1, 2], byPrice.Skip(21)), CollectionOrdering.Matching);
         });
 
     [Test]
@@ -251,6 +294,16 @@ public sealed class PageAfterRowConformanceTests
         return rows;
     }
 
+    private static IEnumerable<(int Writer, int Post)> ThreeOfEach(
+        IEnumerable<int> writers,
+        IEnumerable<Post> posts
+    )
+    {
+        var left = posts.ToLookup(x => x.Author.Id);
+
+        return writers.SelectMany(writer => left[writer].Take(3).Select(x => (writer, x.Id)));
+    }
+
     private static List<int> Ids(IEnumerable<Post> posts) => [.. posts.Select(x => x.Id)];
 
     private static DateTime AtOf(int id) => First.AddHours(id * 7 % 11);
@@ -268,9 +321,9 @@ public sealed class PageAfterRowConformanceTests
 
     private static async Task FillAsync(ISession session)
     {
-        await session.AddWriter(1, "Ana");
-        await session.AddWriter(2, "Bruno");
-        await session.AddWriter(3, "Ana");
+        await session.AddWriter(1, "Ana", "an");
+        await session.AddWriter(2, "Bruno", null);
+        await session.AddWriter(3, "Ana", "anita");
 
         foreach (var id in Enumerable.Range(1, Posts))
         {

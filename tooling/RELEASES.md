@@ -145,7 +145,8 @@
 - On PostgreSQL the SQL says `NULLS FIRST` or `NULLS LAST` for a key that may be missing, which an index in the usual order does not serve. It
   no longer says so where every row has to pass a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), an `in` or an `is not null` over that very member, as in
   `where p.shop_id == shop && p.published_at >= since order by p.published_at descending`. `index(shop_id, published_at desc)` then gives a page
-  row by row. The rows and their order are the same, and so is the SQL of SQLite.
+  row by row. The rows and their order are the same, and so is the SQL of SQLite. A key that is computed, as `length(p.nick)`, is one where the
+  condition is over the same expression (122).
 - **Before you update, look at your indexes.** The guide advised to make an index by hand with `NULLS FIRST`. If you did so, and the `where` of
   the query shows that the member is there, that index no longer serves the query after the update, and PostgreSQL sorts the rows. Make the
   usual index first, which `index(…)` declares, apply its migration, and only then update.

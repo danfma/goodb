@@ -47,6 +47,9 @@ internal readonly record struct ScopedName(
     /// </summary>
     public Expressions.SubqueryExpression? Query { get; init; }
 
+    /// <summary>For a <c>let</c>, whether it stands before the <c>from</c> of its query, outside of its loop (107).</summary>
+    public bool IsBeforeFrom { get; init; }
+
     /// <summary>For a <c>let</c>, how many queries are the source of others in what it names (098).</summary>
     public int SourceQueries { get; init; }
 

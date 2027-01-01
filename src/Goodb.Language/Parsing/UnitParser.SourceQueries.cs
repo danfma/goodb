@@ -33,7 +33,7 @@ internal sealed partial class UnitParser
 
         while (IsKeyword("let"))
         {
-            if (!ParseLet(body))
+            if (!ParseLet(body, isBeforeFrom: true))
             {
                 return null;
             }

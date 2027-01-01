@@ -47,6 +47,29 @@ public sealed class CompletionAfterTests
     }
 
     [Test]
+    [Arguments(
+        "from p in Price select { found = (let inner = 1 from o in Price let own = o.since order by o.id after | select { o.id }) }",
+        "inner"
+    )]
+    [Arguments(
+        "let outer = last + 1 from p in Price let each = p.since select { found = (let inner = 1 from o in Price order by o.id after | select { o.id }) }",
+        "outer,inner"
+    )]
+    [Arguments(
+        "let outer = last + 1 from p in Price select { found = count(from o in Price order by o.id after | take 2) }",
+        "outer"
+    )]
+    public async Task Its_value_is_a_let_before_the_from_of_this_query_or_of_one_around(
+        string body,
+        string lets
+    )
+    {
+        var labels = Asked.Labels($"{Schema}query q(last: Int) {{ {body} }}");
+
+        await Assert.That(labels).IsEquivalentTo([.. lets.Split(','), "last"]);
+    }
+
+    [Test]
     public async Task The_when_comes_after_a_value_and_takes_the_parameters()
     {
         await Assert.That(Labels("order by p.id after last | select p")).Contains("when");

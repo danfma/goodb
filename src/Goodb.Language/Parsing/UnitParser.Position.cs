@@ -144,10 +144,11 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    // What is one value for the whole query: a 'let' that no row comes before, and a parameter.
+    // What is one value for the whole query: a 'let' before the 'from' of this query or of one around it,
+    // and a parameter.
     private static CursorScope ScopeOfPosition(CursorScope scope) =>
         new(
-            [.. scope.Names.TakeWhile(x => x.Origin == NameOrigin.Let).Where(x => x.Query is null)],
+            [.. scope.Names.Where(x => x is { IsBeforeFrom: true, Query: null })],
             [.. scope.Parameters.Where(x => !x.IsList)],
             []
         );

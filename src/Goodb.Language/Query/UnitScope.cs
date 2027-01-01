@@ -2206,7 +2206,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// The value of a <c>let</c> before the <c>from</c> (107), read among what is around that query: written in its place
     /// where that is the same value each time, and else computed once for the statement, or for each row of the loop around.
     /// </summary>
-    public Operand? ReadBeforeLoop(LetClause let)
+    /// <param name="let">The <c>let</c>.</param>
+    /// <param name="isWrittenAgain">
+    /// Whether one reading of it stands in the statement twice (122), where what is read of rows would be read twice.
+    /// </param>
+    public Operand? ReadBeforeLoop(LetClause let, bool isWrittenAgain)
     {
         var around = Joins;
         var joins = new List<SqlJoin>();
@@ -2227,7 +2231,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return Collections!.HoldValue(let.Name, value);
         }
 
-        if (IsInLoop && calls)
+        if (IsInLoop && (calls || (isWrittenAgain && SqlInspect.MayChange(value.Sql))))
         {
             var held = HeldInLoop(let, value, joins);
 

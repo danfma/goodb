@@ -97,6 +97,30 @@ public sealed class PageAfterRowTests
     [Arguments(
         "from a in Article order by a.title, a.id take 50 order by a.created after at, a.id after last"
     )]
+    [Arguments(
+        "from a in Article where length(a.editor.nick) is not null order by length(a.editor.nick) after n, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article where a.words > 1 && (length((a.editor.nick)) + 1) >= n order by length(a.editor.nick) + 1 after n, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article let key = a.rating * 2.0 where key is not null order by key after rate, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article let k = length(a.editor.nick) where k is not null order by k after n, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article let k = max(from t in a.tags select length(t.label)) where k is not null order by k after n, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article where a.rating is not null order by a.created, a.id take 30 order by a.rating after rate, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article where a.rating is not null order by a.created, a.id pick 1 per a.writer order by a.rating after rate, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article where a.rating > rate order by a.created take 30 order by a.words, a.id take 20 order by a.rating after rate, a.id after last"
+    )]
     [Arguments("let t = at from a in Article order by a.created after t, a.id after last")]
     [Arguments(
         "let t = max(from b in Article where b.id == last select b.created) ?? now() from a in Article order by a.created after t, a.id after last"
@@ -121,6 +145,62 @@ public sealed class PageAfterRowTests
         "a.rating",
         "where a.rating is not null"
     )]
+    [Arguments(
+        "where length(a.editor.nick) > n || a.done order by length(a.editor.nick) after n, a.id after last",
+        "length(a.editor.nick)",
+        "write 'where length(a.editor.nick) is not null'"
+    )]
+    [Arguments(
+        "where a.editor.nick is not null order by length(a.editor.nick) after n, a.id after last",
+        "length(a.editor.nick)",
+        "write 'where length(a.editor.nick) is not null'"
+    )]
+    [Arguments(
+        "where a.rating is not null || a.done order by a.created, a.id take 30 order by a.rating after rate, a.id after last",
+        "a.rating",
+        "where a.rating is not null"
+    )]
+    [Arguments(
+        "order by max(from t in a.tags select length(t.label)) after n, a.id after last",
+        "max(",
+        "'let key = …' after the 'from', and write 'where key is not null'"
+    )]
+    // It has a name already.
+    [Arguments(
+        "let longest = max(from t in a.tags select length(t.label)) order by longest after n, a.id after last",
+        "longest",
+        "write 'where longest is not null'"
+    )]
+    [Arguments(
+        "where a.rating is not null when past order by a.rating after rate, a.id after last",
+        "a.rating",
+        "where a.rating is not null"
+    )]
+    [Arguments(
+        "where a.id == gone when gone order by a.created after at",
+        "a.created",
+        "a.id after …"
+    )]
+    [Arguments(
+        "join b in Article on b.words == a.words order by a.created after at, a.id after last",
+        "a.id",
+        "b.id after …"
+    )]
+    [Arguments(
+        "left join b in Article on b.words == a.words order by a.created after at, a.id after last",
+        "a.id",
+        "b.id after …"
+    )]
+    [Arguments(
+        "order by (a.rating) after rate, a.id after last",
+        "(a.rating)",
+        "write 'where a.rating is not null'"
+    )]
+    [Arguments(
+        "order by a.rating * 2.0 after rate, a.id after last",
+        "*",
+        "'let key = …' after the 'from', and write 'where key is not null'"
+    )]
     [Arguments("order by a.writer after last, a.id after last", "a.writer", "a.writer.id")]
     [Arguments("order by a.words after 3, a.id after last", "3", "a parameter")]
     [Arguments("order by a.words after n + 1, a.id after last", "+", "a parameter")]
@@ -141,7 +221,7 @@ public sealed class PageAfterRowTests
     [Arguments(
         "group a by a.words into g order by g.words after n",
         "n",
-        "page the rows before the 'group'"
+        "from a in (from … order by … after … take … select { … }) group …"
     )]
     public async Task What_it_lacks_is_said_with_the_correction(
         string clauses,
@@ -155,6 +235,93 @@ public sealed class PageAfterRowTests
 
         await Assert.That(said.Length).IsEqualTo(1).Because(string.Join('\n', said));
         await Assert.That(said[0]).StartsWith($"ORM712 '{place}").And.Contains(correction);
+    }
+
+    // The correction that is said of a 'group'.
+    [Test]
+    public async Task The_page_of_the_rows_of_a_group_is_a_query_that_is_the_source()
+    {
+        var unit = Unit(
+            "from a in (from b in Article order by b.created after at, b.id after last take 20 select { b.words }) group a by a.words into g select { g.words; rows = count(g) }"
+        );
+
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("", "ORM712")]
+    [Arguments("@pure ", null)]
+    public async Task A_key_that_calls_the_database_has_to_be_pure(string pure, string? refusal)
+    {
+        var said = UnitRun.Diagnostics(
+            $"{pure}function weight(text: String): Int = postgres::\"weight\", sqlite::\"weight\"\n"
+                + Unit(
+                    "from a in Article order by weight(a.title) after n, a.id after last select { a.id }"
+                )
+        );
+
+        if (refusal is null)
+        {
+            await Assert.That(said).IsEmpty();
+
+            return;
+        }
+
+        await Assert.That(said.Length).IsEqualTo(1).Because(string.Join('\n', said));
+        await Assert
+            .That(said[0])
+            .StartsWith($"{refusal} 'weight(a.title)")
+            .And.Contains("'@pure'");
+    }
+
+    // Each statement reads the article that the value comes of in one place, whether each bound is written again or not.
+    [Test]
+    [Arguments("a.created descending after t, a.id after last", "b.created", "now()", "")]
+    [Arguments("a.created descending after t, a.id after last", "b.created", "at", "")]
+    [Arguments("a.created after t, a.id after last", "b.created", "now()", "")]
+    [Arguments(
+        "a.words after n, a.created descending after t, a.id after last",
+        "b.created",
+        "at",
+        ""
+    )]
+    [Arguments("a.price after t, a.id after last", "b.price", "0.0", "")]
+    [Arguments("length(a.title) after t, a.id after last", "b.words", "0", "")]
+    // One value beside two keys.
+    [Arguments(
+        "length(a.title) after n, a.words after t, a.order after t, a.id after last",
+        "b.words",
+        "0",
+        ""
+    )]
+    [Arguments(
+        "a.created descending after t, a.id after last",
+        "b.created",
+        "at",
+        "order by w.id take 5"
+    )]
+    public async Task A_value_of_a_let_is_computed_once_for_each_row_around(
+        string keys,
+        string member,
+        string otherwise,
+        string page
+    )
+    {
+        var generated = Generated(
+            $"from w in Author {page} select {{ w.id; found = (let t = max(from b in Article where b.id == last select {member}) ?? {otherwise} from a in Article where a.writer.id == w.id order by {keys} take 3 select {{ a.id }}) }}"
+        );
+
+        var statements = Unescaped(generated)
+            .Split('\n')
+            .Where(x => x.Contains("max(\"b\"", StringComparison.Ordinal))
+            .ToList();
+
+        await Assert.That(statements.Count).IsEqualTo(2);
+
+        foreach (var statement in statements)
+        {
+            await Assert.That(Count(statement, "max(\"b\"")).IsEqualTo(1).Because(statement);
+        }
     }
 
     [Test]
@@ -197,11 +364,12 @@ public sealed class PageAfterRowTests
     }
 
     [Test]
-    public async Task A_command_has_no_pages()
+    [Arguments("update Article a where a.done order by a.id after last take 1 set { a.words = 1 }")]
+    [Arguments("delete Article a where a.done order by a.id after last take 1")]
+    [Arguments("delete Article a where a.done order by a.id after last")]
+    public async Task A_command_has_no_pages(string command)
     {
-        var said = UnitRun.DiagnosticIds(
-            "mutation m(last: Uuid) { update Article a where a.done order by a.id after last take 1 set { a.words = 1 } }"
-        );
+        var said = UnitRun.DiagnosticIds($"mutation m(last: Uuid) {{ {command} }}");
 
         await Assert.That(said).Contains("ORM650").And.DoesNotContain("ORM712");
     }

@@ -51,7 +51,8 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   is made twice for each row by an average, and on SQLite by a `count` of distinct values that may be null. A `let` does not help, as
   one that is read once is written where it is read (#384).
 - A key of an `order by` that may be missing has `NULLS FIRST` or `NULLS LAST` on PostgreSQL, and no usual index then. `PresentKeys` takes it
-  off where the conditions of the same stage leave no row without it (#441). One with a `when` shows nothing, as the text of the
+  off where the conditions of the same stage leave no row without it (#441), which a condition over the very expression of the key does. A
+  position of a page (122) also counts those of the stages before, whose rows are the same. One with a `when` shows nothing, as the text of the
   `ORDER BY` is one for all the combinations. Some conditions that no row without the value meets are not judged, and keep the
   clause: the `on` of an inner `join`, one of an `update … take` that goes through a reference, which `WriteFilter` puts in an `EXISTS`, a
   `like`, and a whole number that is converted for the comparison (`ComparedWholeExpr`). Nor is what is under a `!`, or a `not in`, which a

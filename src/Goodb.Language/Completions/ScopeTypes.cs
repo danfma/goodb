@@ -307,7 +307,11 @@ internal sealed partial class ScopeTypes(
         var innerNames = new List<ScopedName>(scope.Names);
 
         innerNames.AddRange(
-            query.LetsBefore.Select(x => new ScopedName(x.Name, NameOrigin.Let) { Value = x.Value })
+            query.LetsBefore.Select(x => new ScopedName(x.Name, NameOrigin.Let)
+            {
+                Value = x.Value,
+                IsBeforeFrom = true,
+            })
         );
 
         innerNames.Add(

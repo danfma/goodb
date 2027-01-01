@@ -3466,7 +3466,7 @@ create view LeaseEnd { from l in Lease select { l.id; ends = l.until + seconds(l
 
 create module page_positions
 
-create entity Writer { id: Int @primary; name: String }
+create entity Writer { id: Int @primary; name: String; nick: String? }
 
 create entity Post {
   id: Int @primary

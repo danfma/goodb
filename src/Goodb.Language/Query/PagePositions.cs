@@ -51,6 +51,26 @@ internal sealed record PagePosition(
         }
     }
 
+    /// <summary>
+    /// The values of a position that the statement has in more than one place, which <see cref="Conditions"/> and the
+    /// renderer of SQLite make so: where directions differ, each but the last bounds its key and is then compared with it.
+    /// </summary>
+    /// <param name="clause">The clause, which has a position.</param>
+    /// <param name="mayBoundFirstKey">
+    /// Whether a database of the project may bound the first key beside a comparison of rows, as SQLite does for some types.
+    /// What the key is of is not known yet, so each is taken for one of them.
+    /// </param>
+    public static IEnumerable<Expression> WrittenAgain(OrderClause clause, bool mayBoundFirstKey)
+    {
+        var values = clause.Terms.Select(x => x.After?.Unwrapped).OfType<Expression>().ToList();
+        var goesOneWay = clause.Terms.All(x => x.Descending == clause.Terms[0].Descending);
+
+        return values.Where((value, i) => IsBounded(i) || values.Count(value.IsSameAs) > 1);
+
+        bool IsBounded(int key) =>
+            key < values.Count - 1 && (!goesOneWay || (key == 0 && mayBoundFirstKey));
+    }
+
     // No key before this one tells the row apart: it is not before the value here, and is after it here or in a later key.
     private (SqlExpr Bound, SqlExpr Later) LaterFrom(int firstKey)
     {
@@ -166,7 +186,7 @@ internal sealed class PagePositions(
 
             stage.IsPositionJudged = true;
 
-            if (CheckPresence(stage, position) && CheckPlaces(before, position))
+            if (CheckPresence(before, position) && CheckPlaces(before, position))
             {
                 stage.Where.AddRange(position.Conditions);
                 stage.AppendFilterJoins(stage.OrderJoins);
@@ -180,7 +200,7 @@ internal sealed class PagePositions(
         {
             Refuse(
                 clause.Terms.First(x => x.After is not null).After!.Location,
-                "groups have no key that tells them apart for 'after'; page the rows before the 'group', or write 'skip' and 'take'"
+                "groups have no key that tells them apart for 'after'; page the rows first, in a query that is the source, as in 'from a in (from … order by … after … take … select { … }) group …', or write 'skip' and 'take'"
             );
         }
     }
@@ -287,9 +307,10 @@ internal sealed class PagePositions(
         return isFixed;
     }
 
-    private bool CheckPresence(Stage stage, PagePosition position)
+    // What a page or a 'pick' leaves still meets the conditions before it, and there is no 'group' between.
+    private bool CheckPresence(IReadOnlyList<Stage> before, PagePosition position)
     {
-        var conditions = stage.Where.Concat(stage.Having).ToList();
+        var conditions = before.SelectMany(x => x.Where).ToList();
 
         var missing = position.Keys.FirstOrDefault(x =>
             PresentKeys
@@ -302,11 +323,19 @@ internal sealed class PagePositions(
             return true;
         }
 
-        var key = missing.Term.Key;
+        var key = missing.Term.Key.Unwrapped;
+
+        // What the 'where' would not take, or would compute apart from the key, is one value by its name, which it may have.
+        var correction =
+            NameOf(key) is not null
+            || new PredicateTranslator(scope).TakesNullTest(key)
+                && !SqlInspect.MayChange(missing.Value.Sql)
+                ? $"write 'where {Written(key)} is not null'"
+                : "name it with 'let key = …' after the 'from', and write 'where key is not null'";
 
         Refuse(
-            key.Location,
-            $"'{Written(key)}' may be missing, and a row without it would be on no page; write 'where {Written(key)} is not null', or order by a member that is always there"
+            missing.Term.Key.Location,
+            $"'{Written(key)}' may be missing, and a row without it would be on no page; {correction}, or order by a member that is always there"
         );
 
         return false;

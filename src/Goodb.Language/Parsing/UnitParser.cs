@@ -1788,7 +1788,7 @@ internal sealed partial class UnitParser
     }
 
     // let := 'let' name '=' expression
-    private bool ParseLet(BlockBody body)
+    private bool ParseLet(BlockBody body, bool isBeforeFrom = false)
     {
         var start = _pos;
         _pos++; // 'let'
@@ -1837,6 +1837,7 @@ internal sealed partial class UnitParser
             new ScopedName(name.Text, NameOrigin.Let, LocationOf(name))
             {
                 Value = value,
+                IsBeforeFrom = isBeforeFrom,
                 Query = another?.Query ?? value.Unwrapped as SubqueryExpression,
                 SourceQueries = another?.SourceQueries ?? _sourceQueries - queriesBefore,
             }

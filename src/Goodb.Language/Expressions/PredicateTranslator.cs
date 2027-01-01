@@ -996,6 +996,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return inner is null ? null : inner with { Sql = new GroupExpr(inner.Sql) };
     }
 
+    /// <summary>Whether <c>is null</c> may stand after the expression, as far as its form says it.</summary>
+    public bool TakesNullTest(Expression operand) =>
+        scope.IsOfAnIndexKey
+        || operand is NameExpression or ItemExpression or JsonValueExpression
+        || operand is PropertyExpression property
+            && (ItemOf(property) is not null || MayBeComputed(property.Name))
+        || operand is FunctionExpression { IsOfTheDatabase: true }
+        || IsLengthOfMember(operand)
+        || operand is AggregateCallExpression;
+
     private Operand? NullTest(NullTestExpression test)
     {
         var missing =
@@ -1003,17 +1013,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 ? parameter
                 : null;
 
-        var isTested =
-            missing is not null
-            || scope.IsOfAnIndexKey
-            || test.Operand is NameExpression or ItemExpression or JsonValueExpression
-            || test.Operand is PropertyExpression property
-                && (ItemOf(property) is not null || MayBeComputed(property.Name))
-            || test.Operand is FunctionExpression { IsOfTheDatabase: true }
-            || IsLengthOfMember(test.Operand)
-            || test.Operand is AggregateCallExpression;
-
-        if (!isTested)
+        if (missing is null && !TakesNullTest(test.Operand))
         {
             scope.Invalid(test.Operand.Location, "only a member can be tested for 'null'");
             return null;

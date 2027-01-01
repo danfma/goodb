@@ -527,7 +527,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         RenderCast(sql, whole.From, whole.To);
 
     // SQLite seeks a row of values in an index by its columns alone, and by none where the first one has a collation or is
-    // computed. That value is bounded by itself there, which the index serves (122).
+    // computed. That value is bounded by itself there, which the index serves (122). It is then written twice, which
+    // 'PagePosition.WrittenAgain' counts.
     protected override string RenderRows(RowComparisonExpr rows, bool numbered)
     {
         var exact = base.RenderRows(rows, numbered);

@@ -60,6 +60,9 @@ public sealed partial class CompletionAcceptanceTests
         // A view calls no function with a body (103), and its query is offered them. It was so before 121, whose schemas
         // only moved the draw to this place.
         "ORM374 [Function store.midnight] tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql 'store.midnight' is not called in view 'Portion': its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view",
+        // The row of a query around is offered where a 'select' begins, as 'o.id' begins with it, and alone it is refused. It was
+        // so before #439, whose schema only moved the draw to this place.
+        "ORM024 [Row o] tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql Member 'o' is read through its alias; write 'i.o'",
     ];
 
     private static readonly string[] AboutHowItIsUsed =
@@ -110,6 +113,14 @@ public sealed partial class CompletionAcceptanceTests
             "select { i.id; total; rest = total - i.id }",
             "store.midnight"
         ),
+        new(
+            "tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql",
+            "select { o.id; rows = (from i in o.items let n = next_number() select { i.id; n }) }",
+            "o"
+        )
+        {
+            Times = 2,
+        },
     ];
 
     [Test]

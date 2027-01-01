@@ -27,9 +27,11 @@ entity Post {
   }
 }
 
-entity Writer { id: Int @primary; name: String; posts: Bag<Post> }
+entity Writer { id: Int @primary; name: String; nick: String?; posts: Bag<Post> }
 
-mutation add_writer(id: Int, name: String) { insert Writer w { w.id = id; w.name = name } }
+mutation add_writer(id: Int, name: String, nick: String?) {
+  insert Writer w { w.id = id; w.name = name; w.nick = nick }
+}
 
 mutation add_post(
   id: Int, code: Uuid, at: DateTime, day: Date, wall: LocalDateTime, size: Int, rate: Double, price: Decimal, name: String,
@@ -138,6 +140,36 @@ query seen(seen_at: DateTime?, last: Int?, count: Int) {
   select p
 }
 
+# A key that is computed is there where the same expression is.
+query by_length_of_nick(length: Int?, last: Int?, count: Int) {
+  from p in Post
+  where length(p.author.nick) is not null
+  order by length(p.author.nick) descending after length, p.id descending after last when length && last
+  take count
+  select p
+}
+
+# What is before a page, or a 'pick', says that the key after it is there.
+query seen_among_oldest(seen_at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  where p.seen_at is not null
+  order by p.at, p.id
+  take 30
+  order by p.seen_at after seen_at, p.id after last when seen_at && last
+  take count
+  select p
+}
+
+query seen_first_of_writers(seen_at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  where p.seen_at is not null
+  order by p.at, p.id
+  pick 2 per p.author
+  order by p.seen_at descending after seen_at, p.id after last when seen_at && last
+  take count
+  select p
+}
+
 # The instant comes of the key, and the caller keeps the key alone.
 query after_key(last: Int, count: Int) {
   let at = max(from b in Post where b.id == last select b.at) ?? now()
@@ -187,6 +219,38 @@ query posts_of_writers(at: DateTime, last: Int) {
   from w in Writer
   order by w.id
   select { w.id; posts = (from p in w.posts order by p.at after at, p.id after last take 3 select { p.id }) }
+}
+
+# The same, where the value comes of the key, and is read in two places of the statement.
+query posts_of_writers_after_key(last: Int) {
+  from w in Writer
+  order by w.id
+  select {
+    w.id
+    posts = (
+      let at = max(from b in Post where b.id == last select b.at) ?? now()
+      from p in w.posts
+      order by p.at descending after at, p.id after last
+      take 3
+      select { p.id }
+    )
+  }
+}
+
+query posts_of_writers_after_price(last: Int) {
+  from w in Writer
+  order by w.id
+  take 2
+  select {
+    w.id
+    posts = (
+      let price = max(from b in Post where b.id == last select b.price) ?? 0.0
+      from p in w.posts
+      order by p.price after price, p.id after last
+      take 3
+      select { p.id }
+    )
+  }
 }
 
 stream query rest(at: DateTime, last: Int) {

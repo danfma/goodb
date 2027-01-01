@@ -172,7 +172,16 @@ internal sealed class PlanningContext(
 
     /// <summary>How the <c>let</c>s of a block are used.</summary>
     public IReadOnlyDictionary<LetClause, LetUse> UsesIn(QueryBlockModel block) =>
-        LetUses.Of(block, LetReaders, x => ImpureCallIn(x) is not null);
+        LetUses.Of(
+            block,
+            LetReaders,
+            x => ImpureCallIn(x) is not null,
+            x =>
+                PagePosition.WrittenAgain(
+                    x,
+                    mayBoundFirstKey: !entities.Database.IsPostgreSqlAlone()
+                )
+        );
 
     /// <summary>
     /// Whether an expression is the body of a function (103), or of a computed member (106), as far as its text says it.

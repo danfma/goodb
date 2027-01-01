@@ -1128,23 +1128,29 @@ query members_page(at: DateTime?, last: Uuid?) {
 
 Chaves com direções diferentes também funcionam, como em `order by m.created_at descending after at, m.id after last`, que é
 `"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. Um índice que começa com as chaves nessas direções encontra onde a página
-começa, e não lê nenhuma linha antes dela, exceto as que empatam com a posição na primeira chave, quando as direções diferem ou
-a segunda chave é a chave primária `Int` ou `Long` no SQLite. A linha dessa posição não precisa existir mais.
+começa, e não lê nenhuma linha antes dela, exceto as que empatam com a posição na primeira chave, quando as direções diferem, e também no
+SQLite quando a primeira chave é um `Decimal` ou é calculada, ou a segunda é a chave primária `Int` ou `Long`. A linha dessa posição não precisa existir mais.
 
 - **A primeira página** não tem posição: o único `when`, depois da última chave, a omite por inteiro e mantém a ordem. Um parâmetro `Type?` precisa dele.
 - **Toda chave tem o seu `after`, ou nenhuma tem**, e as chaves distinguem quaisquer duas linhas: termine com a chave primária, ou com um `unique`
   cujos membros estejam presentes. Um membro que o `where` compara com um único valor também conta. Onde um `join` repete uma linha, a outra
   linha também precisa da sua chave.
-- **Uma chave que pode faltar** é recusada, a menos que o `where` mostre que ela está presente, como faz `where m.seen_at is not null`.
+- **Uma chave que pode faltar** é recusada, a menos que um `where` mostre que ela está presente, como faz `where m.seen_at is not null`, também
+  um que venha antes de um `take` ou de um `pick` seguido pelo `order by`. Uma chave calculada está presente quando o `where` testa ou compara
+  essa mesma expressão, como `where length(m.nick) is not null` para `order by length(m.nick)`. Quando `is not null` não aceita a expressão,
+  como `m.rate * 2.0`, ou ela lê outras linhas, como `max(…)`, dê um nome a ela: `let key = …`, `where key is not null`, `order by key after …`.
 - **O valor** é um parâmetro do tipo da chave, ou um `let` antes do `from`. Uma referência não é chave aqui: escreva as suas partes, como
   `m.team.id after team`.
-- **Ao lado de outras cláusulas**: `skip` é recusado, e `group` também. Um `pick` vem antes do `order by` com `after`. Locks de linha e
+- **Ao lado de outras cláusulas**: `skip` é recusado, e `after` também, depois de um `group`: pagine as linhas antes, numa query que é a fonte, como
+  `from m in (from m in Member order by … after … take 20 select { m.team_size }) group …`. Um `pick` vem antes do `order by` com `after`. Locks de linha e
   `select distinct` são aceitos. As linhas de uma query entre parênteses podem ter a sua própria posição.
 
 O que falta a uma posição é `ORM712`. `update` e `delete` não têm páginas (`ORM650`).
 
 Quem guarda só a chave pode deixar a query ler o resto. O valor de um `let` não pode faltar, então `??` diz onde a página começa quando
-essa linha não existe:
+essa linha não existe. Ele é calculado uma vez, e numa query entre parênteses uma vez para cada linha em volta dela, exceto onde não há lugar
+para isso: depois de um `group`, no `on` de um `join`, numa cláusula com `when` ou num ramo que pode ser pulado, o comando pode tê-lo duas
+vezes.
 
 <!-- example:goql
 entity Member {

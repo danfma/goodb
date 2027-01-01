@@ -78,8 +78,8 @@ internal sealed class LetsBeforePlanner(
     {
         var value =
             use.Reads == 0
-                ? scope.ReadApart(() => scope.ReadBeforeLoop(let))
-                : scope.ReadBeforeLoop(let);
+                ? scope.ReadApart(() => scope.ReadBeforeLoop(let, use.IsWrittenAgain))
+                : scope.ReadBeforeLoop(let, use.IsWrittenAgain);
 
         return new LetSymbol(use.Reads == 0 ? null : value, null, scope.ReadsAnyRow(let.Value))
         {

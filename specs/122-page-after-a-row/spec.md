@@ -29,9 +29,14 @@ query page(at: DateTime?, last: Uuid?) {
   `unique(tenant_id, number)`. `OneRowProof` (114) answers: rows that tie in every key are one row at most.
 - **FR-004**: One `when` at the end of the `order by` holds for the whole position and leaves the order. Without an `after` there is no
   `when`.
-- **FR-005**: A key that may be missing is refused, unless the `where` shows that it is there, which `PresentKeys` (#441) says.
-- **FR-006**: The value is a parameter, or a `let` before the `from`. It is computed once. One that may be missing would
-  give an empty page and say nothing, so a `Type?` parameter needs the `when`, and a `let` such as `max(…)` of a query needs a `??`.
+- **FR-005**: A key that may be missing is refused, unless a `where` shows that it is there, which `PresentKeys` (#441) says: one of the same
+  rows, also before a `take` or a `pick`, that tests or compares the very expression of the key. One that calls a function without
+  `@pure` or reads other rows may be another value where it is written again, so a `let` names it.
+- **FR-006**: The value is a parameter, or a `let` before the `from`. It is computed once; in a query in parentheses, once for each row
+  around. Where the loop around has no place for that (after a `group`, in an `on`, under a `when`, in a branch that may be skipped), the
+  value is written where it is read, which is twice where directions differ, where it stands beside two keys, and on SQLite for a first
+  key that is a `Decimal` or computed. One that may be missing would give an empty page and say nothing, so a `Type?` parameter needs the
+  `when`, and a `let` such as `max(…)` of a query needs a `??`.
 - **FR-007**: `after` is a word only there. A member, a parameter and a row may have that name.
 
 ## The SQL
@@ -53,7 +58,7 @@ query page(at: DateTime?, last: Uuid?) {
 | A row lock | Taken: the position is a condition of the rows that are locked |
 | `pick` before the `order by` | Taken: the position is among the rows that were chosen |
 | `pick` after it | Refused: the position would change which rows are the first of each key |
-| `group` | Refused: groups have no key that the build knows |
+| `group` | Refused: groups have no key that the build knows. The rows are paged in a query that is the source |
 | `skip` | Refused: a position takes its place |
 | A second `order by` of the same rows | Refused: there is one position |
 | `update`, `delete` | Refused (`ORM650`): they have no pages |

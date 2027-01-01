@@ -1127,23 +1127,29 @@ query members_page(at: DateTime?, last: Uuid?) {
 
 Keys of different directions work too, as in `order by m.created_at descending after at, m.id after last`, which is
 `"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. An index that begins with the keys in these directions finds where the page
-begins, and reads no row before it but those that tie with the position in the first key, where directions differ or
-the second key is the `Int` or `Long` primary key on SQLite. No row with that position has to be there still.
+begins, and reads no row before it but those that tie with the position in the first key, where directions differ, and also on SQLite
+where the first key is a `Decimal` or is computed, or the second one is the `Int` or `Long` primary key. No row with that position has to be there still.
 
 - **The first page** has no position: the one `when` after the last key leaves all of it out, and keeps the order. A `Type?` parameter needs it.
 - **Every key has its `after`, or none has**, and the keys tell any two rows apart: end them with the primary key, or with a `unique`
   whose members are there. A member that the `where` compares with one value counts too. Where a `join` repeats a row, the other row
   needs its key as well.
-- **A key that may be missing** is refused, unless the `where` shows that it is there, as `where m.seen_at is not null` does.
+- **A key that may be missing** is refused, unless a `where` shows that it is there, as `where m.seen_at is not null` does, also one before a
+  `take` or a `pick` that the `order by` follows. A computed key is there where the `where` tests or compares that same expression, as
+  `where length(m.nick) is not null` for `order by length(m.nick)`. Where `is not null` does not take the expression, as `m.rate * 2.0`, or
+  it reads other rows, as `max(…)`, name it: `let key = …`, `where key is not null`, `order by key after …`.
 - **The value** is a parameter of the type of the key, or a `let` before the `from`. A reference is no key here: write its parts, as
   `m.team.id after team`.
-- **Beside other clauses**: `skip` is refused, and so is a `group`. A `pick` goes before the `order by` with `after`. Row locks and
+- **Beside other clauses**: `skip` is refused, and so is `after` once there is a `group`: page the rows first, in a query that is the source, as
+  `from m in (from m in Member order by … after … take 20 select { m.team_size }) group …`. A `pick` goes before the `order by` with `after`. Row locks and
   `select distinct` are taken. The rows of a query in parentheses can have a position of their own.
 
 What a position lacks is `ORM712`. `update` and `delete` have no pages (`ORM650`).
 
 A caller who keeps the key alone can have the query read the rest. The value of a `let` may not be missing, so `??` says where the
-page begins when there is no such row:
+page begins when there is no such row. It is computed once, and in a query in parentheses once for each row around it, but where there is no
+place for that: after a `group`, in the `on` of a `join`, in a clause with a `when`, or in a branch that may be skipped, the statement may
+have it twice.
 
 <!-- example:goql
 entity Member {

@@ -198,6 +198,31 @@ public sealed class PresentKeyOrderTests
         await Assert.That(generated).DoesNotContain("NULLS FIRST");
     }
 
+    // The same expression in both, whatever parentheses are around it; and a query may give another value each time.
+    [Test]
+    [Arguments("length(a.editor.nick)", "length(a.editor.nick) is not null", false)]
+    [Arguments("a.rating + 1.0", "(a.rating) + 1.0 >= least", false)]
+    [Arguments("a.rating + 1.0", "a.rating + 2.0 >= least", true)]
+    [Arguments("length(a.editor.nick)", "length(a.writer.nick) is not null", true)]
+    [Arguments("length(a.editor.nick)", "length(a.editor.nick) > n || a.done", true)]
+    [Arguments(
+        "max(from t in a.tags select t.label)",
+        "max(from t in a.tags select t.label) is not null",
+        true
+    )]
+    public async Task An_expression_is_there_where_a_condition_is_about_the_same_one(
+        string key,
+        string where,
+        bool keeps
+    )
+    {
+        var generated = Generated(
+            $"from a in Article where {where} order by {key} descending select {{ a.id }}"
+        );
+
+        await Assert.That(generated.Contains("NULLS", StringComparison.Ordinal)).IsEqualTo(keeps);
+    }
+
     // The order is written twice: in the block that numbers the rows, or takes the page, and around it.
     [Test]
     [Arguments("where a.rating >= least order by a.rating descending pick 1 per a.writer", 0, 2)]
