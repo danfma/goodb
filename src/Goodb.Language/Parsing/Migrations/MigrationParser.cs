@@ -39,7 +39,7 @@ internal sealed partial class MigrationParser
             boundary: MigrationStatementBoundary.Instance
         )
         {
-            TakesIndexExpressions = true,
+            IsMigration = true,
         };
 
         // A migration declares no scalar and has no alias.

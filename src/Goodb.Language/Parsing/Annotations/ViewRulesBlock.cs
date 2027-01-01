@@ -109,6 +109,7 @@ internal static class ViewRulesBlock
         )
         {
             IsPrimary = key.Kind == ConstraintKind.Primary,
+            IsAcrossTenants = key.IsAcrossTenants,
             IsNamedAsRule = key.IsNamedAsRule,
         };
 }

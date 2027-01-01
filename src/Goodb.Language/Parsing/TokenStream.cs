@@ -77,7 +77,10 @@ internal sealed class TokenStream
     /// Whether an index takes an expression in parentheses (106), as it does in a migration alone: a schema names the
     /// computed member.
     /// </summary>
-    public bool TakesIndexExpressions { get; init; }
+    public bool TakesIndexExpressions => IsMigration;
+
+    /// <summary>Whether what is read is a migration, and no schema.</summary>
+    public bool IsMigration { get; init; }
 
     /// <summary>What the annotations that are read stand for, when a rule of an entity is left outside 'rules'.</summary>
     public OldRuleSite OldRuleSite { get; set; }

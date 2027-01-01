@@ -81,6 +81,9 @@ internal sealed record Annotation(
     public bool IncludesEnd =>
         Arguments.Any(x => x is { Name: AnnotationArguments.IncludesEnd, Value: "true" });
 
+    /// <summary>Whether it says that it is meant for the rows of every tenant (118).</summary>
+    public bool IsAcrossTenants => Arguments.Any(x => x.Name == AnnotationArguments.AcrossTenants);
+
     /// <summary>Whether a condition is written in quotes, which is not read while the parentheses are being written.</summary>
     public bool HasQuotedCondition { get; init; }
 

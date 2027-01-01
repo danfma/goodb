@@ -66,9 +66,19 @@ internal static partial class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UniqueOutsidePolicy = new(
         id: "ORM361",
         title: "Unique value across tenants",
-        messageFormat: "{0} of '{1}' over {2} lacks {3}, which its policy compares: a refused insert tells that the value exists where the policy does not reach",
+        messageFormat: "{0} of '{1}' over {2} lacks {3}, which its policy compares: a refused insert tells that the value exists where the policy does not reach; {4}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>across_tenants: true</c> where it silences no <c>ORM361</c> (118).</summary>
+    public static readonly DiagnosticDescriptor NeedlessAcrossTenants = new(
+        id: "ORM706",
+        title: "'across_tenants: true' where no rule crosses tenants",
+        messageFormat: "'across_tenants: true' of {0} says nothing in {1}; take it away",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 

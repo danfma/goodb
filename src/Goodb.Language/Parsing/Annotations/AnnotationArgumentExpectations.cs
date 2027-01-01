@@ -303,6 +303,15 @@ internal static class AnnotationArgumentExpectations
             return new ExpectedWords(["true", "false"]);
         }
 
+        if (
+            argumentName == AnnotationArguments.AcrossTenants
+            && definition.Name is AnnotationCatalog.Unique or AnnotationCatalog.NoOverlap
+            && AllowsEntityIndexOptions(annotation, target)
+        )
+        {
+            return new ExpectedWords(["true"]);
+        }
+
         if (AnnotationArguments.IsIndex(definition, annotation) && annotation.Database is not null)
         {
             return argumentName switch
@@ -424,7 +433,8 @@ internal static class AnnotationArgumentExpectations
                 && AllowsEntityIndexOptions(annotation, target),
             CheckLanguage.Argument => definition.Constraint == ConstraintKind.Check
                 || AllowsEntityIndexOptions(annotation, target),
-            AnnotationArguments.DistinctNulls => AllowsEntityIndexOptions(annotation, target),
+            AnnotationArguments.DistinctNulls or AnnotationArguments.AcrossTenants =>
+                AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.Using => annotation.Database is not null,
             AnnotationArguments.Include
             or AnnotationArguments.Per

@@ -104,10 +104,11 @@ internal static class SchemaReader
                 // Said here, as a function of another file of the module is known once every file is read (066).
                 .Concat(ModuleFunctions.Problems(schema, convention, database))
                 .Concat(UnholdablePolicies.Problems(schema, database))
-                // Warnings, which are not among those of the model: any of them would leave it unread.
+                // Warnings, which are not among those of the model: any of them would leave it unread. A view has no policy, so
+                // a word of its rules that is for one is an error there (118).
                 .Concat(
                     PolicyWarnings.Problems(
-                        schema.Entities,
+                        [.. schema.Declared],
                         ReferenceTargets.Of(schema.Reachable),
                         convention
                     )

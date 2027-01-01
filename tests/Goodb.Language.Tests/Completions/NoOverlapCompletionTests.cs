@@ -12,18 +12,19 @@ public sealed class NoOverlapCompletionTests
     [Arguments("postgres::no_overlap(|);", "code,ends,id,starts")]
     [Arguments(
         "postgres::no_overlap(starts, |);",
-        "code,ends,id,includes_end,language,name,per,where"
+        "across_tenants,code,ends,id,includes_end,language,name,per,where"
     )]
     [Arguments(
         "postgres::no_overlap(starts, ends, |);",
-        "code,id,includes_end,language,name,per,where"
+        "across_tenants,code,id,includes_end,language,name,per,where"
     )]
     [Arguments("postgres::no_overlap(starts, ends, includes_end: |);", "false,true")]
     [Arguments(
         "postgres::no_overlap(starts, ends, includes_end: true, |);",
-        "language,name,per,where"
+        "across_tenants,language,name,per,where"
     )]
     [Arguments("postgres::index(starts, includes_end: |);", "")]
+    [Arguments("postgres::no_overlap(starts, ends, across_tenants: |);", "true")]
     [Arguments("postgres::no_overlap(starts, ends, per: |);", "code,id")]
     [Arguments("postgres::no_overlap(starts, ends, per: (code, |));", "id")]
     [Arguments("postgres::no_overlap(starts, ends, using: |);", "")]

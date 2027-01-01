@@ -96,6 +96,7 @@ internal static class ComputedIndexMembers
             constraint.Location
         )
         {
+            IsAcrossTenants = constraint.IsAcrossTenants,
             IsNamedAsRule = constraint.IsNamedAsRule,
             Trait = constraint.Trait,
         };

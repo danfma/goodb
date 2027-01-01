@@ -227,6 +227,9 @@ internal sealed record IndexModel(
     /// <summary>Whether the last day belongs to the period (115), of a <see cref="IsNoOverlap"/> over two days.</summary>
     public bool IncludesEnd { get; init; }
 
+    /// <summary>Whether it is meant for the rows of every tenant (118), which changes nothing but what the build warns of.</summary>
+    public bool IsAcrossTenants { get; init; }
+
     /// <summary>Whether it was written <c>@postgres::index</c>, which SQLite creates nothing for.</summary>
     public bool IsPostgreSqlOnly { get; init; }
 

@@ -521,6 +521,18 @@ internal static class DeclarationAnnotations
             return null;
         }
 
+        if (annotation.IsAcrossTenants && tokens.IsMigration)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.NeedlessAcrossTenants,
+                annotation.Location,
+                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
+                "a migration, which holds no rule against a policy"
+            );
+
+            return null;
+        }
+
         return definition;
     }
 
@@ -811,6 +823,7 @@ internal static class DeclarationAnnotations
             AreNullsSame = annotation.AreNullsSame,
             IsNoOverlap = definition.Name == AnnotationCatalog.NoOverlap,
             IncludesEnd = annotation.IncludesEnd,
+            IsAcrossTenants = annotation.IsAcrossTenants,
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),
@@ -888,6 +901,7 @@ internal static class DeclarationAnnotations
         )
         {
             Database = annotation.Database,
+            IsAcrossTenants = annotation.IsAcrossTenants,
             IsNamedAsRule = annotation.IsNamedAsRule,
             TargetLocations = namesMembers
                 ? new EquatableArray<LocationInfo>([

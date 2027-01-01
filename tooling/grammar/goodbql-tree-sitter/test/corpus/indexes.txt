@@ -377,3 +377,43 @@ entity Leave {
           (argument
             (identifier)
             (boolean_literal)))))))
+
+==================
+A unique that is meant for all tenants (118)
+==================
+
+entity Shop {
+  rules {
+    unique(subdomain, across_tenants: true)
+    postgres::no_overlap(starts, ends, across_tenants: true)
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (boolean_literal))))
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (boolean_literal)))))))

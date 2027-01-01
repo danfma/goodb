@@ -10,19 +10,25 @@ namespace Goodb.SourceGeneration.Schema.Policies;
 
 /// <summary>
 /// What a database checks without the policies (041): foreign keys and unique values. Each warning says where a policed
-/// entity leaves one of them open. An entity is warned of, not refused: the program may mean it.
+/// entity leaves one of them open. An entity is warned of, not refused: the program may mean it, and a unique value says
+/// so with <c>across_tenants: true</c> (118), which is an error where there is nothing to warn of.
 /// </summary>
 internal static class PolicyWarnings
 {
+    private const string NoOverlap = $"postgres::{AnnotationCatalog.NoOverlap}";
+
     public static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<EntityModel> entities,
         ReferenceTargets targets,
         NamingConvention convention
     ) =>
         entities
-            .Where(x => !x.IsTemplate && x.Policies.Count > 0)
+            .Where(x => !x.IsTemplate)
             .SelectMany(x =>
-                ReferencesOf(x, targets, convention).Concat(UniqueValuesOf(x, targets, convention))
+                x.Policies.Count > 0
+                    ? ReferencesOf(x, targets, convention)
+                        .Concat(UniqueValuesOf(x, targets, convention))
+                    : WithoutAPolicy(x)
             );
 
     /// <summary>What a warning reads of a condition, as a condition that stands in no file.</summary>
@@ -118,87 +124,128 @@ internal static class PolicyWarnings
         var columnsOf = ColumnsOf(entity, targets, convention);
         var compared = ComparedBy(entity).Select(x => x.Member).Distinct().ToList();
 
-        var declared = entity
-            .Properties.SelectMany(member =>
-                member
-                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                    .Select(x =>
-                        (
-                            Members: (IReadOnlyList<string>)[member.Name],
-                            x.Location,
-                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
-                        )
-                    )
-            )
-            .Concat(
-                entity
-                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                    .Select(x =>
-                        (
-                            Members: (IReadOnlyList<string>)[.. x.Targets],
-                            x.Location,
-                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
-                        )
-                    )
-            )
-            // A partial unique index (063) refuses the value of another tenant as a constraint does.
-            .Concat(
-                entity
-                    .Indexes.Where(x => x.IsUnique)
-                    .Select(x =>
-                        (
-                            Members: (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)],
-                            x.Location,
-                            Said: RuleNaming.Quoted(x.IsNamedAsRule, "unique")
-                        )
-                    )
-            )
-            // So does a rule of periods (108), of the period of another tenant.
-            .Concat(
-                entity
-                    .Indexes.Where(x => x.IsNoOverlap)
-                    .Select(x =>
-                        (
-                            Members: (IReadOnlyList<string>)
-                                [.. (x.Per.Any() ? x.Per : [x.Start, x.End]).Select(y => y.Name)],
-                            x.Location,
-                            Said: RuleNaming.Quoted(
-                                x.IsNamedAsRule,
-                                $"postgres::{AnnotationCatalog.NoOverlap}"
-                            )
-                        )
-                    )
-            );
-
-        foreach (var (members, location, said) in declared)
+        foreach (var rule in UniqueRulesOf(entity))
         {
             // What a function gives for the tenant does not tell two tenants apart (101).
-            var columns = members
-                .Where(columnsOf.ContainsKey)
+            var columns = rule
+                .Members.Where(columnsOf.ContainsKey)
                 .SelectMany(x => columnsOf[x])
                 .ToList();
 
             var lacking = compared.Where(x => columnsOf[x].Except(columns).Any()).ToList();
+            var isWithinATenant = compared.Count > 0 && lacking.Count == 0;
 
-            if (compared.Count > 0 && lacking.Count == 0)
+            if (isWithinATenant && rule.IsAcrossTenants)
+            {
+                yield return Needless(
+                    rule,
+                    $"'{entity.Name}', as the rule has {Listed(compared)}, which its policy compares"
+                );
+            }
+
+            if (isWithinATenant || rule.IsAcrossTenants)
             {
                 continue;
             }
 
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.UniqueOutsidePolicy,
-                location,
+                rule.Location,
                 new EquatableArray<string>([
-                    said,
+                    rule.Said,
                     entity.Name,
-                    Listed(members),
+                    Listed(rule.Members),
                     compared.Count == 0
                         ? "every member that would tell tenants apart"
                         : Listed(lacking),
+                    Advice(rule, lacking),
                 ])
             );
         }
     }
+
+    private static IEnumerable<DiagnosticInfo> WithoutAPolicy(EntityModel entity) =>
+        UniqueRulesOf(entity)
+            .Where(x => x.IsAcrossTenants)
+            .Select(x => Needless(x, $"'{entity.Name}', which has no policy"));
+
+    private static DiagnosticInfo Needless(UniqueRule rule, string place) =>
+        new(
+            DiagnosticDescriptors.NeedlessAcrossTenants,
+            rule.Location,
+            new EquatableArray<string>([rule.Said, place])
+        );
+
+    // Both ways out: the member of the policy, where it compares one, or the word.
+    private static string Advice(UniqueRule rule, List<string> lacking)
+    {
+        const string word = $"'{AnnotationArguments.AcrossTenants}: true'";
+
+        var place =
+            rule.IsNamedAsRule ? "the rule"
+            : rule.Members is [var member] ? $"a 'unique({member}, …)' in 'rules'"
+            : "a 'unique' in 'rules'";
+
+        if (rule.IsOfPeriods && lacking.Count > 0)
+        {
+            return $"add {Listed(lacking)} to the 'per:' of the rule, or {word} to the rule if it is meant for all tenants";
+        }
+
+        return lacking.Count == 0
+            ? $"if it is meant for all tenants, write {word} in {place}"
+            : $"add {Listed(lacking)} to {place}, or {word} if it is meant for all tenants";
+    }
+
+    // What refuses a row for the sake of another one, which may be of another tenant.
+    private static IEnumerable<UniqueRule> UniqueRulesOf(EntityModel entity) =>
+        entity
+            .Properties.SelectMany(member =>
+                member
+                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                    .Select(x => Constraint(x, [member.Name]))
+            )
+            .Concat(
+                entity
+                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                    .Select(x => Constraint(x, [.. x.Targets]))
+            )
+            // A partial unique index (063) refuses the value of another tenant as a constraint does.
+            .Concat(
+                entity
+                    .Indexes.Where(x => x.IsUnique)
+                    .Select(x => Index(x, AnnotationCatalog.Unique, x.Members))
+            )
+            // So does a rule of periods (108), of the period of another tenant.
+            .Concat(
+                entity
+                    .Indexes.Where(x => x.IsNoOverlap)
+                    .Select(x => Index(x, NoOverlap, x.Per.Any() ? x.Per : [x.Start, x.End]))
+            );
+
+    private static UniqueRule Constraint(
+        ConstraintModel constraint,
+        IReadOnlyList<string> members
+    ) =>
+        new(
+            members,
+            constraint.Location,
+            AnnotationCatalog.Unique,
+            constraint.IsNamedAsRule,
+            constraint.IsAcrossTenants
+        );
+
+    private static UniqueRule Index(
+        IndexModel index,
+        string name,
+        IEnumerable<IndexMember> members
+    ) =>
+        new(
+            [.. members.Select(x => x.Name)],
+            index.Location,
+            name,
+            index.IsNamedAsRule,
+            index.IsAcrossTenants
+        );
 
     private static string Listed(IEnumerable<string> members) =>
         string.Join(", ", members.Select(x => $"'{x}'"));
@@ -241,4 +288,18 @@ internal static class PolicyWarnings
             x => targets.ColumnsOf(entity, x, convention),
             convention
         );
+
+    // A rule with the members that tell the rows apart which it holds against each other.
+    private sealed record UniqueRule(
+        IReadOnlyList<string> Members,
+        LocationInfo Location,
+        string Name,
+        bool IsNamedAsRule,
+        bool IsAcrossTenants
+    )
+    {
+        public bool IsOfPeriods => Name == NoOverlap;
+
+        public string Said => RuleNaming.Quoted(IsNamedAsRule, Name);
+    }
 }

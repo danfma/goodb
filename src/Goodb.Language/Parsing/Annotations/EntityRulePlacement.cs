@@ -180,7 +180,16 @@ internal static class EntityRulePlacement
 
         var isUniqueWithNulls = definition.Name == AnnotationCatalog.Unique && annotation.SaysNulls;
 
-        if (!isUniqueWithWhere && !isIndexWithWhere && !isIndexWithInclude && !isUniqueWithNulls)
+        var isUniqueAcrossTenants =
+            definition.Name == AnnotationCatalog.Unique && annotation.IsAcrossTenants;
+
+        if (
+            !isUniqueWithWhere
+            && !isIndexWithWhere
+            && !isIndexWithInclude
+            && !isUniqueWithNulls
+            && !isUniqueAcrossTenants
+        )
         {
             return false;
         }
@@ -188,7 +197,8 @@ internal static class EntityRulePlacement
         var option =
             isUniqueWithWhere || isIndexWithWhere ? AnnotationArguments.Where
             : isIndexWithInclude ? AnnotationArguments.Include
-            : AnnotationArguments.DistinctNulls;
+            : isUniqueWithNulls ? AnnotationArguments.DistinctNulls
+            : AnnotationArguments.AcrossTenants;
 
         var entity = target.Entity ?? "…";
         var rule = AsRuleWithMember(annotation, target.Name);
@@ -537,6 +547,7 @@ internal static class EntityRulePlacement
     ) =>
         !rule.IsConditional
         && !rule.SaysNulls
+        && !rule.IsAcrossTenants
         && !RemovedNullsArgument.Is(rule)
         && positional is [{ Kind: TokenKind.Identifier } one]
         && PartName.PartOf(one.Value) is null

@@ -23,6 +23,9 @@ internal static class AnnotationArguments
     /// <summary>Whether two nulls are two values to a <c>unique</c>, as they are without it (101).</summary>
     public const string DistinctNulls = "distinct_nulls";
 
+    /// <summary>Whether a rule is meant for the rows of every tenant, which a policy keeps apart (118).</summary>
+    public const string AcrossTenants = "across_tenants";
+
     /// <summary>The argument of a column type that takes it outside of the table of types (079).</summary>
     public const string Force = "force";
 
@@ -39,7 +42,7 @@ internal static class AnnotationArguments
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
     private static readonly string[] OfColumnType = [Force];
-    private static readonly string[] OfUnique = [Where, DistinctNulls, Name];
+    private static readonly string[] OfUnique = [Where, DistinctNulls, AcrossTenants, Name];
 
     private static readonly string[] OfIndex =
     [
@@ -50,8 +53,8 @@ internal static class AnnotationArguments
         Include,
     ];
 
-    // A 'unique' that is an index alone says what its nulls are.
-    private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls];
+    // A 'unique' that is an index alone says what its nulls are, and whether it is meant for every tenant.
+    private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls, AcrossTenants];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
 
@@ -60,6 +63,7 @@ internal static class AnnotationArguments
         Per,
         Where,
         IncludesEnd,
+        AcrossTenants,
         Name,
         CheckLanguage.Argument,
     ];
@@ -72,6 +76,7 @@ internal static class AnnotationArguments
     ) =>
         CommaFault(definition, annotation)
         ?? FunctionFault(definition, annotation)
+        ?? ScalarFault(annotation, target)
         ?? NamedFault(definition, annotation)
         ?? PositionalFault(definition, annotation, target);
 
@@ -132,6 +137,12 @@ internal static class AnnotationArguments
         definition.Name != AnnotationCatalog.Default
         && annotation.Arguments.Any(x => x.Kind == TokenKind.DoubleColon)
             ? $"{annotation.Arguments.First(x => x.Kind == TokenKind.DoubleColon).Value} belongs to '@default' alone"
+            : null;
+
+    // A scalar has no 'rules', and the entities that use it are not all held by a policy (118).
+    private static string? ScalarFault(Annotation annotation, AnnotationTarget target) =>
+        target.Kind == DeclarationKind.Scalar && annotation.IsAcrossTenants
+            ? $"'{AcrossTenants}:' is written in the 'rules' of an entity, as in 'unique(member, {AcrossTenants}: true)', and not on a scalar"
             : null;
 
     // '@when_deleted' (ORM595), '@foreign_key' (ORM625) and '@checked_at' (ORM684) report any invalid shape of their
@@ -212,6 +223,16 @@ internal static class AnnotationArguments
                 )
                 {
                     return $"'{argument.Name}:' takes true or false";
+                }
+
+                continue;
+            }
+
+            if (argument.Name == AcrossTenants)
+            {
+                if (argument is not { Kind: TokenKind.Identifier, Value: "true" })
+                {
+                    return $"'{AcrossTenants}:' takes true alone; leave it out of a rule that is not meant for all tenants";
                 }
 
                 continue;

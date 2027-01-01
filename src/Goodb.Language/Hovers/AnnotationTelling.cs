@@ -51,8 +51,10 @@ internal static class AnnotationTelling
                     + "Of a materialized view it is a unique index, and no key."
             ),
             AnnotationCatalog.Unique => (
-                "unique(member, ... [, where: condition] [, name: \"...\"])",
-                "Declares a unique constraint (or a partial unique index when 'where:' is given) over the named members."
+                "unique(member, ... [, where: condition] [, across_tenants: true] [, name: \"...\"])",
+                "Declares a unique constraint (or a partial unique index when 'where:' is given) over the named members. "
+                    + "'across_tenants: true' says that it is meant for the rows of every tenant, and turns off the warning that it "
+                    + "lacks what the policy compares."
             ),
             "check" => (
                 "check(condition [, name: \"...\"])",
@@ -63,11 +65,12 @@ internal static class AnnotationTelling
                 "Declares an index on the entity's table. Use 'postgres::index' for PostgreSQL-only options such as 'using:' or 'include:'."
             ),
             AnnotationCatalog.NoOverlap => (
-                "postgres::no_overlap(start, end [, per: member] [, where: condition] [, includes_end: true] [, name: \"...\"])",
+                "postgres::no_overlap(start, end [, per: member] [, where: condition] [, includes_end: true] [, across_tenants: true] [, name: \"...\"])",
                 "Refuses a row whose period, from the start on and before the end, shares a moment with that of another row "
                     + "that has the members of 'per:' alike: EXCLUDE USING gist, of PostgreSQL alone. It needs "
                     + "'check(start < end)', and 'per:' needs 'postgres::extension btree_gist'. With 'includes_end: true' the last "
-                    + "day of two members of Date belongs to the period, and 'check(start <= end)' is enough."
+                    + "day of two members of Date belongs to the period, and 'check(start <= end)' is enough. 'across_tenants: true' says that it is meant for the "
+                    + "rows of every tenant."
             ),
             AnnotationCatalog.Policy => (
                 "policy(condition [, name: \"...\"])",
