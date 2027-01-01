@@ -142,12 +142,28 @@ public sealed class NullBranchTests
     [Arguments("(keep ? text : null) + \"x\"")]
     [Arguments("lower(keep ? text : null)")]
     [Arguments("other ?? (keep ? text : null)")]
+    [Arguments("kept(keep, text)")]
+    [Arguments("optional(kept(keep, text)) + \"x\"")]
+    [Arguments("((keep ? text : null) == text ? text : (other ?? kept(keep, text)))")]
     public async Task The_key_of_a_matched_by_refuses_it_under_an_operator_too(string key)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Label { id: Int @primary @generated; text: String? @unique; hits: Int }\n"
+            Functions
+                + "entity Label { id: Int @primary @generated; name: String? @unique; hits: Int }\n"
                 + "mutation m(keep: Bool, text: String, other: String?) { "
-                + $"update Label l matched by l.text == {key} {{ l.hits = 1 }} else insert {{ l.hits = 1 }} }}"
+                + $"update Label l matched by l.name == {key} {{ l.hits = 1 }} else insert {{ l.hits = 1 }} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains("a missing value meets no row");
+    }
+
+    [Test]
+    public async Task The_key_of_a_matched_by_refuses_a_comparison_with_it()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Flag { id: Int @primary @generated; on: Bool? @unique; hits: Int }\n"
+                + "mutation m(keep: Bool, n: Int) { "
+                + "update Flag f matched by f.on == ((keep ? n : null) == 1) { f.hits = 1 } else insert { f.hits = 1 } }"
         );
 
         await Assert.That(diagnostics.Single()).Contains("a missing value meets no row");
@@ -156,10 +172,12 @@ public sealed class NullBranchTests
     [Test]
     [Arguments("(keep ? 1 : null) * 2")]
     [Arguments("-(keep ? 1 : null)")]
+    [Arguments("one(keep)")]
     public async Task An_addition_refuses_it_under_an_operator_too(string value)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(id: Uuid, keep: Bool) { update Article a where a.id == id set { a.rating += "
+            "function one(keep: Bool) { keep ? 1 : null }\n"
+                + "mutation m(id: Uuid, keep: Bool) { update Article a where a.id == id set { a.rating += "
                 + value
                 + " } }"
         );
@@ -176,6 +194,7 @@ public sealed class NullBranchTests
             box
                 + "query q(keep: Bool) { from b in Box select { n = b.labels[keep ? \"a\" : null] } }"
         );
+
         var written = UnitRun.Diagnostics(
             box
                 + "mutation m(id: Int, keep: Bool) { update Box b where b.id == id set { b.labels[keep ? \"a\" : null] = \"x\" } }"

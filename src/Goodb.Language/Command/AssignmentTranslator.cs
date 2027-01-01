@@ -791,6 +791,11 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
+        if (ReportsWrittenNull(assignment, operand))
+        {
+            return null;
+        }
+
         if (operand.CanBeNull && !target.IsNullable)
         {
             scope.Invalid(
@@ -815,6 +820,39 @@ internal sealed class AssignmentTranslator(
         };
 
         return new SqlAssignment(target.Column, stored);
+    }
+
+    // A 'null' under an operator, or in the body of a function (113). One that the tree shows was told before.
+    private bool ReportsWrittenNull(Assignment assignment, Operand value)
+    {
+        if (!value.Absence.IsWritten || assignment.Value.Tree?.YieldsNull == true)
+        {
+            return false;
+        }
+
+        if (assignment.IsMatchedBy)
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidMatchedByOrElse,
+                assignment.Value.Location,
+                scope.Unit.Name,
+                ConflictClause.MissingKeyValue(assignment.WrittenTarget)
+            );
+
+            return true;
+        }
+
+        if (assignment.Operator == AssignmentOperator.Replace)
+        {
+            return false;
+        }
+
+        scope.Invalid(
+            assignment.Value.Location,
+            "this value may be 'null', which is only assigned with '='; '??' gives it a value"
+        );
+
+        return true;
     }
 
     private bool CanBeInserted(Assignment assignment)

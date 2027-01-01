@@ -740,7 +740,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             : present with
             {
                 Sql = new NullExpr(),
-                Absence = present.Absence | Absence.Possible,
+                Absence = present.Absence | Absence.Written,
             };
 
     private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)

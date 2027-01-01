@@ -132,6 +132,7 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That((both.Id, both.Email, both.Feeling)).IsEqualTo((Ada, null, "calm"));
         await Assert.That((both.Legacy, both.External)).IsEqualTo((Legacy, External));
         await Assert.That((one.Legacy, one.External)).IsEqualTo((null, null));
+
         await Assert
             .That(await session.ChosenColumns(false, true, External, "Ada@example.org"))
             .IsEmpty();

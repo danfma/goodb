@@ -29,10 +29,7 @@ internal abstract record Expression(LocationInfo Location)
     /// <summary>The expression without the parentheses written around it.</summary>
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
 
-    /// <summary>
-    /// Whether the word <c>null</c> leaves it without a value: it is it, or a branch of its <c>? :</c> is (052), or what it
-    /// computes from is (113). The argument of a function of the schema does not say what its result is.
-    /// </summary>
+    /// <summary>Whether a value of it is the word <c>null</c>: it is it, or a branch of its <c>? :</c> is (052).</summary>
     public virtual bool YieldsNull => false;
 
     /// <summary>The same expression with each of the expressions it is made of replaced by what
@@ -198,8 +195,6 @@ internal sealed record ArithmeticExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
-    public override bool YieldsNull => Left.YieldsNull || Right.YieldsNull;
-
     protected override string Detail => Operator.ToString();
 
     public override IEnumerable<Expression> Children => [Left, Right];
@@ -216,8 +211,6 @@ internal sealed record ArithmeticExpression(
 internal sealed record NegationExpression(Expression Operand, LocationInfo Location)
     : Expression(Location)
 {
-    public override bool YieldsNull => Operand.YieldsNull;
-
     protected override string Detail => string.Empty;
 
     public override IEnumerable<Expression> Children => [Operand];
@@ -324,8 +317,6 @@ internal sealed record CallExpression(
 internal sealed record PropertyExpression(Expression Receiver, string Name, LocationInfo Location)
     : Expression(Location)
 {
-    public override bool YieldsNull => Receiver.YieldsNull;
-
     /// <summary>Whether it was written after <c>?.</c>.</summary>
     public bool IsConditional { get; init; }
 
@@ -396,8 +387,6 @@ internal sealed record JsonValueExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
-    public override bool YieldsNull => Document.YieldsNull;
-
     /// <summary>What the name of the type means where there is no key, or null where it means no type.</summary>
     public CastTarget? Target { get; init; }
 
@@ -420,8 +409,6 @@ internal sealed record JsonValueExpression(
 internal sealed record InZoneExpression(Expression Instant, Expression Zone, LocationInfo Location)
     : Expression(Location)
 {
-    public override bool YieldsNull => Instant.YieldsNull || Zone.YieldsNull;
-
     protected override string Detail => string.Empty;
 
     public override IEnumerable<Expression> Children => [Instant, Zone];
@@ -453,7 +440,7 @@ internal sealed record LikeExpression(Expression Operand, Expression Pattern, Lo
 /// <summary><c>null</c> as a branch of a <c>? :</c>, which takes its type from the other one (052, 113).</summary>
 internal sealed record NullExpression(LocationInfo Location) : Expression(Location)
 {
-    /// <summary>What is said of one that stands where no value is assigned.</summary>
+    /// <summary>What is said of one that stands alone where no value is assigned.</summary>
     public const string Misplaced =
         "'null' is a value only where one is assigned, or as a branch of a '? :'";
 
@@ -489,8 +476,6 @@ internal sealed record ChoiceExpression(
 internal sealed record CoalesceExpression(Expression Left, Expression Right, LocationInfo Location)
     : Expression(Location)
 {
-    public override bool YieldsNull => Right.YieldsNull;
-
     /// <summary>Whether it was written as <c>??=</c> rather than <c>??</c> (078).</summary>
     public bool IsAssignment { get; init; }
 
@@ -745,8 +730,6 @@ internal sealed record FunctionExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
-    public override bool YieldsNull => !IsOfTheDatabase && Arguments.Any(x => x.YieldsNull);
-
     /// <summary>Whether <c>::</c> was written where a module takes a <c>.</c> (049), which a <c>@default</c> refuses.</summary>
     public bool UsesColons { get; init; }
 

@@ -6,10 +6,11 @@ namespace Goodb.SourceGeneration.Expressions;
 /// </summary>
 internal sealed record Absence
 {
-    private Absence(bool isPossible, string? parameter)
+    private Absence(bool isPossible, string? parameter, bool isWritten = false)
     {
         IsPossible = isPossible;
         Parameter = parameter;
+        IsWritten = isWritten;
     }
 
     /// <summary>That of a value that is always there.</summary>
@@ -18,11 +19,19 @@ internal sealed record Absence
     /// <summary>That of a value that a row may not have.</summary>
     public static Absence Possible { get; } = new(true, null);
 
+    /// <summary>That of the word <c>null</c> in a branch of a <c>? :</c> (113).</summary>
+    public static Absence Written { get; } = new(true, null, isWritten: true);
+
     /// <summary>Whether the value may be NULL.</summary>
     public bool IsPossible { get; }
 
     /// <summary>The parameter that leaves the expression without a value where it has none itself.</summary>
     public string? Parameter { get; }
+
+    /// <summary>
+    /// Whether a <c>null</c> that is written may be why, also one in the body of a function, which no tree of the unit shows.
+    /// </summary>
+    public bool IsWritten { get; }
 
     /// <summary>That of a value that a row may not have, where <paramref name="isPossible"/>.</summary>
     public static Absence If(bool isPossible) => isPossible ? Possible : None;
@@ -32,5 +41,9 @@ internal sealed record Absence
 
     /// <summary>That of what is made of two values and is there where both are.</summary>
     public static Absence operator |(Absence left, Absence right) =>
-        new(left.IsPossible || right.IsPossible, left.Parameter ?? right.Parameter);
+        new(
+            left.IsPossible || right.IsPossible,
+            left.Parameter ?? right.Parameter,
+            left.IsWritten || right.IsWritten
+        );
 }
