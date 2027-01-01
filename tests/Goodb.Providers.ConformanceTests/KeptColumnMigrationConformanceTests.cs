@@ -92,6 +92,46 @@ public sealed class KeptColumnMigrationConformanceTests
             .IsEquivalentTo(["3"]);
     }
 
+    // SQLite makes the table again for it, which no script does.
+    [Test]
+    public async Task A_script_makes_the_column_on_postgres_and_is_refused_on_sqlite()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        string[] texts =
+        [
+            Table,
+            "sql { INSERT INTO shop.payment " + Rows + " }",
+            .. Steps.Take(3).Select(x => x.Text),
+        ];
+
+        var script = ScriptOf(Directory(texts), texts.Length);
+
+        await Assert.That(script.Refusal?.Message).IsNull();
+        await Assert.That(await database.RunWithPsqlAsync(script.Script!)).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(await database.RowsAsync("SELECT top FROM shop.payment ORDER BY id"))
+            .IsEquivalentTo(["11", "21", "31"]);
+
+        var status = await IndexDrift.StatusAsync(database, texts);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+
+        var refused = ScriptOf(SqliteDirectory([Table, Added]), 2);
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM243");
+        await Assert.That(ScriptOf(SqliteDirectory([Table, Added]), 1).Refusal).IsNull();
+    }
+
+    private static ScriptReport ScriptOf(PreparedDirectory directory, int to) =>
+        MigrationScript.Write(
+            directory.Sequence,
+            AppliedDatabase.ToolVersion,
+            to: to,
+            allowDestructive: true
+        );
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
