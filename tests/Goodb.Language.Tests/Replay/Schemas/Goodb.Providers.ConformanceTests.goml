@@ -3058,3 +3058,22 @@ create view SoldTo {
   from s in Sale
   select { s.buyer }
 }
+
+// The instant of a date and a time of a place (109).
+create module passes
+create entity Tenant { id: Int @primary; tz: String? }
+create
+entity Pass {
+  id: Int @primary
+  tenant: Tenant
+  until: DateTime?
+
+  rules {
+    index(tenant, until)
+  }
+}
+create entity Probe { id: Int @primary; day: Date?; time: Time?; zone: String?; near: DateTime }
+create view ProbedInstant {
+  from p in Probe
+  select { p.id; at = datetime(p.day, p.time, p.zone); noon = datetime("2026-07-01", "12:00", p.zone) }
+}

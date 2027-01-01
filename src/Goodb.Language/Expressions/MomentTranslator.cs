@@ -116,7 +116,8 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
 
         var advice = value.Type.Name switch
         {
-            "DateTime" => $"; write '({PathOf(written)} in zone tz).{member.Name}', with the zone that is meant",
+            "DateTime" =>
+                $"; write '({PathOf(written)} in zone tz).{member.Name}', with the zone that is meant",
             "LocalDateTime" => $"; write '.{member.Name}' after it",
             _ => string.Empty,
         };
@@ -132,8 +133,7 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
     private static SqlExpr? InText(Expression written, GoodbType type) =>
         written.Unwrapped is not LiteralExpression { Kind: LiteralKind.Text } literal ? null
         : type.Name == "Date"
-            ? DateLiteral.TryParse(literal.Text, out var date)
-                ? new DateExpr(date)
+            ? DateLiteral.TryParse(literal.Text, out var date) ? new DateExpr(date)
                 : null
         : TimeLiteral.TryParse(literal.Text, out var ticks) ? new TimeExpr(ticks)
         : null;

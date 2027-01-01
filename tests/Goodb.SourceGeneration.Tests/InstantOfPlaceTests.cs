@@ -35,7 +35,10 @@ public sealed class InstantOfPlaceTests
     }
 
     [Test]
-    [Arguments("datetime(day, time, tz)", "((CAST($3 AS date) + CAST($1 AS time)) AT TIME ZONE $2)")]
+    [Arguments(
+        "datetime(day, time, tz)",
+        "((CAST($3 AS date) + CAST($1 AS time)) AT TIME ZONE $2)"
+    )]
     [Arguments(
         "datetime(\"2026-03-08\", \"02:30\", \"America/New_York\")",
         "((DATE '2026-03-08' + TIME '02:30:00') AT TIME ZONE $3)"
@@ -83,8 +86,16 @@ public sealed class InstantOfPlaceTests
     [Arguments("datetime(p.local, \"00:00\", tz)", "p.local", "write '.date' after it")]
     [Arguments("datetime(p.day, p.until, tz)", "p.until", "write '(p.until in zone tz).time'")]
     [Arguments("datetime(p.day, p.local, tz)", "p.local", "write '.time' after it")]
-    [Arguments("datetime(p.opens, p.opens, tz)", "p.opens, p.opens", "a Date as its first argument, not a Time")]
-    [Arguments("datetime(p.day, p.day, tz)", "p.day, tz", "a Time as its second argument, not a Date")]
+    [Arguments(
+        "datetime(p.opens, p.opens, tz)",
+        "p.opens, p.opens",
+        "a Date as its first argument, not a Time"
+    )]
+    [Arguments(
+        "datetime(p.day, p.day, tz)",
+        "p.day, tz",
+        "a Time as its second argument, not a Date"
+    )]
     [Arguments("datetime(p.day, p.opens, p.id)", "p.id", "is a String, not a Int")]
     [Arguments("datetime(5, p.opens, tz)", "5", "5 is not a value of type Date")]
     [Arguments("datetime(\"2026-02-30\", p.opens, tz)", "\"2026-02-30\"", "")]

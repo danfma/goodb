@@ -1,0 +1,115 @@
+module passes
+
+# The instant of a date and a time of a place (109), and the filter by it, which reads by the index of the instant.
+session home: String
+
+entity Tenant { id: Int @primary; tz: String? }
+
+entity Pass {
+  id: Int @primary
+  tenant: Tenant
+  until: DateTime?
+
+  rules {
+    index(tenant, until)
+  }
+}
+
+# A date and a time of a zone, and an instant near them.
+entity Probe { id: Int @primary; day: Date?; time: Time?; zone: String?; near: DateTime }
+
+record NewProbe {
+  id: Int
+  day: Date?
+  time: Time?
+  zone: String?
+  near: DateTime
+}
+
+view ProbedInstant {
+  from p in Probe
+  select { p.id; at = datetime(p.day, p.time, p.zone); noon = datetime("2026-07-01", "12:00", p.zone) }
+}
+
+function begins(day: Date, tz: String?) { datetime(day, "00:00", tz) }
+
+mutation add_tenant(id: Int, tz: String?) { insert Tenant t { t.id = id; t.tz = tz } }
+mutation add_pass(id: Int, tenant: Int, until: DateTime?) { insert Pass p { p.id = id; p.tenant.id = tenant; p.until = until } }
+mutation add_probes(probes: List<NewProbe>) {
+  insert Probe p from row in probes { p.id = row.id; p.day = row.day; p.time = row.time; p.zone = row.zone; p.near = row.near }
+}
+
+query instant_of(day: Date, time: Time, tz: String) { select { at = datetime(day, time, tz) } }
+
+query instants_of_literals() {
+  select {
+    skipped = datetime("2026-03-08", "02:30", "America/New_York")
+    twice = datetime("2026-11-01", "01:30", "America/New_York")
+    midnight = datetime("2026-10-25", "00:00", "Atlantic/Azores")
+    first = datetime("0001-01-01", "13:45", "Asia/Tokyo")
+    last = datetime("9999-12-31", "13:45", "America/Sao_Paulo")
+  }
+}
+
+query instants_of_rows() {
+  from p in Probe
+  order by p.id
+  select { p.id; at = datetime(p.day, p.time, p.zone); shown = p.near in zone p.zone }
+}
+
+query instants_of_view() { from p in ProbedInstant order by p.id select { p.id; p.at; p.noon } }
+query instants_of_some(day: Date?, time: Time?, tz: String?) { select { at = datetime(day, time, tz) } }
+
+query computed(id: Int, day: Date?, late: Bool, tz: String) {
+  from p in Probe
+  where p.id == id
+  select {
+    at = datetime(day ?? p.day, late ? "18:00:00.25" : "06:00", p.zone ?? tz)
+    home = datetime(p.day, p.time, session.home)
+    again = datetime((p.near in zone tz).date, (p.near in zone tz).time, tz)
+  }
+}
+
+query still_valid(tenant: Int, day: Date) {
+  from p in Pass
+  where p.tenant.id == tenant && p.until > datetime(day, "00:00", p.tenant.tz)
+  order by p.id
+  select { p.id }
+}
+
+query valid_in(tenant: Int, day: Date, tz: String) {
+  from p in Pass
+  where p.tenant.id == tenant && p.until > datetime(day, "00:00", tz)
+  order by p.id
+  select { p.id }
+}
+
+query valid_by_function(day: Date) { from p in Pass where p.until > begins(day, p.tenant.tz) order by p.id select { p.id } }
+
+query valid_if(day: Date?, tz: String) {
+  from p in Pass
+  where p.until > datetime(day, "00:00", tz) when day
+  order by p.id
+  select { p.id }
+}
+
+query by_instant(tz: String) {
+  from p in Probe
+  group p by at = datetime(p.day, "00:00", tz) into g
+  order by g.at
+  select { g.at; many = count(from p in g) }
+}
+
+mutation renew(tenant: Int, day: Date, time: Time, tz: String) {
+  update Pass p where p.tenant.id == tenant && p.until < datetime(day, time, p.tenant.tz) set {
+    p.until = datetime(day, time, tz)
+  }
+}
+
+mutation add_until(id: Int, tenant: Int, day: Date, tz: String) {
+  insert Pass p { p.id = id; p.tenant.id = tenant; p.until = datetime(day, "00:00", tz) }
+}
+
+mutation drop_before(day: Date, tz: String) { delete Pass p where p.until <= datetime(day, "00:00", tz) }
+
+query all_passes() { from p in Pass order by p.id select { p.id; p.until } }
