@@ -73,14 +73,19 @@ public sealed class UnitWordNameTests
             .ToList();
 
         var refused = taken.SelectMany(clause =>
-            Words.SelectMany(word =>
-                ErrorsOf(unit, clause, word).Select(error => $"{word} {clause.Trim()}: {error}")
-            )
+            WordsOf(unit)
+                .SelectMany(word =>
+                    ErrorsOf(unit, clause, word).Select(error => $"{word} {clause.Trim()}: {error}")
+                )
         );
 
         await Assert.That(taken).IsNotEmpty();
         await Assert.That(string.Join("\n", refused)).IsEqualTo(string.Empty);
     }
+
+    // 'session.' starts a name of the language (105), so only a member may have that name.
+    private static IEnumerable<string> WordsOf(string unit) =>
+        unit.Contains("b.#") ? Words : Words.Where(x => x != "session");
 
     private static List<string> ErrorsOf(string unit, string clause, string name)
     {
