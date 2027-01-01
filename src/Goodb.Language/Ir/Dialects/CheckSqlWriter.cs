@@ -9,8 +9,9 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// <summary>
 /// Writes a check as the text that has been in databases and migrations since 012: one space between every token,
 /// authored parentheses kept, and the sign of a number apart. Changing it would change the definition of an
-/// unchanged schema (016 SC-004). The exceptions are a unary <c>+</c>, which is not written, and a type that
-/// <see cref="PostgreSqlArithmetic"/> says a database needs.
+/// unchanged schema (016 SC-004). The exceptions are a unary <c>+</c>, which is not written, a type that
+/// <see cref="PostgreSqlArithmetic"/> says a database needs, and a chain of <c>??</c>, which was one <c>COALESCE</c> inside
+/// another before #409 and is read as the same by who compares it with a database.
 /// </summary>
 /// <remarks>What a database reads otherwise is asked of its <see cref="ICheckSqlDialect"/>.</remarks>
 internal sealed class CheckSqlWriter
@@ -35,7 +36,7 @@ internal sealed class CheckSqlWriter
             OwnerRowExpr x => _dialect.OwnerRow(x),
             GroupExpr x => "( " + Text(x.Inner) + " )",
             ComparedWholeExpr x => ComparedWhole(x),
-            CoalesceExpr x => Fallback(x),
+            CoalesceExpr x => Chain(x),
             GuardedExpr x => Guarded(x),
             NotExpr x => "NOT " + Text(x.Operand),
             ArithmeticExpr x => Stated(_dialect.StatedType(x), Arithmetic(x.Left))
@@ -94,12 +95,31 @@ internal sealed class CheckSqlWriter
     private static string Stated(string? type, string sql) =>
         type is null ? sql : "CAST(" + sql + " AS " + type + ")";
 
-    // The two values meet as those of a comparison do, so that what a '@postgres::column_type' column takes is cast.
-    private string Fallback(CoalesceExpr coalesce)
+    // The values meet as those of a comparison do, so that what a '@postgres::column_type' column takes is cast.
+    private string Chain(CoalesceExpr chain)
     {
-        var (value, fallback) = Sides(coalesce.Value, coalesce.Fallback, Text);
+        var values = _dialect.ValuesOf(chain);
 
-        return _dialect.Coalesced("COALESCE( " + value + " , " + fallback + " )", coalesce.Type);
+        return _dialect.Coalesced(
+            "COALESCE( " + string.Join(" , ", Met(values)) + " )",
+            chain.Type
+        );
+    }
+
+    private IEnumerable<string> Met(IReadOnlyList<SqlExpr> values)
+    {
+        if (values is [var value, var fallback])
+        {
+            var (one, other) = Sides(value, fallback, Text);
+
+            return [one, other];
+        }
+
+        var typed = values.FirstOrDefault(x => StoredColumn.Of(x)?.ColumnType is not null);
+
+        return values.Select(x =>
+            typed is null || ReferenceEquals(x, typed) ? Text(x) : Sides(typed, x, Text).Right
+        );
     }
 
     // A shared part of an optional reference (096), which has no value without the reference.

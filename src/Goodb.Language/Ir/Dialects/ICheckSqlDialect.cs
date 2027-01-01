@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -25,6 +26,9 @@ internal interface ICheckSqlDialect
 
     /// <summary>Two operands, already written, as they meet in a comparison (044).</summary>
     (string Left, string Right) Sides(SqlExpr left, string leftSql, SqlExpr right, string rightSql);
+
+    /// <summary>The values that one <c>COALESCE</c> has for a chain of <c>??</c>.</summary>
+    IReadOnlyList<SqlExpr> ValuesOf(CoalesceExpr chain);
 
     /// <summary>A <c>COALESCE</c>, already written, as a value of its type (078).</summary>
     string Coalesced(string sql, Schema.GoodbType type);

@@ -682,7 +682,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     public static string PolicyComment(PolicyDef policy)
     {
         var parts = Conjuncts(policy.Condition)
-            .Select(x => CheckSqlWriter.Write(x, PostgreSqlCheckSql.Instance))
+            .Select(x => CheckSqlWriter.Write(x, PostgreSqlPolicyMark.Instance))
             .OrderBy(x => x, StringComparer.Ordinal);
 
         return "goodb: " + string.Join(" AND ", parts);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Schema;
 
@@ -73,6 +74,9 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
         SqlExpr right,
         string rightSql
     ) => PostgreSqlColumnCasts.Sides(left, leftSql, right, rightSql);
+
+    public virtual IReadOnlyList<SqlExpr> ValuesOf(CoalesceExpr chain) =>
+        CoalesceChain.ValuesOf(chain);
 
     public virtual string Coalesced(string sql, GoodbType type) => sql;
 

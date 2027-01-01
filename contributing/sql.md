@@ -16,7 +16,13 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   counters first, and that frame is larger still. `ColdNestingLimitTests` holds both. `SqlInspect` has no frame for a
   level of an expression: its walk keeps what is left to visit in a list. A block right inside a block still has one.
 - The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
-  constraints in databases that nobody migrated.
+  constraints in databases that nobody migrated. The one that changed is a chain of `??`, which was one `COALESCE` inside
+  another (#409): who compares it with a database goes through `CoalesceText`. The comment of a policy keeps the old form
+  (`PostgreSqlPolicyMark`), since a program knows its policy by that text, letter for letter.
+- A chain of `??` is nested in the tree and one `COALESCE` in the SQL. `CoalesceChain` alone says which values it has, for a
+  query and for a check, so that an index and its query have one text. Two links stay apart: one of a `Float` in a `Double`, where
+  a whole number would skip the rounding to a `Float`, and one that is kept as another type of the database than the rest. Where one value has such a type and two columns
+  stand otherwise in the key of their table, no link is taken apart: `PostgreSqlColumnCasts` then casts by the place in the key.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of
   SQLite, and no error about it ([077](../specs/077-postgres-only/spec.md)).
 - The database of a project is what `GoodbDatabases` says (`TargetDatabase`), and never what packages it has.

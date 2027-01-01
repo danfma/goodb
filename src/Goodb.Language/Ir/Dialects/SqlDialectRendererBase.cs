@@ -2098,11 +2098,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + " THEN "
                 + RenderExpr(g.Value, numbered)
                 + " END",
-            CoalesceExpr c => "COALESCE("
-                + RenderBranch(c.Value, c, numbered)
-                + ", "
-                + RenderBranch(c.Fallback, c, numbered)
-                + ")",
+            CoalesceExpr c => RenderChain(c, numbered),
             DatabaseCallExpr c => RenderCall(c, numbered),
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
@@ -2117,6 +2113,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
             _ => RenderOverRows(expr, numbered),
         };
+
+    private string RenderChain(CoalesceExpr chain, bool numbered) =>
+        "COALESCE("
+        + string.Join(
+            ", ",
+            CoalesceChain.ValuesOf(chain).Select(x => RenderBranch(x, chain, numbered))
+        )
+        + ")";
 
     // Apart from the others: in a Debug build each arm takes room in the frame of its method, which a long expression
     // enters hundreds of times.
