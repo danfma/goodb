@@ -133,8 +133,12 @@ mutation add_book(isbn: String, author: Long) {
 #           ^ variable
 }
 
-query search(statuses: List<String>, text: String? = null, offset: Int? = null) {
+query search(statuses: List<String>, text: String? = null, offset: Int? = null, day: Date) {
   from b in Book
+  where b.due > datetime(day, "00:00", b.zone)
+#               ^ function.builtin
+#                        ^ variable.special
+#                                        ^ property
   where contains(b.title, text) && std.length(b.title) > 1 when text
 #       ^ function.builtin
 #                  ^ property

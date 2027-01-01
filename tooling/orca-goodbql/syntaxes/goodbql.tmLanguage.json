@@ -109,7 +109,7 @@
           "name": "constant.language.null.goodbql"
         },
         {
-          "match": "(?<![A-Za-z0-9_.:])(?:(std)\\.)?(upper|lower|trim|starts_with|ends_with|contains|length|has_key|now)(?=\\s*\\()",
+          "match": "(?<![A-Za-z0-9_.:])(?:(std)\\.)?(upper|lower|trim|starts_with|ends_with|contains|length|has_key|now|datetime)(?=\\s*\\()",
           "captures": {
             "1": {
               "name": "support.constant.library.goodbql"

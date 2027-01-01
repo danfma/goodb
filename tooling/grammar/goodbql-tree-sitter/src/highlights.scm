@@ -194,7 +194,7 @@
 
 ; Aggregate functions (087) and those of the language (105): built-in only when called
 ((function_call function: (identifier) @function.builtin)
-  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now)$"))
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now|datetime)$"))
 
 ; Literals
 (string_literal) @string

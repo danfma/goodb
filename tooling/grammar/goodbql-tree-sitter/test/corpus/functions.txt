@@ -308,3 +308,58 @@ query found(now: String) {
       (select_clause
         (expression
           (identifier))))))
+
+================================================================================
+The instant of a date and a time of a place (109)
+================================================================================
+
+query valid(day: Date) {
+  from p in Pass
+  where p.until > datetime(day, "00:00", p.tenant.tz)
+  select p
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (function_call
+                (identifier)
+                (expression
+                  (identifier))
+                (expression
+                  (string_literal))
+                (expression
+                  (member_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (identifier)))))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
