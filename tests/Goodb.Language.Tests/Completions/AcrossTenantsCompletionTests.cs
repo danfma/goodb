@@ -25,6 +25,26 @@ public sealed class AcrossTenantsCompletionTests
         await Assert.That(Asked.Labels(With(written)).Contains(Word)).IsEqualTo(isOffered);
     }
 
+    // It has no policy, so the word is an error there.
+    [Test]
+    [Arguments("unique(code, |)", "where")]
+    [Arguments("unique(code, across_tenants: |)", null)]
+    public async Task A_materialized_view_is_not_offered_it(string rule, string? offered)
+    {
+        var labels = Asked.Labels(
+            With(string.Empty)
+                + "\n@materialized view Codes { from s in Shop select { s.id; s.code } "
+                + $"rules {{ primary(id); {rule} }} }}"
+        );
+
+        await Assert.That(labels).DoesNotContain(Word).And.DoesNotContain("true");
+
+        if (offered is not null)
+        {
+            await Assert.That(labels).Contains(offered);
+        }
+    }
+
     [Test]
     [Arguments("rules { unique(code, across_tenants: |); }", "true")]
     [Arguments("rules { unique(code, where: id > 0, across_tenants: |); }", "true")]

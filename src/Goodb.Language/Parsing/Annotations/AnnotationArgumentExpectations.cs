@@ -306,7 +306,7 @@ internal static class AnnotationArgumentExpectations
         if (
             argumentName == AnnotationArguments.AcrossTenants
             && definition.Name is AnnotationCatalog.Unique or AnnotationCatalog.NoOverlap
-            && AllowsEntityIndexOptions(annotation, target)
+            && AllowsAcrossTenants(annotation, target)
         )
         {
             return new ExpectedWords(["true"]);
@@ -433,8 +433,8 @@ internal static class AnnotationArgumentExpectations
                 && AllowsEntityIndexOptions(annotation, target),
             CheckLanguage.Argument => definition.Constraint == ConstraintKind.Check
                 || AllowsEntityIndexOptions(annotation, target),
-            AnnotationArguments.DistinctNulls or AnnotationArguments.AcrossTenants =>
-                AllowsEntityIndexOptions(annotation, target),
+            AnnotationArguments.DistinctNulls => AllowsEntityIndexOptions(annotation, target),
+            AnnotationArguments.AcrossTenants => AllowsAcrossTenants(annotation, target),
             AnnotationArguments.Using => annotation.Database is not null,
             AnnotationArguments.Include
             or AnnotationArguments.Per
@@ -454,6 +454,10 @@ internal static class AnnotationArgumentExpectations
     private static bool AllowsEntityIndexOptions(Annotation annotation, AnnotationTarget? target) =>
         target is { IsEntity: true }
         || (target is null && annotation.Arguments.Any(x => x.Name is null));
+
+    // A view has no policy whose warning it would silence (118).
+    private static bool AllowsAcrossTenants(Annotation annotation, AnnotationTarget? target) =>
+        target is not { IsOfAView: true } && AllowsEntityIndexOptions(annotation, target);
 
     private static bool AcceptsPolicyCommand(Annotation annotation) =>
         annotation.Database is not null

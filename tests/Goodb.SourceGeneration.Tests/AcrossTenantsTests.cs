@@ -59,6 +59,7 @@ public sealed class AcrossTenantsTests
         var with = Run(Shop($"{Policy}; {string.Format(Invariant, rule, Word)}"));
 
         await Assert.That(GeneratedOutput.Sources(with)).Contains("class Shop");
+
         await Assert
             .That(GeneratedOutput.Sources(with))
             .IsEqualTo(GeneratedOutput.Sources(without));
@@ -214,6 +215,7 @@ public sealed class AcrossTenantsTests
             .Diagnostics.Single();
 
         await Assert.That(found.Id).IsEqualTo("ORM624");
+
         await Assert
             .That(found.GetMessage(Invariant))
             .Contains("unique(slug, across_tenants: true)");
