@@ -8,4 +8,12 @@ internal interface IFunctionLookup
         IReadOnlyList<DeclaredFunction> functions,
         CancellationToken cancellationToken
     );
+
+    /// <summary>
+    /// What is said of each <c>@pure</c> function that the database may give another value of at each call (111).
+    /// </summary>
+    ValueTask<IReadOnlyList<string>> NotPureAsync(
+        IReadOnlyList<DeclaredFunction> functions,
+        CancellationToken cancellationToken
+    );
 }

@@ -23,7 +23,7 @@ internal static class DeploymentCommands
 {
     /// <summary>
     /// Apply pending migrations to the database. Works from the migration files alone; with --project it then says
-    /// which declared functions the database does not have.
+    /// which declared functions the database does not have, or has as VOLATILE where they are '@pure'.
     /// </summary>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="allowDestructive">Allow applying migrations that drop data.</param>
@@ -97,15 +97,15 @@ internal static class DeploymentCommands
 
         if (request.IsGiven)
         {
-            await WarnOfMissingFunctionsAsync(target, directory, request, cancellationToken);
+            await WarnOfFunctionsAsync(target, directory, request, cancellationToken);
         }
 
         return 0;
     }
 
-    // 043: what the project declares of functions and the database lacks. It is a warning, and so is every reason for
+    // 043, 111: what the project declares of functions and the database lacks or has otherwise. It is a warning, and so is every reason for
     // which it cannot be said.
-    private static async Task WarnOfMissingFunctionsAsync(
+    private static async Task WarnOfFunctionsAsync(
         DatabaseTarget target,
         ReadableDirectory directory,
         ProjectRequest request,
@@ -117,10 +117,16 @@ internal static class DeploymentCommands
             var built = await ProjectBuild.OfAsync(request, Console.Error, cancellationToken);
             var sources = ProjectSchema.Read(built);
 
-            var missing = await new MigrationStatusReader(directory, target.Database)
+            var reader = new MigrationStatusReader(directory, target.Database)
             {
                 Target = built.Database,
-            }.MissingFunctionsAsync(target.DataSource, sources, cancellationToken);
+            };
+
+            var missing = await reader.MissingFunctionsAsync(
+                target.DataSource,
+                sources,
+                cancellationToken
+            );
 
             ProblemPresenter.Warn(
                 missing?.Select(x => "the database does not have the function " + x)
@@ -129,6 +135,10 @@ internal static class DeploymentCommands
                         "the declared functions were not looked for: the schema files of the project cannot be read "
                             + "together. 'goodb migration status' says why.",
                     ]
+            );
+
+            ProblemPresenter.Warn(
+                await reader.NotPureFunctionsAsync(target.DataSource, sources, cancellationToken)
             );
         }
         catch (Exception exception)

@@ -13,4 +13,9 @@ internal sealed class SqliteFunctionLookup : IFunctionLookup
         IReadOnlyList<DeclaredFunction> functions,
         CancellationToken cancellationToken
     ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
+
+    public ValueTask<IReadOnlyList<string>> NotPureAsync(
+        IReadOnlyList<DeclaredFunction> functions,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
 }

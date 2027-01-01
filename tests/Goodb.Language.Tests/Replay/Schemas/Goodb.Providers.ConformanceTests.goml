@@ -3097,6 +3097,21 @@ create view Marked {
   select { i.id; mark; again = mark }
 }
 
+create @pure function magnitude(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+create function magnitude_anew(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+
+create view PurelyFive {
+  let five = magnitude(-5)
+  from i in Item
+  select { i.id; five; rest = five - i.id }
+}
+
+create view AnewFive {
+  let five = magnitude_anew(-5)
+  from i in Item
+  select { i.id; five; rest = five - i.id }
+}
+
 create view MarkedTwice {
   let rows = (from i in Item select { i.id; mark = chance() })
   from e in rows also rows

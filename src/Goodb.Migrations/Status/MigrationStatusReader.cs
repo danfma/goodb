@@ -49,6 +49,12 @@ internal sealed class MigrationStatusReader(
             ? looked
             : looked with
             {
+                Warnings =
+                [
+                    .. looked.Warnings,
+                    .. await NotPureFunctionsAsync(dataSource, project, cancellationToken)
+                        .ConfigureAwait(false),
+                ],
                 MissingFunctions =
                     await MissingFunctionsAsync(dataSource, project, cancellationToken)
                         .ConfigureAwait(false)
@@ -80,6 +86,33 @@ internal sealed class MigrationStatusReader(
         return await database
             .FunctionsOf(session)
             .MissingAsync(declared, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What is said of each <c>@pure</c> function of the project that the database has as one that may give another value at
+    /// each call (111); nothing when the files of the project cannot be read as one schema.
+    /// </summary>
+    public async ValueTask<IReadOnlyList<string>> NotPureFunctionsAsync(
+        IDataSource dataSource,
+        IReadOnlyList<SchemaSource> project,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var declared = FunctionsOfProject.Of(project, Target);
+
+        if (declared?.Any(x => x.Function.IsPure) != true)
+        {
+            return [];
+        }
+
+        await using var session = await dataSource
+            .OpenAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return await database
+            .FunctionsOf(session)
+            .NotPureAsync(declared, cancellationToken)
             .ConfigureAwait(false);
     }
 

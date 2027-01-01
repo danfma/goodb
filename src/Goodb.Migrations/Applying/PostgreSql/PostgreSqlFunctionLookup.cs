@@ -63,6 +63,34 @@ internal sealed class PostgreSqlFunctionLookup(IDbSession session) : IFunctionLo
         return missing;
     }
 
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> NotPureAsync(
+        IReadOnlyList<DeclaredFunction> functions,
+        CancellationToken cancellationToken
+    )
+    {
+        var said = new List<string>();
+
+        foreach (var declared in functions.Where(x => x.Function.IsPure))
+        {
+            if (declared.Function.NameIn(DatabaseName.PostgreSql) is not { } name)
+            {
+                continue;
+            }
+
+            var marks = await PostgreSqlFunctionMark
+                .OfAsync(session, name, declared.Function.Parameters, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (PostgreSqlFunctionMark.Warning(declared, marks) is { } warning)
+            {
+                said.Add(warning);
+            }
+        }
+
+        return said;
+    }
+
     // What the database says against the call, or null when it can resolve it.
     private async ValueTask<string?> RefusalAsync(string call, CancellationToken cancellationToken)
     {
