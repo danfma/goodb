@@ -124,8 +124,8 @@
 - On SQLite, a member that is computed in a `Float` or in a narrower whole number lost its place beside a wider one: `x.total / x.ratio`
   was `total / weight / scale`, and `x.large - x.gap` was `large - low - high`.
 - The `not` that the SQL of `all(…)` begins with was read over the whole of `all(…) in values`, on both databases. It is one value now.
-- A computed member may have parentheses in the SQL also where its value was right. A view that has such a member has another SQL
-  now: a database that has the old one gets the warning of another query from `status` and `baseline`, and on SQLite from `apply` too,
+- A computed member may have parentheses in the SQL also where its value was right, and so may `all(…) == x` and `all(…) != x`. A view
+  that has one of these has another SQL now: a database that has the old one gets the warning of another query from `status` and `baseline`, and on SQLite from `apply` too,
   until the view is made again.
 
 ### Migrations — what is external is asked for once the files before it ran (#331)

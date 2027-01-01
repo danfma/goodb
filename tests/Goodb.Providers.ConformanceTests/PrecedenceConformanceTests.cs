@@ -72,16 +72,17 @@ public sealed class PrecedenceConformanceTests
 
         var row = (await session.Conditions())[0];
 
-        // (low > high, open, paid): (yes, yes, null), (yes, no, null), (no, yes, yes), (no, no, no).
-        await Assert.That(row.Neither).IsEqualTo(1);
+        // (low > high, open, paid): (yes, yes, null), (yes, no, null), (no, yes, yes), (no, no, no),
+        // (no, no, null).
+        await Assert.That(row.Neither).IsEqualTo(2);
         await Assert.That(row.Both).IsEqualTo(2);
-        await Assert.That(row.LeftEqual).IsEqualTo(3);
-        await Assert.That(row.RightEqual).IsEqualTo(3);
+        await Assert.That(row.LeftEqual).IsEqualTo(4);
+        await Assert.That(row.RightEqual).IsEqualTo(4);
         await Assert.That(row.RightClosed).IsEqualTo(0);
         await Assert.That(row.RightMore).IsEqualTo(2);
-        await Assert.That(row.Chosen).IsEqualTo(1);
-        await Assert.That(row.Unknown).IsEqualTo(2);
-        await Assert.That(row.Unsettled).IsEqualTo(1);
+        await Assert.That(row.Chosen).IsEqualTo(2);
+        await Assert.That(row.Unknown).IsEqualTo(3);
+        await Assert.That(row.Unsettled).IsEqualTo(2);
     }
 
     [Test]
@@ -96,8 +97,8 @@ public sealed class PrecedenceConformanceTests
         var all = (await session.ClosedIn([true, false]))[0];
         var none = (await session.ClosedIn([]))[0];
 
-        await Assert.That(all.Closed).IsEqualTo(4);
-        await Assert.That(all.Either).IsEqualTo(4);
+        await Assert.That(all.Closed).IsEqualTo(5);
+        await Assert.That(all.Either).IsEqualTo(5);
         await Assert.That(none.Closed).IsEqualTo(0);
         await Assert.That(none.Either).IsEqualTo(0);
     }
@@ -141,7 +142,7 @@ public sealed class PrecedenceConformanceTests
 
         var rows = await session.AllOf([true, false]);
 
-        await Assert.That(rows.Count).IsEqualTo(4);
+        await Assert.That(rows.Count).IsEqualTo(5);
         await Assert.That(rows.All(x => x.Listed)).IsTrue();
         await Assert.That(rows.All(x => x.Equal)).IsTrue();
         await Assert.That(rows.Any(x => x.Other)).IsFalse();
@@ -159,6 +160,7 @@ public sealed class PrecedenceConformanceTests
         await AddCondition(session, 2, isMore: true, isOpen: false, isPaid: null);
         await AddCondition(session, 3, isMore: false, isOpen: true, isPaid: true);
         await AddCondition(session, 4, isMore: false, isOpen: false, isPaid: false);
+        await AddCondition(session, 5, isMore: false, isOpen: false, isPaid: null);
     }
 
     private static async Task AddCondition(
