@@ -16,11 +16,19 @@ internal static class ViewCalls
     /// <summary>Each call of <paramref name="view"/> in the order written; none of an external view, which has no query.</summary>
     /// <param name="view">The view.</param>
     /// <param name="module">Its module, whose functions are called without one.</param>
-    public static IEnumerable<ViewCall> Of(EntityModel view, string module) =>
+    /// <param name="declares">
+    /// Whether that module declares a function of the name: a name of the language (105) that is written alone is then its
+    /// call, which the file of the view does not say.
+    /// </param>
+    public static IEnumerable<ViewCall> Of(
+        EntityModel view,
+        string module,
+        System.Func<string, bool> declares
+    ) =>
         view.View?.Query is { } query
             ? query
                 .Body.Expressions.OfType<FunctionExpression>()
-                .Where(x => x.IsOfTheDatabase)
-                .Select(x => new ViewCall(x.Library ?? module, x.Name))
+                .Where(x => x.IsOfTheDatabase || (x.IsNamedAlone && declares(x.Name)))
+                .Select(x => new ViewCall(x.IsOfTheDatabase ? x.Library ?? module : module, x.Name))
             : [];
 }

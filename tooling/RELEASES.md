@@ -117,6 +117,8 @@ whole text to write. The converter writes them all: see the table of the entry a
 - A function of your module that has one of these names comes first, and `std.lower(x)` is then the one of the language.
 - `upper`, `lower`, `trim` and `length` are keys of an `index` and of a `unique` with no `function` that declares them:
   `unique(lower(email))`.
+- A `function lower` that your schema does not need any more may go. Where a view calls it, write `std.lower(x)` in the view
+  first: the migrations still have the function, and `create` refuses `lower(x)` there with `ORM688`, which says so.
 - `@default(now())` and `@default(session.tenant_id)`.
 - `std`, `session` and `pg` name no module, entity, row, binding, parameter or function (`ORM064`). A member may be called
   `session`.
@@ -161,6 +163,10 @@ whole text to write. The converter writes them all: see the table of the entry a
 - It leaves, and lists: such a member beside another one called `length`; a
   `session::x` where a row, a binding, a parameter, a module or a member of the entity is called `session`; and a text of
   C# or a code span that may be no GoodbQL, such as `value.Trim()`.
+- **What to look at by hand**: each call that it leaves is printed as `file:line: left as it was: …`, and you write that one. In
+  C# strings and in Markdown it does not see the functions that your `.goql` files declare, and prints nothing of it: where
+  the project has a `function lower` of its own, `x.ToLower()` there becomes `lower(x)`, which is a call of yours. Write
+  `std.lower(x)`. In `.goql` and `.goml` files it is right.
 - In Markdown it now also reads the code spans of a sentence and the `<!-- example:… -->` comments, for these forms alone.
 
 ### Language — what an error of a name says to write (#347)

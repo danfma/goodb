@@ -76,7 +76,40 @@ public sealed class ViewCallReplayTests
             "module sales; create entity Shop { id: Int @primary; name: String }; create view Odd { from s in Shop let t = s.name where t.Contains(\"a\") select { s.id } }"
         );
 
-        await Assert.That(said).IsEmpty();
+        await Assert.That(said).Contains("ORM236").And.Contains("'std.contains(t, \"a\")'");
+        await Assert.That(said).DoesNotContain("not declared");
+    }
+
+    // Another file declares the function, and the one of the view does not know it (105).
+    [Test]
+    public async Task A_name_of_the_language_is_the_call_where_the_module_declares_that_function()
+    {
+        const string named =
+            "module sales; create view Named { from s in Sale select { s.id; n = length(s.name) } }";
+
+        const string sale =
+            "create module sales; create entity Sale { id: Int @primary; name: String }";
+
+        await Assert.That(Sql(sale, named)).DoesNotContain("\"own_length\"(");
+
+        var declared = "module sales; create function length(value: String): Int = \"own_length\"";
+
+        await Assert.That(Sql(sale, declared, named)).Contains("\"own_length\"(");
+
+        await Assert
+            .That(Replayed.Said(sale, declared, named, "module sales; drop function length"))
+            .Contains("The view 'Named' still calls 'length'");
+
+        await Assert
+            .That(
+                Replayed.Said(
+                    sale,
+                    declared,
+                    named.Replace("length(", "std.length(", System.StringComparison.Ordinal),
+                    "module sales; drop function length"
+                )
+            )
+            .IsEmpty();
     }
 
     [Test]

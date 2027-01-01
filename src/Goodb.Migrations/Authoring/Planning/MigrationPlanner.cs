@@ -6,6 +6,7 @@ using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -297,22 +298,42 @@ internal sealed class MigrationPlanner
     // A replay reads such a view with the function until that is dropped, so that no file says what the schema says.
     private IEnumerable<DiagnosticInfo> ViewsThatWouldCall() =>
         _views
-            .Declared.Where(x => IsReadAsCallOfFormerFunction(x.View))
-            .Select(x =>
-                ViewRules.Problem(
-                    x.View.Model.NameLocation,
-                    $"View '{x.View.Name}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema without the parentheses, 'select distinct x', and run 'goodb migration create' again"
-                )
+            .Declared.Select(x => x.View)
+            .SelectMany(view =>
+                WordsOfFormerFunctions(view)
+                    .Select(x =>
+                        ViewRules.Problem(
+                            view.Model.NameLocation,
+                            $"View '{view.Name}' has '{x.Written}', which the migrations read as a call of 'function {x.Function}', since they still have it and the schema no longer does: write it in the schema {x.Instead}, and run 'goodb migration create' again"
+                        )
+                    )
             );
 
-    // The schema has the function no more, and the migrations still have it.
-    private bool IsReadAsCallOfFormerFunction(ViewShape view) =>
-        view.HasDistinctBeforeParenthesis
-        && HasDistinct(_replayed.FunctionsOf(view.Module))
-        && !HasDistinct(_project.Module(view.Module)?.Functions ?? []);
+    private IEnumerable<(string Function, string Written, string Instead)> WordsOfFormerFunctions(
+        ViewShape view
+    )
+    {
+        if (
+            view.HasDistinctBeforeParenthesis && IsFormerFunction(view, UnitParser.DistinctFunction)
+        )
+        {
+            yield return (
+                UnitParser.DistinctFunction,
+                "select distinct (…)",
+                "without the parentheses, 'select distinct x'"
+            );
+        }
 
-    private static bool HasDistinct(IReadOnlyList<DatabaseFunction> functions) =>
-        functions.Any(x => x.Name == UnitParser.DistinctFunction);
+        foreach (var name in view.LanguageNamesAlone.Where(x => IsFormerFunction(view, x)))
+        {
+            yield return (name, $"{name}(…)", $"as '{LanguageFunctions.Library}.{name}(…)'");
+        }
+    }
+
+    // The schema has the function no more, and the migrations still have it.
+    private bool IsFormerFunction(ViewShape view, string name) =>
+        _replayed.FunctionsOf(view.Module).Any(x => x.Name == name)
+        && _project.Module(view.Module)?.Functions.Any(x => x.Name == name) is not true;
 
     private void WriteModules()
     {

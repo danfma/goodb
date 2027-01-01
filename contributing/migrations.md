@@ -128,6 +128,7 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - A file is read alone, and what the query of a view means may depend on the functions of the module: `distinct (…)` is a call
   where it has that function (#291). So the parser gives both readings (`DeclareView.QueryWhere`), and the replay
   takes one. `ViewShape.Says` compares the calls beside the text, since the same text may say another thing.
+  `lower(x)` is of the language where the module has no such function (105), so `ViewCalls` asks what it declares.
 - The modules of a replay have their functions as `ModuleFunctions` alone, which defaults and indexes read. Who resolves
   views gives them by `ModuleFunctions.DeclaredByModules`. A data statement calls none, so its judge gives them to the views
   alone.

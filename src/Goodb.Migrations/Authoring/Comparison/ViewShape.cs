@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
@@ -31,7 +32,19 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
     public string Text => Model.View?.Query?.ViewText ?? string.Empty;
 
     /// <summary>The functions of the database that its query calls (042).</summary>
-    public IEnumerable<ViewCall> Calls => ViewCalls.Of(Model, Module);
+    public IReadOnlyList<ViewCall> Calls { get; private init; } = [];
+
+    /// <summary>
+    /// The functions of the language (105) that its query calls without <c>std.</c>, each once: where the module declares one
+    /// of that name, the call is of that one.
+    /// </summary>
+    public IEnumerable<string> LanguageNamesAlone =>
+        Model
+            .View?.Query?.Body.Expressions.OfType<FunctionExpression>()
+            .Where(x => x is { IsOfTheDatabase: false, IsNamedAlone: true })
+            .Select(x => x.Name)
+            .Distinct()
+        ?? [];
 
     /// <summary>
     /// Whether it has a <c>select distinct (…)</c>, which is the call of a <c>function distinct</c> where the module has one.
@@ -70,12 +83,34 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
     public static ViewShape OfExternal(EntityShape view) =>
         new(view.Module, view.Model, view.Table) { External = view };
 
+    private static ViewShape Of(
+        SchemaModel module,
+        EntityModel view,
+        NamingConvention convention
+    ) =>
+        new(
+            module.ModuleName,
+            view,
+            EntityTables.Of(view, EntityTables.SchemaOf(module, convention), convention)
+        )
+        {
+            Calls =
+            [
+                .. ViewCalls.Of(
+                    view,
+                    module.ModuleName,
+                    name => module.ModuleFunctions.Any(x => x.Name == name)
+                ),
+            ],
+        };
+
     private bool SaysTheQueryOf(ViewShape other) =>
         Model.NameOverride == other.Model.NameOverride
         && Model.SchemaOverride == other.Model.SchemaOverride
         && IsMaterialized == other.IsMaterialized
         && WordsOf(Text).SequenceEqual(WordsOf(other.Text))
-        // 'select distinct (…)' is a call where the module declares that function, and distinct values elsewhere.
+        // 'select distinct (…)' is a call where the module declares that function, and distinct values elsewhere. So is
+        // 'lower(…)', which is of the language elsewhere (105).
         && Calls.SequenceEqual(other.Calls);
 
     /// <summary>
@@ -89,15 +124,7 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
     )
     {
         var views = modules
-            .SelectMany(
-                x => x.Views,
-                (module, view) =>
-                    new ViewShape(
-                        module.ModuleName,
-                        view,
-                        EntityTables.Of(view, EntityTables.SchemaOf(module, convention), convention)
-                    )
-            )
+            .SelectMany(x => x.Views, (module, view) => Of(module, view, convention))
             .ToList();
 
         if (views.Count == 0)

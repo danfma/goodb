@@ -368,6 +368,90 @@ public sealed class CreateViewCallTests
         }
     }
 
+    // 'lower(' is of the language (105) wherever the module declares none, and each file of a module is read alone.
+    [Test]
+    [Arguments("")]
+    [Arguments("@materialized ")]
+    public async Task A_function_with_a_name_of_the_language_is_called_by_the_view(
+        string annotation
+    )
+    {
+        const string low =
+            "view Low { from s in Shop select { s.id; n = lower(s.name); m = std.lower(s.name) } }\n";
+
+        const string shop = "module sales\nentity Shop { id: Int @primary; name: String }\n";
+        const string function = "module sales\nfunction lower(value: String): String = \"abs\"\n";
+
+        var first = Created([], shop + annotation + low, function);
+
+        await Assert.That(Count(first, "create function lower")).IsEqualTo(1);
+
+        await Assert
+            .That(first.IndexOf("create function", StringComparison.Ordinal))
+            .IsLessThan(first.IndexOf("view Low", StringComparison.Ordinal));
+
+        await Assert.That(Created([first], shop + annotation + low, function)).IsEmpty();
+
+        await Assert
+            .That(() => Replayed(first, "module sales; drop function lower"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("The view 'Low' still calls 'lower'");
+    }
+
+    [Test]
+    public async Task A_view_that_calls_the_language_needs_no_function()
+    {
+        const string low = "view Low { from s in Shop select { s.id; n = lower(s.name) } }\n";
+        const string shop = "module sales\nentity Shop { id: Int @primary; name: String }\n";
+
+        var first = Created([], shop + low);
+
+        await Assert.That(first).DoesNotContain("function");
+        await Assert.That(Created([first], shop + low)).IsEmpty();
+    }
+
+    // The language has the function too, so a schema may drop its own, and the text of the view stays.
+    [Test]
+    public async Task A_view_whose_call_becomes_that_of_the_language_is_refused_until_it_says_so()
+    {
+        const string function = "function lower(value: String): String = \"abs\"\n";
+        const string shop = "module sales\nentity Shop { id: Int @primary; name: String }\n";
+        const string low = "view Low { from s in Shop select { s.id; n = lower(s.name) } }\n";
+
+        var first = Created([], shop + function + low);
+
+        var proposal = MigrationProposal.Of(
+            [
+                new MigrationDirectoryFile("migrations/0001_init.goml", first),
+                new MigrationDirectoryFile(
+                    "migrations/migrations.lock",
+                    $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(first).Value} 1\n"
+                ),
+            ],
+            new MigrationRequest(Sources(shop + low))
+        );
+
+        await Assert.That(proposal.File).IsNull();
+
+        var error = proposal.Diagnostics.Single(x => x.IsError);
+
+        await Assert.That(error.Descriptor.Id).IsEqualTo("ORM688");
+        await Assert
+            .That(error.Message)
+            .IsEqualTo(
+                "View 'Low' has 'lower(…)', which the migrations read as a call of 'function lower', since they still have it and the schema no longer does: write it in the schema as 'std.lower(…)', and run 'goodb migration create' again"
+            );
+
+        var changed = shop + low.Replace("lower(", "std.lower(", StringComparison.Ordinal);
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("\nalter view Low");
+        await Assert.That(second).Contains("// drop function lower");
+
+        var dropped = second + "\ndrop function lower\n";
+        await Assert.That(Created([first, dropped], changed)).IsEmpty();
+    }
+
     private static int Count(string text, string part) =>
         text.Split(part, StringSplitOptions.None).Length - 1;
 

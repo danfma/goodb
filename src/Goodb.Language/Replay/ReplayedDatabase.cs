@@ -205,7 +205,9 @@ internal sealed class ReplayedDatabase
         _modules
             .SelectMany(x => x.Views.Select(view => (Module: x, View: view)))
             .Where(x =>
-                ViewCalls.Of(x.View, x.Module.Name).Contains(new ViewCall(module.Name, function))
+                ViewCalls
+                    .Of(x.View, x.Module.Name, name => x.Module.Function(name) is not null)
+                    .Contains(new ViewCall(module.Name, function))
             )
             .Select(x => x.Module == module ? x.View.Name : $"{x.Module.Name}.{x.View.Name}")
             .FirstOrDefault();
