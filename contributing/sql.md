@@ -12,7 +12,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   throw for what they do not know, in the renderers, and in `CheckSqlWriter` if a check or a policy may hold it.
 - What goes down the tree is entered once for each link of a chain (`a && b && …`, `a + b + …`), up to 512 times,
   on a stack that may have 1 MiB. Before the JIT optimises a method, its frame has room for every arm of its `switch`,
-  so the arms of a chain call methods of their own. `ColdNestingLimitTests` holds it.
+  so the arms of a chain call methods of their own. A method that was called some thirty times is compiled again with
+  counters first, and that frame is larger still. `ColdNestingLimitTests` holds both. `SqlInspect` has no frame for a
+  level: its walk keeps what is left to visit in a list.
 - The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
   constraints in databases that nobody migrated.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of

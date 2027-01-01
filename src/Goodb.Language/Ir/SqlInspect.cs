@@ -14,15 +14,11 @@ internal static class SqlInspect
         node is ScalarExpr or ExistsBlockExpr or ExistsExpr;
 
     /// <summary>Whether any node in <paramref name="expr"/> satisfies <paramref name="predicate"/>.</summary>
-    public static bool Any(SqlExpr expr, Func<SqlExpr, bool> predicate, bool skipsSubqueries = true)
-    {
-        if (predicate(expr))
-        {
-            return true;
-        }
-
-        return AnyChild(expr, child => Any(child, predicate, skipsSubqueries), skipsSubqueries);
-    }
+    public static bool Any(
+        SqlExpr expr,
+        Func<SqlExpr, bool> predicate,
+        bool skipsSubqueries = true
+    ) => Walk(expr, false, (x, below) => (predicate(x), below), skipsSubqueries);
 
     /// <summary>Whether <paramref name="expr"/> contains an <see cref="AggregateExpr"/> outside nested subqueries.</summary>
     public static bool ContainsAggregate(SqlExpr expr) => Any(expr, static x => x is AggregateExpr);
@@ -60,7 +56,17 @@ internal static class SqlInspect
         SqlExpr expr,
         string groupAlias,
         Func<SqlExpr, bool> wrapsInSubquery
-    ) => HasWrappedGroupAggregate(expr, groupAlias, wrapsInSubquery, insideWrapper: false);
+    ) =>
+        Walk(
+            expr,
+            false,
+            (x, isInside) =>
+                (
+                    isInside && x is AggregateExpr aggregate && aggregate.GroupAlias == groupAlias,
+                    isInside || wrapsInSubquery(x)
+                ),
+            skipsSubqueries: false
+        );
 
     /// <summary>
     /// Whether <paramref name="expr"/> may be another value each time it is computed (103): what a function of the
@@ -115,33 +121,62 @@ internal static class SqlInspect
     {
         var left = parts;
 
-        bool Visit(SqlExpr node, int below) =>
-            --left < 0
-            || below == 0
-            || AnyChild(node, x => Visit(x, below - 1), skipsSubqueries: false);
-
-        return Visit(expr, levels);
-    }
-
-    private static bool HasWrappedGroupAggregate(
-        SqlExpr expr,
-        string groupAlias,
-        Func<SqlExpr, bool> wrapsInSubquery,
-        bool insideWrapper
-    )
-    {
-        if (insideWrapper && expr is AggregateExpr aggregate && aggregate.GroupAlias == groupAlias)
-        {
-            return true;
-        }
-
-        var nextInside = insideWrapper || wrapsInSubquery(expr);
-
-        return AnyChild(
+        return Walk(
             expr,
-            child => HasWrappedGroupAggregate(child, groupAlias, wrapsInSubquery, nextInside),
+            levels,
+            (_, below) => (--left < 0 || below == 0, below - 1),
             skipsSubqueries: false
         );
+    }
+
+    /// <summary>
+    /// Whether <paramref name="judge"/> finds what it looks for in <paramref name="expr"/> or below it, each node before its
+    /// children and these from left to right. It is given what it said of the node above, which is
+    /// <paramref name="state"/> for the first.
+    /// </summary>
+    /// <remarks>
+    /// What is left to visit is in a list, and not in the stack of the compiler: a chain of operators is as deep as it is
+    /// long (issue 392).
+    /// </remarks>
+    private static bool Walk<TState>(
+        SqlExpr expr,
+        TState state,
+        Func<SqlExpr, TState, (bool IsFound, TState Below)> judge,
+        bool skipsSubqueries
+    )
+    {
+        var pending = new List<(SqlExpr Expr, TState State)> { (expr, state) };
+        var below = state;
+
+        // It stops at no child, so that all of them are added.
+        Func<SqlExpr, bool> add = child =>
+        {
+            pending.Add((child, below));
+
+            return false;
+        };
+
+        while (pending.Count > 0)
+        {
+            var last = pending.Count - 1;
+            var next = pending[last];
+            pending.RemoveAt(last);
+
+            var judged = judge(next.Expr, next.State);
+
+            if (judged.IsFound)
+            {
+                return true;
+            }
+
+            below = judged.Below;
+            AnyChild(next.Expr, add, skipsSubqueries);
+
+            // The last is taken first.
+            pending.Reverse(last, pending.Count - last);
+        }
+
+        return false;
     }
 
     private static bool AnyChild(SqlExpr expr, Func<SqlExpr, bool> visit, bool skipsSubqueries) =>
