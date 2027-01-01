@@ -18,6 +18,8 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special 
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | r | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | next | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | mark | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | n | variable.special | variable
 
 # The alias of a row written alone, as in 'where p is null': by its syntax it is a value.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | p | variable | variable.special
@@ -66,6 +68,7 @@ tests/Goodb.Providers.ConformanceTests/schema/takings.goql | g | variable | vari
 tests/Goodb.Providers.ConformanceTests/schema/table_pairs.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/value_casts.goql | g | variable | variable.special
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | g | variable | variable.special
 
 # A 'let' written alone in 'select { ... }' or 'group { ... }': by its syntax it is a member of the row.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | c | variable.special | property
@@ -80,6 +83,17 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | decade | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | both | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | count_of | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | last | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | m | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | mark | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | most | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | n | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | rows | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | sum_of | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | tags | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | total | variable.special | property
 
 # The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property
