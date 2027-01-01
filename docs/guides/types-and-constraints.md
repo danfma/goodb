@@ -151,7 +151,8 @@ is.
 with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` is not
 accepted.
 
-A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
+A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`, and
+[the days of a `Date`](queries.md#days-of-a-date): `check(last_day - first_day >= 1)`. `&` and `|` bind between
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
 number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. Nor does a `check` read the parts of a date or

@@ -156,7 +156,8 @@ fica como está.
 parâmetros. Diferentemente de `where`, aceita um literal de texto para uma data, uma hora ou um UUID, que o banco lê. Um
 `=` sozinho não é aceito.
 
-Um `check` também calcula: `+ - * / %` e `& | ~` sobre números inteiros, e `+ - * /` sobre `Double`. `&` e `|` ligam
+Um `check` também calcula: `+ - * / %` e `& | ~` sobre números inteiros, e `+ - * /` sobre `Double`, e
+[os dias de um `Date`](queries.md#dias-de-uma-data): `check(last_day - first_day >= 1)`. `&` e `|` ligam
 entre a comparação e `+ -`, como os dois bancos os leem, então `n & 1 == 0` é `(n & 1) == 0`. O que os dois bancos
 calculariam de forma diferente é recusado (`ORM132`): aritmética sobre um `Decimal` ou um `Float` (o SQLite calcula os
 dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e chamadas,

@@ -525,13 +525,58 @@ atribuição. Uma constraint `check` também calcula, com [seus próprios limite
 | `Double` com `Byte` … `Double` | `Double` |
 | `Decimal` com `Byte` … `Long` ou `Decimal` | `Decimal` |
 | `Decimal` com `Float` ou `Double` | erro de build, em aritmética e em comparações |
-| `Char`, `Bool`, `Uuid`, datas, horas, JSON | erro de build |
+| `Date` com um número de dias, ou dois `Date` | [um `Date`, ou os dias entre eles](#dias-de-uma-data) |
+| `Char`, `Bool`, `Uuid`, `DateTime`, `LocalDateTime`, `Time`, JSON | erro de build |
 
 - `-` unário dá `Int` para `Byte`, `Short` e `Int`, e o tipo do operando nos demais casos.
 - Um literal numérico assume o tipo do outro lado quando o valor cabe; senão, um número inteiro é um `Int`, `Long` ou `Decimal`, e um
   número com fração, um `Double`.
 - A divisão de inteiros trunca em direção a zero, e `%` assume o sinal do dividendo. Um divisor zero de um inteiro, escrito ou calculado a partir de literais (`1 - 1`), ou um literal de um `Decimal`, é um
   erro de build. `%` de um `Float` ou `Double` é um erro de build.
+
+### Dias de uma data
+
+Um `Date` aceita dias: `day + n` e `day - n` são um `Date`, e `last - first` é o `Int` dos dias entre eles, negativo quando `last`
+vem antes.
+
+<!-- example:goql
+entity Booking {
+  id: Uuid @primary;
+  starts: DateTime @index;
+  first_day: Date;
+  last_day: Date?;
+}
+-->
+```goql
+query bookings_of_day(day: Date, tz: String) {
+  from b in Booking
+  where b.starts >= datetime(day, "00:00", tz) && b.starts < datetime(day + 1, "00:00", tz)
+  order by b.starts
+  select { b.id; nights = b.last_day - b.first_day }
+}
+
+mutation stay_longer(booking: Uuid, days: Int) {
+  update Booking b where b.id == booking set { b.last_day += days }
+}
+```
+
+A janela de um dia acima, da meia-noite dele até a próxima, recebe um parâmetro só e usa o índice de `starts`. Também usam um
+índice `where b.first_day >= day + 1` e `where local.date == day + 1`, cada um o seu.
+
+- O `Date` fica à esquerda, e o número é um `Int` ou um `Short`. `1 + day`, um `Long`, um `Decimal`, `day + day` e `day * 2` são
+  `ORM065`, que diz o que escrever.
+- **Um `DateTime`, um `LocalDateTime` e um `Time` não aceitam número e não têm diferença** (`ORM065`): poderia ser de dias, de horas
+  ou de segundos. Escreva `(b.starts in zone tz).date + 1` ou `b.local.date + 1`, ou calcule o valor em C#.
+- Quando falta um dos lados, falta o resultado.
+- **Um dia fora do calendário faz a instrução falhar, nos dois bancos**, também em um `where`. O resultado é um dia de 0001-01-02 a
+  9999-12-30.
+- `DateOnly.MaxValue` e `DateOnly.MinValue` continuam os mesmos com qualquer número de dias, então um período sem fim continua sem
+  fim. Os dias entre um deles e outro dia fazem a instrução falhar: dê antes outro valor a essa linha, como em
+  `b.last_day == "9999-12-31" ? null : b.last_day - b.first_day`.
+- Um `check`, um membro calculado e um índice sobre ele aceitam o mesmo, com os mesmos erros: uma linha cujo resultado não existe é
+  recusada. O SQLite calcula com funções que o provider registra em cada conexão (`goodb_add_days`, `goodb_days_between`), então
+  outra ferramenta que escreve em uma tabela assim, ou que lê uma `view` com esse cálculo, precisa delas.
+- Não há meses nem anos para somar.
 
 ### Cálculos com literais
 

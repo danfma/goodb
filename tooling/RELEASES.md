@@ -142,6 +142,18 @@
 - The SQL of these queries changes, and their results do not. A `let` of parameters alone, and one of a view, have the SQL that they had.
 - The guide of `datetime` says what a policy does to a filter that calls a function of another row, and how to write it.
 
+### Language — a `Date` takes days (117, #411)
+
+- `day + n` and `day - n` are a `Date`, with `n` an `Int` or a `Short`, and `last - first` is the `Int` of the days between. So one day is
+  `where b.starts >= datetime(day, "00:00", tz) && b.starts < datetime(day + 1, "00:00", tz)`, with one parameter. It goes wherever
+  arithmetic goes, `b.last_day += 7`, a `check` and an index over a computed member included. It was `ORM065`, or `ORM132` in a `check`.
+- A day out of the calendar fails the statement on both databases, and is never a null. `DateOnly.MaxValue` and `MinValue` stay what they
+  are with any number of days, and the days between one of them and another day fail too.
+- A `DateTime`, a `LocalDateTime` and a `Time` still take no number. `ORM065` now says why, and what to write, as it does for `1 + day` and
+  for a `Long`.
+- A row of `group { … }` written alone in a list, as in `where x.paid in x`, is told to be a row (`ORM065`), as one of `group o` was. It was
+  an unknown name (`ORM012`).
+
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the
