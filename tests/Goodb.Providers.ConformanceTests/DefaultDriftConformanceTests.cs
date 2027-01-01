@@ -1,0 +1,394 @@
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Applying.Sqlite;
+using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 125: an <c>insert</c> leaves a member with a default to its table, so <c>status</c>, <c>apply</c> and
+/// <c>baseline</c> say when the table has no such <c>DEFAULT</c>, or another one (<c>ORM645</c>).
+/// </summary>
+public sealed class DefaultDriftConformanceTests
+{
+    private const string Notes = """
+        create module app
+        create function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
+        create entity Note {
+          id: Int @primary
+          kind: String @default("plain")
+          mood: String? @default("it's fine")
+          size: Int @default(3)
+          price: Decimal @default(1.5)
+          open: Bool @default(true)
+          code: String @default(swapped("a-b", "-", "+"))
+          tags: List<String>
+          labels: Map<String, String>
+          created_at: DateTime @default(now())
+          version: Int @concurrency
+        }
+        """;
+
+    private const string AdoptedColumns = """
+        "id" integer NOT NULL CONSTRAINT note_pkey PRIMARY KEY, "version" integer NOT NULL
+        """;
+
+    private static readonly (string Column, string Sql)[] OfPostgreSql =
+    [
+        ("kind", "'plain'"),
+        ("mood", "'it''s fine'"),
+        ("size", "3"),
+        ("price", "'1.5'"),
+        ("open", "TRUE"),
+        (
+            "code",
+            "\"pg_catalog\".\"replace\"(CAST('a-b' AS text), CAST('-' AS text), CAST('+' AS text))"
+        ),
+        ("tags", "'{}'"),
+        ("labels", "'{}'"),
+        ("created_at", "now()"),
+    ];
+
+    [Test]
+    public async Task A_table_that_the_migrations_made_has_each_default_on_both_databases()
+    {
+        await using var databases = await BothAsync.CreateAsync();
+
+        await Assert.That((await ApplyAsync(databases.PostgreSql, Notes)).Notes).IsEmpty();
+        await Assert.That((await databases.Sqlite.ApplyAsync(Notes)).Notes).IsEmpty();
+        await ExpectUpToDate(databases, Notes);
+    }
+
+    [Test]
+    public async Task A_column_that_a_migration_adds_to_rows_or_changes_has_its_default_on_both_databases()
+    {
+        const string first = """
+            create module app
+            create function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
+            create entity Note { id: Int @primary; kind: String(20) @default("plain"); size: Int @default(1); mood: String }
+            """;
+
+        const string second = """
+            alter entity app.Note {
+              add created_at: DateTime @default(now())
+              add seen_at: DateTime? @default(now())
+              add code: String @default(swapped("a-b", "-", "+"))
+              add tags: List<String>
+              add level: Int @default(2) = 9
+              alter kind: String @default("plain")
+              alter size: Long @default(1)
+              alter mood: String @default("calm")
+            }
+            """;
+
+        await using var databases = await BothAsync.CreateAsync();
+        await ApplyAsync(databases.PostgreSql, first);
+        await databases.Sqlite.AppliesAsync(first);
+
+        await databases.PostgreSql.ExecuteAsync("INSERT INTO app.note (id, mood) VALUES (1, 'x')");
+        await databases.Sqlite.ExecuteAsync("INSERT INTO \"app.note\" (id, mood) VALUES (1, 'x')");
+
+        var report = await ApplyAsync(databases.PostgreSql, first, second);
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await databases.Sqlite.AppliesAsync(first, second);
+
+        await ExpectUpToDate(databases, first, second);
+    }
+
+    [Test]
+    public async Task PostgreSql_says_each_default_that_is_dropped_and_what_gives_it_back()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notes);
+
+        foreach (var (column, sql) in OfPostgreSql)
+        {
+            await database.ExecuteAsync($"ALTER TABLE app.note ALTER COLUMN {column} DROP DEFAULT");
+
+            var message = await OnlyDifferenceAsync(database, Notes);
+            var remedy =
+                $"ALTER TABLE \"app\".\"note\" ALTER COLUMN \"{column}\" SET DEFAULT {sql};";
+
+            await Assert
+                .That(message)
+                .Contains($"\"app\".\"note\" has no DEFAULT for \"{column}\"")
+                .And.Contains(remedy);
+
+            await database.ExecuteAsync(remedy);
+            await Assert
+                .That((await StatusAsync(database, Notes)).Standing)
+                .IsEqualTo(Standing.UpToDate);
+        }
+    }
+
+    [Test]
+    public async Task The_version_of_a_row_needs_no_default()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notes);
+        await database.ExecuteAsync("ALTER TABLE app.note ALTER COLUMN version DROP DEFAULT");
+
+        await Assert
+            .That((await StatusAsync(database, Notes)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    public async Task PostgreSql_takes_a_default_that_gives_the_same_value_for_the_same_one()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            $"""
+            CREATE SCHEMA app;
+            CREATE DOMAIN app.size AS integer DEFAULT 3;
+            CREATE TABLE app.note ({AdoptedColumns},
+              kind varchar(10) NOT NULL DEFAULT 'plain',
+              mood text DEFAULT 'it''s fine'::varchar,
+              size app.size NOT NULL,
+              price numeric(10, 2) NOT NULL DEFAULT 1.50,
+              open boolean NOT NULL DEFAULT 't',
+              code text NOT NULL DEFAULT replace('a-b', '-', '+'),
+              tags text[] NOT NULL DEFAULT ARRAY[]::text[],
+              labels jsonb NOT NULL DEFAULT '{"{ }"}'::jsonb,
+              created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)
+            """
+        );
+
+        await BaselineAsync(database);
+
+        var status = await StatusAsync(database, Notes);
+
+        await Assert.That(status.Divergences.Select(x => x.Message)).IsEmpty();
+        await Assert.That(status.Warnings).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("kind", "'other'")]
+    [Arguments("kind", "CURRENT_USER")]
+    [Arguments("size", "nextval('app.sizes')")]
+    [Arguments("code", "replace('a-b', '-', '*')")]
+    [Arguments("tags", "'{a}'")]
+    [Arguments("created_at", "clock_timestamp()")]
+    [Arguments("created_at", "'2027-01-01Z'")]
+    public async Task PostgreSql_says_a_default_that_is_another_one(string column, string other)
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notes);
+
+        await database.ExecuteAsync(
+            $"CREATE SEQUENCE app.sizes; ALTER TABLE app.note ALTER COLUMN {column} SET DEFAULT {other}"
+        );
+
+        await Assert
+            .That(await OnlyDifferenceAsync(database, Notes))
+            .Contains($"\"app\".\"note\" has another DEFAULT for \"{column}\"")
+            .And.Contains($"ALTER COLUMN \"{column}\" SET DEFAULT");
+
+        // Nothing that the table would call for a row was called to compare it.
+        await Assert
+            .That(await database.RowsAsync("SELECT is_called::text FROM app.sizes"))
+            .IsEquivalentTo(["false"]);
+    }
+
+    [Test]
+    public async Task Apply_and_baseline_say_a_default_that_is_missing_and_do_not_stop_for_it()
+    {
+        const string second = "create entity app.Other { id: Int @primary }";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notes);
+        await database.ExecuteAsync("ALTER TABLE app.note ALTER COLUMN mood DROP DEFAULT");
+
+        var applied = await ApplyAsync(database, Notes, second);
+
+        await Assert.That(applied.Refusal).IsNull();
+        await Assert.That(applied.Applied.Count).IsEqualTo(1);
+        await Assert.That(applied.Notes.Single()).Contains("has no DEFAULT for \"mood\"");
+
+        await database.ExecuteAsync("DROP TABLE goodb.migration_history");
+
+        var recorded = await new MigrationRecorder(
+            Directory(Notes, second),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync(through: 2);
+
+        await Assert.That(recorded.Refusal).IsNull();
+        await Assert
+            .That(recorded.Notes.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal)))
+            .Contains("has no DEFAULT for \"mood\"");
+    }
+
+    [Test]
+    public async Task Sqlite_takes_a_default_that_gives_the_same_value_for_the_same_one()
+    {
+        await using var database = await AdoptedSqliteAsync(
+            """
+            kind TEXT NOT NULL DEFAULT "plain", mood TEXT DEFAULT ('it''s ' || 'fine'),
+            size INTEGER NOT NULL DEFAULT '3', price TEXT NOT NULL DEFAULT 1.50, open INTEGER NOT NULL DEFAULT TRUE,
+            code TEXT NOT NULL DEFAULT (REPLACE( 'a-b', '-', '+' )), tags TEXT NOT NULL DEFAULT ('[]'),
+            labels TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now') || '000')
+            """
+        );
+
+        var status = await StatusAsync(database, Notes);
+
+        await Assert.That(status.Divergences.Select(x => x.Message)).IsEmpty();
+        await Assert.That(status.Warnings).IsEmpty();
+    }
+
+    [Test]
+    public async Task Sqlite_says_a_default_that_is_missing_or_is_another_one()
+    {
+        await using var database = await AdoptedSqliteAsync(
+            """
+            kind TEXT NOT NULL DEFAULT other, mood TEXT, size INTEGER NOT NULL DEFAULT (abs(3)),
+            price TEXT NOT NULL DEFAULT '1.5', open INTEGER NOT NULL DEFAULT 0,
+            code TEXT NOT NULL DEFAULT (replace('a-b', '-', '*')), tags TEXT NOT NULL DEFAULT '[]',
+            labels TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            """
+        );
+
+        var status = await StatusAsync(database, Notes);
+
+        await Assert.That(status.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        var lines = status.Divergences.Single().Message.Split('\n');
+
+        await Assert.That(lines.Length).IsEqualTo(6);
+        await Assert
+            .That(lines.Single(x => x.Contains("\"mood\"", StringComparison.Ordinal)))
+            .Contains("\"app.note\" has no DEFAULT for \"mood\"")
+            .And.Contains("rebuild \"app.note\" with DEFAULT 'it''s fine' on its column \"mood\"");
+
+        foreach (var column in new[] { "kind", "size", "open", "code", "created_at" })
+        {
+            await Assert
+                .That(
+                    lines.Count(x =>
+                        x.Contains(
+                            $"has another DEFAULT for \"{column}\"",
+                            StringComparison.Ordinal
+                        )
+                    )
+                )
+                .IsEqualTo(1);
+        }
+    }
+
+    [Test]
+    public async Task Sqlite_asks_for_no_default_of_a_key_that_is_the_number_of_the_row()
+    {
+        const string schema = """
+            create module app
+            create function next(): Int = postgres::"app.next", sqlite::"random"
+            create entity Note { id: Int @primary @default(next()); what: String }
+            """;
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ExecuteAsync(
+            "CREATE TABLE \"app.note\" (id INTEGER NOT NULL PRIMARY KEY, what TEXT NOT NULL)"
+        );
+        await BaselineAsync(database, schema);
+
+        await Assert
+            .That((await StatusAsync(database, schema)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+    }
+
+    private static async Task<ApplyReport> ApplyAsync(
+        AppliedDatabase database,
+        params string[] texts
+    ) =>
+        await new MigrationApplier(database.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            Directory(texts)
+        );
+
+    private static async Task<SqliteAppliedDatabase> AdoptedSqliteAsync(string columns)
+    {
+        var database = SqliteAppliedDatabase.Create();
+
+        await database.ExecuteAsync(
+            $"CREATE TABLE \"app.note\" (id INTEGER NOT NULL PRIMARY KEY, version INTEGER NOT NULL, {columns})"
+        );
+        await BaselineAsync(database, Notes);
+
+        return database;
+    }
+
+    private static async Task BaselineAsync(AppliedDatabase database)
+    {
+        var report = await new MigrationRecorder(
+            Directory(Notes),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+    }
+
+    private static async Task BaselineAsync(SqliteAppliedDatabase database, string schema)
+    {
+        var report = await new MigrationRecorder(
+            SqliteDirectory(schema),
+            database.DataSource,
+            SqliteAppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+    }
+
+    private static async Task<string> OnlyDifferenceAsync(AppliedDatabase database, string schema)
+    {
+        var status = await StatusAsync(database, schema);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        var message = status.Divergences.Single().Message;
+
+        await Assert.That(message).DoesNotContain("\n");
+
+        return message;
+    }
+
+    private static async Task ExpectUpToDate(BothAsync databases, params string[] texts)
+    {
+        foreach (
+            var status in new[]
+            {
+                await StatusAsync(databases.PostgreSql, texts),
+                await StatusAsync(databases.Sqlite, texts),
+            }
+        )
+        {
+            await Assert.That(status.Divergences.Select(x => x.Message)).IsEmpty();
+            await Assert.That(status.Warnings).IsEmpty();
+        }
+    }
+
+    private static async Task<MigrationStatus> StatusAsync(
+        AppliedDatabase database,
+        params string[] texts
+    ) =>
+        await new MigrationStatusReader(
+            Directory(texts).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+    private static async Task<MigrationStatus> StatusAsync(
+        SqliteAppliedDatabase database,
+        params string[] texts
+    ) =>
+        await new MigrationStatusReader(
+            SqliteDirectory(texts).Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+}

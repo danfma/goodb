@@ -305,10 +305,13 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM645 — a constraint declared by the applied migrations is missing from the database, or is there as a deferrable one.</summary>
+    /// <summary>
+    /// ORM645 — a constraint declared by the applied migrations is missing from the database, or is there as a deferrable one;
+    /// or a <c>DEFAULT</c> is missing, or is another one (125).
+    /// </summary>
     public static readonly DiagnosticDescriptor ConstraintLacking = new(
         id: "ORM645",
-        title: "Constraint that the database lacks",
+        title: "Constraint or default that the database lacks",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

@@ -2,8 +2,8 @@
 
 `@default(now())` says that the database fills the value, and the `insert` wrote it all the same. Nobody could then give a role the
 right to write the other columns alone, and a default that the table had of its own never got to a row. Decided by the owner in issue
-#438. It changes what [029](../029-filled-members/spec.md), [037](../037-value-collections/spec.md) and
-[066](../066-database-defaults/spec.md) say of an `insert` that leaves a member out.
+#438. It changes what [029](../029-schema-values/spec.md), [037](../037-value-collections/spec.md) and
+[066](../066-lengths-and-defaults/spec.md) say of an `insert` that leaves a member out.
 
 ```goql
 entity Note {

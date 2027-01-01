@@ -467,6 +467,25 @@ postgres::sql {
 SQLite renames no constraint, and `ORM645` gives no such statement there: write the table again with the declared name, as
 the message says.
 
+### Defaults That The Table Has To Have
+
+An `insert` that leaves out a member with `@default`, or a collection in a column, leaves the column to the `DEFAULT` of the table. A
+table that Goodb made has each one. One that you adopt may have none, or another one, and then a row gets what the table says:
+an optional column stays empty, and a required one fails.
+
+`baseline`, `apply` and `status` say each such column (`ORM645`), with the statement that corrects it. It changes no row:
+
+```sql
+ALTER TABLE "app"."notes" ALTER COLUMN "kind" SET DEFAULT 'plain';
+```
+
+- SQLite changes no default in place, so the message has the steps to write the table again.
+- Defaults are compared by the value that they give, and not by their text: `CURRENT_TIMESTAMP` is `now()` on PostgreSQL, and
+  `ARRAY[]::text[]` is the empty list. Goodb calls no function of yours to compare; what it could not compare is a warning.
+- On SQLite `CURRENT_TIMESTAMP` is another default than `now()`: it writes the time without its fraction.
+- Nothing is asked of a member whose value Goodb writes itself: `@default(session.x)`, `@concurrency` and the order of a `List`. Nor
+  is it of an `external` entity, nor of a key of SQLite that is the number of the row.
+
 ### A Unique Index Without A Constraint
 
 Many databases keep columns unique by an index that no constraint owns:

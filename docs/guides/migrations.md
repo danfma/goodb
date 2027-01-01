@@ -1529,7 +1529,7 @@ takes no lock and creates no table, so it answers while an `apply` runs. Nor doe
 there: of a path it warns, and says that everything is pending; of a `file:` URI or `|DataDirectory|` it fails.
 
 Alongside the migration history, `status` checks the live database catalog for the policies (`ORM554`), indexes (`ORM574`),
-foreign key delete rules and referenced keys (`ORM598`), and constraints (`ORM645`) declared by the applied migrations
+foreign key delete rules and referenced keys (`ORM598`), constraints and defaults (`ORM645`) declared by the applied migrations
 (collection tables included; `external` entities are left out, except for their columns via `ORM436`). Primary keys and
 `@unique` constraints are matched by their columns in order, and foreign keys by their local columns, target table, and
 target columns, so a constraint that matches under another name is not reported missing. On PostgreSQL,
@@ -1539,7 +1539,8 @@ reported with them, and so is a [`postgres::no_overlap`](#periods-that-do-not-ov
 expression text is never compared, and a missing check notes how to pin an existing one with `name:`, or on PostgreSQL
 [how to rename it](existing-databases.md#a-check-that-has-another-name). Each missing
 constraint is reported as `Diverged` (`ORM645`) with the PostgreSQL `ALTER TABLE … ADD CONSTRAINT` statement or SQLite
-table-rebuild instructions that restore it; `apply` and `baseline` print the same findings as warnings/notes without
+table-rebuild instructions that restore it. A column without the `DEFAULT` of the migrations, or with
+another one, is said [in the same way](existing-databases.md#defaults-that-the-table-has-to-have); `apply` and `baseline` print the same findings as warnings/notes without
 refusing. A table or a column of the applied migrations that is not in the database is told in one line for each table, with the
 migration that made it (`ORM665`, `Diverged`), and nothing else is said of it: no policy, index, delete rule or
 constraint. What a table that is there lost with it is still told as its own: a foreign key to a table that is gone,

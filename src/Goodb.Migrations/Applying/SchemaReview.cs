@@ -5,13 +5,14 @@ namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// What a database that has the migrations lacks of what <c>baseline</c>, <c>apply</c> and <c>status</c> look at: the
-/// policies (041), the indexes (063), the foreign key delete rules (084), the table constraints (<c>ORM645</c>), and the views (099).
+/// policies (041), the indexes (063), the foreign key delete rules (084), the table constraints and the defaults (<c>ORM645</c>), and the views (099).
 /// </summary>
 /// <param name="Tables">The tables and columns that are not there (<c>ORM665</c>), of which nothing else is said.</param>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
 /// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
 /// <param name="Constraints">Constraints that are missing (<c>ORM645</c>), and <c>NOT VALID</c> warnings.</param>
+/// <param name="Defaults">Columns whose <c>DEFAULT</c> is missing or is another one (125).</param>
 /// <param name="Views">Views that are missing or are not what the migrations made (<c>ORM691</c>), and those of another query.</param>
 internal sealed record SchemaReview(
     TableReview Tables,
@@ -19,6 +20,7 @@ internal sealed record SchemaReview(
     IndexReview Indexes,
     ForeignKeyReview ForeignKeys,
     ConstraintReview Constraints,
+    DefaultReview Defaults,
     ViewReview Views
 )
 {
@@ -30,6 +32,7 @@ internal sealed record SchemaReview(
             IndexReview.Empty,
             ForeignKeyReview.Empty,
             ConstraintReview.Empty,
+            DefaultReview.Empty,
             ViewReview.Empty
         );
 
@@ -41,6 +44,7 @@ internal sealed record SchemaReview(
             .. Indexes.Notes,
             .. ForeignKeys.Notes,
             .. Constraints.Notes,
+            .. Defaults.Notes,
             .. Views.Notes,
         ];
 
@@ -97,12 +101,18 @@ internal sealed record SchemaReview(
             .ReviewAsync(tables.Reachable, cancellationToken)
             .ConfigureAwait(false);
 
+        var defaults = await database
+            .DefaultsOf(session)
+            .ReviewAsync(tables.Reachable, source.KeptColumnsAfter(applied), cancellationToken)
+            .ConfigureAwait(false);
+
         return new SchemaReview(
             tables,
             policies,
             indexes,
             catalogReview.ForeignKeys,
             catalogReview.Constraints,
+            defaults,
             views
         );
     }

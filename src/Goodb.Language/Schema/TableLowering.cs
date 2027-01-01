@@ -517,6 +517,7 @@ internal static class TableLowering
         )
         {
             IsGenerated = p.IsGenerated,
+            IsVersion = p.IsConcurrency,
             SessionDefault = SessionDefaultOf(p, sessions),
             CallDefault = functions.CallOf(p),
             ColumnType = p.ColumnType,
