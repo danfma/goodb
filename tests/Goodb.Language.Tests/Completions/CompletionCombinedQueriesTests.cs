@@ -26,6 +26,27 @@ public sealed class CompletionCombinedQueriesTests
         "from e in (from p in Payment select { p.id; paid = p.amount; reason = null }) "
         + "also (from r in Refund select { r.id; paid = null; r.reason })";
 
+    // A query in parentheses reads the rows of one that a 'let' names too (107).
+    [Test]
+    [Arguments(
+        "let rows = (from i in Item select { i.id }) from o in Owner select { o.id; v = (from r in |"
+    )]
+    [Arguments(
+        "from o in Owner let rows = (from i in o.items select { i.id }) select { o.id; v = (from r in |"
+    )]
+    [Arguments(
+        "from o in Owner let rows = (from i in o.items select { i.id }) select { o.id; v = count(from r in |"
+    )]
+    public async Task A_query_in_parentheses_is_offered_the_ones_that_are_named(string query)
+    {
+        var labels = Asked.Labels(
+            "module shop\nentity Owner { id: Int @primary; items: Set<Item> }\nentity Item { id: Int @primary; owner: Owner }\n"
+                + $"query q() {{ {query}"
+        );
+
+        await Assert.That(labels.Where(x => x == "rows").Count()).IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("query q() {\n  " + Source + "\n  where e.|\n}\n")]
     [Arguments("query q() {\n  " + Source + "\n  order by e.id\n  select { e.| }\n}\n")]

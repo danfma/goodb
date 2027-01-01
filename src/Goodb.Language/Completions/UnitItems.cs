@@ -451,7 +451,7 @@ internal static class UnitItems
 
         if (!expected.IsAggregate)
         {
-            return sources.Concat(rowCollections);
+            return sources.Concat(rowCollections).Concat(queries);
         }
 
         return sources

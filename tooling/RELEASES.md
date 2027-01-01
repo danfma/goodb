@@ -15,6 +15,7 @@
 - Completion offers it, hover shows it, and the Tree-sitter grammars read it before `function`.
 - The editor no longer offers an index, nor its `include:`, a member whose column it has already by a reference that shares it, which was
   `ORM508` or `ORM510`.
+- The editor offers a query that a `let` names where a query in parentheses reads its rows, as in `(from r in rows …)`.
 
 ### Language — `null` as a branch of `? :` wherever a value is computed (113, #371)
 
