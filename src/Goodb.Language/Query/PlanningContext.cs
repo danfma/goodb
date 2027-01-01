@@ -49,6 +49,14 @@ internal sealed class PlanningContext(
     /// </summary>
     public bool IsUnreadable { get; set; }
 
+    /// <summary>What the statement computes once, each after those that it reads (107).</summary>
+    public List<HeldBlock> Held { get; } = [];
+
+    /// <summary>The queries that read rows that the statement holds (107).</summary>
+    public Dictionary<QueryBlockModel, HeldRows> HeldQueries { get; } = new(
+        ReferenceIdentity<QueryBlockModel>.Instance
+    );
+
     /// <summary>The caller's values that must not be negative.</summary>
     public List<QueryParameter> NonNegative { get; } = [];
 
@@ -92,6 +100,20 @@ internal sealed class PlanningContext(
     /// </summary>
     public IReadOnlyList<int>? ReadsOf(FunctionExpression call) =>
         entities.Functions.Written.ReadsOf(call, module);
+
+    /// <summary>
+    /// A call in the expression that reaches a function of the database (107), itself or through a function that is written
+    /// in GoodbQL; null where there is none. What is read by the name of a <c>let</c> is not looked into.
+    /// </summary>
+    public FunctionExpression? DatabaseCallIn(Expression expression) =>
+        expression
+            .DescendantsAndSelf()
+            .OfType<FunctionExpression>()
+            .FirstOrDefault(x => entities.Functions.ReachesDatabase(x, module));
+
+    /// <summary>How the <c>let</c>s of a block are used.</summary>
+    public IReadOnlyDictionary<LetClause, LetUse> UsesIn(QueryBlockModel block) =>
+        LetUses.Of(block, ReadsOf, x => DatabaseCallIn(x) is not null);
 
     /// <summary>
     /// The alias of a value computed once, which is its own in the whole statement: a <c>let</c> of a collection is

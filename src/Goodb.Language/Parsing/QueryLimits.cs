@@ -40,24 +40,11 @@ internal sealed class QueryLimits
     /// <summary>What is over a limit, and where, or null.</summary>
     public static (LocationInfo Location, string Message)? Of(
         QueryBlockModel block,
-        LocationInfo at,
-        IEnumerable<LetClause>? namedQueries = null
+        LocationInfo at
     )
     {
         var limits = new QueryLimits();
         var names = ImmutableDictionary.CreateBuilder<string, Extent>(StringComparer.Ordinal);
-
-        foreach (var named in namedQueries ?? [])
-        {
-            limits.Name(
-                named,
-                limits.Read(named.Value, names),
-                uses: 0,
-                isGrouped: false,
-                names,
-                []
-            );
-        }
 
         limits.Block(block, names, at);
 
@@ -77,7 +64,13 @@ internal sealed class QueryLimits
         var isPaged = false;
         var isGrouped = false;
         var localLets = new List<string>();
-        var uses = LetUses.Of([.. block.Clauses], block.Select.Expressions);
+        var uses = LetUses.Of(block);
+
+        foreach (var let in block.LetsBefore)
+        {
+            var value = Read(let.Value, names);
+            total = total.Beside(Name(let, value, uses[let].Reads, isGrouped, names, []));
+        }
 
         if (
             block.IsLetSource

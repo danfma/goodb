@@ -36,6 +36,10 @@ internal sealed class FunctionCallTranslator(
     CallSite site
 )
 {
+    /// <summary>What <c>ORM703</c> says of an argument that a body reads more than once (103).</summary>
+    public static string NotHeld(string function, string parameter, string reason) =>
+        $"'{function}' reads '{parameter}' more than once, and this value may be another one each time it is computed; it cannot be computed once {reason}";
+
     public Operand? Translate(FunctionExpression call) =>
         site.Functions.Written.Find(call.Library ?? site.Module, call.Name) is { } written
             ? Written(call, written)
@@ -225,9 +229,7 @@ internal sealed class FunctionCallTranslator(
                         scope.Report(
                             DiagnosticDescriptors.ArgumentNotHeld,
                             argument.Location,
-                            call.Written,
-                            parameter.Name,
-                            reason
+                            NotHeld(call.Written, parameter.Name, reason)
                         )
                 );
 

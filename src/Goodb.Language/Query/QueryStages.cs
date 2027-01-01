@@ -178,6 +178,12 @@ internal sealed class QueryStages
                 .Distinct(),
         ];
 
+    /// <summary>Whether the alias is that of a row that is joined, or of a value that is computed.</summary>
+    public bool Has(string alias) =>
+        All.Any(x =>
+            x.JoinedKeys.Any(key => key.Alias == alias) || x.Steps.Any(y => AliasOf(y) == alias)
+        );
+
     /// <summary>
     /// The aliases that what has <paramref name="alias"/> is made from: a computed value, or a row that a reference leads
     /// to. Null where it is a row of its own, or is not of any stage so far (103).

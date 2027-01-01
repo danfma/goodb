@@ -9,7 +9,14 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="IsChecked">
 /// Whether something names it: with no read, arguments that no body reads (103), which are held to what it is.
 /// </param>
-internal readonly record struct LetUse(int Reads, bool IsChecked);
+internal readonly record struct LetUse(int Reads, bool IsChecked)
+{
+    /// <summary>
+    /// How many times the rows of a query that it names would be computed, were they written wherever they are read (107):
+    /// twice, which stands for more, where one place runs again for each row of a loop that the <c>let</c> is outside of.
+    /// </summary>
+    public int Places { get; init; }
+}
 
 /// <summary>
 /// How many times the value of each <c>let</c> of a block is read, which decides between writing it where it is read
@@ -17,49 +24,67 @@ internal readonly record struct LetUse(int Reads, bool IsChecked);
 /// does one that a function written in GoodbQL reads more than once (103). What such a function does not read counts as
 /// no read, and is named all the same.
 /// </summary>
-internal static class LetUses
+internal sealed class LetUses
 {
-    public static IReadOnlyDictionary<LetClause, LetUse> Of(
-        IReadOnlyList<QueryClause> clauses,
-        IEnumerable<Expression> result,
-        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf = null
+    private readonly Dictionary<LetClause, LetUse> _lets = new();
+    private readonly HashSet<string> _before;
+    private readonly System.Func<FunctionExpression, IReadOnlyList<int>?>? _readsOf;
+    private readonly System.Func<Expression, bool>? _mayChange;
+
+    // A name that is here with no read is one that is only checked.
+    private readonly Dictionary<string, int> _reads = new();
+    private readonly Dictionary<string, int> _places = new();
+
+    private LetUses(
+        HashSet<string> before,
+        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf,
+        System.Func<Expression, bool>? mayChange
     )
     {
-        // A name that is here with no read is one that is only checked.
-        var uses = new Dictionary<string, int>();
-        var lets = new Dictionary<LetClause, LetUse>();
+        _before = before;
+        _readsOf = readsOf;
+        _mayChange = mayChange;
+    }
+
+    /// <param name="block">The block.</param>
+    /// <param name="readsOf">How often a call reads each of its arguments (103), or null where it is of the database.</param>
+    /// <param name="mayChange">
+    /// Whether an expression calls a function of the database, so that the rows of a query that is read twice are held (107).
+    /// </param>
+    public static IReadOnlyDictionary<LetClause, LetUse> Of(
+        QueryBlockModel block,
+        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf = null,
+        System.Func<Expression, bool>? mayChange = null
+    )
+    {
+        var uses = new LetUses([.. block.LetsBefore.Select(x => x.Name)], readsOf, mayChange);
+        uses.Count(block);
+
+        return uses._lets;
+    }
+
+    private void Count(QueryBlockModel block)
+    {
         var isPaged = false;
 
-        Count(result, uses, weight: 1, readsOf);
+        Count(block.Select.Expressions, weight: 1);
 
         // From the end, so that a value nothing reads does not count as a reader of the ones it names.
-        foreach (var clause in clauses.Reverse())
+        foreach (var clause in block.Clauses.Reverse())
         {
             if (clause is LetClause let)
             {
-                var isNamed = uses.TryGetValue(let.Name, out var count);
-                uses.Remove(let.Name);
-                lets[let] = new LetUse(count, isNamed);
-
-                if (isNamed)
-                {
-                    // A collection is written again wherever it is used, and so is what it reads.
-                    Count(
-                        let.Expressions,
-                        uses,
-                        weight: let.Value.ReadsCollection ? count : System.Math.Min(count, 1),
-                        readsOf
-                    );
-                }
+                CountLet(let);
 
                 continue;
             }
 
             // Pre-group 'let' values cannot be read after 'into g': only 'group' itself and earlier clauses read them.
-            if (clause is GroupClause group)
+            if (clause is GroupClause)
             {
-                uses.Clear();
-                Count(group.Expressions, uses, weight: 1, readsOf);
+                Forget(_reads);
+                Forget(_places);
+                Count(clause.Expressions, weight: 1);
 
                 continue;
             }
@@ -67,22 +92,81 @@ internal static class LetUses
             isPaged |= clause is SkipClause or TakeClause or PickClause;
 
             // The keys that order a page, or what 'pick' chooses, are written again around it.
-            Count(
-                clause.Expressions,
-                uses,
-                weight: clause is OrderClause && isPaged ? 2 : 1,
-                readsOf
-            );
+            Count(clause.Expressions, weight: clause is OrderClause && isPaged ? 2 : 1);
         }
 
-        return lets;
+        if (block.LetsBefore.Count > 0)
+        {
+            CountBefore(block);
+        }
     }
 
-    private static void Count(
+    // What is before the 'from' is outside of the loop that its clauses and its result are in, and the source is not.
+    private void CountBefore(QueryBlockModel block)
+    {
+        foreach (var name in _before.Where(x => _places.TryGetValue(x, out var count) && count > 0))
+        {
+            _places[name] = 2;
+        }
+
+        Count(block.SourceQueries, weight: 1);
+
+        foreach (var let in block.LetsBefore.Reverse())
+        {
+            CountLet(let);
+        }
+    }
+
+    private void CountLet(LetClause let)
+    {
+        var isNamed = _reads.TryGetValue(let.Name, out var count);
+        var places = Found(_places, let.Name);
+        _reads.Remove(let.Name);
+        _places.Remove(let.Name);
+        _lets[let] = new LetUse(count, isNamed) { Places = places };
+
+        if (!isNamed)
+        {
+            return;
+        }
+
+        // A collection is written again wherever it is used, and so is what it reads, unless its rows are held.
+        var once = System.Math.Min(count, 1);
+        var isRows = let.NamesCollection;
+
+        Count(let.Expressions, _reads, let.Value.ReadsCollection ? count : once, readsSourceOnce: false);
+
+        Count(
+            let.Expressions,
+            _places,
+            isRows && !(places > 1 && _mayChange?.Invoke(let.Value) == true)
+                ? System.Math.Min(places, 2)
+                : once,
+            readsSourceOnce: true
+        );
+    }
+
+    private void Forget(Dictionary<string, int> uses)
+    {
+        foreach (var name in uses.Keys.Where(x => !_before.Contains(x)).ToList())
+        {
+            uses.Remove(name);
+        }
+    }
+
+    private void Count(IEnumerable<Expression> expressions, int weight)
+    {
+        var written = expressions.ToList();
+        Count(written, _reads, weight, readsSourceOnce: false);
+        Count(written, _places, weight, readsSourceOnce: true);
+    }
+
+    // The source of a query is computed once wherever the query is, which 'readsSourceOnce' tells apart from the rest of it.
+    private void Count(
         IEnumerable<Expression> expressions,
         Dictionary<string, int> uses,
         int weight,
-        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf
+        bool readsSourceOnce
     )
     {
         foreach (var expression in expressions)
@@ -97,25 +181,35 @@ internal static class LetUses
 
             if (first is not null)
             {
-                uses[first] = (uses.TryGetValue(first, out var found) ? found : 0) + weight;
+                uses[first] = Found(uses, first) + weight;
                 continue;
             }
 
-            if (expression is FunctionExpression call && readsOf?.Invoke(call) is { } reads)
+            if (expression is FunctionExpression call && _readsOf?.Invoke(call) is { } reads)
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     var times = i < reads.Count ? reads[i] : 1;
-                    Count([call.Arguments[i]], uses, Within(weight, times), readsOf);
+                    Count([call.Arguments[i]], uses, Within(weight, times), readsSourceOnce);
                 }
 
                 continue;
             }
 
-            var ofChildren = expression is SubqueryExpression ? 2 : 1;
-            Count(expression.Children, uses, Within(weight, ofChildren), readsOf);
+            if (expression is not SubqueryExpression query)
+            {
+                Count(expression.Children, uses, weight, readsSourceOnce);
+                continue;
+            }
+
+            var outside = readsSourceOnce ? query.ReadOnce.ToList() : [];
+            Count(outside, uses, weight, readsSourceOnce);
+            Count(query.Children.Except(outside), uses, Within(weight, times: 2), readsSourceOnce);
         }
     }
+
+    private static int Found(Dictionary<string, int> uses, string name) =>
+        uses.TryGetValue(name, out var found) ? found : 0;
 
     // Twice is as much as a value that is computed once has to be read, and what is not read reads nothing.
     private static int Within(int weight, int times) =>

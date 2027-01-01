@@ -31,6 +31,11 @@ internal sealed class AggregatePlanner(
 
     private Operand? ReadArgument(AggregateCallExpression call)
     {
+        if (call.Argument.Unwrapped is SubqueryExpression { Query.LetsBefore.Count: > 0 } outside)
+        {
+            return ReadAfterLets(call, outside);
+        }
+
         if (_groupAggregates.TryRead(call) is { Handled: true } grouped)
         {
             return grouped.Value;
@@ -64,6 +69,27 @@ internal sealed class AggregatePlanner(
         {
             scope.Leave(aggregateRows.Rows.Outer);
         }
+    }
+
+    // The 'let's are read where the call stands, outside of the loop of its query (107).
+    private Operand? ReadAfterLets(AggregateCallExpression call, SubqueryExpression written)
+    {
+        var around = scope.Capture();
+        var errorsBefore = context.Errors;
+
+        new LetsBeforePlanner(scope, context, collections).Declare(
+            written.Query,
+            context.UsesIn(written.Query)
+        );
+
+        var value =
+            context.Errors > errorsBefore
+                ? null
+                : ReadArgument(call with { Argument = written.WithoutLetsBefore() });
+
+        scope.Use(around);
+
+        return value;
     }
 
     private AggregateRows? Open(Expression collection)
@@ -314,7 +340,7 @@ internal sealed class AggregatePlanner(
         LetSymbol? element
     )
     {
-        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions, context.ReadsOf);
+        var uses = context.UsesIn(query);
 
         new ClausePlanner(scope, context, innerRows.Stages, uses)
         {

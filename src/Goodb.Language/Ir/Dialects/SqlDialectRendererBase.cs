@@ -753,9 +753,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     // The block whose rows the statement returns.
     private void ComposeResult(SqlComposer composer, SelectBlock block, bool numbered)
     {
+        ComposeHeld(composer, block.Held, numbered);
+
         if (!block.Distinct || !block.Items.Any(IsConvertedOnRead))
         {
-            ComposeBlock(composer, block, numbered, isResult: true);
+            ComposeBlock(
+                composer,
+                block,
+                numbered,
+                isResult: true,
+                followsHeld: block.Held.Count > 0
+            );
 
             return;
         }
@@ -770,7 +778,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     : Quote(names[i])
         );
 
-        composer.Append("SELECT " + string.Join(", ", read) + " FROM (");
+        composer.Append(
+            (block.Held.Count > 0 ? " " : string.Empty)
+                + "SELECT "
+                + string.Join(", ", read)
+                + " FROM ("
+        );
 
         ComposeBlock(
             composer,
@@ -789,6 +802,16 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         composer.Append(") AS \"__result\"");
     }
 
+    private void ComposeHeld(SqlComposer composer, EquatableArray<HeldBlock> held, bool numbered)
+    {
+        for (var i = 0; i < held.Count; i++)
+        {
+            composer.Append((i == 0 ? "WITH " : ", ") + Quote(held[i].Name) + " AS MATERIALIZED (");
+            ComposeBlock(composer, held[i].Block, numbered);
+            composer.Append(")");
+        }
+    }
+
     private bool IsConvertedOnRead(SqlSelectItem item) =>
         item is ExpressionItem x && RenderRead(string.Empty, x.Expr) is not null;
 
@@ -800,12 +823,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         SqlComposer composer,
         SelectBlock written,
         bool numbered,
-        bool isResult = false
+        bool isResult = false,
+        bool followsHeld = false
     )
     {
         var block = Lower(InstantRanges.Added(written, _around));
 
-        Within(block.From, block.Joins).ComposeLowered(composer, block, numbered, isResult);
+        Within(block.From, block.Joins)
+            .ComposeLowered(composer, block, numbered, isResult, followsHeld);
     }
 
     private SqlDialectRendererBase Within(RowSource? from, IReadOnlyList<SqlJoinClause> joins)
@@ -824,12 +849,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         SqlComposer composer,
         SelectBlock block,
         bool numbered,
-        bool isResult
+        bool isResult,
+        bool followsHeld
     )
     {
+        if (followsHeld)
+        {
+            composer.Append(block.From is BlockSource { IsMaterialized: true } ? ", " : " ");
+        }
+
         if (block.From is BlockSource { IsMaterialized: true } materialized)
         {
-            composer.Append("WITH " + Quote(StepName(block)) + " AS MATERIALIZED (");
+            composer.Append((followsHeld ? string.Empty : "WITH ") + Quote(StepName(block)) + " AS MATERIALIZED (");
             ComposeBlock(composer, materialized.Block, numbered);
             composer.Append(") ");
         }
@@ -1063,7 +1094,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         if (block.From is not BlockSource derived)
         {
-            composer.Append(" FROM " + RenderTableSource((TableSource)block.From));
+            composer.Append(" FROM " + RenderNamedSource(block.From));
             return;
         }
 
@@ -1656,7 +1687,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             block is { Take: null, Skip: null, Distinct: false }
             && block.GroupBy.Count == 0
             && (block.OrderBy.Count == 0 || block.IsOrderTotal)
-            && block.From is TableSource
+            && block.From is TableSource or HeldSource
             && block.Joins.All(x => x is SqlJoin)
             && collection.Columns.All(x =>
                 x is ColumnExpr { Alias: { } alias } && own.Contains(alias)
@@ -1724,7 +1755,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Writes the FROM of a block that is written as one piece of text, and its joins.</summary>
     protected void AppendSource(StringBuilder sb, SelectBlock block, bool numbered)
     {
-        sb.Append(" FROM ").Append(RenderTableSource((TableSource)block.From));
+        sb.Append(" FROM ").Append(RenderNamedSource(block.From));
         AppendJoins(sb, block.Joins, numbered);
     }
 
@@ -1841,6 +1872,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + Conjunct(logical.Right, 2, render(logical.Right))
             : render(logical.Left) + " OR " + render(logical.Right);
 
+    private string RenderNamedSource(RowSource source) =>
+        source is HeldSource held
+            ? Quote(held.Rows) + " " + Quote(held.Name)
+            : RenderTableSource((TableSource)source);
+
     private string RenderTableSource(TableSource source) =>
         source.Alias is null
             ? QualifyTable(source.Table)
@@ -1953,6 +1989,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ColumnExpr { Alias: null } c => Quote(c.Column),
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
+            HeldValueExpr v => $"(SELECT {Quote(HeldValueExpr.Column)} FROM {Quote(v.Rows)})",
             OneExpr o => RenderOne(o.Type),
             ParamExpr p => (numbered ? Bound(p.Index) : Marked(p.Index)) + ParameterCast(p.Type),
             RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),

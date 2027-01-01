@@ -34,9 +34,7 @@ internal sealed class FunctionCalls
 
             _calls[function] =
             [
-                .. Written(function)
-                    .SelectMany(x => x.DescendantsAndSelf())
-                    .OfType<FunctionExpression>()
+                .. In(function)
                     .Select(x => called(x, function.Module))
                     .OfType<FunctionInModule>()
                     .Distinct(ReferenceComparer.Instance),
@@ -145,6 +143,12 @@ internal sealed class FunctionCalls
 
         return told;
     }
+
+    /// <summary>The calls that the function writes.</summary>
+    public static IEnumerable<FunctionExpression> In(FunctionInModule function) =>
+        Written(function)
+            .SelectMany(x => x.DescendantsAndSelf())
+            .OfType<FunctionExpression>();
 
     private static IEnumerable<Expression> Written(FunctionInModule declared)
     {

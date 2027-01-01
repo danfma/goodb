@@ -31,7 +31,7 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
             scope,
             context,
             stages,
-            LetUses.Of(clauses, query.Body.Select.Expressions, context.ReadsOf)
+            context.UsesIn(query.Body)
         )
         {
             OuterNames = VisibleNames.Empty,
@@ -61,7 +61,10 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
         }
 
         return new PlannedQuery(
-            BuildStatement(stages, shape),
+            BuildStatement(stages, shape) with
+            {
+                Held = [.. context.Held],
+            },
             scope.Binds,
             shape,
             context.NonNegative

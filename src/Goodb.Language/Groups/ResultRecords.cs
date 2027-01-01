@@ -15,7 +15,7 @@ internal static class ResultRecords
     public static IEnumerable<string> Of(QueryModel query)
     {
         var result = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
-        var lets = Lets(query.Body, query.NamedQueries);
+        var lets = Lets(query.Body);
 
         // A query that selects one value gives it without a wrapper record; if that value is a parenthesized
         // collection of records, its element record takes the result name.
@@ -141,14 +141,11 @@ internal static class ResultRecords
     // Each 'let' names only those above it, so that none is followed further than its definition. Pre-group 'let's end
     // at 'group … into', where a post-group 'let' may reuse the same name (087).
     // The queries that are named before the 'from' (098) keep their names there.
-    private static Dictionary<string, Expression> Lets(
-        QueryBlockModel block,
-        IEnumerable<LetClause>? namedQueries = null
-    )
+    private static Dictionary<string, Expression> Lets(QueryBlockModel block)
     {
         var named = new Dictionary<string, Expression>(System.StringComparer.Ordinal);
 
-        foreach (var let in namedQueries ?? [])
+        foreach (var let in block.LetsBefore)
         {
             named[let.Name] = Definition(let.Value, named);
         }

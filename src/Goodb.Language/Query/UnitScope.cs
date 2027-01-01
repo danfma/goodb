@@ -125,6 +125,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>The rows of the query blocks around the one that is read now, from the outermost.</summary>
     public ImmutableList<RowLoop> LoopsAround { get; private set; } = [];
 
+    /// <summary>Whether what is read now is computed again for each row of a query (107).</summary>
+    public bool IsInLoop => Loop is not null || LoopsAround.Count > 0;
+
+    /// <summary>Whether what is read now is only checked, and the statement has nothing of it.</summary>
+    public bool IsReadApart => _readsApart > 0;
+
+    /// <summary>The names of the rows of the <c>from</c> that follows the <c>let</c> that is read, if any (107).</summary>
+    public IReadOnlyCollection<string> RowsBelow { get; set; } = [];
+
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
@@ -1048,8 +1057,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return;
         }
 
-        Report(DiagnosticDescriptors.UndeclaredAlias, first.Location, first.Text, string.Empty);
+        ReportUndeclared(first);
     }
+
+    /// <summary>Reports a name that is of no row here, which may be one of the <c>from</c> below (107).</summary>
+    public void ReportUndeclared(NameSegment name) =>
+        Report(
+            DiagnosticDescriptors.UndeclaredAlias,
+            name.Location,
+            name.Text,
+            RowsBelow.Contains(name.Text)
+                ? $"; '{name.Text}' is a row of the 'from' below, and a 'let' that reads it is written after that 'from'"
+                : string.Empty
+        );
 
     // '?.' is written exactly where the row itself may be missing: after the alias of a left join.
     public bool CheckConditionalAccess(EquatableArray<NameSegment> segments, RowSymbol row)
@@ -1945,6 +1965,70 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return base.ReadOnce(name, () => value, refuse);
     }
 
+    /// <summary>
+    /// The value of a <c>let</c> before the <c>from</c> (107), read among what is around that query: written in its place
+    /// where that is the same value each time, and else computed once for the statement, or for each row of the loop around.
+    /// </summary>
+    public Operand? ReadBeforeLoop(LetClause let)
+    {
+        var around = Joins;
+        var joins = new List<SqlJoin>();
+        Joins = joins;
+        var value = new PredicateTranslator(this).ReadWhole(let.Value);
+        Joins = around;
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        var calls = SqlInspect.CallsDatabase(value.Sql);
+
+        if (!IsInLoop && SqlInspect.MayChange(value.Sql) && (calls || !unit.IsOfAView))
+        {
+            return Collections!.Hold(let.Name, value);
+        }
+
+        if (calls)
+        {
+            return HeldInLoop(let, value, joins);
+        }
+
+        Joins.AddRange(
+            joins.Where(x => Joins.All(kept => kept.Target.Alias != x.Target.Alias)).ToList()
+        );
+
+        return
+            value.Key is not null
+            || let.Value.Unwrapped is LiteralExpression or ParameterExpression or NameExpression
+            ? value
+            : value with
+            {
+                Sql = new GroupExpr(value.Sql),
+            };
+    }
+
+    private Operand? HeldInLoop(LetClause let, Operand value, IReadOnlyList<SqlJoin> joins)
+    {
+        var values =
+            IsSkippable || Guards.Count > 0 || IsInsideGroupAggregate ? null : Loop?.Values;
+
+        var held = IsReadApart
+            ? values?.HoldApart(let.Name, value, joins)
+            : values?.Hold(let.Name, value, joins);
+
+        if (held is null)
+        {
+            Report(
+                DiagnosticDescriptors.ArgumentNotHeld,
+                let.Location,
+                $"'{let.Name}' calls a function of the database, and is one value for each row around its query; there is no place here to compute it once. Name it with a 'let' after the 'from' around, or pass it as a parameter"
+            );
+        }
+
+        return held;
+    }
+
     /// <inheritdoc />
     public override bool AcceptsUnread(System.Func<Operand?> read) =>
         ReadApart(() => base.AcceptsUnread(read));
@@ -2385,6 +2469,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         LocationInfo location
     ) => Report(ValueComparison.Unsupported(unit.Name, location, member?.Name, type, comparison));
 
+    // A query in parentheses is always rows, also with 'take 1'.
+    private static string ExampleOfOneValue(Expression collection) =>
+        collection.Unwrapped is SubqueryExpression { Query: { ReadsQueries: false } query }
+            ? $", as 'max(from {query.Alias} in {query.Source} select {(query.Select.Value as NameExpression)?.Path ?? "…"})'"
+            : string.Empty;
+
     private Operand? Bare(NameSegment segment)
     {
         if (Group(segment.Text) is { } group)
@@ -2410,6 +2500,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                     DiagnosticDescriptors.InvalidCollectionUse,
                     segment.Location,
                     $"'{segment.Text}' is a collection; select it as a member, or aggregate it"
+                        + ExampleOfOneValue(let.Collection)
                 );
             }
 
@@ -2457,6 +2548,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             }
 
             Invalid(segment.Location, $"the result of '{segment.Text}' is not a single value");
+        }
+        else if (RowsBelow.Contains(segment.Text))
+        {
+            ReportUndeclared(segment);
         }
         else
         {
@@ -2600,6 +2695,21 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             _loop = loop;
             _loopsAround = loopsAround;
         }
+
+        /// <summary>The same, with other names.</summary>
+        internal ScopeFrame Among(VisibleNames names) =>
+            new(
+                _owner!,
+                names,
+                _takenAliases,
+                _aliasDepths,
+                _joins,
+                _blockDepth,
+                _openGroupedStage,
+                _groupAggregateDepth,
+                _loop,
+                _loopsAround
+            );
 
         internal void Restore(UnitScope scope)
         {
@@ -2758,6 +2868,9 @@ internal sealed record UnitContext(
     CalledFunctions Called
 )
 {
+    /// <summary>Whether it is the query of a <c>view</c>, which another query may be merged with (107).</summary>
+    public bool IsOfAView { get; init; }
+
     /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
     public IReadOnlyDictionary<string, BindingValue?> Bindings { get; init; } =
         new Dictionary<string, BindingValue?>();

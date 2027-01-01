@@ -1523,9 +1523,17 @@ internal sealed class ExpressionParser(
 
     // 'from x in' can only open a query: two names in a row are no expression.
     // A parameter may be called 'from', so '(from in list)' and '(from not in list)' compare it.
-    private bool StartsQuery() =>
-        !inCheck
-        && IsWord("from")
+    private bool StartsQuery() => !inCheck && (StartsFrom() || StartsLetOfQuery());
+
+    // A 'let' before the 'from' (107): no expression has two names in a row and a '=' after them.
+    private bool StartsLetOfQuery() =>
+        IsWord("let")
+        && Next.Kind == TokenKind.Identifier
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2].Kind == TokenKind.Equals;
+
+    private bool StartsFrom() =>
+        IsWord("from")
         && Next is { Kind: TokenKind.Identifier, Text: not ("in" or "not") }
         && (
             Position + 2 < tokens.Count

@@ -3658,11 +3658,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM703 — a value that may change is read twice and cannot be computed once (103).</summary>
+    /// <summary>ORM703 — a value that may change is read twice and cannot be computed once (103, 107).</summary>
     public static readonly DiagnosticDescriptor ArgumentNotHeld = new(
         id: "ORM703",
-        title: "Argument that would be computed more than once",
-        messageFormat: "'{0}' reads '{1}' more than once, and this value may be another one each time it is computed; it cannot be computed once {2}",
+        title: "Value that would be computed more than once",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

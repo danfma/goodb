@@ -46,6 +46,19 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var site = scope.Capture();
         var outerNames = named ?? site;
 
+        if (
+            written is SubqueryExpression { Query: var reading }
+            && context.HeldQueries.TryGetValue(reading, out var held)
+        )
+        {
+            return OpenHeld(reading, held, named ?? site, site);
+        }
+
+        if (written is SubqueryExpression { Query.LetsBefore.Count: > 0 } outside)
+        {
+            return OpenAfterLets(outside, named, allowTableCollectionQuery);
+        }
+
         if (written is SubqueryExpression { Query.ReadsQueries: true } combined)
         {
             return OpenCombined(combined.Query, named, site);
@@ -100,7 +113,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             );
         }
 
-        scope.Loop = new RowLoop(stages, alias, entity, context);
+        scope.Loop = LoopOf(stages, alias, entity);
 
         if (owned is not null)
         {
@@ -132,6 +145,105 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
     }
+
+    // The 'let's are read where the query stands, outside of its loop (107), and the query is one that names them.
+    private CollectionRows? OpenAfterLets(
+        SubqueryExpression written,
+        VisibleNames? named,
+        bool allowTableCollectionQuery
+    )
+    {
+        var around = scope.Capture();
+        var errorsBefore = context.Errors;
+        scope.Use(named ?? around);
+        new LetsBeforePlanner(scope, context, this).Declare(
+            written.Query,
+            context.UsesIn(written.Query)
+        );
+
+        var rows =
+            context.Errors > errorsBefore
+                ? null
+                : Open(
+                    written.WithoutLetsBefore(),
+                    rowName: null,
+                    allowTableCollectionQuery
+                );
+
+        // What is around the rows is what was here before the 'let's.
+        if (rows is null)
+        {
+            scope.Use(around);
+
+            return null;
+        }
+
+        return rows with
+        {
+            Outer = rows.Outer.Among(around),
+        };
+    }
+
+    /// <summary>Computes the value once for the statement (107), and reads it from there.</summary>
+    public Operand Hold(string name, Operand value)
+    {
+        // What is only checked is in no statement.
+        var rows = scope.IsReadApart ? "$" + name : context.ComputedAlias(name);
+
+        if (!scope.IsReadApart)
+        {
+            var item = new ExpressionItem(PredicateTranslator.Output(value), HeldValueExpr.Column);
+            context.Held.Add(
+                new HeldBlock(rows, new SelectBlock(SingleRowSource.Instance, [item]))
+            );
+        }
+
+        return value.AsColumn(rows, HeldValueExpr.Column) with
+        {
+            Sql = new HeldValueExpr(rows, StoredColumn.TypeOf(value.Sql, value.Type)),
+        };
+    }
+
+    /// <summary>Computes the rows of a query once for the statement (107), and gives the query that reads them.</summary>
+    public SubqueryExpression? Hold(string name, SubqueryExpression query) =>
+        new HeldQueryPlanner(scope, context, this).Hold(name, query);
+
+    private CollectionRows OpenHeld(
+        QueryBlockModel query,
+        HeldRows held,
+        VisibleNames names,
+        VisibleNames site
+    )
+    {
+        var alias = context.Alias(query.Alias, scope.Aliases);
+        var stages = new QueryStages { SourceOrder = held.OrderOf(alias) };
+        var outer = scope.EnterNestedBlock(stages.Current.FilterJoins);
+        scope.Use(names);
+
+        scope.Declare(
+            new RowSymbol(query.Alias, alias, held.Row) { Declaration = query.Location }
+        );
+
+        scope.Loop = LoopOf(stages, alias, held.Row);
+        Count++;
+
+        return new CollectionRows(
+            outer,
+            site,
+            query,
+            stages,
+            new HeldSource(held.Name, alias),
+            held.Row,
+            query.Alias,
+            alias
+        );
+    }
+
+    private RowLoop LoopOf(QueryStages stages, string alias, CatalogEntity source) =>
+        new(stages, alias, source, context)
+        {
+            Values = new ComputedValues(scope, context, stages, alias, source),
+        };
 
     // The rows of several queries (098), which are planned among the names around them: they read none of this query.
     private CollectionRows? OpenCombined(
@@ -172,7 +284,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var row = new RowSymbol(query.Alias, alias, combined.Row) { Declaration = query.Location };
         scope.Declare(row);
-        scope.Loop = new RowLoop(stages, alias, combined.Row, context);
+        scope.Loop = LoopOf(stages, alias, combined.Row);
         ReadClauses(query, stages, row, named ?? site, alias, combined.Row);
         scope.Joins = stages.Current.FilterJoins;
         Count++;
@@ -198,7 +310,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         CatalogEntity source
     )
     {
-        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions, context.ReadsOf);
+        var uses = context.UsesIn(query);
 
         new ClausePlanner(scope, context, stages, uses)
         {
@@ -714,8 +826,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
     private bool IsSourceByName(QueryBlockModel query) =>
         context
-            .Query.NamedQueries.SelectMany(x => x.Value.DescendantsAndSelf())
-            .Concat(context.Query.Body.Expressions)
+            .Query.Body.Expressions
             .Any(x =>
                 x is SubqueryExpression { ReadBy: not null } source
                 && source.Query.Location == query.Location
@@ -775,12 +886,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (scope.Row(first.Text) is not { } row)
         {
-            scope.Report(
-                DiagnosticDescriptors.UndeclaredAlias,
-                first.Location,
-                first.Text,
-                string.Empty
-            );
+            scope.ReportUndeclared(first);
 
             return null;
         }

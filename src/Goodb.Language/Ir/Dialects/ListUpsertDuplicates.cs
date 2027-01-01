@@ -187,6 +187,7 @@ internal static class ListUpsertDuplicates
                 || r.PartitionBy.Any(x => HasCallOrScalar(x.Expr)),
             WithinFirstExpr w => HasCallOrScalar(w.Place),
             ColumnExpr
+            or HeldValueExpr
             or RowValueExpr
             or CheckConditionExpr
             or ParamExpr

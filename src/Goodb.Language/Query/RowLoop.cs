@@ -17,8 +17,17 @@ internal sealed class RowLoop(
     PlanningContext context
 )
 {
+    /// <summary>
+    /// What computes a value once for each of its rows, for an inner query that has a <c>let</c> before its <c>from</c> (107);
+    /// null where the clause that is read has no place for one.
+    /// </summary>
+    public ComputedValues? Values { get; set; }
+
     /// <summary>The columns that tell its rows apart, where the inner query stands.</summary>
     public EquatableArray<ColumnExpr> Key => stages.KeyOfTheRows(RowKey.Of(source, alias, context));
+
+    /// <summary>Whether the alias is that of its row, or of what is joined or computed for it.</summary>
+    public bool Has(string rows) => rows == alias || stages.Has(rows);
 
     /// <inheritdoc cref="QueryStages.Behind"/>
     public IEnumerable<string>? Behind(string rows) => stages.Behind(rows);

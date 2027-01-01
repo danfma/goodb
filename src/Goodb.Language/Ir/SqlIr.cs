@@ -607,6 +607,11 @@ internal sealed record CombinedSource(
     EquatableArray<CombinedColumn> Columns
 ) : RowSource(Name);
 
+/// <summary>The rows that the statement holds (107), read by the name that they have here.</summary>
+/// <param name="Rows">The name of the <see cref="HeldBlock"/>.</param>
+/// <param name="Name">The name that the rows have.</param>
+internal sealed record HeldSource(string Rows, string Name) : RowSource(Name);
+
 /// <summary>A column of the rows of several blocks (098), and what its values are kept as.</summary>
 internal sealed record CombinedColumn(string Name, StoredType Stored);
 
@@ -633,6 +638,13 @@ internal sealed record ColumnExpr(string? Alias, string Column, StoredType Store
 
     /// <summary>What it is in the key of its table, whose index a comparison keeps (044).</summary>
     public KeyStanding Key { get; init; }
+}
+
+/// <summary>The one value that the statement holds under <paramref name="Rows"/> (107), the same wherever it is read.</summary>
+internal sealed record HeldValueExpr(string Rows, StoredType Stored) : SqlExpr
+{
+    /// <summary>The column of the one row that is held.</summary>
+    public const string Column = "v";
 }
 
 /// <summary>
@@ -1118,7 +1130,16 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
 
     /// <summary>The lock on the rows that the block reads, until the transaction ends (059), or null.</summary>
     public SqlRowLock? Lock { get; init; }
+
+    /// <summary>
+    /// What the statement computes once, before anything reads it (107), each after those that it reads. Only the block of a
+    /// whole statement has any: inside another block, SQLite computes it again for each place.
+    /// </summary>
+    public EquatableArray<HeldBlock> Held { get; init; } = [];
 }
+
+/// <summary>Rows that a statement computes once (107), by the name that <see cref="HeldValueExpr"/> and <see cref="HeldSource"/> read.</summary>
+internal sealed record HeldBlock(string Name, SelectBlock Block);
 
 /// <summary>The one value of a block of one row and one column.</summary>
 internal sealed record ScalarExpr(SelectBlock Block) : SqlExpr;

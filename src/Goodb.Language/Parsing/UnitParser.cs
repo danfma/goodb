@@ -1068,9 +1068,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var hasNamedQueries = IsKeyword("let") && FromFollowsLets();
-
-        if (!hasNamedQueries && (IsKeyword("let") || IsKeyword("select")))
+        if (!StartsLetsBefore() && (IsKeyword("let") || IsKeyword("select")))
         {
             if (streamToken is { } stream)
             {
@@ -1089,10 +1087,7 @@ internal sealed partial class UnitParser
         }
 
         _inQuery = true;
-        var mark = _names.Mark;
-        var namedQueries = hasNamedQueries ? ParseNamedQueries() : [];
-        var block = namedQueries is null ? null : ParseBlock(isNested: false);
-        _names.ForgetSince(mark);
+        var block = ParseBlock(isNested: false);
         _inQuery = false;
 
         if (block is null)
@@ -1108,7 +1103,7 @@ internal sealed partial class UnitParser
         }
 
         // What a name or a page nests is measured here, before anything recurses over it.
-        if (QueryLimits.Of(block, nameLocation, namedQueries) is var (location, message))
+        if (QueryLimits.Of(block, nameLocation) is var (location, message))
         {
             _diagnostics.Add(
                 new DiagnosticInfo(
@@ -1129,7 +1124,6 @@ internal sealed partial class UnitParser
         )
         {
             IsStream = streamToken is not null,
-            NamedQueries = new EquatableArray<LetClause>([.. namedQueries!]),
             Unfinished = Unfinished(),
         };
     }
@@ -1376,7 +1370,7 @@ internal sealed partial class UnitParser
             HasRemovedForms = _hasRemovedForms,
         };
 
-    // block := 'from' source clause* select ; a query in parentheses ends at ')'.
+    // block := let* 'from' source clause* select ; a query in parentheses ends at ')'.
     private QueryBlockModel? ParseBlock(
         bool isNested,
         bool isAggregate = false,
@@ -1390,12 +1384,17 @@ internal sealed partial class UnitParser
         var isSourceQuery = _isSourceQuery;
         _isSourceQuery = false;
 
+        var around = _names.Mark;
+
         if (
-            !ExpectKeyword("from", starts)
+            ParseLetsBefore() is not { } letsBefore
+            || !ExpectKeyword("from", starts)
             || ParseSource(isNested, isAggregate)
                 is not var (alias, source, location, isLetSource, isGroupSource, queries)
         )
         {
+            _names.ForgetSince(around);
+
             return null;
         }
 
@@ -1445,7 +1444,7 @@ internal sealed partial class UnitParser
             }
         }
 
-        _names.ForgetSince(mark);
+        _names.ForgetSince(around);
 
         return new QueryBlockModel(
             alias,
@@ -1461,6 +1460,7 @@ internal sealed partial class UnitParser
             IsLetSource = isLetSource,
             IsGroupSource = isGroupSource,
             SourceQueries = new EquatableArray<SubqueryExpression>([.. queries]),
+            LetsBefore = new EquatableArray<LetClause>([.. letsBefore]),
         };
     }
 
@@ -1831,7 +1831,7 @@ internal sealed partial class UnitParser
         // What names a query may be one of several that are a source (098).
         _nextSelectsNull =
             Current.Kind == TokenKind.LeftParen
-            && Peek() is { Kind: TokenKind.Identifier, Text: "from" };
+            && Peek() is { Kind: TokenKind.Identifier, Text: "from" or "let" };
 
         // Only what is offered in its 'select' asks for it.
         _isSourceQuery = _nextSelectsNull && _cursor is not null && IsSourceAhead(name.Text);

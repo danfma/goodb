@@ -145,6 +145,7 @@ internal static class SqlInspect
             RowNumberExpr r => AnyInOrder(r.OrderBy, visit) || AnyInKeys(r.PartitionBy, visit),
             WithinFirstExpr w => visit(w.Place),
             ColumnExpr
+            or HeldValueExpr
             or RowValueExpr
             or ParamExpr
             or CheckConditionExpr
@@ -164,6 +165,11 @@ internal static class SqlInspect
 
     private static bool AnyInBlock(SelectBlock block, Func<SqlExpr, bool> visit)
     {
+        if (block.Held.Any(x => AnyInBlock(x.Block, visit)))
+        {
+            return true;
+        }
+
         if (block.From is BlockSource source && AnyInBlock(source.Block, visit))
         {
             return true;

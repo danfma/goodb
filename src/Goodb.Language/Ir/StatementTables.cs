@@ -100,6 +100,11 @@ internal static class StatementTables
 
     private static void VisitBlock(SelectBlock block, HashSet<TableRef> tables)
     {
+        foreach (var held in block.Held)
+        {
+            VisitBlock(held.Block, tables);
+        }
+
         VisitSource(block.From, tables);
 
         foreach (var join in block.Joins)
@@ -162,7 +167,9 @@ internal static class StatementTables
                 }
 
                 break;
-            case SingleRowSource:
+            // What is held is visited with the statement that holds it.
+            case SingleRowSource
+            or HeldSource:
                 break;
             default:
                 throw new NotSupportedException(
@@ -514,6 +521,7 @@ internal static class StatementTables
                 break;
 
             case ColumnExpr
+            or HeldValueExpr
             or RowValueExpr
             or ParamExpr
             or LiteralExpr

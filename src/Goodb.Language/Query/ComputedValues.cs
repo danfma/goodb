@@ -136,6 +136,7 @@ internal sealed class ComputedValues(
             alias == root
             || alias == stage.StandIn
             || unjoined.Contains(alias)
+            || scope.LoopsAround.Any(x => x.Has(alias))
             || joins.Concat(stage.Steps).Any(x => QueryStages.AliasOf(x) == alias);
     }
 }

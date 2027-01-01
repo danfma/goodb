@@ -124,7 +124,11 @@ internal sealed class FunctionBodyScope(
     }
 
     private void RefuseHeld(string name, string reason, LocationInfo location) =>
-        Report(DiagnosticDescriptors.ArgumentNotHeld, location, function.Name, name, reason);
+        Report(
+            DiagnosticDescriptors.ArgumentNotHeld,
+            location,
+            FunctionCallTranslator.NotHeld(function.Name, name, reason)
+        );
 
     public override Operand? ReadOnce(
         string name,

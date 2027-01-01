@@ -509,6 +509,7 @@ internal static class GroupedBlockSealer
             TableSource table => table.Alias,
             BlockSource block => block.Name,
             CombinedSource combined => combined.Name,
+            HeldSource held => held.Name,
             _ => null,
         };
 }

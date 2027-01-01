@@ -20,6 +20,7 @@ internal sealed record StoredColumn(
         expression switch
         {
             ColumnExpr x => new StoredColumn(x.ColumnType, x.Type, x.Key),
+            HeldValueExpr x => new StoredColumn(x.Stored.Column, x.Stored.Value, KeyStanding.None),
             GroupExpr x => Of(x.Inner),
             GuardedExpr x => Of(x.Value),
             ScalarExpr { Block.Items: [ExpressionItem item, ..] } => Of(item.Expr),

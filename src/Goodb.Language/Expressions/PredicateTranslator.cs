@@ -522,7 +522,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         sql switch
         {
             GroupExpr group => IsComputed(group.Inner),
-            ColumnExpr or ParamExpr or RowValueExpr or JsonValueExpr or FitExpr => false,
+            ColumnExpr
+            or HeldValueExpr
+            or ParamExpr
+            or RowValueExpr
+            or JsonValueExpr
+            or FitExpr => false,
             _ => true,
         };
 

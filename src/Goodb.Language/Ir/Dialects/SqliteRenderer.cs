@@ -526,7 +526,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private static bool IsFlat(SqlExpr side) =>
         side switch
         {
-            ColumnExpr or ParamExpr or LiteralExpr or OneExpr => true,
+            ColumnExpr or HeldValueExpr or ParamExpr or LiteralExpr or OneExpr => true,
             GroupExpr group => IsFlat(group.Inner),
             ComparedWholeExpr whole => IsFlat(whole.Operand),
             CastExpr cast => IsFlat(cast.Operand),

@@ -67,9 +67,6 @@ internal sealed record QueryModel(
     /// <summary>Whether the query was declared with <c>stream</c>, returning an async stream instead of a list (081).</summary>
     public bool IsStream { get; init; }
 
-    /// <summary>The queries that a <c>let</c> before the <c>from</c> names (098).</summary>
-    public EquatableArray<LetClause> NamedQueries { get; init; } = new([]);
-
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
 
@@ -114,7 +111,7 @@ internal sealed record QueryModel(
         || Body.Lock is not null
         || Body.Clauses.Any(x => x is LetClause or JoinClause or GroupClause or PickClause)
         || IsFilteredAfterPage
-        || Body.Written.Any(x => x.Navigates || x.ReadsCollection);
+        || Body.WrittenInLoop.Any(x => x.Navigates || x.ReadsCollection);
 
     private bool IsFilteredAfterPage =>
         Body
@@ -153,6 +150,12 @@ internal sealed record QueryBlockModel(
     public bool IsGroupSource { get; init; }
 
     /// <summary>
+    /// The <c>let</c>s before the <c>from</c>, which are outside of its loop (107): one value, or the name of a query in
+    /// parentheses (098).
+    /// </summary>
+    public EquatableArray<LetClause> LetsBefore { get; init; } = new([]);
+
+    /// <summary>
     /// The queries whose rows are the source (098), as <c>(…) also (…)</c>; none where the source is an entity or a
     /// collection. A name that a <c>let</c> gave to a query is that query here.
     /// </summary>
@@ -164,8 +167,11 @@ internal sealed record QueryBlockModel(
     /// <summary>The <c>group … by … into …</c> clause of this query block, or null (087).</summary>
     public GroupClause? Group => Clauses.OfType<GroupClause>().FirstOrDefault();
 
+    /// <summary>All that is written: what is before the <c>from</c>, and <see cref="WrittenInLoop"/>.</summary>
+    public IEnumerable<Expression> Written => LetsBefore.Select(x => x.Value).Concat(WrittenInLoop);
+
     /// <summary>The queries of the source, and the expressions of the clauses and of the result, as they are written.</summary>
-    public IEnumerable<Expression> Written =>
+    public IEnumerable<Expression> WrittenInLoop =>
         SourceQueries
             .Select(x => (Expression)x)
             .Concat(Clauses.SelectMany(x => x.Expressions))
@@ -173,8 +179,9 @@ internal sealed record QueryBlockModel(
 
     /// <summary>Those that are in no clause that a <c>when</c> may leave out (102).</summary>
     public IEnumerable<Expression> WrittenWithoutWhen =>
-        SourceQueries
-            .Select(x => (Expression)x)
+        LetsBefore
+            .Select(x => x.Value)
+            .Concat(SourceQueries)
             .Concat(Clauses.Where(x => x is not WhereClause).SelectMany(x => x.Expressions))
             .Concat(Select.Expressions);
 

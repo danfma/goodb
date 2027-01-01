@@ -182,6 +182,7 @@ internal sealed class SqlRewriter(
             RowValueExpr r => replaceRow is not null ? replaceRow(r) : r,
             ParamExpr p => replaceParam is not null ? replaceParam(p) : p,
             CheckConditionExpr
+            or HeldValueExpr
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr
@@ -237,6 +238,7 @@ internal sealed class SqlRewriter(
 
         return block with
         {
+            Held = [.. block.Held.Select(x => x with { Block = Rewrite(x.Block, own) })],
             // A source sees none of the joins beside it; it adds what it defines itself.
             From = block.From switch
             {

@@ -1301,8 +1301,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var planned = shape?.PlannedQueries ?? [];
 
         var unbuilt = context
-            .Query.NamedQueries.SelectMany(x => x.Value.DescendantsAndSelf())
-            .Concat(context.Query.Body.Expressions)
+            .Query.Body.Expressions
             .OfType<SubqueryExpression>()
             .Where(x => !planned.Contains(x.Query.Location))
             .SelectMany(x => x.Query.Select.Targets)

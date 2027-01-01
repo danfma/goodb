@@ -47,7 +47,8 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         var called = new CalledFunctions();
         var (scope, collections) = CreateScope(called);
-        var named = NameQueries(scope);
+        var uses = context.UsesIn(query.Body);
+        var named = NameBeforeLoop(scope, collections, uses);
 
         if (query.Body.ReadsQueries)
         {
@@ -60,8 +61,6 @@ internal sealed class QueryPlanner(PlanningContext context)
             context.Names?.Describe(query.Body.Location, CombinedRow.NameOf(combined.Row));
         }
 
-        CheckUnusedNames(scope, collections);
-
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();
 
@@ -69,7 +68,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             scope,
             context,
             stages,
-            LetUses.Of(clauses, query.Body.Select.Expressions, context.ReadsOf)
+            uses
         )
         {
             OuterNames = named,
@@ -78,7 +77,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         };
 
         scope.Computed = new ComputedValues(scope, context, stages, query.Alias, root);
-        scope.Loop = new RowLoop(stages, query.Alias, root, context);
+        scope.Loop = new RowLoop(stages, query.Alias, root, context) { Values = scope.Computed };
 
         // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
         // after 'skip' or 'take' seals the page before 'select', so include it here too.
@@ -108,7 +107,11 @@ internal sealed class QueryPlanner(PlanningContext context)
             return null;
         }
 
-        var statement = Select(shape, stages, readsChildren, rowLock);
+        var statement = Select(shape, stages, readsChildren, rowLock) with
+        {
+            Held = [.. context.Held],
+        };
+
         CheckKeysOfDistinct(statement);
 
         return context.Errors > errorsBefore || called.AnyWasRefused
@@ -129,7 +132,9 @@ internal sealed class QueryPlanner(PlanningContext context)
         var called = new CalledFunctions();
         var (scope, collections) = CreateScope(called);
 
-        return PlanSource(scope, collections, NameQueries(scope))?.Row;
+        var named = NameBeforeLoop(scope, collections, context.UsesIn(query.Body));
+
+        return PlanSource(scope, collections, named)?.Row;
     }
 
     private (UnitScope Scope, CollectionPlanner Collections) CreateScope(CalledFunctions called)
@@ -149,6 +154,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 QualifiesRoot = IsRelational,
                 AliasLocation = query.Body.Location,
                 Names = context.Names,
+                IsOfAView = query.IsOfAView,
             },
             context.Diagnostics
         );
@@ -160,56 +166,28 @@ internal sealed class QueryPlanner(PlanningContext context)
         return (scope, collections);
     }
 
-    // The queries that a 'let' names before the 'from' (098) read no row of it.
-    private VisibleNames NameQueries(UnitScope scope)
+    // What a 'let' names before the 'from' (107) reads no row of it.
+    private VisibleNames NameBeforeLoop(
+        UnitScope scope,
+        CollectionPlanner collections,
+        IReadOnlyDictionary<LetClause, LetUse> uses
+    )
     {
         var row = scope.Capture();
         scope.Use(VisibleNames.Empty);
 
-        foreach (var let in query.NamedQueries)
-        {
-            scope.Declare(
-                let.Name,
-                new LetSymbol(null, let.Value, ReadsRow: false)
-                {
-                    Among = scope.Capture(),
-                    Declaration = let.Location,
-                }
-            );
-        }
+        new LetsBeforePlanner(scope, context, collections).Declare(query.Body, uses);
 
         var named = scope.Capture();
         scope.Use(row);
 
-        foreach (var let in query.NamedQueries)
+        foreach (var let in query.Body.LetsBefore)
         {
             scope.Declare(let.Name, named.Lets[let.Name]);
         }
 
         return named;
     }
-
-    // A name that only unread ones read is as unread as they are. Each names those before it, so they are asked from the
-    // last one.
-    private void CheckUnusedNames(UnitScope scope, CollectionPlanner collections)
-    {
-        var read = NamesIn(query.Body.Expressions);
-
-        foreach (var let in query.NamedQueries.Reverse())
-        {
-            if (read.Contains(let.Name))
-            {
-                read.UnionWith(NamesIn(let.Value.DescendantsAndSelf()));
-
-                continue;
-            }
-
-            scope.ReadApart(() => collections.Check(let.Value));
-        }
-    }
-
-    private static HashSet<string> NamesIn(IEnumerable<Expression> expressions) =>
-        [.. expressions.OfType<NameExpression>().Select(x => x.Segments[0].Text)];
 
     // Among no name but those of the queries: the row of the source is none of theirs.
     private CombinedRows? PlanSource(
@@ -255,7 +233,7 @@ internal sealed class QueryPlanner(PlanningContext context)
     // A length was written after a path (105), and a view whose text is converted has to give the SQL that made it.
     private bool AsksLengthOfAMember =>
         query
-            .Body.Written.SelectMany(x => x.DescendantsAndSelf())
+            .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
             .OfType<FunctionExpression>()
             .Any(x =>
                 !x.IsOfTheDatabase
@@ -271,7 +249,7 @@ internal sealed class QueryPlanner(PlanningContext context)
     // What it is given may be computed before the clause (103), beside the row, which then needs its name.
     private bool CallsWrittenFunction =>
         query
-            .Body.Written.SelectMany(x => x.DescendantsAndSelf())
+            .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
             .OfType<FunctionExpression>()
             .Any(x => context.ReadsOf(x) is not null);
 

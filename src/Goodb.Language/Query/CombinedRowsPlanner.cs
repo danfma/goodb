@@ -73,6 +73,25 @@ internal sealed class CombinedRowsPlanner(
         return new CombinedRows(source, CombinedRow.Of(alias, members, context.Module));
     }
 
+    /// <summary>
+    /// The rows of one query by itself (107), in the order that it gives them, and their members; or <see langword="null"/>
+    /// after reporting why it selects no row of values.
+    /// </summary>
+    public (SelectBlock Block, IReadOnlyList<PropertyModel> Members)? PlanAlone(
+        SubqueryExpression query
+    )
+    {
+        var errorsBefore = context.Errors;
+
+        return
+            PlanQuery(query) is { } rows
+            && context.Errors == errorsBefore
+            && !context.IsUnreadable
+            && new CombinedMembers(scope, context).Match([rows]) is { } members
+            ? (rows.AssembleInOrder(members), members)
+            : null;
+    }
+
     // The clauses of the query and the values that it selects, each not yet of the type of the member.
     private PlannedQueryRows? PlanQuery(SubqueryExpression query)
     {
@@ -251,18 +270,19 @@ internal sealed record PlannedQueryRows(
 )
 {
     /// <summary>The query as a block, with its columns in the order of <paramref name="members"/>.</summary>
-    public SelectBlock Assemble(IReadOnlyList<PropertyModel> members)
-    {
-        var items = members.Select(Item).ToList();
+    public SelectBlock Assemble(IReadOnlyList<PropertyModel> members) =>
+        CollectionPlanner.Unordered(AssembleInOrder(members));
 
-        var block = Rows.Stages.Assemble(
+    /// <inheritdoc cref="Assemble"/>
+    public SelectBlock AssembleInOrder(IReadOnlyList<PropertyModel> members) =>
+        Rows.Stages.Assemble(
             Rows.Table,
             Rows.Alias,
-            new Selection(items, Joins, []) { Distinct = Query.Select.Distinct }
+            new Selection([.. members.Select(Item)], Joins, [])
+            {
+                Distinct = Query.Select.Distinct,
+            }
         );
-
-        return CollectionPlanner.Unordered(block);
-    }
 
     private ExpressionItem Item(PropertyModel member)
     {

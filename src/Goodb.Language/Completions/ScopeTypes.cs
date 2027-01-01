@@ -250,8 +250,13 @@ internal sealed partial class ScopeTypes(
         var isNamedSource = query.IsLetSource || query.IsGroupSource;
         var mark = scope.Names.Count;
 
-        var innerNames = new List<ScopedName>(scope.Names)
-        {
+        var innerNames = new List<ScopedName>(scope.Names);
+
+        innerNames.AddRange(
+            query.LetsBefore.Select(x => new ScopedName(x.Name, NameOrigin.Let) { Value = x.Value })
+        );
+
+        innerNames.Add(
             new(
                 query.Alias,
                 NameOrigin.Row,
@@ -263,8 +268,8 @@ internal sealed partial class ScopeTypes(
                         ? new NameExpression(source, query.Location)
                         : null,
                 Queries = query.ReadsQueries ? query.SourceQueries : null,
-            },
-        };
+            }
+        );
 
         foreach (var clause in query.Clauses)
         {

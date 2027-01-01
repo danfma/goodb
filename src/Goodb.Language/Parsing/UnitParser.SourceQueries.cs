@@ -26,38 +26,23 @@ internal sealed partial class UnitParser
     // Whether the block about to be read is that of a query that is a source.
     private bool _isSourceQuery;
 
-    // The queries that a 'let' names before the main 'from', and nothing else.
-    private List<LetClause>? ParseNamedQueries()
+    // The 'let's before the 'from', which are outside of its loop (107); null after reporting why one is not read.
+    private List<LetClause>? ParseLetsBefore()
     {
         var body = new BlockBody();
 
         while (IsKeyword("let"))
         {
-            var value = PeekAt(3);
-
             if (!ParseLet(body))
             {
                 return null;
             }
-
-            if (((LetClause)body.Clauses.Last()).Value.Unwrapped is SubqueryExpression)
-            {
-                continue;
-            }
-
-            _diagnostics.Add(
-                Located(
-                    DiagnosticDescriptors.SyntaxError,
-                    value,
-                    "a 'let' before 'from' only names a query in parentheses; write any other 'let' after 'from'"
-                )
-            );
-
-            return null;
         }
 
         return [.. body.Clauses.Cast<LetClause>()];
     }
+
+    private bool StartsLetsBefore() => IsKeyword("let") && FromFollowsLets();
 
     // Whether a 'from' follows the 'let's that start here, which are then of a query that has one.
     private bool FromFollowsLets()

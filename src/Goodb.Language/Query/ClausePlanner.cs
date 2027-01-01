@@ -56,14 +56,26 @@ internal sealed class ClausePlanner(
 
         // The keys of a 'group' and of a 'pick' are written again elsewhere, and an 'on' is read before its row is there.
         var computed = scope.Computed;
+        var loop = scope.Loop;
+        var values = loop?.Values;
 
         if (clause is JoinClause or GroupClause or PickClause)
         {
             scope.Computed = null;
+
+            if (loop is not null)
+            {
+                loop.Values = null;
+            }
         }
 
         ReadIntoStage(clause);
         scope.Computed = computed;
+
+        if (loop is not null)
+        {
+            loop.Values = values;
+        }
     }
 
     private void ReadIntoStage(QueryClause clause)
@@ -296,18 +308,10 @@ internal sealed class ClausePlanner(
 
         if (scope.IsCollection(clause.Value))
         {
-            var named = new LetSymbol(null, clause.Value, readsRow)
-            {
-                Among = scope.Capture(),
-                Declaration = clause.Location,
-            };
-            scope.Declare(clause.Name, named);
-
-            // It is checked where it is used, so one that is never used is checked here.
-            if (!isNamed)
-            {
-                scope.ReadApart(() => scope.Collections!.Check(clause.Value));
-            }
+            scope.Declare(
+                clause.Name,
+                new LetsBeforePlanner(scope, context, scope.Collections!).Rows(clause, found)
+            );
 
             return;
         }

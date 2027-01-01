@@ -101,6 +101,46 @@ internal sealed class ProjectFunctions
             : null;
     }
 
+    /// <summary>
+    /// Whether a call in a module runs a function of the database: itself, or one that the body of what it calls does (107).
+    /// </summary>
+    public bool ReachesDatabase(FunctionExpression call, string module)
+    {
+        var seen = new HashSet<(string, string)>();
+        var left = new Stack<(FunctionExpression Call, string Module)>([(call, module)]);
+
+        while (left.Count > 0)
+        {
+            var (next, where) = left.Pop();
+            var declaredIn = next.IsOfTheDatabase ? next.Library ?? where : where;
+
+            if (Written.Find(declaredIn, next.Name) is { } written && IsCall(next, where))
+            {
+                if (seen.Add((declaredIn, next.Name)))
+                {
+                    foreach (var inside in FunctionCalls.In(written))
+                    {
+                        left.Push((inside, written.Module));
+                    }
+                }
+            }
+            else if (IsCall(next, where))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A name of the language that the module declares too is its call, where it stands alone (105).
+    private bool IsCall(FunctionExpression call, string module) =>
+        call.IsOfTheDatabase
+        || (
+            call.IsNamedAlone
+            && (Find(module, call.Name) is not null || Written.Find(module, call.Name) is not null)
+        );
+
     /// <summary>The function of the database that the module declares by the name, if any.</summary>
     public DatabaseFunction? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var function) ? function : null;
