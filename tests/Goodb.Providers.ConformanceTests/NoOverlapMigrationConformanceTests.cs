@@ -47,6 +47,33 @@ public sealed class NoOverlapMigrationConformanceTests
         + "(1, 1, 'a', '2027-01-01 10:00Z', '2027-01-01 12:00Z'), (2, 1, 'a', '2027-01-01 12:00Z', NULL), "
         + "(3, 2, 'a', '2027-01-01 10:00Z', '2027-01-01 12:00Z')";
 
+    private const string Leaves = """
+        create postgres::extension btree_gist
+        create module hotel
+
+        create entity Leave {
+          id: Int @primary
+          person: Int
+          first_day: Date
+          last_day: Date
+
+          rules { check(first_day <= last_day) }
+        }
+        """;
+
+    private const string OfDays =
+        "postgres::no_overlap(first_day, last_day, per: person, name: \"one\")";
+
+    private const string WithItsEnd =
+        "postgres::no_overlap(first_day, last_day, per: person, includes_end: true, name: \"one\")";
+
+    private const string RulesOfLeaves =
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        + "WHERE conrelid = 'hotel.leave'::regclass AND contype = 'x'";
+
+    private const string MadeWithItsEnd =
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '[]') WITH &&)";
+
     [Test]
     public async Task It_is_made_follows_its_names_and_goes()
     {
@@ -441,33 +468,6 @@ public sealed class NoOverlapMigrationConformanceTests
         }
     }
 
-    private const string Leaves = """
-        create postgres::extension btree_gist
-        create module hotel
-
-        create entity Leave {
-          id: Int @primary
-          person: Int
-          first_day: Date
-          last_day: Date
-
-          rules { check(first_day <= last_day) }
-        }
-        """;
-
-    private const string OfDays =
-        "postgres::no_overlap(first_day, last_day, per: person, name: \"one\")";
-
-    private const string WithItsEnd =
-        "postgres::no_overlap(first_day, last_day, per: person, includes_end: true, name: \"one\")";
-
-    private const string RulesOfLeaves =
-        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
-        + "WHERE conrelid = 'hotel.leave'::regclass AND contype = 'x'";
-
-    private const string MadeWithItsEnd =
-        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '[]') WITH &&)";
-
     [Test]
     public async Task One_with_its_end_is_made_and_another_without_it_takes_its_place()
     {
@@ -542,82 +542,72 @@ public sealed class NoOverlapMigrationConformanceTests
     }
 
     [Test]
-    [Arguments(WithItsEnd, MadeWithItsEnd, null)]
+    [Arguments(MadeWithItsEnd)]
     [Arguments(
-        WithItsEnd,
-        "EXCLUDE USING gist (daterange(first_day, last_day, '[]'::text) WITH &&, person WITH =)",
-        null
+        "EXCLUDE USING gist (daterange(first_day, last_day, '[]'::text) WITH &&, person WITH =)"
     )]
-    [Arguments(
-        WithItsEnd,
-        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day + 1) WITH &&)",
-        "(last_day + 1)"
-    )]
-    [Arguments(
-        WithItsEnd,
-        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '[)') WITH &&)",
-        "'[]'"
-    )]
-    [Arguments(
-        WithItsEnd,
-        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day) WITH &&)",
-        "'[]'"
-    )]
-    [Arguments(
-        WithItsEnd,
-        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '(]') WITH &&)",
-        "'(]'"
-    )]
-    [Arguments(OfDays, MadeWithItsEnd, "'[]'")]
-    public async Task Status_and_adopt_tell_the_bounds_of_a_block_of_SQL(
+    public async Task A_block_of_SQL_that_includes_the_end_is_the_rule(string made)
+    {
+        await using var adopting = await AppliedDatabase.CreateAsync();
+        string[] adopted = [Leaves, ByHand(made), $"alter entity Leave {{ adopt {WithItsEnd} }}"];
+        await AppliesAsync(adopting, adopted);
+
+        await using var changed = await AppliedDatabase.CreateAsync();
+        var added = await ChangedByHandAsync(changed, Leaves, WithItsEnd, made);
+
+        MigrationStatus[] said =
+        [
+            await IndexDrift.StatusAsync(adopting, adopted),
+            await IndexDrift.StatusAsync(changed, added),
+        ];
+
+        foreach (var status in said)
+        {
+            await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+            await Assert.That(status.Warnings).IsEmpty();
+        }
+    }
+
+    [Test]
+    [Arguments("<=", WithItsEnd, "daterange(first_day, last_day + 1)", "(last_day + 1)")]
+    [Arguments("<=", WithItsEnd, "daterange(first_day, last_day, '[)')", "'[]'")]
+    [Arguments("<=", WithItsEnd, "daterange(first_day, last_day)", "'[]'")]
+    [Arguments("<=", WithItsEnd, "daterange(first_day, last_day, '(]')", "'(]'")]
+    [Arguments("<", OfDays, "daterange(first_day, last_day, '[]')", "'[]'")]
+    public async Task A_block_of_SQL_with_other_bounds_is_another_rule(
+        string comparison,
         string rule,
-        string made,
-        string? said
+        string range,
+        string said
     )
     {
-        // What 'adopt' is of has the check that it needs in either case.
+        var made = $"EXCLUDE USING gist (person WITH =, {range} WITH &&)";
+
         var leaves = Leaves.Replace(
             "first_day <= last_day",
-            rule == OfDays ? "first_day < last_day" : "first_day <= last_day",
+            $"first_day {comparison} last_day",
             StringComparison.Ordinal
         );
 
-        var byHand = $"postgres::sql {{ ALTER TABLE hotel.leave ADD CONSTRAINT one {made}; }}";
-        string[] adopted = [leaves, byHand, $"alter entity Leave {{ adopt {rule} }}"];
+        await using var adopting = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(adopting, leaves, ByHand(made));
 
-        await using var database = await AppliedDatabase.CreateAsync();
-        await AppliesAsync(database, leaves, byHand);
-
-        var refusal = (await ApplyAsync(database, adopted)).Refusal;
-
-        // The same database, where the migrations made the rule of the file and a person made this one.
-        await using var drifted = await AppliedDatabase.CreateAsync();
-        string[] added = [leaves, $"alter entity Leave {{ add {rule} }}"];
-        await AppliesAsync(drifted, added);
-
-        await drifted.ExecuteAsync(
-            $"ALTER TABLE hotel.leave DROP CONSTRAINT one; ALTER TABLE hotel.leave ADD CONSTRAINT one {made}"
-        );
-
-        var status = await IndexDrift.StatusAsync(drifted, added);
-
-        if (said is null)
-        {
-            await Assert.That(refusal?.Message).IsNull();
-
-            var ofAdopted = await IndexDrift.StatusAsync(database, adopted);
-
-            foreach (var one in new[] { status, ofAdopted })
-            {
-                await Assert.That(one.Standing).IsEqualTo(Standing.UpToDate);
-                await Assert.That(one.Warnings).IsEmpty();
-            }
-
-            return;
-        }
+        var refusal = (
+            await ApplyAsync(
+                adopting,
+                leaves,
+                ByHand(made),
+                $"alter entity Leave {{ adopt {rule} }}"
+            )
+        ).Refusal;
 
         await Assert.That(refusal?.Code).IsEqualTo("ORM575");
         await Assert.That(refusal?.Message).Contains(said);
+
+        await using var changed = await AppliedDatabase.CreateAsync();
+        var added = await ChangedByHandAsync(changed, leaves, rule, made);
+        var status = await IndexDrift.StatusAsync(changed, added);
+
         await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(status.Divergences.Single().Code).IsEqualTo("ORM645");
         await Assert.That(status.Divergences.Single().Message).Contains(said);
@@ -653,6 +643,27 @@ public sealed class NoOverlapMigrationConformanceTests
                 .IsEqualTo(bounds == "'[]'" ? 0 : 1)
                 .Because(string.Join('\n', report.Notes));
         }
+    }
+
+    private static string ByHand(string made) =>
+        $"postgres::sql {{ ALTER TABLE hotel.leave ADD CONSTRAINT one {made}; }}";
+
+    // The migrations make the rule, and a person makes another constraint in its place.
+    private static async Task<string[]> ChangedByHandAsync(
+        AppliedDatabase database,
+        string leaves,
+        string rule,
+        string made
+    )
+    {
+        string[] added = [leaves, $"alter entity Leave {{ add {rule} }}"];
+        await AppliesAsync(database, added);
+
+        await database.ExecuteAsync(
+            $"ALTER TABLE hotel.leave DROP CONSTRAINT one; ALTER TABLE hotel.leave ADD CONSTRAINT one {made}"
+        );
+
+        return added;
     }
 
     private static async Task<ApplyReport> ApplyAsync(

@@ -18,6 +18,11 @@ public sealed class CreateNoOverlapTests
 
     private const string Check = "check(starts < ends)";
 
+    private const string OfDays = "postgres::no_overlap(starts, ends, per: room, name: \"one\")";
+
+    private const string WithItsEnd =
+        "postgres::no_overlap(starts, ends, per: room, includes_end: true, name: \"one\")";
+
     private static readonly string[] Rules =
     [
         "",
@@ -216,11 +221,6 @@ public sealed class CreateNoOverlapTests
 
         await Assert.That(string.Join("\n", diagnostics.Select(x => x.Message))).Contains(said);
     }
-
-    private const string OfDays = "postgres::no_overlap(starts, ends, per: room, name: \"one\")";
-
-    private const string WithItsEnd =
-        "postgres::no_overlap(starts, ends, per: room, includes_end: true, name: \"one\")";
 
     [Test]
     public async Task The_same_members_with_and_without_their_end_are_two_rules()
