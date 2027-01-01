@@ -327,6 +327,11 @@ internal static class AnnotationArguments
             return annotation.Arguments.Count == 0 ? null : "it takes no argument";
         }
 
+        if (definition.Name == AnnotationCatalog.Stored)
+        {
+            return StoredFault(annotation, target);
+        }
+
         // Whether the value is one of the member is for the schema validator to say.
         if (definition.Name == AnnotationCatalog.Default)
         {
@@ -379,4 +384,13 @@ internal static class AnnotationArguments
             ? "it takes a table, a 'schema:' or both"
             : null;
     }
+
+    private static string? StoredFault(Annotation annotation, AnnotationTarget target) =>
+        target.Kind == DeclarationKind.ComputedMember
+            ? annotation.Arguments.Count == 0
+                ? null
+                : "it takes no argument: the body is what the database keeps"
+            : annotation.Arguments is [{ Expression: not null }]
+                ? null
+                : "a migration writes what is kept, as in '@stored(paid_at ?? created_at)'";
 }

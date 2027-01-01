@@ -97,6 +97,16 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { IsPure = true };
             }
+            else if (definition.Name == AnnotationCatalog.Stored)
+            {
+                declared = declared with
+                {
+                    Stored = new DeclaredStorage(
+                        positional.FirstOrDefault()?.Expression,
+                        annotation.Location
+                    ),
+                };
+            }
             else if (definition.Name == AnnotationCatalog.Default)
             {
                 declared = declared with

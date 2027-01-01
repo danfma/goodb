@@ -21,9 +21,20 @@ internal sealed record IndexComputation(Expression? Expression, string? Problem)
     /// <summary>Whether the entity has no computed member of the name, and another one has.</summary>
     public bool IsOfNoMember { get; private init; }
 
+    /// <summary>One whose member is a column that the table keeps (116), which the index is over.</summary>
+    public static IndexComputation OfKeptMember { get; } =
+        new(null, null) { IsOfKeptMember = true };
+
+    /// <summary>Whether the member is a column that the table keeps.</summary>
+    public bool IsOfKeptMember { get; private init; }
+
     /// <summary>The members, and the parts of references, that the expression reads.</summary>
     public IEnumerable<string> NamesRead =>
         Expression?.DescendantsAndSelf().OfType<NameExpression>().Select(x => x.Path) ?? [];
+
+    /// <summary>The functions that the expression calls, of the database and of the language.</summary>
+    public IEnumerable<FunctionExpression> Calls =>
+        Expression?.DescendantsAndSelf().OfType<FunctionExpression>() ?? [];
 
     /// <param name="expression">It, whose own parentheses say nothing of the index.</param>
     public static IndexComputation Of(Expression expression) =>

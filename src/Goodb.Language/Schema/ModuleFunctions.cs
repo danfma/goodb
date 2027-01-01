@@ -31,7 +31,12 @@ internal static class ModuleFunctions
         TargetDatabase database
     )
     {
-        var given = ComputedIndexMembers.Resolved([.. files], convention, database);
+        // An index may be over a member that the table keeps (116).
+        var given = ComputedIndexMembers.Resolved(
+            KeptMembers.Resolved([.. files], convention, database),
+            convention,
+            database
+        );
 
         // The names alone are asked for here: no body is judged, so nothing is told of one.
         var project = new ProjectFunctions(given, TargetDatabase.Every, rows: null);
@@ -85,9 +90,13 @@ internal static class ModuleFunctions
         file
             .Entities.SelectMany(x =>
                 x.Properties.Select(y => y.Default?.Call)
+                    .Concat(x.Properties.Concat(x.KeptMembers).SelectMany(CallsOfKept))
                     .Concat(x.Indexes.SelectMany(y => y.Members).SelectMany(y => y.Calls))
             )
             .OfType<FunctionExpression>();
+
+    private static IEnumerable<FunctionExpression> CallsOfKept(PropertyModel member) =>
+        member.Kept?.Calls ?? [];
 
     private static EquatableArray<string> WrittenCalledBy(
         SchemaModel file,

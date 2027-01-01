@@ -27,10 +27,18 @@ internal static class TableLowering
         DeclaredFunctions functions
     )
     {
+        entity = entity.WithKeptColumns();
+
         var tableRef = EntityTables.Of(entity, schema, convention);
+        var members = EntityColumns.ConstraintMembers(entity, targets, convention);
 
         var ddlColumns = entity
-            .Properties.Select(p => ValueColumn(p, convention, sessions, functions))
+            .Properties.Select(p =>
+                ValueColumn(p, convention, sessions, functions) with
+                {
+                    Kept = KeptExpressionOf(p, entity, members, functions, convention),
+                }
+            )
             .ToList();
 
         var references = EntityColumns
@@ -55,8 +63,6 @@ internal static class TableLowering
                     })
             );
         }
-
-        var members = EntityColumns.ConstraintMembers(entity, targets, convention);
 
         var foreignKeys = ForeignKeys.Of(entity, targets, schema, convention);
 
@@ -516,6 +522,19 @@ internal static class TableLowering
             ColumnType = p.ColumnType,
         };
     }
+
+    private static IndexExpression? KeptExpressionOf(
+        PropertyModel member,
+        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
+        DeclaredFunctions functions,
+        NamingConvention convention
+    ) =>
+        member.Kept?.Expression is { } computation
+            ? IndexedExpression
+                .Of(entity, computation, members, functions, convention, RowValueHolder.Column)
+                .Expression
+            : null;
 
     private static SessionExpr? SessionDefaultOf(
         PropertyModel member,

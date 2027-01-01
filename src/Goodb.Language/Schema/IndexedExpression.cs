@@ -27,12 +27,14 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
     /// <param name="members">What an index of the entity may name.</param>
     /// <param name="functions">The functions that the module of the entity may call.</param>
     /// <param name="convention">How the project names its columns.</param>
+    /// <param name="holder">What is to hold the value, which a refusal names; an index where it is left out.</param>
     public static IndexedExpression Of(
         EntityModel entity,
         Expression expression,
         IReadOnlyList<PropertyModel> members,
         DeclaredFunctions functions,
-        NamingConvention convention
+        NamingConvention convention,
+        RowValueHolder? holder = null
     )
     {
         var problems = new List<DiagnosticInfo>();
@@ -44,7 +46,7 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
             return new IndexedExpression(null, problems.FirstOrDefault()?.Message);
         }
 
-        if (RefusalOf(value.Sql) is { } refusal)
+        if (RefusalOf(value.Sql, holder ?? RowValueHolder.Index) is { } refusal)
         {
             return new IndexedExpression(null, refusal);
         }
@@ -65,12 +67,12 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
         };
     }
 
-    /// <summary>Why no index is over what is computed, or null.</summary>
-    public static string? RefusalOf(SqlExpr sql)
+    /// <summary>Why no index is over what is computed, and no column keeps it, or null.</summary>
+    public static string? RefusalOf(SqlExpr sql, RowValueHolder holder)
     {
         if (ContainsAny<NowExpr>(sql))
         {
-            return "it reads 'now()', which is another instant each time, and an index keeps what it was made with";
+            return $"it reads 'now()', which is another instant each time, and {holder.Name} keeps what it was made with";
         }
 
         if (ContainsAny<InZoneExpr>(sql) || ContainsAny<InstantOfPlaceExpr>(sql))
@@ -85,12 +87,12 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
 
         if (SqlInspect.Any(sql, ReadsWithin))
         {
-            return "it reads inside a document or a collection, which no index is over; store the value in a member";
+            return $"it reads inside a document or a collection, which {holder.Name} does not take; store the value in a member";
         }
 
         if (SqlInspect.Any(sql, x => !IsTaken(x)))
         {
-            return "a part of what it computes is not taken in an index; store the value in a member";
+            return $"a part of what it computes is not taken in {holder.Name}; store the value in a member";
         }
 
         return ColumnsOf(sql).Count > 0 ? null : ReadsNoMember;

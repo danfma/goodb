@@ -337,12 +337,28 @@ internal static class AnnotationReader
         tokens.TakesIndexExpressions && tokens.Current.Kind == TokenKind.LeftParen;
 
     private static AnnotationArgument? ReadExpression(TokenStream tokens) =>
-        tokens.ReadExpressionOfIndex() is { } expression
-            ? new AnnotationArgument(null, ExpressionText.Of(expression), TokenKind.Identifier)
-            {
-                Expression = expression,
-            }
-            : null;
+        tokens.ReadExpressionOfIndex() is { } expression ? Written(expression) : null;
+
+    private static AnnotationArgument Written(Expression expression) =>
+        new(null, ExpressionText.Of(expression), TokenKind.Identifier) { Expression = expression };
+
+    // What '@stored' of a migration keeps (116), which is all that its parentheses hold.
+    private static bool ReadKept(TokenStream tokens, List<AnnotationArgument> arguments)
+    {
+        if (tokens.Current.Kind == TokenKind.RightParen)
+        {
+            return true;
+        }
+
+        if (tokens.ReadExpressionOfColumn() is not { } expression)
+        {
+            return false;
+        }
+
+        arguments.Add(Written(expression));
+
+        return true;
+    }
 
     private static bool StartsList(TokenStream tokens, string? name) =>
         name is AnnotationCatalog.Roles or AnnotationCatalog.Command or AnnotationCatalog.Force
@@ -558,6 +574,7 @@ internal static class AnnotationReader
     {
         var arguments = new List<AnnotationArgument>();
         var isOfAnIndex = AnnotationCatalog.ReadsAsAnIndex(name.Text);
+        var isKept = name.Text == AnnotationCatalog.Stored && tokens.TakesIndexExpressions;
 
         var condition =
             hasCondition || isOfAnIndex
@@ -566,17 +583,21 @@ internal static class AnnotationReader
 
         var isRead =
             condition.IsRead
-            && ReadArguments(
-                tokens,
-                arguments,
-                new ArgumentForms(
-                    name.Text,
-                    name.Text == AnnotationCatalog.Index
-                        || RemovedAnnotationNames.TakesDirection(name.Text),
-                    isOfAnIndex,
-                    isRule
-                ),
-                ref condition
+            && (
+                isKept
+                    ? ReadKept(tokens, arguments)
+                    : ReadArguments(
+                        tokens,
+                        arguments,
+                        new ArgumentForms(
+                            name.Text,
+                            name.Text == AnnotationCatalog.Index
+                                || RemovedAnnotationNames.TakesDirection(name.Text),
+                            isOfAnIndex,
+                            isRule
+                        ),
+                        ref condition
+                    )
             );
 
         // Before what is malformed is skipped, the cursor with it.

@@ -150,7 +150,7 @@ internal static class SchemaSnapshotEmitter
     {
         var marks = new List<string>();
 
-        if (column.IsGenerated)
+        if (column.IsGenerated || column.Kept is not null)
         {
             marks.Add("IsGenerated = true");
         }

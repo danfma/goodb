@@ -44,6 +44,9 @@ internal sealed record ColumnDef(
     /// <summary>The function of the database that gives the column of a row that names no value (066).</summary>
     public DatabaseCallExpr? CallDefault { get; init; }
 
+    /// <summary>What the database computes of the row and keeps in the column (116), or null for one that is written.</summary>
+    public IndexExpression? Kept { get; init; }
+
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 

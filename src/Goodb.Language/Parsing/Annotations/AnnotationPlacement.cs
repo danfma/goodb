@@ -25,6 +25,13 @@ internal static class AnnotationPlacement
                 ])
             );
 
+    // A migration writes the member as a column with its expression, and a schema as a member of an extension.
+    private static string? OfStored(AnnotationTarget target) =>
+        target.Kind == DeclarationKind.ComputedMember
+        || target is { Kind: DeclarationKind.Member, RepeatsConstraints: true }
+            ? null
+            : "'@stored' goes after the name or the type of a member that an 'extension' computes, as in 'moment @stored { … }'";
+
     private static string? OfPure(AnnotationTarget target) =>
         target.Kind switch
         {
@@ -54,6 +61,19 @@ internal static class AnnotationPlacement
         if (definition.Name == AnnotationCatalog.Pure)
         {
             return OfPure(target);
+        }
+
+        if (definition.Name == AnnotationCatalog.Stored)
+        {
+            return OfStored(target);
+        }
+
+        // That of a column type is told as of every body, which has none.
+        if (target.Kind == DeclarationKind.ComputedMember)
+        {
+            return definition.Name is AnnotationCatalog.Column or AnnotationCatalog.ColumnType
+                ? null
+                : $"'@{definition.Name}' does not go on a computed member, which takes '@stored' and '@column(\"…\")'";
         }
 
         if (

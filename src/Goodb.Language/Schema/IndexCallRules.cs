@@ -16,6 +16,11 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class IndexCallRules
 {
+    private const string ComputedInAQuery =
+        "SQLite computes a part of it in a query of its own, as the comparison of a Decimal or 'ends_with'";
+
+    private const string JsonTextHasNoOrder = "PostgreSQL cannot order or compare a JsonText";
+
     /// <summary><c>ORM508</c> for each call that the rules refuse.</summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
@@ -29,12 +34,17 @@ internal static class IndexCallRules
         {
             foreach (var member in index.Include.Where(x => x.Computed is not null))
             {
-                yield return member.Computed!.IsOfNoMember
+                if (member.Computed!.IsOfKeptMember)
+                {
+                    continue;
+                }
+
+                yield return member.Computed.IsOfNoMember
                     ? UnknownMember(entity, member)
                     : IndexRules.Unusable(
                         entity,
                         member,
-                        "it is computed, and 'include:' keeps the columns of members"
+                        "it is computed, and 'include:' keeps the columns of members; '@stored' makes it one"
                     );
             }
 
@@ -71,6 +81,15 @@ internal static class IndexCallRules
         TargetDatabase database
     )
     {
+        if (member.Computed is { IsOfKeptMember: true })
+        {
+            return
+                entity.KeptMember(member.Name) is { DslType: "JsonText" }
+                && !database.IsSqliteAlone()
+                ? JsonTextHasNoOrder
+                : null;
+        }
+
         if (member.Computed is { } computed)
         {
             return computed.Expression is { } computation
@@ -78,7 +97,7 @@ internal static class IndexCallRules
                     entity,
                     index,
                     computation,
-                    EntityColumns.ConstraintMembers(entity, targets, convention),
+                    EntityColumns.ConstraintMembers(entity.WithKeptColumns(), targets, convention),
                     functions,
                     convention,
                     database
@@ -120,12 +139,13 @@ internal static class IndexCallRules
 
         if (computed.Type == GoodbType.JsonText && !database.IsSqliteAlone())
         {
-            return "PostgreSQL cannot order or compare a JsonText";
+            return JsonTextHasNoOrder;
         }
 
         if (IsOnSqlite(index, database) && SqliteRenderer.Instance.HoldsQuery(expression.Sql))
         {
-            return "SQLite computes a part of it in a query of its own, as the comparison of a Decimal or 'ends_with', and no index holds one; "
+            return ComputedInAQuery
+                + ", and no index holds one; "
                 + (
                     index.IsUnique
                         ? "store what it computes in a member"
@@ -133,10 +153,54 @@ internal static class IndexCallRules
                 );
         }
 
+        return CalledBy(expression.Sql)
+            .Select(x => ProblemOfNames(x, index, database))
+            .FirstOrDefault(x => x is not null);
+    }
+
+    /// <summary>
+    /// Why a database of the project cannot keep what the expression gives in a column of the table (116), or null.
+    /// </summary>
+    public static string? ProblemOfColumn(
+        EntityModel entity,
+        Expression computation,
+        IReadOnlyList<PropertyModel> members,
+        DeclaredFunctions functions,
+        NamingConvention convention,
+        TargetDatabase database
+    )
+    {
+        var computed = IndexedExpression.Of(
+            entity,
+            computation,
+            members,
+            functions,
+            convention,
+            RowValueHolder.Column
+        );
+
+        if (computed.Expression is not { } expression)
+        {
+            return computed.Problem;
+        }
+
+        if (!database.IsPostgreSqlAlone() && SqliteRenderer.Instance.HoldsQuery(expression.Sql))
+        {
+            return ComputedInAQuery + ", and no column of SQLite keeps one; leave '@stored' out";
+        }
+
+        return KeptColumnType.ProblemOf(expression.Sql, computed.Type)
+            ?? CalledBy(expression.Sql)
+                .Select(x => ProblemOfNames(x, database))
+                .FirstOrDefault(x => x is not null);
+    }
+
+    private static List<DatabaseFunction> CalledBy(SqlExpr sql)
+    {
         var called = new List<DatabaseFunction>();
 
         SqlInspect.Any(
-            expression.Sql,
+            sql,
             x =>
             {
                 if (x is DatabaseCallExpr call)
@@ -148,9 +212,22 @@ internal static class IndexCallRules
             }
         );
 
-        return called
-            .Select(x => ProblemOfNames(x, index, database))
-            .FirstOrDefault(x => x is not null);
+        return called;
+    }
+
+    // What one of the databases of the project could not make the column of, for the lack of the function.
+    private static string? ProblemOfNames(DatabaseFunction function, TargetDatabase database)
+    {
+        var lacking =
+            !database.IsSqliteAlone() && function.NameIn(DatabaseName.PostgreSql) is null
+                ? "PostgreSQL"
+            : !database.IsPostgreSqlAlone() && function.NameIn(DatabaseName.Sqlite) is null
+                ? "SQLite"
+            : null;
+
+        return lacking is null
+            ? null
+            : $"'{function.Name}' has no name on {lacking}, where the column is made too; give it one in its declaration";
     }
 
     // What no database could make, for the lack of the function.

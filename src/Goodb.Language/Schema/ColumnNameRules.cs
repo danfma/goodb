@@ -21,7 +21,9 @@ internal static class ColumnNameRules
         TargetDatabase database
     ) =>
         InheritedProblems.ToldOnce(
-            CollectionTables.Beside(entities.Where(x => !x.IsTemplate)),
+            CollectionTables.Beside(
+                entities.Where(x => !x.IsTemplate).Select(x => x.WithKeptColumns())
+            ),
             x =>
                 FindColumnCollisions(x, targets, convention, database)
                     .Concat(

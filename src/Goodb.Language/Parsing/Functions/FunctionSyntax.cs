@@ -102,7 +102,11 @@ internal sealed class FunctionSyntax
         }
 
         var result =
-            _tokens.Current.Kind == TokenKind.Colon && !_tokens.StartsNewLine ? ReadResult() : null;
+            _tokens.Current.Kind == TokenKind.Colon && !_tokens.StartsNewLine
+                ? ReadResultType()
+                : null;
+
+        var kept = ReadKept(name.Text, type);
 
         if (_tokens.Current.Kind == TokenKind.Equals)
         {
@@ -144,8 +148,54 @@ internal sealed class FunctionSyntax
         _tokens.Covered(name, name);
         _tokens.Said?.EndUnit();
 
-        return member;
+        return member with
+        {
+            Kept = kept,
+        };
     }
+
+    // What '@stored' and the '@column' beside it say (116), after the name of a member or after its type.
+    private KeptMember? ReadKept(string member, ExtendedType type)
+    {
+        var target = new AnnotationTarget(DeclarationKind.ComputedMember, member);
+        var annotations = AnnotationReader.ReadForMember(_tokens);
+        var declared = DeclarationAnnotations.Read(_tokens, annotations, target);
+
+        if (declared.ColumnType is { } columnType)
+        {
+            Refuse(columnType.Location, ColumnTypeOfABody("a computed member"));
+        }
+
+        if (declared.Stored is { } stored)
+        {
+            if (!type.HasRows)
+            {
+                RefuseKept(
+                    stored.Location,
+                    "it is of a value and not of a row, so no table has it"
+                );
+
+                return null;
+            }
+
+            return new KeptMember(declared.Column, stored.Location);
+        }
+
+        var named = annotations.FirstOrDefault(x => x.Name == AnnotationCatalog.Column);
+
+        if (declared.Column is not null && named is not null)
+        {
+            RefuseKept(
+                named.Location,
+                "'@column' names the column of a member that the database keeps; write '@stored' beside it"
+            );
+        }
+
+        return null;
+    }
+
+    private void RefuseKept(LocationInfo location, string problem) =>
+        Refuse(DiagnosticDescriptors.InvalidStoredMember, location, _function, problem);
 
     private void SkipParameters()
     {
@@ -426,23 +476,30 @@ internal sealed class FunctionSyntax
     private static string ColumnTypeOfABody(string what) =>
         $"{what} has '@postgres::column_type', which is of a function of the database alone";
 
-    private FunctionResult? ReadResult()
+    private FunctionResult? ReadResultType()
     {
         if (!_tokens.Expect(TokenKind.Colon, "':' and the type of the result"))
         {
             return null;
         }
 
-        var typeAt = _tokens.LocationOf(_tokens.Current);
+        return ReadType("the result", takesCollection: false) is var (type, canBeNull)
+            ? new FunctionResult(type, canBeNull, ColumnType: null)
+            : null;
+    }
 
-        if (ReadType("the result", takesCollection: false) is not var (type, canBeNull))
+    private FunctionResult? ReadResult()
+    {
+        var typeAt = _tokens.LocationOf(_tokens.Peek);
+
+        if (ReadResultType() is not { } result)
         {
             return null;
         }
 
         var columnType = ReadColumnType(
             _function,
-            type,
+            result.DslType,
             $"The result of function '{_function}'",
             inParentheses: false
         );
@@ -452,7 +509,10 @@ internal sealed class FunctionSyntax
             _ofTheDatabaseAlone.Add((typeAt, ColumnTypeOfABody("the result")));
         }
 
-        return new FunctionResult(type, canBeNull, columnType);
+        return result with
+        {
+            ColumnType = columnType,
+        };
     }
 
     // The '@postgres::column_type' after the type of a parameter or of the result, with the rules of a member (044).

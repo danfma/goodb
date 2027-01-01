@@ -19,6 +19,8 @@ internal sealed class IndexedRowScope(
     List<DiagnosticInfo> diagnostics
 ) : PredicateScope(diagnostics)
 {
+    private readonly UnitScope _row = row;
+
     /// <summary>Whether a unit computes a part of the body once, in a place of its own, which no index is over.</summary>
     public bool HoldsAValue { get; private set; }
 
@@ -28,13 +30,16 @@ internal sealed class IndexedRowScope(
 
     protected override TargetDatabase Database => database;
 
-    public override Operand? Name(NameExpression name) => row.Name(name);
+    public override Operand? Name(NameExpression name) => _row.Name(name);
 
-    public override bool EndsInValueMember(NameExpression name) => row.EndsInValueMember(name);
+    public override SqlExpr? KeptColumnOf(NameExpression row, string member) =>
+        _row.KeptColumnOf(row, member);
 
-    public override bool IsKey(Expression expression) => row.IsKey(expression);
+    public override bool EndsInValueMember(NameExpression name) => _row.EndsInValueMember(name);
 
-    public override GoodbType? JsonTypeOf(Expression receiver) => row.JsonTypeOf(receiver);
+    public override bool IsKey(Expression expression) => _row.IsKey(expression);
+
+    public override GoodbType? JsonTypeOf(Expression receiver) => _row.JsonTypeOf(receiver);
 
     public override Operand? Parameter(ParameterExpression parameter) => null;
 

@@ -462,7 +462,26 @@ internal sealed class TokenStream
     /// The expression of an index in a migration (106), from its <c>(</c>, or <see langword="null"/> after reporting why there
     /// is none. Its texts are those of a schema.
     /// </summary>
-    public Expression? ReadExpressionOfIndex()
+    public Expression? ReadExpressionOfIndex() =>
+        ReadExpressionOfRow(
+            DiagnosticDescriptors.InvalidIndexOption,
+            reader: "an index",
+            "an index is over what one row gives, without an aggregate, a session value or the clock of a time zone"
+        );
+
+    /// <summary>The expression of a column that the database keeps, in a migration (116), as that of an index.</summary>
+    public Expression? ReadExpressionOfColumn() =>
+        ReadExpressionOfRow(
+            DiagnosticDescriptors.MigrationSyntaxError,
+            reader: "a kept column",
+            "a kept column holds what its row gives, without an aggregate, a session value or the clock of a time zone"
+        );
+
+    private Expression? ReadExpressionOfRow(
+        DiagnosticDescriptor descriptor,
+        string reader,
+        string unwritable
+    )
     {
         var parser = new ExpressionParser(
             _filePath,
@@ -480,9 +499,9 @@ internal sealed class TokenStream
             IsOfAMigration = true,
             HasSession = false,
             NestedQueryRefusal = new NestedQueryRefusal(
-                DiagnosticDescriptors.InvalidIndexOption,
-                "an index reads the members of its row, and no query",
-                "an index reads the members of its row, and aggregates nothing"
+                descriptor,
+                $"{reader} reads the members of its row, and no query",
+                $"{reader} reads the members of its row, and aggregates nothing"
             ),
         };
 
@@ -497,11 +516,7 @@ internal sealed class TokenStream
 
         if (!ExpressionText.IsWritable(expression))
         {
-            Report(
-                DiagnosticDescriptors.InvalidIndexOption,
-                expression.Location,
-                "an index is over what one row gives, without an aggregate, a session value or the clock of a time zone"
-            );
+            Report(descriptor, expression.Location, unwritable);
 
             return null;
         }

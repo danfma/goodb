@@ -12,6 +12,11 @@ internal sealed record FunctionLet(string Name, Expression Value, LocationInfo L
 /// <param name="CanBeNull">Whether it was declared with <c>?</c>.</param>
 internal sealed record DeclaredResult(string DslType, bool CanBeNull);
 
+/// <summary>That the database keeps what a computed member gives, as <c>@stored</c> says (116).</summary>
+/// <param name="Column">The column that <c>@column</c> names, or null for that of the convention.</param>
+/// <param name="Location">Where <c>@stored</c> stands.</param>
+internal sealed record KeptMember(string? Column, LocationInfo Location);
+
 /// <summary>
 /// A function that a module writes in GoodbQL (103). The build writes its body where it is called, so neither the
 /// database nor a migration knows of it. A member that an <c>extension</c> computes of a value (106) is one too, with
@@ -43,6 +48,9 @@ internal sealed record WrittenFunction(
 
     /// <summary>Whether it is a computed member of a row.</summary>
     public bool IsOfRows => Extends is { HasRows: true };
+
+    /// <summary>How the database keeps it, where it is a computed member that is a column too (116); else null.</summary>
+    public KeptMember? Kept { get; init; }
 
     /// <summary>What it is read by after a value or a row, where it is a computed member.</summary>
     public string MemberName => Name.Substring(Name.LastIndexOf('.') + 1);

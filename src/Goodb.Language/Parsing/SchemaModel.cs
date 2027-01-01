@@ -265,6 +265,13 @@ internal sealed record EntityModel(
     /// </summary>
     public bool LacksMembers { get; init; }
 
+    /// <summary>
+    /// The computed members that its table keeps (116), each as its column. They are no member of its type, so that what
+    /// reads or writes the whole entity has none of them; <see cref="Schema.KeptMembers.WithKeptColumns"/> has them as its
+    /// table does.
+    /// </summary>
+    public EquatableArray<PropertyModel> KeptMembers { get; init; } = new([]);
+
     /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
 
@@ -399,6 +406,12 @@ internal sealed record PropertyModel(
     /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
     public bool IsGenerated { get; init; }
 
+    /// <summary>
+    /// What the database computes and keeps in the column (116), over the members of the entity; null for a column that
+    /// is written. Nobody writes one that has it.
+    /// </summary>
+    public IndexComputation? Kept { get; init; }
+
     /// <summary>The value of <c>@default</c>, or null without one.</summary>
     public MemberDefault? Default { get; init; }
 
@@ -427,7 +440,7 @@ internal sealed record PropertyModel(
 
     /// <summary>Who writes the member when a command does not.</summary>
     public MemberFill Fill =>
-        IsGenerated ? MemberFill.Database
+        IsGenerated || Kept is not null ? MemberFill.Database
         : IsConcurrency ? MemberFill.Version
         : Default is not null || IsValueCollection ? MemberFill.Default
         : MemberFill.None;

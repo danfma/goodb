@@ -80,6 +80,9 @@ internal sealed record IndexMember(string Name, bool Descending, LocationInfo Lo
     /// <summary>The same as the name of a member that an extension computes.</summary>
     public IndexMember ComputedAs(IndexComputation computed) => this with { Computed = computed };
 
+    /// <summary>The same as the name of a member that has a column, as a computed one that is kept does (116).</summary>
+    public IndexMember AsColumn() => this with { Computed = null };
+
     /// <summary>The same with another call in place of its own.</summary>
     public IndexMember With(FunctionExpression call) =>
         this with

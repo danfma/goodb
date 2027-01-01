@@ -837,6 +837,41 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <inheritdoc />
     public override Operand? PresenceOfRow(NameExpression row)
     {
+        if (ReachedBy(row) is not { } reached)
+        {
+            return null;
+        }
+
+        if (PresenceColumn(reached.Entity) is not var (column, stored))
+        {
+            Report(
+                DiagnosticDescriptors.InvalidCollectionUse,
+                row.Location,
+                $"'{row.Path}' has no required member that says whether the row is there, which a computed member asks here"
+            );
+
+            return null;
+        }
+
+        return ColumnOf(reached, column, stored, row.Location) is { } read
+            ? new Operand(read, stored.Value) { Absence = Absence.Possible }
+            : null;
+    }
+
+    /// <inheritdoc />
+    public override SqlExpr? KeptColumnOf(NameExpression row, string member) =>
+        ReachedBy(row) is { } reached && reached.Entity.Model.KeptMember(member) is { } kept
+            ? ColumnOf(
+                reached,
+                EntityColumns.ValueColumn(kept, unit.Convention),
+                kept.Stored,
+                row.Location
+            )
+            : null;
+
+    // The row that a path ends at, whose every step but the first is a reference.
+    private ReachedRow? ReachedBy(NameExpression row)
+    {
         if (Row(row.Segments[0].Text) is not { } first)
         {
             return null;
@@ -862,28 +897,26 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             owner = target;
         }
 
-        if (PresenceColumn(owner) is not var (column, stored))
-        {
-            Report(
-                DiagnosticDescriptors.InvalidCollectionUse,
-                row.Location,
-                $"'{row.Path}' has no required member that says whether the row is there, which a computed member asks here"
-            );
+        return new ReachedRow(first, hops, owner);
+    }
 
+    // The column of that row, which is joined for it; null after saying that it cannot be.
+    private ColumnExpr? ColumnOf(
+        ReachedRow reached,
+        string column,
+        StoredType stored,
+        LocationInfo location
+    )
+    {
+        if (AddNavigationJoins(reached.Hops, reached.First, location) is not { } alias)
+        {
             return null;
         }
 
-        if (AddNavigationJoins(hops, first, row.Location) is not { } alias)
-        {
-            return null;
-        }
+        var qualifier =
+            QualifiesRoot || !reached.First.IsRoot || reached.Hops.Count > 0 ? alias : null;
 
-        var qualifier = QualifiesRoot || !first.IsRoot || hops.Count > 0 ? alias : null;
-
-        return new Operand(new ColumnExpr(qualifier, column, stored), stored.Value)
-        {
-            Absence = Absence.Possible,
-        };
+        return new ColumnExpr(qualifier, column, stored);
     }
 
     // What a name reads from the columns of a reference, which the row that refers holds itself: a reference key
@@ -3110,6 +3143,16 @@ internal sealed record ComputedRead(
     FunctionInModule Member,
     bool CanBeMissing,
     IReadOnlyList<LocationInfo?> Declarations
+);
+
+/// <summary>The row that a path ends at.</summary>
+/// <param name="First">The row that the path starts from.</param>
+/// <param name="Hops">The references followed from it.</param>
+/// <param name="Entity">The entity of the last one.</param>
+internal sealed record ReachedRow(
+    RowSymbol First,
+    IReadOnlyList<NavigationHop> Hops,
+    CatalogEntity Entity
 );
 
 /// <summary>The columns of a reference that a name reads from the row that refers.</summary>

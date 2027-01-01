@@ -227,6 +227,10 @@ internal sealed class FunctionBodyScope(
     public override Operand? PresenceOfRow(NameExpression row) =>
         InCaller(row) is { } ofTheRow ? caller.PresenceOfRow(ofTheRow) : null;
 
+    /// <inheritdoc />
+    public override SqlExpr? KeptColumnOf(NameExpression row, string member) =>
+        InCaller(row) is { } ofTheRow ? caller.KeptColumnOf(ofTheRow, member) : null;
+
     // The name by which the scope of the read has what the body reads of its row, or null for any other name.
     private NameExpression? InCaller(NameExpression name) =>
         !function.IsOfRows || !BodyRow.IsReadBy(name) ? null

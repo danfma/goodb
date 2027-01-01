@@ -615,7 +615,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     projectEntities.Settings
                 );
 
-                var ofRows = RowMemberNameRules.Problems([.. allSchemas], projectEntities);
+                var ofRows = RowMemberNameRules
+                    .Problems([.. allSchemas], projectEntities)
+                    .Concat(KeptMemberRules.Problems([.. allSchemas], projectEntities));
 
                 foreach (var diagnostic in clashes.Concat(ofRows))
                 {

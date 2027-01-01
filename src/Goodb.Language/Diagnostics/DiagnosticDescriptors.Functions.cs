@@ -121,4 +121,14 @@ internal static partial class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM710 — a computed member that the database cannot keep (116).</summary>
+    public static readonly DiagnosticDescriptor InvalidStoredMember = new(
+        id: "ORM710",
+        title: "Computed member that the database cannot keep",
+        messageFormat: "The database cannot keep '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

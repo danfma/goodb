@@ -1,0 +1,244 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Feature 116: a computed member that the database keeps in a column.</summary>
+public sealed class StoredMemberTests
+{
+    private const string Payment = """
+        module shop
+
+        function plain(value: String): String = "plain"
+        function server_only(value: String): String = postgres::"server_only"
+
+        entity Shop { id: Int @primary; name: String }
+
+        entity Payment {
+          id: Int @primary
+          tenant_id: Int
+          total: Decimal(12, 2)
+          fee: Decimal?
+          amount: Int
+          code: String
+          note: String?
+          tag: String @postgres::column_type("citext")
+          paid_at: DateTime?
+          created_at: DateTime
+          shop: Shop
+          rules { RULES }
+        }
+
+        """;
+
+    private const string Moment =
+        "extension Payment { moment @stored { this.paid_at ?? this.created_at } }\n";
+
+    [Test]
+    [Arguments(
+        "moment @stored { this.paid_at ?? this.created_at }",
+        "\"moment\" timestamptz GENERATED ALWAYS AS (COALESCE(\"paid_at\", \"created_at\")) STORED NOT NULL"
+    )]
+    [Arguments(
+        "moment: DateTime @stored { this.paid_at ?? this.created_at }",
+        "\"moment\" timestamptz GENERATED ALWAYS AS (COALESCE(\"paid_at\", \"created_at\")) STORED NOT NULL"
+    )]
+    [Arguments(
+        "moment @stored @column(\"at\") { this.paid_at ?? this.created_at }",
+        "\"at\" timestamptz GENERATED ALWAYS AS (COALESCE(\"paid_at\", \"created_at\")) STORED NOT NULL"
+    )]
+    [Arguments(
+        "net @stored { this.total - this.fee }",
+        "\"net\" numeric GENERATED ALWAYS AS (\"total\" - \"fee\") STORED,"
+    )]
+    [Arguments(
+        "doubled @stored { this.amount * 2 } again @stored { this.doubled + 1 }",
+        "\"again\" integer GENERATED ALWAYS AS ((\"amount\" * 2) + 1) STORED NOT NULL"
+    )]
+    [Arguments(
+        "of_shop @stored { this.shop.id * 2 }",
+        "GENERATED ALWAYS AS (\"shop_id\" * 2) STORED"
+    )]
+    public async Task The_table_has_the_column(string members, string expected)
+    {
+        var extension = $"extension Payment {{ {members} }}";
+
+        await Assert.That(Said(extension)).IsEqualTo(string.Empty);
+        await Assert.That(Generated(extension)).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("late @stored { this.created_at < now() }", "now()")]
+    [Arguments("fixed @stored { 42 }", "same value")]
+    [Arguments("dear @stored { this.total > 10 }", "SQLite")]
+    [Arguments("there @stored { server_only(this.code) }", "SQLite")]
+    [Arguments("lower_tag @stored { this.tag + \"x\" }", "citext")]
+    [Arguments(
+        "local @stored { (this.created_at in zone \"America/Sao_Paulo\").date }",
+        "time zone"
+    )]
+    public async Task What_no_column_keeps_is_refused(string member, string why)
+    {
+        var said = Said($"extension Payment {{ {member} }}");
+
+        await Assert.That(said).StartsWith("ORM710");
+        await Assert.That(said).DoesNotContain("\n");
+        await Assert.That(said).Contains(why);
+    }
+
+    [Test]
+    [Arguments(
+        "@materialized\nview Sold { from p in Payment select { p.id; p.amount } }",
+        "Sold",
+        "view"
+    )]
+    [Arguments("external entity Old { id: Int @primary; amount: Int }", "Old", "external")]
+    public async Task What_has_no_table_of_the_module_is_refused(
+        string declaration,
+        string owner,
+        string why
+    )
+    {
+        var said = Said(
+            $"{declaration}\nextension {owner} {{ twice @stored {{ this.amount * 2 }} }}"
+        );
+
+        await Assert.That(said).StartsWith("ORM710");
+        await Assert.That(said).Contains(why);
+    }
+
+    [Test]
+    [Arguments("extension Int { twice @stored { this * 2 } }", "ORM710")]
+    [Arguments("extension Payment { twice @stored(1) { this.amount * 2 } }", "no argument")]
+    [Arguments("extension Payment { twice @column(\"t\") { this.amount * 2 } }", "@stored")]
+    [Arguments("extension Payment { twice @unique { this.amount * 2 } }", "@unique")]
+    [Arguments("entity Other { id: Int @primary; size: Int @stored }", "@stored")]
+    [Arguments(
+        "extension Payment { twice @stored @column(\"code\") { this.amount * 2 } }",
+        "ORM013"
+    )]
+    public async Task The_annotation_goes_where_a_column_can_be(string text, string expected)
+    {
+        var said = Said(text);
+
+        await Assert.That(said).Contains(expected);
+        await Assert.That(said).DoesNotContain("\n");
+    }
+
+    [Test]
+    public async Task The_entity_of_another_module_is_refused()
+    {
+        var said = Filled.DiagnosticsOfSchemas(
+            ("schema/shop.goql", "module shop\nentity Sale { id: Int @primary; total: Int }"),
+            (
+                "schema/report.goql",
+                "module report\nextension shop.Sale { twice @stored { this.total * 2 } }"
+            )
+        );
+
+        await Assert.That(string.Join("\n", said)).StartsWith("ORM710");
+    }
+
+    [Test]
+    public async Task A_trait_gives_its_entities_the_column()
+    {
+        const string schema =
+            "module shop\n"
+            + "trait Priced { total: Int }\n"
+            + "extension Priced { twice @stored { this.total * 2 } }\n"
+            + "entity Sale extending Priced { id: Int @primary }\n"
+            + "entity Item extending Priced { id: Int @primary }\n";
+
+        await Assert.That(string.Join("\n", Filled.Diagnostics(schema))).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(Plain(Filled.Generated(schema, "")).Split("(\"total\" * 2) STORED").Length)
+            .IsGreaterThanOrEqualTo(5);
+    }
+
+    [Test]
+    [Arguments(
+        "index(tenant_id, moment);",
+        "\"payment_tenant_id_moment_idx\" ON \"shop\".\"payment\" (\"tenant_id\", \"moment\")"
+    )]
+    [Arguments(
+        "unique(tenant_id, moment);",
+        "CONSTRAINT \"payment_tenant_id_moment_key\" UNIQUE (\"tenant_id\", \"moment\")"
+    )]
+    [Arguments("postgres::index(tenant_id, include: (moment));", "INCLUDE (\"moment\")")]
+    [Arguments("index(later);", "((\"moment\" > ")]
+    public async Task An_index_is_over_the_column(string rule, string expected)
+    {
+        var extension =
+            Moment + "extension Payment { later { this.moment > \"2026-01-01T00:00:00Z\" } }\n";
+
+        await Assert.That(Said(extension, rule)).IsEqualTo(string.Empty);
+        await Assert.That(Generated(extension, rule)).Contains(expected);
+    }
+
+    [Test]
+    public async Task What_reads_the_member_reads_the_column()
+    {
+        const string query =
+            "query recent(tenant: Int) { from p in Payment where p.tenant_id == tenant && p.moment > \"2026-01-01T00:00:00Z\" "
+            + "order by p.moment descending select { p.id; p.moment } }";
+
+        var generated = Generated(Moment + query);
+
+        await Assert.That(Said(Moment + query)).IsEqualTo(string.Empty);
+        await Assert.That(generated).Contains("ORDER BY \"p\".\"moment\" DESC");
+        await Assert.That(generated).Contains("SELECT \"p\".\"id\", \"p\".\"moment\"");
+    }
+
+    // The type of the entity, what it selects and what it writes are those of the same member without '@stored'.
+    [Test]
+    public async Task The_entity_and_what_writes_it_have_no_such_member()
+    {
+        const string units =
+            "query all() { from p in Payment select p }\n"
+            + "mutation pay(id: Int, at: DateTime) { update p in Payment where p.id == id { p.paid_at = at } select p }\n";
+
+        var kept = Generated(Moment + units);
+        var computed = Generated(Moment.Replace(" @stored", "") + units);
+
+        await Assert.That(WithoutTheTable(kept)).IsEqualTo(WithoutTheTable(computed));
+    }
+
+    [Test]
+    public async Task Nobody_writes_it()
+    {
+        const string write =
+            "mutation pay(id: Int, at: DateTime) { update p in Payment where p.id == id { p.moment = at } }";
+
+        await Assert.That(Said(Moment + write)).IsNotEqualTo(string.Empty);
+        await Assert
+            .That(Said(Moment + write))
+            .IsEqualTo(Said(Moment.Replace(" @stored", "") + write));
+    }
+
+    private static string WithoutTheTable(string generated) =>
+        string.Join(
+            "\n",
+            generated
+                .Split('\n')
+                .Where(x =>
+                    !x.Contains("CREATE TABLE", StringComparison.Ordinal)
+                    // The snapshot of the table has its columns too.
+                    && !x.Contains("Member = \"moment\"", StringComparison.Ordinal)
+                    // The sources are there as they are written.
+                    && !x.Contains("new(\"schema/", StringComparison.Ordinal)
+                )
+        );
+
+    private static string Said(string text, string rules = "index(tenant_id, amount);") =>
+        string.Join("\n", Filled.Diagnostics(Schema(rules), text));
+
+    private static string Generated(string text, string rules = "index(tenant_id, amount);") =>
+        Plain(Filled.Generated(Schema(rules), text));
+
+    private static string Plain(string generated) =>
+        generated.Replace("\\\"", "\"").Replace("\"\"", "\"");
+
+    private static string Schema(string rules) => Payment.Replace("RULES", rules);
+}

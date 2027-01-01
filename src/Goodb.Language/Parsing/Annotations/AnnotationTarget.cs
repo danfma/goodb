@@ -36,6 +36,9 @@ internal enum DeclarationKind
 
     /// <summary>A function that is written in GoodbQL (103).</summary>
     WrittenFunction,
+
+    /// <summary>A member that an <c>extension</c> computes (106).</summary>
+    ComputedMember,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

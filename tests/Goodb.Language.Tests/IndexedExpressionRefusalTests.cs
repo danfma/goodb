@@ -18,7 +18,10 @@ public sealed class IndexedExpressionRefusalTests
     public async Task What_reads_a_document_is_told_so() =>
         await Assert
             .That(
-                IndexedExpression.RefusalOf(new MapItemExpr(Column, new NullExpr(), GoodbType.Int))
+                IndexedExpression.RefusalOf(
+                    new MapItemExpr(Column, new NullExpr(), GoodbType.Int),
+                    RowValueHolder.Index
+                )
             )
             .Contains("inside a document or a collection");
 
@@ -35,7 +38,7 @@ public sealed class IndexedExpressionRefusalTests
             }
         )
         {
-            var refusal = IndexedExpression.RefusalOf(sql);
+            var refusal = IndexedExpression.RefusalOf(sql, RowValueHolder.Index);
 
             await Assert.That(refusal).IsNotNull();
             await Assert.That(refusal!).DoesNotContain("document");

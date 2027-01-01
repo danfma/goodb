@@ -522,6 +522,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var definition = Quote(column.Name) + " " + ColumnTypeName(column);
 
+        if (KeptExpression(column) is { } kept)
+        {
+            definition += " GENERATED ALWAYS AS (" + kept + ") STORED";
+        }
+
         if (column.NotNull)
         {
             definition += " NOT NULL";
@@ -533,6 +538,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return ColumnDefaultOf(column) is { } value ? definition + " DEFAULT " + value : definition;
     }
+
+    /// <summary>What the database computes and keeps in the column (116), or null for a column that is written.</summary>
+    public string? KeptExpression(ColumnDef column) =>
+        column.Kept is { } kept ? RenderExpr(kept.Sql, numbered: false) : null;
 
     /// <summary>Empty for a database without policies.</summary>
     protected virtual string RenderAddPolicy(AddPolicyStatement add) => string.Empty;

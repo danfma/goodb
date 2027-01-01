@@ -283,6 +283,19 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
+        // The one place that says whether a read is of the column that the table keeps (116) or of the body.
+        if (scope.KeptColumnOf(row.Name, member.Function.MemberName) is { } column)
+        {
+            return FunctionBodyScope.Named(
+                new Operand(column, type),
+                type,
+                Absence.If(canBeMissing || judged.ResultCanBeNull)
+            ) with
+            {
+                IsBody = true,
+            };
+        }
+
         if (Body(member, judged, type, NoArguments, location, row) is not { } result)
         {
             return null;

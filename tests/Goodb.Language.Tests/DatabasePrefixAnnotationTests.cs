@@ -95,7 +95,7 @@ public sealed class DatabasePrefixAnnotationTests
                 $"Unknown annotation '@postgres::{name}'; the annotations are '@check', '@checked_at', '@column', "
                     + "'@column_type', '@concurrency', '@csharp', '@default', '@foreign_key', '@generated', '@index', '@length', '@materialized', '@max', '@max_exclusive', "
                     + "'@max_length', '@min', '@min_exclusive', '@min_length', '@no_overlap', '@one_of', '@policy', '@primary', "
-                    + "'@pure', '@range', '@regex', '@schema', '@setting', '@table', '@unique', '@when_deleted'"
+                    + "'@pure', '@range', '@regex', '@schema', '@setting', '@stored', '@table', '@unique', '@when_deleted'"
             );
     }
 

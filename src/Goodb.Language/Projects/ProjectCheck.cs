@@ -124,6 +124,7 @@ internal static class ProjectCheck
             ),
             .. ComputedMemberNameRules.Problems(schemas),
             .. RowMemberNameRules.Problems(schemas, entities),
+            .. KeptMemberRules.Problems(schemas, entities),
             .. entities.Functions.Written.Problems,
             .. files.SelectMany(x => ProblemsOfUnits(x, entities, names, cancellationToken)),
         ];

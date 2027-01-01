@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -34,6 +35,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>Whether <c>@pure</c> says that a function gives the same for the same arguments (111).</summary>
     public bool IsPure { get; init; }
 
+    /// <summary>What <c>@stored</c> says of a computed member (116), or null.</summary>
+    public DeclaredStorage? Stored { get; init; }
+
     /// <summary>What <c>@csharp</c> says of a scalar (045), or null.</summary>
     public DeclaredCSharpType? CSharp { get; init; }
 
@@ -46,6 +50,11 @@ internal sealed record DeclaredAnnotations(
     /// <summary>What <c>@foreign_key(name: "…")</c> says of a reference, or null.</summary>
     public WrittenForeignKeyName? ForeignKeyName { get; init; }
 }
+
+/// <summary>That the database keeps a computed member (116).</summary>
+/// <param name="Expression">What it computes, which a migration writes; null in an <c>extension</c>, which has a body.</param>
+/// <param name="Location">Where the annotation stands.</param>
+internal sealed record DeclaredStorage(Expression? Expression, LocationInfo Location);
 
 /// <summary>A delete rule as declared on a reference (084).</summary>
 internal sealed record DeclaredDeleteRule(ForeignKeyDeleteRule Rule, LocationInfo Location);

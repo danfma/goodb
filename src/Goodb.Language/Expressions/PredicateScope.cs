@@ -279,6 +279,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual Operand? PresenceOfRow(NameExpression row) => null;
 
+    /// <summary>
+    /// The column of a computed member that the table of a row keeps (116), or null where it is not kept and its body is
+    /// written.
+    /// </summary>
+    public virtual SqlExpr? KeptColumnOf(NameExpression row, string member) => null;
+
     /// <summary>Whether what a method is called on is a collection.</summary>
     public virtual bool IsCollection(Expression receiver) => false;
 

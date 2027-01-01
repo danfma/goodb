@@ -175,15 +175,18 @@ internal static class ComputedIndexMembers
 
         var convention = project.Settings.Naming;
         var targets = ReferenceTargets.Of(file.Reachable);
-        var members = EntityColumns.ConstraintMembers(entity, targets, convention);
+        var members = NamedIn(entity, file, project);
         var table = EntityTables.Of(entity, EntityTables.SchemaOf(file, convention), convention);
 
         var resolved = WithIndexMembers(
             entity,
             (_, member) =>
-                member.Computed is null
-                    ? member
-                    : member.ComputedAs(ComputationOf(entity, declared, member, members, project))
+                member.Computed is null ? member
+                : entity.KeptMember(member.Name) is not null
+                    ? member.ComputedAs(IndexComputation.OfKeptMember)
+                : member.ComputedAs(
+                    ComputationOf(entity, declared, member, members, project, RowValueHolder.Index)
+                )
         );
 
         // A migration writes an expression, which gives no name: the index has the one that is derived from the member.
@@ -231,12 +234,32 @@ internal static class ComputedIndexMembers
             ]),
         };
 
-    private static IndexComputation ComputationOf(
+    /// <summary>What an expression over the rows of the entity may name: the members that its table keeps (116) too.</summary>
+    public static IReadOnlyList<PropertyModel> NamedIn(
+        EntityModel entity,
+        SchemaModel file,
+        ProjectEntities project
+    ) =>
+        EntityColumns.ConstraintMembers(
+            entity.WithKeptColumns(),
+            ReferenceTargets.Of(file.Reachable),
+            project.Settings.Naming
+        );
+
+    /// <summary>What the computed member is as an expression over the members, or why nothing holds it.</summary>
+    /// <param name="entity">The entity of the row.</param>
+    /// <param name="declared">The same, as the project has it.</param>
+    /// <param name="member">The name of the computed member, and where it stands.</param>
+    /// <param name="members">What the expression may name.</param>
+    /// <param name="project">The entities and the functions of the project.</param>
+    /// <param name="holder">What is to hold the value.</param>
+    public static IndexComputation ComputationOf(
         EntityModel entity,
         ProjectEntity declared,
         IndexMember member,
         IReadOnlyList<PropertyModel> members,
-        ProjectEntities project
+        ProjectEntities project,
+        RowValueHolder holder
     )
     {
         var row = declared.SeenFrom(unitNamespace: string.Empty);
@@ -266,7 +289,7 @@ internal static class ComputedIndexMembers
             return IndexComputation.Refused(problem!);
         }
 
-        if (IndexedExpression.RefusalOf(value) is { } refusal)
+        if (IndexedExpression.RefusalOf(value, holder) is { } refusal)
         {
             return IndexComputation.Refused(refusal);
         }
@@ -288,7 +311,8 @@ internal static class ComputedIndexMembers
             read,
             members,
             new DeclaredFunctions(declared.Module, functions.Find),
-            project.Settings.Naming
+            project.Settings.Naming,
+            holder
         );
 
         // The index is made of what the migration says, and a unit searches by what the body says: one text, or none.
