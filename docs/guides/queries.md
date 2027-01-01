@@ -487,12 +487,12 @@ entity Pass {
 }
 -->
 ```goql
-query passes_that_end_on(tenant: Tenant, day: Date, next: Date) {
-  let tz = max(from t in Tenant where t.id == tenant.id select t.tz)
+query passes_that_end_on(tenant: Uuid, day: Date, next: Date) {
+  let tz = max(from t in Tenant where t.id == tenant select t.tz)
   let begins = datetime(day, "00:00", tz)
   let finish = datetime(next, "00:00", tz)
   from p in Pass
-  where p.tenant == tenant && p.until >= begins && p.until < finish
+  where p.tenant.id == tenant && p.until >= begins && p.until < finish
   select p
 }
 ```

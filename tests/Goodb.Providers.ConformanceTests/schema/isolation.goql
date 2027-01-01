@@ -790,7 +790,7 @@ query isolated_rehearsals_of(studio: Int, day: Date, next: Date) {
   from r in Rehearsal
   where r.tenant_id == session.tenant_id && r.studio.id == studio && r.starts >= begins && r.starts < finish
   order by r.id
-  select { r.id; begins }
+  select { r.id; begins = begins }
 }
 
 # The parameter of a held value is sent also where the clause that reads the value is left out.
