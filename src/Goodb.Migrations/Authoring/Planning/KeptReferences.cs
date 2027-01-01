@@ -90,6 +90,8 @@ internal sealed class KeptReferences
 
         // One that came back before it left took the types of the key, by the rules of 'alter', and the columns that
         // refer to a table of the project follow its key. Nothing alters those that refer to another table.
+        // This is stricter than the tables are: it asks neither which database the project has, nor whether the key of the
+        // external entity follows one of the project.
         return earlier is null && isOfAnExternalEntity
             ? columns.Count == kept.Held.Count
                 && columns.Select(Stored).All(kept.Held.Select(Stored).Contains)
