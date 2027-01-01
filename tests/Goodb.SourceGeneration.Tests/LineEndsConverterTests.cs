@@ -933,6 +933,16 @@ public sealed class LineEndsConverterTests
         );
     }
 
+    // 110: the second would follow the first with nothing between them.
+    [Test]
+    public async Task Leaves_what_parts_two_calls_of_one_line()
+    {
+        await AssertLeftAsItIs(
+            "schema.goql",
+            "module app\nmutation m(id: Long) { lock_key(id); app.notify(\"a\"); refresh Totals }\n"
+        );
+    }
+
     private static async Task AssertLeftAsItIs(string name, string text)
     {
         var (exitCode, converted, output) = Run(name, text);

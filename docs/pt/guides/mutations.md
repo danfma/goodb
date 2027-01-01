@@ -727,3 +727,65 @@ GRANT MAINTAIN ON "sales"."shop_total" TO app;
 
 O Goodb não escreve nenhum `GRANT` assim. No PostgreSQL 15 e 16, o dono da view precisa executar o `refresh`, ou uma
 função sua com `SECURITY DEFINER` faz isso.
+
+## Chamando uma função que não devolve nada
+
+Uma [função do banco de dados](custom-types-and-database-features.md#funções-do-banco-de-dados) declarada sem tipo não devolve
+nada, e a chamada dela é um comando de uma mutation, como `f(…)` ou `module.f(…)`:
+
+```goql
+module bank
+
+function lock_key(key: Long) = postgres::"pg_catalog.pg_advisory_xact_lock", sqlite::"lock_key"
+function notify(channel: String, text: String) = postgres::"pg_notify", sqlite::"notify"
+
+entity Account {
+  id: Long @primary
+  balance: Decimal
+}
+
+mutation charge(id: Long, amount: Decimal) {
+  atomic {
+    lock_key(id)
+    update Account a where a.id == id && a.balance >= amount set { a.balance = a.balance - amount }
+  }
+}
+
+mutation tell(text: String) {
+  notify("accounts", text)
+}
+```
+
+`charge` segura o lock da conta até o fim da transação. Outro `charge` da mesma conta espera em `lock_key`, e o `update`
+dele então vê o que o primeiro gravou.
+
+- Ela roda no lugar em que está, como um comando próprio. O que o banco devolve não é lido, seja `void`, um valor ou linhas.
+- **Ela não conta linhas.** Uma mutation que só tem chamadas retorna um `ValueTask` sem valor (`Tell`). Ao lado de outros comandos, uma
+  chamada não acrescenta nada: o resultado é o do último comando que devolve algo (`Charge` devolve a contagem do `update`).
+- Um argumento é um parâmetro, um valor da sessão, um nome de um `with`, um literal, `now()` ou uma chamada que devolve um valor,
+  conferido com o parâmetro como em toda chamada (`ORM373`).
+- Ela conta como escrita para o [`ORM585`](#vários-comandos-e-atomic). O erro que a função levanta é a exceção do driver, e a transação
+  não pode mais receber commit.
+- Ela não é um valor: em uma condição, um `select`, um argumento, um `with` ou uma query, é `ORM374`. E uma função que devolve um
+  valor não é um comando: sozinha, também é `ORM374`.
+- Uma migration chama uma função assim em um bloco `sql`, que não precisa de declaração.
+
+### Um lock até o fim da transação
+
+`pg_advisory_xact_lock` e `pg_advisory_xact_lock_shared`, do PostgreSQL, seguram um lock até o fim da transação. Sem uma transação, o lock
+já teria sumido antes do próximo comando. Por isso, uma mutation que chama uma delas **lança `InvalidOperationException` antes de enviar
+qualquer coisa**, a menos que a chamada esteja em um `atomic` ou que a sessão tenha uma transação: a de `BeginTransactionAsync` ou a que veio com a
+conexão.
+
+- **Uma chave nula não pega lock nenhum, e não é um erro.** Declare a chave como `Long`, e não `Long?`.
+- O Goodb reconhece as duas pelo nome na declaração. Ele não enxerga uma função sua que pega o lock por dentro: chame essa em um `atomic`
+  por conta própria.
+- Em `REPEATABLE READ`, o `update` depois do lock pode falhar com `40001`: o que a transação lê é mais antigo que o lock.
+
+O SQLite tem um escritor por vez e não precisa desse lock, mas a chamada não é pulada. O seu programa registra uma função que não
+faz nada, e ali nada exige uma transação:
+
+```csharp
+ConfigureConnection = connection =>
+    connection.CreateFunction("lock_key", (long key) => (string?)null),
+```

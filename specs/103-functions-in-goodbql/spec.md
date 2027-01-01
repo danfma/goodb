@@ -21,8 +21,8 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
 - **FR-001**: After the parameters, `=` names a function of the database and `{ }` holds a body: any number of `let`, then
   one expression, which is the result. There is no `return`. Each ends as an item does (090).
 - **FR-002**: The type of the result may be left out before `{ }`, and is then that of the expression. When it is written,
-  the expression has to be of that type, and may lack a value only where the type has `?` (`ORM702`). It stays required
-  before `=`.
+  the expression has to be of that type, and may lack a value only where the type has `?` (`ORM702`). Before `=` a
+  function without a type gives nothing ([110](../110-functions-without-result/spec.md)).
 - **FR-003**: A body reads its parameters, its `let`s, literals, `now()` and other functions, of the database or
   written. It has no `from`, no aggregate and no value of `session.` (`ORM700`).
 - **FR-004**: A parameter is one value. A collection, and `@postgres::column_type` on a parameter or on the result, are of

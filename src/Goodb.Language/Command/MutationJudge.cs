@@ -336,7 +336,8 @@ internal static class MutationJudge
     private static IEnumerable<DiagnosticInfo> InOrderOfTheText(
         CommandModel command,
         List<DiagnosticInfo> found
-    ) => command.Others.Any() is false ? found : found.OrderBy(x => x.Location?.TextSpan.Start ?? 0);
+    ) =>
+        command.Others.Any() is false ? found : found.OrderBy(x => x.Location?.TextSpan.Start ?? 0);
 
     // Each `with` binding's command against its (possibly different) entity (FR-021/FR-022).
     private static bool ValidateBindings(

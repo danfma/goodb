@@ -3,7 +3,7 @@ using System.Data.Common;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
-using Goodb.Providers.ConformanceTests.Schema.Calls;
+using Goodb.Providers.ConformanceTests.Schema.CommandCalls;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -177,9 +177,7 @@ public sealed class FunctionWithoutResultConformanceTests
         {
             await session.OpenAccount(1, 1);
 
-            await Assert
-                .That(async () => await session.Refused(2, "closed"))
-                .Throws<DbException>();
+            await Assert.That(async () => await session.Refused(2, "closed")).Throws<DbException>();
 
             await Assert
                 .That(async () => await transaction.CommitAsync())
@@ -277,7 +275,8 @@ public sealed class FunctionWithoutResultConformanceTests
                     "SELECT count(*)::text FROM pg_locks WHERE locktype = 'advisory' AND granted "
                         + "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
                 )
-            ).Single()
+            ).Single(),
+            System.Globalization.CultureInfo.InvariantCulture
         );
 
     private static async Task WaitForTheLockAsync(ProviderHarness harness, Task waiting)
@@ -331,10 +330,7 @@ public sealed class FunctionWithoutResultConformanceTests
 
         private bool IsSqlite { get; }
 
-        public static async Task<CallDatabase> CreateAsync(
-            string provider,
-            RecordedLog? log = null
-        )
+        public static async Task<CallDatabase> CreateAsync(string provider, RecordedLog? log = null)
         {
             var harness = await ProviderHarness.CreateAsync(provider);
 

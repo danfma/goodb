@@ -22,8 +22,7 @@ public sealed class FunctionWithoutResultTests
 
     private const string Delete = "delete Tag t where t.id == id";
 
-    private const string Insert =
-        "insert Tag t { t.id = id; t.label = \"a\"; t.article.id = id }";
+    private const string Insert = "insert Tag t { t.id = id; t.label = \"a\"; t.article.id = id }";
 
     private static string Mutation(string body) =>
         $"{Functions}mutation m(id: Uuid, n: Long, text: String?) {{ {body} }}";
@@ -40,7 +39,9 @@ public sealed class FunctionWithoutResultTests
     [Arguments("app.notify(\"a\", \"b\"); refresh(id)")]
     [Arguments("own_lock(next_for(n))\n own_lock(net(n, 1))")]
     [Arguments("atomic { lock_key(n); shared(1) }")]
-    [Arguments("with key = (insert Tag t { t.id = id; t.label = \"a\"; t.article.id = id } returning t.id)\n refresh(key)")]
+    [Arguments(
+        "with key = (insert Tag t { t.id = id; t.label = \"a\"; t.article.id = id } returning t.id)\n refresh(key)"
+    )]
     [Arguments("notify(\"a\", text ?? \"b\")")]
     public async Task A_mutation_of_calls_alone_gives_nothing(string body)
     {
@@ -112,10 +113,7 @@ public sealed class FunctionWithoutResultTests
         "ORM374 'lock_key(n)': 'lock_key' is not called in a 'with': it gives nothing to hold"
     )]
     [Arguments(
-        "with l = atomic { with k = ("
-            + Insert
-            + "); refresh(id) }; "
-            + Delete,
+        "with l = atomic { with k = (" + Insert + "); refresh(id) }; " + Delete,
         "ORM374 'refresh(id)': 'refresh' is not called in a 'with': it gives nothing to hold"
     )]
     [Arguments(
@@ -189,6 +187,21 @@ public sealed class FunctionWithoutResultTests
 
         await Assert.That(said).HasSingleItem();
         await Assert.That(said[0]).StartsWith(expected);
+    }
+
+    [Test]
+    public async Task What_a_block_gives_is_not_known_inside_of_it()
+    {
+        var said = Errors(
+            Mutation(
+                "with label = atomic { notify(\"a\", label); "
+                    + Delete
+                    + " returning t.label }; notify(\"b\", label)"
+            )
+        );
+
+        await Assert.That(said).IsNotEmpty();
+        await Assert.That(said[0]).Contains("label");
     }
 
     // Before anything is sent, and only where no block 'atomic' holds the lock.

@@ -65,9 +65,7 @@ internal sealed partial class UnitParser
         }
 
         var called =
-            Peek().Kind == TokenKind.LeftParen
-                ? Current.Text
-                : $"{Current.Text}.{PeekAt(2).Text}";
+            Peek().Kind == TokenKind.LeftParen ? Current.Text : $"{Current.Text}.{PeekAt(2).Text}";
 
         _diagnostics.Add(
             Located(

@@ -12,7 +12,7 @@ public sealed class CreateFunctionWithoutResultTests
     public async Task It_is_written_by_no_migration()
     {
         const string item = "module app; entity Item { id: Int @primary }";
-        const string function = "; function lock_key(key: Long) = \"pg_advisory_xact_lock\"";
+        const string function = "\nfunction lock_key(key: Long) = \"pg_advisory_xact_lock\"";
 
         var without = Created([], item);
         var with = Created([], item + function);

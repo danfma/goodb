@@ -305,7 +305,12 @@ internal static class StatementSequenceEmitter
         if (run.IsTerminal)
         {
             // Of a mutation that gives nothing, the last statement is as the ones before it.
-            return new StepToWrite(run, result, string.Empty, IsLast: !run.Step.Command.GivesNothing);
+            return new StepToWrite(
+                run,
+                result,
+                string.Empty,
+                IsLast: !run.Step.Command.GivesNothing
+            );
         }
 
         // The suffix of a binding starts with '_', so that of a command without a name is no binding's.

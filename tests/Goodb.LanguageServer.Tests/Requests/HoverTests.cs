@@ -138,6 +138,24 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_function_that_gives_nothing_is_shown_as_it_is_declared()
+    {
+        await using var session = await Open("plaintext");
+
+        session.Send(
+            "units.goql",
+            "module shop\nfunction note(text: String) = \"note\"\n"
+                + "mutation write(text: String) { shop.note(text) }\n"
+        );
+
+        var (_, function, _) = await Shown(session, "note(text) }");
+
+        await Assert
+            .That(function)
+            .IsEqualTo("function note(text: String) = \"note\"\n\nfunction of the database");
+    }
+
+    [Test]
     public async Task A_function_shows_the_column_types_of_its_parameters_and_result()
     {
         await using var session = await Open("plaintext");

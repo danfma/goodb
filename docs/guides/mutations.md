@@ -867,3 +867,64 @@ GRANT MAINTAIN ON "sales"."shop_total" TO app;
 
 Goodb writes no such `GRANT`. On PostgreSQL 15 and 16 the owner of the view has to run the `refresh`, or a function of yours with
 `SECURITY DEFINER` does.
+
+## Calling A Function That Gives Nothing
+
+A [function of the database](custom-types-and-database-features.md#functions-of-the-database) that is declared without a type gives
+nothing, and its call is a statement of a mutation, as `f(…)` or `module.f(…)`:
+
+```goql
+module bank
+
+function lock_key(key: Long) = postgres::"pg_catalog.pg_advisory_xact_lock", sqlite::"lock_key"
+function notify(channel: String, text: String) = postgres::"pg_notify", sqlite::"notify"
+
+entity Account {
+  id: Long @primary
+  balance: Decimal
+}
+
+mutation charge(id: Long, amount: Decimal) {
+  atomic {
+    lock_key(id)
+    update Account a where a.id == id && a.balance >= amount set { a.balance = a.balance - amount }
+  }
+}
+
+mutation tell(text: String) {
+  notify("accounts", text)
+}
+```
+
+`charge` takes the lock of the account until its transaction ends. Another `charge` of the same account waits at `lock_key`, and its
+`update` then sees what the first one wrote.
+
+- It runs at its place, as a statement of its own. What the database gives for it is not read, whether it is `void`, a value or rows.
+- **It counts no rows.** A mutation that has only calls returns a `ValueTask` without a value (`Tell`). Beside other commands a call adds nothing:
+  the last command that gives something gives the result (`Charge` gives the count of the `update`).
+- An argument is a parameter, a session value, a name of a `with`, a literal, `now()` or a call that gives a value, held to its
+  parameter as in every call (`ORM373`).
+- It counts as a write for [`ORM585`](#several-commands-and-atomic). What the function raises is the exception of the driver, and the
+  transaction can no longer be committed.
+- It is no value: in a condition, a `select`, an argument, a `with` or a query it is `ORM374`. And a function that gives a value is no
+  statement: alone it is `ORM374` too.
+- A migration calls such a function in a `sql` block, which needs no declaration.
+
+### A Lock Until The Transaction Ends
+
+`pg_advisory_xact_lock` and `pg_advisory_xact_lock_shared` of PostgreSQL hold a lock until the transaction ends. Without a transaction the lock would be gone
+before the next statement, so a mutation that calls one of them **throws `InvalidOperationException` before it sends anything**, unless the call is in an `atomic`
+or the session has a transaction: one of `BeginTransactionAsync`, or the one that came with the connection.
+
+- **A null key takes no lock, and is no error.** Declare the key `Long`, not `Long?`.
+- Goodb knows the two by the name in the declaration. It does not see a function of yours that takes the lock inside: call that one
+  in an `atomic` yourself.
+- Under `REPEATABLE READ` the `update` after the lock can fail with `40001`: what the transaction reads is older than the lock.
+
+SQLite has one writer at a time and needs no such lock, but the call is not skipped. Your program registers a function that does
+nothing, and nothing asks for a transaction there:
+
+```csharp
+ConfigureConnection = connection =>
+    connection.CreateFunction("lock_key", (long key) => (string?)null),
+```

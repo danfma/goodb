@@ -168,6 +168,11 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
             fits = false;
 
+            if (diagnostic.Descriptor == DiagnosticDescriptors.UnknownFunction)
+            {
+                message += "; " + ReasonsOfNoCall.InAMigration;
+            }
+
             Report(
                 migration,
                 diagnostic.Location ?? command.RootLocation!,

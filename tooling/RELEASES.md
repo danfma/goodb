@@ -32,6 +32,18 @@
 - `==` in a `where` does not change, nor does `matched by` over any other key. A reference, a `Map` key and `GetAsync` go on not relying on it.
 - A list with `else update` or `else keep` that leaves a member of such a key out is `ORM582`; write `= null`.
 
+### Language — functions that give nothing, called alone in a mutation (110, #295)
+
+- `function lock_key(key: Long) = "lock_key"`, without a type before `=`, declares a function of the database that gives nothing. It was a
+  syntax error. Its call, `lock_key(id)` or `module.lock_key(id)`, is a statement of a mutation, also in `atomic`.
+- A mutation that has only such calls gives a `ValueTask`. Beside other commands they leave the result as it is.
+- `pg_advisory_xact_lock` and `pg_advisory_xact_lock_shared` need an `atomic` or a transaction of the session. Without one the mutation throws
+  `InvalidOperationException` before it sends anything.
+- A function that gives a value, or has a body, called alone is `ORM374`, and so is one that gives nothing where a value is.
+- `ISession` has a new member, `RequireTransactionForLock`, which generated code calls. A class of yours that implements the interface needs it.
+- On SQLite the log says 0 rows, and no longer -1, for a statement that the driver counts no rows of, as on PostgreSQL.
+- The grammars and the completions read both.
+
 ### Migrations — a member becomes a relation over the same column, and back (086, #146)
 
 - `rename room_code to room` and `alter room: Room by (tenant_id shared, code)` in one block are one change: the column and its data stay,

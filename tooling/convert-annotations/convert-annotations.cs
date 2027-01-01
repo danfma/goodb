@@ -13055,7 +13055,12 @@ internal sealed class LineEndsRewriter
         {
             if (_code.Is(i, ";"))
             {
-                RemoveToken(_code[i]);
+                // It may part two commands of one line that are not read here, as the call of a function (110).
+                if (_code.Is(i - 1, ";") || CanRemoveTrailingSemicolon(_code[i], i + 1, end))
+                {
+                    RemoveToken(_code[i]);
+                }
+
                 i++;
 
                 continue;

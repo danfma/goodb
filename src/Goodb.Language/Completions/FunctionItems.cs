@@ -185,7 +185,8 @@ internal static class FunctionItems
     }
 
     // One without parameters gives every row the same value.
-    private static bool TakesMember(DatabaseFunction function) => function is { GivesNothing: false, Parameters.Count: > 0 };
+    private static bool TakesMember(DatabaseFunction function) =>
+        function is { GivesNothing: false, Parameters.Count: > 0 };
 
     private static bool FitsDefault(DatabaseFunction function, string? type, bool isNullable) =>
         !function.GivesNothing

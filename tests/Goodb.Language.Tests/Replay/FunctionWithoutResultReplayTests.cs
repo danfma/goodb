@@ -10,13 +10,12 @@ public class FunctionWithoutResultReplayTests
 
     [Test]
     [Arguments("create function lock_key(key: Long) = \"lock_key\"", "ORM370")]
-    [Arguments("lock_key(1)", "ORM")]
+    [Arguments("lock_key(1)", "ORM230")]
     [Arguments("insert Item i { i.id = 1; i.code = lock_key(1) }", "ORM239")]
     [Arguments("update Item i where i.id == lock_key(1) set { i.code = \"a\" }", "ORM239")]
     public async Task A_migration_calls_it_in_a_sql_block(string line, string code)
     {
         var said = Replayed.Said(Created, "module app\n" + line);
-        Console.WriteLine("SAID " + said);
 
         await Assert.That(said).StartsWith(code);
         await Assert.That(said).Contains("'sql' block");

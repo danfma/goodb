@@ -455,6 +455,7 @@ function similarity(left: String, right: String?): Double? = postgres::"public.s
 O texto é o nome no banco, `name` ou `schema.name`, com as maiúsculas e minúsculas dele. Cada parte é escrita **entre aspas, como um identificador**: nada dele é SQL.
 
 - Um parâmetro é um tipo de valor, com `?` quando aceita null, ou um `Set`, `List`, `Bag` ou `Map` de valores. O resultado é um tipo de valor, com `?` quando pode ser null. **O build acredita na declaração**: ele não pode perguntar ao banco. Um resultado declarado sem `?` que seja null falha quando a linha é lida.
+- Sem um tipo, como em `function lock_key(key: Long) = "lock_key"`, a função não devolve nada, e uma mutation [a chama como um comando](mutations.md#chamando-uma-função-que-não-devolve-nada).
 - No PostgreSQL, um argumento que não é um parâmetro sofre cast para o tipo declarado. Declare o tipo que a coluna tem: sobre um que difere, como `citext` declarado como `String`, o valor é convertido antes da chamada.
 - Um nome sem banco serve para os dois. O SQLite não tem schemas, então `"schema.name"` é um nome só para o PostgreSQL.
 - `postgres::"…", sqlite::"…"` dá um nome para cada banco citado. Uma unit que chama uma função sem nome para o banco da sua sessão lança `NotSupportedException` antes de qualquer instrução rodar.

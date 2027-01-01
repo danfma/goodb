@@ -187,6 +187,14 @@ internal sealed partial class MigrationParser
 
     private ChangeStatement? RefuseStatement()
     {
+        if (NamesACall())
+        {
+            _tokens.Error(ReasonsOfNoCall.InAMigration);
+            SkipUnexpectedStatement();
+
+            return null;
+        }
+
         Expected(
             "'module', 'create', 'external', 'adopt', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', "
                 + "'sql', 'insert', 'update', 'delete' or 'todo'"
@@ -196,6 +204,18 @@ internal sealed partial class MigrationParser
 
         return null;
     }
+
+    // 'name(' or 'module.name(', which a mutation has as a command (110).
+    private bool NamesACall() =>
+        _tokens.Current.Kind == TokenKind.Identifier
+        && (
+            _tokens.Peek.Kind == TokenKind.LeftParen
+            || (
+                _tokens.Peek.Kind == TokenKind.Dot
+                && _tokens.PeekAt(2).Kind == TokenKind.Identifier
+                && _tokens.PeekAt(3).Kind == TokenKind.LeftParen
+            )
+        );
 
     private ModuleScope? ReadModuleScope()
     {

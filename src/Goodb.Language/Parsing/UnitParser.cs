@@ -2404,8 +2404,7 @@ internal sealed partial class UnitParser
             CommandHere() is { } command
             // A function may be named as a command is, and '(' follows no word of one.
             && !(
-                Peek().Kind == TokenKind.LeftParen
-                && _moduleNames.Functions.Contains(Current.Text)
+                Peek().Kind == TokenKind.LeftParen && _moduleNames.Functions.Contains(Current.Text)
             )
         )
         {
@@ -2428,7 +2427,7 @@ internal sealed partial class UnitParser
             CursorHere?.Expects(new ExpectedCommandCall());
 
             ErrorWhereClauseMayStart(
-                $"expected 'insert', 'update', 'delete', or 'refresh' but found '{Describe(Current)}'"
+                $"expected 'insert', 'update', 'delete', 'refresh' or the call of a function but found '{Describe(Current)}'"
             );
 
             return null;

@@ -206,7 +206,9 @@ internal sealed partial class UnitParser
 
         var ending = body.Commands[^1].Command;
         var ofBlock = body.Commands.FindAll(x => x.Command.Block == ending.Block);
-        var last = body.Commands.FindLastIndex(x => x.Command.Block == ending.Block && GivesAResult(x));
+        var last = body.Commands.FindLastIndex(x =>
+            x.Command.Block == ending.Block && GivesAResult(x)
+        );
 
         if (last < 0 || HeldBeforeARefresh(ofBlock) is not null)
         {

@@ -571,6 +571,8 @@ identifier**: nothing of it is SQL.
 - A parameter is a value type, with `?` where it takes null, or a `Set`, `List`, `Bag` or `Map` of values. The result is a
   value type, with `?` when it may be null. **The build believes the declaration**: it cannot ask the database. A result
   declared without `?` that is null fails when the row is read.
+- Without a type, as `function lock_key(key: Long) = "lock_key"`, the function gives nothing, and a mutation
+  [calls it as a statement](mutations.md#calling-a-function-that-gives-nothing).
 - On PostgreSQL an argument that is not a parameter is cast to the declared type. Declare the type that the column has: over
   one that differs, such as `citext` declared as `String`, the value is converted before the call.
 - One name without a database serves both. SQLite has no schemas, so `"schema.name"` is a name for PostgreSQL alone.
