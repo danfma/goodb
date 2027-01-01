@@ -923,7 +923,7 @@
         },
         {
           "comment": "One more query of a source (098), in parentheses or by the name of a 'let'. The word is a name anywhere else.",
-          "match": "(?<![A-Za-z0-9_.:])(also)(?=\\s*\\(\\s*(?:$|#|//|/\\*|from\\b))",
+          "match": "(?<![A-Za-z0-9_.:])(also)(?=\\s*\\(\\s*(?:$|#|//|/\\*|(?:from|let)\\b))",
           "name": "keyword.control.goodbql"
         },
         {
