@@ -60,6 +60,13 @@ internal sealed record PlannedCommand(
     public bool IsRefresh => Command.Kind == CommandKind.Refresh;
 
     /// <summary>
+    /// Whether it takes a lock that ends with its transaction, and no block <c>atomic</c> around it opens one (110).
+    /// </summary>
+    public bool LocksOutsideOfABlock =>
+        Command.Block is null
+        && Statement is CallStatement { Call.Function.LocksUntilTheTransactionEnds: true };
+
+    /// <summary>
     /// Whether the command counts its rows (081) and a count of none is a failure, not an answer: an insert that neither
     /// discards a conflict nor has a list, which only the database keeps from writing, as with a trigger.
     /// </summary>
@@ -78,7 +85,7 @@ internal sealed record PlannedCommand(
 /// <summary>The follow-up SELECT of <c>on conflict (…) keep</c> and the values it binds (080).</summary>
 internal sealed record KeptLookup(SqlStatement Statement, IReadOnlyList<SqlBind> Binds);
 
-/// <summary>A statement that runs before the last one, and the name of <c>with</c> that holds its result, if any.</summary>
+/// <summary>A statement that is not the one that gives the result, and the name of <c>with</c> that holds its result, if any.</summary>
 internal sealed record PlannedStep(string? Binding, PlannedCommand Step);
 
 /// <summary>
@@ -99,19 +106,22 @@ internal sealed record PlannedMutation(
     /// <summary>Whether any command of the mutation uses <c>skip locked</c> (PostgreSQL only).</summary>
     public bool UsesSkipLocked { get; init; }
 
-    /// <summary>What reads materialized views again after the command that gives the result (099).</summary>
-    public IReadOnlyList<PlannedCommand> Following { get; init; } = [];
+    /// <summary>The commands after the one that gives the result, which give the mutation none (099, 110).</summary>
+    public IReadOnlyList<PlannedStep> Following { get; init; } = [];
 
-    /// <summary>Whether it only reads materialized views again, which gives no result (099).</summary>
-    public bool GivesNothing => Terminal.IsRefresh;
+    /// <summary>Whether none of its commands gives it a result: each gives nothing (099, 110), or gives it to a <c>with</c>.</summary>
+    public bool GivesNothing => Terminal.Command.GivesNothing;
 
     /// <summary>Every statement, in the order they run.</summary>
     public IEnumerable<PlannedCommand> Statements =>
-        Preceding.Select(x => x.Step).Append(Terminal).Concat(Following);
+        Preceding.Select(x => x.Step).Append(Terminal).Concat(Following.Select(x => x.Step));
 
     /// <summary>
     /// Whether the mutation requires an active transaction before sending its first statement (070: a checkpoint block).
     /// </summary>
     public bool RequiresTransaction =>
         Statements.Any(x => x.Command.Block is { Mode: AtomicMode.Checkpoint });
+
+    /// <summary>Whether it takes, outside of its blocks, a lock that only a transaction of the session keeps (110).</summary>
+    public bool LocksOutsideOfABlock => Statements.Any(x => x.LocksOutsideOfABlock);
 }

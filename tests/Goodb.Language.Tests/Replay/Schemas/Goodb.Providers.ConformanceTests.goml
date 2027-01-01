@@ -1060,6 +1060,10 @@ create entity Crate {
 create entity Note { id: Long @primary; crate: Crate? }
 create entity Counter { id: Long @primary; version: Int @concurrency; tags: Set<String> }
 
+create module calls
+create entity Account { id: Long @primary; balance: Int }
+create entity Entry { id: Int @primary @generated; note: String }
+
 create module routines
 
 create entity Person {

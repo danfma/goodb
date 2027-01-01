@@ -50,6 +50,9 @@ internal sealed record TranslatedCommand(
     /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
     public SqlExpr? ConflictCondition { get; init; }
 
+    /// <summary>The call, where the command is one (110), or null.</summary>
+    public DatabaseCallExpr? Call { get; init; }
+
     /// <summary>The <c>order by</c> and <c>take</c> selection of a bounded <c>update</c>, or null.</summary>
     public TranslatedUpdateSelection? Selection { get; init; }
 }
@@ -68,6 +71,11 @@ internal static class CommandStatements
         TranslatedCommand translated
     )
     {
+        if (translated.Call is { } call)
+        {
+            return new CallStatement(call);
+        }
+
         var entity = root.Model;
         var table = EntityTables.Of(entity, root.DefaultSchema, convention);
 

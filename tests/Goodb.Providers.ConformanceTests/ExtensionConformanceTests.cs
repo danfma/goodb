@@ -496,6 +496,29 @@ public sealed class ExtensionConformanceTests
             .StartsWith("elsewhere.by_hand(integer), declared as app::by_hand");
     }
 
+    // 110: one that gives 'void' is there, and one that is missing is told as any other.
+    [Test]
+    public async Task A_function_without_a_result_is_looked_for_as_any_other()
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+
+        var missing = await MissingAsync(
+            database,
+            [
+                new(
+                    "schema/app.goql",
+                    "module app\n"
+                        + "function lock_key(key: Long) = \"pg_catalog.pg_advisory_xact_lock\"\n"
+                        + "function gone(key: Long) = \"public.gone\"",
+                    "snake_case"
+                ),
+            ]
+        );
+
+        await Assert.That(missing!.Count).IsEqualTo(1);
+        await Assert.That(missing[0]).StartsWith("public.gone(bigint), declared as app::gone");
+    }
+
     [Test]
     public async Task Functions_of_files_that_are_no_one_schema_are_not_said_to_be_there()
     {

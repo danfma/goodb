@@ -27,9 +27,7 @@ internal sealed class CollectionItemLocals(SourceWriter writer)
     public void DeclareOfParameters(PlannedMutation mutation)
     {
         var binds = mutation
-            .Preceding.Select(x => x.Step)
-            .Append(mutation.Terminal)
-            .SelectMany(x => x.Collections)
+            .Statements.SelectMany(x => x.Collections)
             .SelectMany(x => x.Statements)
             .SelectMany(x => x.Binds)
             .OfType<ItemsBind>()

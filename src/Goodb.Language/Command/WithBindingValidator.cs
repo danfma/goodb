@@ -25,13 +25,18 @@ internal sealed class WithBindingValidator(
     private readonly Dictionary<string, BoundValue> _values = new(System.StringComparer.Ordinal);
 
     /// <summary>Checks what the bindings of the mutation hold and what each is assigned to in a later one.</summary>
-    public bool ValidateInBindings(CommandModel mutation)
+    public bool ValidateInBindings(CommandModel mutation) => Validate(mutation.Preceding);
+
+    /// <summary>As <see cref="ValidateInBindings"/>, of those that follow the main statement (110).</summary>
+    public bool ValidateAfterMain(CommandModel mutation) => Validate(mutation.Following);
+
+    private bool Validate(EquatableArray<PrecedingCommand> commands)
     {
         var isValid = true;
 
-        foreach (var preceding in mutation.Preceding)
+        foreach (var preceding in commands)
         {
-            var boundRoot = entities.Find(preceding.Command.RootEntity, moduleName)!;
+            var boundRoot = CommandRoots.Of(preceding.Command, moduleName, entities)!;
             isValid &= ValidateAssignments(preceding.Command, boundRoot);
 
             // What a command without a name returns is dropped, whatever it is.

@@ -11,6 +11,28 @@ internal static class ReasonsOfNoCall
     public const string ReadsMembersAsTheyAre =
         "a rule of an entity compares its members as they are, and computes nothing of a text or of a map";
 
+    /// <summary>Of a function that is declared without a type, where a value is asked for (110).</summary>
+    public const string GivesNoValue =
+        "it is declared without a type, so it gives nothing; write the type if the database gives a value, or call it alone in a mutation";
+
+    /// <summary>Of a function that gives a value, alone in a mutation (110).</summary>
+    public const string ValueNotRead =
+        "nothing would read its value; use it, or declare the function without a type where it does not matter";
+
+    /// <summary>Of a function of the language, or one with a body, alone in a mutation (110).</summary>
+    public const string OnlyComputes =
+        "it only computes, so alone it does nothing; remove the call";
+
+    /// <summary>Of a function that gives nothing, where a <c>with</c> would hold its value (110).</summary>
+    public const string NothingToHold = "it gives nothing to hold; write the call without 'with'";
+
+    /// <summary>Of a function that gives a value, as the command of a <c>with</c> (110).</summary>
+    public const string HeldByNoCommand =
+        "a 'with' holds what a command gives; write the call where its value is used";
+
+    /// <summary>Of a function alone in a query (110).</summary>
+    public const string QueryOnlyReads = "a query only reads; call it in a mutation";
+
     /// <summary>Of a view, for a function that is written in GoodbQL (103).</summary>
     public const string ViewKeepsNoBody =
         "its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view";

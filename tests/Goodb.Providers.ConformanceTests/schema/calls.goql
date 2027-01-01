@@ -1,80 +1,81 @@
-# Feature 066: defaults that a function of the database gives. PostgreSQL has each of them; SQLite has 'abs', and the
-# tests register the others.
+# Feature 110: functions that give nothing, which the tests create on PostgreSQL and register on SQLite.
 module calls
 
-function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
-function repeated(value: String, times: Int): String = postgres::"pg_catalog.repeat", sqlite::"calls_repeated"
-function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs"
-function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+function lock_key(key: Long) = postgres::"pg_catalog.pg_advisory_xact_lock", sqlite::"lock_key"
+function lock_shared(key: Long) = postgres::"pg_advisory_xact_lock_shared", sqlite::"lock_key"
+# A 'void', a value and rows: what each gives is not read.
+function note(text: String) = "goodb_note"
+function answer(text: String) = "goodb_answer"
+function note_key(key: Int) = "goodb_note_key"
+function refuse(text: String) = "goodb_refuse"
+function postgres_only(text: String) = postgres::"goodb_note"
 
-entity School {
-  tenant_id: Int
-  id: Int
+entity Account { id: Long @primary; balance: Int }
+entity Entry { id: Int @primary @generated; note: String }
 
-  rules {
-    primary(tenant_id, id)
-  }
+mutation open_account(id: Long, balance: Int) {
+  insert Account a { a.id = id; a.balance = balance }
 }
 
-entity Product {
-  id: Uuid @primary @default(new_id())
-  token: Uuid @default(new_id())
-  code: String @default(repeated("ab", 3))
-  rank: Short @default(magnitude(-5))
-  name: String
-}
-
-entity Note {
-  id: Uuid @primary @default(new_id())
-  product: Product
-  text: String
-}
-
-entity Enrollment {
-  id: Int @primary
-  tenant_id: Int @default(positive(-7))
-  school: School by (tenant_id shared, id)
-}
-
-mutation add_school(tenant_id: Int, id: Int) {
-  insert School s {
-    s.tenant_id = tenant_id
-    s.id = id
-  } returning s
-}
-
-mutation add_product(name: String) {
-  insert Product p {
-    p.name = name
-  } returning p
-}
-
-mutation add_coded_product(id: Uuid, code: String, name: String) {
-  insert Product p {
-    p.id = id
-    p.code = code
-    p.name = name
-  } returning p
-}
-
-mutation add_noted_product(name: String, text: String) {
+mutation charge(id: Long, amount: Int) {
   atomic {
-    with product = (insert Product p { p.name = name })
-    insert Note n {
-      n.product = product
-      n.text = text
-    } returning n
+    lock_key(id)
+    update Account a where a.id == id && a.balance >= amount set { a.balance = a.balance - amount }
   }
 }
 
-mutation enroll(id: Int, school: School) {
-  insert Enrollment e {
-    e.id = id
-    e.school = school
-  } returning e
+# Without a block: the transaction is of who calls it.
+mutation charge_in_transaction(id: Long, amount: Int) {
+  lock_key(id)
+  update Account a where a.id == id && a.balance >= amount set { a.balance = a.balance - amount }
 }
 
-stream query notes() {
-  from n in Note
-  select { n.text; name = n.product.name }
+mutation lock_after(id: Long, balance: Int) {
+  insert Account a { a.id = id; a.balance = balance }
+  lock_shared(id)
 }
+
+mutation only_lock(id: Long) { lock_key(id) }
+mutation only_shared(id: Long) { lock_shared(id) }
+
+mutation changed_alone(id: Long, by: Int) {
+  update Account a where a.id == id set { a.balance = a.balance + by }
+  update Account a where a.id == id set { a.balance = a.balance * 2 }
+}
+
+mutation changed_among_calls(id: Long, by: Int) {
+  note("before")
+  update Account a where a.id == id set { a.balance = a.balance + by }
+  answer("between")
+  update Account a where a.id == id set { a.balance = a.balance * 2 }
+  note("after")
+}
+
+mutation returned_among_calls(id: Long) {
+  note("before")
+  delete Account a where a.id == id returning a.balance
+  note("after")
+}
+
+mutation note_twice(text: String) { note(text); answer(text) }
+mutation note_once(text: String) { note(text) }
+
+mutation add_noted(text: String) {
+  with id = (insert Entry e { e.note = text } returning e.id)
+  note_key(id)
+}
+
+mutation refused(id: Long, text: String) {
+  atomic {
+    insert Account a { a.id = id; a.balance = 1 }
+    refuse(text)
+  }
+}
+
+mutation ask_postgres_only(id: Long, text: String) {
+  insert Account a { a.id = id; a.balance = 1 }
+  postgres_only(text)
+}
+
+stream query accounts() { from a in Account order by a.id select a }
+stream query entries() { from e in Entry order by e.id select e }

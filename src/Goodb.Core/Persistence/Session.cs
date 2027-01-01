@@ -197,6 +197,18 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         }
     }
 
+    public void RequireTransactionForLock()
+    {
+        if (!HasTransaction)
+        {
+            throw new InvalidOperationException(
+                "The mutation takes a lock that lasts until its transaction ends, and the session has none, so the "
+                    + "lock would be let go at once. Write the call and what it protects in an 'atomic' block, or "
+                    + "begin a transaction with BeginTransactionAsync."
+            );
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         _transaction?.Abandon();

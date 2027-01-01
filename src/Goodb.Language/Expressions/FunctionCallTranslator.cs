@@ -48,6 +48,44 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
+        if (function.GivesNothing)
+        {
+            scope.Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                call.Location,
+                call.Written,
+                "an expression",
+                ReasonsOfNoCall.GivesNoValue
+            );
+
+            return null;
+        }
+
+        if (Sent(call, function) is not var (sql, arguments))
+        {
+            return null;
+        }
+
+        return new Operand(sql, GoodbType.From(function.ResultType))
+        {
+            Absence = function.ResultCanBeNull
+                ? arguments.Aggregate(Absence.Possible, (absence, x) => absence | x.Absence)
+                : Absence.None,
+        };
+    }
+
+    /// <summary>
+    /// The call as a command of a mutation (110), whose function gives nothing; null after reporting why there is none.
+    /// </summary>
+    public DatabaseCallExpr? Command(FunctionExpression call) =>
+        Resolve(call) is { } function && Sent(call, function) is var (sql, _) ? sql : null;
+
+    // What is sent for the call, and its arguments; null after reporting what is wrong with them.
+    private (DatabaseCallExpr Sql, IReadOnlyList<Operand> Arguments)? Sent(
+        FunctionExpression call,
+        DatabaseFunction function
+    )
+    {
         var written = call.Written;
 
         if (!TakesAsMany(call, function.Parameters.Count))
@@ -57,9 +95,10 @@ internal sealed class FunctionCallTranslator(
 
         var arguments = call
             .Arguments.Select((x, i) => Argument(x, function.Parameters[i], written))
+            .OfType<Operand>()
             .ToList();
 
-        if (arguments.Any(x => x is null))
+        if (arguments.Count != function.Parameters.Count)
         {
             return null;
         }
@@ -68,15 +107,10 @@ internal sealed class FunctionCallTranslator(
 
         var sql = new DatabaseCallExpr(
             function,
-            new EquatableArray<SqlExpr>([.. arguments.Select(x => x!.Sql)])
+            new EquatableArray<SqlExpr>([.. arguments.Select(x => x.Sql)])
         );
 
-        return new Operand(sql, GoodbType.From(function.ResultType))
-        {
-            Absence = function.ResultCanBeNull
-                ? arguments.Aggregate(Absence.Possible, (absence, x) => absence | x!.Absence)
-                : Absence.None,
-        };
+        return (sql, arguments);
     }
 
     // The body, with what the call gives where it reads a parameter.

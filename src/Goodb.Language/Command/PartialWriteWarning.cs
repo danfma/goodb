@@ -51,6 +51,11 @@ internal static class PartialWriteWarning
 
     private static string NameOf(CommandModel command)
     {
+        if (command.Call is { } call)
+        {
+            return $"{call.Written}(…)";
+        }
+
         var verb = command.Kind switch
         {
             CommandKind.Insert => "insert",

@@ -34,7 +34,7 @@ internal static class StatementRuns
         var steps = mutation
             .Preceding.Select(x => new RunStep(x.Binding, x.Step))
             .Append(new RunStep(null, mutation.Terminal) { IsTerminal = true })
-            .Concat(mutation.Following.Select(x => new RunStep(null, x)));
+            .Concat(mutation.Following.Select(x => new RunStep(x.Binding, x.Step)));
 
         foreach (var written in steps)
         {

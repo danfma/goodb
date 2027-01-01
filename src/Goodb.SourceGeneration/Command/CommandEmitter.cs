@@ -83,6 +83,7 @@ internal static class CommandEmitter
             mutation.Preceding.Count > 0
             || mutation.Following.Count > 0
             || mutation.Terminal.Command.Block is not null
+            || mutation.Terminal.Command.Call is not null
             || mutation.Terminal.Collections.Count > 0
         )
         {

@@ -27,6 +27,7 @@ internal static class UnitNameRules
         "JoinOrBeginTransactionAsync",
         "BeginCheckpointAsync",
         "RequireTransactionForCheckpoint",
+        "RequireTransactionForLock",
         "ForbidCommit",
         "SessionValues",
         "RequirePolicies",

@@ -15,7 +15,7 @@ namespace Goodb.SourceGeneration.Parsing.Functions;
 /// Reads <c>function := 'function' name '(' parameters? ')' ':' type '?'? columnType? '=' target (',' target)* ';'</c>
 /// (042), where a parameter is <c>name ':' type '?'? columnType?</c> and <c>columnType</c> is
 /// <c>@postgres::column_type("…")</c> (062), or the same with a body in place of the targets (103), whose result may have
-/// no type; and reports what cannot be used of it.
+/// no type; and reports what cannot be used of it. Without a type before <c>'='</c> the function gives nothing (110).
 /// </summary>
 internal sealed class FunctionSyntax
 {
@@ -85,12 +85,23 @@ internal sealed class FunctionSyntax
 
         var parameters = new List<FunctionParameter>();
         var hasParameters = ReadParameters(parameters);
-        var result = hasParameters && !StartsBody() ? ReadResult() : null;
+        var givesNothing = hasParameters && _tokens.Current.Kind == TokenKind.Equals;
+        var result = hasParameters && !givesNothing && !StartsBody() ? ReadResult() : null;
+
+        if (givesNothing && _isMigration)
+        {
+            Refuse(
+                location,
+                "it is declared without a type, so it gives nothing, and no line of a migration calls it; call it in a 'sql' block, which needs no declaration"
+            );
+        }
 
         var declaration =
             hasParameters && StartsBody()
                 ? FunctionDeclaration.For(ReadWritten(parameters, result, location))
-                : FunctionDeclaration.For(ReadOfTheDatabase(parameters, result, location));
+                : FunctionDeclaration.For(
+                    ReadOfTheDatabase(parameters, result, givesNothing, location)
+                );
 
         _tokens.Said?.Declare(
             nameToken,
@@ -108,12 +119,13 @@ internal sealed class FunctionSyntax
     private DatabaseFunction ReadOfTheDatabase(
         List<FunctionParameter> parameters,
         FunctionResult? result,
+        bool givesNothing,
         LocationInfo location
     )
     {
         var targets = new List<FunctionTarget>();
 
-        if (result is null)
+        if (result is null && !givesNothing)
         {
             _isBroken = true;
             SkipUnfinished();

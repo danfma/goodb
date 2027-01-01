@@ -63,14 +63,12 @@ internal sealed partial class UnitParser
         };
     }
 
-    // A 'refresh' gives nothing, so the mutation gives what its last other command does, and the ones after it follow.
-    // Null after reporting that nothing but a 'with' stands before them, which only binds a value for a command.
+    // What gives nothing leaves the result to the command before it, so the mutation gives what the last one does that
+    // gives something and that no 'with' holds; the others follow it. Null after reporting that a 'with' binds a value
+    // that only a 'refresh' follows, which takes none.
     private CommandModel? ResultOf(MutationBody body)
     {
-        var last = body.Commands.FindLastIndex(x => x.Command.Kind != CommandKind.Refresh);
-        var terminal = last < 0 ? body.Commands.Count - 1 : last;
-
-        if (body.Commands[terminal].Binding is { } binding)
+        if (HeldBeforeARefresh(body.Commands) is { } binding)
         {
             RefuseRefresh(
                 body.Commands[^1].Command,
@@ -80,13 +78,25 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        var last = body.Commands.FindLastIndex(GivesAResult);
+        var terminal = last < 0 ? body.Commands.Count - 1 : last;
+
         return body.Commands[terminal].Command with
         {
             Preceding = new EquatableArray<PrecedingCommand>([.. body.Commands.Take(terminal)]),
-            Following = new EquatableArray<CommandModel>([
-                .. body.Commands.Skip(terminal + 1).Select(x => x.Command),
-            ]),
+            Following = new EquatableArray<PrecedingCommand>([.. body.Commands.Skip(terminal + 1)]),
         };
+    }
+
+    private static bool GivesAResult(PrecedingCommand command) =>
+        command.Binding is null && !command.Command.GivesNothing;
+
+    // The name that holds what the last command before one or more 'refresh' gives, or null.
+    private static string? HeldBeforeARefresh(List<PrecedingCommand> commands)
+    {
+        var last = commands.FindLastIndex(x => x.Command.Kind != CommandKind.Refresh);
+
+        return last >= 0 && last < commands.Count - 1 ? commands[last].Binding : null;
     }
 
     private void RefuseBoundRefresh(CommandModel refresh, string binding) =>

@@ -1056,7 +1056,7 @@ internal sealed partial class UnitParser
             ExpectAtCursor("let", "select");
         }
 
-        if (RefuseAtomicBlockOfQuery())
+        if (RefuseAtomicBlockOfQuery() || RefuseCallOfQuery())
         {
             return null;
         }
@@ -1257,7 +1257,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        if (RefuseAtomicBlockOfQuery())
+        if (RefuseAtomicBlockOfQuery() || RefuseCallOfQuery())
         {
             return false;
         }
@@ -1550,7 +1550,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (RefuseAtomicBlockOfQuery())
+        if (RefuseAtomicBlockOfQuery() || RefuseCallOfQuery())
         {
             return false;
         }
@@ -2400,9 +2400,20 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (CommandHere() is { } command)
+        if (
+            CommandHere() is { } command
+            // A function may be named as a command is, and '(' follows no word of one.
+            && !(
+                Peek().Kind == TokenKind.LeftParen
+                && _moduleNames.Functions.Contains(Current.Text)
+            )
+        )
         {
             kind = command;
+        }
+        else if (IsCallHere() && !_isOfAMigration)
+        {
+            return ParseCall(name, parameters);
         }
         else
         {
@@ -2413,6 +2424,8 @@ internal sealed partial class UnitParser
                         .Select(x => x.Word),
                 ])
             );
+
+            CursorHere?.Expects(new ExpectedCommandCall());
 
             ErrorWhereClauseMayStart(
                 $"expected 'insert', 'update', 'delete', or 'refresh' but found '{Describe(Current)}'"

@@ -12,7 +12,7 @@ internal static class RecordParameterRules
     public static IReadOnlyList<DiagnosticInfo> Problems(CommandModel command)
     {
         var bindings = command
-            .Preceding.Where(x => x is { Binding: not null, Command.Rows: not null })
+            .Others.Where(x => x is { Binding: not null, Command.Rows: not null })
             .Select(x =>
                 Problem(
                     DiagnosticDescriptors.UnsupportedListInsert,
@@ -21,7 +21,7 @@ internal static class RecordParameterRules
                 )
             );
 
-        var statements = command.Preceding.Select(x => x.Command).Append(command);
+        var statements = command.Others.Select(x => x.Command).Append(command);
 
         return [.. bindings, .. statements.SelectMany(x => OfList(x, command))];
     }

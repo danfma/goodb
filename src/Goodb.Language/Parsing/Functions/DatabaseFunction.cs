@@ -22,7 +22,7 @@ internal sealed record FunctionTarget(DatabaseName? Database, DatabaseFunctionNa
 /// <summary>A function that the database has, as a module declares it (042).</summary>
 /// <param name="Name">The name a unit calls it by.</param>
 /// <param name="Parameters">Its parameters, in order.</param>
-/// <param name="ResultType">The value type of its result.</param>
+/// <param name="ResultType">The value type of its result; empty for one that gives nothing (110).</param>
 /// <param name="ResultCanBeNull">Whether the result was declared with <c>?</c>.</param>
 /// <param name="Targets">Its names in the databases.</param>
 /// <param name="Location">Where it is named.</param>
@@ -37,6 +37,22 @@ internal sealed record DatabaseFunction(
 {
     /// <summary>Whether the declaration was refused: its calls then say nothing more.</summary>
     public bool IsBroken { get; init; }
+
+    /// <summary>
+    /// Whether it is declared without a type, so that its call is a command of a mutation and no expression (110).
+    /// </summary>
+    public bool GivesNothing => !IsBroken && ResultType.Length == 0;
+
+    /// <summary>
+    /// Whether it takes a lock that PostgreSQL holds until the transaction ends, and so lets go at once without one (110).
+    /// A function of the same name in another schema is one of the user.
+    /// </summary>
+    public bool LocksUntilTheTransactionEnds =>
+        NameIn(DatabaseName.PostgreSql)
+            is {
+                Schema: null or "pg_catalog",
+                Name: "pg_advisory_xact_lock" or "pg_advisory_xact_lock_shared"
+            };
 
     /// <summary>The PostgreSQL type that <c>@postgres::column_type</c> gives the result (062), or null.</summary>
     public DatabaseColumnType? ResultColumnType { get; init; }

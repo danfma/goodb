@@ -60,6 +60,10 @@ internal static class StatementSequenceEmitter
         {
             w.Line($"{UnitWriter.SessionName}.RequireTransactionForCheckpoint();");
         }
+        else if (mutation.LocksOutsideOfABlock)
+        {
+            RequiredTransaction.Write(w);
+        }
 
         // Of the unit and not of each statement, so that a refusal comes before the first write (067).
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
@@ -117,7 +121,11 @@ internal static class StatementSequenceEmitter
         {
             w.Line($"return {MethodScope.Result};");
         }
-        else if (terminal.Block is null && !SentRefresh.IsEver(w))
+        else if (
+            terminal.Block is null
+            && mutation.Statements.All(x => x.IsRefresh)
+            && !SentRefresh.IsEver(w)
+        )
         {
             SentRefresh.WriteNothing(w);
         }
@@ -297,7 +305,7 @@ internal static class StatementSequenceEmitter
         if (run.IsTerminal)
         {
             // Of a mutation that gives nothing, the last statement is as the ones before it.
-            return new StepToWrite(run, result, string.Empty, IsLast: !run.Step.IsRefresh);
+            return new StepToWrite(run, result, string.Empty, IsLast: !run.Step.Command.GivesNothing);
         }
 
         // The suffix of a binding starts with '_', so that of a command without a name is no binding's.

@@ -233,7 +233,8 @@ internal readonly struct GuardedConnection
 
         try
         {
-            return command.ExecuteNonQuery();
+            // The driver counts -1 for a statement that changes no row by itself, as the call of a function (110).
+            return Math.Max(0, command.ExecuteNonQuery());
         }
         finally
         {

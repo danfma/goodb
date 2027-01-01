@@ -59,9 +59,8 @@ internal static class MutationJudge
             settings.NamespaceOf(file.FilePath, file.ModuleName)
         );
 
-        var verdicts = UnitJudging.Judge(
+        var verdicts = UnitJudging.JudgeEach<CommandModel, PlannedMutation>(
             file.Commands,
-            file.ModuleName,
             entities,
             // A plan of what is left of a unit would be of another statement than the one written.
             x => new UnitSubject(
@@ -71,8 +70,27 @@ internal static class MutationJudge
                 x.Unfinished,
                 IsWhole: !x.WritesLessThanWritten
             ),
-            (command, root, diagnostics) =>
-                Plan(command, root, file.ModuleName, entities, settings, diagnostics, names),
+            (command, diagnostics) =>
+            {
+                if (CommandRoots.Of(command, file.ModuleName, entities) is { } root)
+                {
+                    return Plan(
+                        command,
+                        root,
+                        file.ModuleName,
+                        entities,
+                        settings,
+                        diagnostics,
+                        names
+                    );
+                }
+
+                diagnostics.Add(
+                    entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
+                );
+
+                return null;
+            },
             cancellationToken
         );
 
@@ -97,6 +115,7 @@ internal static class MutationJudge
         var convention = settings.Naming;
         var written = WrittenViews(command, root, module, entities)
             .Concat(RefreshRules.Problems(command, module, entities))
+            .Concat(CallRules.Problems(command, module, entities))
             .ToList();
 
         if (written.Count > 0)
@@ -123,17 +142,14 @@ internal static class MutationJudge
             return null;
         }
 
-        command = command with
+        command = command.WithOthers(x =>
+            x with
+            {
+                Command = x.Command with { Parameters = parameters },
+            }
+        ) with
         {
             Parameters = parameters,
-            Preceding = new EquatableArray<PrecedingCommand>([
-                .. command.Preceding.Select(x =>
-                    x with
-                    {
-                        Command = x.Command with { Parameters = parameters },
-                    }
-                ),
-            ]),
         };
 
         var found = new List<DiagnosticInfo>();
@@ -150,46 +166,32 @@ internal static class MutationJudge
 
         expandedOk &= terminalExpandedOk;
 
-        if (command.Preceding.Count > 0)
+        command = command.WithOthers(item =>
         {
-            var expandedPreceding = new List<PrecedingCommand>(command.Preceding.Count);
-
-            foreach (var item in command.Preceding)
+            if (CommandRoots.Of(item.Command, module, entities) is not { } boundRoot)
             {
-                if (entities.Find(item.Command.RootEntity, module) is { } boundRoot)
-                {
-                    var expanded = SameAssignmentExpander.Expand(
-                        item.Command with
-                        {
-                            Name = command.Name,
-                        },
-                        boundRoot,
-                        entities,
-                        convention,
-                        found,
-                        out var stepExpandedOk
-                    );
-
-                    expandedOk &= stepExpandedOk;
-
-                    expandedPreceding.Add(
-                        item with
-                        {
-                            Command = expanded with { Name = item.Command.Name },
-                        }
-                    );
-                }
-                else
-                {
-                    expandedPreceding.Add(item);
-                }
+                return item;
             }
 
-            command = command with
+            var expanded = SameAssignmentExpander.Expand(
+                item.Command with
+                {
+                    Name = command.Name,
+                },
+                boundRoot,
+                entities,
+                convention,
+                found,
+                out var stepExpandedOk
+            );
+
+            expandedOk &= stepExpandedOk;
+
+            return item with
             {
-                Preceding = new EquatableArray<PrecedingCommand>([.. expandedPreceding]),
+                Command = expanded with { Name = item.Command.Name },
             };
-        }
+        });
 
         var isRight = ValidateStatements(
             command,
@@ -237,11 +239,11 @@ internal static class MutationJudge
         EntityCatalog entities
     ) =>
         command
-            .Preceding.Select(x => x.Command)
-            .Where(x => x.Kind != CommandKind.Refresh)
+            .Others.Select(x => x.Command)
+            .Where(x => !x.GivesNothing)
             .Select(x => (Entity: entities.Find(x.RootEntity, module), Location: x.RootLocation))
             .Concat(
-                command.Kind == CommandKind.Refresh
+                command.GivesNothing
                     ? []
                     : [(Entity: (CatalogEntity?)root, Location: command.RootLocation)]
             )
@@ -319,7 +321,14 @@ internal static class MutationJudge
         );
         var valuesOk = bindingValues.ValidateInBindings(command);
 
-        return mainOk && bindingValues.ValidateInMain(command, root) && valuesOk;
+        if (!mainOk)
+        {
+            return false;
+        }
+
+        valuesOk = bindingValues.ValidateInMain(command, root) && valuesOk;
+
+        return bindingValues.ValidateAfterMain(command) && valuesOk;
     }
 
     // The bindings are written before the main statement, and judged after it. A mutation of one statement keeps the order
@@ -327,7 +336,7 @@ internal static class MutationJudge
     private static IEnumerable<DiagnosticInfo> InOrderOfTheText(
         CommandModel command,
         List<DiagnosticInfo> found
-    ) => command.Preceding.Count == 0 ? found : found.OrderBy(x => x.Location?.TextSpan.Start ?? 0);
+    ) => command.Others.Any() is false ? found : found.OrderBy(x => x.Location?.TextSpan.Start ?? 0);
 
     // Each `with` binding's command against its (possibly different) entity (FR-021/FR-022).
     private static bool ValidateBindings(
@@ -341,9 +350,9 @@ internal static class MutationJudge
     {
         var bindingsOk = true;
 
-        foreach (var preceding in command.Preceding)
+        foreach (var preceding in command.Others)
         {
-            if (entities.Find(preceding.Command.RootEntity, module) is not { } boundRoot)
+            if (CommandRoots.Of(preceding.Command, module, entities) is not { } boundRoot)
             {
                 diagnostics.Add(
                     entities.Unresolved(
@@ -411,8 +420,8 @@ internal static class MutationJudge
         bool isPreceding = false
     )
     {
-        // It has a name alone, which RefreshRules judged.
-        if (command.Kind == CommandKind.Refresh)
+        // It has a name alone, which RefreshRules judged, or a call, whose arguments are held as they are translated.
+        if (command.GivesNothing)
         {
             return true;
         }

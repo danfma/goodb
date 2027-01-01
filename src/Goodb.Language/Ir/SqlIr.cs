@@ -229,6 +229,9 @@ internal sealed record DeleteStatement(
 /// <param name="IsConcurrent">Whether who reads the view does not wait for it.</param>
 internal sealed record RefreshStatement(TableRef View, bool IsConcurrent) : SqlStatement;
 
+/// <summary>The call of a function of the database by itself (110), whose result nobody reads.</summary>
+internal sealed record CallStatement(DatabaseCallExpr Call) : SqlStatement;
+
 /// <summary>What gives the position of each row that an <see cref="InsertItemsStatement"/> writes.</summary>
 /// <param name="Column">The column of the position.</param>
 /// <param name="Appends">

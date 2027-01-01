@@ -34,10 +34,24 @@ internal static class FunctionItems
             .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
             .Select(x => Called(x, x.Name, subject));
 
+    /// <summary>The functions that give nothing, whose call is a command of a mutation (110).</summary>
+    public static IEnumerable<Completion> Commands(CompletionSubject subject) =>
+        subject
+            .Entities.Functions.OfModule(subject.Module)
+            .Where(x => x.GivesNothing)
+            .Select(x => Called(x, x.Name, subject))
+            .Concat(
+                subject
+                    .Entities.Functions.OutsideOf(subject.Module)
+                    .Where(x => x.Function.GivesNothing)
+                    .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
+            );
+
     // What another module declares is called with its name before it.
     public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
         subject
             .Entities.Functions.OutsideOf(subject.Module)
+            .Where(x => !x.Function.GivesNothing)
             .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
             .Concat(
                 subject
@@ -171,10 +185,11 @@ internal static class FunctionItems
     }
 
     // One without parameters gives every row the same value.
-    private static bool TakesMember(DatabaseFunction function) => function.Parameters.Count > 0;
+    private static bool TakesMember(DatabaseFunction function) => function is { GivesNothing: false, Parameters.Count: > 0 };
 
     private static bool FitsDefault(DatabaseFunction function, string? type, bool isNullable) =>
-        type is null || DefaultCall.FitsResult(function, type, isNullable);
+        !function.GivesNothing
+        && (type is null || DefaultCall.FitsResult(function, type, isNullable));
 
     private static Completion Called(
         DatabaseFunction function,
@@ -186,7 +201,7 @@ internal static class FunctionItems
             Detail = SignatureOf(function),
             Documentation = subject.CommentOf(function.Location),
             Snippet = written + "($0)",
-            ValueType = function.ResultType,
+            ValueType = function.GivesNothing ? null : function.ResultType,
         };
 
     private static Completion Called(
@@ -217,7 +232,9 @@ internal static class FunctionItems
     }
 
     private static string SignatureOf(DatabaseFunction function) =>
-        $"{SignatureOf(function.Name, function.Parameters)}: {TypeOf(function.ResultType, function.ResultCanBeNull)}";
+        function.GivesNothing
+            ? SignatureOf(function.Name, function.Parameters)
+            : $"{SignatureOf(function.Name, function.Parameters)}: {TypeOf(function.ResultType, function.ResultCanBeNull)}";
 
     private static string SignatureOf(string name, EquatableArray<FunctionParameter> parameters)
     {

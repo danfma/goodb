@@ -44,6 +44,7 @@ internal static class SentRefresh
             "await global::System.Threading.Tasks.ValueTask.CompletedTask.ConfigureAwait(false);"
         );
 
-    private static string IsOf(ISqlDialectRenderer renderer) =>
+    /// <summary>The condition that the session is of the database.</summary>
+    public static string IsOf(ISqlDialectRenderer renderer) =>
         $"{UnitWriter.SessionName}.Dialect == {DialectIdType}.{renderer.EnumMember}";
 }

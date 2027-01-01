@@ -194,7 +194,7 @@ internal sealed partial class UnitParser
             .Take(_isInBlock ? 2 : 1)
             .All(x => x.Kind is TokenKind.RightBrace or TokenKind.EndOfFile);
 
-    // 'with total = atomic { … }' binds what the last command of the block gives, where a 'refresh' gives nothing. False
+    // 'with total = atomic { … }' binds what the last command of the block gives, where a 'refresh' or a call gives nothing. False
     // after reporting that no command of it does.
     private bool NameLastCommand(MutationBody body, string binding, LocationInfo location)
     {
@@ -204,21 +204,21 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        var block = body.Commands[^1].Command.Block;
-        var last = body.Commands.FindLastIndex(x => x.Command.Kind != CommandKind.Refresh);
+        var ending = body.Commands[^1].Command;
+        var ofBlock = body.Commands.FindAll(x => x.Command.Block == ending.Block);
+        var last = body.Commands.FindLastIndex(x => x.Command.Block == ending.Block && GivesAResult(x));
 
-        if (
-            last < body.Commands.Count - 1
-            && (
-                last < 0
-                || body.Commands[last].Command.Block != block
-                || body.Commands[last].Binding is not null
-            )
-        )
+        if (last < 0 || HeldBeforeARefresh(ofBlock) is not null)
         {
-            RefuseBoundRefresh(body.Commands[^1].Command, binding);
+            if (ending.Kind != CommandKind.Call)
+            {
+                RefuseBoundRefresh(ending, binding);
 
-            return false;
+                return false;
+            }
+
+            // The rules of a call say why it holds nothing, which depends on its declaration.
+            last = body.Commands.Count - 1;
         }
 
         body.Commands[last] = body.Commands[last] with
@@ -335,7 +335,7 @@ internal sealed partial class UnitParser
             return;
         }
 
-        if (CommandHere() is not null || IsKeyword("with") || IsAtomicBlock())
+        if (CommandHere() is not null || IsCallHere() || IsKeyword("with") || IsAtomicBlock())
         {
             _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
         }
@@ -395,7 +395,13 @@ internal sealed partial class UnitParser
     // Whether another command, 'with' or block starts here, after reporting what stands there instead.
     private bool RequireStatement()
     {
-        if (CommandHere() is not null || IsKeyword("with") || IsAtomicBlock() || IsAtCursor)
+        if (
+            CommandHere() is not null
+            || IsCallHere()
+            || IsKeyword("with")
+            || IsAtomicBlock()
+            || IsAtCursor
+        )
         {
             return true;
         }

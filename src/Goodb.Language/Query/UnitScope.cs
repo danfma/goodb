@@ -1888,12 +1888,18 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public override Operand? DatabaseCall(
         FunctionExpression call,
         PredicateTranslator translator
-    ) =>
-        new FunctionCallTranslator(
+    ) => Calls(translator).Translate(call);
+
+    /// <summary>The call that is a command by itself (110), or null after reporting why it cannot be sent.</summary>
+    public DatabaseCallExpr? Command(FunctionExpression call) =>
+        Calls(new PredicateTranslator(this)).Command(call);
+
+    private FunctionCallTranslator Calls(PredicateTranslator translator) =>
+        new(
             this,
             translator,
             new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Called)
-        ).Translate(call);
+        );
 
     /// <inheritdoc />
     public override Operand? ReadOnce(

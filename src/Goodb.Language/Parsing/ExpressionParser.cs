@@ -143,6 +143,12 @@ internal sealed class ExpressionParser(
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? Parse() => Bounded(ParseWhole);
 
+    /// <summary>
+    /// The call that is a command by itself (110), up to its <c>)</c>; null where there is none, which was reported unless
+    /// what stands there is read as something else.
+    /// </summary>
+    public FunctionExpression? ParseCall() => Bounded(ParseWordOrName) as FunctionExpression;
+
     private Expression? Bounded(System.Func<Expression?> parse)
     {
         var start = Current;

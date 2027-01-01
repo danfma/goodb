@@ -183,6 +183,13 @@ public interface ISession : IAsyncDisposable
     void RequireTransactionForCheckpoint();
 
     /// <summary>
+    /// Refuses, before anything is sent, a mutation that calls a function whose lock the database holds until the
+    /// transaction ends, where the session has none (110). Generated units use it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The session has no transaction.</exception>
+    void RequireTransactionForLock();
+
+    /// <summary>
     /// Forbids the commit of the active transaction, for a unit that fails in C# after a statement of it ran (070): what
     /// that statement wrote is part of a mutation that throws. Generated units use it.
     /// </summary>

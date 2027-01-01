@@ -463,6 +463,9 @@ internal sealed record ExpectedFunction(string Module) : Expectation
     public bool IsOfDefault { get; init; }
 }
 
+/// <summary>The call of a function that gives nothing, where a command of a mutation starts (110).</summary>
+internal sealed record ExpectedCommandCall : Expectation;
+
 /// <summary>A member of the shape of a selection.</summary>
 /// <param name="Scope">The names in scope.</param>
 /// <param name="Path">

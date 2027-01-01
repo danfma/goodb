@@ -232,6 +232,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
             RefreshStatement refresh => RenderRefresh(refresh),
+            CallStatement call => "SELECT " + RenderExpr(call.Call, numbered: true),
             CreateSchemaStatement createSchema => RendersCreateSchema
                 ? CreateSchema(createSchema.Schema)
                 : string.Empty,

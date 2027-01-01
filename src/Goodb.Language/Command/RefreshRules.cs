@@ -15,9 +15,8 @@ internal static class RefreshRules
         EntityCatalog entities
     ) =>
         mutation
-            .Preceding.Select(x => x.Command)
+            .Others.Select(x => x.Command)
             .Append(mutation)
-            .Concat(mutation.Following)
             .Where(x => x.Kind == CommandKind.Refresh)
             .SelectMany(x => ProblemsOf(x, mutation.Name, module, entities));
 

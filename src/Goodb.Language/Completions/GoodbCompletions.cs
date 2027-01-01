@@ -268,6 +268,7 @@ internal static class GoodbCompletions
             ExpectedAggregateArgument aggregate => UnitItems.AggregateArguments(aggregate, subject),
             ExpectedRecordList lists => UnitItems.RecordLists(lists),
             ExpectedFunction function => FunctionItems.Functions(function, subject),
+            ExpectedCommandCall => FunctionItems.Commands(subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),
             ExpectedReferenceAssignmentPart part => RowMemberItems.ReferenceParts(part, subject),

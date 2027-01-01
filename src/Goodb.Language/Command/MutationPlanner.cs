@@ -56,7 +56,7 @@ internal static class MutationPlanner
 
         var usesSkipLocked =
             command.SkipLocked is not null
-            || command.Preceding.Any(x => x.Command.SkipLocked is not null);
+            || command.Others.Any(x => x.Command.SkipLocked is not null);
 
         return planned with
         {
@@ -109,48 +109,35 @@ internal static class MutationPlanner
             };
         }
 
-        var preceding = terminal
-            .Preceding.Select(x =>
-            {
-                var root = entities.Find(x.Command.RootEntity, module)!;
+        PlannedStep Other(PrecedingCommand other)
+        {
+            var root = CommandRoots.Of(other.Command, module, entities)!;
+            var result = other.Binding is null ? null : BoundResult(other.Command, root);
 
-                var result = x.Binding is null ? null : BoundResult(x.Command, root);
+            return new PlannedStep(other.Binding, Step(other.Command, root, result));
+        }
 
-                return new PlannedStep(x.Binding, Step(x.Command, root, result));
-            })
-            .ToList();
-
-        var terminalRoot = entities.Find(terminal.RootEntity, module)!;
+        var terminalRoot = CommandRoots.Of(terminal, module, entities)!;
 
         return new PlannedMutation(
-            preceding,
+            [.. terminal.Preceding.Select(Other)],
             Step(terminal, terminalRoot, TerminalResult(terminal))
         )
         {
-            Following =
-            [
-                .. terminal.Following.Select(x =>
-                    Step(x, entities.Find(x.RootEntity, module)!, result: null)
-                ),
-            ],
+            Following = [.. terminal.Following.Select(Other)],
         };
     }
 
     // What a command returns that no name holds is dropped, so it asks for no row that it does not have to.
     private static CommandModel WithoutDroppedRows(CommandModel terminal) =>
-        terminal with
-        {
-            Preceding = new EquatableArray<PrecedingCommand>([
-                .. terminal.Preceding.Select(x =>
-                    x.Binding is null
-                        ? x with
-                        {
-                            Command = x.Command with { Returning = null, OrderByItem = null },
-                        }
-                        : x
-                ),
-            ]),
-        };
+        terminal.WithOthers(x =>
+            x.Binding is null
+                ? x with
+                {
+                    Command = x.Command with { Returning = null, OrderByItem = null },
+                }
+                : x
+        );
 
     // Without 'returning', every command returns the count of rows that it wrote (081).
     private static ReturningShape? TerminalResult(CommandModel command) => command.Returning;
@@ -198,7 +185,7 @@ internal static class MutationPlanner
         for (var i = 0; i < steps.Count; i++)
         {
             var (name, command) = steps[i];
-            var root = entities.Find(command.RootEntity, module)!;
+            var root = CommandRoots.Of(command, module, entities)!;
 
             if (command.Kind == CommandKind.Refresh)
             {
@@ -221,7 +208,8 @@ internal static class MutationPlanner
                 )
                 {
                     Bindings = bindings,
-                    ReadsRow = command.Kind != CommandKind.Insert,
+                    ReadsRow = command.Call is null && command.Kind != CommandKind.Insert,
+                    WithoutFrom = command.Call is not null,
                     Rows = command.Rows,
                     TakesRecords = true,
                     AliasLocation = command.AliasLocation,
@@ -230,6 +218,23 @@ internal static class MutationPlanner
                 },
                 diagnostics
             );
+
+            if (command.Call is { } call)
+            {
+                // Null after reporting why, or where its declaration was refused.
+                statements.Add(
+                    command,
+                    TranslatedCommand.OfNoValues with
+                    {
+                        Call = scope.Command(call),
+                        Binds = scope.Binds,
+                    }
+                );
+
+                ForgetNamesOfEndedBlock(bindings, steps, i);
+
+                continue;
+            }
 
             // A bounded update selects its rows in a leading CTE (WHERE, ORDER BY, LIMIT), then assigns in UPDATE SET.
             // Plain updates keep numbering SET before WHERE.
@@ -623,7 +628,7 @@ internal static class MutationPlanner
 
         var locations = new Dictionary<string, LocationInfo>(System.StringComparer.Ordinal);
 
-        foreach (var preceding in terminal.Preceding)
+        foreach (var preceding in terminal.Others)
         {
             if (preceding.Binding is { } name)
             {
@@ -800,7 +805,7 @@ internal static class MutationPlanner
         terminal
             .Preceding.Select(x => (x.Binding, x.Command))
             .Append((null, terminal))
-            .Concat(terminal.Following.Select(x => ((string?)null, x)));
+            .Concat(terminal.Following.Select(x => (x.Binding, x.Command)));
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
     private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>

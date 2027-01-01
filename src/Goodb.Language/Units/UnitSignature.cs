@@ -52,7 +52,7 @@ internal static class UnitSignature
             ? $"global::System.Collections.Generic.IReadOnlyList<{clr}>"
             : clr + optional;
 
-        // Nothing is counted by a 'refresh', nor returned (099).
+        // Nothing is counted by a 'refresh' (099) or a call (110), nor returned.
         var returned = mutation.GivesNothing
             ? "async global::System.Threading.Tasks.ValueTask"
             : $"async global::System.Threading.Tasks.ValueTask<{result}>";
@@ -101,7 +101,7 @@ internal static class UnitSignature
         CancellationToken(
             command
                 .Parameters.Select(x => x.Name)
-                .Concat(command.Preceding.Select(x => x.Binding).OfType<string>())
+                .Concat(command.Others.Select(x => x.Binding).OfType<string>())
         );
 
     /// <summary>

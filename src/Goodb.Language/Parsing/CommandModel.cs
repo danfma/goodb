@@ -49,6 +49,9 @@ internal enum CommandKind
 
     /// <summary><c>refresh</c> of a materialized view (099), which writes no row that anybody counts.</summary>
     Refresh,
+
+    /// <summary>The call of a function of the database that gives nothing (110).</summary>
+    Call,
 }
 
 /// <summary>A single authored write command (003: <c>insert|update|delete Entity alias …</c>).</summary>
@@ -98,10 +101,20 @@ internal sealed record CommandModel(
     /// <summary>Where <c>concurrently</c> stands on a <c>refresh</c> (099), or null.</summary>
     public LocationInfo? Concurrently { get; init; }
 
+    /// <summary>The call, where the command is one (110), and null for every other: it names no entity.</summary>
+    public FunctionExpression? Call { get; init; }
+
+    /// <summary>Whether it has no result, not even a count: a <c>refresh</c> (099) or a call (110).</summary>
+    public bool GivesNothing => Kind is CommandKind.Refresh or CommandKind.Call;
+
     /// <summary>
-    /// The <c>refresh</c> commands that run after this one, where it is the last of the mutation that gives a result (099).
+    /// The commands that run after this one, where it is the last of the mutation that gives it a result: those that give
+    /// nothing (099, 110), and those whose result a <c>with</c> holds for them.
     /// </summary>
-    public EquatableArray<CommandModel> Following { get; init; }
+    public EquatableArray<PrecedingCommand> Following { get; init; }
+
+    /// <summary>The other commands of the mutation, in the order they run.</summary>
+    public IEnumerable<PrecedingCommand> Others => Preceding.Concat(Following);
 
     /// <summary>The block <c>atomic</c> (070) that holds the command, or null.</summary>
     public AtomicBlock? Block { get; init; }
@@ -139,7 +152,7 @@ internal sealed record CommandModel(
     public bool WritesLessThanWritten =>
         LeavesAssignmentsOut
         || Conflict is { LeavesAssignmentsOut: true }
-        || Preceding.Any(x => x.Command.WritesLessThanWritten);
+        || Others.Any(x => x.Command.WritesLessThanWritten);
 
     /// <summary>Every assignment written by the user: the command's own and those of <c>else update</c>'s block.</summary>
     public IEnumerable<Assignment> WrittenValues =>
@@ -155,6 +168,14 @@ internal sealed record CommandModel(
     /// </summary>
     public bool MayWriteNoRow =>
         Kind != CommandKind.Insert || Rows is not null || Conflict is { MayDiscard: true };
+
+    /// <summary>The command with each of the <see cref="Others"/> as <paramref name="map"/> makes it.</summary>
+    public CommandModel WithOthers(System.Func<PrecedingCommand, PrecedingCommand> map) =>
+        this with
+        {
+            Preceding = new EquatableArray<PrecedingCommand>([.. Preceding.Select(map)]),
+            Following = new EquatableArray<PrecedingCommand>([.. Following.Select(map)]),
+        };
 
     /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
     public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
@@ -172,7 +193,7 @@ internal sealed record RowsFromList(
     LocationInfo ParameterLocation
 );
 
-/// <summary>A command that runs before the last one of its mutation, as its own SQL statement. With a name, its result
+/// <summary>A command of a mutation that is not the one that gives its result, as its own SQL statement. With a name, its result
 /// (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022); without, what it returns is
 /// dropped (070).</summary>
 /// <param name="Binding">The name of <c>with</c>, a C# local in the generated method, or null. The last command of a

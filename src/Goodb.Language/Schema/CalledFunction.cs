@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -57,6 +58,11 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
         if (declared is not { } function)
         {
             return Refused($"'{call.Name}' is not declared as a function of module '{module}'");
+        }
+
+        if (function.GivesNothing)
+        {
+            return Refused($"'{call.Name}' gives no value here: {ReasonsOfNoCall.GivesNoValue}");
         }
 
         return new CalledFunction(function.IsBroken ? null : function, null);

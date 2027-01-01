@@ -83,6 +83,10 @@ internal static class StatementTables
                 tables.Add(refresh.View);
                 break;
 
+            case CallStatement call:
+                VisitExpr(call.Call, tables);
+                break;
+
             case SelectBlock block:
                 VisitBlock(block, tables);
                 break;
