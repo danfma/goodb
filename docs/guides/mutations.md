@@ -234,8 +234,8 @@ The C# parameter is `DateOnly?`, `string?` and so on, with no default: the calle
 key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). A default,
 as in `last_day: Date? = null`, is only for a query (`ORM062`).
 
-`null` is also a branch of a `? :` that is itself the value assigned, in the same places, nested ones included. Its type is that
-of the member and of the other branch:
+`null` is also a branch of a `? :`, in the value assigned as [wherever a value is computed](queries.md#choices), nested ones
+included. Its type is that of the member and of the other branch:
 
 <!-- example:goql
 entity Account {
@@ -250,8 +250,8 @@ mutation lock(id: Uuid, keep: Bool, until: DateTime) {
 }
 ```
 
-Both branches `null` is refused. In a condition, a comparison, a selection or under another operator (`??`, `+`), `null` is
-`ORM001`, and a required member refuses such a value as it refuses `null` (`ORM065`). A reference to a composite key takes a
+Both branches `null` is refused, and a required member refuses such a value as it refuses `null` (`ORM065`). Alone in a condition,
+a comparison or a selection, or beside another operator (`??`, `+`), `null` is `ORM001`. A reference to a composite key takes a
 whole key, which a `? :` is not.
 
 `null` is written in `insert`, `set`, `overwrite`, `else update` and a data statement of a migration. It goes,

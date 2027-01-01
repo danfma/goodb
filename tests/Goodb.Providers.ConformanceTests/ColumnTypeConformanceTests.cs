@@ -117,6 +117,26 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That(held[1].Shaped).IsNull();
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_null_branch_is_of_the_type_of_the_column_beside_it(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAdaAsync(session);
+
+        var both = (await session.ChosenColumns(true, true, External, "Ada@example.org")).Single();
+        var one = (await session.ChosenColumns(true, false, External, "Ada@example.org")).Single();
+
+        await Assert.That((both.Id, both.Email, both.Feeling)).IsEqualTo((Ada, null, "calm"));
+        await Assert.That((both.Legacy, both.External)).IsEqualTo((Legacy, External));
+        await Assert.That((one.Legacy, one.External)).IsEqualTo((null, null));
+        await Assert
+            .That(await session.ChosenColumns(false, true, External, "Ada@example.org"))
+            .IsEmpty();
+    }
+
     // As 'citext' compares, and not as the text of the parameter.
     [Test]
     public async Task The_key_of_an_item_is_compared_as_its_column_compares()

@@ -590,7 +590,7 @@ that gives one to PostgreSQL, without a schema or in `pg_catalog`, is `ORM370`, 
 | --- | --- |
 | `coalesce` | `a ?? b` |
 | `greatest`, `least` | `a > b ? a : b`, `a < b ? a : b`. They differ where one is missing: PostgreSQL gives the other one. |
-| `nullif` | `a == b ? null : a`, only as a value that is assigned |
+| `nullif` | `a == b ? null : a` |
 | `trim` | The function `postgres::"btrim"`, which takes spaces off, or `trim(a)`, which takes off every white space |
 | `cast` | `a as Type` |
 | `current_timestamp`, `localtimestamp`, `current_date` | `now()`, `now() in zone tz`, `(now() in zone tz).date` |

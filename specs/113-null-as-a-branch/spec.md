@@ -29,6 +29,7 @@ query deadlines() {
 - **FR-005**: Two branches that are `null` are `ORM065`, which says what to write: a value in one of them.
 - **FR-006**: `set` and `insert` keep what they do, with the same SQL: the member gives a literal its type there, and a required
   member, `+=` and the key of a `matched by` say what they said. Under an operator of an assigned value the rule is that of FR-001.
+  So `a.x = a.x ?? (c ? y : null)` is taken, and `a.x ??= c ? y : null`, which is the same (078).
 - **FR-007**: `null` stays refused everywhere else (`ORM001`): alone, under `??`, in a comparison. A `check` and a policy have no
   `? :`.
 

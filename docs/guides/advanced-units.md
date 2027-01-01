@@ -303,6 +303,8 @@ serves a `where` that calls it.
   result. There is no `return`.
 - The type of the result may be left out, and is then the one of the body, with `?` when the body can be null. Hover shows it.
   Where it is written, the body has to be of that type (`ORM702`).
+- A body means the same at every call: where it can be null because of a parameter with `?`, its result is optional even for an
+  argument that is always there, and a function whose parameter has no `?` gives one that is not.
 - A parameter is a value type, with `?` where it takes null. Collections and `@postgres::column_type` are of functions of the
   database (`ORM370`). A `scalar` is of neither: write the type that it extends, `at: DateTime` for a `scalar Instant extending
   DateTime`, which takes the values of the scalar as they are. A result is then of that type, in C# too.

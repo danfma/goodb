@@ -660,6 +660,29 @@ condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be
 written in a [check and a policy](types-and-constraints.md#check-constraints), and `a.x ??= b` assigns it
 ([Assigning Only What Is Missing](mutations.md#assigning-only-what-is-missing)).
 
+One of the two values of a `? :` may be `null`. The other one gives the type, and the result may be missing, as an optional member may:
+
+<!-- example:goql
+entity Ticket {
+  id: Int @primary
+  state: String
+  deadline: DateTime
+}
+-->
+```goql
+function while_open(state: String, deadline: DateTime) { state == "Open" ? deadline : null }
+
+query deadlines() {
+  from t in Ticket
+  order by t.state == "Open" ? t.deadline : null, t.id
+  select { t.id; due = while_open(t.state, t.deadline) }      # due: DateTime?
+}
+```
+
+It goes wherever a value is computed, and may be nested: `a ? (b ? x : null) : null`. A comparison with a result that is missing is
+missing too, so a `where` leaves the row out, and `??` gives it a value. Two values that are `null` are refused (`ORM065`), since
+nothing gives the type.
+
 ## Order
 
 `order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:

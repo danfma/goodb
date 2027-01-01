@@ -560,3 +560,15 @@ mutation put_accounts(accounts: List<NewAccount>) {
     a.native = row.legacy
   }
 }
+
+# Feature 113: the 'null' beside a column, and a parameter beside one, are of the type of the column.
+query chosen_columns(keep: Bool, also: Bool, wanted: Uuid, email: String) {
+  from a in Account
+  where a.external == (keep ? wanted : null) && a.email == (keep ? email : null)
+  order by keep ? a.feeling : null, a.id
+  select {
+    id = keep ? a.id : null; email = keep ? null : a.email; feeling = keep ? a.feeling : null
+    legacy = keep ? (also ? a.legacy : null) : null; external = keep ? (also ? wanted : null) : a.external
+    address = (keep ? a.address : null) ?? a.address
+  }
+}

@@ -225,7 +225,7 @@ mutation reopen(id: Uuid) {
 
 O parâmetro em C# é `DateOnly?`, `string?` e assim por diante, sem default: o chamador sempre o informa. Ele aceita um tipo de valor ou a chave de uma entidade (`seat: Seat?` é um `SeatKey?`), e nenhum `List`, `Set`, `Bag` ou `Map` (`ORM333`). Um default, como em `last_day: Date? = null`, é só para uma query (`ORM062`).
 
-`null` também é um ramo de um `? :` que seja ele mesmo o valor atribuído, nos mesmos lugares, inclusive aninhados. O tipo dele é o do membro e do outro ramo:
+`null` também é um ramo de um `? :`, no valor atribuído como [onde quer que um valor seja calculado](queries.md#escolhas), inclusive aninhados. O tipo dele é o do membro e do outro ramo:
 
 <!-- example:goql
 entity Account {
@@ -240,7 +240,7 @@ mutation lock(id: Uuid, keep: Bool, until: DateTime) {
 }
 ```
 
-Os dois ramos `null` são recusados. Em uma condição, uma comparação, uma seleção ou sob outro operador (`??`, `+`), `null` é `ORM001`, e um membro obrigatório recusa um valor desses assim como recusa `null` (`ORM065`). Uma referência a uma chave composta recebe uma chave inteira, o que um `? :` não é.
+Os dois ramos `null` são recusados, e um membro obrigatório recusa um valor desses assim como recusa `null` (`ORM065`). Sozinho em uma condição, uma comparação ou uma seleção, ou ao lado de outro operador (`??`, `+`), `null` é `ORM001`. Uma referência a uma chave composta recebe uma chave inteira, o que um `? :` não é.
 
 `null` é escrito em `insert`, `set`, `overwrite`, `else update` e em uma instrução de dados de uma migration. Ele vai, assim como um parâmetro `Type?`, para um membro opcional ou uma referência opcional, em todas as colunas próprias no caso de uma composta; um membro que uma referência compartilha não é gravado. Atribuir qualquer um dos dois a um membro obrigatório é um erro de build (`ORM065`); uma coleção de valores é sempre obrigatória, e não guarda nada como uma coleção vazia. Um membro `@default` é gravado como ausente, e não com o default: só omiti-lo dá o default.
 

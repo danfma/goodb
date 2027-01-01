@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — `null` as a branch of `? :` wherever a value is computed (113, #371)
+
+- `state == "Open" ? deadline : null` is taken in the body of a function, a `let`, a `select`, a `where`, an `order by`, an argument and an
+  operand, nested ones included. It was `ORM001` outside the value of a `set` and of an `insert`, which keep what they do.
+- The other branch gives the type, and the result may be missing: it is `DateTime?` here. A parameter or a declared result without
+  `?` and a required member refuse it. Two branches that are `null` are `ORM065`.
+
 ### Language — `datetime(day, time, zone)`, the instant of a date and a time of a place (109, #294)
 
 - `p.until > datetime(day, "00:00", p.tenant.tz)` compares a stored instant with the start of a day of a place, by the index of

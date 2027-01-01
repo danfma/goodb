@@ -634,6 +634,29 @@ ausente toma `b`. `a ?? b` dá `a`, ou `b` quando `a` está ausente; `a` precisa
 escrito em um [check e uma policy](types-and-constraints.md#check-constraints), e `a.x ??= b` o atribui
 ([atribuindo só o que está faltando](mutations.md#atribuindo-só-o-que-está-faltando)).
 
+Um dos dois valores de um `? :` pode ser `null`. O outro dá o tipo, e o resultado pode estar ausente, como um membro opcional pode:
+
+<!-- example:goql
+entity Ticket {
+  id: Int @primary
+  state: String
+  deadline: DateTime
+}
+-->
+```goql
+function while_open(state: String, deadline: DateTime) { state == "Open" ? deadline : null }
+
+query deadlines() {
+  from t in Ticket
+  order by t.state == "Open" ? t.deadline : null, t.id
+  select { t.id; due = while_open(t.state, t.deadline) }      # due: DateTime?
+}
+```
+
+Ele vai onde quer que um valor seja calculado, e pode ser aninhado: `a ? (b ? x : null) : null`. Uma comparação com um resultado
+ausente também é ausente, então um `where` deixa a linha de fora, e `??` dá um valor a ele. Dois valores `null` são recusados
+(`ORM065`), pois nada dá o tipo.
+
 ## Ordenação
 
 `order by` aceita qualquer expressão ordenável que leia pelo menos um membro, cada chave `ascending` (o padrão) ou `descending`:
