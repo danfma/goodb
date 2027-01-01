@@ -2,6 +2,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Functions;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.Sqlite;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -32,6 +33,9 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
     ) => await SqliteRunLock.OfEmptyAsync(dataSource, cancellationToken).ConfigureAwait(false);
 
     public string WithoutWhatRowsSay(string sql) => SqliteRebuild.WithoutKeptNumbers(sql);
+
+    /// <inheritdoc/>
+    public string WithJoinedCoalesce(string sql) => CoalesceText.Joined(sql, DatabaseName.Sqlite);
 
     public IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema) =>
         SqliteHistoryTable.Of(session, schema);

@@ -60,6 +60,28 @@
 - It runs nothing: a view, an index or a check made with the old SQL stays. `status` tells whether a view or an
   index is what the schema says, and does not compare the condition of a check.
 
+### Language, migrations — a chain of `??` is one `COALESCE` (078, #409)
+
+- `a ?? b ?? c` is `COALESCE(a, b, c)` in queries, indexes, checks, policies, views and data statements, on both databases. It was
+  `COALESCE(a, COALESCE(b, c))`, which gives the same value and is another expression for the database. `(a ?? b) ?? c` is the same
+  chain. Now `adopt index` takes an index that somebody else made over `COALESCE(a, b, c)`, a query of Goodb uses it, and
+  SQL written by hand uses the index of Goodb. A conversion is written for each value: `COALESCE(big, CAST(a AS bigint), CAST(0 AS bigint))`.
+- A link stays a `COALESCE` of its own where its values would change: one of a `Float` inside a chain of a `Double`, and one whose
+  `@postgres::column_type` is another than that of the values around it. So does each link of a chain that has such a type and reads
+  columns of which one is in the primary key and another is not.
+- **A database that an earlier version made needs nothing.** `status`, `apply`, `baseline`, `adopt` and `mark --converted` take the old form for
+  the same expression, and nothing is made again. The files and the lock stay as they are.
+- **An index that is already there keeps the old form until it is made again, and neither database uses it for the new queries.**
+  If queries search or order by such a chain, make the index again when you deploy, in a migration of your own: `remove index(name: "…")`
+  and `add index(…)` with the same name in two files, or by hand, which no command reports. On
+  PostgreSQL:
+
+  ```sql
+  CREATE INDEX CONCURRENTLY sale_moment_new ON shop.sale (COALESCE(planned, started, created));
+  DROP INDEX CONCURRENTLY shop.sale_moment_idx;
+  ALTER INDEX shop.sale_moment_new RENAME TO sale_moment_idx;
+  ```
+
 ### Migrations — what `status` says of a view that differs keeps its grants (#407)
 
 - On PostgreSQL `status` and `baseline` said to drop a view with another query, and `DROP VIEW` takes its `GRANT`s with it: the role of the application

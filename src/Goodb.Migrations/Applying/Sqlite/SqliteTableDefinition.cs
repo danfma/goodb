@@ -205,7 +205,12 @@ internal sealed class SqliteTableDefinition
                 ? Named(SqliteRuleKind.PrimaryKey, name, element.Names())
             : element.Take("unique") ? Named(SqliteRuleKind.Unique, name, element.Names())
             : element.Take("check") && element.Group() is { } condition
-                ? new SqliteRule(SqliteRuleKind.Check, name, [], Expression: condition)
+                ? new SqliteRule(
+                    SqliteRuleKind.Check,
+                    name,
+                    [],
+                    Expression: CoalesceText.Joined(condition, DatabaseName.Sqlite)
+                )
             : element.Take("foreign") && element.Take("key") && element.Names() is { } columns
                 ? References(element, name, columns)
             : null;
@@ -393,7 +398,12 @@ internal sealed class SqliteTableDefinition
         var rule =
             element.Take("unique") ? new SqliteRule(SqliteRuleKind.Unique, name, [facts.Name])
             : element.Take("check") && element.Group() is { } condition
-                ? new SqliteRule(SqliteRuleKind.Check, name, [], Expression: condition)
+                ? new SqliteRule(
+                    SqliteRuleKind.Check,
+                    name,
+                    [],
+                    Expression: CoalesceText.Joined(condition, DatabaseName.Sqlite)
+                )
             : References(element, name, [facts.Name]);
 
         if (rule is null)

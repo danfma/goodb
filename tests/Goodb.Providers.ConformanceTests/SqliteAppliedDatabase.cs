@@ -254,6 +254,13 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
         // A table of a Decimal names it; nothing here sorts by it.
         connection.CreateCollation("goodb_decimal", string.CompareOrdinal);
 
+        // An index over a fallback of a Float names it.
+        connection.CreateFunction(
+            "goodb_single",
+            static (double? value) => (double?)(float?)value,
+            isDeterministic: true
+        );
+
         return connection;
     }
 }

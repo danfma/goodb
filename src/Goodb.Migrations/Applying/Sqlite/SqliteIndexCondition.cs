@@ -12,8 +12,8 @@ internal static class SqliteIndexCondition
 
     public static IndexConditionComparison? Compare(string catalogSql, string declaredConditionSql)
     {
-        var catalogTokens = SqliteToken.Of(catalogSql);
-        var declaredTokens = SqliteToken.Of(declaredConditionSql);
+        var catalogTokens = TokensOf(catalogSql);
+        var declaredTokens = TokensOf(declaredConditionSql);
 
         if (catalogTokens is null || declaredTokens is null)
         {
@@ -39,6 +39,9 @@ internal static class SqliteIndexCondition
 
         return new IndexConditionComparison.Differs(actualText, declaredConditionSql);
     }
+
+    private static List<SqliteToken>? TokensOf(string sql) =>
+        SqliteToken.Of(CoalesceText.Joined(sql, DatabaseName.Sqlite));
 
     private static string? RawPredicateOf(string catalogSql)
     {

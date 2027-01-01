@@ -41,10 +41,9 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
             return SqlComparison.Refused(unwritable);
         }
 
-        // The line ends are those of the checkout, so every SQL is compared with a CRLF read as a LF, as the hash is.
         var compared = changed
             .Where(x => !x.IsWithoutSql)
-            .Select(x => x with { Sql = LineEnds.AsLineFeeds(x.Sql) })
+            .Select(x => x with { Sql = Compared(x.Sql) })
             .ToList();
 
         var unshown = compared
@@ -60,9 +59,7 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
             );
         }
 
-        var suspects = compared
-            .Where(x => x.Sql != LineEnds.AsLineFeeds(migrations[x.Name].Sql))
-            .ToList();
+        var suspects = compared.Where(x => x.Sql != Compared(migrations[x.Name].Sql)).ToList();
 
         if (suspects.Count == 0)
         {
@@ -122,13 +119,13 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
                 .Any(x => !record.Sql.Contains(x, StringComparison.Ordinal));
 
             var isSame =
-                database.WithoutWhatRowsSay(LineEnds.AsLineFeeds(sql))
+                database.WithoutWhatRowsSay(Compared(sql))
                 == database.WithoutWhatRowsSay(record.Sql);
 
             if (isOfAnother || !isSame)
             {
                 // A record without the removal could never be proven again, as it would not show what the file removes.
-                if (UnshownRemovalOf(migration, LineEnds.AsLineFeeds(sql)) is { } name)
+                if (UnshownRemovalOf(migration, Compared(sql)) is { } name)
                 {
                     return Refused(
                         $"Nothing was recorded: {migration.File.Label} removes the constraint \"{name}\" by its name, which "
@@ -253,7 +250,7 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
 
     // A removal by name that the record does not have was skipped, is of a rebuild, or was written into the file later.
     // Each needs a drop of its own, of its table, that the tool wrote: what a person wrote shows none.
-    private static string? UnshownRemovalOf(PreparedMigration migration, string applied)
+    private string? UnshownRemovalOf(PreparedMigration migration, string applied)
     {
         // The longest first: a short text that ends a longer one would leave the rest of it as the tool's.
         var ofTheTool = WrittenByAPerson(migration)
@@ -276,10 +273,10 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
     }
 
     // What is in the record as the file says it: the statements of the 'sql' blocks and the data statements.
-    private static IEnumerable<string> WrittenByAPerson(PreparedMigration migration) =>
+    private IEnumerable<string> WrittenByAPerson(PreparedMigration migration) =>
         migration
             .Statements.Where(x => x.IsAsWritten || x is DataSql)
-            .Select(x => LineEnds.AsLineFeeds(x.Terminated));
+            .Select(x => Compared(x.Terminated));
 
     // With 'showsAll', also what the rows decide, which a change of a person may look like.
     private DifferingSql DifferingFrom(
@@ -289,7 +286,7 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
         bool showsAll = false
     )
     {
-        var ofFile = LineEnds.AsLineFeeds(sql);
+        var ofFile = Compared(sql);
 
         var differences = showsAll
             ? StatementDifferences.Between(applied, ofFile)
@@ -300,6 +297,9 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
 
         return new DifferingSql(migration.File, sql, differences);
     }
+
+    // The line ends are those of the checkout, so every SQL is compared with a CRLF read as a LF, as the hash is.
+    private string Compared(string sql) => database.WithJoinedCoalesce(LineEnds.AsLineFeeds(sql));
 
     private static SqlComparison Refused(string why) => SqlComparison.Refused(Refusal(why));
 

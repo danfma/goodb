@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -92,10 +93,11 @@ internal sealed class PostgreSqlIndexKey(PostgreSqlTableProbe probe)
             var isSame =
                 written.Sql == found.Expression
                 || (
-                    await KeyOfAsync(copy, written.Sql, cancellationToken).ConfigureAwait(false)
+                    await KeyOfAsync(copy, Joined(written.Sql), cancellationToken)
+                        .ConfigureAwait(false)
                 ).Sql
                     == (
-                        await KeyOfAsync(copy, found.Expression!, cancellationToken)
+                        await KeyOfAsync(copy, Joined(found.Expression!), cancellationToken)
                             .ConfigureAwait(false)
                     ).Sql;
 
@@ -144,6 +146,9 @@ internal sealed class PostgreSqlIndexKey(PostgreSqlTableProbe probe)
                 .ConfigureAwait(false)
         )!;
     }
+
+    private static string Joined(string expression) =>
+        CoalesceText.Joined(expression, DatabaseName.PostgreSql);
 
     private sealed record WrittenKey(string Sql, string Collation);
 }

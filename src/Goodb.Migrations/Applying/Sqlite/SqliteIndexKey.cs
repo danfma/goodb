@@ -75,9 +75,12 @@ internal static class SqliteIndexKey
 
     /// <summary>Whether two expressions say one thing; null when one of them could not be read.</summary>
     public static bool? IsSame(string first, string second) =>
-        SqliteToken.Of(first) is { } ofFirst && SqliteToken.Of(second) is { } ofSecond
+        TokensOf(first) is { } ofFirst && TokensOf(second) is { } ofSecond
             ? SqliteExpressionText.Normalize(ofFirst) == SqliteExpressionText.Normalize(ofSecond)
             : null;
+
+    private static List<SqliteToken>? TokensOf(string expression) =>
+        SqliteToken.Of(CoalesceText.Joined(expression, DatabaseName.Sqlite));
 
     private static bool IsWord(string text, string word) =>
         string.Equals(text, word, StringComparison.OrdinalIgnoreCase);

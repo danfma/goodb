@@ -39,6 +39,11 @@ internal interface IMigrationDatabase
     /// </summary>
     string WithoutWhatRowsSay(string sql) => sql;
 
+    /// <summary>
+    /// The SQL of a record with one <c>COALESCE</c> for a chain of <c>??</c>, whichever version of Goodb wrote it.
+    /// </summary>
+    string WithJoinedCoalesce(string sql);
+
     /// <exception cref="InvalidOperationException">The session is not of this kind of database.</exception>
     IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema);
 

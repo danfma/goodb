@@ -5,6 +5,7 @@ using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -20,6 +21,10 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
     public IDatabaseTranslation Translation => PostgreSqlTranslation.Instance;
 
     public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;
+
+    /// <inheritdoc/>
+    public string WithJoinedCoalesce(string sql) =>
+        CoalesceText.Joined(sql, DatabaseName.PostgreSql);
 
     public IStatementExecution ExecutionOfAMigration() => new PostgreSqlStatementExecution();
 

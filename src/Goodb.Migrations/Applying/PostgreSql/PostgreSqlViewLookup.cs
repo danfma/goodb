@@ -3,6 +3,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Views;
 using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
@@ -419,7 +420,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         CancellationToken cancellationToken
     )
     {
-        var probe = new TableRef("pg_temp", $"goodb_v_{Guid.NewGuid().ToString("N")[..16]}");
+        var probe = NewProbe();
 
         // Against waiting behind an 'apply' that holds what the view reads.
         await ExecuteAsync("SET LOCAL lock_timeout = '1s'", cancellationToken)
@@ -439,15 +440,9 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         var other = Renderer.QualifyTable(probe);
 
-        var rows = session.QueryAsync(
-            new AdmittedStatement(OfBoth(BothQueries, name, other)),
-            static x => (Actual: x.GetValue<string>(0), Declared: x.GetValue<string>(1)),
-            cancellationToken
-        );
-
-        var texts = await FirstOrNullAsync(rows).ConfigureAwait(false);
-
-        if (texts is not { } both)
+        if (
+            await TextsOfAsync(name, other, cancellationToken).ConfigureAwait(false) is not { } both
+        )
         {
             return new ViewQueries.NotCompared("the database gave no text of it");
         }
@@ -461,8 +456,57 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             AreSame =
                 both.Actual == both.Declared
                 || await DifferInAliasesAloneAsync(name, other, cancellationToken)
-                    .ConfigureAwait(false),
+                    .ConfigureAwait(false)
+                || await DifferInCoalesceAloneAsync(both, cancellationToken).ConfigureAwait(false),
         };
+    }
+
+    private async ValueTask<ViewTexts?> TextsOfAsync(
+        string name,
+        string probe,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = session.QueryAsync(
+            new AdmittedStatement(OfBoth(BothQueries, name, probe)),
+            static x => new ViewTexts(x.GetValue<string>(0), x.GetValue<string>(1)),
+            cancellationToken
+        );
+
+        return await FirstOrNullAsync(rows).ConfigureAwait(false);
+    }
+
+    // PostgreSQL reads both again, with one COALESCE for each chain, and says whether they are of one tree.
+    private async ValueTask<bool> DifferInCoalesceAloneAsync(
+        ViewTexts texts,
+        CancellationToken cancellationToken
+    )
+    {
+        var joined = new ViewTexts(
+            CoalesceText.Joined(texts.Actual, DatabaseName.PostgreSql),
+            CoalesceText.Joined(texts.Declared, DatabaseName.PostgreSql)
+        );
+
+        if (joined == texts)
+        {
+            return false;
+        }
+
+        var actual = await ProbeOfAsync(joined.Actual, cancellationToken).ConfigureAwait(false);
+        var declared = await ProbeOfAsync(joined.Declared, cancellationToken).ConfigureAwait(false);
+
+        return await DifferInAliasesAloneAsync(actual, declared, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask<string> ProbeOfAsync(string query, CancellationToken cancellationToken)
+    {
+        var name = Renderer.QualifyTable(NewProbe());
+
+        await ExecuteAsync($"CREATE VIEW {name} AS {query}", cancellationToken)
+            .ConfigureAwait(false);
+
+        return name;
     }
 
     private async ValueTask<bool> DifferInAliasesAloneAsync(
@@ -527,6 +571,9 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     private static ViewReplacement ReplacementOf(ViewQueries queries) =>
         queries is ViewQueries.Compared compared ? compared.Replacement : ViewReplacement.NotKnown;
 
+    private static TableRef NewProbe() =>
+        new("pg_temp", $"goodb_v_{Guid.NewGuid().ToString("N")[..16]}");
+
     private static string RelationKindOf(ResolvedView view) => view.IsMaterialized ? "m" : "v";
 
     private static string KindOf(string kind) =>
@@ -549,6 +596,8 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         IReadOnlyList<string> Lacking,
         string OtherOptions
     );
+
+    private readonly record struct ViewTexts(string Actual, string Declared);
 
     // The two queries in the words of PostgreSQL, or why they are not known.
     private abstract record ViewQueries

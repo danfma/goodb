@@ -2,6 +2,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Translation.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Applying.Sqlite;
@@ -104,5 +105,6 @@ internal sealed class SqliteViewLookup(IDbSession session) : IViewLookup
         SqliteRenderer.Instance.Quote(SqliteRenderer.TableName(view.Name));
 
     // From its name on: SQLite writes the words before it again.
-    private static string BodyOf(string sql) => sql[Math.Max(0, sql.IndexOf('"'))..];
+    private static string BodyOf(string sql) =>
+        CoalesceText.Joined(sql[Math.Max(0, sql.IndexOf('"'))..], DatabaseName.Sqlite);
 }

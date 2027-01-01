@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -79,10 +80,10 @@ internal sealed class PostgreSqlIndexCondition(PostgreSqlTableProbe probe)
         CancellationToken cancellationToken
     )
     {
-        var actual = await PredicateOfAsync(copy, actualCondition, cancellationToken)
+        var actual = await PredicateOfAsync(copy, Joined(actualCondition), cancellationToken)
             .ConfigureAwait(false);
 
-        var declared = await PredicateOfAsync(copy, declaredCondition, cancellationToken)
+        var declared = await PredicateOfAsync(copy, Joined(declaredCondition), cancellationToken)
             .ConfigureAwait(false);
 
         return string.Equals(actual, declared, StringComparison.Ordinal);
@@ -114,6 +115,9 @@ internal sealed class PostgreSqlIndexCondition(PostgreSqlTableProbe probe)
                 .ConfigureAwait(false)
             ?? string.Empty;
     }
+
+    private static string Joined(string condition) =>
+        CoalesceText.Joined(condition, DatabaseName.PostgreSql);
 
     private sealed record ReadCondition(bool IsSame, string Declared);
 }
