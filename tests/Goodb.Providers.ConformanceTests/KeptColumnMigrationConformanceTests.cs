@@ -49,6 +49,39 @@ public sealed class KeptColumnMigrationConformanceTests
         ),
     ];
 
+    // 086: the column of the member stays, and so does what the database computes from it.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_it_is_computed_from_becomes_a_value_and_a_relation_again(string provider)
+    {
+        await using var database = await KeptColumnDatabase.CreateAsync(provider);
+
+        var texts = new List<string>
+        {
+            "create module shop; create entity Till { id: Int @primary }; "
+                + "create entity Payment { id: Int @primary; till: Till; twice: Int @stored(till.id * 2) @index }",
+        };
+
+        await database.AppliesAsync([.. texts]);
+        await database.ExecuteAsync($"INSERT INTO {database.Name("till")} (id) VALUES (4)");
+
+        await database.ExecuteAsync(
+            $"INSERT INTO {database.Name("payment")} (id, till_id) VALUES (1, 4)"
+        );
+
+        foreach (var member in new[] { "till: Int @column(\"till_id\")", "till: Till" })
+        {
+            texts.Add($"alter entity Payment {{ alter {member} }}");
+            await database.AppliesAsync([.. texts]);
+
+            var found = await database.RowsAsync($"SELECT twice FROM {database.Name("payment")}");
+
+            await Assert.That(string.Join(' ', found)).IsEqualTo("8").Because(member);
+            await database.IsUpToDateAsync([.. texts]);
+        }
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]

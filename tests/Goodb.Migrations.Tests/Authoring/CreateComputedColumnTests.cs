@@ -29,6 +29,18 @@ public sealed class CreateComputedColumnTests
         await Assert.That(text).Contains("index(code, top)");
     }
 
+    // The text that 'create' writes is read as the schema is, parentheses and conversions included.
+    [Test]
+    [Arguments("cost @stored { this.price * this.low }")]
+    [Arguments("cost @stored { (this.price - 1) * (this.low + 1) }")]
+    [Arguments("size: String @stored { (this.high ?? this.low) > 5 ? \"big\" : \"small\" }")]
+    public async Task What_it_wrote_is_no_change(string member)
+    {
+        var schema = Schema(Members + "; price: Decimal", member, "index(code, low)");
+
+        await Assert.That(Created([Created([], schema)], schema)).IsEqualTo(string.Empty);
+    }
+
     [Test]
     public async Task It_is_added_and_dropped_with_the_index_over_it()
     {
@@ -228,6 +240,39 @@ public sealed class CreateComputedColumnTests
 
         await InOrder(kept, "adopt entity Payment", "adopt top: Int @stored(low + 1)");
         await InOrder(kept, "adopt top: Int", "add index(top)");
+    }
+
+    // 086: the column of the member stays, and so does what the database computes from it.
+    [Test]
+    [Arguments("shop: Shop", "shop.id", "shop: Int @column(\"shop_id\")")]
+    [Arguments(
+        "shop: Shop by (tenant_id shared, code)",
+        "shop.code",
+        "shop: Int @column(\"shop_code\")"
+    )]
+    public async Task One_over_a_relation_that_becomes_a_value_or_the_reverse_stays(
+        string relation,
+        string part,
+        string value
+    )
+    {
+        static string Of(string member, string read) =>
+            "module app; entity Shop { id: Int @primary; tenant_id: Int; code: Int; rules { unique(tenant_id, code) } } "
+            + $"entity Payment {{ id: Int @primary; tenant_id: Int; {member}; rules {{ index(twice) }} }} "
+            + $"extension Payment {{ twice @stored {{ this.{read} * 2 }} }}";
+
+        var ofRelation = Of(relation, part);
+        var ofValue = Of(value, "shop");
+
+        foreach (var (from, to) in new[] { (ofRelation, ofValue), (ofValue, ofRelation) })
+        {
+            var first = Created([], from);
+            var second = Created([first], to);
+
+            await Assert.That(second).Contains("alter shop: ");
+            await Assert.That(second).DoesNotContain("twice");
+            await Assert.That(Created([first, second], to)).IsEqualTo(string.Empty);
+        }
     }
 
     [Test]

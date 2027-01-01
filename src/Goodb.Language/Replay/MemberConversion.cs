@@ -118,6 +118,7 @@ internal sealed class MemberConversion
                         x with
                         {
                             Constraints = Follow(x.Constraints),
+                            Kept = x.Kept?.With(Follow),
                         }
                     ),
                 ]),

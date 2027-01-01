@@ -180,5 +180,52 @@ public sealed class KeptColumnReplayTests
             .StartsWith("ORM239 0003");
     }
 
+    // 086: what names the member goes on naming its column.
+    [Test]
+    [Arguments("shop: Shop", "shop.id", "shop: Int @column(\"shop_id\")", "shop")]
+    [Arguments(
+        "shop: Shop by (tenant_id shared, code)",
+        "shop.code",
+        "shop: Int @column(\"shop_code\")",
+        "shop"
+    )]
+    public async Task What_reads_a_relation_that_becomes_a_value_or_the_reverse_follows_it(
+        string relation,
+        string part,
+        string value,
+        string name
+    )
+    {
+        static string Of(string member, string read) =>
+            "create module app; create entity Shop { id: Int @primary; tenant_id: Int; code: Int; rules { unique(tenant_id, code) } }; "
+            + $"create entity Payment {{ id: Int @primary; tenant_id: Int; {member}; twice: Int @stored({read} * 2 + tenant_id); "
+            + $"rules {{ index(twice, id) }} }}";
+
+        static string Altered(string member) =>
+            $"module app; alter entity Payment {{ alter {member} }}";
+
+        var ofRelation = Of(relation, part);
+        var ofValue = Of(value, name);
+
+        await Assert.That(Sql(ofRelation)).Contains($"(\"shop_{part[5..]}\" * 2)");
+        await Assert.That(Parts(ofRelation, Altered(value))).IsEqualTo(Parts(ofValue));
+        await Assert.That(Parts(ofValue, Altered(relation))).IsEqualTo(Parts(ofRelation));
+
+        // The column is computed from the member by the name that it has now.
+        await Assert
+            .That(
+                Replayed.Said(
+                    ofRelation,
+                    Altered(value),
+                    "module app; alter entity Payment { drop shop }"
+                )
+            )
+            .Contains("Payment.twice is computed from 'shop'");
+    }
+
     private static string Sql(params string[] files) => Replayed.Sql(Replayed.State(files));
+
+    // A member that is converted goes after the others.
+    private static string Parts(params string[] files) =>
+        string.Join('\n', Sql(files).Split(", ").Select(x => x.TrimEnd(')', ';')).Order());
 }
