@@ -120,6 +120,35 @@ public class CreateCollectionTableTests
         await Assert.That(text).DoesNotContain("keep entity Item");
     }
 
+    // #417: the way that keeps the rows, and nothing else, is what the 'todo' of the entity says.
+    [Test]
+    public async Task An_entity_over_the_table_of_a_collection_that_leaves_is_led_to_the_declare()
+    {
+        const string project =
+            "module m; entity Item { id: Int @primary } @table(\"titles\") entity Title "
+            + "{ item: Item @when_deleted(delete); key: String; value: String; rules { primary(item, key) } }";
+
+        var text = Created(From(Titles), project);
+
+        await Assert
+            .That(text)
+            .Contains(
+                "`declare { alter entity Item { drop titles }; create @table(\"titles\") entity Title { … } } run {}`"
+            )
+            .And.Contains("'A Collection That Becomes An Entity'")
+            .And.DoesNotContain("takes the name of the table");
+
+        // What it says leaves nothing to write.
+        string[] written =
+        [
+            .. From(Titles),
+            "module m; declare { alter entity Item { drop titles }; create @table(\"titles\") entity Title "
+                + "{ item: Item @when_deleted(delete); key: String; value: String; rules { primary(item, key) } } } run {}",
+        ];
+
+        await Assert.That(Created(written, project)).IsEqualTo("");
+    }
+
     // The column of the key of the owner is named after it, so the rename goes to the table of the collection too.
     [Test]
     public async Task An_owner_renamed_by_hand_leaves_nothing_to_write()

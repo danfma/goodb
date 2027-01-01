@@ -1,6 +1,7 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -29,6 +30,112 @@ public sealed class CollectionTableMigrationConformanceTests
           INSERT INTO shop.product_places (product_id, value) VALUES (1, 'x');
         }
         """;
+
+    internal const string PolicedOwner = """
+        create module app
+
+        create session tenant_id: Uuid
+
+        create entity Customer {
+          tenant_id: Uuid @default(session.tenant_id)
+          id: Int
+          addresses: List<record { street: String; zip: String? }>(table: "customer_addresses")
+
+          rules {
+            primary(tenant_id, id)
+            postgres::policy(tenant_id == session.tenant_id)
+          }
+        }
+        """;
+
+    // The one of docs/guides/migrations.md, "A Collection That Becomes An Entity".
+    internal const string CollectionAsEntity = """
+        module app
+
+        declare {
+          alter entity Customer { drop addresses }
+
+          create @table("customer_addresses") entity Address {
+            tenant_id: Uuid @column("customer_tenant_id")
+            customer: Customer by (tenant_id shared, id) @when_deleted(delete)
+            position: Int
+            street: String
+            zip: String?
+
+            rules {
+              primary(tenant_id, customer, position)
+            }
+          }
+        } run {}
+
+        postgres::sql { DROP POLICY customer_addresses_policy ON app.customer_addresses; }
+
+        alter entity Address {
+          alter tenant_id: Uuid @column("customer_tenant_id") @default(session.tenant_id)
+          add postgres::policy(tenant_id == session.tenant_id)
+          add postgres::policy(true, to: "pg_monitor", for: "select")
+        }
+        """;
+
+    // #417: no row is copied, the policy of the owner gives its place to those of the entity, and nothing is left to say.
+    [Test]
+    public async Task A_collection_becomes_an_entity_over_its_table_with_policies_of_its_own()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+        await applier.ApplyAsync(Directory(PolicedOwner));
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO app.customer (tenant_id, id) VALUES
+              ('11111111-1111-1111-1111-111111111111', 1), ('22222222-2222-2222-2222-222222222222', 1);
+            INSERT INTO app.customer_addresses (customer_tenant_id, customer_id, position, street) VALUES
+              ('11111111-1111-1111-1111-111111111111', 1, 0, 's'), ('22222222-2222-2222-2222-222222222222', 1, 0, 'u');
+            GRANT USAGE ON SCHEMA app TO PUBLIC;
+            GRANT SELECT ON ALL TABLES IN SCHEMA app TO PUBLIC;
+            """
+        );
+
+        const string table = "SELECT 'app.customer_addresses'::regclass::oid::text";
+        var before = await database.RowsAsync(table);
+        var directory = Directory(PolicedOwner, CollectionAsEntity);
+
+        var asked = await applier.ApplyAsync(directory);
+        var report = await applier.ApplyAsync(directory, allowDestructive: true);
+
+        await Assert.That(asked.Refusal?.Code).IsEqualTo("ORM245");
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Notes).IsEmpty();
+        await Assert.That(await database.RowsAsync(table)).IsEquivalentTo(before);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT customer_id, position, street FROM app.customer_addresses ORDER BY street"
+                )
+            )
+            .IsEquivalentTo(["1|0|s", "1|0|u"]);
+
+        var status = await new MigrationStatusReader(
+            directory.Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(status.Warnings).IsEmpty();
+
+        var seen = await database.RunWithPsqlAsync(
+            """
+            SET ROLE pg_read_all_stats; SET app.tenant_id = '11111111-1111-1111-1111-111111111111';
+            DO $$ BEGIN RAISE NOTICE 'tenant %', (SELECT string_agg(street, ',' ORDER BY street) FROM app.customer_addresses); END $$;
+            RESET ROLE; SET ROLE pg_monitor; RESET app.tenant_id;
+            DO $$ BEGIN RAISE NOTICE 'role %', (SELECT string_agg(street, ',' ORDER BY street) FROM app.customer_addresses); END $$;
+            """,
+            stopsAtAnError: true
+        );
+
+        await Assert.That(seen).Contains("tenant s\n").And.Contains("role s,u");
+    }
 
     [Test]
     public async Task Names_of_a_table_and_of_its_columns_change_and_the_rows_stay()

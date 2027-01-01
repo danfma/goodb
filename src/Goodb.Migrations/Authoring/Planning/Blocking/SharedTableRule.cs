@@ -150,6 +150,13 @@ internal static class SharedTableRule
                     break;
                 }
 
+                if (CollectionThatBecomes(entity, table, other, match) is { } collection)
+                {
+                    BlockAsFormerCollection(entity, table, other, collection, blockage);
+
+                    continue;
+                }
+
                 blockage.Block(
                     entity.QualifiedName,
                     $"`{entity.Name}` takes the name of the table \"{table.Name}\", which `{NameBeside(entity, other)}` still has. "
@@ -157,6 +164,60 @@ internal static class SharedTableRule
                 );
             }
         }
+    }
+
+    // The collection whose table the entity has for its own, where the entity that had it stays without it.
+    private static string? CollectionThatBecomes(
+        EntityShape entity,
+        TableRef table,
+        EntityShape other,
+        SchemaMatch match
+    )
+    {
+        if (
+            !entity.Keys([entity.Table]).Intersect(entity.Keys([table])).Any()
+            || match.Pairs.All(x => x.Source != other)
+        )
+        {
+            return null;
+        }
+
+        return other
+            .Model.Collections.Zip(other.CollectionTables, (x, held) => (x.Name, Table: held))
+            .Where(x => entity.Keys([x.Table]).Intersect(entity.Keys([table])).Any())
+            .Select(x => x.Name)
+            .FirstOrDefault();
+    }
+
+    private static void BlockAsFormerCollection(
+        EntityShape entity,
+        TableRef table,
+        EntityShape other,
+        string collection,
+        Blockage blockage
+    )
+    {
+        var owner = NameBeside(entity, other);
+
+        blockage.Block(
+            entity.QualifiedName,
+            $"`{entity.Name}` has the table \"{table.Name}\" of the collection `{owner}.{collection}`. If its rows are to stay, write one `declare`"
+        );
+
+        blockage.Block(
+            entity.QualifiedName,
+            $"in place of this 'todo' and of that of `{owner}.{collection}`, which runs nothing and keeps the table:"
+        );
+
+        blockage.Block(
+            entity.QualifiedName,
+            $"`declare {{ alter entity {owner} {{ drop {collection} }}; create @table(\"{table.Name}\") entity {entity.Name} {{ … }} }} run {{}}`."
+        );
+
+        blockage.Block(
+            entity.QualifiedName,
+            "What it has to say, and the policies, are in the guide Migrations, 'A Collection That Becomes An Entity'."
+        );
     }
 
     private static string NameBeside(EntityShape entity, EntityShape other) =>

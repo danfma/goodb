@@ -626,7 +626,7 @@ alter entity Customer {
   renomeado.
 - **O que destrói linhas fica por sua conta.** Para uma coleção ou um membro de um `record` que saiu do schema, o
   `create` escreve um `todo` com o que escrever. `drop titles` derruba a tabela, e o `apply` só o executa com
-  `--allow-destructive`. Não existe `keep` para uma coleção.
+  `--allow-destructive`. Não existe `keep` para uma coleção. Uma cuja tabela uma entidade assume [mantém as linhas](#uma-coleção-que-vira-uma-entidade).
 - Uma mudança que as linhas não conseguem acompanhar (outro tipo de coleção, um tipo mais estreito, de valores para
   `record`, um membro obrigatório de um `record`) também é um `todo`: escreva-a com `declare`, ou mova as linhas com
   `sql`.
@@ -638,6 +638,124 @@ alter entity Customer {
   migration com `create --empty`: acrescente o membro com outro nome, copie os valores com `sql`, remova o antigo e
   renomeie o novo.
 - `keep entity` do dono deixa as tabelas dele onde estão, e `drop entity` as derruba junto com ele.
+
+### Uma coleção que vira uma entidade
+
+Um item não tem policy própria: chega-se a ele onde se chega à linha do dono. Quando os itens precisam de uma, ou de uma referência,
+a coleção vira uma entidade **sobre a mesma tabela**, e as linhas ficam onde estão. Antes:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+record Address { street: String; zip: String? }
+
+entity Customer {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  addresses: List<Address>(table: "customer_addresses")
+
+  rules {
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+```
+
+Depois, onde uma role própria lê os endereços de todos os tenants:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+entity Customer {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  addresses: Set<Address>
+
+  rules {
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+@table("customer_addresses")
+entity Address {
+  tenant_id: Uuid @column("customer_tenant_id") @default(session.tenant_id)
+  customer: Customer by (tenant_id shared, id) @when_deleted(delete)
+  position: Int
+  street: String
+  zip: String?
+
+  rules {
+    primary(tenant_id, customer, position)
+    postgres::policy(tenant_id == session.tenant_id)
+    postgres::policy(true, to: "courier", for: "select")
+  }
+}
+```
+
+O `create` deixa um `todo` para cada lado, pois não tem como saber que as linhas são as mesmas. Escreva um `declare` no lugar dos dois,
+que não executa nada, e depois dele o que o banco ainda não tem:
+
+<!-- example:goml
+create module app;
+
+create session tenant_id: Uuid;
+
+create entity Customer {
+  tenant_id: Uuid @default(session.tenant_id);
+  id: Int;
+  addresses: List<record { street: String; zip: String? }>(table: "customer_addresses");
+
+  rules {
+    primary(tenant_id, id);
+    postgres::policy(tenant_id == session.tenant_id);
+  }
+}
+-->
+```goml
+module app
+
+declare {
+  alter entity Customer { drop addresses }
+
+  create @table("customer_addresses") entity Address {
+    tenant_id: Uuid @column("customer_tenant_id")
+    customer: Customer by (tenant_id shared, id) @when_deleted(delete)
+    position: Int
+    street: String
+    zip: String?
+
+    rules {
+      primary(tenant_id, customer, position)
+    }
+  }
+} run {}
+
+postgres::sql { DROP POLICY customer_addresses_policy ON app.customer_addresses; }
+
+alter entity Address {
+  alter tenant_id: Uuid @column("customer_tenant_id") @default(session.tenant_id)
+  add postgres::policy(tenant_id == session.tenant_id)
+  add postgres::policy(true, to: "courier", for: "select")
+}
+```
+
+- **A entidade no `declare` diz o que a tabela tem**: as colunas da chave do dono (`<owner>_id`, ou
+  `<owner>_<part>` para cada parte, a menos que `owner:` dê o nome), `position`, `key` ou `value` e os membros do `record`, cada um
+  sob a sua coluna; a chave primária do dono e depois a posição, a chave ou o valor; e `@when_deleted(delete)`, pois os itens vão com
+  o dono. O Goodb não a compara com a tabela ao aplicar: rode o `status` depois, que cita uma constraint que difere.
+- **Policies e defaults de sessão não são para um `declare`** (`ORM243`). Eles vão no `alter entity` depois dele.
+- **A tabela de uma coleção tem a policy do dono**, onde o dono tem uma. Descarte-a em um `postgres::sql`, antes que
+  o `alter` crie a da entidade, que tem o mesmo nome. Um dono sem policy não tem nenhuma: deixe essa linha de fora.
+- O `apply` pede `--allow-destructive`, pois o arquivo diz `drop addresses`. Nada é descartado: o `run` está vazio. Leia o que
+  mais está pendente antes de passá-la.
+- É uma única migration, em uma única transação, então nenhuma outra conexão vê a tabela sem uma policy. O SQLite roda o mesmo arquivo,
+  sem as policies.
+- Um shape que lia `addresses` na ordem das posições agora lê um `Set`: escreva `order by` onde a ordem importa.
 
 ## Blocos SQL
 

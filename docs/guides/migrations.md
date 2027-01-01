@@ -596,7 +596,7 @@ alter entity Customer {
   `owner`, `key`, `index` or `value` names anew is renamed, and so is one that is named after a renamed owner.
 - **What destroys rows is left to you.** For a collection or a member of a `record` that left the schema, `create` writes a
   `todo` with what to write. `drop titles` drops the table, and `apply` runs it only with `--allow-destructive`. There is no
-  `keep` for a collection.
+  `keep` for a collection. One whose table an entity takes over [keeps its rows](#a-collection-that-becomes-an-entity).
 - A change that the rows cannot follow (another kind, a narrower type, values to `record`, a required member of a `record`)
   is a `todo` too: write it with `declare`, or move the rows with `sql`.
 - **A renamed member of a `record`** is one that leaves and one that is new. Keep its column with `@column`: when nothing
@@ -606,6 +606,124 @@ alter entity Customer {
 - Turning a column into a table, or back, moves data: `create` writes nothing (`ORM418`). Write a migration with
   `create --empty`: add the member under another name, copy the values with `sql`, drop the old one and rename the new one.
 - `keep entity` of the owner leaves its tables where they are, and `drop entity` drops them with it.
+
+### A Collection That Becomes An Entity
+
+An item has no policy of its own: it is reached where the row of its owner is. When the items need one, or a reference, the
+collection becomes an entity **over the same table**, and the rows stay where they are. Before:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+record Address { street: String; zip: String? }
+
+entity Customer {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  addresses: List<Address>(table: "customer_addresses")
+
+  rules {
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+```
+
+After, where a role of its own reads the addresses of every tenant:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+entity Customer {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  addresses: Set<Address>
+
+  rules {
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+@table("customer_addresses")
+entity Address {
+  tenant_id: Uuid @column("customer_tenant_id") @default(session.tenant_id)
+  customer: Customer by (tenant_id shared, id) @when_deleted(delete)
+  position: Int
+  street: String
+  zip: String?
+
+  rules {
+    primary(tenant_id, customer, position)
+    postgres::policy(tenant_id == session.tenant_id)
+    postgres::policy(true, to: "courier", for: "select")
+  }
+}
+```
+
+`create` leaves a `todo` for each side, as it cannot know that the rows are the same. Write one `declare` in place of the two,
+which runs nothing, and after it what the database does not have yet:
+
+<!-- example:goml
+create module app;
+
+create session tenant_id: Uuid;
+
+create entity Customer {
+  tenant_id: Uuid @default(session.tenant_id);
+  id: Int;
+  addresses: List<record { street: String; zip: String? }>(table: "customer_addresses");
+
+  rules {
+    primary(tenant_id, id);
+    postgres::policy(tenant_id == session.tenant_id);
+  }
+}
+-->
+```goml
+module app
+
+declare {
+  alter entity Customer { drop addresses }
+
+  create @table("customer_addresses") entity Address {
+    tenant_id: Uuid @column("customer_tenant_id")
+    customer: Customer by (tenant_id shared, id) @when_deleted(delete)
+    position: Int
+    street: String
+    zip: String?
+
+    rules {
+      primary(tenant_id, customer, position)
+    }
+  }
+} run {}
+
+postgres::sql { DROP POLICY customer_addresses_policy ON app.customer_addresses; }
+
+alter entity Address {
+  alter tenant_id: Uuid @column("customer_tenant_id") @default(session.tenant_id)
+  add postgres::policy(tenant_id == session.tenant_id)
+  add postgres::policy(true, to: "courier", for: "select")
+}
+```
+
+- **The entity in the `declare` says what the table has**: the columns of the key of the owner (`<owner>_id`, or
+  `<owner>_<part>` for each part, unless `owner:` names it), `position`, `key` or `value` and the members of the `record`, each
+  under its column; the primary key of the owner and then the position, key or value; and `@when_deleted(delete)`, since the items go with
+  their owner. Goodb does not compare it with the table when it applies: run `status` after it, which names a constraint that differs.
+- **Policies and session defaults are not for a `declare`** (`ORM243`). They go in the `alter entity` after it.
+- **The table of a collection has the policy of its owner**, where the owner has one. Drop it in a `postgres::sql`, before
+  the `alter` makes the one of the entity, which has the same name. An owner without a policy has none: leave that line out.
+- `apply` asks for `--allow-destructive`, since the file says `drop addresses`. Nothing is dropped: the `run` is empty. Read what
+  else is pending before you give it.
+- It is one migration, in one transaction, so no other connection sees the table without a policy. SQLite runs the same file,
+  without the policies.
+- A shape that read `addresses` in the order of its positions now reads a `Set`: write `order by` where the order matters.
 
 ## SQL Blocks
 

@@ -1,5 +1,7 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -38,6 +40,57 @@ public sealed class SqliteCollectionTableMigrationTests
             """,
         "rename entity shop.Product to shop.Article",
     ];
+
+    // #417: the file of PostgreSQL runs here too, and the table is the one it was.
+    [Test]
+    public async Task A_collection_becomes_an_entity_over_its_table()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        const string owner = CollectionTableMigrationConformanceTests.PolicedOwner;
+        const string entity = CollectionTableMigrationConformanceTests.CollectionAsEntity;
+        await database.ApplyAsync(owner);
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO "app.customer" (tenant_id, id) VALUES
+              ('11111111-1111-1111-1111-111111111111', 1), ('22222222-2222-2222-2222-222222222222', 1);
+            INSERT INTO customer_addresses (customer_tenant_id, customer_id, position, street) VALUES
+              ('11111111-1111-1111-1111-111111111111', 1, 0, 's'), ('22222222-2222-2222-2222-222222222222', 1, 0, 'u');
+            """
+        );
+
+        var directory = LanguageMigrations.SqliteDirectory(owner, entity);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT customer_id, position, street FROM customer_addresses ORDER BY street"
+                )
+            )
+            .IsEquivalentTo(["1|0|s", "1|0|u"]);
+
+        var status = await new MigrationStatusReader(
+            directory.Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+
+        await database.ExecuteAsync(
+            "PRAGMA foreign_keys = ON; DELETE FROM \"app.customer\" WHERE tenant_id LIKE '1%';"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT street FROM customer_addresses"))
+            .IsEquivalentTo(["u"]);
+    }
 
     [Test]
     public async Task Changed_names_and_a_renamed_owner_keep_the_rows()

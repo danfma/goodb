@@ -174,6 +174,16 @@
      `UPDATE` on PostgreSQL. On SQLite a database that ran the file has the smaller `CHECK` already, and a new one the larger, so take away the
      constraint and add it: `ALTER TABLE "app.booking" DROP CONSTRAINT "booking_room_size"`, and then `ADD CONSTRAINT` with the new size.
 
+### Migrations — a collection with a table that becomes an entity keeps its rows (#417)
+
+- The `todo` that `create` leaves where an entity takes the table of a collection gives the `declare` that keeps the rows, with no copy,
+  and leads to the guide of migrations, which has the whole file. Before, it offered only to drop the table or to take another name.
+
+### Documentation — a database whose policy is for a role (#417)
+
+- The guide of existing databases tells how to take over a table whose policy is `TO` a role, from `baseline` to `status --strict`, and why
+  the policy of the schema is for every role. The message of `ORM554` leads there.
+
 ### Fixed — `ORM356` names the module that lacks the session value (#417)
 
 - A policy or a `@default(session.x)` that comes from a `trait` or an `abstract entity` of another module is told where the entity
