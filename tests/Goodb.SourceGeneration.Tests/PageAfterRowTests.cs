@@ -157,6 +157,20 @@ public sealed class PageAfterRowTests
         await Assert.That(said[0]).StartsWith($"ORM712 '{place}").And.Contains(correction);
     }
 
+    [Test]
+    [Arguments("", "now()")]
+    [Arguments("descending ", "now()")]
+    [Arguments("", "at")]
+    [Arguments("descending ", "at")]
+    public async Task A_value_of_a_let_is_computed_once(string direction, string otherwise)
+    {
+        var generated = Generated(
+            $"let t = max(from b in Article where b.id == last select b.created) ?? {otherwise} from a in Article order by a.created {direction}after t, a.id after last select {{ a.id }}"
+        );
+
+        await Assert.That(Count(Sql(generated), "max(")).IsEqualTo(1).Because(Sql(generated));
+    }
+
     // The page would be empty, and nobody would be told.
     [Test]
     public async Task A_let_that_may_be_missing_needs_a_value_in_its_place()
@@ -204,6 +218,18 @@ public sealed class PageAfterRowTests
     }
 
     private static string Unit(string body) => $"query q({Parameters}) {{ {body} }}";
+
+    private static int Count(string text, string part) =>
+        text.Split(part, StringSplitOptions.None).Length - 1;
+
+    // The statement of PostgreSQL, which stands in the generated code once.
+    private static string Sql(string generated) =>
+        Unescaped(generated)
+            .Split('\n')
+            .First(x =>
+                x.Contains("SELECT", StringComparison.Ordinal)
+                && x.Contains("max(", StringComparison.Ordinal)
+            );
 
     private static string Unescaped(string generated) =>
         generated.Replace("\\\"", "\"", StringComparison.Ordinal);

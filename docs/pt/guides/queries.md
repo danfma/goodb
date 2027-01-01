@@ -1079,7 +1079,8 @@ query members_page(at: DateTime?, last: Uuid?) {
 
 Chaves com direções diferentes também funcionam, como em `order by m.created_at descending after at, m.id after last`, que é
 `"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. Um índice que começa com as chaves nessas direções encontra onde a página
-começa, então uma página distante custa o mesmo que a primeira. A linha dessa posição não precisa existir mais.
+começa, e não lê nenhuma linha antes dela, exceto as que empatam com a posição na primeira chave, quando as direções diferem ou
+a segunda chave é a chave primária `Int` ou `Long` no SQLite. A linha dessa posição não precisa existir mais.
 
 - **A primeira página** não tem posição: o único `when`, depois da última chave, a omite por inteiro e mantém a ordem. Um parâmetro `Type?` precisa dele.
 - **Toda chave tem o seu `after`, ou nenhuma tem**, e as chaves distinguem quaisquer duas linhas: termine com a chave primária, ou com um `unique`

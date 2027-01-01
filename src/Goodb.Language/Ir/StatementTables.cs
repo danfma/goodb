@@ -259,7 +259,8 @@ internal static class StatementTables
             case RowComparisonExpr r:
                 foreach (var pair in r.Pairs)
                 {
-                    VisitExpr(pair, tables);
+                    VisitExpr(pair.Left, tables);
+                    VisitExpr(pair.Right, tables);
                 }
 
                 break;

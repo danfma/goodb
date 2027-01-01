@@ -99,6 +99,15 @@ internal enum ComparisonOperator
 
 internal static class ComparisonOperators
 {
+    /// <summary>The <c>&lt;=</c> of a <c>&lt;</c>, and the <c>&gt;=</c> of a <c>&gt;</c>.</summary>
+    public static ComparisonOperator OrEqual(this ComparisonOperator comparison) =>
+        comparison switch
+        {
+            ComparisonOperator.Less => ComparisonOperator.LessOrEqual,
+            ComparisonOperator.Greater => ComparisonOperator.GreaterOrEqual,
+            _ => throw new System.NotSupportedException($"'{comparison}' has no side"),
+        };
+
     public static string Symbol(this ComparisonOperator comparison) =>
         comparison switch
         {

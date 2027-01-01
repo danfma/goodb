@@ -11,19 +11,55 @@ internal sealed partial class UnitParser
 {
     private const string AfterWord = "after";
 
-    // The current token is the word. False after reporting why there is no value.
-    private bool ParseAfter(bool takesPosition, out Expression? value)
+    // The current token is 'order'. Null after reporting what is wrong with the 'when'.
+    private OrderClause? ParseOrderClause()
     {
-        value = null;
+        var first = _pos;
+        _pos++;
+        var terms = new List<OrderTerm>();
+        ParseOrderBy(terms, ParseAfter);
 
-        if (!takesPosition)
+        var clause = new OrderClause(new EquatableArray<OrderTerm>([.. terms]))
         {
-            ReportInvalidUpdateSelection(
-                LocationOf(Current),
-                "'after' says where a page of a query begins, and an 'update' has no pages; write the condition in its 'where'"
-            );
+            Text = TextBetween(first, _pos - 1),
+        };
 
-            return false;
+        if (!clause.HasPosition)
+        {
+            return clause;
+        }
+
+        return ParseWhenOfPosition(first) is { } guards
+            ? clause with
+            {
+                When = new EquatableArray<ParameterExpression>([.. guards]),
+            }
+            : null;
+    }
+
+    private OrderTerm? RefuseAfter(OrderTerm term)
+    {
+        if (!IsKeyword(AfterWord))
+        {
+            return term;
+        }
+
+        ReportInvalidUpdateSelection(
+            LocationOf(Current),
+            "'after' says where a page of a query begins, and an 'update' has no pages; write the condition in its 'where'"
+        );
+
+        return null;
+    }
+
+    // The key with the value after it, if it has one. Null after reporting what is wrong with that.
+    private OrderTerm? ParseAfter(OrderTerm term)
+    {
+        ExpectAtCursor(AfterWord);
+
+        if (!IsKeyword(AfterWord))
+        {
+            return term;
         }
 
         _pos++;
@@ -42,21 +78,24 @@ internal sealed partial class UnitParser
             }
         );
 
-        value = ParseExpression();
-
-        if (value is null)
+        if (ParseExpression() is not { } value)
         {
-            return false;
+            return null;
         }
 
         if (IsKeyword("ascending") || IsKeyword("descending"))
         {
             Error($"'{Current.Text}' stands before 'after', beside the key that it is of");
 
-            return false;
+            return null;
         }
 
-        return true;
+        return IsKeyword("when") && RefuseWhenBeforeAnotherKey()
+            ? null
+            : term with
+            {
+                After = value,
+            };
     }
 
     // The parameters of the 'when', none without one. Null after reporting what is wrong with it.

@@ -1078,7 +1078,8 @@ query members_page(at: DateTime?, last: Uuid?) {
 
 Keys of different directions work too, as in `order by m.created_at descending after at, m.id after last`, which is
 `"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. An index that begins with the keys in these directions finds where the page
-begins, so a late page costs what the first one does. No row with that position has to be there still.
+begins, and reads no row before it but those that tie with the position in the first key, where directions differ or
+the second key is the `Int` or `Long` primary key on SQLite. No row with that position has to be there still.
 
 - **The first page** has no position: the one `when` after the last key leaves all of it out, and keeps the order. A `Type?` parameter needs it.
 - **Every key has its `after`, or none has**, and the keys tell any two rows apart: end them with the primary key, or with a `unique`

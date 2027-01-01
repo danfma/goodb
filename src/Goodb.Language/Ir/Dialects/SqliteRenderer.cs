@@ -538,13 +538,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             return exact;
         }
 
-        var bound = first with
-        {
-            Operator =
-                rows.Operator == ComparisonOperator.Less
-                    ? ComparisonOperator.LessOrEqual
-                    : ComparisonOperator.GreaterOrEqual,
-        };
+        var bound = new ComparisonExpr(
+            first.Left,
+            rows.Operator.OrEqual(),
+            first.Right,
+            first.Type
+        );
 
         return "(" + RenderComparison(bound, numbered) + " AND " + exact + ")";
     }
