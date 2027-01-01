@@ -252,7 +252,7 @@ public sealed class NoOverlapTests
         var warned = Run(
             $"module app\n{Extension}session tenant_id: Uuid\n"
                 + "entity T { id: Int @primary; tenant_id: Uuid; room: Int; starts: DateTime; ends: DateTime\n"
-                + "rules { postgres::policy(tenant_id == session::tenant_id); check(starts < ends)\n"
+                + "rules { postgres::policy(tenant_id == session.tenant_id); check(starts < ends)\n"
                 + $"postgres::no_overlap(starts, ends, {arguments}) }} }}",
             "PostgreSql"
         )
