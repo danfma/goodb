@@ -139,16 +139,107 @@ public sealed class ViewCallReplayTests
             .Contains("calls 'distinct', which is not declared");
     }
 
-    // The build refuses it too, and distinct values are not what it says there.
+    // A file that was applied before the call was read cannot be written again (#346): what is no call there stays what it was.
     [Test]
-    public async Task A_query_that_cannot_be_read_with_the_function_is_refused()
+    [Arguments("create function distinct(value: String): Int = \"length\"", "(t.amount)")]
+    [Arguments("create function distinct(one: Int, two: Int): Int = \"mod\"", "(t.amount)")]
+    [Arguments("create function distinct(value: Int): String = \"chr\"", "(t.amount) * 2")]
+    public async Task Distinct_that_cannot_be_the_call_is_distinct_values(
+        string function,
+        string selected
+    )
     {
-        const string view =
-            "create view Odd { from s in Sale select { n = count(from t in Sale select distinct (from u in Sale select u.amount)) } }";
+        var view =
+            $"create view Odd {{ from s in Sale select {{ n = count(from t in Sale select distinct {selected}) }} }}";
+
+        var sql = Sql(Created, $"module sales; {function}; {view}");
+
+        await Assert.That(sql).Contains("DISTINCT");
+        await Assert.That(sql).IsEqualTo(Sql(Created, $"module sales; {view}"));
+
+        await Assert
+            .That(
+                Replayed.Said(
+                    Created,
+                    $"module sales; {function}; {view}",
+                    "module sales; drop function distinct"
+                )
+            )
+            .IsEmpty();
+    }
+
+    // One that names what a later statement of its file makes is the call, and is refused where the function does not take it.
+    [Test]
+    public async Task Distinct_over_what_a_later_statement_makes_is_the_call()
+    {
+        static string File(string taken) =>
+            $$"""
+                module sales
+                create function distinct(value: {{taken}}): Int = "f"
+                create view Odd { from t in More select { t.id; n = sum(from o in More select distinct (o.size)) } }
+                create entity More { id: Int @primary; size: Int }
+                """;
+
+        await Assert.That(Sql(Created, File("Int"))).Contains("\"f\"(");
+        await Assert.That(Replayed.Said(Created, File("String"))).Contains("'distinct'");
+    }
+
+    // What it is at its statement stays: a function that takes the value later in the file does not make it the call.
+    [Test]
+    public async Task Distinct_values_stay_when_the_function_changes_after_them()
+    {
+        var sql = Sql(
+            Created,
+            $"module sales; create function distinct(value: String): Int = \"f\"; {Counted}; alter function distinct(value: Int): Int = \"f\""
+        );
+
+        await Assert.That(sql).Contains("DISTINCT");
+    }
+
+    // Neither reading says anything there. A query in parentheses is no value, with the function and without it.
+    [Test]
+    [Arguments("(t.missing)", "missing")]
+    [Arguments("(from u in Sale take 1 select u.amount)", "a query in parentheses is a collection")]
+    public async Task Distinct_of_what_is_no_value_is_refused(string selected, string said)
+    {
+        var view =
+            $"create view Odd {{ from s in Sale select {{ n = count(from t in Sale select distinct {selected}) }} }}";
 
         await Assert
             .That(Replayed.Said(Created, $"module sales; {Distinct}; {view}"))
-            .Contains("has a function 'distinct'");
+            .Contains(said);
+    }
+
+    // It is read as it was where it was written, and never as another query later.
+    [Test]
+    public async Task A_call_that_a_later_file_breaks_is_not_distinct_values()
+    {
+        await Assert
+            .That(
+                Replayed.Said(
+                    Created,
+                    $"module sales; {Distinct}; {Counted}",
+                    "module sales; alter function distinct(value: String): Int = \"length\""
+                )
+            )
+            .Contains("'alter view'");
+    }
+
+    [Test]
+    [Arguments("delete Sized v where v.n > 1")]
+    [Arguments("update Sized v where v.n > 1 set { v.n = 1 }")]
+    [Arguments("insert Sized v { v.n = 1 }")]
+    public async Task A_data_statement_over_a_view_that_cannot_be_read_there_is_refused(
+        string statement
+    )
+    {
+        const string altered =
+            "module sales; alter function magnitude(value: Int, least: Int): Int = \"max\"";
+
+        var written = Replayed.Said(Created, Sized, $"{altered}\n{statement}");
+
+        await Assert.That(written).Contains("ORM239 0003(2,");
+        await Assert.That(written).Contains("'Sized' is a view, which is read and never written");
     }
 
     [Test]

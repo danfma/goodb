@@ -46,6 +46,18 @@ public sealed class ViewCallMigrationConformanceTests
 
     private const string Left = "external view shop.Folded { code: String }";
 
+    private const string Sales = """
+        create module shop
+        create entity Sale { id: Int @primary; code: String; at: Int }
+        """;
+
+    private const string SaleRows = """
+        module shop
+        insert Sale s { s.id = 1; s.code = "a"; s.at = 5 }
+        insert Sale s { s.id = 2; s.code = "a"; s.at = 5 }
+        insert Sale s { s.id = 3; s.code = "b"; s.at = 7 }
+        """;
+
     [Test]
     public async Task What_create_writes_is_applied_and_follows_the_function_and_the_table()
     {
@@ -196,6 +208,90 @@ public sealed class ViewCallMigrationConformanceTests
 
         await Assert.That(ofPostgres.Refusal?.Code).IsEqualTo(code);
         await Assert.That(ofSqlite.Refusal?.Code).IsEqualTo(code);
+    }
+
+    // What 'ORM688' says to write counts what the parentheses counted: 0, 0 and 6. Without them it is 0, -5 and -8 (#346).
+    [Test]
+    public async Task The_value_that_a_let_names_is_the_one_that_was_in_parentheses()
+    {
+        static string View(string name, string selected) =>
+            $"create view {name} {{ from s in Sale where s.id == 1 select {{ s.id; n = count(from t in Sale {selected}) }} }}\n";
+
+        var views =
+            "module shop\n"
+            + View("Written", "select distinct (t.at - 5) * t.id")
+            + "create function distinct(value: Int): Int = \"abs\"\n"
+            + View("Named", "let value = (t.at - 5) * t.id select distinct value");
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await AppliesAsync(postgres, Sales, SaleRows, views);
+        await sqlite.AppliesAsync(Sales, SaleRows, views);
+
+        await Assert.That(await RowsAsync(postgres, sqlite, "written")).IsEqualTo("1|2");
+        await Assert.That(await RowsAsync(postgres, sqlite, "named")).IsEqualTo("1|2");
+    }
+
+    // A file of before the call was read, over a function that takes no such value, is the distinct values that it was.
+    [Test]
+    public async Task Distinct_of_a_value_that_the_function_does_not_take_is_distinct_values()
+    {
+        const string view = """
+            module shop
+            create function distinct(value: String): String = "lower"
+            create view Counted { from s in Sale where s.id == 1 select { s.id; n = count(from t in Sale select distinct (t.at)) } }
+            """;
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await AppliesAsync(postgres, Sales, SaleRows, view);
+        await sqlite.AppliesAsync(Sales, SaleRows, view);
+
+        await Assert.That(await RowsAsync(postgres, sqlite, "counted")).IsEqualTo("1|2");
+    }
+
+    // The way out that the release notes give: the database has the distinct values of an earlier version, and the same file
+    // is read as the call now.
+    [Test]
+    public async Task A_view_that_is_dropped_and_created_is_the_call_that_the_migrations_read()
+    {
+        const string query =
+            "view Counted { from s in Sale where s.id == 1 select { s.id; n = count(from t in Sale select distinct (t.at)) } }";
+
+        string[] texts =
+        [
+            Sales,
+            SaleRows,
+            $"module shop\ncreate function distinct(value: Int): Int = \"abs\"\ncreate {query}",
+        ];
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await AppliesAsync(postgres, texts);
+        await sqlite.AppliesAsync(texts);
+
+        const string distinct =
+            "SELECT s.id, (SELECT count(*) FROM (SELECT DISTINCT t.at FROM {0} AS t) AS q) AS n FROM {0} AS s WHERE s.id = 1";
+
+        await postgres.ExecuteAsync(
+            "CREATE OR REPLACE VIEW shop.counted (id, n) WITH (security_invoker = true) AS "
+                + distinct
+                    .Replace("{0}", "shop.sale", StringComparison.Ordinal)
+                    .Replace("count(*)", "count(*)::integer", StringComparison.Ordinal)
+        );
+
+        await sqlite.ExecuteAsync(
+            "DROP VIEW \"shop.counted\"; CREATE VIEW \"shop.counted\" (\"id\", \"n\") AS "
+                + distinct.Replace("{0}", "\"shop.sale\"", StringComparison.Ordinal)
+        );
+
+        await Assert.That(await RowsAsync(postgres, sqlite, "counted")).IsEqualTo("1|2");
+
+        string[] again = [.. texts, $"module shop\ndrop view Counted\ncreate {query}"];
+        await AppliesAsync(postgres, again);
+        await sqlite.AppliesAsync(again);
+
+        await Assert.That(await RowsAsync(postgres, sqlite, "counted")).IsEqualTo("1|3");
     }
 
     // The rows of a view, which are the same on both.

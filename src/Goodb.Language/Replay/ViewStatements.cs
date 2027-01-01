@@ -23,21 +23,9 @@ internal static class ViewStatements
             return false;
         }
 
-        var hasDistinct = module.Function(UnitParser.DistinctFunction) is not null;
-
-        if (statement.QueryWhere(hasDistinct) is not { } query)
-        {
-            migration.Refuse(
-                location,
-                $"Module '{module.Name}' has a function 'distinct', so 'distinct (' in the view '{name}' is its call, and the rest cannot be read after it."
-            );
-
-            return false;
-        }
-
         if (statement.IsAdopted)
         {
-            return Adopt(migration, module, statement, query);
+            return Adopt(migration, module, statement);
         }
 
         if (!statement.IsNew && !Exists(migration, module, statement.View))
@@ -67,7 +55,7 @@ internal static class ViewStatements
             return false;
         }
 
-        module.PutView(Model(module, statement, query));
+        module.PutView(ModelAt(migration, module, statement));
 
         return true;
     }
@@ -142,8 +130,7 @@ internal static class ViewStatements
     private static bool Adopt(
         ReplayedMigration migration,
         ReplayedModule module,
-        DeclareView statement,
-        QueryModel query
+        DeclareView statement
     )
     {
         var name = statement.View.Name;
@@ -166,7 +153,7 @@ internal static class ViewStatements
         }
 
         EntityStatements.Forget(migration, external, statement.Location);
-        module.PutView(Model(module, statement, query));
+        module.PutView(ModelAt(migration, module, statement));
 
         return true;
     }
@@ -231,6 +218,36 @@ internal static class ViewStatements
         );
 
         return false;
+    }
+
+    // 'select distinct (…)' is the call where the module has a 'function distinct' at this statement, as in the build. Files
+    // of before (#311) have it as distinct values there, and one that was applied is never written again: where the call says
+    // nothing and distinct values do, it stays what it was.
+    private static EntityModel ModelAt(
+        ReplayedMigration migration,
+        ReplayedModule module,
+        DeclareView statement
+    )
+    {
+        var asValues = Model(module, statement, statement.Query);
+
+        if (
+            module.Function(UnitParser.DistinctFunction) is null
+            || statement.QueryCallingDistinct is not { } calling
+        )
+        {
+            return asValues;
+        }
+
+        var asCall = Model(module, statement, calling);
+        var state = migration.Database.Snapshot();
+        var convention = migration.Database.Convention;
+
+        return
+            ReplayedViewRules.IsRead(asCall, state, convention)
+            || !ReplayedViewRules.IsRead(asValues, state, convention)
+            ? asCall
+            : asValues;
     }
 
     private static EntityModel Model(

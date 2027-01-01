@@ -322,7 +322,7 @@ internal sealed class MigrationPlanner
             yield return (
                 UnitParser.DistinctFunction,
                 "select distinct (…)",
-                "without the parentheses, 'select distinct x'"
+                "with a name that the value has before it, as 'let value = (…) select distinct value', or, where the parentheses hold all of it and it begins with a name, without them, as 'select distinct x'"
             );
         }
 

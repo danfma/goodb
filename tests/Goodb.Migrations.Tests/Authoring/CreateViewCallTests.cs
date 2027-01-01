@@ -291,6 +291,61 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first, dropped], changed)).IsEmpty();
     }
 
+    // Without the parentheses each would be another value, or none (#346).
+    [Test]
+    [Arguments("(t.amount + 1) * 2")]
+    [Arguments("(-t.amount)")]
+    [Arguments("(t.amount)")]
+    public async Task A_view_that_names_the_value_before_distinct_is_altered(string value)
+    {
+        var written = Counted.Replace("(t.amount)", " " + value, StringComparison.Ordinal);
+        var first = Created([], Sales(Distinct, written));
+        await Refused(first, Sales(written), "Counted");
+
+        var changed = Sales(Named(written, value));
+        var second = Created([first], changed);
+
+        await Assert.That(second).Contains("\nalter view Counted");
+        await Assert.That(second).DoesNotContain("todo");
+
+        var dropped = second + "\ndrop function distinct\n";
+        await Assert.That(Created([first, dropped], changed)).IsEmpty();
+    }
+
+    // The migrations have distinct values where the function takes no such value, and the schema says the same without it.
+    [Test]
+    public async Task A_view_that_was_never_the_call_is_not_refused()
+    {
+        const string ofText = "create function distinct(value: String): String = \"lower\"\n";
+
+        var first =
+            Called.Replace(
+                "create function distinct(value: Int): Int = \"abs\"\n",
+                ofText,
+                StringComparison.Ordinal
+            ) + $"create {Counted}";
+
+        await Assert.That(Proposed(first, Sales(Counted)).Diagnostics).IsEmpty();
+
+        var second = Created([first], Sales(Counted));
+        await Assert.That(second).DoesNotContain("view");
+
+        var dropped = second + "\ndrop function distinct\n";
+        await Assert.That(Created([first, dropped], Sales(Counted))).IsEmpty();
+    }
+
+    // The other way, for who keeps the schema as it is.
+    [Test]
+    public async Task A_file_by_hand_makes_the_view_again_without_the_function()
+    {
+        var schema = Sales(Counted);
+        var first = Created([], Sales(Distinct, Counted));
+
+        var byHand = $"module sales\ndrop view Counted\ndrop function distinct\ncreate {Counted}";
+
+        await Assert.That(Created([first, byHand], schema)).IsEmpty();
+    }
+
     [Test]
     [Arguments("", "create view Counted")]
     [Arguments(External, "adopt view Counted")]
@@ -333,22 +388,19 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first, dropped], changed)).IsEmpty();
     }
 
+    private static string Named(string view, string value) =>
+        view.Replace(
+            $"select distinct {value}",
+            $"let value = {value} select distinct value",
+            StringComparison.Ordinal
+        );
+
     private static string Unwrapped(string view) =>
         view.Replace("distinct(t.amount)", "distinct t.amount", StringComparison.Ordinal);
 
     private static async Task Refused(string migration, string schema, params string[] views)
     {
-        var proposal = MigrationProposal.Of(
-            [
-                new MigrationDirectoryFile("migrations/0001_init.goml", migration),
-                new MigrationDirectoryFile(
-                    "migrations/migrations.lock",
-                    $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(migration).Value} 1\n"
-                ),
-            ],
-            new MigrationRequest(Sources(schema))
-        );
-
+        var proposal = Proposed(migration, schema);
         var errors = proposal.Diagnostics.Where(x => x.IsError).OrderBy(x => x.Message).ToList();
 
         await Assert.That(proposal.File).IsNull();
@@ -361,7 +413,7 @@ public sealed class CreateViewCallTests
             await Assert
                 .That(error.Message)
                 .IsEqualTo(
-                    $"View '{view}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema without the parentheses, 'select distinct x', and run 'goodb migration create' again"
+                    $"View '{view}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema with a name that the value has before it, as 'let value = (…) select distinct value', or, where the parentheses hold all of it and it begins with a name, without them, as 'select distinct x', and run 'goodb migration create' again"
                 );
 
             await Assert.That(error.Location?.FilePath).IsEqualTo("schema/f0.goql");
@@ -467,6 +519,18 @@ public sealed class CreateViewCallTests
         var dropped = second + "\ndrop function lower\n";
         await Assert.That(Created([first, dropped], changed)).IsEmpty();
     }
+
+    private static MigrationProposal Proposed(string migration, string schema) =>
+        MigrationProposal.Of(
+            [
+                new MigrationDirectoryFile("migrations/0001_init.goml", migration),
+                new MigrationDirectoryFile(
+                    "migrations/migrations.lock",
+                    $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(migration).Value} 1\n"
+                ),
+            ],
+            new MigrationRequest(Sources(schema))
+        );
 
     private static int Count(string text, string part) =>
         text.Split(part, StringSplitOptions.None).Length - 1;

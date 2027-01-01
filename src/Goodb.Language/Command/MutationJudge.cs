@@ -252,9 +252,12 @@ internal static class MutationJudge
                 new EquatableArray<string>([NeverWritten(x.Entity!.Model)])
             ));
 
-    // What another project makes is not said to be written there: an external view, and a view of nothing else, reads no
-    // entity that is known.
-    private static string NeverWritten(EntityModel view)
+    /// <summary>What refuses a statement over <paramref name="view"/>.</summary>
+    /// <remarks>
+    /// What another project makes is not said to be written there: an external view, and a view of nothing else, reads no
+    /// entity that is known.
+    /// </remarks>
+    public static string NeverWritten(EntityModel view)
     {
         var said =
             $"'{view.Name}' is {(view.IsExternal ? "an external view" : "a view")}, which is read and never written";

@@ -53,6 +53,25 @@ public sealed class DriftTests
         await Assert.That(status.ProjectProblems.Where(x => x.IsError)).IsNotEmpty();
     }
 
+    // What 'create' refuses of a view keeps the rest from being listed (#346).
+    [Test]
+    public async Task A_view_that_create_refuses_has_no_drift_but_its_diagnostic()
+    {
+        var status = await StatusOf(
+            Changed
+                + "\nview Codes { from i in Item select { n = count(from o in Item select distinct (o.id)) } }",
+            "snake_case",
+            created: Created + "create function distinct(value: Int): Int = \"abs\"\n"
+        );
+
+        await Assert.That(status.IsDriftLookedAt).IsFalse();
+        await Assert.That(status.Drift).IsEmpty();
+
+        await Assert
+            .That(status.ProjectProblems.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM688"]);
+    }
+
     [Test]
     public async Task A_migration_named_as_status_reads_does_not_hide_the_drift()
     {
@@ -71,15 +90,16 @@ public sealed class DriftTests
     private static async Task<MigrationStatus> StatusOf(
         string schema,
         string convention,
-        string name = "one"
+        string name = "one",
+        string created = Created
     )
     {
         var directory = ReadableDirectory
             .From([
-                new MigrationDirectoryFile($"migrations/0001_{name}.goml", Created),
+                new MigrationDirectoryFile($"migrations/0001_{name}.goml", created),
                 new MigrationDirectoryFile(
                     "migrations/migrations.lock",
-                    $"goodb-migrations 1 naming=snake_case\n{name} {MigrationHash.Of(Created).Value} 1\n"
+                    $"goodb-migrations 1 naming=snake_case\n{name} {MigrationHash.Of(created).Value} 1\n"
                 ),
             ])
             .Directory!;

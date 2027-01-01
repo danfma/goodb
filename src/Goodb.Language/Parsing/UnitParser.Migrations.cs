@@ -25,12 +25,9 @@ internal sealed record ParsedView(
 )
 {
     /// <summary>
-    /// Whether the text says another thing where the module declares a <c>function distinct</c> (#291), which only the replay
-    /// knows: that is <see cref="QueryCallingDistinct"/>.
+    /// What the text says too where the module declares a <c>function distinct</c> (#291), which only the replay knows; null
+    /// when it has one reading.
     /// </summary>
-    public bool MayCallDistinct { get; init; }
-
-    /// <summary>The query with the call of that function; null when it cannot be read so.</summary>
     public QueryModel? QueryCallingDistinct { get; init; }
 }
 
@@ -98,7 +95,6 @@ internal sealed partial class UnitParser
             ? asCall
             : asWritten with
             {
-                MayCallDistinct = true,
                 QueryCallingDistinct = asCall.Query,
             };
     }

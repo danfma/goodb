@@ -214,7 +214,17 @@ whole text to write. The converter writes them all: see the table of the entry a
   and its own file was refused: `Unit 'V' calls 'f', which is not declared`.
 - `alter function` makes the views that call it again, and `drop function` is refused while one does.
 - `select distinct (…)` in the view of a migration is the call where the module declares a `function distinct`, as in the build.
-  While the migrations have it and the schema does not, `create` refuses such a view (`ORM688`): write `select distinct x`.
+  While the migrations have it and the schema does not, `create` refuses such a view, and `status` says it in place of the drift
+  (`ORM688`): write `let value = (…) select distinct value`, or `select distinct x` where the parentheses hold the whole value and it
+  begins with a name (#346).
+- A file that was applied before is still read. Where the function cannot be called so, as it takes another type, the view has the
+  distinct values that it had.
+- **What to change**: where the function can be called so, the replay reads the call, and a database that applied the file before has
+  distinct values. For the call, write `drop view` and `create view` with the same query in a file by hand (`create --empty`), and give the
+  privileges of the view again: an `alter view` of the same query runs nothing. For the distinct values, name the value with a `let` in
+  the schema, as above, and `create` writes the `alter view`.
+- A `delete`, `update` or `insert` over a view that cannot be read at its line, as after an `alter function` of what it calls, is
+  `ORM239`. It was an exception (#346).
 
 ### Language — a name that no record can have is `ORM115` in every `select`, and `into` takes it in all (#327)
 

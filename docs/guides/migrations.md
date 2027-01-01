@@ -1054,10 +1054,16 @@ One that views alone call is written, with the views that change.
 
 `select distinct (…)` in a view is the call of a `function distinct` where the module has one at that statement, as in the
 build, and distinct values elsewhere. So a schema that begins to declare it gets an `alter view`, though the text of the
-view is the same. For one that declares it no more while the migrations still have it, `create` writes no file and says
-so of the view (`ORM688`): write `select distinct x`, without the parentheses, and run `create` again. A view that the
-migrations made gets an `alter view`, which keeps its owner, privileges and comments, and `drop function distinct` can
-follow.
+view is the same. A file where the function cannot be called so, as it takes another type, has distinct values there, as
+it had before views could call functions.
+
+For a schema that declares the function no more while the migrations still have it, `create` writes no file and says so of
+the view (`ORM688`), and `status` says it in place of the drift. Name the value, as
+`let value = (s.amount + 1) * 2 select distinct value`, and run `create` again. Where the parentheses hold the whole value
+and it begins with a name, `select distinct s.amount` without them is the same; elsewhere it would be another value. A
+view that the migrations made gets an `alter view`, which keeps its owner, privileges and comments, and
+`drop function distinct` can follow. To keep the schema as it is, write a file by hand (`create --empty`) with `drop view`,
+`drop function distinct` and `create view`, in this order, and give the privileges of the view again.
 
 The same holds for a name of [the language](queries.md#the-functions-of-the-language): `lower(s.name)` in a view is the call
 of a `function lower` where the module has one, and that of the language elsewhere. Where the schema gives its own

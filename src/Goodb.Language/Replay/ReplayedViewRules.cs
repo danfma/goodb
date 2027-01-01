@@ -86,6 +86,29 @@ internal static class ReplayedViewRules
             hasNoSession: true
         );
 
+    /// <summary>Whether <paramref name="view"/>, in place of what has its name, reads what there is in the state.</summary>
+    public static bool IsRead(EntityModel view, SchemaState state, NamingConvention convention)
+    {
+        var modules = state
+            .Modules.Select(x => x.ModuleName == view.Module ? With(x, view) : x)
+            .ToList();
+
+        return EntitiesOf(state with { Modules = modules }, convention)
+            .Views.Views.Any(x => x.Module == view.Module && x.Model.Name == view.Name);
+    }
+
+    private static SchemaModel With(SchemaModel module, EntityModel view) =>
+        module with
+        {
+            Entities = new EquatableArray<EntityModel>([
+                .. module.Entities.Where(x => x.Name != view.Name),
+            ]),
+            Views = new EquatableArray<EntityModel>([
+                .. module.Views.Where(x => x.Name != view.Name),
+                view,
+            ]),
+        };
+
     private static IEnumerable<(string View, string Other)> SharedNames(
         ReplayedDatabase database,
         ProjectEntities project

@@ -46,6 +46,17 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             return null;
         }
 
+        // One whose query does not fit what there is at this line has no members, and no rule of a mutation is asked of it.
+        if (
+            entities.Meant(command.RootEntity, module) is
+            { Model: { IsView: true, LacksMembers: true } view }
+        )
+        {
+            Report(migration, command.RootLocation!, MutationJudge.NeverWritten(view));
+
+            return null;
+        }
+
         var judged = Judged(migration, command, module, entities);
         var fits = Report(migration, judged.Diagnostics, command, module, root);
 

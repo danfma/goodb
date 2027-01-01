@@ -129,9 +129,10 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - What an external view reads is known to the catalog alone. `IViewLookup.UnheldReadsAsync` follows `pg_rewrite` and
   `pg_depend` for the warning of `status`, and nothing else asks for it.
 - A file is read alone, and what the query of a view means may depend on the functions of the module: `distinct (…)` is a call
-  where it has that function (#291). So the parser gives both readings (`DeclareView.QueryWhere`), and the replay
-  takes one. `ViewShape.Says` compares the calls beside the text, since the same text may say another thing.
-  `lower(x)` is of the language where the module has no such function (105), so `ViewCalls` asks what it declares.
+  where it has that function (#291). So the parser gives both readings (`DeclareView.QueryCallingDistinct`), and the replay
+  takes one at the statement (`ViewStatements.ModelAt`): the call, or distinct values where only they say something, since files
+  of before the call was read cannot be written again (#346). `ViewShape.Says` compares the calls beside the text, since the
+  same text may say another thing. `lower(x)` is of the language where the module has no such function (105), so `ViewCalls` asks what it declares.
 - `create` writes `std.` before a call of the language while the migrations still have a function of its name
   (`SchemaShape.Beside`): the replay would read the name alone as that function, and each `create` would write the same again.
 - The modules of a replay have their functions as `ModuleFunctions` alone, which defaults and indexes read. Who resolves
