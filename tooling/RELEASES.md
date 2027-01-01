@@ -175,6 +175,16 @@
 - `returning lower(k.email)` said that the alias `lower` is not declared (`ORM022`), and `returning k.paid + 1` was a syntax error alone. A call, an
   operator, a literal and a value in parentheses are one `ORM001` at the value, also inside `{ … }`, which says what `returning` takes and where to compute the value.
 
+### Language — `across_tenants: true`, for a `unique` that is meant for all tenants (118, #419)
+
+- `unique(subdomain, across_tenants: true)` turns `ORM361` off for that rule alone. Every form of `unique` in `rules` takes it, and so does
+  `postgres::no_overlap`. The SQL, the name, `matched by` and the migrations are those of the rule without it.
+- `ORM706`, an error, is the word where it silences nothing: in an entity without a policy, in a materialized view, in a rule that has the member that
+  the policy compares, and in a migration. `across_tenants: false` is `ORM109`.
+- The message of `ORM361` shows both ways: with the member of the policy, or with the word. A project that turned `ORM361` off can turn it on
+  again, and write the word where it is meant.
+- The editors complete the word. The grammars read it as they were.
+
 ### Language, migrations — `includes_end: true` of a `postgres::no_overlap`, for a period whose last day belongs to it (115, #412)
 
 - `postgres::no_overlap(first_day, last_day, per: person, includes_end: true)` refuses a leave from the 12th beside one until the 12th,

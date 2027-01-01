@@ -449,6 +449,34 @@ shares the tenant holds its column, so a `unique` over that reference has it. Th
 [`postgres::no_overlap`](types-and-constraints.md#periods-that-do-not-overlap). Only `member == session.name`, alone or
 joined by `&&`, counts as comparing a member.
 
+#### A Value That Is Unique Among All Tenants
+
+Some values are unique among all tenants on purpose, as they say which tenant it is: a subdomain, the e-mail of a login, the hash
+of a token. `across_tenants: true` says so, and turns `ORM361` off for that rule alone:
+
+```goql
+session tenant_id: Uuid
+
+entity Storefront {
+  id: Uuid @primary
+  tenant_id: Uuid
+  subdomain: String
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+    unique(subdomain, across_tenants: true)
+  }
+}
+```
+
+- It changes no SQL, no name and no `matched by`, and `goodb migration create` sees no change when it is added or taken away. A
+  migration does not have it.
+- A `unique` of any form and a `postgres::no_overlap` take it, in `rules`. A member with `@unique` that is meant so is written there.
+- It is an error where there is nothing to warn of (`ORM706`): in an entity without a policy, and in a rule that has the member that the
+  policy compares. `across_tenants: false` is refused (`ORM109`): leave the word out.
+- A rule of a trait or an abstract entity is judged in each entity that inherits it. Where only some of them have a policy, write the rule in
+  each entity.
+
 ### An Index Over A Call
 
 For a role that a policy holds, PostgreSQL evaluates the policy before any function that is not `LEAKPROOF`, and `lower`, `upper`,

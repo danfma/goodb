@@ -354,6 +354,30 @@ entity Shelf {
 
 O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre uma constraint `unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `unique` sobre essa referência a tem. O mesmo vale para o `per:` de um [`postgres::no_overlap`](types-and-constraints.md#períodos-que-não-se-sobrepõem). Apenas `member == session.name`, sozinho ou unido por `&&`, conta como comparação de um membro.
 
+#### Um valor que é único entre todos os tenants
+
+Alguns valores são únicos entre todos os tenants de propósito, pois dizem qual é o tenant: um subdomínio, o e-mail de um login, o hash de um token. `across_tenants: true` diz isso, e desliga o `ORM361` só para aquela regra:
+
+```goql
+session tenant_id: Uuid
+
+entity Storefront {
+  id: Uuid @primary
+  tenant_id: Uuid
+  subdomain: String
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+    unique(subdomain, across_tenants: true)
+  }
+}
+```
+
+- Não muda o SQL, nem o nome, nem o `matched by`, e o `goodb migration create` não vê mudança quando a palavra entra ou sai. Uma migration não a tem.
+- Um `unique` de qualquer forma e um `postgres::no_overlap` a aceitam, em `rules`. Um membro com `@unique` que tem essa intenção é escrito lá.
+- É um erro onde não há do que avisar (`ORM706`): em uma entidade sem policy, e em uma regra que tem o membro que a policy compara. `across_tenants: false` é recusado (`ORM109`): deixe a palavra de fora.
+- Uma regra de um trait ou de uma entidade abstrata é julgada em cada entidade que a herda. Onde só algumas delas têm policy, escreva a regra em cada entidade.
+
 ### Um índice sobre uma chamada
 
 Para uma role que uma policy restringe, o PostgreSQL avalia a policy antes de qualquer função que não seja `LEAKPROOF`, e `lower`, `upper`, `trim`, `length` e a maioria das funções não são. Por isso [um índice sobre uma chamada](types-and-constraints.md#um-índice-sobre-uma-função), como `index(tenant_id, lower(email))`, não é pesquisado pela chamada: `where lower(a.email) == lower(email)` lê todas as linhas do tenant e as filtra. O resultado está certo, e um `unique` com a chamada continua recusando o segundo valor. O build não avisa sobre isso.

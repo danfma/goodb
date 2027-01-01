@@ -141,6 +141,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   and removal are those of an index. In SQL it is an `IndexDef` with a `Period`, and a constraint: what writes the indexes of a
   table leaves it out or writes it as one. `NoOverlapRules` judges it ([108](../specs/108-no-overlap/spec.md),
   [115](../specs/115-inclusive-end/spec.md)).
+- `across_tenants: true` of a `unique` or a `no_overlap` is for `PolicyWarnings` alone. A migration refuses it, and `create` and
+  `status` compare definitions (`ComparedConstraint`, `IndexDefinitions`), which do not have it. Two models compared as records would differ by it ([118](../specs/118-across-tenants/spec.md)).
 - A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
   including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `SharingAdvice` for
   what to write instead of a refused part, `ORM628`–`ORM631`; removed `Target(a: b)` and `foreign key` are `ORM105`).
