@@ -492,11 +492,11 @@ CONSTRAINT "booking_room_id_starts_ends_excl"
   project whose `GoodbDatabases` has `Sqlite`, alone or too, does not build with the rule (`ORM036`).
 - The start and the end are two members of one type: `DateTime`, `LocalDateTime` or `Date`, or a `scalar` over it.
 - **The end is exclusive**, for every type: a booking begins when the other ends. A `Date` is no exception: who leaves on the
-  12th frees the 12th. Where the last day belongs to the period, as in a leave or a rental by day, **store the day after the
-  last one**: with the last day itself, 10 to 12 and 12 to 14 would both be taken.
+  12th frees the 12th. Where the last day belongs to the period, as in a leave or a rental by day, write
+  [`includes_end: true`](#a-period-that-has-its-last-day): without it, 10 to 12 and 12 to 14 would both be taken.
 - **It needs `check(starts < ends)`** in the `rules` of the entity, or brought by a trait or an abstract entity (`ORM036`). A
   period of no length overlaps nothing, so two of them would both be taken. `check(ends > starts)` counts, and so does one
-  side of `&&`; `<=`, a side of `||` and a check in SQL do not.
+  side of `&&`; `<=` (without `includes_end: true`), a side of `||` and a check in SQL do not.
 - **A missing end is no end**: the row holds from its start on. A missing start would hold since ever, so the start is
   required, unless the rule leaves those rows out: `where: starts is not null`.
 - `per:` says what two periods have alike to be judged: a member, or several in parentheses, `per: (hall, seat)`. A reference
@@ -555,6 +555,41 @@ its place, then the first to where the second was. To move many, all go far away
 **Reading.** `where b.room == room && b.starts < ends && b.ends > starts` finds what holds a room, and **does not use the period
 in the index**: the index finds the room, and every booking of that room is read. That is little for the bookings of one room,
 and the whole table where no room is given.
+
+#### A Period That Has Its Last Day
+
+A leave from the 10th to the 12th holds the 12th too. `includes_end: true` says so:
+
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+postgres::extension btree_gist
+
+entity Person { id: Uuid @primary; name: String }
+
+entity Leave {
+  id: Uuid @primary
+  person: Person
+  first_day: Date
+  last_day: Date
+
+  rules {
+    check(first_day <= last_day)
+    postgres::no_overlap(first_day, last_day, per: person, includes_end: true)
+  }
+}
+```
+
+```sql
+CONSTRAINT "leave_person_id_first_day_last_day_excl"
+  EXCLUDE USING gist ("person_id" WITH =, daterange("first_day", "last_day", '[]') WITH &&)
+```
+
+- 10 to 12 and 12 to 14 overlap, and 10 to 12 and 13 to 13 do not. A missing end is no end, as without it.
+- It is for two members of `Date`, or of a `scalar` over it. With a `DateTime` or a `LocalDateTime` it is `ORM036`: two bookings
+  where one ends when the other begins would collide.
+- It needs `check(first_day <= last_day)`, and `<` counts too. A period of one day has the same day twice.
+- `includes_end: false` means what its absence means.
+- The derived name is the same with and without it, so two rules over the same members need a `name:` (`ORM032`).
 
 ## DateTime
 
@@ -872,7 +907,7 @@ entity Company extending Party {
 | `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one. Two references whose keys are over the same columns and refer to other things derive one foreign key name, which PostgreSQL refuses and SQLite takes: it is reported unless `GoodbDatabases` is `Sqlite` alone. The same holds for two references that are one foreign key twice, with the same target, key of it and columns: remove one, or give each its own columns |
-| `ORM036` | More than one primary key (several members are one key with `primary(a, b)` in `rules`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, a line break in a database name, or a [`postgres::no_overlap`](#periods-that-do-not-overlap) that has no `check(starts < ends)`, no `btree_gist` or a project of SQLite |
+| `ORM036` | More than one primary key (several members are one key with `primary(a, b)` in `rules`), an optional member in a key, a reference that is the only member of a key (the message says which members to declare and share with it), a member named twice, a line break in a database name, or a [`postgres::no_overlap`](#periods-that-do-not-overlap) that has no `check(starts < ends)`, no `btree_gist`, `includes_end: true` over members that are no `Date`, or a project of SQLite |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
 | `ORM133` | An entity with no value and no reference to one entity |

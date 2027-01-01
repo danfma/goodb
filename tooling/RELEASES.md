@@ -44,6 +44,15 @@
 - It runs nothing: a view, an index or a check made with the old SQL stays. `status` tells whether a view or an
   index is what the schema says, and does not compare the condition of a check.
 
+### Language, migrations — `includes_end: true` of a `postgres::no_overlap`, for a period whose last day belongs to it (115, #412)
+
+- `postgres::no_overlap(first_day, last_day, per: person, includes_end: true)` refuses a leave from the 12th beside one until the 12th,
+  with `daterange(…, '[]')`. It is for two members of `Date`, and needs `check(first_day <= last_day)`, or `<`; with a `DateTime` or a
+  `LocalDateTime` it is `ORM036`. A rule without it is what it was.
+- **Migrations**: an exclusion over `daterange(a, b, '[]')` that a `sql` block made is taken by `adopt postgres::no_overlap(…, includes_end:
+  true)`. One over `daterange(a, b + 1)` is another one. A change from one rule to the other is a `remove` and an `add`.
+- The editors complete the option. The grammars read it as they were.
+
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the

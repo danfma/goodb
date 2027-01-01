@@ -509,11 +509,11 @@ CONSTRAINT "booking_room_id_starts_ends_excl"
   (`ORM036`).
 - O início e o fim são dois membros do mesmo tipo: `DateTime`, `LocalDateTime` ou `Date`, ou um `scalar` sobre ele.
 - **O fim é exclusivo**, para todos os tipos: uma reserva começa quando a outra termina. Um `Date` não é exceção: quem sai no
-  dia 12 libera o dia 12. Onde o último dia pertence ao período, como em férias ou em um aluguel por dia, **guarde o dia
-  seguinte ao último**: com o próprio último dia, 10 a 12 e 12 a 14 seriam ambos aceitos.
+  dia 12 libera o dia 12. Onde o último dia pertence ao período, como em férias ou em um aluguel por dia, escreva
+  [`includes_end: true`](#um-período-que-tem-o-seu-último-dia): sem ele, 10 a 12 e 12 a 14 seriam ambos aceitos.
 - **Ela precisa de `check(starts < ends)`** nas `rules` da entidade, ou trazido por um trait ou por uma entidade abstrata
   (`ORM036`). Um período sem duração não se sobrepõe a nada, então dois deles seriam ambos aceitos. `check(ends > starts)`
-  conta, e também um lado de um `&&`; `<=`, um lado de um `||` e um check em SQL não contam.
+  conta, e também um lado de um `&&`; `<=` (sem `includes_end: true`), um lado de um `||` e um check em SQL não contam.
 - **Um fim ausente é não ter fim**: a linha vale do início em diante. Um início ausente valeria desde sempre, então o início é
   obrigatório, a não ser que a regra deixe essas linhas de fora: `where: starts is not null`.
 - `per:` diz o que dois períodos têm em comum para serem comparados: um membro, ou vários entre parênteses,
@@ -574,6 +574,41 @@ voltam.
 **Lendo.** `where b.room == room && b.starts < ends && b.ends > starts` encontra o que ocupa uma sala, e **não usa o período do
 índice**: o índice encontra a sala, e todas as reservas dela são lidas. Isso é pouco para as reservas de uma sala, e é a tabela
 inteira onde nenhuma sala é informada.
+
+#### Um período que tem o seu último dia
+
+Férias do dia 10 ao dia 12 ocupam também o dia 12. `includes_end: true` diz isso:
+
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+postgres::extension btree_gist
+
+entity Person { id: Uuid @primary; name: String }
+
+entity Leave {
+  id: Uuid @primary
+  person: Person
+  first_day: Date
+  last_day: Date
+
+  rules {
+    check(first_day <= last_day)
+    postgres::no_overlap(first_day, last_day, per: person, includes_end: true)
+  }
+}
+```
+
+```sql
+CONSTRAINT "leave_person_id_first_day_last_day_excl"
+  EXCLUDE USING gist ("person_id" WITH =, daterange("first_day", "last_day", '[]') WITH &&)
+```
+
+- 10 a 12 e 12 a 14 se sobrepõem, e 10 a 12 e 13 a 13 não. Um fim ausente é não ter fim, como sem a opção.
+- É para dois membros `Date`, ou de um `scalar` sobre ele. Com um `DateTime` ou um `LocalDateTime` é `ORM036`: duas reservas em
+  que uma termina quando a outra começa colidiriam.
+- Precisa de `check(first_day <= last_day)`, e `<` também conta. Um período de um dia tem o mesmo dia duas vezes.
+- `includes_end: false` significa o mesmo que não escrevê-lo.
+- O nome derivado é o mesmo com e sem ela, então duas regras sobre os mesmos membros precisam de um `name:` (`ORM032`).
 
 ## DateTime
 
@@ -921,7 +956,7 @@ entity Company extending Party {
 | `ORM156` | `@default` em um membro `@generated` ou `@concurrency`, em uma chave (a não ser o de um valor de sessão em uma chave de vários membros), ou `now()` em um membro que não é `DateTime`. Um valor que o membro não consegue guardar é `ORM058` |
 | `ORM157` | `@concurrency` em um membro opcional ou em um membro da chave |
 | `ORM032` | Duas tabelas, constraints ou índices que teriam o mesmo nome no banco, em um arquivo ou em dois. Toda constraint conta nos nomes da tabela dela; tabelas, `unique` e `primary` contam também nos do schema. Os nomes são comparados como o PostgreSQL os corta (63 bytes) e sem considerar maiúsculas e minúsculas, e os schemas de forma exata, que são os que `@schema("…")` e `@table("…", schema: "…")` dão. O SQLite não tem schemas, então o nome de um índice precisa ser o único entre as tabelas e os índices de todos os módulos, também em um projeto só de PostgreSQL; ele não nomeia nenhuma constraint em um schema, e não exige mais nada de uma. Duas referências cujas chaves estão sobre as mesmas colunas e apontam para coisas diferentes derivam um mesmo nome de chave estrangeira, que o PostgreSQL recusa e o SQLite aceita: isso é relatado, a menos que `GoodbDatabases` seja só `Sqlite`. O mesmo vale para duas referências que são a mesma chave estrangeira duas vezes, com o mesmo alvo, a mesma chave dele e as mesmas colunas: remova uma, ou dê a cada uma as próprias colunas |
-| `ORM036` | Mais de uma chave primária (vários membros são uma chave só com `primary(a, b)` em `rules`), um membro opcional em uma chave, uma referência que é o único membro de uma chave (a mensagem diz que membros declarar e compartilhar com ela), um membro citado duas vezes, uma quebra de linha em um nome no banco, ou um [`postgres::no_overlap`](#períodos-que-não-se-sobrepõem) sem `check(starts < ends)`, sem `btree_gist` ou em um projeto com SQLite |
+| `ORM036` | Mais de uma chave primária (vários membros são uma chave só com `primary(a, b)` em `rules`), um membro opcional em uma chave, uma referência que é o único membro de uma chave (a mensagem diz que membros declarar e compartilhar com ela), um membro citado duas vezes, uma quebra de linha em um nome no banco, ou um [`postgres::no_overlap`](#períodos-que-não-se-sobrepõem) sem `check(starts < ends)`, sem `btree_gist`, com `includes_end: true` sobre membros que não são `Date`, ou em um projeto com SQLite |
 | `ORM013` | Uma entidade declarada duas vezes em um módulo, ou duas entidades que seriam a mesma tabela |
 | `ORM131` | Duas entidades de um módulo cujos nomes diferem só em maiúsculas e minúsculas, mesmo com dois nomes de tabela |
 | `ORM133` | Uma entidade sem nenhum valor e sem nenhuma referência para uma entidade |

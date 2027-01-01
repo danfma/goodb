@@ -1075,9 +1075,13 @@ alter entity Booking {
   e o `add` depois.
 - O `status` diz `ORM645`, e o `apply` e o `baseline` avisam, de uma regra que falta no banco ou que lá é outra, com o SQL que a
   cria. As partes dela são comparadas em qualquer ordem, com o `where:` dela e com o fato de não ser `DEFERRABLE`; os limites
-  `'[)'` escritos por extenso são a mesma regra. O que não pôde ser comparado é um aviso.
+  `'[)'` escritos por extenso são a mesma regra, e `'[]'` é a de `includes_end: true`. O que não pôde ser comparado é um aviso.
 - `adopt postgres::no_overlap(…, name: "…")` assume uma que um bloco `sql` criou, e recusa outra, com as duas definições
-  (`ORM575`): com `'[]'`, outro `where:`, `DEFERRABLE`, ou sobre uma coluna gerada de um range, que fica no seu bloco `sql`. Ele
+  (`ORM575`): com outros limites, outro `where:`, `DEFERRABLE`, ou sobre uma coluna gerada de um range, que fica no seu bloco
+  `sql`. Uma sobre `daterange(first_day, last_day, '[]')` é adotada
+  [com `includes_end: true`](types-and-constraints.md#um-período-que-tem-o-seu-último-dia); uma sobre
+  `daterange(first_day, last_day + 1)` é outro texto, e fica no seu bloco. A regra com a opção e sem ela são duas: o `create`
+  escreve um `remove` e um `add`. Ele
   trata só da regra: onde o banco não tem um check assim, o `create` escreve `add check(starts < ends)` ao lado dele.
 
 ## Valores de sessão e policies

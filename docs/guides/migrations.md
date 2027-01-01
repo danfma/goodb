@@ -1040,10 +1040,13 @@ alter entity Booking {
   before it and the `add` after.
 - `status` says `ORM645`, and `apply` and `baseline` warn, of a rule that the database lacks or has as another one, with the SQL
   that makes it. Its parts are compared in any order, with its `where:` and that it is not `DEFERRABLE`; the bounds `'[)'`
-  written out are the same rule. What could not be compared is a warning.
+  written out are the same rule, and `'[]'` is that of `includes_end: true`. What could not be compared is a warning.
 - `adopt postgres::no_overlap(…, name: "…")` takes one that a `sql` block made, and refuses another one with both
-  definitions (`ORM575`): with `'[]'`, another `where:`, `DEFERRABLE`, or over a generated column of a range, which stays in
-  its `sql` block. It is of the rule alone: where the database has no such check, `create` writes `add check(starts < ends)`
+  definitions (`ORM575`): with other bounds, another `where:`, `DEFERRABLE`, or over a generated column of a range, which stays
+  in its `sql` block. One over `daterange(first_day, last_day, '[]')` is adopted
+  [with `includes_end: true`](types-and-constraints.md#a-period-that-has-its-last-day); one over
+  `daterange(first_day, last_day + 1)` is another text, and stays in its block. The rule with the option and without it are two: `create`
+  writes a `remove` and an `add`. It is of the rule alone: where the database has no such check, `create` writes `add check(starts < ends)`
   beside it.
 
 ## Session Values And Policies
