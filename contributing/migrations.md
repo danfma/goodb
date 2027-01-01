@@ -178,6 +178,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - Two views of PostgreSQL whose texts differ are compared by `pg_rewrite.ev_action` (`PostgreSqlViewTree`), without the aliases and the
   places of the text. Take nothing else out of it: what is left there by mistake is a difference that a person sees, and what is taken
   out by mistake is another view that nobody is told of. A renamed column of the view keeps its old name there, so `pg_attribute` is asked too.
+- `DROP VIEW` takes the grants, the owner and the comments. So what is said of a view that differs is made in `PostgreSqlViewCorrection`: the columns of the
+  temporary view are held against those that are there, as `CREATE OR REPLACE VIEW` does, and where nobody compared them both ways are told.
+  What a migration says inside a statement (`RowSecurityUnderView.LetItRun`) is recorded in the history, so its words do not change.
 - `adopt` runs nothing and records what is there. An index and a view are looked for before their migration
   (`AdoptedIndexCheck`, `AdoptedViewCheck`), and
   `AdoptionRules` refuses to adopt one over other columns ([063](../specs/063-indexes/spec.md)).

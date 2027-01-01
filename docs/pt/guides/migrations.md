@@ -331,7 +331,8 @@ drop view shop.LargeOrder
   `ORM690`, sem nada aplicado. Um script pergunta no começo de cada migration que cria uma view, então as anteriores
   ficam.
 - Uma view que nenhuma migration criou é sua, e também uma declarada como `external view`. Quando ela lê o que precisa
-  mudar, a migration para: derrube-a em um bloco `sql` antes, e crie-a de novo depois.
+  mudar, a migration para: derrube-a em um bloco `sql` antes, e crie-a de novo depois, no PostgreSQL com os
+  grants dela, que o `DROP VIEW` leva junto.
 
 ### Views materializadas
 
@@ -507,8 +508,18 @@ não pode criar nenhuma, o aviso diz que elas não foram comparadas. Lá, duas q
 
 O `baseline` registra mesmo assim uma view com outra query, e o `status --strict` termina com 1 até que as duas concordem:
 
-- Onde os arquivos estão certos, remova a view, e execute o `CREATE VIEW` que o `goodb migration script` escreve para ela.
-  Devolva os grants que ela tinha.
+- Onde os arquivos estão certos, execute o que a mensagem diz:
+  - **O PostgreSQL substitui uma view** cujas colunas são as primeiras da outra, com os mesmos nomes e tipos na mesma ordem. A
+    mensagem traz então o `CREATE OR REPLACE VIEW` a executar, que mantém o dono, os grants, os comentários e as views que a
+    leem. Ele define de novo as opções da view: o `security_invoker` está na instrução, e a mensagem cita qualquer outra que a
+    view tenha.
+  - **Qualquer outra view é removida e criada de novo**, pelo `CREATE VIEW` que o `goodb migration script` escreve para ela.
+    Uma materializada também, pois não tem `OR REPLACE`, com os índices dela. No PostgreSQL o `DROP VIEW` leva junto o dono, os
+    **grants** e os comentários: anote-os antes, e conceda-os de novo. As views que a leem saem antes dela e são criadas depois,
+    e perdem os delas também.
+  - De uma view em que falta uma coluna, a mensagem traz as duas formas onde os tipos não foram comparados: no `apply`, e por
+    uma role que não pode criar uma view temporária. Execute a primeira: o PostgreSQL a recusa, e não muda nada, onde as colunas
+    são outras.
 - Onde o banco está certo, escreva a query dele na `view` do schema, e execute `goodb migration create`: ele escreve um
   `alter view`, e o `apply` cria a view de novo a partir dele.
 

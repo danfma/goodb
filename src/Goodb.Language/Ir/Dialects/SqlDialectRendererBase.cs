@@ -99,13 +99,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool isMaterialized
     )
     {
-        var named = $"{QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))})";
-        var written = RenderWritten(query, binds);
-
         return isMaterialized && KeepsRowsOfViews
-            ? $"CREATE MATERIALIZED VIEW {named} AS {written} WITH DATA"
-            : $"CREATE VIEW {named}{ViewOptions} AS {written}";
+            ? $"CREATE MATERIALIZED VIEW {NamedView(view, columns)} AS {RenderWritten(query, binds)} WITH DATA"
+            : $"CREATE VIEW {PlainView(view, columns, query, binds)}";
     }
+
+    /// <summary>A view that keeps no rows, as it stands after the words that make it.</summary>
+    protected string PlainView(
+        TableRef view,
+        IReadOnlyList<string> columns,
+        SqlStatement query,
+        IReadOnlyList<SqlBind> binds
+    ) => $"{NamedView(view, columns)}{ViewOptions} AS {RenderWritten(query, binds)}";
+
+    private string NamedView(TableRef view, IReadOnlyList<string> columns) =>
+        $"{QualifyTable(view)} ({string.Join(", ", columns.Select(Quote))})";
 
     public abstract bool KeepsRowsOfViews { get; }
 

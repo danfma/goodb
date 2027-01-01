@@ -507,6 +507,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     // Without it a view reads as the role that owns it, and the policies of what it reads hold for nobody (099).
     protected override string ViewOptions => " WITH (security_invoker = true)";
 
+    /// <summary>
+    /// Puts a view in the place of one that has its first columns, which keeps its owner, its privileges, its comments and
+    /// what reads it, and not its options.
+    /// </summary>
+    public string ReplaceView(
+        TableRef view,
+        IReadOnlyList<string> columns,
+        SqlStatement query,
+        IReadOnlyList<SqlBind> binds
+    ) => $"CREATE OR REPLACE VIEW {PlainView(view, columns, query, binds)}";
+
     // 'serial' and 'BY DEFAULT' take the words too.
     protected override string Overriding => " OVERRIDING SYSTEM VALUE";
 

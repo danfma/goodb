@@ -60,6 +60,15 @@
 - It runs nothing: a view, an index or a check made with the old SQL stays. `status` tells whether a view or an
   index is what the schema says, and does not compare the condition of a check.
 
+### Migrations — what `status` says of a view that differs keeps its grants (#407)
+
+- On PostgreSQL `status` and `baseline` said to drop a view with another query, and `DROP VIEW` takes its `GRANT`s with it: the role of the application
+  was left without the view. Where PostgreSQL can replace the view, the message has the `CREATE OR REPLACE VIEW` to run now, which keeps the owner, the
+  grants, the comments and what reads it. It names the options that the view would lose, as `security_barrier`.
+- Where the columns are others, and for a materialized view, which has no `OR REPLACE`, it says that the grants go with the view and have to be given
+  again. Of a view that lacks a column it says both ways where the types were not compared, as in `apply`.
+- The advice of `ORM699` for a view that is materialized in the database alone says it of the grants too. SQLite has no grants, and its message is the same.
+
 ### Language, migrations — `includes_end: true` of a `postgres::no_overlap`, for a period whose last day belongs to it (115, #412)
 
 - `postgres::no_overlap(first_day, last_day, per: person, includes_end: true)` refuses a leave from the 12th beside one until the 12th,

@@ -95,7 +95,7 @@ internal static class RowSecurityUnderView
     /// <param name="through">What it is read through, or empty.</param>
     public static string MessageOfPlain(string view, string table, string through) =>
         $"'{view}' is materialized in the database alone and reads {table}{Way(through)}, and that table has row level security: "
-        + "it would show the rows of every tenant; drop it, with every view that reads it, and run the 'CREATE VIEW' that 'goodb migration script' writes";
+        + "it would show the rows of every tenant; drop it, with every view that reads it, run the 'CREATE VIEW' that 'goodb migration script' writes, and give the grants again, which go with a view";
 
     private static string Way(string through) =>
         through.Length == 0 ? string.Empty : $" through '{through}'";

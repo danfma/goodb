@@ -317,7 +317,7 @@ drop view shop.LargeOrder
 - A view needs PostgreSQL 15. `apply` asks the server before the first pending migration and refuses with `ORM690`, with nothing applied. A
   script asks at the start of each migration that makes a view, so those before it stay.
 - A view that no migration made is yours, one that is declared `external view` too. When it reads what has to change, the migration stops: drop it in a `sql` block before, and
-  make it again after.
+  make it again after, with its grants on PostgreSQL, which `DROP VIEW` takes with it.
 
 ### Materialized Views
 
@@ -370,6 +370,7 @@ alter @materialized view shop.StatusTotal {
   turns row level security on, the question at its end finds it: what ran stays, and the file is not recorded. Drop the view in a
   migration before it, or turn row level security off again, and apply once more. The file runs from its first statement then, so
   after a refusal at its end each has to bear running twice.
+- A `drop view` takes the grants of the view with it. Where a later migration creates the view again, give them again too.
 - A view that an earlier file left to something else (`external view`) belongs to whoever has it now, and is not asked about.
 
 ### External Views
@@ -482,8 +483,15 @@ There, two queries that differ in their aliases alone are the same.
 
 `baseline` records a view with another query all the same, and `status --strict` ends with 1 until the two agree:
 
-- Where the files are right, drop the view, and run the `CREATE VIEW` that `goodb migration script` writes for it. Give back the grants
-  that it had.
+- Where the files are right, run what the message says:
+  - **PostgreSQL replaces a view** whose columns are the first ones of the other, with the same names and types in the same order. The message
+    then has the `CREATE OR REPLACE VIEW` to run, which keeps the owner, the grants, the comments and the views that read it. It sets
+    the options of the view anew: `security_invoker` is in the statement, and the message names any other that the view has.
+  - **Any other view is dropped and made again**, by the `CREATE VIEW` that `goodb migration script` writes for it. So is a materialized one,
+    which has no `OR REPLACE`, with its indexes. On PostgreSQL `DROP VIEW` takes the owner, the **grants** and the comments with it: note them
+    before, and give them again. The views that read it go before it and are made after it, and theirs go too.
+  - Of a view that lacks a column, the message has both where the types were not compared: in `apply`, and by a role that may make no
+    temporary view. Run the first one: PostgreSQL refuses it, and changes nothing, where the columns are others.
 - Where the database is right, write its query in the `view` of the schema, and run `goodb migration create`: it writes an `alter view`,
   and `apply` makes the view again from it.
 

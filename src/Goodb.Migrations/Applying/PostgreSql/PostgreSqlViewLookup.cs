@@ -19,7 +19,9 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     private const string Facts =
         "SELECT c.relkind::text, coalesce((SELECT o.option_value::boolean "
         + "FROM pg_catalog.pg_options_to_table(c.reloptions) o WHERE o.option_name = 'security_invoker'), false), "
-        + "coalesce(lacking.name, '') FROM pg_catalog.pg_class c "
+        + "coalesce(lacking.name, ''), coalesce((SELECT pg_catalog.string_agg(o.option_name || '=' || o.option_value, ', ' "
+        + "ORDER BY o.option_name) FROM pg_catalog.pg_options_to_table(c.reloptions) o "
+        + "WHERE o.option_name <> 'security_invoker'), '') FROM pg_catalog.pg_class c "
         + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         + "LEFT JOIN LATERAL (SELECT declared.name FROM pg_catalog.unnest($3::text[]) AS declared(name) "
         + "WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid = c.oid "
@@ -39,6 +41,13 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         + "WHERE a.attrelid = one.ev_class AND a.attnum > 0) = "
         + "(SELECT pg_catalog.array_agg(a.attname ORDER BY a.attnum) FROM pg_catalog.pg_attribute a "
         + "WHERE a.attrelid = other.ev_class AND a.attnum > 0)";
+
+    // What 'CREATE OR REPLACE VIEW' asks of the columns that are there: each keeps its place, its name and its type.
+    private const string KeepsColumns =
+        "SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a LEFT JOIN pg_catalog.pg_attribute d "
+        + "ON d.attrelid = $2::regclass AND d.attnum = a.attnum WHERE a.attrelid = $1::regclass AND a.attnum > 0 "
+        + "AND (d.attname IS DISTINCT FROM a.attname OR d.atttypid <> a.atttypid OR d.atttypmod <> a.atttypmod "
+        + "OR d.attcollation <> a.attcollation))";
 
     // From the view through every view that it reads. PostgreSQL asks for the rights of a table by the view that reads it
     // directly, whatever the views over that one have, so each step has that view when it reads with the rights of its
@@ -97,8 +106,8 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         if (lacking.Count > 0)
         {
             differences.Add(
-                $"The view {name} lacks the columns {string.Join(", ", lacking)}. Drop it, and run the '{CreationOf(view)}' that "
-                    + "'goodb migration script' writes."
+                await LackingAsync(view, name, facts, comparesQueries, cancellationToken)
+                    .ConfigureAwait(false)
             );
         }
 
@@ -115,9 +124,30 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             Differences = differences,
             Warning =
                 comparesQueries && lacking.Count == 0
-                    ? await QueryWarningAsync(view, name, cancellationToken).ConfigureAwait(false)
+                    ? await QueryWarningAsync(view, name, facts, cancellationToken)
+                        .ConfigureAwait(false)
                     : null,
         };
+    }
+
+    // Without a look at the types of the columns, both ways to correct it are told.
+    private async ValueTask<string> LackingAsync(
+        ResolvedView view,
+        string name,
+        ViewFacts facts,
+        bool comparesQueries,
+        CancellationToken cancellationToken
+    )
+    {
+        var replacement =
+            comparesQueries && !view.IsMaterialized
+                ? ReplacementOf(
+                    await CompareAsync(view, name, cancellationToken).ConfigureAwait(false)
+                )
+                : ViewReplacement.NotKnown;
+
+        return $"The view {name} lacks the columns {string.Join(", ", facts.Lacking)}. "
+            + PostgreSqlViewCorrection.Of(view, replacement, facts.OtherOptions);
     }
 
     /// <inheritdoc/>
@@ -316,7 +346,8 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
                 (
                     Kind: x.GetValue<string>(0),
                     IsOfTheReader: x.GetValue<bool>(1),
-                    Lacking: x.GetValue<string>(2)
+                    Lacking: x.GetValue<string>(2),
+                    OtherOptions: x.GetValue<string>(3)
                 ),
             cancellationToken
         );
@@ -326,7 +357,7 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         await foreach (var row in rows.ConfigureAwait(false))
         {
-            found ??= new ViewFacts(row.Kind, row.IsOfTheReader, lacking);
+            found ??= new ViewFacts(row.Kind, row.IsOfTheReader, lacking, row.OtherOptions);
 
             if (row.Lacking.Length > 0)
             {
@@ -340,15 +371,16 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     private async ValueTask<string?> QueryWarningAsync(
         ResolvedView view,
         string name,
+        ViewFacts facts,
         CancellationToken cancellationToken
     ) =>
         await CompareAsync(view, name, cancellationToken).ConfigureAwait(false) switch
         {
             ViewQueries.NotCompared(var reason) =>
                 $"The query of the view {name} was not compared with that of the migrations: {reason}",
-            ViewQueries.Compared { AreSame: false } =>
-                $"The view {name} has another query than the one that the migrations made. Drop it, and run the "
-                    + $"'{CreationOf(view)}' that 'goodb migration script' writes.",
+            ViewQueries.Compared { AreSame: false } queries =>
+                $"The view {name} has another query than the one that the migrations made. "
+                    + PostgreSqlViewCorrection.Of(view, queries.Replacement, facts.OtherOptions),
             _ => null,
         };
 
@@ -422,6 +454,10 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
 
         return new ViewQueries.Compared(both.Actual, both.Declared)
         {
+            Replacement = await KeepsColumnsAsync(name, other, cancellationToken)
+                .ConfigureAwait(false)
+                ? ViewReplacement.Taken
+                : ViewReplacement.Refused,
             AreSame =
                 both.Actual == both.Declared
                 || await DifferInAliasesAloneAsync(name, other, cancellationToken)
@@ -449,6 +485,21 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
             && trees.Actual == trees.Declared;
     }
 
+    private async ValueTask<bool> KeepsColumnsAsync(
+        string name,
+        string probe,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = session.QueryAsync(
+            new AdmittedStatement(OfBoth(KeepsColumns, name, probe)),
+            static x => x.GetValue<bool>(0),
+            cancellationToken
+        );
+
+        return await FirstOrNullAsync(rows).ConfigureAwait(false) is true;
+    }
+
     private static SqlStatement OfBoth(string sql, string name, string probe) =>
         new(
             sql,
@@ -473,6 +524,9 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
         session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken);
 
+    private static ViewReplacement ReplacementOf(ViewQueries queries) =>
+        queries is ViewQueries.Compared compared ? compared.Replacement : ViewReplacement.NotKnown;
+
     private static string RelationKindOf(ResolvedView view) => view.IsMaterialized ? "m" : "v";
 
     private static string KindOf(string kind) =>
@@ -488,7 +542,13 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
     /// <param name="Kind">The <c>relkind</c> of what has the name.</param>
     /// <param name="IsOfTheReader">Whether it has <c>security_invoker</c>.</param>
     /// <param name="Lacking">The columns that it has not, quoted.</param>
-    private sealed record ViewFacts(string Kind, bool IsOfTheReader, IReadOnlyList<string> Lacking);
+    /// <param name="OtherOptions">Those that it has beside <c>security_invoker</c>, or empty.</param>
+    private sealed record ViewFacts(
+        string Kind,
+        bool IsOfTheReader,
+        IReadOnlyList<string> Lacking,
+        string OtherOptions
+    );
 
     // The two queries in the words of PostgreSQL, or why they are not known.
     private abstract record ViewQueries
@@ -498,6 +558,8 @@ internal sealed class PostgreSqlViewLookup(IDbSession session) : IViewLookup
         public sealed record Compared(string Actual, string Declared) : ViewQueries
         {
             public required bool AreSame { get; init; }
+
+            public required ViewReplacement Replacement { get; init; }
         }
 
         public sealed record NotCompared(string Reason) : ViewQueries;
