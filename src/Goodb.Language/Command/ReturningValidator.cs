@@ -25,9 +25,9 @@ internal sealed class ReturningValidator(
             return [];
         }
 
-        if (returning.RefusedValue is { } named)
+        if (returning.RefusedValue is { } refused)
         {
-            return [named.Refusal(KeyAsWritten())];
+            return [refused.Refusal(KeyAsWritten())];
         }
 
         var columns = new HashSet<string>(

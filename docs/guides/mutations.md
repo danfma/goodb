@@ -354,7 +354,8 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 - `returning u` returns the entity.
 - `returning u.id` returns a scalar.
 - `returning { u.id; u.email }` returns a projection (at least one member; an empty `returning { }` is `ORM001`).
-- It takes members of the row as they are. A computed or renamed value, as `returning { u.id; n = u.visits - 1 }`, is `ORM001`:
+- It takes members of the row as they are. A computed or renamed value, as `returning u.visits + 1`, `returning lower(u.email)` or
+  `returning { u.id; n = u.visits - 1 }`, is `ORM001`:
   compute it in C#, or in a query that reads the row.
 
 In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).

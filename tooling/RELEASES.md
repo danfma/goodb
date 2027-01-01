@@ -69,6 +69,11 @@
   again. Of a view that lacks a column it says both ways where the types were not compared, as in `apply`.
 - The advice of `ORM699` for a view that is materialized in the database alone says it of the grants too. SQLite has no grants, and its message is the same.
 
+### Language — a computed value after `returning` is told as one (#407)
+
+- `returning lower(k.email)` said that the alias `lower` is not declared (`ORM022`), and `returning k.paid + 1` was a syntax error alone. A call, an
+  operator, a literal and a value in parentheses are one `ORM001` at the value, also inside `{ … }`, which says what `returning` takes and where to compute the value.
+
 ### Language, migrations — `includes_end: true` of a `postgres::no_overlap`, for a period whose last day belongs to it (115, #412)
 
 - `postgres::no_overlap(first_day, last_day, per: person, includes_end: true)` refuses a leave from the 12th beside one until the 12th,

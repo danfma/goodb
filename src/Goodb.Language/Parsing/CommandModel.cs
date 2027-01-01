@@ -239,8 +239,13 @@ internal enum ReturningKind
     Key,
 }
 
-/// <summary><c>name = value</c> in a <c>returning</c>, which takes members of the row as they are (#370).</summary>
-internal sealed record NamedValue(string Name, LocationInfo Location)
+/// <summary>
+/// A value in a <c>returning</c>, which takes members of the row as they are: <c>name = value</c> (#370), or one that is
+/// computed (#407).
+/// </summary>
+/// <param name="Written">How it starts, as <c>n = …</c> or <c>lower(…)</c>.</param>
+/// <param name="Location">Where it starts.</param>
+internal sealed record RefusedValue(string Written, LocationInfo Location)
 {
     /// <summary>What is told of it (<c>ORM001</c>).</summary>
     /// <param name="example">What may be written, as <c>{ o.id }</c>, where it is known.</param>
@@ -251,7 +256,7 @@ internal sealed record NamedValue(string Name, LocationInfo Location)
             new EquatableArray<string>([
                 "'returning' takes members of the row as they are"
                     + (example is null ? string.Empty : $", as '{example}'")
-                    + $", and no '{Name} = …'; compute the value in C#, or in a query that reads the row",
+                    + $", and no '{Written}'; compute the value in C#, or in a query that reads the row",
             ])
         );
 }
@@ -262,10 +267,10 @@ internal sealed record NamedValue(string Name, LocationInfo Location)
 internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members)
 {
     /// <summary>
-    /// The first value with a name that is written in it, which it does not take (#370), or null. The kind and the members
+    /// The first value that is written in it and that it does not take, or null. The kind and the members
     /// say nothing where there is one.
     /// </summary>
-    public NamedValue? RefusedValue { get; init; }
+    public RefusedValue? RefusedValue { get; init; }
 
     /// <summary>
     /// The optional member that is all this returns, or null. Where there may be no row, a null of it would not say
