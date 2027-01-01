@@ -247,6 +247,24 @@ public sealed class CompletionRefusedNameTests
         await Assert.That(Errors(WithName(unit, item))).IsEmpty();
     }
 
+    // What is true or false is no text, and begins one before '?'.
+    [Test]
+    [Arguments("ends_with(s.code, |)", "ends_with", "ends_with(s.code, \"b\")")]
+    [Arguments("ends_with(s.code, |)", "flag", "flag")]
+    [Arguments("trim(|) == \"a\"", "contains", "contains(s.code, \"b\")")]
+    [Arguments("length(|) > 1", "has_key", "has_key(s.words, \"b\")")]
+    public async Task What_a_choice_starts_with_is_offered_where_a_text_is_taken(
+        string condition,
+        string name,
+        string written
+    )
+    {
+        var unit = Schema + $"query q(flag: Bool) {{ from s in Sale where {condition} select s }}";
+
+        await Assert.That(Asked.Labels(unit)).Contains(name);
+        await Assert.That(ErrorsOf(WithName(unit, $"{written} ? \"c\" : \"z\""))).IsEmpty();
+    }
+
     // A function with a body may differ from row to row as one of the database does, where it takes a member (103).
     [Test]
     [Arguments("from s in Sale order by | select s", "net", "net(s.amount, s.amount)")]

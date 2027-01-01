@@ -198,9 +198,10 @@ internal static class UnitItems
             : values;
     }
 
-    // A value whose type is not known, as a row whose member may be meant, is left to the build.
+    // A value whose type is not known, as a row whose member may be meant, is left to the build. What is true or false may
+    // be the condition of a '? :' that gives the type.
     private static bool IsTakenAs(string taken, string? given) =>
-        given is null
+        given is null or "Bool"
         || !TypeMap.TryMap(given, out _)
         || taken.Split([" | "], System.StringSplitOptions.None).Contains(given);
 

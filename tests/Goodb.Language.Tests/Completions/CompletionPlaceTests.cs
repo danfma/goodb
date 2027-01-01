@@ -138,8 +138,8 @@ public sealed class CompletionPlaceTests
         yield return (
             "query q() { from o in Order where length(~) > 1 select o }",
             "trim",
-            "trim,lower,upper,o",
-            "contains,length"
+            "trim,lower,upper,o,contains",
+            "length,now"
         );
         yield return (
             "query q() { from o in Order where ~ select o }",
