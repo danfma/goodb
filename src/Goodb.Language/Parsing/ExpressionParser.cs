@@ -75,7 +75,7 @@ internal sealed class ExpressionParser(
     private string? _argumentType;
 
     // What stands before the '+' or the '-' that the next value follows, and where that one starts.
-    private (int Start, Expression? Left) _moved;
+    private (int Start, Expression? Left) _addedTo;
 
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
@@ -743,7 +743,7 @@ internal sealed class ExpressionParser(
         while (left is not null && AdditiveAt(Current) is { } operation)
         {
             var location = Take();
-            _moved = (Position, left);
+            _addedTo = (Position, left);
             var right = ParseMultiplicative();
 
             left = right is null
@@ -2611,7 +2611,7 @@ internal sealed class ExpressionParser(
                 SoughtBefore = followsIn ? _soughtBefore : null,
                 SoughtIn = _searched ?? CollectionAfterIn(),
                 ArgumentType = _argumentType,
-                AddedTo = _moved.Start == Position ? _moved.Left : null,
+                AddedTo = _addedTo.Start == Position ? _addedTo.Left : null,
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,

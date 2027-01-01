@@ -47,6 +47,19 @@ public sealed class DurationConformanceTests
         update Job j where j.id == 1 set { j.starts -= hours(1) }
         """;
 
+    // A function of the module has the name of one of the language here.
+    private const string JobRules = """
+        module app
+
+        create @pure function minutes(n: Int): Int = "abs"
+
+        alter entity Job {
+          add check(until >= starts + std.minutes(wait), name: "job_ends")
+          add index((wait + minutes(wait)), name: "job_own")
+          add index((starts + std.minutes(wait)), name: "job_std")
+        }
+        """;
+
     private static readonly DateTime First = DateTime.SpecifyKind(
         DateTime.MinValue,
         DateTimeKind.Utc
@@ -350,6 +363,7 @@ public sealed class DurationConformanceTests
                 read.Add(
                     Ids((await session.OfEnds(Noon.AddMinutes(90))).Select(x => x.Id).Order())
                 );
+
                 read.Add(
                     Ids(
                         (await session.OfWallEnds(Wall(Noon.AddHours(1)))).Select(x => x.Id).Order()
@@ -448,10 +462,10 @@ public sealed class DurationConformanceTests
         var report = await new MigrationApplier(
             postgres.DataSource,
             AppliedDatabase.ToolVersion
-        ).ApplyAsync(Directory(Jobs, JobEnds));
+        ).ApplyAsync(Directory(Jobs, JobEnds, JobRules));
 
         await using var sqlite = SqliteAppliedDatabase.Create();
-        var onSqlite = await sqlite.ApplyAsync(Jobs, JobEnds);
+        var onSqlite = await sqlite.ApplyAsync(Jobs, JobEnds, JobRules);
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(onSqlite.Refusal?.Message).IsNull();
 

@@ -207,10 +207,21 @@ internal static class UnitItems
     }
 
     // Nothing else is taken there (126), and a duration is taken nowhere else.
-    private static bool IsAddedToAnInstant(ExpectedValue expected, CompletionSubject subject) =>
-        expected.AddedTo is { } instant
-        && new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).Of(instant)
-            is ReceiverType.OfValue { Type: "DateTime" or "LocalDateTime" };
+    private static bool IsAddedToAnInstant(ExpectedValue expected, CompletionSubject subject)
+    {
+        var type =
+            expected.AddedTo is { } instant
+                ? (
+                    new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).Of(instant)
+                    as ReceiverType.OfValue
+                )?.Type
+            : expected.AssignedTo
+                is { WholeBy: AssignmentOperator.Add or AssignmentOperator.Subtract } assigned
+                ? TypeOf(assigned, expected.Scope, subject)
+            : null;
+
+        return type is "DateTime" or "LocalDateTime";
+    }
 
     // A value whose type is not known, as a row whose member may be meant, is left to the build. What is true or false may
     // be the condition of a '? :' that gives the type.

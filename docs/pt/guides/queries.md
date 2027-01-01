@@ -610,7 +610,8 @@ query expired() {
 
 - **Deixe o membro sozinho, por causa do índice.** O índice de `until` serve a `l.until < now() - seconds(30)`. Ele não serve a
   `l.until + seconds(30) < now()`, que calcula um valor para cada linha. Quando o número está na linha, como em
-  `l.starts + minutes(l.length)`, faça dele um [membro calculado](advanced-units.md#membros-calculados-de-uma-linha) com um índice.
+  `l.starts + minutes(l.length)`, faça dele um [membro calculado](advanced-units.md#membros-calculados-de-uma-linha) com um índice e leia o membro
+  (`l.ends`): o PostgreSQL não usa esse índice para a conta escrita na query.
 - O instante fica à esquerda, e `n` é um `Int` ou um `Short`, que pode ser negativo. Um `Long`, um `Decimal` e `minutes(5) + l.until` são
   `ORM065`, que diz o que escrever.
 - **Uma duração não é um valor.** Nenhum membro, parâmetro, `let` ou `select` guarda uma: passe o número. Duas se somam uma depois da

@@ -71,10 +71,11 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
                     + (
                         target.Type.IsTemporal && right.Type.IsNumeric
                             ? DateArithmetic.UnknownUnit
-                                + DateArithmetic.AdviceOfUnit(
+                                + DateArithmetic.AdviceOfNumber(
                                     target.Type,
                                     member.Path,
                                     Symbol(operation),
+                                    right.Type,
                                     DateArithmetic.TextOf(value)
                                 )
                             : string.Empty

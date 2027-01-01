@@ -2095,7 +2095,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderExpr(c.Key, numbered)
             ),
             JsonValueExpr c => RenderJsonValue(c, RenderExpr(c.Document, numbered)),
-            KeyTextExpr { Value: ArithmeticExpr moved } c => RenderKeyText(
+            KeyTextExpr { Value: ArithmeticExpr { Unit: not null } moved } c => RenderKeyText(
                 "(" + RenderExpr(moved, numbered) + ")",
                 c.Type
             ),

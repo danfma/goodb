@@ -609,7 +609,8 @@ query expired() {
 
 - **Leave the member alone, for its index.** The index of `until` serves `l.until < now() - seconds(30)`. It does not serve
   `l.until + seconds(30) < now()`, which computes a value for every row. Where the number is in the row, as in
-  `l.starts + minutes(l.length)`, make it a [computed member](advanced-units.md#computed-members-of-a-row) with an index over it.
+  `l.starts + minutes(l.length)`, make it a [computed member](advanced-units.md#computed-members-of-a-row) with an index over it, and read the member (`l.ends`):
+  PostgreSQL does not use that index for the sum written out in the query.
 - The instant is on the left, and `n` is an `Int` or a `Short`, which may be negative. A `Long`, a `Decimal` and `minutes(5) + l.until`
   are `ORM065`, which says what to write.
 - **A duration is no value.** No member, parameter, `let` or `select` holds one: pass the number. Two are added one after the other, as

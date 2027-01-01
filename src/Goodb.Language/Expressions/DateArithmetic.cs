@@ -36,7 +36,7 @@ internal sealed class DateArithmetic(PredicateScope scope)
         LocationInfo location
     )
     {
-        if (!IsNumberOfDays(days.Type))
+        if (!IsWhole(days.Type))
         {
             return Refused(
                 location,
@@ -109,10 +109,9 @@ internal sealed class DateArithmetic(PredicateScope scope)
         {
             var number = left.HasTime ? right : left;
 
-            var advice = IsNumberOfDays(number.Type)
-                ? AdviceOfUnit(moment.Type, moment.Text, symbol, number.Text)
-                    + OrOfDays(moment, symbol, number)
-                : ", as an Int or a Short";
+            var advice =
+                AdviceOfNumber(moment.Type, moment.Text, symbol, number.Type, number.Text)
+                + (IsWhole(number.Type) ? OrOfDays(moment, symbol, number) : string.Empty);
 
             return $"'{symbol}' does not take a {moment.Type}{UnknownUnit}{advice}";
         }
@@ -153,7 +152,7 @@ internal sealed class DateArithmetic(PredicateScope scope)
                 : $"a Date is not taken from a number; write '{right.Text} - {left.Text}' for the day that many days before";
         }
 
-        return IsNumberOfDays(right.Type)
+        return IsWhole(right.Type)
             ? null
             : $"a Date takes a number of days, an Int or a Short, and not a {right.Type}";
     }
@@ -161,18 +160,20 @@ internal sealed class DateArithmetic(PredicateScope scope)
     private static bool IsSumOrDifference(ArithmeticOperator operation) =>
         operation is ArithmeticOperator.Add or ArithmeticOperator.Subtract;
 
-    private static bool IsNumberOfDays(GoodbType type) => type.Name is "Int" or "Short";
+    private static bool IsWhole(GoodbType type) => type.Name is "Int" or "Short";
 
     /// <summary>How a number beside an instant says what it counts (126); a Time takes no duration.</summary>
-    public static string AdviceOfUnit(
+    public static string AdviceOfNumber(
         GoodbType moment,
         string text,
         string symbol,
+        GoodbType type,
         string number
     ) =>
-        moment.Name == "Time"
-            ? "; compute it in C#, and give it as a parameter"
-            : $"; write '{text} {symbol} minutes({number})', or 'hours' or 'seconds'";
+        moment.Name == "Time" ? "; compute it in C#, and give it as a parameter"
+        : !IsWhole(type)
+            ? $"; give it as an Int or a Short, in 'seconds(…)', 'minutes(…)' or 'hours(…)'"
+        : $"; write '{text} {symbol} minutes({number})', or 'hours' or 'seconds'";
 
     private static string OrOfDays(WrittenSide moment, string symbol, WrittenSide number) =>
         moment.Type.Name == "Time"

@@ -160,6 +160,8 @@ public sealed class DurationTests
     [Arguments("l.until += minutes(5) + seconds(3)", "two durations")]
     [Arguments("l.until += days(1)", "23 or 25 hours")]
     [Arguments("l.until += 15", "'l.until + minutes(15)'")]
+    [Arguments("l.until += l.many", "as an Int or a Short")]
+    [Arguments("l.until -= 1.5", "as an Int or a Short")]
     public async Task A_member_is_moved_by_a_duration(string assignment, string? problem)
     {
         var result = Run(
@@ -180,6 +182,7 @@ public sealed class DurationTests
         var result = Run($"query read() {{ {body} }}");
 
         await Assert.That(Messages(result)).Contains("no value by itself");
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM065"]);
@@ -215,8 +218,11 @@ public sealed class DurationTests
     {
         var result = Run(
             """
-            function days(n: Int): Int = "abs"
+            @pure function days(n: Int): Int = "abs"
             function later(day: Date): Date { day + days(1) }
+            extension Lease { after { this.day + days(1) } }
+            entity Plan { id: Int @primary; day: Date; rules { index(next) } }
+            extension Plan { next { this.day + days(1) } }
             query read() { from l in Lease select { value = l.day + days(1); other = later(l.day) } }
             """
         );

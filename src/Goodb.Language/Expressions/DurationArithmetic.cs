@@ -16,7 +16,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
 
     /// <summary>The duration that a side of an operation is, or null for a value.</summary>
     public FunctionExpression? Find(Expression written) =>
-        written.Unwrapped is FunctionExpression call && (IsDuration(call) || IsOfDays(call))
+        written.Unwrapped is FunctionExpression call && (IsDuration(call) || IsCallOfDays(call))
             ? call
             : null;
 
@@ -125,12 +125,26 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
     )
     {
         var symbol = ArithmeticTranslator.Symbol(operation);
-        var count = CountOf(duration);
 
         if (operation is not (ArithmeticOperator.Add or ArithmeticOperator.Subtract))
         {
-            return $"'{symbol}' does not take a duration, which is only added to a DateTime or a LocalDateTime, or taken from one; compute the number inside it, as in '{duration.Written}({count} {symbol} 2)'";
+            return $"'{symbol}' does not take a duration, which is only added to a DateTime or a LocalDateTime, or taken from one; compute the number inside it, as in '{duration.Written}({CountOf(duration)} {symbol} 2)'";
         }
+
+        return HasDuration(instant.Type)
+            ? ProblemOfDays(instant.Type, text, symbol, duration)
+            : ProblemOfInstant(instant, text, symbol, duration);
+    }
+
+    // What the duration is beside is no instant.
+    private static string ProblemOfInstant(
+        Operand instant,
+        string text,
+        string symbol,
+        FunctionExpression duration
+    )
+    {
+        var count = CountOf(duration);
 
         if (instant.Type == GoodbType.Date)
         {
@@ -139,22 +153,24 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
                 : $"a Date has no time, and takes days alone, as in '{text} {symbol} 1'; for an instant of that day write 'datetime({text}, \"00:00\", zone) {symbol} {TextOf(duration)}'";
         }
 
-        if (instant.Type.Name == "Time")
-        {
-            return $"'{symbol}' does not take a Time and a duration, which could go past midnight; compute it in C#, and give it as a parameter";
-        }
+        return instant.Type.Name == "Time"
+            ? $"'{symbol}' does not take a Time and a duration, which could go past midnight; compute it in C#, and give it as a parameter"
+            : $"'{symbol}' takes a duration beside a DateTime or a LocalDateTime, and not a {instant.TypeName}";
+    }
 
-        if (!HasDuration(instant.Type))
-        {
-            return $"'{symbol}' takes a duration beside a DateTime or a LocalDateTime, and not a {instant.TypeName}";
-        }
-
+    private static string? ProblemOfDays(
+        GoodbType instant,
+        string text,
+        string symbol,
+        FunctionExpression duration
+    )
+    {
         if (duration.Name != Days)
         {
             return null;
         }
 
-        return instant.Type == GoodbType.DateTime
+        return instant == GoodbType.DateTime
             ? "there is no 'days(…)': a day of an instant has 23 or 25 hours where the clocks change; write 'datetime(day + 1, \"00:00\", zone)' over the Date of the place, or 'hours(…)' for a fixed length"
             : $"there is no 'days(…)'; a day of a LocalDateTime is 24 hours, so write '{text} {symbol} hours(24)'";
     }
@@ -201,7 +217,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
         && LanguageFunctions.Find(call.Name) is { Duration: not null }
         && !(call.IsNamedAlone && scope.DeclaresFunction(call.Name));
 
-    private bool IsOfDays(FunctionExpression call) =>
+    private bool IsCallOfDays(FunctionExpression call) =>
         call.Name == Days
         && call.Arguments.Count == 1
         && (

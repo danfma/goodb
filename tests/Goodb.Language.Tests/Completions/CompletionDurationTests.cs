@@ -35,6 +35,21 @@ public sealed class CompletionDurationTests
             .IsEqualTo("hours minutes seconds");
 
     [Test]
+    [Arguments("l.until += |")]
+    [Arguments("l.shown -= |")]
+    public async Task Offers_them_alone_after_a_compound_assignment(string assignment) =>
+        await Assert
+            .That(
+                string.Join(
+                    ' ',
+                    LabelsAt(
+                        $"mutation m(at: DateTime) {{ update Lease l where l.id == 1 set {{ {assignment} }} }}"
+                    )
+                )
+            )
+            .IsEqualTo("hours minutes seconds");
+
+    [Test]
     [Arguments("from l in Lease where l.until < |")]
     [Arguments("from l in Lease where l.id + |")]
     [Arguments("from l in Lease where l.day + |")]

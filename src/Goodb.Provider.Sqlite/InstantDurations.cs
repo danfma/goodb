@@ -21,7 +21,7 @@ internal static class InstantDurations
                 raw.sqlite3_result_text(
                     context,
                     StoredText.Moment(
-                        Later(
+                        Shifted(
                             StoredText.ReadMoment(
                                 raw.sqlite3_value_text(values[0]).utf8_to_string()
                             ),
@@ -31,8 +31,8 @@ internal static class InstantDurations
                 )
         );
 
-    // No number moves the first and the last instant, and neither is the result of another one, as for a date (117).
-    private static UtcInstant Later(DateTime instant, long seconds)
+    // The kind is for the text alone, which a LocalDateTime shares. No number moves the first and the last instant, and neither is the result of another one, as for a date (117).
+    private static UtcInstant Shifted(DateTime instant, long seconds)
     {
         if (IsEndless(instant))
         {
@@ -48,9 +48,9 @@ internal static class InstantDurations
         }
 
         // The last microsecond is the last instant, so the result is judged as it is stored.
-        var later = UtcInstant.FromStored(new DateTime((long)ticks, DateTimeKind.Utc));
+        var shifted = UtcInstant.FromStored(new DateTime((long)ticks, DateTimeKind.Utc));
 
-        return IsEndless(later) ? throw OutOfRange() : later;
+        return IsEndless(shifted) ? throw OutOfRange() : shifted;
     }
 
     private static bool IsEndless(DateTime instant) =>
