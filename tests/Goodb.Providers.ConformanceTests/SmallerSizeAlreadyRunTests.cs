@@ -111,7 +111,7 @@ public sealed class SmallerSizeAlreadyRunTests
     }
 
     [Test]
-    public async Task On_Sqlite_the_corrected_file_is_recorded_again_by_hand()
+    public async Task On_Sqlite_the_corrected_file_is_recorded_again_by_its_name()
     {
         const string history = "SELECT name, sql FROM goodb_migration_history WHERE name = 'm3'";
 
@@ -139,29 +139,18 @@ public sealed class SmallerSizeAlreadyRunTests
         var stopped = await database.ApplyAsync(Files);
         await Assert.That(stopped.Refusal?.Code).IsEqualTo("ORM240");
 
-        var converted = await new ConvertedMigrationRecorder(
+        var recorder = new ConvertedMigrationRecorder(
             SqliteDirectory(Files),
             database.DataSource,
             emptyDatabase: SqliteAppliedDatabase.EmptyInMemory
-        ).MarkConvertedAsync([]);
-
-        await Assert.That(converted.Refusal?.Message).Contains("0003_m3 does not run what it ran");
-
-        var recorder = new MigrationRecorder(
-            SqliteDirectory(Files),
-            database.DataSource,
-            SqliteAppliedDatabase.ToolVersion
         );
 
-        foreach (var name in new[] { "m4", "m3" })
-        {
-            await Assert.That((await recorder.ForgetAsync(name)).Refusal?.Message).IsNull();
-        }
+        var unseen = await recorder.MarkConvertedAsync([]);
+        await Assert.That(unseen.Refusal?.Message).Contains("--accept m3");
 
-        foreach (var name in new[] { "m3", "m4" })
-        {
-            await Assert.That((await recorder.MarkAppliedAsync(name)).Refusal?.Message).IsNull();
-        }
+        var accepted = await recorder.MarkConvertedAsync(["m3"]);
+        await Assert.That(accepted.Refusal?.Message).IsNull();
+        await Assert.That(accepted.Migrations).IsEquivalentTo(["0003_m3"]);
 
         await IsUpToDateAsync(database, Files);
 

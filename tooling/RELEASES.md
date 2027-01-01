@@ -27,9 +27,8 @@
 - A file that a database already ran is refused too if it does this, and `apply` and `status` stop at it. To go on:
   1. Write in that file the size that the key has, as `String(20)`, and run `goodb migration lock`.
   2. Record it again on each database that ran it, before any `apply`. On PostgreSQL the SQL of the file is the same, so run
-     `goodb migration mark --converted`. On SQLite the `CHECK` is another one, and `--converted` refuses it: run
-     `goodb migration mark <name> --forget` from the last recorded migration back to this one, and then `goodb migration mark <name> --applied`
-     for each of them, in the order of the files. Nothing of the tables changes.
+     `goodb migration mark --converted`. On SQLite the `CHECK` is another one: the command shows the two, and takes the file by its
+     name, `goodb migration mark --converted --accept <name>`. Nothing of the tables changes.
   3. Run `goodb migration create`, which writes a `declare` that makes the member smaller. Its SQL says what becomes of the longer values, as an
      `UPDATE` on PostgreSQL. On SQLite a database that ran the file has the smaller `CHECK` already, and a new one the larger, so take away the
      constraint and add it: `ALTER TABLE "app.booking" DROP CONSTRAINT "booking_room_size"`, and then `ADD CONSTRAINT` with the new size.
