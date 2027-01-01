@@ -1011,7 +1011,8 @@ follow.
 
 The same holds for a name of [the language](queries.md#the-functions-of-the-language): `lower(s.name)` in a view is the call
 of a `function lower` where the module has one, and that of the language elsewhere. Where the schema gives its own
-`function lower` up, write `std.lower(s.name)` in the view, and run `create` again.
+`function lower` up, write `std.lower(s.name)` in the view, and run `create` again. An index, a `unique` and a `@default` stay
+as they are in the schema: `create` writes `std.lower(name)` and `std.now()` in the migration while the function is there.
 
 The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
 that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows

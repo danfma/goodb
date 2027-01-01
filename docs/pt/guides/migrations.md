@@ -1045,6 +1045,11 @@ arquivo e diz isso sobre a view (`ORM688`): escreva `select distinct x`, sem os 
 Uma view que as migrations criaram recebe um `alter view`, que mantém o dono, os privilégios e os comentários dela, e o
 `drop function distinct` pode vir em seguida.
 
+O mesmo vale para um nome da linguagem: `lower(s.name)` em uma view é a chamada de uma `function lower` onde o módulo tem
+uma, e a da linguagem nos outros lugares. Onde o schema abre mão da própria `function lower`, escreva `std.lower(s.name)` na
+view e execute o `create` de novo. Um índice, um `unique` e um `@default` ficam como estão no schema: o `create` escreve
+`std.lower(name)` e `std.now()` na migration enquanto a função existir ali.
+
 A própria função precisa estar no banco antes da coluna: coloque o bloco `sql` que a cria acima do comando que a usa, no
 mesmo arquivo ou em um anterior. Um membro obrigatório com um default assim é acrescentado a uma tabela com linhas sem
 `todo`, e a função é chamada para cada linha. No SQLite, a tabela é reconstruída para isso, e o `apply` não tem função da

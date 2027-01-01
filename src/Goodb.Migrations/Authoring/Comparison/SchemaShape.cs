@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -41,6 +42,17 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 
         return Module(name.Module)?.Entities.FirstOrDefault(x => x.Name == name.Entity);
     }
+
+    /// <summary>
+    /// The same schema, where a call of the language (105) has its <c>std.</c> if the migrations still have a function of its name
+    /// in the module: a replay would read the name alone as a call of that one.
+    /// </summary>
+    /// <param name="functionsOf">The functions that the migrations give a module.</param>
+    public SchemaShape Beside(System.Func<string, IReadOnlyList<DatabaseFunction>> functionsOf) =>
+        this with
+        {
+            Modules = [.. Modules.Select(x => x.Beside(functionsOf(x.Name)))],
+        };
 
     /// <summary>The shape of models that passed the rules of a schema: those of a project, or a replayed schema.</summary>
     public static SchemaShape Of(
@@ -94,6 +106,24 @@ internal sealed record ModuleShape(
 
     /// <summary>Its functions of the database (066).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
+
+    /// <summary>What <see cref="SchemaShape.Beside"/> says, of this module.</summary>
+    /// <param name="replayed">The functions that the migrations give it.</param>
+    public ModuleShape Beside(IReadOnlyList<DatabaseFunction> replayed)
+    {
+        if (!replayed.Any(x => LanguageFunctions.Find(x.Name) is not null))
+        {
+            return this;
+        }
+
+        var names = Functions.Concat(replayed).Select(x => x.Name).ToHashSet();
+        var calls = new LanguageCalls(names.Contains);
+
+        return this with
+        {
+            Entities = [.. Entities.Select(x => x.With(calls))],
+        };
+    }
 
     /// <param name="module">A module that is linked to the others (049).</param>
     /// <param name="convention">The naming convention.</param>

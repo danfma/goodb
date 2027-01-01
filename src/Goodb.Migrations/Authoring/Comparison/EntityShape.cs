@@ -83,6 +83,20 @@ internal sealed record EntityShape(
         Key.SequenceEqual(other.Key)
         && (PrimaryKey?.PartLayout ?? new([])).Equals(other.PrimaryKey?.PartLayout ?? new([]));
 
+    /// <summary>The same entity, whose statements write each call of the language (105) as <paramref name="calls"/> tells it.</summary>
+    public EntityShape With(LanguageCalls calls) =>
+        this with
+        {
+            Model = Model with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    .. Model.Properties.Select(calls.Of),
+                ]),
+                Indexes = new EquatableArray<IndexModel>([.. Model.Indexes.Select(calls.Of)]),
+            },
+            Indexes = [.. Indexes.Select(x => x with { Declaration = calls.Of(x.Declaration) })],
+        };
+
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
 
     /// <summary>The single own column of <paramref name="member"/> when it is a single-column reference; else null.</summary>

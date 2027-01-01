@@ -118,7 +118,8 @@ whole text to write. The converter writes them all: see the table of the entry a
 - `upper`, `lower`, `trim` and `length` are keys of an `index` and of a `unique` with no `function` that declares them:
   `unique(lower(email))`.
 - A `function lower` that your schema does not need any more may go. Where a view calls it, write `std.lower(x)` in the view
-  first: the migrations still have the function, and `create` refuses `lower(x)` there with `ORM688`, which says so.
+  first: the migrations still have the function, and `create` refuses `lower(x)` there with `ORM688`, which says so. In an index,
+  a `unique` and a `@default` there is nothing to change: `create` writes `std.lower(x)` in the migration by itself.
 - `@default(now())` and `@default(session.tenant_id)`.
 - `std`, `session` and `pg` name no module, entity, row, binding, parameter or function (`ORM064`). A member may be called
   `session`.

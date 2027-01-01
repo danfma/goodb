@@ -122,9 +122,11 @@ internal sealed class MigrationPlanner
         WrittenStatements? opening = null
     )
     {
+        var replayed = new ReplayedSchema(state, convention, target);
+
         var planner = new MigrationPlanner(
-            new ReplayedSchema(state, convention, target),
-            project,
+            replayed,
+            project.Beside(replayed.FunctionsOf),
             convention,
             new ExtensionLines(state.Extensions, extensions),
             retyped ?? [],
