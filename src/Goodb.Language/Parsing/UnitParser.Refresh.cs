@@ -63,34 +63,6 @@ internal sealed partial class UnitParser
         };
     }
 
-    // What gives nothing leaves the result to the command before it, so the mutation gives what the last one does that
-    // gives something and that no 'with' holds; the others follow it. Null after reporting that a 'with' binds a value
-    // that only a 'refresh' follows, which takes none.
-    private CommandModel? ResultOf(MutationBody body)
-    {
-        if (HeldBeforeARefresh(body.Commands) is { } binding)
-        {
-            RefuseRefresh(
-                body.Commands[^1].Command,
-                $"nothing uses '{binding}': a 'refresh' takes no value, so write a command that does, or the one of '{binding}' without 'with'"
-            );
-
-            return null;
-        }
-
-        var last = body.Commands.FindLastIndex(GivesAResult);
-        var terminal = last < 0 ? body.Commands.Count - 1 : last;
-
-        return body.Commands[terminal].Command with
-        {
-            Preceding = new EquatableArray<PrecedingCommand>([.. body.Commands.Take(terminal)]),
-            Following = new EquatableArray<PrecedingCommand>([.. body.Commands.Skip(terminal + 1)]),
-        };
-    }
-
-    private static bool GivesAResult(PrecedingCommand command) =>
-        command.Binding is null && !command.Command.GivesNothing;
-
     // The name that holds what the last command before one or more 'refresh' gives, or null.
     private static string? HeldBeforeARefresh(List<PrecedingCommand> commands)
     {

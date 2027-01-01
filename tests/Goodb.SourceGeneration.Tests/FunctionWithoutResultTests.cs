@@ -134,10 +134,10 @@ public sealed class FunctionWithoutResultTests
     )]
     [Arguments("lock_key()", "ORM373 'lock_key()'")]
     [Arguments("lock_key(text)", "ORM373 'text'")]
-    [Arguments("lock_key(null)", "ORM")]
+    [Arguments("lock_key(null)", "ORM001 'null'")]
     [Arguments("missing(n)", "ORM372 'missing(n)'")]
-    [Arguments("own_lock(t.id)", "ORM")]
-    [Arguments("count(n)", "ORM")]
+    [Arguments("own_lock(t.id)", "ORM022 't'")]
+    [Arguments("count(n)", "ORM001 'count'")]
     [Arguments("own_lock(n) " + Delete, "ORM655")]
     [Arguments("own_lock(n) + 1", "ORM001 '+'")]
     [Arguments("text.length()", "ORM001")]
@@ -204,6 +204,31 @@ public sealed class FunctionWithoutResultTests
         await Assert.That(said[0]).Contains("label");
     }
 
+    // Alone it is read as the block.
+    [Test]
+    public async Task A_function_named_as_the_block_is_called_with_its_module()
+    {
+        const string function = "function atomic(key: Long) = \"f\"\n";
+
+        await Assert.That(Errors(function + "mutation m(n: Long) { app.atomic(n) }")).IsEmpty();
+
+        await Assert
+            .That(Errors(function + "mutation m(n: Long) { atomic(n) }")[0])
+            .Contains("'mode:'");
+    }
+
+    // The block was refused already, and nothing of it is a 'refresh'.
+    [Test]
+    [Arguments("with x = atomic { with k = (" + Delete + ") }; own_lock(n)")]
+    [Arguments("with k = (" + Delete + "); with x = atomic { }; own_lock(n)")]
+    public async Task A_block_that_gives_nothing_to_a_name_is_told_once(string body)
+    {
+        var said = Errors(Mutation(body));
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM543 'atomic'");
+    }
+
     // Before anything is sent, and only where no block 'atomic' holds the lock.
     [Test]
     [Arguments("lock_key(n)", true)]
@@ -214,20 +239,19 @@ public sealed class FunctionWithoutResultTests
     [Arguments("own_lock(n)", false)]
     public async Task A_lock_of_a_transaction_asks_for_one(string body, bool isAsked)
     {
+        const string asks = "__session.RequireTransactionForLock();";
+        const string sends = "= new global::Goodb.Abstractions.Querying.SqlStatement";
         var generated = UnitRun.Generated(Mutation(body));
-        var asked = generated.IndexOf("RequireTransactionForLock()", StringComparison.Ordinal);
+        var method = generated[generated.IndexOf(" M(", StringComparison.Ordinal)..];
 
-        await Assert.That(asked >= 0).IsEqualTo(isAsked);
+        await Assert.That(method.Contains(asks, StringComparison.Ordinal)).IsEqualTo(isAsked);
 
-        var sent = generated.IndexOf(
-            "= new global::Goodb.Abstractions.Querying.SqlStatement",
-            generated.IndexOf("ValueTask M(", StringComparison.Ordinal) is var method and >= 0
-                ? method
-                : generated.IndexOf("ValueTask<int> M(", StringComparison.Ordinal),
-            StringComparison.Ordinal
-        );
-
-        await Assert.That(asked).IsLessThan(sent);
+        if (isAsked)
+        {
+            await Assert
+                .That(method.IndexOf(asks, StringComparison.Ordinal))
+                .IsLessThan(method.IndexOf(sends, StringComparison.Ordinal));
+        }
     }
 
     [Test]

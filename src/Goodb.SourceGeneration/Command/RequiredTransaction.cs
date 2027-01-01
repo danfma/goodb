@@ -26,7 +26,7 @@ internal static class RequiredTransaction
             return;
         }
 
-        w.Open($"if ({SentRefresh.IsOf(PostgreSqlRenderer.Instance)})");
+        w.Open($"if ({SessionDialect.Is(PostgreSqlRenderer.Instance)})");
         w.Line(required);
         w.Close();
     }

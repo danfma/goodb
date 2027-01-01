@@ -27,16 +27,17 @@ public sealed class FunctionWithoutResultConformanceTests
 
     public enum Around
     {
+        Block,
         Session,
         CallersTransaction,
     }
 
     // The second waits for the lock before it reads the row, so it sees what the first wrote.
     [Test]
-    [Arguments(null)]
+    [Arguments(Around.Block)]
     [Arguments(Around.Session)]
     [Arguments(Around.CallersTransaction)]
-    public async Task What_follows_the_lock_waits_for_who_holds_it(Around? around)
+    public async Task What_follows_the_lock_waits_for_who_holds_it(Around around)
     {
         await using var database = await CallDatabase.CreateAsync("postgres");
         await using var first = await database.Factory.OpenSessionAsync();
@@ -45,32 +46,7 @@ public sealed class FunctionWithoutResultConformanceTests
         await using var held = await first.BeginTransactionAsync();
         await Assert.That(await first.ChargeInTransaction(1, 10)).IsEqualTo(1);
 
-        var second = Task.Run(async () =>
-        {
-            if (around == Around.CallersTransaction)
-            {
-                await using var caller = await Caller.OpenAsync(database.Harness, "postgres");
-                await caller.BeginAsync();
-                await using var ofCaller = caller.Session();
-                var charged = await ofCaller.ChargeInTransaction(1, 95);
-                await caller.CommitAsync();
-
-                return charged;
-            }
-
-            await using var session = await database.Factory.OpenSessionAsync();
-
-            if (around is null)
-            {
-                return await session.Charge(1, 95);
-            }
-
-            await using var transaction = await session.BeginTransactionAsync();
-            var count = await session.ChargeInTransaction(1, 95);
-            await transaction.CommitAsync();
-
-            return count;
-        });
+        var second = Task.Run(() => ChargedAsync(database, around, 95));
 
         await WaitForTheLockAsync(database.Harness, second);
         await held.CommitAsync();
@@ -263,6 +239,42 @@ public sealed class FunctionWithoutResultConformanceTests
 
         await Assert.That(await session.Charge(8, 5)).IsEqualTo(1);
         await Assert.That(await database.NotesAsync()).IsEquivalentTo(["7", "8", "8"]);
+    }
+
+    private static Task<int> ChargedAsync(CallDatabase database, Around around, int amount) =>
+        around switch
+        {
+            Around.Block => ChargedInBlockAsync(database, amount),
+            Around.Session => ChargedInSessionAsync(database, amount),
+            _ => ChargedByCallerAsync(database, amount),
+        };
+
+    private static async Task<int> ChargedInBlockAsync(CallDatabase database, int amount)
+    {
+        await using var session = await database.Factory.OpenSessionAsync();
+
+        return await session.Charge(1, amount);
+    }
+
+    private static async Task<int> ChargedInSessionAsync(CallDatabase database, int amount)
+    {
+        await using var session = await database.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        var count = await session.ChargeInTransaction(1, amount);
+        await transaction.CommitAsync();
+
+        return count;
+    }
+
+    private static async Task<int> ChargedByCallerAsync(CallDatabase database, int amount)
+    {
+        await using var caller = await Caller.OpenAsync(database.Harness, "postgres");
+        await caller.BeginAsync();
+        await using var session = caller.Session();
+        var count = await session.ChargeInTransaction(1, amount);
+        await caller.CommitAsync();
+
+        return count;
     }
 
     private static async Task<IReadOnlyList<string>> BalancesAsync(ISession session) =>

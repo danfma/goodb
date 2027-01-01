@@ -41,6 +41,15 @@ public sealed class CompletionFunctionWithoutResultTests
     }
 
     [Test]
+    public async Task A_with_is_not_offered_it()
+    {
+        var labels = Asked.Labels(Schema + "mutation m(id: Long) { with n = (|) }");
+
+        await Assert.That(labels).Contains("delete");
+        await Assert.That(labels).DoesNotContain("lock_key");
+    }
+
+    [Test]
     public async Task A_query_is_not_offered_it()
     {
         await Assert

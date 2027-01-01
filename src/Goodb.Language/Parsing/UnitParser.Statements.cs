@@ -117,6 +117,7 @@ internal sealed partial class UnitParser
         }
 
         var isBlock = IsAtomicBlock();
+        var start = body.Commands.Count;
 
         var isRead = isBlock
             ? ParseBoundBlock(body, block, bindingName)
@@ -127,7 +128,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (isBlock && !NameLastCommand(body, bindingName, bindingLocation))
+        if (isBlock && !NameLastCommand(body, start, bindingName, bindingLocation))
         {
             return false;
         }
@@ -194,36 +195,29 @@ internal sealed partial class UnitParser
             .Take(_isInBlock ? 2 : 1)
             .All(x => x.Kind is TokenKind.RightBrace or TokenKind.EndOfFile);
 
-    // 'with total = atomic { … }' binds what the last command of the block gives, where a 'refresh' or a call gives nothing. False
-    // after reporting that no command of it does.
-    private bool NameLastCommand(MutationBody body, string binding, LocationInfo location)
+    // 'with total = atomic { … }' binds what the last command of the block gives, where a 'refresh' or a call gives nothing.
+    // False after reporting that no command of it does.
+    private bool NameLastCommand(
+        MutationBody body,
+        int start,
+        string binding,
+        LocationInfo location
+    )
     {
         // A refused block may have no command.
-        if (body.Commands.Count == 0)
+        if (body.Commands.Count == start)
         {
             return true;
         }
 
-        var ending = body.Commands[^1].Command;
-        var ofBlock = body.Commands.FindAll(x => x.Command.Block == ending.Block);
-        var last = body.Commands.FindLastIndex(x =>
-            x.Command.Block == ending.Block && GivesAResult(x)
-        );
-
-        if (last < 0 || HeldBeforeARefresh(ofBlock) is not null)
+        if (IndexOfResult(body.Commands) is not { } index)
         {
-            if (ending.Kind != CommandKind.Call)
-            {
-                RefuseBoundRefresh(ending, binding);
+            RefuseBoundRefresh(body.Commands[^1].Command, binding);
 
-                return false;
-            }
-
-            // The rules of a call say why it holds nothing, which depends on its declaration.
-            last = body.Commands.Count - 1;
+            return false;
         }
 
-        body.Commands[last] = body.Commands[last] with
+        body.Commands[index] = body.Commands[index] with
         {
             Binding = binding,
             NameLocation = location,
@@ -231,6 +225,56 @@ internal sealed partial class UnitParser
 
         return true;
     }
+
+    // Of the command whose result is that of the block which ends the list; null where a 'refresh' ends it, and nothing before
+    // that gives a result. A call that stands alone is told by its own rules, which know its declaration.
+    private static int? IndexOfResult(List<PrecedingCommand> commands)
+    {
+        var ending = commands[^1].Command;
+
+        if (!ending.GivesNothing)
+        {
+            return commands.Count - 1;
+        }
+
+        var ofBlock = commands.FindAll(x => x.Command.Block == ending.Block);
+        var last = commands.FindLastIndex(x => x.Command.Block == ending.Block && GivesAResult(x));
+
+        if (last >= 0 && HeldBeforeARefresh(ofBlock) is null)
+        {
+            return last;
+        }
+
+        return ending.Kind == CommandKind.Call ? commands.Count - 1 : null;
+    }
+
+    // What gives nothing leaves the result to the command before it, so the mutation gives what the last one does that
+    // gives something and that no 'with' holds; the others follow it. Null after reporting that a 'with' binds a value
+    // that only a 'refresh' follows, which takes none.
+    private CommandModel? ResultOf(MutationBody body)
+    {
+        if (HeldBeforeARefresh(body.Commands) is { } binding)
+        {
+            RefuseRefresh(
+                body.Commands[^1].Command,
+                $"nothing uses '{binding}': a 'refresh' takes no value, so write a command that does, or the one of '{binding}' without 'with'"
+            );
+
+            return null;
+        }
+
+        var last = body.Commands.FindLastIndex(GivesAResult);
+        var terminal = last < 0 ? body.Commands.Count - 1 : last;
+
+        return body.Commands[terminal].Command with
+        {
+            Preceding = new EquatableArray<PrecedingCommand>([.. body.Commands.Take(terminal)]),
+            Following = new EquatableArray<PrecedingCommand>([.. body.Commands.Skip(terminal + 1)]),
+        };
+    }
+
+    private static bool GivesAResult(PrecedingCommand command) =>
+        command.Binding is null && !command.Command.GivesNothing;
 
     // block := 'atomic' ('(' 'mode' ':' text ')')? '{' statement* command '}'
     private bool ParseAtomicBlock(MutationBody body, AtomicBlock? around)

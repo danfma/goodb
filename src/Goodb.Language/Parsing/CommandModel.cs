@@ -169,6 +169,9 @@ internal sealed record CommandModel(
     public bool MayWriteNoRow =>
         Kind != CommandKind.Insert || Rows is not null || Conflict is { MayDiscard: true };
 
+    /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
+    public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
+
     /// <summary>The command with each of the <see cref="Others"/> as <paramref name="map"/> makes it.</summary>
     public CommandModel WithOthers(System.Func<PrecedingCommand, PrecedingCommand> map) =>
         this with
@@ -176,9 +179,6 @@ internal sealed record CommandModel(
             Preceding = new EquatableArray<PrecedingCommand>([.. Preceding.Select(map)]),
             Following = new EquatableArray<PrecedingCommand>([.. Following.Select(map)]),
         };
-
-    /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
-    public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
 }
 
 /// <summary>The <c>from row in list</c> of an insert (055).</summary>

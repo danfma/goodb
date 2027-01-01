@@ -2424,7 +2424,11 @@ internal sealed partial class UnitParser
                 ])
             );
 
-            CursorHere?.Expects(new ExpectedCommandCall());
+            // A 'with' holds what a command gives, and a call gives nothing.
+            if (_declaringBinding is null)
+            {
+                CursorHere?.Expects(new ExpectedCommandCall());
+            }
 
             ErrorWhereClauseMayStart(
                 $"expected 'insert', 'update', 'delete', 'refresh' or the call of a function but found '{Describe(Current)}'"

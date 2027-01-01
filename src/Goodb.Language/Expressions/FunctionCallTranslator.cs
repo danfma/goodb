@@ -61,7 +61,7 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
-        if (Sent(call, function) is not var (sql, arguments))
+        if (TranslateCall(call, function) is not var (sql, arguments))
         {
             return null;
         }
@@ -78,10 +78,10 @@ internal sealed class FunctionCallTranslator(
     /// The call as a command of a mutation (110), whose function gives nothing; null after reporting why there is none.
     /// </summary>
     public DatabaseCallExpr? Command(FunctionExpression call) =>
-        Resolve(call) is { } function && Sent(call, function) is var (sql, _) ? sql : null;
+        Resolve(call) is { } function && TranslateCall(call, function) is var (sql, _) ? sql : null;
 
     // What is sent for the call, and its arguments; null after reporting what is wrong with them.
-    private (DatabaseCallExpr Sql, IReadOnlyList<Operand> Arguments)? Sent(
+    private (DatabaseCallExpr Sql, IReadOnlyList<Operand> Arguments)? TranslateCall(
         FunctionExpression call,
         DatabaseFunction function
     )

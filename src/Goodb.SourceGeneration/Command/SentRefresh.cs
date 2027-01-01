@@ -11,8 +11,6 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class SentRefresh
 {
-    private const string DialectIdType = "global::Goodb.Abstractions.Providers.DialectId";
-
     /// <summary>Whether a database of the project is sent one.</summary>
     public static bool IsEver(SourceWriter w) => w.Renderers.Any(x => x.KeepsRowsOfViews);
 
@@ -33,7 +31,7 @@ internal static class SentRefresh
             return;
         }
 
-        w.Open($"if ({string.Join(" || ", keeping.Select(IsOf))})");
+        w.Open($"if ({string.Join(" || ", keeping.Select(SessionDialect.Is))})");
         send();
         w.Close();
     }
@@ -43,8 +41,4 @@ internal static class SentRefresh
         w.Line(
             "await global::System.Threading.Tasks.ValueTask.CompletedTask.ConfigureAwait(false);"
         );
-
-    /// <summary>The condition that the session is of the database.</summary>
-    public static string IsOf(ISqlDialectRenderer renderer) =>
-        $"{UnitWriter.SessionName}.Dialect == {DialectIdType}.{renderer.EnumMember}";
 }

@@ -109,7 +109,7 @@ internal static class MutationPlanner
             };
         }
 
-        PlannedStep Other(PrecedingCommand other)
+        PlannedStep StepBesideResult(PrecedingCommand other)
         {
             var root = CommandRoots.Of(other.Command, module, entities)!;
             var result = other.Binding is null ? null : BoundResult(other.Command, root);
@@ -120,11 +120,11 @@ internal static class MutationPlanner
         var terminalRoot = CommandRoots.Of(terminal, module, entities)!;
 
         return new PlannedMutation(
-            [.. terminal.Preceding.Select(Other)],
+            [.. terminal.Preceding.Select(StepBesideResult)],
             Step(terminal, terminalRoot, TerminalResult(terminal))
         )
         {
-            Following = [.. terminal.Following.Select(Other)],
+            Following = [.. terminal.Following.Select(StepBesideResult)],
         };
     }
 

@@ -326,9 +326,9 @@ internal static class MutationJudge
             return false;
         }
 
-        valuesOk = bindingValues.ValidateInMain(command, root) && valuesOk;
+        var mainValuesOk = bindingValues.ValidateInMain(command, root);
 
-        return bindingValues.ValidateAfterMain(command) && valuesOk;
+        return bindingValues.ValidateAfterMain(command) && mainValuesOk && valuesOk;
     }
 
     // The bindings are written before the main statement, and judged after it. A mutation of one statement keeps the order
