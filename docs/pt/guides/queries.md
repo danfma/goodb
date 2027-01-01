@@ -9,7 +9,7 @@ Este guia trata da leitura de dados com `query` e `stream query`: aliases, parâ
 <!-- example:define user goql
 entity User {
   id: Uuid @primary;
-  email: String;
+  email: String @unique;
   name: String;
   created_at: DateTime;
 }
@@ -44,17 +44,17 @@ entity Order {
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
 Uma query é `from`, depois cláusulas, depois `select`:
 
 ```text
-from -> (where | let | join | left join | group | order by | skip | take | pick)* -> select [distinct]
+from -> (where | let | join | left join | group | order by | skip | take | pick)* -> select [distinct | one]
 ```
 
 As cláusulas se aplicam na ordem em que são escritas. Uma cláusula depois de `skip` ou `take` se aplica às linhas da página, que mantêm a ordem
@@ -998,15 +998,74 @@ mutation refresh_customer_totals() {
   comando.
 - Ela é criada com as linhas, o que leva tanto tempo quanto a query dela.
 
+## Uma linha no máximo (`select one`)
+
+`select one` dá a linha ou `null`, no lugar de uma lista. A `user_by_email` do início desta página retorna `ValueTask<User?>`:
+
+```csharp
+User? user = await session.UserByEmail("ada@example.com");
+
+var known = await session.UserByEmail("ada@example.com") ?? throw new UserNotFoundException("ada@example.com");
+```
+
+`one` quer dizer **no máximo uma**, e o build prova isso: nada falha em tempo de execução, e nenhuma segunda linha é deixada de fora em
+silêncio. Há prova onde
+
+- a condição diz que cada membro da chave primária, ou de um `unique`, é igual a um valor que não é da mesma linha: um parâmetro, um
+  literal, um valor da sessão ou um `let` antes do `from`. Uma referência conta pela sua chave (`b.author == author`). Um
+  `unique(…, where: …)` conta onde a query também tem a condição dele; ou
+- há um `take 1`, escrito como número. Com `order by`, é a primeira linha: `order by o.day descending take 1`.
+
+Uma condição sob `when` ou `||`, um `in`, um `take` de um parâmetro e um `join` que pode encontrar várias linhas para uma não provam
+nada. Nem a chave de um `group`, de uma `view` ou de `from e in (…)`: ali, só `take 1` prova. Sem prova, o build diz isso no `one`
+(`ORM707`), com o que escrever: `@unique` no membro, `order by … take 1`, ou nenhum `one`.
+
+- O resultado nunca é uma linha só sem a palavra, nem por uma chave. Assim, um `@unique` adicionado em outro lugar não muda nenhum
+  método nem nenhum JSON.
+- O SQL é o mesmo com a palavra e sem ela.
+- `select one u.name` dá um valor. De um membro opcional é `ORM150`, porque `null` não diria se a linha estava lá: escreva
+  `select one { u.nickname }`.
+- Uma `stream query`, uma query sem `from` e a query de uma `view` não aceitam `one` (`ORM708`).
+- `one` só é uma palavra ali. Uma linha, um parâmetro ou um `let` pode se chamar `one`, mas não onde `select one` também significaria
+  ele (`ORM709`).
+
+Uma [query entre parênteses](shapes-joins-and-subqueries.md#queries-entre-parênteses) em um `select` também a aceita, e dá um objeto ou um valor que
+pode faltar, no lugar de uma lista:
+
+<!-- example:define customer_orders_of_one goql
+entity Customer {
+  id: Uuid @primary;
+  orders: Bag<Order>;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  total: Decimal;
+  day: Date;
+}
+-->
+
+<!-- example:uses customer_orders_of_one -->
+```goql
+query customers_with_last_order() {
+  from c in Customer
+  order by c.id
+  select {
+    c.id
+    last = (from o in c.orders order by o.day descending take 1 select one { o.id; o.total })
+  }
+}
+```
+
 ## Listas e streams explícitos (`stream query`)
 
-Uma `query` com `from` retorna `ValueTask<IReadOnlyList<T>>`: ela roda assim que é chamada, lê todas as linhas antes de retornar,
+Uma `query` com `from` e sem `one` retorna `ValueTask<IReadOnlyList<T>>`: ela roda assim que é chamada, lê todas as linhas antes de retornar,
 sem boxing nem cópia da lista, dá uma lista vazia (nunca `null`) quando nenhuma linha casa, e libera o reader imediatamente
 para que o próximo comando de uma transação possa rodar em seguida. Uma falha em qualquer linha faz a chamada falhar.
 
 ```csharp
-var users = await session.UsersByEmail("ada@example.com");
-var user = users.SingleOrDefault();
+IReadOnlyList<Order> orders = await session.CheapestOfTheBiggest();
 ```
 
 Quando quiser ler as linhas em stream, uma a uma — em uma exportação grande ou com saída antecipada —, declare `stream query` (no nível do módulo ou dentro de

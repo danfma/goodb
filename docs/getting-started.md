@@ -69,13 +69,15 @@ mutation create_user(id: Uuid, email: String) {
 query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
 - `module app` names the database schema and generated namespace segment.
 - Each item ends with a new line (or `;` between two items on the same line); annotations follow the type.
 - `create_user` generates `session.CreateUser(…)`, and `user_by_email` generates `session.UserByEmail(…)`.
+- `select one` gives the user, or `null` when there is none. It builds because `email` is `@unique`; without `one` a query gives a
+  list ([one row at most](guides/queries.md#one-row-at-most-select-one)).
 
 ## 3. Create And Apply The First Migration
 
@@ -115,10 +117,8 @@ await using (var session = await factory.OpenSessionAsync())
 
 await using (var session = await factory.OpenSessionAsync())
 {
-    foreach (var user in await session.UserByEmail("ada@example.com"))
-    {
-        Console.WriteLine(user.Email);
-    }
+    var user = await session.UserByEmail("ada@example.com");
+    Console.WriteLine(user?.Email);
 }
 ```
 

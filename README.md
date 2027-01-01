@@ -103,10 +103,10 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime) {
   }
 }
 
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 
 query newest_contacts(since: DateTime, page: Int) {
@@ -121,7 +121,8 @@ query newest_contacts(since: DateTime, page: Int) {
 }
 ```
 
-The generator maps `create_user` to a C# method named `CreateUser`, and `users_by_email` to `UsersByEmail`.
+The generator maps `create_user` to a C# method named `CreateUser`, and `user_by_email` to `UserByEmail`. `select one`
+gives the user or `null` (`User?`), which the build takes because `email` is `@unique`; without `one` a query gives a list.
 
 ## Editor Support
 

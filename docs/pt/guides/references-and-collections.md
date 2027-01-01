@@ -552,7 +552,7 @@ Um `Map<K, V>` é consultado pelo membro que `key` nomeia, e é um `IReadOnlyDic
 query invoice_discounts(id: Long) {
   from i in Invoice
   where i.id == id
-  select i { discounts: { amount } }
+  select one i { discounts: { amount } }
 }
 ```
 

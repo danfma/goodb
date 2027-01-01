@@ -727,7 +727,7 @@ A `Map<K, V>` is looked up by the member that `key` names, and is an `IReadOnlyD
 query invoice_discounts(id: Long) {
   from i in Invoice
   where i.id == id
-  select i { discounts: { amount } }
+  select one i { discounts: { amount } }
 }
 ```
 

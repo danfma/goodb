@@ -126,7 +126,7 @@ Os números e nomes são constantes de `SqlLogEvents`, em `Goodb.Core.Persistenc
 - Cada instrução tem uma entrada. `Rows` são as linhas afetadas por uma escrita, ou as linhas lidas; em uma falha ou um cancelamento, as linhas lidas até ali. Uma instrução para a qual o driver não conta linhas, como a criação de uma tabela no PostgreSQL, informa `-1`.
 - Uma leitura é um stream: o tempo dela vai da chamada até o fim da enumeração ou o seu dispose, incluindo o tempo que o seu código gasta em cada linha. Uma query que nunca é enumerada não envia nada nem registra nada; um enumerator que nunca passa por dispose também não registra nada.
 - As instruções de uma mutation que viajam juntas têm uma entrada cada, com o tempo do lote inteiro. Fora de uma transação e de um bloco [`atomic`](#tudo-ou-nada-atomic), não há `TransactionBegun` nem `TransactionCommitted` para elas. Um bloco registra o que envia: os eventos de uma transação, ou de um savepoint.
-- `StatementStopped` diz que o dispose da enumeração foi feito antes do fim. `GetAsync`, `QuerySingleOrDefault` e uma mutation que retorna uma linha pegam a primeira linha e param, então essa é a entrada habitual deles.
+- `StatementStopped` diz que o dispose da enumeração foi feito antes do fim. `GetAsync`, `QuerySingleOrDefault`, um `select one` e uma mutation que retorna uma linha só pegam essa linha e param, então essa é a entrada habitual deles.
 - Uma instrução que o chamador cancelou com o token dele não é um erro. Um `TransactionCancelled` de um rollback no SQLite vem depois que a transação já sofreu rollback: só a chamada foi cancelada.
 - Uma conexão que abre não gera entrada; uma que não abre, como com uma senha errada, é `ConnectionFailed`, assim como uma cujo `ConfigureConnection` lança.
 - Uma exceção lançada pelo seu logger não é capturada, como é usual com `ILogger`: ela chega ao chamador, também depois de um commit que de fato manteve o trabalho.
@@ -196,7 +196,7 @@ Um bloco nunca fica salvo pela metade: uma falha do banco, uma linha que não ve
 
 - **Dentro de uma transação, nada fica salvo antes de você fazer o commit.** O retorno da chamada diz apenas que o bloco não falhou.
 - `COMMIT` e `RELEASE` são uma ida ao banco depois das respostas. Sem uma transação, um bloco leva uma ida ao banco a mais que as instruções dele; um `"checkpoint"` também leva uma a mais.
-- O que está fora do bloco não é desfeito por ele, e segue as regras acima. Dentro da sua transação, uma falha ali proíbe o commit, inclusive de um bloco `"checkpoint"` que já tinha rodado, quer o banco tenha recusado uma instrução, quer o C# a tenha encontrado depois que uma rodou: um `update` ou um `delete` com `returning` em um `with` que não corresponde a nenhuma linha, um `insert` que um trigger transformou em nada ou uma chave de outro dono em um binding.
+- O que está fora do bloco não é desfeito por ele, e segue as regras acima. Dentro da sua transação, uma falha ali proíbe o commit, inclusive de um bloco `"checkpoint"` que já tinha rodado, quer o banco tenha recusado uma instrução, quer o C# a tenha encontrado depois que uma rodou: um `update` ou um `delete` com `returning one` em um `with` que não corresponde a nenhuma linha, um `insert` que um trigger transformou em nada ou uma chave de outro dono em um binding.
 - Em uma [transação da sua aplicação](#em-uma-transação-que-já-está-aberta), o Goodb não pode proibir o commit, então os dois modos definem um savepoint: uma falha desfaz o bloco, e a sua transação continua.
 - Um savepoint que não consegue sofrer rollback não mantém nada: o commit continua proibido, e uma transação da sua aplicação é encerrada, como [descrito abaixo](#em-uma-transação-que-já-está-aberta).
 
@@ -217,7 +217,7 @@ await transaction.CommitAsync();
 - Sem `CommitAsync`, o dispose da transação ou da sessão faz rollback de tudo.
 - Se uma chamada falha dentro da transação, o `CommitAsync` lança. Faça o dispose da transação e execute a unidade de trabalho inteira de novo. A exceção é uma falha dentro de um bloco [`atomic(mode: "checkpoint")`](#tudo-ou-nada-atomic), que é desfeito sozinho.
 - Algumas chamadas lançam antes de enviar qualquer coisa e deixam a transação como estava, apta a receber commit: um `skip` ou `take` negativo, e uma data e hora do tipo errado passada a uma mutation de vários comandos, que é verificada antes da primeira instrução. Uma mutation que lança depois que uma instrução dela rodou proíbe o commit, também quando nenhuma instrução falhou: a um `insert` que um trigger do banco transforma em nada falta a linha que ele deve dar.
-- Um `returning` que não encontra nenhuma linha não é uma falha: ele dá `null` ([Returning](mutations.md#returning)).
+- Um `returning` que não encontra nenhuma linha não é uma falha: ele dá uma lista vazia, ou `null` com `one` ([Returning](mutations.md#returning)).
 - Depois que a transação termina, a sessão volta a um commit por unit e pode iniciar outra transação.
 - As units de um [grupo](advanced-units.md#grupos) participam como qualquer outra: `session.Todos.Create(…)` e `transaction.Session.Todos.Create(…)` rodam dentro da transação.
 - Uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha) só roda dentro de uma transação, e as mantém até ela terminar.

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Language — one row at most, by `select one` and `returning one` (114, #403)
+
+- **Breaking**: `returning` of an `update … where` and of a `delete` gives every row that changed, as `IReadOnlyList<T>`. It gave the first
+  that the database sent, and nothing said so. `returning one u` gives the row or `null`, as `User?`. In a `with`, which holds one
+  value, an `update` or a `delete` needs `returning one` (`ORM045`).
+- `select one u` gives `ValueTask<User?>` in place of a list, with the SQL that the query had. Also in parentheses in a `select`, as in
+  `last = (from o in c.orders order by o.day descending take 1 select one { o.id; o.total })`.
+- The build proves that it is one row at most: the condition gives every member of the primary key or of a `unique` a value that is not of
+  the same row, or there is a `take 1` with a number. Without a proof it is `ORM707`, which says what to write. `ORM708` is a `one`
+  where the unit already says how many rows it gives, and `ORM709` one that is also the name of a row or a value. `ORM150` is of `one`
+  alone now. No query without the word changes.
+- **To convert**: `convert-annotations --one-row <files>` writes `one` in the `returning` of each `update … where` and `delete` of `.goql`
+  files, and of GoodbQL inside C# and Markdown. Run it once, and only over files of before: a `returning` without the word is right today and means every row. Where the
+  condition is by no key, `ORM707` says so at the word: take it out to have all the rows, or add what proves it.
+- The Tree-sitter and TextMate grammars color the word, and completion offers it where it may stand.
+
 ### Migrations — a reference that stays takes the wider key of an external entity by your SQL (#299)
 
 - When the key of an `external entity` became wider, as from `Int` to `Long`, a reference to it that stays kept an `integer` column, while the

@@ -17,7 +17,7 @@ group products {
   query by_id(id: Int) {
     from p in Product
     where p.id == id
-    select p
+    select one p
   }
 
   mutation rename(id: Int, name: String) {
@@ -33,7 +33,7 @@ await session.Products.Rename(3, "Syrup");
 
 var products = session.Products; // a struct that holds only the session: nothing is allocated
 
-foreach (var product in await products.ById(3)) { }
+Product? product = await products.ById(3);
 ```
 
 - O nome do grupo é em snake_case, porque vira uma propriedade (`ORM052`). Agrupar é opcional: units fora de um grupo ficam diretamente na sessão.
@@ -449,7 +449,7 @@ O build também recusa, na linha que o escreve, um nome que o banco ou o C# não
 | `ORM115` | Um membro ou unit cujo nome não deixa nenhum nome em C# (`_`), é um que um record já tem (`equals`, `get_type`, `clone`) ou é o nome do tipo que o contém. Os membros de um tipo que `into` cita só precisam de um nome em C# |
 | `ORM116` | Uma coluna chamada `ctid`, `xmin`, `xmax`, `cmin`, `cmax` ou `tableoid`, que o PostgreSQL adiciona a toda tabela |
 | `ORM131` | Dois tipos de um namespace com o mesmo nome: uma entidade, o `<Entity>Binding` dela, `<Module>Queries`, `<Module>Commands`, a struct de um grupo, `<Module>SessionValues` onde o módulo declara um valor de `session`, um `record` e os records de resultados e shapes (`<Unit>Result` e `<Unit>Result<Reference>` para um shape aninhado) |
-| `ORM150` | `returning` de um único membro opcional em um `update` ou um `delete` |
+| `ORM150` | `select one` ou `returning one` de um único membro opcional |
 
 Uma entidade é uma classe com o próprio nome, então um nome que o C# reserva (`class`, `int`, `event`, `record`, `file`, `var` e semelhantes) é `ORM115`, assim como `Equals` e `GetHashCode` para uma entidade com chave primária.
 

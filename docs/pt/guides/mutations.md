@@ -333,11 +333,34 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 
 Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária da linha gravada (`p.author = u`).
 
-Em um `update`, um `delete`, um `else discard` ou um `else update … if` (sem `else keep`), a linha pode não estar lá:
+Um `update` ou um `delete` pode mudar várias linhas, uma ou nenhuma. Sem mais nada, `returning` dá **todas as linhas que mudaram**, em uma `IReadOnlyList<T>` que é vazia quando nenhuma correspondeu e cuja ordem não é prometida. `returning one` dá a linha ou `null`:
 
-- Com `returning`, o método retorna um resultado nullable, e `null` significa que nenhuma linha correspondeu: `User?`, uma projeção nullable ou o membro (`Guid?`). Não encontrar a linha é um resultado comum, então a chamada não falha e uma transação do chamador pode receber commit.
-- `returning u.nickname` de um membro opcional é um erro de build (`ORM150`), porque `null` não diria se a linha estava lá. Escreva `returning { u.nickname }`.
-- Quando várias linhas correspondem, todas mudam, e o método retorna a primeira que o banco de dados envia, que não é uma linha escolhida.
+<!-- example:uses user -->
+```goql
+mutation change_email(id: Uuid, email: String) {
+  update User u
+  where u.id == id
+  set { u.email = email }
+  returning one u
+}
+
+mutation forget_users(before: DateTime) {
+  delete User u
+  where u.created_at < before
+  returning u.id
+}
+```
+
+```csharp
+User? user = await session.ChangeEmail(id, "ada@example.org");
+IReadOnlyList<Guid> forgotten = await session.ForgetUsers(limit);
+```
+
+- O build prova que `one` é uma linha no máximo, por uma chave ou por um `take 1`, como em uma query ([uma linha no máximo](queries.md#uma-linha-no-máximo-select-one)). Sem prova, é `ORM707`.
+- `null` significa que nenhuma linha correspondeu. Não encontrar a linha é um resultado comum, então a chamada não falha e uma transação do chamador pode receber commit.
+- `returning one u.nickname` de um membro opcional é um erro de build (`ORM150`), porque `null` não diria se a linha estava lá. Escreva `returning one { u.nickname }`.
+
+Um `insert` e um `update … matched by` não aceitam `one` (`ORM708`): eles já dizem quantas linhas dão. Em um `else discard` e em um `else update … if` (sem `else keep`), a linha pode não estar lá, então o resultado também é nullable.
 
 Um `insert` com `returning`, sem `else`, com `else keep` ou com um `else update` incondicional, sempre dá uma linha, por isso o resultado dele não é nullable.
 
@@ -701,13 +724,13 @@ Um binding guarda **um valor**, e o build verifica se o valor serve em cada memb
 | O comando do binding | O valor |
 | --- | --- |
 | `insert` sem `returning` | A chave primária da linha nova |
-| `returning x.member` | Esse membro |
+| `returning x.member` de um `insert`, `returning one x.member` de um `update` ou de um `delete` | Esse membro |
 | `update` ou `delete` sem `returning` | O número de linhas afetadas (`Int`) |
-| `returning x` ou `returning { ... }` | Nenhum: erro de build `ORM045` |
+| `returning x`, `returning { ... }` ou a lista de um `update` ou de um `delete` sem `one` | Nenhum: erro de build `ORM045` |
 
 `ORM044` recusa um valor de tipo diferente do membro; um valor nullable para um membro obrigatório; e, para uma referência, uma contagem de linhas afetadas ou a chave de uma entidade diferente daquela para a qual a referência aponta. Um binding não dá acesso a campos, então `a.id` não é um valor: escreva `returning x.id` no binding.
 
-Uma instrução posterior precisa do valor, por isso um `update` ou um `delete` com `returning` em um binding que não corresponde a nenhuma linha é um erro: o método lança `InvalidOperationException`, e o bloco em volta é desfeito. Sem um bloco, o que os comandos anteriores gravaram permanece; em uma transação da sessão, a transação não pode mais receber commit. A última instrução da mutation segue [Returning](#returning): sem uma linha ela dá `null`, e o que os bindings gravaram é mantido.
+Uma instrução posterior precisa do valor, por isso um `update` ou um `delete` com `returning one` em um binding que não corresponde a nenhuma linha é um erro: o método lança `InvalidOperationException`, e o bloco em volta é desfeito. Sem um bloco, o que os comandos anteriores gravaram permanece; em uma transação da sessão, a transação não pode mais receber commit. A última instrução da mutation segue [Returning](#returning): sem uma linha ela dá `null`, e o que os bindings gravaram é mantido.
 
 ## Fazendo o refresh de uma view materializada
 

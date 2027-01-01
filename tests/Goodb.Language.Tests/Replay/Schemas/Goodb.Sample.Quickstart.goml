@@ -2,7 +2,7 @@ create module app
 
 create entity User {
   id: Uuid @primary
-  email: String
+  email: String @unique
   created_at: DateTime
   bio: String?
   version: Int @concurrency

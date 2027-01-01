@@ -37,6 +37,13 @@ Both give `ValueTask<User?>`. `one` means **at most one**, and the build proves 
 - **FR-008**: `one` is a word only after `select` and `returning`, where the row, a member list or a member follows. A row, a
   parameter or a `let` named `one` that `select one` would also mean is `ORM709`. The name is free everywhere else.
 
+- **FR-009**: A query in parentheses in a `select` takes it too, and gives an object or a value that may be missing in place of a list:
+  `last = (from o in c.orders order by o.day descending take 1 select one { o.id; o.total })`. The values of the row around are values of
+  another row, so `o.customer.id == c.id && o.day == day` proves it by `unique(customer, day)`. A `let`, an aggregate and a source read
+  rows, and not one value, and refuse it as FR-004 says.
+- **FR-010**: The converter writes the word, by a mode of its own (`--one-row`): a `returning` without it is still right, and means every
+  row, so the mode is for files of before and runs once. Where nothing proves the row, `ORM707` tells the author.
+
 ## The proof
 
 One component, `OneRowProof`, answers for queries and for writes. It reads the conditions as they were translated, so that what a

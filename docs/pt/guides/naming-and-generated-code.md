@@ -9,24 +9,24 @@ Os nomes de units em GoodbQL são em snake_case:
 <!-- example:define user goql
 entity User {
   id: Uuid @primary;
-  email: String;
+  email: String @unique;
   created_at: DateTime;
 }
 -->
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
 O método gerado é em PascalCase:
 
 ```csharp
-session.UsersByEmail("ada@example.com")
+session.UserByEmail("ada@example.com")
 ```
 
 Da mesma forma, `create_user` vira `CreateUser`.
@@ -108,14 +108,15 @@ A propriedade é de cada projeto: uma biblioteca com um schema e a aplicação q
 
 ## Resultados de queries
 
-`select u` retorna entidades completas e imutáveis:
+`select u` retorna entidades completas e imutáveis, em uma lista. `select one u` retorna uma delas ou `null`
+([uma linha no máximo](queries.md#uma-linha-no-máximo-select-one)):
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
@@ -165,7 +166,7 @@ A inferência do resultado de uma mutation depende de `returning` estar escrito:
 - `returning alias.member`: shape escalar.
 - `returning { ... }`: shape de projeção.
 
-Em `update`, `delete`, `else discard` e `else update … if` condicional (sem `else keep`), um shape de `returning` é nullable, e `null` significa que nenhuma linha correspondeu ([Returning](mutations.md#returning)). Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária inserida.
+Em `update` e `delete`, o resultado é uma lista desses shapes, com todas as linhas que mudaram, e com `returning one` é um único shape nullable. Em `else discard` e `else update … if` condicional (sem `else keep`), ele também é nullable. `null` significa que nenhuma linha correspondeu ([Returning](mutations.md#returning)). Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária inserida.
 
 ## Legibilidade do SQL gerado
 

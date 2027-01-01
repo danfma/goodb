@@ -151,8 +151,8 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 - The statements of a mutation that travel together have one entry each, with the time of the whole batch. Outside a
   transaction and an [`atomic`](#all-or-nothing-atomic) block there is no `TransactionBegun` or `TransactionCommitted` for
   them. A block logs what it sends: the events of a transaction, or of a savepoint.
-- `StatementStopped` says that the enumeration was disposed before its end. `GetAsync`, `QuerySingleOrDefault` and a mutation
-  that returns a row take the first row and stop, so this is their usual entry.
+- `StatementStopped` says that the enumeration was disposed before its end. `GetAsync`, `QuerySingleOrDefault`, a `select one`
+  and a mutation that returns one row take that row and stop, so this is their usual entry.
 - A statement that the caller cancelled with its token is not an error. A `TransactionCancelled` of a rollback on SQLite
   comes after the transaction was rolled back: only the call was cancelled.
 - A connection that opens has no entry; one that does not, as with a wrong password, is `ConnectionFailed`, and
@@ -254,7 +254,7 @@ nothing), a [converter](custom-types-and-database-features.md#types-of-your-own-
   statements; a `"checkpoint"` takes one more too.
 - What stands outside of the block is not undone by it, and follows the rules above. Inside your transaction, a failure
   there forbids the commit, a `"checkpoint"` block that already ran included, whether the database refused a statement or
-  C# found it after one ran: an `update` or a `delete` with `returning` in a `with` that matches no row, an `insert` that a
+  C# found it after one ran: an `update` or a `delete` with `returning one` in a `with` that matches no row, an `insert` that a
   trigger turned into nothing, or a key of another owner in a binding.
 - In a [transaction of your application](#in-a-transaction-that-is-already-open) Goodb cannot forbid the commit, so both
   modes set a savepoint: a failure undoes the block, and your transaction goes on.
@@ -282,7 +282,7 @@ await transaction.CommitAsync();
   `take`, and a date and time of the wrong kind passed to a mutation of several commands, which is checked before its first
   statement. A mutation that throws after a statement of it ran forbids the commit, also when no statement failed: an
   `insert` that a trigger of the database turns into nothing lacks the row it has to give.
-- A `returning` that finds no row is not a failure: it gives `null` ([Returning](mutations.md#returning)).
+- A `returning` that finds no row is not a failure: it gives an empty list, or `null` with `one` ([Returning](mutations.md#returning)).
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
 - The units of a [group](advanced-units.md#groups) take part like any other: `session.Todos.Create(…)` and
   `transaction.Session.Todos.Create(…)` both run inside the transaction.

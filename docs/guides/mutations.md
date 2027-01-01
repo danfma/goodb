@@ -359,14 +359,39 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 
 In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).
 
-On an `update`, a `delete`, `else discard`, or `else update … if` (without `else keep`), the row may not be there:
+An `update` or a `delete` may change several rows, one, or none. Without more, `returning` gives **every row that changed**, in an
+`IReadOnlyList<T>` that is empty when none matched and whose order is not promised. `returning one` gives the row or `null`:
 
-- With `returning`, the method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
-  (`Guid?`). Not finding the row is an ordinary result, so the call does not fail and a transaction of the caller can commit.
-- `returning u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
-  there. Write `returning { u.nickname }`.
-- When several rows match, all of them change, and the method returns the first one the database sends, which is not a
-  chosen one.
+<!-- example:uses user -->
+```goql
+mutation change_email(id: Uuid, email: String) {
+  update User u
+  where u.id == id
+  set { u.email = email }
+  returning one u
+}
+
+mutation forget_users(before: DateTime) {
+  delete User u
+  where u.created_at < before
+  returning u.id
+}
+```
+
+```csharp
+User? user = await session.ChangeEmail(id, "ada@example.org");
+IReadOnlyList<Guid> forgotten = await session.ForgetUsers(limit);
+```
+
+- The build proves that `one` is one row at most, by a key or a `take 1`, as for a query
+  ([one row at most](queries.md#one-row-at-most-select-one)). Without a proof it is `ORM707`.
+- `null` means that no row matched. Not finding the row is an ordinary result, so the call does not fail and a transaction of the
+  caller can commit.
+- `returning one u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
+  there. Write `returning one { u.nickname }`.
+
+An `insert` and an `update … matched by` take no `one` (`ORM708`): they say by themselves how many rows they give. On `else discard` and
+`else update … if` (without `else keep`) the row may not be there, so the result is nullable too.
 
 An `insert` with `returning`, without `else`, with `else keep`, or with an unconditional `else update`, always gives a row, so its result is not nullable.
 
@@ -839,15 +864,15 @@ A binding holds **one value**, and the build checks that the value fits each mem
 | The binding's command | The value |
 | --- | --- |
 | `insert` without `returning` | The primary key of the new row |
-| `returning x.member` | That member |
+| `returning x.member` of an `insert`, `returning one x.member` of an `update` or a `delete` | That member |
 | `update` or `delete` without `returning` | The number of affected rows (`Int`) |
-| `returning x` or `returning { ... }` | None: build error `ORM045` |
+| `returning x`, `returning { ... }`, or the list of an `update` or a `delete` without `one` | None: build error `ORM045` |
 
 `ORM044` refuses a value of another type than the member; a nullable value for a required member; and, for a reference, an
 affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
 so `a.id` is not a value: write `returning x.id` in the binding.
 
-A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
+A later statement needs the value, so an `update` or a `delete` with `returning one` in a binding that matches no row is an error:
 the method throws `InvalidOperationException`, and the block around it is undone. Without a block, what the commands before
 it wrote stays; in a transaction of the session, the transaction can no longer be committed. The last statement of the
 mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.

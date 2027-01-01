@@ -9,24 +9,24 @@ GoodbQL unit names are snake_case:
 <!-- example:define user goql
 entity User {
   id: Uuid @primary;
-  email: String;
+  email: String @unique;
   created_at: DateTime;
 }
 -->
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
 The generated method is PascalCase:
 
 ```csharp
-session.UsersByEmail("ada@example.com")
+session.UserByEmail("ada@example.com")
 ```
 
 Likewise, `create_user` becomes `CreateUser`.
@@ -131,14 +131,15 @@ packages make it visible to the generator; a project that refers to the generato
 
 ## Query Results
 
-`select u` returns full immutable entities:
+`select u` returns full immutable entities, in a list. `select one u` returns one of them or `null`
+([one row at most](queries.md#one-row-at-most-select-one)):
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
@@ -189,8 +190,8 @@ Mutation result inference depends on whether `returning` is written:
 - `returning alias.member`: scalar shape.
 - `returning { ... }`: projection shape.
 
-On `update`, `delete`, `else discard`, and conditional `else update … if` (without `else keep`), a `returning` shape is nullable, and `null` means that no row matched
-([Returning](mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.
+On `update` and `delete` the result is a list of these shapes, with every row that changed, and with `returning one` it is one nullable shape. On `else discard` and conditional
+`else update … if` (without `else keep`) it is nullable too. `null` means that no row matched ([Returning](mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.
 
 ## Generated SQL Readability
 

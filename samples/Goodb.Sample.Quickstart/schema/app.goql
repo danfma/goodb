@@ -2,7 +2,7 @@ module app
 
 entity User {
   id: Uuid @primary
-  email: String
+  email: String @unique
   created_at: DateTime
   bio: String?
   posts: Set<Post>
@@ -44,11 +44,11 @@ mutation create_user_with_post(
   }
 }
 
-# Full-entity query → ValueTask<IReadOnlyList<User>> with build-time SQL.
-query users_by_email(email: String) {
+# One row by a unique member → ValueTask<User?> with build-time SQL.
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 
 # Flat projection → ValueTask<IReadOnlyList<UserContactsResult>> exposing exactly id + email.

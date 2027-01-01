@@ -32,7 +32,7 @@ entity Tag {
 query article_with_tags(id: Uuid) {
   from a in Article
   where a.id == id
-  select a {
+  select one a {
     title
     writer: { name }
     tags: { id; label; owner: { name } }
@@ -67,7 +67,7 @@ A collection can give one member of its elements, without a record around it. Wh
 query article_labels(id: Uuid) {
   from a in Article
   where a.id == id
-  select a { id; tags: label }
+  select one a { id; tags: label }
 }
 ```
 
@@ -90,7 +90,7 @@ public sealed record ArticleFeedDto(string AuthorName, string Headline);
 query article_feed(id: Uuid) {
   from a in Article
   where a.id == id
-  select { headline = a.title; authorName = a.writer.name } into MyApp.ArticleFeedDto
+  select one { headline = a.title; authorName = a.writer.name } into MyApp.ArticleFeedDto
 }
 ```
 
@@ -140,7 +140,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 query order(id: Uuid) {
   from o in Order
   where o.id == id
-  select o {
+  select one o {
     id
     customer: { id; name } into Domain.Customer
     items: { id; quantity } into Domain.OrderItem
@@ -551,7 +551,8 @@ query recent_orders() {
 ```
 
 It may use the names of the query around it; the reverse is not possible. It selects members (`{ o.id }` or `{ n = value }`), a shape
-(`o { id }`) or one value (`o.code`), and takes no `when`. A collection inside a collection is not supported (`ORM037`).
+(`o { id }`) or one value (`o.code`), and takes no `when`. With [`select one`](queries.md#one-row-at-most-select-one)
+it gives an object or a value that may be missing, in place of a list. A collection inside a collection is not supported (`ORM037`).
 
 A `List` is read in its order. An `order by` of the query goes first and the order of the list breaks its ties, so a `take` picks
 the same rows every time; `distinct` results are ordered only by what they select. A query in parentheses over a `Map` gives a
@@ -906,7 +907,7 @@ After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each a
   `ArgumentOutOfRangeException` before anything is sent). The words `order`, `by`, `take`, `skip`, and `locked` stay free as names.
 - **Return type.** Without `returning`, the method returns `ValueTask<int>` (rows updated), like any `update`. With `returning`,
   it returns `ValueTask<IReadOnlyList<T>>` — for `take 1` too — empty when nothing matched. The order of the returned list is not
-  promised.
+  promised. `take 1` with `returning one` gives the row or `null`.
 - **What PostgreSQL does.** Goodb selects the primary keys of the chosen rows in a `WITH … AS MATERIALIZED` CTE with
   `FOR UPDATE` (and `SKIP LOCKED` when written) and joins the `UPDATE` back on the full primary key, so PostgreSQL never updates
   more than `take` rows. No transaction is needed. Without `skip locked`, the statement waits for a row held by another
@@ -918,7 +919,7 @@ After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each a
   SQLite session before anything is sent, and is a build error (`ORM654`) only where `GoodbDatabases` is `Sqlite` alone.
 - **Not with** `matched by … else insert` (`ORM651`), an assignment to a collection with `table:` (`ORM652`), or an entity
   without a primary key (`ORM653`). Inside a `with` binding, a bounded `update` without `returning` binds its `Int` count; with
-  `returning` it returns a list and cannot be bound (`ORM045`).
+  `returning` it returns a list and cannot be bound (`ORM045`), and with `take 1` and `returning one` it binds that value.
 
 ### Row locks in a query (`for update`)
 

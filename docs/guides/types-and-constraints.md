@@ -541,7 +541,7 @@ query lock_room(id: Uuid) {
   from r in Room
   where r.id == id
   for update
-  select r
+  select one r
 }
 ```
 

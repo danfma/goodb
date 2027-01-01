@@ -32,7 +32,7 @@ entity Tag {
 query article_with_tags(id: Uuid) {
   from a in Article
   where a.id == id
-  select a {
+  select one a {
     title
     writer: { name }
     tags: { id; label; owner: { name } }
@@ -67,7 +67,7 @@ Uma coleção pode dar um membro dos seus elementos, sem um record em volta. Ond
 query article_labels(id: Uuid) {
   from a in Article
   where a.id == id
-  select a { id; tags: label }
+  select one a { id; tags: label }
 }
 ```
 
@@ -90,7 +90,7 @@ public sealed record ArticleFeedDto(string AuthorName, string Headline);
 query article_feed(id: Uuid) {
   from a in Article
   where a.id == id
-  select { headline = a.title; authorName = a.writer.name } into MyApp.ArticleFeedDto
+  select one { headline = a.title; authorName = a.writer.name } into MyApp.ArticleFeedDto
 }
 ```
 
@@ -140,7 +140,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 query order(id: Uuid) {
   from o in Order
   where o.id == id
-  select o {
+  select one o {
     id
     customer: { id; name } into Domain.Customer
     items: { id; quantity } into Domain.OrderItem
@@ -552,7 +552,8 @@ query recent_orders() {
 ```
 
 Ela pode usar os nomes da query ao redor; o contrário não é possível. Ela seleciona membros (`{ o.id }` ou `{ n = value }`), um shape
-(`o { id }`) ou um valor (`o.code`), e não aceita `when`. Uma coleção dentro de uma coleção não é suportada (`ORM037`).
+(`o { id }`) ou um valor (`o.code`), e não aceita `when`. Com [`select one`](queries.md#uma-linha-no-máximo-select-one),
+ela dá um objeto ou um valor que pode faltar, no lugar de uma lista. Uma coleção dentro de uma coleção não é suportada (`ORM037`).
 
 Uma `List` é lida na ordem dela. Um `order by` da query vem primeiro e a ordem da lista desempata, então um `take` escolhe
 as mesmas linhas todas as vezes; resultados `distinct` são ordenados só pelo que selecionam. Uma query entre parênteses sobre um `Map` dá uma
@@ -909,7 +910,7 @@ Depois de `where`, um `update` aceita `order by`, `take` e `skip locked`, cada u
   `ArgumentOutOfRangeException` antes de qualquer coisa ser enviada). As palavras `order`, `by`, `take`, `skip` e `locked` continuam livres como nomes.
 - **Tipo de retorno.** Sem `returning`, o método retorna `ValueTask<int>` (linhas atualizadas), como qualquer `update`. Com `returning`,
   retorna `ValueTask<IReadOnlyList<T>>` — também para `take 1` — vazia quando nada casou. A ordem da lista retornada não é
-  prometida.
+  prometida. `take 1` com `returning one` dá a linha ou `null`.
 - **O que o PostgreSQL faz.** O Goodb seleciona as chaves primárias das linhas escolhidas em uma CTE `WITH … AS MATERIALIZED` com
   `FOR UPDATE` (e `SKIP LOCKED` quando escrito) e junta o `UPDATE` de volta pela chave primária completa, então o PostgreSQL nunca atualiza
   mais do que `take` linhas. Nenhuma transação é necessária. Sem `skip locked`, a instrução espera por uma linha retida por outra
@@ -921,7 +922,7 @@ Depois de `where`, um `update` aceita `order by`, `take` e `skip locked`, cada u
   sessão SQLite antes de qualquer coisa ser enviada, e é um erro de build (`ORM654`) só onde `GoodbDatabases` é apenas `Sqlite`.
 - **Não com** `matched by … else insert` (`ORM651`), uma atribuição a uma coleção com `table:` (`ORM652`) ou uma entidade
   sem chave primária (`ORM653`). Dentro de um binding de `with`, um `update` limitado sem `returning` liga a sua contagem `Int`; com
-  `returning`, ele retorna uma lista e não pode ser ligado (`ORM045`).
+  `returning`, ele retorna uma lista e não pode ser ligado (`ORM045`), e com `take 1` e `returning one` liga esse valor.
 
 ### Locks de linha em uma query (`for update`)
 

@@ -42,6 +42,9 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
 
 - An `insert` without `returning` emits no `RETURNING`, because that would ask for the right to read the table. It gives
   the count; in a `with` it still gives the key ([081](../specs/081-explicit-streams/spec.md)).
+- The `returning` of an `update` or a `delete` gives every row, in the batch of its run (`StatementBatch.AddRows`), and with `one` the row or
+  null ([114](../specs/114-one-row/spec.md)). Nothing takes the first of several: `OneRowProof` refuses a `one` that it cannot prove, and a new
+  clause that may repeat a row has to be told there.
 - `returning` promises no order without `order by row` ([080](../specs/080-insert-results/spec.md)). PostgreSQL joins
   the rows back by position or key in one statement; SQLite inserts one item at a time.
 - Two items of a list that meet one stored row are an error. PostgreSQL tells it by itself only without a condition, and

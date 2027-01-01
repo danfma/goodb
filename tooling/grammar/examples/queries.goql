@@ -5,7 +5,7 @@ module bookshop
 query book_page(id: Uuid) {
   from b in Book
   where b.id == id
-  select b {
+  select one b {
     title
     status
     author: { name; country }
@@ -58,7 +58,7 @@ query author_report(minimum: Decimal) {
 query book_sheet(id: Uuid) {
   from b in Book
   where b.id == id
-  select b {
+  select one b {
     title
     author: { name } into Bookshop.SheetAuthor
     chapters: { number; heading } into Bookshop.SheetChapter

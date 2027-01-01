@@ -9,7 +9,7 @@ This guide covers reading data with `query` and `stream query`: aliases, paramet
 <!-- example:define user goql
 entity User {
   id: Uuid @primary;
-  email: String;
+  email: String @unique;
   name: String;
   created_at: DateTime;
 }
@@ -44,17 +44,17 @@ entity Order {
 
 <!-- example:uses user -->
 ```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
-  select u
+  select one u
 }
 ```
 
 A query is `from`, then clauses, then `select`:
 
 ```text
-from -> (where | let | join | left join | group | order by | skip | take | pick)* -> select [distinct]
+from -> (where | let | join | left join | group | order by | skip | take | pick)* -> select [distinct | one]
 ```
 
 Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their
@@ -996,15 +996,73 @@ mutation refresh_customer_totals() {
   in each statement.
 - It is made with its rows, which takes as long as its query does.
 
+## One Row At Most (`select one`)
+
+`select one` gives the row or `null`, in place of a list. `user_by_email` at the top of this page returns `ValueTask<User?>`:
+
+```csharp
+User? user = await session.UserByEmail("ada@example.com");
+
+var known = await session.UserByEmail("ada@example.com") ?? throw new UserNotFoundException("ada@example.com");
+```
+
+`one` means **at most one**, and the build proves it: nothing fails at run time, and no second row is left out in silence. There is
+a proof where
+
+- the condition says that every member of the primary key, or of a `unique`, is equal to a value that is not of the same row: a
+  parameter, a literal, a value of the session or a `let` before `from`. A reference counts by its key (`b.author == author`). A
+  `unique(…, where: …)` counts where the query has its condition too; or
+- there is a `take 1`, written as a number. With `order by` it is the first row: `order by o.day descending take 1`.
+
+A condition under `when` or `||`, an `in`, a `take` of a parameter, and a `join` that may meet several rows for one prove nothing. Nor
+does the key of a `group`, of a `view` or of `from e in (…)`: there only `take 1` does. Without a proof the build says so at the
+`one` (`ORM707`), with what to write: `@unique` on the member, `order by … take 1`, or no `one`.
+
+- The result is never one row without the word, also by a key. So a `@unique` added somewhere else changes no method and no JSON.
+- The SQL is the same with the word and without it.
+- `select one u.name` gives one value. Of an optional member it is `ORM150`, because `null` would not say whether the row was there:
+  write `select one { u.nickname }`.
+- A `stream query`, a query without `from`, and the query of a `view` take no `one` (`ORM708`).
+- `one` is a word only there. A row, a parameter or a `let` may be named `one`, but not where `select one` would also mean it
+  (`ORM709`).
+
+A [query in parentheses](shapes-joins-and-subqueries.md#queries-in-parentheses) in a `select` takes it too, and gives an object or a
+value that may be missing in place of a list:
+
+<!-- example:define customer_orders_of_one goql
+entity Customer {
+  id: Uuid @primary;
+  orders: Bag<Order>;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  total: Decimal;
+  day: Date;
+}
+-->
+
+<!-- example:uses customer_orders_of_one -->
+```goql
+query customers_with_last_order() {
+  from c in Customer
+  order by c.id
+  select {
+    c.id
+    last = (from o in c.orders order by o.day descending take 1 select one { o.id; o.total })
+  }
+}
+```
+
 ## Lists And Explicit Streams (`stream query`)
 
-A `query` with `from` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning
+A `query` with `from` and no `one` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning
 without boxing or copying the list, gives an empty list (never `null`) when no row matches, and releases the reader immediately
 so the next command of a transaction can run right away. A failure at any row fails the call.
 
 ```csharp
-var users = await session.UsersByEmail("ada@example.com");
-var user = users.SingleOrDefault();
+IReadOnlyList<Order> orders = await session.CheapestOfTheBiggest();
 ```
 
 When you want to stream rows one by one — for a large export or early exit — declare `stream query` (at module level or inside
