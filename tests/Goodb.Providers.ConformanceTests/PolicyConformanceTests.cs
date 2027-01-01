@@ -224,9 +224,9 @@ public sealed class PolicyConformanceTests
 
         await using (var high = await school.OpenAsync(North, clearance: 3))
         {
-            await high.IsolatedAddClue(1, secret: 1, hint: 2);
-            await high.IsolatedAddClue(2, secret: 2, hint: 1);
-            await high.IsolatedAddClue(3, secret: 1, hint: null);
+            await high.IsolatedAddClue(1, secret: 1, hint: 2, previous: null);
+            await high.IsolatedAddClue(2, secret: 2, hint: 1, previous: null);
+            await high.IsolatedAddClue(3, secret: 1, hint: null, previous: null);
         }
 
         await using (var low = await school.OpenAsync(North, clearance: 1))
@@ -262,6 +262,52 @@ public sealed class PolicyConformanceTests
         await Assert
             .That(await south.IsolatedMarksOfPupils())
             .IsEquivalentTo([new IsolatedMarksOfPupilsResult(101, "pupil 101", "lesson 101")]);
+    }
+
+    [Test]
+    public async Task What_a_policy_hides_behind_an_optional_path_takes_no_row_away()
+    {
+        await using var school = await SeededAsync();
+
+        await using (var high = await school.OpenAsync(North, clearance: 3))
+        {
+            await high.IsolatedAddClue(1, secret: 2, hint: null, previous: null);
+            await high.IsolatedAddClue(2, secret: 1, hint: null, previous: 1);
+            await high.IsolatedAddClue(3, secret: 1, hint: null, previous: 2);
+        }
+
+        await using var low = await school.OpenAsync(North, clearance: 1);
+
+        await Assert
+            .That(await low.IsolatedCluesBefore())
+            .IsEquivalentTo([
+                new IsolatedCluesBeforeResult(2, null),
+                new IsolatedCluesBeforeResult(3, "open"),
+            ]);
+
+        await Assert
+            .That(
+                (await low.IsolatedCluesBeforeShaped()).Select(x =>
+                    (x.Id, x.Previous!.Id, x.Previous.Secret.Clues.Count)
+                )
+            )
+            .IsEquivalentTo([(2, 1, 0), (3, 2, 2)]);
+
+        await Assert
+            .That(await low.IsolatedCluesOfTheSecretBefore())
+            .IsEquivalentTo([
+                new IsolatedCluesOfTheSecretBeforeResult(2, 0),
+                new IsolatedCluesOfTheSecretBeforeResult(3, 2),
+            ]);
+
+        // The row that is joined is there, and so has to be its secret.
+        await Assert
+            .That(await low.IsolatedCluesBeforeByPathAndRow())
+            .IsEquivalentTo([new IsolatedCluesBeforeByPathAndRowResult(3, "open", "open")]);
+
+        await Assert
+            .That(await low.IsolatedCluesBeforeByRowAndPath())
+            .IsEquivalentTo([new IsolatedCluesBeforeByRowAndPathResult(3, "open", "open")]);
     }
 
     [Test]

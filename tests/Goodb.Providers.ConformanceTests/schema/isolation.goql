@@ -52,6 +52,7 @@ entity Secret extending TenantOwned {
   id: Int @primary
   level: Int
   text: String
+  clues: Bag<Clue>(owner: secret)
 
   rules {
     unique(tenant_id, id)
@@ -143,11 +144,17 @@ stream query isolated_report() {
   order by p.id
   select p { name; marks: { id; grade; lesson: { title } } }
 }
+
 # What a reference leads to may be a row that the session does not see (120).
 entity Clue extending TenantOwned {
   id: Int @primary
   secret: Secret by (tenant_id shared, id)
   hint: Secret? by (tenant_id shared, id)
+  previous: Clue? by (tenant_id shared, id)
+
+  rules {
+    unique(tenant_id, id)
+  }
 }
 
 stream query isolated_marks() {
@@ -1000,11 +1007,12 @@ mutation reach_drop_parcels() {
   delete Parcel p where p.id > 0 returning p.crate.tenant_id
 }
 
-mutation isolated_add_clue(id: Int, secret: Int, hint: Int?) {
+mutation isolated_add_clue(id: Int, secret: Int, hint: Int?, previous: Int?) {
   insert Clue c {
     c.id = id
     c.secret.id = secret
     c.hint.id = hint
+    c.previous.id = previous
   }
 }
 
@@ -1027,6 +1035,42 @@ query isolated_hints_left() {
   left join h in c.hint
   order by c.id
   select { c.id; h?.text; same = c.hint.text }
+}
+
+# The clue before each one is seen, and its secret may not be.
+query isolated_clues_before() {
+  from c in Clue
+  join p in c.previous
+  order by c.id
+  select { c.id; secret = c.previous.secret.text }
+}
+
+query isolated_clues_before_by_path_and_row() {
+  from c in Clue
+  join p in c.previous
+  order by c.id
+  select { c.id; path = c.previous.secret.text; joined = p.secret.text }
+}
+
+query isolated_clues_before_by_row_and_path() {
+  from c in Clue
+  join p in c.previous
+  order by c.id
+  select { c.id; joined = p.secret.text; path = c.previous.secret.text }
+}
+
+query isolated_clues_before_shaped() {
+  from c in Clue
+  join p in c.previous
+  order by c.id
+  select c { id; previous: { id; secret: { clues: { id } } } }
+}
+
+query isolated_clues_of_the_secret_before() {
+  from c in Clue
+  join p in c.previous
+  order by c.id
+  select { c.id; clues = count(from x in c.previous.secret.clues select x.id) }
 }
 
 query isolated_marks_of_pupils() {

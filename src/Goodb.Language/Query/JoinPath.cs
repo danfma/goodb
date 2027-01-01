@@ -28,45 +28,37 @@ internal sealed record JoinPath(
         NamingConvention convention
     )
     {
-        var alias = row.SqlAlias;
-        var from = alias;
-        var mayBeAbsent = row.IsOptional;
+        var at = PathRow.Of(row);
+        var from = at.Alias;
         var built = new List<SqlJoin>(hops.Count);
 
         foreach (var hop in hops)
         {
-            if (scope.Following(alias, hop.Reference.Name) is { } joined)
+            if (scope.Following(at, hop.Reference) is { } joined)
             {
-                alias = joined.SqlAlias;
-                from = alias;
-                mayBeAbsent = joined.IsOptional;
+                at = joined;
+                from = at.Alias;
 
                 continue;
             }
 
-            mayBeAbsent |= !hop.Reference.IsRequired;
-
-            var target = SourceAlias.Of(
-                hop.Reference.Name,
-                alias,
-                isRoot: row.IsRoot && alias == row.SqlAlias
-            );
+            var next = at.Next(hop.Reference);
 
             built.Add(
                 ReferenceJoin.Create(
                     hop.Columns,
-                    alias,
-                    target,
+                    at.Alias,
+                    next.Alias,
                     hop.Target,
                     hop.Schema,
-                    mayBeAbsent,
+                    next.MayBeAbsent,
                     convention
                 )
             );
 
-            alias = target;
+            at = next;
         }
 
-        return new JoinPath(alias, from, built, mayBeAbsent);
+        return new JoinPath(at.Alias, from, built, at.MayBeAbsent);
     }
 }

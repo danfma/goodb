@@ -4,6 +4,7 @@ module joining
 entity Firm {
   id: Int @primary
   name: String
+  staff: Bag<Owner>(owner: firm)
 }
 
 entity Owner {
@@ -194,5 +195,72 @@ query works_of_owners() {
     o.id
     firms = (from w in o.works join f in w.owner.firm order by w.id select f.name)
     backups = (from w in o.works join b in w.backup order by w.id select { w.id; b.name; firm = w.backup.firm.name })
+  }
+}
+
+# The firm of the backup, along the path that may lead to none, and along the row that is there.
+query firm_of_the_backup() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select { w.id; b.name; firm = w.backup.firm.name }
+}
+
+query firm_by_the_path_and_by_the_row() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select { w.id; path = w.backup.firm.name; joined = b.firm.name }
+}
+
+query firm_by_the_row_and_by_the_path() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select { w.id; joined = b.firm.name; path = w.backup.firm.name }
+}
+
+query firm_joined_by_the_path_and_read_by_the_row() {
+  from w in Work
+  join b in w.backup
+  left join f in w.backup.firm
+  order by w.id
+  select { w.id; f?.name; joined = b.firm.name }
+}
+
+# It reads no member that a firm always has: that one has no value where the firm is missing, with or without the 'join'.
+query firm_in_a_shape() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select w { id; backup: { name; firm: { staff: { id } } } }
+}
+
+query staff_of_the_firm() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select { w.id; staff = count(from o in w.backup.firm.staff select o.id) }
+}
+
+query staff_by_the_path_and_by_the_row() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select {
+    w.id
+    path = count(from o in w.backup.firm.staff select o.id)
+    joined = count(from o in b.firm.staff select o.id)
+  }
+}
+
+query staff_by_the_row_and_by_the_path() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select {
+    w.id
+    joined = count(from o in b.firm.staff select o.id)
+    path = count(from o in w.backup.firm.staff select o.id)
   }
 }

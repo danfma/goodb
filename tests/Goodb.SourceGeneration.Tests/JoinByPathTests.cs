@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -13,7 +14,7 @@ public sealed class JoinByPathTests
     private const string Schema = """
         module work
 
-        entity Company { id: Int @primary; name: String }
+        entity Company { id: Int @primary; name: String; staff: Bag<Owner>(owner: company) }
 
         entity Owner {
             id: Int @primary
@@ -99,45 +100,109 @@ public sealed class JoinByPathTests
 
     [Test]
     // The row that is joined is the one that the path reads: a member, a longer path, a shape, a collection.
-    [Arguments("from j in Job join o in j.owner select { o.name; again = j.owner.name }", 1)]
+    [Arguments("from j in Job join o in j.owner select { o.name; again = j.owner.name }", "INNER")]
     [Arguments(
         "from j in Job join o in j.owner where j.owner.name == text order by j.owner.name select { o.id }",
-        1
+        "INNER"
     )]
-    [Arguments("from j in Job join o in j.owner select j { id; owner: { name } }", 1)]
+    [Arguments("from j in Job join o in j.owner select j { id; owner: { name } }", "INNER")]
     [Arguments(
         "from j in Job join o in j.owner select { j.id; n = count(from x in j.owner.jobs select x.id) }",
-        1
+        "INNER"
     )]
     [Arguments(
         "from j in Job join c in j.owner.company select { c.name; again = j.owner.company.name; own = j.owner.name }",
-        2
+        "INNER INNER"
     )]
     [Arguments(
         "from j in Job join o in j.owner join c in o.company select { c.name; again = j.owner.company.name; z = o.sponsor.name }",
-        3
+        "INNER INNER LEFT"
     )]
     [Arguments(
         "from j in Job join o in j.owner on j.priority > 1 select { o.name; again = j.owner.name }",
-        1
+        "INNER"
     )]
-    [Arguments("from j in Job join b in j.backup select { b.name; again = j.backup.name }", 1)]
+    [Arguments(
+        "from j in Job join b in j.backup select { b.name; again = j.backup.name }",
+        "INNER"
+    )]
     [Arguments(
         "from j in Job left join b in j.backup select { b?.name; again = j.backup.name }",
-        1
+        "LEFT"
     )]
-    [Arguments("from j in Job left join b in j.backup select j { id; backup: { name } }", 1)]
+    [Arguments("from j in Job left join b in j.backup select j { id; backup: { name } }", "LEFT")]
     // Where the two may differ, each is joined.
-    [Arguments("from j in Job left join o in j.owner select { o?.name; again = j.owner.name }", 2)]
+    [Arguments(
+        "from j in Job left join o in j.owner select { o?.name; again = j.owner.name }",
+        "LEFT INNER"
+    )]
     [Arguments(
         "from j in Job left join b in j.backup on b.name == text select { b?.name; again = j.backup.name }",
-        2
+        "LEFT LEFT"
     )]
     [Arguments(
         "from j in Job join a in j.owner join b in j.backup select { a.name; z = b.name; x = j.owner.name; y = j.backup.name }",
-        2
+        "INNER INNER"
     )]
-    public async Task One_row_is_joined_once(string query, int joins)
+    // After an optional reference a path may lead to no row, whatever was joined, and what it goes through is no reason to lose one.
+    [Arguments(
+        "from j in Job join b in j.backup select { j.id; x = j.backup.company.name }",
+        "INNER LEFT"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup select { j.id; x = b.company.name }",
+        "INNER INNER"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup select { x = j.backup.company.name; y = b.company.name }",
+        "INNER LEFT INNER"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup select { y = b.company.name; x = j.backup.company.name }",
+        "INNER INNER LEFT"
+    )]
+    [Arguments(
+        "from j in Job left join b in j.backup select { x = j.backup.company.name; y = b?.company.name }",
+        "LEFT LEFT"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup select j { id; backup: { name; company: { name } } }",
+        "INNER LEFT"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup select { j.id; n = count(from x in j.backup.company.staff select x.id) }",
+        "INNER LEFT"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup left join c in j.backup.company select { c?.name; x = j.backup.company.name }",
+        "INNER LEFT"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup left join c in j.backup.company select { c?.name; x = b.company.name }",
+        "INNER LEFT INNER"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup left join c in b.company select { c?.name; x = b.company.name }",
+        "INNER LEFT INNER"
+    )]
+    [Arguments(
+        "from j in Job join b in j.backup join c in j.backup.company select { c.name; x = j.backup.company.name; y = b.company.name }",
+        "INNER INNER"
+    )]
+    [Arguments(
+        "from p in Person join m in p.manager select { x = p.manager.manager.manager.name; y = m.manager.name }",
+        "INNER LEFT LEFT"
+    )]
+    // What was read before the 'join', and what a group reads of its rows, have a JOIN of their own.
+    [Arguments(
+        "from j in Job where j.owner.name == text join o in j.owner select { o.name; again = j.owner.name }",
+        "INNER INNER"
+    )]
+    [Arguments(
+        "from j in Job join o in j.owner group j by o.name into g select { g.name; n = max(from x in g select x.owner.name) }",
+        "INNER INNER"
+    )]
+    public async Task One_row_is_joined_once(string query, string joins)
     {
         var run = Driver(Query(query));
 
@@ -149,7 +214,7 @@ public sealed class JoinByPathTests
 
         foreach (var sql in statements)
         {
-            await Assert.That(Occurrences(sql, " JOIN \"")).IsEqualTo(joins);
+            await Assert.That(Joins(sql)).IsEqualTo(joins);
         }
 
         await Assert
@@ -322,10 +387,18 @@ public sealed class JoinByPathTests
     )]
     public async Task A_condition_that_says_a_relation_again_is_refused(string joins, string path)
     {
-        var found = Found(Driver(Query($"from j in Job {joins} select {{ j.id }}")));
+        var unit = Query($"from j in Job {joins} select {{ j.id }}");
+        var found = Found(Driver(unit));
 
         await Assert.That(found.All(x => x.Id == "ORM711")).IsTrue();
         await Assert.That(Message(found[0])).Contains($"write '{path}'");
+
+        var corrected = found.Aggregate(
+            unit,
+            (text, x) => text.Replace(ClauseOf(unit, x), SuggestedBy(x), StringComparison.Ordinal)
+        );
+
+        await Assert.That(Messages(Driver(corrected))).IsEmpty();
     }
 
     [Test]
@@ -351,7 +424,9 @@ public sealed class JoinByPathTests
         await Assert.That(Written(unit, found[0])).IsEqualTo("o.id == j.owner.id");
     }
 
-    private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
+    // The kind of each JOIN, in the order of the statement.
+    private static string Joins(string sql) =>
+        string.Join(" ", Regex.Matches(sql, "(INNER|LEFT) JOIN \"").Select(x => x.Groups[1].Value));
 
     private static string Query(string body) => $$"""query q(id: Int, text: String) { {{body}} }""";
 
@@ -379,6 +454,24 @@ public sealed class JoinByPathTests
         var span = diagnostic.Location.SourceSpan;
 
         return source.Substring(span.Start, span.Length);
+    }
+
+    private static string SuggestedBy(Diagnostic repeated) => Message(repeated).Split('\'')[^2];
+
+    // The whole 'join' of the condition that the error is at, which begins as what the message says to write.
+    private static string ClauseOf(string units, Diagnostic repeated)
+    {
+        var suggested = SuggestedBy(repeated);
+        var beginning = suggested[..(suggested.IndexOf(" in ", StringComparison.Ordinal) + 4)];
+        var source = $"{Schema}\n{units}";
+
+        var start = source.LastIndexOf(
+            beginning,
+            repeated.Location.SourceSpan.Start,
+            StringComparison.Ordinal
+        );
+
+        return source[start..repeated.Location.SourceSpan.End];
     }
 
     private static IReadOnlyList<string> Sql(string code) =>

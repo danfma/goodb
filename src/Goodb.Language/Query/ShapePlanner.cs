@@ -60,7 +60,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var construct = Construct(
             resultType,
             nodes,
-            new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false) { Path = query.Alias },
+            new Owner(entity, new PathRow(query.Alias, IsRoot: true, MayBeAbsent: false))
+            {
+                Path = query.Alias,
+            },
             columns,
             joins,
             query.Body.Select.Into
@@ -244,7 +247,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
+        var element = new Owner(
+            row.Entity,
+            new PathRow(row.SqlAlias, IsRoot: false, MayBeAbsent: true)
+        );
 
         var members = row
             .Entity.Model.Properties.Select(x => new ConstructionArgument(
@@ -504,7 +510,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
+        var element = new Owner(
+            row.Entity,
+            new PathRow(row.SqlAlias, IsRoot: false, MayBeAbsent: true)
+        );
+
         var construct = Construct(type, node.Children, element, columns, joins, node.Into);
         var typeName = Built(type, node.Into?.TypeName).Name;
 
@@ -668,7 +678,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 : null;
         }
 
-        var owner = new Owner(rows.Entity, rows.Alias, IsRoot: false, MayBeAbsent: false)
+        var owner = new Owner(
+            rows.Entity,
+            new PathRow(rows.Alias, IsRoot: false, MayBeAbsent: false)
+        )
         {
             Path = rows.Name,
         };
@@ -996,8 +1009,6 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var target = Entities.Target(owner.Entity, reference)!;
         var type = GroupName.NestedTypeName(recordType, node.Name);
 
-        var alias = SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot);
-
         var path = owner.Path is null ? null : owner.Path + "." + reference.Name;
 
         return reference.Kind != ReferenceKind.Ref
@@ -1005,11 +1016,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 type,
                 node,
                 Owned(owner, reference, target),
-                SourceOf(target, alias),
+                SourceOf(target, SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot)),
                 columns,
                 path
             )
-            : PlanToOne(type, node, owner, reference, target, alias, path, columns, joins);
+            : PlanToOne(type, node, owner, reference, target, path, columns, joins);
     }
 
     private OwnedCollection Owned(Owner owner, ReferenceModel reference, CatalogEntity target)
@@ -1031,44 +1042,36 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         Owner owner,
         ReferenceModel reference,
         CatalogEntity target,
-        string alias,
         string? path,
         IShapeColumns columns,
         List<SqlJoin> joins
     )
     {
-        var mayBeAbsent = owner.MayBeAbsent || !reference.IsRequired;
         var held = HeldBy(owner, reference);
         var readsRowAlone = held.Holds(node.Children, target, Entities);
-        var joined = owner.Key is null ? scope.Following(owner.Alias, reference.Name) : null;
+        var joined = owner.Key is null ? scope.Following(owner.Row, reference) : null;
+        var next = joined ?? owner.Row.Next(reference);
 
-        var child =
-            readsRowAlone
-                ? owner with
-                {
-                    Entity = target,
-                    IsRoot = false,
-                    MayBeAbsent = mayBeAbsent,
-                    Path = path,
-                    Collection = null,
-                    Key = held,
-                }
-            : joined is not null
-                ? new Owner(target, joined.SqlAlias, IsRoot: false, joined.IsOptional)
-                {
-                    Path = path,
-                }
-            : new Owner(target, alias, IsRoot: false, mayBeAbsent) { Path = path };
+        var child = readsRowAlone
+            ? owner with
+            {
+                Entity = target,
+                Row = new PathRow(owner.Alias, IsRoot: false, next.MayBeAbsent),
+                Path = path,
+                Collection = null,
+                Key = held,
+            }
+            : new Owner(target, next) { Path = path };
 
         if (!readsRowAlone && joined is null)
         {
             var join = ReferenceJoin.Create(
                 Entities.ColumnsOf(owner.Entity, reference, Convention),
                 owner.Alias,
-                alias,
+                next.Alias,
                 target.Model,
                 target.DefaultSchema,
-                mayBeAbsent,
+                next.MayBeAbsent,
                 Convention
             );
 
@@ -1195,7 +1198,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
-        var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false)
+
+        var element = new Owner(
+            target,
+            new PathRow(source.Alias!, IsRoot: false, MayBeAbsent: false)
+        )
         {
             Collection = collectionPath,
         };
@@ -1422,8 +1429,14 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     }
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
-    private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent)
+    private sealed record Owner(CatalogEntity Entity, PathRow Row)
     {
+        public string Alias => Row.Alias;
+
+        public bool IsRoot => Row.IsRoot;
+
+        public bool MayBeAbsent => Row.MayBeAbsent;
+
         /// <summary>How the unit writes the row, as <c>c.main</c>; null where it has no way to.</summary>
         public string? Path { get; init; }
 

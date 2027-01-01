@@ -1231,7 +1231,7 @@ entity Mark { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; pup
 create
 entity Secret { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; level: Int; text: String; rules { unique(tenant_id, id); postgres::policy(tenant_id == session.tenant_id); postgres::policy(level <= session.clearance) } }
 create
-entity Clue { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; secret: Secret by (tenant_id shared, id); hint: Secret? by (tenant_id shared, id); rules { postgres::policy(tenant_id == session.tenant_id) } }
+entity Clue { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; secret: Secret by (tenant_id shared, id); hint: Secret? by (tenant_id shared, id); previous: Clue? by (tenant_id shared, id); rules { unique(tenant_id, id); postgres::policy(tenant_id == session.tenant_id) } }
 create
 entity Ledger { tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id); id: Int @primary; note: String; rules { postgres::policy(tenant_id == session.tenant_id) } }
 create

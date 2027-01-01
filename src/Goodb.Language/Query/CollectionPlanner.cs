@@ -896,9 +896,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
 
         var owner = row.Entity;
-        var alias = row.SqlAlias;
-        var from = alias;
-        var mayBeAbsent = row.IsOptional;
+        var at = PathRow.Of(row);
+        var from = at.Alias;
 
         for (var i = 1; i < segments.Count; i++)
         {
@@ -942,25 +941,19 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
             if (isLast)
             {
-                return Elements(reference, segment, owner, alias, target);
+                return Elements(reference, segment, owner, at.Alias, target);
             }
 
-            if (scope.Following(alias, reference.Name) is { } joined)
+            if (scope.Following(at, reference) is { } joined)
             {
                 owner = target;
-                alias = joined.SqlAlias;
-                from = alias;
-                mayBeAbsent = joined.IsOptional;
+                at = joined;
+                from = at.Alias;
 
                 continue;
             }
 
-            mayBeAbsent |= !reference.IsRequired;
-            var next = SourceAlias.Of(
-                segment.Text,
-                alias,
-                isRoot: row.IsRoot && alias == row.SqlAlias
-            );
+            var next = at.Next(reference);
 
             if (!reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model))
             {
@@ -976,11 +969,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
             var join = ReferenceJoin.Create(
                 context.Entities.ColumnsOf(owner, reference, context.Convention),
-                alias,
-                next,
+                at.Alias,
+                next.Alias,
                 target.Model,
                 target.DefaultSchema,
-                mayBeAbsent,
+                next.MayBeAbsent,
                 context.Convention
             );
 
@@ -990,7 +983,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             }
 
             owner = target;
-            alias = next;
+            at = next;
         }
 
         return null;

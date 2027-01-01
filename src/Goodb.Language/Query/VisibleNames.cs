@@ -83,4 +83,11 @@ internal sealed record VisibleNames(
 }
 
 /// <summary>A reference of the row under an alias of the statement.</summary>
-internal readonly record struct ReferenceOfRow(string OwnerAlias, string Reference);
+/// <param name="OwnerAlias">The alias of the row.</param>
+/// <param name="Reference">The name of the reference.</param>
+/// <param name="MayBeAbsent">Whether the path that follows it may lead to no row.</param>
+internal readonly record struct ReferenceOfRow(
+    string OwnerAlias,
+    string Reference,
+    bool MayBeAbsent
+);

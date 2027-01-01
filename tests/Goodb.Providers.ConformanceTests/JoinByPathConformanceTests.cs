@@ -125,6 +125,72 @@ public sealed class JoinByPathConformanceTests
             .IsEqualTo("1 North,North 1 Bea South|2 South 2 Ada North");
     }
 
+    // What a policy hides, and a row that another tool took away, are missing in the same way.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_row_stays_where_what_its_optional_path_leads_to_is_missing(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await TakeAwaySouthAsync(harness, provider);
+
+        await Assert.That(Text(await session.FirmOfTheBackup())).IsEqualTo("1 Bea -|2 Ada North");
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    (await session.FirmInAShape()).Select(x =>
+                        $"{x.Id} {x.Backup!.Name} {x.Backup.Firm.Staff.Count}"
+                    )
+                )
+            )
+            .IsEqualTo("1 Bea 0|2 Ada 1");
+
+        await Assert.That(Text(await session.StaffOfTheFirm())).IsEqualTo("1 0|2 1");
+    }
+
+    // The row that is there asks for its firm, so the order in which the two are read says nothing.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_path_and_the_row_give_the_same_in_either_order(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await Assert
+            .That(Text(await session.FirmByThePathAndByTheRow()))
+            .IsEqualTo("1 South South|2 North North");
+
+        await TakeAwaySouthAsync(harness, provider);
+
+        await Assert
+            .That(Text(await session.FirmByThePathAndByTheRow()))
+            .IsEqualTo("2 North North");
+
+        await Assert
+            .That(Text(await session.FirmByTheRowAndByThePath()))
+            .IsEqualTo("2 North North");
+
+        await Assert
+            .That(Text(await session.FirmJoinedByThePathAndReadByTheRow()))
+            .IsEqualTo("2 North North");
+
+        await Assert.That(Text(await session.StaffByThePathAndByTheRow())).IsEqualTo("2 1 1");
+
+        await Assert.That(Text(await session.StaffByTheRowAndByThePath())).IsEqualTo("2 1 1");
+    }
+
+    private static Task TakeAwaySouthAsync(ProviderHarness harness, string provider) =>
+        harness.ExecuteAsync(
+            provider == "postgres"
+                ? "SET session_replication_role = replica; DELETE FROM joining.firm WHERE id = 2"
+                : "PRAGMA foreign_keys = OFF; DELETE FROM \"joining.firm\" WHERE id = 2"
+        );
+
     private static async Task<ISession> SeededAsync(ProviderHarness harness)
     {
         var session = await harness.Factory.OpenSessionAsync();

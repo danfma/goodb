@@ -428,13 +428,32 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// Says that the reference of the row under <paramref name="ownerAlias"/> leads to <paramref name="row"/>, which a
     /// <c>join</c> read (120). The first that is said stays.
     /// </summary>
-    public void Follow(string ownerAlias, string reference, RowSymbol row) =>
-        _names = _names.WithFollowed(new ReferenceOfRow(ownerAlias, reference), row);
+    public void Follow(string ownerAlias, string reference, RowSymbol row)
+    {
+        _names = _names.WithFollowed(
+            new ReferenceOfRow(ownerAlias, reference, MayBeAbsent: true),
+            row
+        );
 
-    /// <summary>The row of a <c>join</c> that a reference leads to, or null where it is joined on its own.</summary>
-    public RowSymbol? Following(string ownerAlias, string reference) =>
-        _names.Followed.TryGetValue(new ReferenceOfRow(ownerAlias, reference), out var row)
-            ? row
+        // A path that always leads to a row does not read one that may be missing.
+        if (!row.IsOptional)
+        {
+            _names = _names.WithFollowed(
+                new ReferenceOfRow(ownerAlias, reference, MayBeAbsent: false),
+                row
+            );
+        }
+    }
+
+    /// <summary>
+    /// The row of a <c>join</c> that a reference of <paramref name="owner"/> leads to, or null where it is joined on its own.
+    /// </summary>
+    public PathRow? Following(PathRow owner, ReferenceModel reference) =>
+        _names.Followed.TryGetValue(
+            new ReferenceOfRow(owner.Alias, reference.Name, owner.MayLackRowAfter(reference)),
+            out var row
+        )
+            ? owner.Next(reference, row)
             : null;
 
     public void Declare(string name, LetSymbol let)

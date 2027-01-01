@@ -94,8 +94,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   counts as two.
 - A `join` along a relation ([120](../specs/120-join-by-path/spec.md)) gives its alias to the path, so that `j.owner` reads the row of `o`
   (`VisibleNames.Followed`), only where the two are surely one row. A `left join` with an `on`, or of a reference that is not optional, is
-  not such a place: the alias may be missing where the path has a row, or where a policy hides it, and the path is joined by itself. What reads a path goes through
-  `UnitScope.Follow` and never makes a `JOIN` of its own.
+  not such a place: the alias may be missing where the path has a row, or where a policy hides it, and the path is joined by itself. What reads a path asks
+  `UnitScope.Following` at each reference, and joins it (`PathRow.Next`) only where there is no such row; `UnitScope.Follow` is for the `join` that says it.
+- After `join b in j.backup`, `b` is there and the path through `j.backup` is still optional: `b.company` is an `INNER JOIN` and `j.backup.company` a
+  `LEFT JOIN`, or a policy that hides the company would take the row away. They are two joins, `"b.company"` and `"b?.company"`, as an alias is joined once
+  and the first that is read would decide for both.
 
 ## Columns, types and casts
 

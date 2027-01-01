@@ -43,7 +43,8 @@ FROM "order" "o" LEFT JOIN "order_line" "l" ON "l"."order_id" = "o"."id" AND "l"
   `left join` of a required reference, `j.owner.name` is never null in C#, and a policy that hides the owner would make it so. What was
   read before the `join`, as in a `where` in front of it, has its own `JOIN` too, and so has what a group reads of its rows.
 - **FR-011**: The nullability in C# is that of the path, whatever was joined: `j.backup.name` is optional after `join b in j.backup`, and
-  `b.name` is not.
+  `b.name` is not. So is the `JOIN` of what comes after it: `j.backup.company` is a `LEFT JOIN` and `b.company` an `INNER JOIN`, each with its own alias.
+  Where a policy hides the company, `j.backup.company.name` is null and the row stays, as without the `join`.
 
 ## What is refused
 
