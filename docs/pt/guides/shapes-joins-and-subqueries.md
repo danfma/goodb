@@ -487,6 +487,10 @@ menos `skip` e `take`, que precisam de um parâmetro ou de um número. As linhas
 
 - Uma função do banco é chamada no máximo uma vez, e nenhuma quando nada lê o valor. Com `let t = unaccent(text)` e uma
   `function unaccent` declarada, `where o.name == t` consegue fazer busca pelo índice de `name`.
+- Um valor calculado a partir de um que lê linhas ou chama uma função também é calculado uma vez só, e um índice atende a uma condição
+  com ele, também [sob uma policy](queries.md#o-instante-de-uma-data-e-de-uma-hora). Ele é escrito onde é lido em uma view, entre
+  parênteses sob um `when`, e no SQLite quando lê `now()`. Assim também é, em todo lugar, um que é calculado só a partir de parâmetros:
+  um índice o atende do mesmo jeito, menos um com `??` sob uma policy quando `plan_cache_mode` força planos genéricos.
 - Sem nenhuma linha, `count` e `sum` são 0. `average`, `min` e `max` ficam ausentes, então uma comparação com um deles não
   mantém nenhuma linha.
 - **Entre parênteses**, como em `(let n = new_id() from o in c.orders select { o.id; n })`, é um valor para cada linha ao redor

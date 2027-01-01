@@ -447,7 +447,8 @@ is kept as midnight of the 11th, that instant has the date of the 11th. `(p.unti
 on the 11th too, when it no longer holds.
 
 - The filter uses the index of the instant, where the arguments do not come from the row of that index: a parameter, a literal,
-  a value of the session, or a member of another row, as `p.tenant.tz` here.
+  a value of the session, or a member of another row, as `p.tenant.tz` here. Under a policy, a member of another row is the exception:
+  see below.
 - **Where the clocks change, it is the later of two instants**, on both databases. A time that they skip is read as if they had not
   changed yet: in New York, `02:30` of 2026-03-08 is `03:30` there, 07:30 UTC. A time that they show twice is the second one: `01:30`
   of 2026-11-01 is 06:30 UTC, and not 05:30.
@@ -462,6 +463,42 @@ on the 11th too, when it no longer holds.
 - A `LocalDateTime` is given by its parts, `datetime(v.at.date, v.at.time, tz)`.
 - A `check`, a policy, an index, a key and a `@default` do not take it, because the rules of a zone change: the value would be that
   of the old ones. Store the instant in a member, with `s.until = datetime(day, time, tz)` in a mutation.
+
+**Under a policy, PostgreSQL uses no index for a function of another row.** For a role that a [policy](multi-tenancy.md) holds, it
+evaluates the policy before a function that reads a row, as `datetime(day, "00:00", p.tenant.tz)` does. The filter of `valid_passes` then
+reads all the passes of the tenant and computes the instant for each: over 20,000 rows, half a second and not half a millisecond. The
+result is right, and the build does not warn about it. Name the instants with a `let` [before `from`](shapes-joins-and-subqueries.md#before-from),
+which are two values for the whole query, and the index serves both limits:
+
+<!-- example:goql
+entity Tenant {
+  id: Uuid @primary;
+  tz: String;
+}
+
+entity Pass {
+  id: Uuid @primary;
+  tenant: Tenant;
+  until: DateTime;
+
+  rules {
+    index(tenant, until);
+  }
+}
+-->
+```goql
+query passes_that_end_on(tenant: Tenant, day: Date, next: Date) {
+  let tz = max(from t in Tenant where t.id == tenant.id select t.tz)
+  let begins = datetime(day, "00:00", tz)
+  let finish = datetime(next, "00:00", tz)
+  from p in Pass
+  where p.tenant == tenant && p.until >= begins && p.until < finish
+  select p
+}
+```
+
+Where each row has a zone of its own, compare the day, `(p.until in zone p.tenant.tz).date == day`: the build adds
+[bounds](#the-day-of-an-instant) that the index serves under a policy too.
 
 **Before 0.1.0-alpha.7**, on PostgreSQL alone, two functions of the database give the same instant:
 

@@ -63,7 +63,8 @@ rules of [105](../105-one-syntax/spec.md), after it, and takes the zone of [093]
 
 - **FR-008**: Where it is not read, the error is that of `in zone` there, and says to store the instant in a member.
 - **FR-009**: A filter that compares a stored instant with `datetime(…)` uses its index where the arguments do not come from
-  the row of that index. It needs none of the bounds that the build adds for `(x in zone tz).date` (093, FR-006).
+  the row of that index. Under a policy PostgreSQL does not use it where they come from a joined row, and a `let` before `from` is
+  the way (107, FR-035). It needs none of the bounds that the build adds for `(x in zone tz).date` (093, FR-006).
 
 ## What came of each case
 

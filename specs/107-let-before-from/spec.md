@@ -78,7 +78,8 @@ SQLite takes the same form. The examples have the syntax of [105](../105-one-syn
 
 ## The SQL
 
-- **FR-030**: A value that calls no function of the database and reads no rows is **written in its place**. It has to be:
+- **FR-030**: A value that calls no function of the database, reads no rows and computes nothing from a held value (FR-035) is
+  **written in its place**. It has to be:
   SQLite gives `now()` in a `WITH` the time of its first read, 51 ms later than the `now()` of the same statement in a test
   with a slow reader. In its place it was the same everywhere. A `now()` inside of what is held in a `WITH` keeps that later
   time on SQLite, and the guide says so.
@@ -123,6 +124,17 @@ SQLite takes the same form. The examples have the syntax of [105](../105-one-syn
   name the query before the main `from`, where it reads nothing of the row, or to read it once.
 - **FR-034**: The guide says what FR-032 costs. A filter by the key that stands outside of the named query reads all the
   rows of the query, and no index. So the filter belongs inside the parentheses.
+- **FR-035**: **What is computed from a held value is held too** (#406), as `begins` of `let tz = max(…); let begins =
+  datetime(day, "00:00", tz)`, and `next` of `let next = total + 1`. Under a policy PostgreSQL may run nothing that is computed from a
+  held value before the policy, so a filter by it read every row of the tenant; a held value that is read as it is, is a limit of the
+  index. The rule asks what the value reads, and not which function it calls.
+  - The name of a held value, alone or in parentheses, computes nothing and is that value. A literal, a parameter and what is computed of
+    parameters, the session and `now()` stay in their place (the table below).
+  - In parentheses inside a loop it is held for the statement where it reads no row and calls no function. Under a `when` it is not, since
+    its parameters may not be sent. One that calls a function there follows FR-012 and FR-014, `@pure` or not.
+  - A view writes it in its place (FR-040).
+  - On SQLite a value that reads `now()`, and neither reads rows nor calls a function, stays in its place, for the reason of FR-030. So
+    does what is computed from it.
 
 | Tried, for one value | PostgreSQL 17.12 | SQLite 3.54.1 |
 | --- | --- | --- |
@@ -151,6 +163,27 @@ SQLite takes the same form. The examples have the syntax of [105](../105-one-syn
 
 So nothing is held inside the parentheses. The condition `("c"."id" IS NULL OR TRUE)` of 103 ties a `LATERAL`; in a `WITH`,
 PostgreSQL removed it and gave one value. The row "tied" had the key as a column.
+
+**Under a policy** (#406), forced, for a role that is not the owner: 20,000 rows of one tenant, `index(studio, starts)` and a filter by the
+studio and by two instants that keeps 24 rows. PostgreSQL 16, 17 and 18 gave the same plans. Custom and generic plans were the same but
+where it says.
+
+| The limits are | With the policy | Without |
+| --- | --- | --- |
+| `datetime(day, "00:00", tz)` in place, `tz` held | Filter: the 10,000 rows of the studio, 615 to 768 ms | Index, 0.2 ms |
+| The same, each held | **Index, both limits**, 0.3 ms | Index, 0.3 ms |
+| `datetime(day, "00:00", zone)` of parameters, in place | Index, 0.1 ms | Index, 0.1 ms |
+| The same, each held | Index, 0.1 ms | Index, 0.1 ms |
+| Of parameters, with `? :`, a sum, a regular expression or `now()`, in place | Index | |
+| Of parameters, with `??`, in place | Index; **a forced generic plan filters**. By itself PostgreSQL chose none in 12 runs | |
+| `datetime(day, "00:00", r.studio.tz)`, of the row that is joined | Filter, 490 to 590 ms | Index, 0.2 ms |
+| The same, computed in a `LATERAL` of the studio | Index, 0.2 ms | Index, 0.2 ms |
+
+So what is computed of parameters alone is not held: it would gain nothing, and lose the estimate of a plan that knows the value.
+With no filter by the studio, PostgreSQL 16 and 17 read the table by order for the held limits also without a policy, 1.7 ms and not 1.1:
+the index does not begin with the instant. PostgreSQL 18 searches it.
+
+On SQLite the two forms have the same search. Where 20,000 rows show the value, its function is called once and not 20,000 times.
 
 ## In a view
 
@@ -222,8 +255,14 @@ FROM sale s
 - **SC-014**: A query in parentheses in a view, with a `let` before its `from`, gives what the same query gives outside of a
   view, for a value that calls a function and for one that calls none. A named query in a view has the tags of SC-009.
 
+- **SC-015**: Under a forced policy, the plan has both limits in its `Index Cond` and reads only the rows that the filter keeps, with a
+  custom and with a generic plan. On SQLite the same query searches the index by both.
+
 ## Out of scope
 
+- **The instant of a joined row, computed once for that row** (#406). It needs a step that finds what in a filter reads one joined row
+  alone, computes it beside that row before the other table is read, and keeps the order of the joins, which a `LATERAL` with `OFFSET 0`
+  takes from the planner. The check of the zone alone, made once, leaves the filter outside of the index: 10 ms and not 0.2.
 - **One row of a query as a value**, and a member of it. The language has no such form after `from` either.
 - A `let` of a mutation: it stays a syntax error, and a parameter gives one value to all its statements. No `insert` takes its
   rows from a query today.

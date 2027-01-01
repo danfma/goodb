@@ -44,8 +44,8 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "ca6f7cb6544ac510964ff716137e7ecc95a3ddfdad2ebf20dbc3be7563614989",
-    "code": "ed1fcfd8451288f731b13558c74db2a7f80b4563d9a9e38a8975997308ab6af0"
+    "source": "2d7c916616d425e69d626539c496feba923051124a5c7bb2a12a338d8cbeac23",
+    "code": "7dd6a7db5abf880dd79860335120cca0174e12eda6c624ee856584501e4c00e3"
   },
   "guides/references-and-collections.md": {
     "source": "303d7f5605f5b66a7f5619d9a5765b44c9878da1c703d858ed9cd15d9b9f8f8a",
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "bf3e51d7f02a580a9ff8597a94665c695bb547dc5506a586629a85363d8e5ea7",
+    "source": "886d72e3b945a753aabf7c7a73f3dd74bb35283494432faeba7d3b209b5ee321",
     "code": "d5e6c0290e0974418de400cdc009c4d40f97fa826748b170346f392834076b1a"
   },
   "guides/testing.md": {

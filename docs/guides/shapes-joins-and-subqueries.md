@@ -487,6 +487,10 @@ or an expression of these. It reads no row of the `from` below it. Every clause 
 
 - A function of the database is called at most once, and not at all when nothing reads the value. With
   `let t = unaccent(text)` and a declared `function unaccent`, `where o.name == t` can search the index of `name`.
+- A value that is computed from one that reads rows or calls a function is computed once too, and an index serves a condition with it,
+  also [under a policy](queries.md#the-instant-of-a-date-and-a-time). It is written where it is read in a view, in parentheses under a
+  `when`, and on SQLite where it reads `now()`. So is, everywhere, one that is computed from parameters alone: an index serves it too, but
+  for one with `??` under a policy where `plan_cache_mode` forces generic plans.
 - Of no rows, `count` and `sum` are 0. `average`, `min` and `max` are missing, so a comparison with one keeps no row.
 - **In parentheses**, as in `(let n = new_id() from o in c.orders select { o.id; n })`, it is one value for each row around
   the parentheses, whether the query reads that row or not. So it is in `count(let n = … from …)`.

@@ -119,6 +119,16 @@
 - **Migrations**: an exclusion over `daterange(a, b, '[]')` that a `sql` block made is taken by `adopt postgres::no_overlap(…, includes_end:
   true)`. One over `daterange(a, b + 1)` is another one. A change from one rule to the other is a `remove` and an `add`.
 - The editors complete the option. The grammars read it as they were.
+
+### Fixed — a `let` before `from` that is computed from another one is one value, also under a policy (107, #406)
+
+- `let begins = datetime(day, "00:00", tz)`, where `tz` is a `let` that reads rows or calls a function, was written again at each place
+  that read it. Under a policy PostgreSQL then searched no index by it and computed it for each row of the tenant: over 20,000 rows, 0.7 s
+  and not 0.3 ms. It is computed once now, in the `WITH` of the statement, and the index serves the filter. So is any value that is
+  computed from such a `let`, as `total + 1`, and one in the parentheses of a query inside.
+- The SQL of these queries changes, and their results do not. A `let` of parameters alone, and one of a view, have the SQL that they had.
+- The guide of `datetime` says what a policy does to a filter that calls a function of another row, and how to write it.
+
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the

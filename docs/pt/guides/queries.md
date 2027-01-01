@@ -447,7 +447,7 @@ meia-noite do dia 11, esse instante tem a data do dia 11. `(p.until in zone tz).
 dia 11, quando ela já não vale.
 
 - O filtro usa o índice do instante, quando os argumentos não vêm da linha desse índice: um parâmetro, um literal, um valor da
-  sessão ou um membro de outra linha, como `p.tenant.tz` aqui.
+  sessão ou um membro de outra linha, como `p.tenant.tz` aqui. Sob uma policy, o membro de outra linha é a exceção: veja abaixo.
 - **Onde os relógios mudam, é o mais tarde de dois instantes**, nos dois bancos. Uma hora que eles pulam é lida como se ainda não
   tivessem mudado: em Nova York, `02:30` de 2026-03-08 é `03:30` lá, 07:30 UTC. Uma hora que eles mostram duas vezes é a segunda:
   `01:30` de 2026-11-01 é 06:30 UTC, e não 05:30.
@@ -462,6 +462,43 @@ dia 11, quando ela já não vale.
 - Um `LocalDateTime` é dado por suas partes, `datetime(v.at.date, v.at.time, tz)`.
 - Um `check`, uma policy, um índice, uma chave e um `@default` não o aceitam, porque as regras de um fuso mudam: o valor seria o
   das regras antigas. Guarde o instante em um membro, com `s.until = datetime(day, time, tz)` em uma mutation.
+
+**Sob uma policy, o PostgreSQL não usa índice para uma função de outra linha.** Para um papel que uma [policy](multi-tenancy.md)
+alcança, ele avalia a policy antes de uma função que lê uma linha, como `datetime(day, "00:00", p.tenant.tz)`. O filtro de
+`valid_passes` lê então todos os passes do tenant e calcula o instante para cada um: em 20.000 linhas, meio segundo em vez de meio
+milissegundo. O resultado está certo, e o build não avisa. Dê nome aos instantes com um `let`
+[antes de `from`](shapes-joins-and-subqueries.md#antes-de-from), que são dois valores para a consulta inteira, e o índice atende aos dois
+limites:
+
+<!-- example:goql
+entity Tenant {
+  id: Uuid @primary;
+  tz: String;
+}
+
+entity Pass {
+  id: Uuid @primary;
+  tenant: Tenant;
+  until: DateTime;
+
+  rules {
+    index(tenant, until);
+  }
+}
+-->
+```goql
+query passes_that_end_on(tenant: Tenant, day: Date, next: Date) {
+  let tz = max(from t in Tenant where t.id == tenant.id select t.tz)
+  let begins = datetime(day, "00:00", tz)
+  let finish = datetime(next, "00:00", tz)
+  from p in Pass
+  where p.tenant == tenant && p.until >= begins && p.until < finish
+  select p
+}
+```
+
+Quando cada linha tem um fuso próprio, compare o dia, `(p.until in zone p.tenant.tz).date == day`: o build acrescenta
+[limites](#o-dia-de-um-instante) que o índice atende também sob uma policy.
 
 **Antes da 0.1.0-alpha.7**, só no PostgreSQL, duas funções do banco dão o mesmo instante:
 
