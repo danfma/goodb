@@ -365,7 +365,9 @@ public sealed class LetBeforeFromConformanceTests
             await Assert.That(row.Rows.Select(Text).SequenceEqual(kept.Select(Text))).IsTrue();
         }
 
-        static string Text<T>(T row) => row!.ToString()![row.ToString()!.IndexOf('{')..];
+        // The record of each query is another one, and the text of a list does not say what it has.
+        static string Text(object row) =>
+            System.Text.Json.JsonSerializer.Serialize(row, row.GetType());
     }
 
     [Test]
@@ -544,20 +546,24 @@ public sealed class LetBeforeFromConformanceTests
         var at = new DateTime(2026, 3, 1, 10, 20, 30, 123, DateTimeKind.Utc).AddTicks(4560);
         var day = new DateOnly(2026, 3, 1);
         var key = Guid.Parse("0191f0a0-0000-7000-8000-00000000abcd");
+        var note = "a \"b\" \\ é\n";
+        var raw = "{\"a\": [1, \"x\"]}";
 
-        await session.AddKept(1, 9.5m, 0.1 + 0.2, at, day, key, null, true, long.MaxValue);
         await session.AddKept(
-            2,
-            10m,
-            1.0 / 3,
+            1,
+            9.5m,
+            0.1 + 0.2,
             at,
             day,
             key,
-            "a \"b\" \\ é\n",
-            false,
-            long.MinValue
+            null,
+            true,
+            long.MaxValue,
+            raw,
+            [3, 1]
         );
-        await session.AddKept(3, 100.5m, double.MaxValue, at, day, key, "", true, 0);
+        await session.AddKept(2, 10m, 1.0 / 3, at, day, key, note, false, long.MinValue, null, []);
+        await session.AddKept(3, 100.5m, double.MaxValue, at, day, key, "", true, 0, "null", [7]);
     }
 
     // Each row has the same tags in both places, in whatever order.

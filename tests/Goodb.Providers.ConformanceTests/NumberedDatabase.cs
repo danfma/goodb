@@ -35,6 +35,7 @@ internal sealed class NumberedDatabase(ProviderHarness harness, ISessionFactory?
                         {
                             connection.CreateFunction("calls_next_number", () => made!.Next());
                             connection.CreateFunction("calls_next_after", (long _) => made!.Next());
+
                             connection.CreateFunction(
                                 "calls_next_named",
                                 (string _) => made!.Next()

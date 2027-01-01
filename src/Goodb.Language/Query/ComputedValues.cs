@@ -91,11 +91,11 @@ internal sealed class ComputedValues(
         IReadOnlyList<SqlJoin> joins
     )
     {
-        EquatableArray<ColumnExpr> key = root is null ? [] : KeyOfTheRows();
-        EquatableArray<ColumnExpr> around =
-        [
+        var key = root is null ? new EquatableArray<ColumnExpr>([]) : KeyOfTheRows();
+
+        var around = new EquatableArray<ColumnExpr>([
             .. scope.LoopsAround.SelectMany(x => x.Key).Distinct(),
-        ];
+        ]);
 
         // A plan keeps what a query gave for as long as nothing that it reads changes, wherever in it a function is called.
         var tied = TiedTo(

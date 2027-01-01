@@ -390,6 +390,27 @@ public sealed class LetBeforeFromTests
             .IsEmpty();
     }
 
+    // Each is written wherever it is read, so they double.
+    [Test]
+    [Arguments(
+        "query q(p: Int) { let v0 = p + p; LETS from s in Sale where s.id > v17 select { s.id } }"
+    )]
+    [Arguments("view Part { let v0 = 1 + 1; LETS from s in Sale select { s.id; v17 } }")]
+    [Arguments(
+        "view Part { let v0 = sum(from s in Sale select s.id); LETS from s in Sale select { s.id; v17 } }"
+    )]
+    [Arguments(
+        "query q() { from c in Customer select { c.id; n = count(let v0 = c.id + 1 LETS from s in Sale where s.id > v17) } }"
+    )]
+    public async Task What_is_written_too_often_is_refused_before_it_is_written(string unit)
+    {
+        var lets = Enumerable.Range(1, 17).Select(x => $"let v{x} = v{x - 1} + v{x - 1}");
+        var said = Said(unit.Replace("LETS", "\n" + string.Join("\n", lets) + "\n"));
+
+        await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+        await Assert.That(said[0].Message).Contains("a query has at most 65536 parts");
+    }
+
     [Test]
     public async Task What_is_wrong_in_rows_that_are_held_is_all_that_is_said() =>
         await Assert

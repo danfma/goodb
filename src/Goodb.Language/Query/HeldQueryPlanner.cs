@@ -33,10 +33,10 @@ internal sealed class HeldQueryPlanner(
     CollectionPlanner collections
 )
 {
-    private readonly List<SqlJoin> _joins = [];
-
     private const string PlaceColumn = "__place";
     private const string RowsAlias = "__rows";
+
+    private readonly List<SqlJoin> _joins = [];
 
     /// <summary>The query that reads the rows, or <see langword="null"/> after reporting what is wrong with them.</summary>
     /// <param name="name">The name of the query.</param>
@@ -98,7 +98,7 @@ internal sealed class HeldQueryPlanner(
         var columns = members.Select(x => new CombinedColumn(x.Name, x.Stored)).ToList();
         var row = CombinedRow.Of(query.Alias, members, context.Module);
 
-        return Held(name, why, written, block, columns, row, Reading(query, members));
+        return ReadingHeld(name, why, written, block, columns, row, Reading(query, members));
     }
 
     private SubqueryExpression? HoldRowsOfAnEntity(
@@ -140,7 +140,7 @@ internal sealed class HeldQueryPlanner(
             new Selection(items, [], []) { Distinct = written.Query.Select.Distinct }
         );
 
-        return Held(
+        return ReadingHeld(
             name,
             why,
             written,
@@ -151,7 +151,7 @@ internal sealed class HeldQueryPlanner(
         );
     }
 
-    private SubqueryExpression? Held(
+    private SubqueryExpression? ReadingHeld(
         string name,
         string why,
         SubqueryExpression written,

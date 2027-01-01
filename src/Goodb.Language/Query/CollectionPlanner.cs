@@ -182,7 +182,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     /// <summary>Computes the value once for the statement (107), and reads it from there.</summary>
-    public Operand Hold(string name, Operand value)
+    public Operand HoldValue(string name, Operand value)
     {
         // What is only checked is in no statement.
         var rows = scope.IsReadApart ? "$" + name : context.ComputedAlias(name);
@@ -203,7 +203,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     /// <summary>Computes the rows of a query once for the statement (107), and gives the query that reads them.</summary>
-    public SubqueryExpression? Hold(
+    public SubqueryExpression? HoldRows(
         string name,
         SubqueryExpression query,
         FunctionExpression call

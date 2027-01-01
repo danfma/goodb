@@ -1986,7 +1986,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         if (!IsInLoop && SqlInspect.MayChange(value.Sql) && (calls || !unit.IsOfAView))
         {
-            return Collections!.Hold(let.Name, value);
+            return Collections!.HoldValue(let.Name, value);
         }
 
         if (calls)

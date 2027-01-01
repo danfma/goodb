@@ -297,9 +297,11 @@ entity Kept {
   note: String?
   is_open: Bool
   far: Long
+  raw: JsonText?
+  marks: List<Int>
 }
 
-mutation add_kept(id: Int, amount: Decimal, exact: Double, at: DateTime, day: Date, key: Uuid, note: String?, is_open: Bool, far: Long) {
+mutation add_kept(id: Int, amount: Decimal, exact: Double, at: DateTime, day: Date, key: Uuid, note: String?, is_open: Bool, far: Long, raw: JsonText?, marks: List<Int>) {
   insert Kept k {
     k.id = id
     k.amount = amount
@@ -310,20 +312,22 @@ mutation add_kept(id: Int, amount: Decimal, exact: Double, at: DateTime, day: Da
     k.note = note
     k.is_open = is_open
     k.far = far
+    k.raw = raw
+    k.marks = marks
   }
 }
 
-query kept() { from k in Kept order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far } }
+query kept() { from k in Kept order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far; k.raw; k.marks } }
 
 query kept_of_each_owner() {
   from o in Owner
-  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far })
+  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far; k.raw; k.marks })
   order by o.id
   select { o.id; rows; n = count(rows) }
 }
 
 query kept_for_the_query() {
-  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far })
+  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far; k.raw; k.marks })
   from o in Owner
   order by o.id
   select { o.id; rows; n = count(rows) }

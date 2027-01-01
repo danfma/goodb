@@ -66,7 +66,7 @@ internal sealed class LetsBeforePlanner(
         }
 
         // What is only checked holds nothing. What could not be held is an error already, and stays a collection.
-        return !scope.IsReadApart && collections.Hold(let.Name, query, call) is { } held
+        return !scope.IsReadApart && collections.HoldRows(let.Name, query, call) is { } held
             ? named with
             {
                 Collection = held,

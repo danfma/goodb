@@ -69,7 +69,9 @@ internal sealed class QueryLimits
         foreach (var let in block.LetsBefore)
         {
             var value = Read(let.Value, names);
-            total = total.Beside(Name(let, value, uses[let].Reads, isGrouped, names, []));
+
+            // It may be written wherever it is read, which is known only when it is planned.
+            total = total.Beside(Name(let, value, uses: 0, isGrouped, names, []));
         }
 
         if (
