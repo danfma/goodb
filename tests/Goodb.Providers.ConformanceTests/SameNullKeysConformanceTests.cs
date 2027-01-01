@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.SameNullKeys;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -398,19 +399,57 @@ public sealed class SameNullKeysConformanceTests
         await Assert.That(log).DoesNotContain("Seq Scan on house_menu");
     }
 
+    // The statements that the session sent, on its own connection, which has the collation and the functions of Goodb.
     [Test]
-    public async Task Sqlite_finds_the_row_by_the_index()
+    [Arguments(false, "<expr>=? AND <expr>=? AND week=? AND <expr>=? AND <expr>=?")]
+    // Whether the price is missing, the last of the key, is compared after the search: it tells a zero from no price alone.
+    [Arguments(true, "<expr>=? AND <expr>=? AND week=? AND <expr>=?")]
+    public async Task Sqlite_finds_the_kept_row_by_the_index(bool ofAList, string searched)
     {
         await using var harness = await ProviderHarness.CreateAsync("sqlite");
-        await using var connection = new SqliteConnection(harness.ConnectionString);
-        await connection.OpenAsync();
-        connection.CreateCollation("goodb_decimal", string.CompareOrdinal);
+        using var log = new RecordedLog();
+        var opened = new List<SqliteConnection>();
 
-        var keep = KeptRowSql();
+        await using var factory = GoodbSqlite.CreateSessionFactory(
+            harness.ConnectionString,
+            new SqliteOptions { LoggerFactory = log, ConfigureConnection = opened.Add }
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.AddRoom(7);
+        await session.Save(1, null, 1, null, "house");
+        log.Clear();
+
+        var kept = ofAList
+            ? (await session.KeepAll([new(2, null, 1, null, "x", 1)])).Single()
+            : await session.Keep(2, null, 1, null, "x");
+
+        await Assert.That(kept.Id).IsEqualTo(1);
+
+        // The one that reads the row follows the insert.
+        var read = log.Entries.Last(x => x.Properties.ContainsKey("Sql")).Sql;
+        await Assert.That(read).StartsWith("SELECT ");
+
+        var plan = await PlanAsync(opened[^1], read);
+
+        var reads = plan.Where(x => Regex.IsMatch(x, "^(SCAN|SEARCH) (__t|same_null_keys)"));
+
+        await Assert
+            .That(reads.Single())
+            .StartsWith("SEARCH ")
+            .And.EndsWith($" ({searched})")
+            .Because(string.Join('\n', plan));
+    }
+
+    private static async Task<IReadOnlyList<string>> PlanAsync(
+        SqliteConnection connection,
+        string sql
+    )
+    {
         await using var command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + keep;
+        command.CommandText = "EXPLAIN QUERY PLAN " + sql;
 
-        foreach (var name in Regex.Matches(keep, "@p\\d+").Select(x => x.Value).Distinct())
+        foreach (var name in Regex.Matches(sql, "@p\\d+").Select(x => x.Value).Distinct())
         {
             command.Parameters.AddWithValue(name, DBNull.Value);
         }
@@ -423,18 +462,8 @@ public sealed class SameNullKeysConformanceTests
             plan.Add(reader.GetString(3));
         }
 
-        await Assert.That(plan.Single()).StartsWith("SEARCH same_null_keys.house_menu USING");
-
-        await Assert
-            .That(plan.Single())
-            .Contains("<expr>=? AND <expr>=? AND week=? AND <expr>=? AND <expr>=?");
+        return plan;
     }
-
-    // By the conditions of the generated 'keep', the form of each of which SameNullKeysTests holds.
-    private static string KeptRowSql() =>
-        "SELECT \"id\" FROM \"same_null_keys.house_menu\" WHERE "
-        + "(ifnull(\"price\", '0') COLLATE goodb_decimal = ifnull(@p4, '0') COLLATE goodb_decimal AND (\"price\" IS NULL) = (@p4 IS NULL)) "
-        + "AND (ifnull(\"room_id\", '') = ifnull(@p2, '') AND (\"room_id\" IS NULL) = (@p2 IS NULL)) AND \"week\" = @p3";
 
     private static async Task<ISession> OpenWithRoomsAsync(ProviderHarness harness)
     {
