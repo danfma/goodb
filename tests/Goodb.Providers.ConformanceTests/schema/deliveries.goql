@@ -30,6 +30,19 @@ entity Delivery {
   labels: Set<String>(table: "delivery_labels")
 }
 
+scalar Signer extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+
+# Beside its references, members whose values are not read as the column gives them.
+entity Voucher {
+  id: Int @primary
+  depot: Depot
+  returned_to: Depot?
+  marks: Set<String>
+  signer: Signer
+  signed_at: LocalDateTime
+  note: String?
+}
+
 mutation add_depot(id: Int, name: String, code: String) {
   insert Depot d { d.id = id; d.name = name; d.code = code }
 }
@@ -195,4 +208,32 @@ mutation move_spares(source: Int, spare: Bay) {
     with held = (update Delivery d where d.id == source set { d.weight = 7 } returning one d.spare)
     update Delivery d where d.bay == held set { d.spare = spare }
   }
+}
+
+mutation add_voucher(id: Int, depot: Depot, returned_to: Depot?, marks: Set<String>, signer: Signer, signed_at: LocalDateTime, note: String?) {
+  insert Voucher r {
+    r.id = id
+    r.depot = depot
+    r.returned_to = returned_to
+    r.marks = marks
+    r.signer = signer
+    r.signed_at = signed_at
+    r.note = note
+  }
+  returning { r.returned_to; r.marks; r.signer; r.signed_at; r.note; r.depot.id }
+}
+
+mutation note_voucher(id: Int, note: String?) {
+  update Voucher r where r.id == id set { r.note = note }
+  returning one { r.note; r.signed_at; r.signer; r.marks; r.returned_to }
+}
+
+mutation drop_vouchers() {
+  delete Voucher r where r.id > 0 returning { r.depot; r.marks; r.signer; r.signed_at; r.note }
+}
+
+query vouchers() {
+  from r in Voucher
+  order by r.id
+  select { r.returned_to; r.marks; r.signer; r.signed_at; r.note; r.depot.id }
 }

@@ -3396,3 +3396,4 @@ create entity Delivery {
   id: Int @primary; tenant_id: Int; depot: Depot; fallback: Depot?; named: Depot by (code)
   bay: Bay by (tenant_id shared, row, seat); spare: Bay? by (tenant_id shared, row, seat); weight: Int; labels: Set<String>(table: "delivery_labels")
 }
+create entity Voucher { id: Int @primary; depot: Depot; returned_to: Depot?; marks: Set<String>; signer: String; signed_at: LocalDateTime; note: String? }

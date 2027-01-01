@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Deliveries;
 using Goodb.Providers.ConformanceTests.Schema.Isolation;
+using Goodb.UserTypes.Domain;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -196,6 +197,72 @@ public sealed class ReturnedReferenceConformanceTests
         await Assert
             .That(await session.CopyReferences(12, 10))
             .IsEqualTo(new CopyReferencesResult(null, Second, null));
+    }
+
+    // One reference in the list has the whole of it read as a 'select' reads it, whatever the other members hold.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_stands_beside_a_reference_keeps_its_value(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        var signer = Email.From("ann@example.org");
+        var at = new DateTime(2026, 3, 4, 5, 6, 7, 890, DateTimeKind.Unspecified);
+        var marks = new HashSet<string> { "dry", "cold, \"wet\"" };
+
+        var full = await session.AddVoucher(1, First, Second, marks, signer, at, "left");
+        var bare = await session.AddVoucher(
+            2,
+            Second,
+            null,
+            new HashSet<string>(),
+            signer,
+            at,
+            null
+        );
+
+        await Assert.That(full.Marks).IsEquivalentTo(marks);
+        await Assert.That(bare.Marks).IsEmpty();
+
+        await Assert
+            .That((full.ReturnedTo, full.Signer, full.SignedAt, full.Note, full.Id))
+            .IsEqualTo((Second, signer, at, "left", 1));
+
+        await Assert
+            .That((bare.ReturnedTo, bare.Signer, bare.SignedAt, bare.Note, bare.Id))
+            .IsEqualTo((null, signer, at, null, 2));
+
+        var read = await session.Vouchers();
+
+        foreach (var (selected, returned) in read.Zip([full, bare]))
+        {
+            await Assert.That(selected.Marks).IsEquivalentTo(returned.Marks);
+
+            await Assert
+                .That((selected.ReturnedTo, selected.Signer, selected.SignedAt, selected.Note))
+                .IsEqualTo(
+                    (returned.ReturnedTo, returned.Signer, returned.SignedAt, returned.Note)
+                );
+        }
+
+        var cleared = (await session.NoteVoucher(1, null))!;
+
+        await Assert.That(cleared.Marks).IsEquivalentTo(marks);
+
+        await Assert
+            .That((cleared.Note, cleared.SignedAt, cleared.Signer, cleared.ReturnedTo))
+            .IsEqualTo((null, at, signer, Second));
+
+        var dropped = (await session.DropVouchers()).OrderBy(x => x.Depot.Id).ToList();
+
+        await Assert.That(dropped[0].Marks).IsEquivalentTo(marks);
+        await Assert.That(dropped[1].Marks).IsEmpty();
+
+        await Assert
+            .That(dropped.Select(x => (x.Depot, x.Signer, x.SignedAt, x.Note)))
+            .IsEquivalentTo([(First, signer, at, (string?)null), (Second, signer, at, null)]);
     }
 
     // The key that is missing meets no row, and so no row has a tenant that the other key is not of.
