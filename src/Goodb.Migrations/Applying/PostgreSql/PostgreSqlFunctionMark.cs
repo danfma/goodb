@@ -105,7 +105,8 @@ internal sealed record PostgreSqlFunctionMark(string Signature, bool IsVolatile,
             WHERE p.prokind IN ('f', 'w')
               AND CASE WHEN exact.oid IS NOT NULL THEN p.oid = exact.oid
                   ELSE p.proname = {PostgreSqlText.Literal(name.Name)} AND {isInSchema}
-                    AND {parameters.Count} BETWEEN p.pronargs - p.pronargdefaults AND p.pronargs END
+                    AND {parameters.Count} >= p.pronargs - p.pronargdefaults
+                    AND ({parameters.Count} <= p.pronargs OR p.provariadic <> 0) END
             ORDER BY 1
             """;
     }

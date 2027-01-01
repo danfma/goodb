@@ -112,7 +112,7 @@ internal sealed class PlanningContext(
             .FirstOrDefault(x => entities.Functions.ImpureFunctionsOf(x, module).Any());
 
     /// <summary>The functions whose <c>@pure</c> would let a query be written wherever it is read (111).</summary>
-    public IReadOnlyList<string> KeptByPure(Expression expression) =>
+    public IReadOnlyList<string> ImpureFunctionsIn(Expression expression) =>
         [
             .. expression
                 .DescendantsAndSelf()

@@ -123,6 +123,7 @@ public sealed class PureFunctionTests
     public async Task Where_it_has_no_place_it_is_written_where_it_is_read(string unit)
     {
         await Assert.That(Said(unit.Replace("CALL", "tax(7)"))).IsEmpty();
+
         await Assert
             .That(Statements(unit.Replace("CALL", "tax(7)")))
             .Contains(x => x.Contains("\"tax\"("));
@@ -230,7 +231,7 @@ public sealed class PureFunctionTests
 
     private static string Query(string body) =>
         Statements($"query q() {{ {body} }}")
-            .First(x => x.Contains("SELECT") && x.Contains("tax\"(") || x.Contains("\"next\"("));
+            .First(x => x.Contains("SELECT") && (x.Contains("tax\"(") || x.Contains("\"next\"(")));
 
     private static string View(string body) =>
         Statements($"view Taxes {{ {body} }}").First(x => x.Contains("tax\"("));

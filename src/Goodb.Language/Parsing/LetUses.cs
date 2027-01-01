@@ -49,7 +49,8 @@ internal sealed class LetUses
     /// <param name="block">The block.</param>
     /// <param name="readsOf">How often a call reads each of its arguments (103), or null where it is of the database.</param>
     /// <param name="mayChange">
-    /// Whether an expression calls a function of the database, so that the rows of a query that is read twice are held (107).
+    /// Whether an expression calls a function of the database without <c>@pure</c>, so that the rows of a query that is read
+    /// twice are held (107, 111).
     /// </param>
     public static IReadOnlyDictionary<LetClause, LetUse> Of(
         QueryBlockModel block,

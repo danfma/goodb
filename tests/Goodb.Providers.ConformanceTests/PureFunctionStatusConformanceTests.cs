@@ -23,6 +23,7 @@ public sealed class PureFunctionStatusConformanceTests
         CREATE FUNCTION public.plain(integer) RETURNS integer LANGUAGE sql AS 'SELECT $1';
         CREATE FUNCTION shop.mixed(bigint) RETURNS integer LANGUAGE sql STABLE AS 'SELECT 1';
         CREATE FUNCTION shop.mixed(numeric) RETURNS integer LANGUAGE sql AS 'SELECT 1';
+        CREATE FUNCTION shop.most(integer, VARIADIC integer[]) RETURNS integer LANGUAGE sql AS 'SELECT $1';
         CREATE EXTENSION unaccent;
         """;
 
@@ -37,6 +38,11 @@ public sealed class PureFunctionStatusConformanceTests
     [Arguments("plain(a: Int): Int = \"plain\"", "plain", "public.plain(integer)")]
     // The database converts the argument, so it is the one of the name that takes as many.
     [Arguments("tax(a: Short): Int = \"shop.tax\"", "tax", "shop.tax(integer)")]
+    [Arguments(
+        "most(a: Int, b: Int, c: Int): Int = \"shop.most\"",
+        "most",
+        "shop.most(integer, integer[])"
+    )]
     public async Task The_line_that_it_gives_ends_the_warning(
         string declaration,
         string name,

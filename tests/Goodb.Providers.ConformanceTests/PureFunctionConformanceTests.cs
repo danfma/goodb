@@ -38,6 +38,7 @@ public sealed class PureFunctionConformanceTests
                 ])
             )
             .IsTrue();
+
         await Assert.That(anew.SequenceEqual(pure)).IsTrue();
     }
 
@@ -53,6 +54,7 @@ public sealed class PureFunctionConformanceTests
         var pure = (await session.PurelyRowsOfEachOwner())
             .Select(x => $"{x.Id} {x.N} {x.Most} {string.Join(',', x.Ids)}")
             .ToList();
+
         var anew = (await session.AnewRowsOfEachOwner())
             .Select(x => $"{x.Id} {x.N} {x.Most} {string.Join(',', x.Ids)}")
             .ToList();
@@ -60,6 +62,7 @@ public sealed class PureFunctionConformanceTests
         await Assert
             .That(pure.SequenceEqual(["1 2 4 2,4", "2 1 6 6", "3 1 8 8", "4 1 10 10"]))
             .IsTrue();
+
         await Assert.That(anew.SequenceEqual(pure)).IsTrue();
     }
 
@@ -94,6 +97,7 @@ public sealed class PureFunctionConformanceTests
         await Assert
             .That(pure.SequenceEqual([(1, 5, 4), (2, 5, 3), (3, 5, 2), (4, 5, 1), (5, 5, 0)]))
             .IsTrue();
+
         await Assert.That(anew.SequenceEqual(pure)).IsTrue();
     }
 
@@ -155,6 +159,7 @@ public sealed class PureFunctionConformanceTests
         using var all = Assert.Multiple();
 
         var squares = await session.PurelyOnASide();
+
         await Assert
             .That(squares.Select(x => x.Square).SequenceEqual([0, 0, 36, 64, 100]))
             .IsTrue();

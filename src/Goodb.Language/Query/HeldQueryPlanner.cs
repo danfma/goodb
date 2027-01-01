@@ -222,7 +222,7 @@ internal sealed class HeldQueryPlanner(
                 DiagnosticDescriptors.ArgumentNotHeld,
                 written.Location,
                 $"{why}; they cannot be computed once for each row around it here. Name the query before the main 'from', where it reads nothing of the row, or read '{name}' once"
-                    + PureAdvice.For(context.KeptByPure(written))
+                    + PureAdvice.For(context.ImpureFunctionsIn(written))
             );
 
             return null;
