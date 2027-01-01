@@ -36,6 +36,7 @@ internal sealed class NumberedDatabase(ProviderHarness harness, ISessionFactory?
                         ConfigureConnection = connection =>
                         {
                             connection.CreateFunction("calls_next_number", () => made!.Next());
+
                             connection.CreateFunction(
                                 "calls_doubled",
                                 (long value) => value * 2,
