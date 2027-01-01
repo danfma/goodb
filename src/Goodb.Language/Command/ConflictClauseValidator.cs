@@ -19,12 +19,18 @@ internal sealed class ConflictClauseValidator(
     EntityCatalog entities,
     NamingConvention convention,
     string module,
+    ConflictTargets targets,
     bool isBound = false,
     bool isPreceding = false
 )
 {
     private readonly EntityModel _entity = root.Model;
     private readonly WrittenColumns _columns = new(root, entities, convention);
+
+    // Null without 'matched by', which is any key.
+    private readonly ConflictTarget? _target = conflict.IsForAnyKey
+        ? null
+        : targets.Of(conflict, root);
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
         conflict is { IsForAnyKey: true, IsIgnore: false }
@@ -66,27 +72,19 @@ internal sealed class ConflictClauseValidator(
     /// Whether the target names nothing, which <see cref="Problems"/> leaves unsaid when it is the declaration of the
     /// index that is wrong.
     /// </summary>
-    public bool NamesNothing() => Refusal() is not null;
+    public bool NamesNothing() => _target is ConflictTarget.Refused;
 
-    private IReadOnlyList<DiagnosticInfo> Target() => Refusal()?.Problems ?? [];
-
-    private ConflictTarget.Refused? Refusal() =>
-        conflict.IsForAnyKey
-            ? null
-            : ConflictTarget.Of(command.Name, conflict, root, entities, convention)
-                as ConflictTarget.Refused;
+    private IReadOnlyList<DiagnosticInfo> Target() =>
+        (_target as ConflictTarget.Refused)?.Problems ?? [];
 
     // NULL meets no row, so each call of an 'update … matched by' would insert one more (083), unless two nulls are one
     // value to the 'unique' (101).
-    private IEnumerable<DiagnosticInfo> MissingKeyValues()
-    {
-        var target = ConflictTarget.Of(command.Name, conflict, root, entities, convention);
-
-        return command
+    private IEnumerable<DiagnosticInfo> MissingKeyValues() =>
+        command
             .Assignments.Take(conflict.MatchedByAssignmentCount)
             .Where(x =>
                 MayBeMissing(x.Value)
-                && !target.MeetsWhenMissing(x.WrittenTarget, root, entities, convention)
+                && _target?.MeetsWhenMissing(x.WrittenTarget, root, entities, convention) != true
             )
             .Select(x =>
                 ReportAt(
@@ -96,7 +94,6 @@ internal sealed class ConflictClauseValidator(
                     ConflictClause.MissingKeyValue(x.WrittenTarget)
                 )
             );
-    }
 
     // What a 'with' binding holds is for WithBindingValidator to tell.
     private bool MayBeMissing(CommandValue value) =>
@@ -141,7 +138,7 @@ internal sealed class ConflictClauseValidator(
         if (
             command.Rows is null
             || command.LeavesAssignmentsOut
-            || conflict.IsForAnyKey
+            || _target is null
             || conflict.IsIgnore
         )
         {
@@ -156,9 +153,9 @@ internal sealed class ConflictClauseValidator(
             .Distinct()
             .ToList();
 
-        var leftOut = ConflictTarget
-            .Of(command.Name, conflict, root, entities, convention)
-            .SameNulls.FirstOrDefault(x => !written.Any(y => _columns.Writes(y, [x.Column!])));
+        var leftOut = _target.SameNulls.FirstOrDefault(x =>
+            !written.Any(y => _columns.Writes(y, [x.Column!]))
+        );
 
         if (leftOut is not null)
         {
@@ -378,14 +375,12 @@ internal sealed class ConflictClauseValidator(
     // A partial index or an optional member in the target may not conflict, so a join by the target cannot match it (080).
     private IEnumerable<DiagnosticInfo> UnreliableTargetInList()
     {
-        var resolved = ConflictTarget.Of(command.Name, conflict, root, entities, convention);
-
-        if (resolved is ConflictTarget.Refused)
+        if (_target is ConflictTarget.Refused)
         {
             yield break;
         }
 
-        if (resolved is ConflictTarget.PartialIndex)
+        if (_target is ConflictTarget.PartialIndex)
         {
             yield return Report(
                 DiagnosticDescriptors.ConflictTargetUnreliableInList,
@@ -397,7 +392,7 @@ internal sealed class ConflictClauseValidator(
         }
 
         // Two items without the member meet one row there, as two with one value do.
-        if (resolved is ConflictTarget.WholeIndex)
+        if (_target is ConflictTarget.WholeIndex)
         {
             yield break;
         }

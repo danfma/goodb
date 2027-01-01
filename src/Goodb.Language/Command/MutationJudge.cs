@@ -193,6 +193,8 @@ internal static class MutationJudge
             };
         });
 
+        var targets = new ConflictTargets(command.Name, entities, convention);
+
         var isRight = ValidateStatements(
             command,
             root,
@@ -200,6 +202,7 @@ internal static class MutationJudge
             entities,
             convention,
             settings.RunsOnSqliteAlone,
+            targets,
             found
         );
 
@@ -207,7 +210,15 @@ internal static class MutationJudge
 
         var planned =
             isRight && expandedOk
-                ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
+                ? MutationPlanner.Plan(
+                    command,
+                    module,
+                    entities,
+                    convention,
+                    targets,
+                    diagnostics,
+                    names
+                )
                 : null;
 
         if (
@@ -278,6 +289,7 @@ internal static class MutationJudge
         EntityCatalog entities,
         NamingConvention convention,
         bool runsOnSqliteAlone,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -288,6 +300,7 @@ internal static class MutationJudge
             entities,
             convention,
             runsOnSqliteAlone,
+            targets,
             diagnostics
         );
 
@@ -311,6 +324,7 @@ internal static class MutationJudge
             entities,
             convention,
             runsOnSqliteAlone,
+            targets,
             diagnostics
         );
 
@@ -325,6 +339,7 @@ internal static class MutationJudge
             module,
             entities,
             convention,
+            targets,
             diagnostics
         );
         var valuesOk = bindingValues.ValidateInBindings(command);
@@ -353,6 +368,7 @@ internal static class MutationJudge
         EntityCatalog entities,
         NamingConvention convention,
         bool runsOnSqliteAlone,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -403,6 +419,7 @@ internal static class MutationJudge
                     entities,
                     convention,
                     runsOnSqliteAlone,
+                    targets,
                     diagnostics,
                     isBound: preceding.Binding is not null,
                     isPreceding: true
@@ -423,6 +440,7 @@ internal static class MutationJudge
         EntityCatalog entities,
         NamingConvention convention,
         bool runsOnSqliteAlone,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics,
         bool isBound = false,
         bool isPreceding = false
@@ -463,6 +481,7 @@ internal static class MutationJudge
             module,
             entities,
             convention,
+            targets,
             diagnostics,
             isBound,
             isPreceding
@@ -541,6 +560,7 @@ internal static class MutationJudge
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics,
         bool isBound,
         bool isPreceding
@@ -558,6 +578,7 @@ internal static class MutationJudge
             entities,
             convention,
             module,
+            targets,
             isBound,
             isPreceding
         );

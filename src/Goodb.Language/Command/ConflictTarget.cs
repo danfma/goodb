@@ -4,7 +4,6 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -19,6 +18,11 @@ internal abstract record ConflictTarget
 {
     /// <summary>The columns of the key where a missing value meets a missing one (101).</summary>
     public virtual IReadOnlyList<IndexColumn> SameNulls => [];
+
+    /// <summary>
+    /// The partial unique indexes over the key that take two nulls as the target does, whether or not it is one of them.
+    /// </summary>
+    public IReadOnlyList<IndexModel> PartialIndexesOverKey { get; private init; } = [];
 
     /// <summary>
     /// Whether a missing value of the member <paramref name="member"/> of the key meets the row that has none.
@@ -63,17 +67,17 @@ internal abstract record ConflictTarget
             .Where(x => IsNamed([.. x.Members.Select(y => y.Name)]))
             .ToList();
 
-        var key = string.Join(", ", conflict.Key);
-
-        if (conflict.Condition is null && isKey)
-        {
-            return new Constraint();
-        }
-
         var whole = indexes.FirstOrDefault(x => !IsPartial(x));
 
         // One whose nulls are apart is found first: it is what the members named before 'distinct_nulls: false' did (101).
         var partials = indexes.Where(IsPartial).OrderBy(x => x.AreNullsSame).ToList();
+
+        var key = string.Join(", ", conflict.Key);
+
+        if (conflict.Condition is null && isKey)
+        {
+            return Beside(new Constraint());
+        }
 
         if (partials.Count == 0 && (whole is null || conflict.Condition is not null))
         {
@@ -113,7 +117,7 @@ internal abstract record ConflictTarget
 
         if (conflict.Condition is null && whole is not null && partials.All(x => x.AreNullsSame))
         {
-            return new WholeIndex(SameNullsOf(whole));
+            return Beside(new WholeIndex(SameNullsOf(whole)));
         }
 
         var candidates = conflict.Condition is null
@@ -134,9 +138,20 @@ internal abstract record ConflictTarget
             return new Refused([]);
         }
 
-        return conflict.Condition is null
-            ? TheOnlyOne(mutation, conflict, key, entity.Name, distinct)
-            : partial.PickedByWhere(mutation, conflict, key, distinct);
+        return Beside(
+            conflict.Condition is null
+                ? TheOnlyOne(mutation, conflict, key, entity.Name, distinct)
+                : partial.PickedByWhere(mutation, conflict, key, distinct)
+        );
+
+        ConflictTarget Beside(ConflictTarget target) =>
+            target with
+            {
+                PartialIndexesOverKey =
+                [
+                    .. partials.Where(x => x.AreNullsSame == target.SameNulls.Count > 0),
+                ],
+            };
 
         IReadOnlyList<IndexColumn> SameNullsOf(IndexModel index) =>
             IndexDefinitions.SameNullColumns(
@@ -266,7 +281,7 @@ internal abstract record ConflictTarget
                 [
                     .. found
                         .Select(x => new PartialIndex(x.Condition!, sameNullsOf(x.Index)))
-                        .GroupBy(x => Written(x.Condition))
+                        .GroupBy(x => IndexConditions.Written(x.Condition))
                         .Select(x => x.First()),
                 ];
         }
@@ -293,10 +308,12 @@ internal abstract record ConflictTarget
                 return new Refused(problems);
             }
 
-            var wanted = Written(wantedCondition);
+            var wanted = IndexConditions.Written(wantedCondition);
             var said = indexes.Where(x => x.Condition is ExpressionCondition).ToList();
 
-            return said.FirstOrDefault(x => Written(x.Condition) == wanted) is { } match
+            return
+                said.FirstOrDefault(x => IndexConditions.Written(x.Condition) == wanted)
+                    is { } match
                 ? match
                 : Refusal(
                     conflict,
@@ -314,28 +331,6 @@ internal abstract record ConflictTarget
             IndexModel index,
             List<DiagnosticInfo> diagnostics,
             string? alias = null
-        )
-        {
-            if (index.Sql is { } sql)
-            {
-                return new SqlCondition(sql);
-            }
-
-            var condition = CheckDefinition.ConditionOfIndex(
-                index,
-                entity.Name,
-                members,
-                convention,
-                database,
-                diagnostics,
-                alias,
-                entity
-            );
-
-            return condition is null ? null : new ExpressionCondition(condition);
-        }
-
-        private static string Written(CheckCondition condition) =>
-            PostgreSqlRenderer.Instance.IndexCondition(condition);
+        ) => IndexConditions.Of(index, entity, members, convention, database, diagnostics, alias);
     }
 }

@@ -27,6 +27,7 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics,
         NameIndex? names = null
     )
@@ -35,7 +36,8 @@ internal static class MutationPlanner
 
         return UnitPlanning.Plan(
             diagnostics,
-            (called, told) => Plan(written, module, entities, convention, told, called, names)
+            (called, told) =>
+                Plan(written, module, entities, convention, targets, told, called, names)
         );
     }
 
@@ -44,6 +46,7 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics,
         CalledFunctions called,
         NameIndex? names
@@ -56,6 +59,7 @@ internal static class MutationPlanner
             module,
             entities,
             convention,
+            targets,
             diagnostics,
             called,
             nonNegative,
@@ -180,6 +184,7 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        ConflictTargets targets,
         List<DiagnosticInfo> diagnostics,
         CalledFunctions called,
         List<QueryParameter> nonNegative,
@@ -356,6 +361,9 @@ internal static class MutationPlanner
             {
                 Collections = collections,
                 Rows = scope.InsertedRows,
+                Target = command.Conflict is { IsForAnyKey: false } named
+                    ? targets.Accepted(named, root)
+                    : null,
                 ConflictCondition = conflict.Condition,
                 Selection = selection,
             };

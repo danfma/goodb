@@ -47,6 +47,9 @@ internal sealed record TranslatedCommand(
     /// <summary>The lists that an insert takes its rows from (055); null for one row.</summary>
     public InsertedRows? Rows { get; init; }
 
+    /// <summary>What its <c>matched by</c> names, or null without one.</summary>
+    public ConflictTarget? Target { get; init; }
+
     /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
     public SqlExpr? ConflictCondition { get; init; }
 
@@ -269,14 +272,10 @@ internal static class CommandStatements
             ? new PrimaryKeyColumn(EntityColumns.ValueColumn(single, convention), single.DslType)
             : null;
 
-        var target = conflict.IsForAnyKey
-            ? null
-            : TargetOf(command, conflict, root, entities, convention);
-
         return new ConflictResolution(translated.ConflictKey, update, primaryKey)
         {
-            Condition = (target as ConflictTarget.PartialIndex)?.Condition,
-            SameNulls = target?.SameNulls ?? [],
+            Condition = (translated.Target as ConflictTarget.PartialIndex)?.Condition,
+            SameNulls = translated.Target?.SameNulls ?? [],
             Columns = command.Rows is null ? [] : ColumnsOfTheTable(root, entities, convention),
             ListTarget =
                 command.Rows is { } rows && conflict.IsUpdate
@@ -288,21 +287,6 @@ internal static class CommandStatements
                     : null,
         };
     }
-
-    private static ConflictTarget TargetOf(
-        CommandModel command,
-        ConflictClause conflict,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
-    ) =>
-        ConflictTarget.Of(command.Name, conflict, root, entities, convention) switch
-        {
-            ConflictTarget.Refused => throw new InvalidOperationException(
-                $"Mutation '{command.Name}' reached its statement with a conflict target that names nothing."
-            ),
-            var target => target,
-        };
 
     /// <summary>The columns of the key of an <c>on conflict</c>.</summary>
     public static IReadOnlyList<string> ConflictKey(
@@ -389,7 +373,9 @@ internal static class CommandStatements
 
         var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
         var returned = ReturningColumns(shape, root, entities, convention);
-        var target = TargetOf(cmd, cmd.Conflict, root, entities, convention);
+
+        // Only 'else discard' goes without 'matched by'.
+        var target = translated.Target!;
 
         return cmd.Rows is null
             ? PlainKeepLookup(target, table, written, conflictCols, returned, translated)
@@ -600,13 +586,11 @@ internal static class CommandStatements
 
         var toldApartBy = new List<ColumnExpr>();
 
-        if (command.Conflict is { IsIgnore: true } ignore)
+        if (command.Conflict is { IsIgnore: true })
         {
             var seen = new HashSet<string>(keyCols.Select(x => x.Column), StringComparer.Ordinal);
 
             var extraColumns = IgnoreDisambiguationColumns(
-                command,
-                ignore,
                 root,
                 entities,
                 convention,
@@ -636,8 +620,6 @@ internal static class CommandStatements
     // An earlier item ignored on another unique key (or partial unique index condition) must not lend its ordinality
     // to a later item that shares the PK.
     private static IEnumerable<string> IgnoreDisambiguationColumns(
-        CommandModel command,
-        ConflictClause ignore,
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
@@ -651,36 +633,16 @@ internal static class CommandStatements
             convention
         );
 
-        var uniqueIndexes = root.Model.Indexes.Where(x => x.IsUnique).ToList();
-
-        if (!ignore.IsForAnyKey)
+        if (translated.Target is { PartialIndexesOverKey: var partials })
         {
-            var sameNulls =
-                TargetOf(command, ignore, root, entities, convention).SameNulls.Count > 0;
-
-            // By columns, as the target finds its index: a part and the member that holds it are one (040, 096).
-            var keyColumns = new HashSet<string>(translated.ConflictKey, StringComparer.Ordinal);
-
-            var matchingPartial = uniqueIndexes
-                .Where(x =>
-                    !x.HasExpression
-                    && x.AreNullsSame == sameNulls
-                    && (x.Where is not null || x.Sql is not null)
-                    && keyColumns.SetEquals(x.Members.SelectMany(m => ColumnsOf(m.Name)))
-                )
-                .ToList();
-
-            if (matchingPartial.Any(x => x.Sql is not null))
-            {
-                return writtenColumns;
-            }
-
-            var conditionColumns = matchingPartial
-                .SelectMany(x => x.WrittenNames)
-                .SelectMany(ColumnsOf);
-
-            return translated.ConflictKey.Concat(conditionColumns);
+            return partials.Any(x => x.Sql is not null)
+                ? writtenColumns
+                : translated.ConflictKey.Concat(
+                    partials.SelectMany(x => x.WrittenNames).SelectMany(ColumnsOf)
+                );
         }
+
+        var uniqueIndexes = root.Model.Indexes.Where(x => x.IsUnique).ToList();
 
         if (uniqueIndexes.Any(x => x.Sql is not null))
         {

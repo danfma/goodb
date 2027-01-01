@@ -19,6 +19,7 @@ internal sealed class WithBindingValidator(
     string moduleName,
     EntityCatalog entities,
     NamingConvention convention,
+    ConflictTargets targets,
     List<DiagnosticInfo> diagnostics
 )
 {
@@ -81,8 +82,8 @@ internal sealed class WithBindingValidator(
                 NameOf(assignment.Value) is { } name
                 && _values.TryGetValue(name, out var bound)
                 && bound.IsNullable
-                && !ConflictTarget
-                    .Of(command.Name, command.Conflict!, root, entities, convention)
+                && !targets
+                    .Of(command.Conflict!, root)
                     .MeetsWhenMissing(assignment.WrittenTarget, root, entities, convention)
             )
             {
