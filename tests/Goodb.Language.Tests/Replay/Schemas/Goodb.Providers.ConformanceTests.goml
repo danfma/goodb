@@ -645,6 +645,30 @@ create entity Remark { id: Int @primary @generated; ticket: Ticket; body: String
 create
 entity Badge { number: Short @generated @primary(name: "badge_key"); holder: String }
 
+create module one_row
+
+create entity Member {
+  id: Int @primary
+  email: String @unique
+  name: String
+  nickname: String?
+  token: Uuid
+  labels: Set<String>(table: "member_labels")
+}
+
+create entity Order {
+  id: Int @primary
+  member: Member
+  day: Int
+  total: Int
+  note: String?
+  marks: Set<String>
+
+  rules {
+    unique(member, day)
+  }
+}
+
 create module ordered
 
 create entity Maker { id: Int @primary; name: String }

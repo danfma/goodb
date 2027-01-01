@@ -1,0 +1,165 @@
+# One row at most, by 'select one' and 'returning one' (114), beside the same without the word.
+module one_row
+
+entity Member {
+  id: Int @primary
+  email: String @unique
+  name: String
+  nickname: String?
+  token: Uuid
+  labels: Set<String>(table: "member_labels")
+  orders: Bag<Order>
+}
+
+entity Order {
+  id: Int @primary
+  member: Member
+  day: Int
+  total: Int
+  note: String?
+  marks: Set<String>
+
+  rules {
+    unique(member, day)
+  }
+}
+
+mutation add_member(id: Int, email: String, name: String, token: Uuid) {
+  insert Member m { m.id = id; m.email = email; m.name = name; m.token = token }
+}
+
+mutation add_order(id: Int, member: Member, day: Int, total: Int, marks: Set<String>) {
+  insert Order o { o.id = id; o.member = member; o.day = day; o.total = total; o.marks = marks }
+}
+
+query member_by_email(email: String) {
+  from m in Member
+  where m.email == email
+  select one m
+}
+
+query token_by_email(email: String) {
+  from m in Member
+  where m.email == email
+  select one m.token
+}
+
+query name_by_email(email: String) {
+  from m in Member
+  where m.email == email
+  select one m.name
+}
+
+query nickname_by_email(email: String) {
+  from m in Member
+  where m.email == email
+  select one { m.nickname }
+}
+
+query badge_by_email(email: String) {
+  from m in Member
+  where m.email == email
+  select one m { id; name } into Goodb.Providers.ConformanceTests.MemberBadge
+}
+
+query order_of_day(member: Member, day: Int) {
+  from o in Order
+  join m in Member on m.id == o.member.id
+  where o.member == member && o.day == day
+  select one { o.id; who = m.name }
+}
+
+query dearest_order() {
+  from o in Order
+  order by o.total descending, o.id
+  take 1
+  select one o
+}
+
+query member_with_orders(id: Int) {
+  from m in Member
+  where m.id == id
+  select one m { name; orders: { id } }
+}
+
+query last_orders() {
+  from m in Member
+  order by m.id
+  select {
+    m.id
+    last = (from o in m.orders order by o.day descending take 1 select one { o.id; o.note; o.marks })
+    total = (from o in m.orders order by o.day descending take 1 select one o.total)
+    first_day = (from o in Order where o.member.id == m.id && o.day == 1 select one o { id; total })
+  }
+}
+
+query last_order_of(id: Int) {
+  from m in Member
+  where m.id == id
+  select one { m.name; last = (from o in m.orders order by o.day descending take 1 select one { o.id }) }
+}
+
+mutation rename_one(id: Int, name: String) {
+  update Member m
+  where m.id == id
+  set { m.name = name }
+  returning one m
+}
+
+mutation rename_all(since: Int, name: String) {
+  update Member m
+  where m.id >= since
+  set { m.name = name }
+  returning { m.id; m.name }
+}
+
+mutation raise_first(by: Int) {
+  update Order o
+  where o.total > 0
+  order by o.id
+  take 1
+  set { o.total += by }
+  returning one o.id
+}
+
+mutation label_all(since: Int, label: String) {
+  update Member m
+  where m.id >= since
+  set { m.labels += label }
+  returning m.id
+}
+
+mutation label_one(id: Int, label: String) {
+  update Member m
+  where m.id == id
+  set { m.labels += label }
+  returning one m.token
+}
+
+mutation drop_order(id: Int) {
+  delete Order o
+  where o.id == id
+  returning one { o.id; o.note }
+}
+
+mutation drop_orders_of(member: Member) {
+  delete Order o
+  where o.member == member
+  returning o.total
+}
+
+# The list is read from a batch, after the statement before it.
+mutation add_and_rename(id: Int, email: String, token: Uuid, since: Int) {
+  atomic {
+    insert Member a { a.id = id; a.email = email; a.name = "new"; a.token = token }
+    update Member m where m.id >= since set { m.name = email } returning { m.id; m.nickname }
+  }
+}
+
+# A value of the row that was changed goes into the next statement, which does not run without it.
+mutation order_as(email: String, id: Int, day: Int, marks: Set<String>) {
+  atomic {
+    with name = (update Member m where m.email == email set { m.nickname = "buyer" } returning one m.name)
+    insert Order o { o.id = id; o.member.id = 1; o.day = day; o.total = 1; o.note = name; o.marks = marks }
+  }
+}
