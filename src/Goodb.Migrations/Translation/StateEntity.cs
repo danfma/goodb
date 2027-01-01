@@ -46,7 +46,7 @@ internal sealed record StateEntity(
 
             var functions = new DeclaredFunctions(module.ModuleName, state.Function);
 
-            foreach (var entity in module.Entities.Where(x => !x.IsTemplate))
+            foreach (var entity in module.Tables)
             {
                 var placed = Placed(entity, module.ModuleName, module.ModuleSchema);
 

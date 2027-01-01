@@ -49,7 +49,7 @@ internal static class KeyHolders
             return [];
         }
 
-        var targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
+        var targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Referable)]);
 
         var generated = files
             .SelectMany(x => x.Entities, (file, entity) => (file.ModuleName, Entity: entity))
@@ -95,8 +95,7 @@ internal static class KeyHolders
             );
 
         var entities = file
-            .Entities.Where(x => !x.IsTemplate)
-            .Where(x =>
+            .Tables.Where(x =>
                 HoldsAMissingOne(
                     EntityColumns
                         .ToOne(x)

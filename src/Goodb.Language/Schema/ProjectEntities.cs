@@ -127,7 +127,7 @@ internal sealed class ProjectEntities
         Withheld = withheld ?? WithheldDeclarations.None;
         Functions = new ProjectFunctions(files, settings.Database, this);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
-        Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
+        Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Referable)]);
         var homonyms = HomonymsOf(files);
 
         _records = files
@@ -273,7 +273,7 @@ internal sealed class ProjectEntities
     public ReferenceTargets PlacedTargets() =>
         ReferenceTargets.Of([
             .. _files.SelectMany(
-                x => x.Entities,
+                x => x.Referable,
                 (file, entity) => entity with { DeclaredIn = entity.DeclaredIn ?? file.FilePath }
             ),
         ]);
@@ -641,10 +641,9 @@ internal sealed class ProjectEntities
         new(
             files
                 .SelectMany(
-                    x => x.Declared,
+                    x => x.ReadByName,
                     (schema, entity) => (schema.ModuleName, Entity: entity)
                 )
-                .Where(x => !x.Entity.IsTemplate)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
                 .Where(x => x.Select(d => d.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),

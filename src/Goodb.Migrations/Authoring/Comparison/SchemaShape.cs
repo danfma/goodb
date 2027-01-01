@@ -146,8 +146,7 @@ internal sealed record ModuleShape(
         var targets = ReferenceTargets.Of(module.Reachable);
 
         var shapes = module
-            .Entities.Where(x => !x.IsTemplate)
-            .Select(x =>
+            .Tables.Select(x =>
                 EntityShapes.Of(
                     x,
                     module.ModuleName,

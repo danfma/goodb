@@ -23,16 +23,14 @@ internal static class SchemaOutline
 
         // A module of other declarations alone leaves an empty schema in a database, at most, and 'create' may write none
         // for it. The functions that a default calls (072) are compared by that default.
-        var modules = state.Modules.Where(x => x.Entities.Any(y => !y.IsTemplate)).ToList();
+        var modules = state.Modules.Where(x => x.Tables.Any()).ToList();
 
         var counted = modules.SelectMany(module =>
-            module
-                .Entities.Where(x => !x.IsTemplate)
-                .SelectMany(entity =>
-                    entity
-                        .Properties.Where(x => x.IsConcurrency)
-                        .Select(x => $"@concurrency {module.ModuleName}.{entity.Name}.{x.Name}")
-                )
+            module.Tables.SelectMany(entity =>
+                entity
+                    .Properties.Where(x => x.IsConcurrency)
+                    .Select(x => $"@concurrency {module.ModuleName}.{entity.Name}.{x.Name}")
+            )
         );
 
         return new SortedSet<string>(

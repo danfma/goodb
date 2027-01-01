@@ -157,7 +157,7 @@ internal static class Hovering
         {
             var schema = EntityTables.SchemaOf(model, convention);
 
-            foreach (var entity in model.Entities.Where(x => !x.IsTemplate))
+            foreach (var entity in model.Tables)
             {
                 var table = EntityTables.Of(entity, schema, convention);
 

@@ -87,11 +87,7 @@ internal static class EntityDeclarations
         IEnumerable<SchemaModel> schemas
     ) =>
         schemas
-            .Where(x =>
-                x.ModuleSchema is not null
-                || x.Entities.Any(e => !e.IsTemplate)
-                || x.Views.Count > 0
-            )
+            .Where(x => x.ModuleSchema is not null || x.ReadByName.Any())
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .GroupBy(x => x.ModuleName)
             .Where(x => x.Select(d => d.ModuleSchema).Distinct().Count() > 1)
@@ -392,6 +388,5 @@ internal static class EntityDeclarations
     ) =>
         schemas
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(x => x.Declared, (schema, entity) => (Schema: schema, Entity: entity))
-            .Where(x => !x.Entity.IsTemplate);
+            .SelectMany(x => x.ReadByName, (schema, entity) => (Schema: schema, Entity: entity));
 }

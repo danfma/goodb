@@ -97,8 +97,7 @@ internal sealed record DeclaredSchema(
                 x.Key,
                 x.First().FilePath,
                 new EquatableArray<EntityModel>([
-                    .. x.SelectMany(f => f.Entities)
-                        .Where(e => !e.IsTemplate)
+                    .. x.SelectMany(f => f.Tables)
                         .GroupBy(e => e.Name, System.StringComparer.Ordinal)
                         .Select(e => e.First()),
                 ]),

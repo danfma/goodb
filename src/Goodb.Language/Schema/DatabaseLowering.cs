@@ -69,7 +69,7 @@ internal static class DatabaseLowering
         var schema = EntityTables.SchemaOf(module, convention);
 
         return CollectionTables
-            .Beside(module.Entities.Where(x => !x.IsTemplate))
+            .Beside(module.Tables)
             .Select(entity => new EntityTable(
                 entity,
                 TableLowering.BuildCreateTable(

@@ -97,8 +97,26 @@ internal sealed record SchemaModel(
     /// </summary>
     public EquatableArray<EntityModel> Reached { get; init; }
 
-    /// <summary>Its entities and its views (099), which are read by one kind of name.</summary>
+    /// <summary>
+    /// What takes a name among the entities: these, the templates too, and the views (099). Who reads rows asks for
+    /// <see cref="ReadByName"/>.
+    /// </summary>
     public IEnumerable<EntityModel> Declared => Entities.Concat(Views);
+
+    /// <summary>
+    /// What has its columns declared by the file: the entities with a table, and each <c>external view</c> (099), which is
+    /// handled as an external table is. A template has no table, and the columns of a <c>view</c> come from its query.
+    /// </summary>
+    public IEnumerable<EntityModel> Tables => Entities.Where(x => !x.IsTemplate);
+
+    /// <summary>What a unit may read by its name, and has a class: <see cref="Tables"/> and the views (099).</summary>
+    public IEnumerable<EntityModel> ReadByName => Tables.Concat(Views);
+
+    /// <summary>
+    /// The entities of the file that a reference may lead to, templates among them, for who puts the files of a project
+    /// together; a view of either kind is none (099). <see cref="Reachable"/> is what one file reaches.
+    /// </summary>
+    public IEnumerable<EntityModel> Referable => Entities.Where(x => !x.IsView);
 
     /// <summary>The entities that a reference of the file may reach, of which a view is none (099).</summary>
     public IReadOnlyList<EntityModel> Reachable =>

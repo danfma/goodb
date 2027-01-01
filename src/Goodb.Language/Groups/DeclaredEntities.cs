@@ -48,10 +48,7 @@ internal sealed record DeclaredEntities(
             schema.ModuleName,
             schema.FilePath,
             new EquatableArray<DeclaredEntity>(
-                schema
-                    .Declared.Where(x => !x.IsTemplate)
-                    .Select(x => new DeclaredEntity(x.Name, location(x)))
-                    .ToArray()
+                schema.ReadByName.Select(x => new DeclaredEntity(x.Name, location(x))).ToArray()
             )
         )
         {

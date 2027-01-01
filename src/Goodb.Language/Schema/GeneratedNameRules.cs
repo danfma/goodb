@@ -108,7 +108,7 @@ internal static class GeneratedNameRules
                 );
             }
 
-            foreach (var entity in schema.Declared.Where(x => !x.IsTemplate))
+            foreach (var entity in schema.ReadByName)
             {
                 var location = entity.NameLocation ?? EntityDeclarations.FileOf(schema);
 
