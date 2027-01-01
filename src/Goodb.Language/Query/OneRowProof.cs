@@ -99,7 +99,7 @@ internal sealed class OneRowProof(
             unheld.AddRange(stage.JoinedRows);
         }
 
-        var steps = References(all.Skip(page + 1), unheld);
+        var steps = JoinsToOtherRows(all.Skip(page + 1), unheld);
 
         return FirstUnheld(unheld, steps) is { } several ? Said(several, source, true) : null;
     }
@@ -132,16 +132,8 @@ internal sealed class OneRowProof(
 
         var rows = stages.SelectMany(x => x.JoinedRows).Prepend(source).ToList();
 
-        return FirstUnheld(rows, References(stages, rows));
+        return FirstUnheld(rows, JoinsToOtherRows(stages, rows));
     }
-
-    private static List<SqlJoin> References(IEnumerable<Stage> stages, List<ReadRow> rows) =>
-        [
-            .. stages
-                .SelectMany(x => x.Steps.Concat(x.FilterJoins).Concat(x.OrderJoins))
-                .OfType<SqlJoin>()
-                .Where(x => rows.All(row => row.Alias != x.Target.Alias)),
-        ];
 
     /// <summary>Why an <c>update</c> or a <c>delete</c> may change several rows, or null where it changes one at most.</summary>
     /// <param name="row">The row that is changed.</param>
@@ -415,4 +407,12 @@ internal sealed class OneRowProof(
     {
         public bool IsOf(string alias) => Row is null || Row == alias;
     }
+
+    private static List<SqlJoin> JoinsToOtherRows(IEnumerable<Stage> stages, List<ReadRow> rows) =>
+        [
+            .. stages
+                .SelectMany(x => x.Steps.Concat(x.FilterJoins).Concat(x.OrderJoins))
+                .OfType<SqlJoin>()
+                .Where(x => rows.All(row => row.Alias != x.Target.Alias)),
+        ];
 }

@@ -142,9 +142,10 @@ internal static class UnitItems
             Detail = "with",
         });
 
+        // The names of such a scope are those that are given beside the parameters (122).
         if (expected.IsParameterOnly)
         {
-            return parameters;
+            return names.Concat(parameters);
         }
 
         // An item of a collection of records, and the collection, is a parameter of that record and nothing else (048).

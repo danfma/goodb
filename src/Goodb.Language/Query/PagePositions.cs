@@ -45,19 +45,19 @@ internal sealed record PagePosition(
                 ];
             }
 
-            var (bound, rest) = Among(firstKey: 0);
+            var (bound, rest) = LaterFrom(firstKey: 0);
 
             return [bound, rest];
         }
     }
 
     // No key before this one tells the row apart: it is not before the value here, and is after it here or in a later key.
-    private (SqlExpr Bound, SqlExpr Later) Among(int firstKey)
+    private (SqlExpr Bound, SqlExpr Later) LaterFrom(int firstKey)
     {
         var side = Sides[firstKey];
 
         var isLast = firstKey == Sides.Count - 2;
-        var (bound, rest) = isLast ? (Sides[firstKey + 1], null) : Among(firstKey + 1);
+        var (bound, rest) = isLast ? (Sides[firstKey + 1], null) : LaterFrom(firstKey + 1);
 
         var later = rest is null
             ? bound
@@ -221,7 +221,7 @@ internal sealed class PagePositions(
         var (term, held) = key;
         var after = term.After!;
 
-        if (!IsFixed(after.Unwrapped, out var let))
+        if (!CheckFixed(after.Unwrapped))
         {
             return null;
         }
@@ -233,7 +233,7 @@ internal sealed class PagePositions(
             return null;
         }
 
-        if (let is not null && value.CanBeNull)
+        if (NameOf(after.Unwrapped) is { } let && scope.Let(let) is not null && value.CanBeNull)
         {
             Refuse(
                 after.Location,
@@ -266,37 +266,25 @@ internal sealed class PagePositions(
     }
 
     // A parameter, or a name from before the loop. A name that nothing has is reported where it is read.
-    private bool IsFixed(Expression value, out string? let)
+    private bool CheckFixed(Expression value)
     {
-        let = null;
+        var isFixed =
+            NameOf(value) is { } name
+            && (
+                scope.Let(name) is { } let
+                    ? let is { IsBeforeLoop: true, Collection: null }
+                    : scope.Row(name) is null
+            );
 
-        var name = value switch
+        if (!isFixed)
         {
-            ParameterExpression x => x.Name,
-            NameExpression { Segments.Count: 1 } x => x.Segments[0].Text,
-            _ => null,
-        };
-
-        if (name is not null && scope.Let(name) is { } named)
-        {
-            let = name;
-
-            if (named is { IsBeforeLoop: true, Collection: null })
-            {
-                return true;
-            }
-        }
-        else if (name is not null && scope.Row(name) is null)
-        {
-            return true;
+            Refuse(
+                value.Location,
+                "'after' takes a value that is one for the whole query: a parameter, or the name of a 'let' of one value before the 'from'"
+            );
         }
 
-        Refuse(
-            value.Location,
-            "'after' takes a value that is one for the whole query: a parameter, or the name of a 'let' of one value before the 'from'"
-        );
-
-        return false;
+        return isFixed;
     }
 
     private bool CheckPresence(Stage stage, PagePosition position)
@@ -363,8 +351,16 @@ internal sealed class PagePositions(
         return false;
     }
 
-    private static string Written(Expression expression) => ExpressionText.Shown(expression);
-
     private void Refuse(LocationInfo location, string problem) =>
         scope.Report(DiagnosticDescriptors.InvalidPosition, location, problem);
+
+    private static string? NameOf(Expression value) =>
+        value switch
+        {
+            ParameterExpression x => x.Name,
+            NameExpression { Segments.Count: 1 } x => x.Segments[0].Text,
+            _ => null,
+        };
+
+    private static string Written(Expression expression) => ExpressionText.Shown(expression);
 }
