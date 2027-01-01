@@ -166,7 +166,7 @@ internal static class SharedTableRule
         }
     }
 
-    // The collection whose table the entity has for its own, where the entity that had it stays without it.
+    // The collection whose table a new entity has for its own, where the entity that had the collection stays without it.
     private static string? CollectionThatBecomes(
         EntityShape entity,
         TableRef table,
@@ -175,8 +175,9 @@ internal static class SharedTableRule
     )
     {
         if (
-            !entity.Keys([entity.Table]).Intersect(entity.Keys([table])).Any()
-            || match.Pairs.All(x => x.Source != other)
+            !match.NewEntities.Contains(entity)
+            || !entity.Keys([entity.Table]).Intersect(entity.Keys([table])).Any()
+            || match.Pairs.FirstOrDefault(x => x.Source == other) is not { Target: var owner }
         )
         {
             return null;
@@ -186,7 +187,7 @@ internal static class SharedTableRule
             .Model.Collections.Zip(other.CollectionTables, (x, held) => (x.Name, Table: held))
             .Where(x => entity.Keys([x.Table]).Intersect(entity.Keys([table])).Any())
             .Select(x => x.Name)
-            .FirstOrDefault();
+            .FirstOrDefault(x => owner.Model.Collections.All(y => y.Name != x));
     }
 
     private static void BlockAsFormerCollection(

@@ -64,14 +64,14 @@ public sealed class PostgreSqlAloneUseCases
         solution.AddProject("App", UserSolution.Tasks, database: "PostgreSql");
         await using var postgres = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
         var run = new ProjectRun(solution, postgres);
-        await run.RunAsync("create", "--name", "init");
+        var created = await run.RunAsync("create", "--name", "init");
+        await Assert.That(created.Output).Contains("Building").Because(created.Transcript);
         await File.WriteAllTextAsync(solution.PathOf("local.db"), "");
 
         string[] ofProject =
         [
             "--project",
             "App",
-            "--no-build",
             "--configuration",
             "Debug",
             "--framework",
@@ -86,12 +86,12 @@ public sealed class PostgreSqlAloneUseCases
         foreach (
             var command in new[]
             {
-                "apply -c Data_Source=local.db",
-                "status -c Data_Source=local.db",
-                "baseline -c Data_Source=local.db",
-                "mark 1 --applied -c Data_Source=local.db",
-                "mark --converted -c Data_Source=local.db",
-                "script --provider sqlite",
+                "apply -c Data_Source=local.db --no-build",
+                "status -c Data_Source=local.db --no-build",
+                "baseline -c Data_Source=local.db --no-build",
+                "mark 1 --applied -c Data_Source=local.db --no-build",
+                "mark --converted -c Data_Source=local.db --no-build",
+                "script --provider sqlite --no-build",
             }
         )
         {
@@ -101,12 +101,16 @@ public sealed class PostgreSqlAloneUseCases
             await Assert.That(refused.Error).Contains(Property).Because(refused.Transcript);
         }
 
+        // All but 'create' build nothing, whether or not they are told so.
         foreach (
             var command in new[]
             {
-                "create",
+                "create --no-build",
+                "lock --no-build",
                 "lock",
+                "rebase --move init --no-build",
                 "rebase --move init",
+                "script --provider postgres --no-build",
                 "script --provider postgres",
             }
         )

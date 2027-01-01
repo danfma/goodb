@@ -149,6 +149,39 @@ public class CreateCollectionTableTests
         await Assert.That(Created(written, project)).IsEqualTo("");
     }
 
+    // #417: a collection that only changes its table did not leave, so to drop it is no advice, and it has no 'todo'.
+    [Test]
+    public async Task An_entity_over_the_table_that_a_collection_lets_go_is_not_led_to_drop_it()
+    {
+        var text = Created(
+            From(Titles),
+            Head
+                + "titles: Map<String, String>(table: \"names\") } @table(\"titles\") entity Title { id: Int @primary }"
+        );
+
+        await Assert
+            .That(text)
+            .Contains("`Title` takes the name of the table \"titles\", which `Item` still has.")
+            .And.DoesNotContain("drop titles")
+            .And.DoesNotContain("'A Collection That Becomes An Entity'");
+    }
+
+    // #417: an entity that the migrations have already is not created again.
+    [Test]
+    public async Task An_entity_that_moves_to_the_table_of_a_collection_is_not_led_to_create_it()
+    {
+        var text = Created(
+            [.. From(Titles), "module m; create entity Title { id: Int @primary }"],
+            Head + "} @table(\"titles\") entity Title { id: Int @primary }"
+        );
+
+        await Assert
+            .That(text)
+            .Contains("`Title` takes the name of the table \"titles\", which `Item` still has.")
+            .And.DoesNotContain("create @table")
+            .And.DoesNotContain("'A Collection That Becomes An Entity'");
+    }
+
     // The column of the key of the owner is named after it, so the rename goes to the table of the collection too.
     [Test]
     public async Task An_owner_renamed_by_hand_leaves_nothing_to_write()
