@@ -1,11 +1,11 @@
 {
   "getting-started.md": {
-    "source": "d25778defa17e7aea11ba43a4959cd72476dabba9d8e5e09717d53c853fd0a2c",
-    "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
+    "source": "c7b2ef3dc2ffb5decaf610f73a9fa332e34dc56192c8f0a8a295a80a7036b540",
+    "code": "9b1fed04f024124c59591d1f7fb18050289ec347a4644271ad3c7e364efc6f2d"
   },
   "guides/advanced-units.md": {
-    "source": "d33a403838a04633862d065058de01c5a704e0bb282fd68cee05edb93435ad5e",
-    "code": "d7572b7e12aaf98d461ba4414974aaa67d415a4903ce9beac6a2829490528ec9"
+    "source": "afbc8a5c844c49e1d3eedb9adac4fccb448594f3609644c39239e280acccfe61",
+    "code": "633420d5e7628c6828d1d0a1b2de8c73a43c8240d34f194456447d760b4b9ace"
   },
   "guides/custom-types-and-database-features.md": {
     "source": "15eb1702b5ce185bffe28215f445ecc29126032afe4404df219f4d3a7a7548b7",
@@ -32,44 +32,44 @@
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
-    "source": "b960aab191307f29a102aaf1075d8abc05386264313a46edc7db7f34b1eabbba",
-    "code": "a94384912e7ce4075e46818e993170dd0d005daf83a0c11606a834c947d40c13"
+    "source": "4df2f2094162548d41dd75a0f37ecc2c72b8a1b61751d165f8b146d17bb1eb3d",
+    "code": "d127a60e92a6b7fe2e8362699744169e9be434c206405ec324e3249f6f3d4ebe"
   },
   "guides/naming-and-generated-code.md": {
-    "source": "e70401ddafde8d9c751ff15f00e427f5aea82c5525c2459a1ae95c149c910091",
-    "code": "209a885e5c7fbcfded40adfb2c6a177b9db24a5324b4c6b3a7f257f7a1c31fd7"
+    "source": "59efc635c254e74a66a8d52a06639cf87b677ce075ab1a55d4a422b9de8f3b2d",
+    "code": "57adb9fe1ca8a54371ef6c19f69436fe9ae8de63611bfdd00bb978f7761ffc5f"
   },
   "guides/queries-and-mutations.md": {
     "source": "f8133b280390cb3f8930c0c584ccb93d450cc8d48373e19b0a46d5e77fba2584",
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "16da529f1afd1ed5bcd9cfb3b4a84481de6d9a58ba07aa2e1e1b7bf88ae5c2b4",
-    "code": "6090f84150c89dcff6ae1b3d141d983391e222512509745b900f0f4353ed7670"
+    "source": "ca6f7cb6544ac510964ff716137e7ecc95a3ddfdad2ebf20dbc3be7563614989",
+    "code": "ed1fcfd8451288f731b13558c74db2a7f80b4563d9a9e38a8975997308ab6af0"
   },
   "guides/references-and-collections.md": {
-    "source": "8bad27789a2c6d24478b5d472fc30ac4b95dd9e99e11093c298160e7ba53f710",
-    "code": "636fbe110078c6da65123c541e991be6791b13f5ba0b8466b5cbabbe7f9b7487"
+    "source": "303d7f5605f5b66a7f5619d9a5765b44c9878da1c703d858ed9cd15d9b9f8f8a",
+    "code": "e2f15aa2566eb6c8e89f08aadd441d271480e9df7fe4531906b2bb24f84a27d8"
   },
   "guides/schema-basics.md": {
-    "source": "69d428735a5b9e151630ce2f5fc74b8e0d2fbb800c043709dc833fcd24c63394",
-    "code": "a0ab46d76f2b63a26e8d4c422a299e6e284a1d61325388b139ab73fb5761d45d"
+    "source": "560da74e0a04d47190f4c3c3ce0512288f4b4f17cdc78e21ec0b1445cef66fc2",
+    "code": "ea7c1fe6ebb15482f91e1d4b226a4dd408588a9924f5afe37a4102c45f70326b"
   },
   "guides/sessions-and-transactions.md": {
-    "source": "3459f3da55e700d815477f1d3edf5ddf6e997a820b8ce3f120ef268e69ae4c6a",
+    "source": "13c747bdaa3c52d5d88106dae8ff2dfe50b03ccf69a46a52d3eaf9bde884e978",
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "69dd479a5cf49ad1456306ebbfb7ea3aea4593d770f121898273f031811377d0",
-    "code": "e014dab9737bf10c299d335b556338ef259ef82b5328c5b1415ae4d9d13e5e30"
+    "source": "bf3e51d7f02a580a9ff8597a94665c695bb547dc5506a586629a85363d8e5ea7",
+    "code": "d5e6c0290e0974418de400cdc009c4d40f97fa826748b170346f392834076b1a"
   },
   "guides/testing.md": {
     "source": "4e75b3e452e2b4cb7c87af853d706ed8935c4f172f97dda0001308e6afe2e1f6",
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "54d8e2783b19a05d84206a7f99119f278b7d99667e0fffa38b8a9881efe5564f",
-    "code": "59a7df7b4da864e3048afb6057c36998ec8868754a019924bd10a206587b2d55"
+    "source": "cb21adf0423b8092cf73b61df10617e5c95624b3075b70bacde2fe0b290ee778",
+    "code": "f1653664cdfad611eacaf695d4abd42eb499492e51e07209e6e2180734405cc4"
   },
   "index.md": {
     "source": "f98a7379c32713a8a7ce9851071239e988e4354d5547419cf1eb48b2a52001fb",
