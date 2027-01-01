@@ -38,7 +38,7 @@ internal static class ConversionOpenings
         var converted = ConvertedMember.Among(
             SchemaMatch.Between(
                 replayed,
-                project,
+                project.Beside(replayed.FunctionsOf),
                 new HashSet<string>(),
                 externalReadersWait: false
             )

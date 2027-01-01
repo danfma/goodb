@@ -42,6 +42,12 @@ public sealed class FormerFunctionMigrationConformanceTests
         WHERE i.indrelid = 'shop.shop'::regclass AND i.indexprs IS NOT NULL
         """;
 
+    private const string DefinitionOnSqlite = """
+        SELECT instr(sql, 'strftime(') > 0, instr(sql, 'datetime(') > 0
+        FROM sqlite_master
+        WHERE type = 'table' AND name = 'shop.shop'
+        """;
+
     [Test]
     public async Task What_called_the_function_calls_the_language_in_the_database()
     {
@@ -59,13 +65,16 @@ public sealed class FormerFunctionMigrationConformanceTests
             .That(await postgres.RowsAsync(DefinitionsOnPostgreSql))
             .IsEquivalentTo(["md5|pg_postmaster_start_time()"]);
 
-        string[] texts = [made, changed, dropped];
+        var texts = new[] { made, changed, dropped };
         await AppliesAsync(postgres, texts);
         await sqlite.AppliesAsync(texts);
 
         await Assert
             .That(await postgres.RowsAsync(DefinitionsOnPostgreSql))
             .IsEquivalentTo(["lower|now()"]);
+
+        // The default of the language is a 'strftime', where the function of the module was a 'datetime'.
+        await Assert.That(await sqlite.RowsAsync(DefinitionOnSqlite)).IsEquivalentTo(["1|0"]);
 
         await postgres.ExecuteAsync(Insert("shop.shop", 1, "Ab"));
         await sqlite.ExecuteAsync(Insert("\"shop.shop\"", 1, "Ab"));

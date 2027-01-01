@@ -87,6 +87,25 @@ public sealed class CreateFormerFunctionTests
     }
 
     [Test]
+    public async Task A_relation_that_becomes_a_value_has_its_default_of_the_language()
+    {
+        const string Day = "module sales\nentity Day { at: DateTime @primary }\n";
+
+        var first = Created(
+            [],
+            $"{Day}{Now}\nentity Shop {{ id: Int @primary; {At}; day: Day by (at) }}\n"
+        );
+
+        var without =
+            $"{Day}entity Shop {{ id: Int @primary; {At}; day_at: DateTime @default(now()) }}\n";
+        var second = Created([first], without);
+
+        await Assert.That(second).Contains("alter day_at: DateTime @default(std.now())");
+        await Assert.That(second).DoesNotContain("@default(now())");
+        await Assert.That(Created([first, second], without)).DoesNotContain("entity");
+    }
+
+    [Test]
     public async Task What_the_module_still_declares_is_called_as_before()
     {
         var first = Created([], Schema(Lower, Name, "rules { index(lower(name)) }"));
