@@ -1009,6 +1009,10 @@ so of the view (`ORM688`): write `select distinct x`, without the parentheses, a
 migrations made gets an `alter view`, which keeps its owner, privileges and comments, and `drop function distinct` can
 follow.
 
+The same holds for a name of [the language](queries.md#the-functions-of-the-language): `lower(s.name)` in a view is the call
+of a `function lower` where the module has one, and that of the language elsewhere. Where the schema gives its own
+`function lower` up, write `std.lower(s.name)` in the view, and run `create` again.
+
 The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
 that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows
 without a `todo`, and the function is called for each row. On SQLite the table is rebuilt for this, and `apply` has no

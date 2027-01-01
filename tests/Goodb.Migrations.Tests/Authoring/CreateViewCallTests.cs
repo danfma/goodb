@@ -410,6 +410,22 @@ public sealed class CreateViewCallTests
         await Assert.That(Created([first], shop + low)).IsEmpty();
     }
 
+    // The text is the same, and is the call of the function since that is there.
+    [Test]
+    public async Task A_view_whose_call_of_the_language_becomes_that_of_the_module_is_altered()
+    {
+        const string function = "function lower(value: String): String = \"abs\"\n";
+        const string shop = "module sales\nentity Shop { id: Int @primary; name: String }\n";
+        const string low = "view Low { from s in Shop select { s.id; n = lower(s.name) } }\n";
+
+        var first = Created([], shop + low);
+        var second = Created([first], shop + function + low);
+
+        await Assert.That(second).Contains("create function lower");
+        await Assert.That(second).Contains("alter view Low");
+        await Assert.That(Created([first, second], shop + function + low)).IsEmpty();
+    }
+
     // The language has the function too, so a schema may drop its own, and the text of the view stays.
     [Test]
     public async Task A_view_whose_call_becomes_that_of_the_language_is_refused_until_it_says_so()

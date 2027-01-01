@@ -83,27 +83,6 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
     public static ViewShape OfExternal(EntityShape view) =>
         new(view.Module, view.Model, view.Table) { External = view };
 
-    private static ViewShape Of(
-        SchemaModel module,
-        EntityModel view,
-        NamingConvention convention
-    ) =>
-        new(
-            module.ModuleName,
-            view,
-            EntityTables.Of(view, EntityTables.SchemaOf(module, convention), convention)
-        )
-        {
-            Calls =
-            [
-                .. ViewCalls.Of(
-                    view,
-                    module.ModuleName,
-                    name => module.ModuleFunctions.Any(x => x.Name == name)
-                ),
-            ],
-        };
-
     private bool SaysTheQueryOf(ViewShape other) =>
         Model.NameOverride == other.Model.NameOverride
         && Model.SchemaOverride == other.Model.SchemaOverride
@@ -200,4 +179,25 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
                 .Select(x => $"{x.Kind} {x.Text}"),
         ];
     }
+
+    private static ViewShape Of(
+        SchemaModel module,
+        EntityModel view,
+        NamingConvention convention
+    ) =>
+        new(
+            module.ModuleName,
+            view,
+            EntityTables.Of(view, EntityTables.SchemaOf(module, convention), convention)
+        )
+        {
+            Calls =
+            [
+                .. ViewCalls.Of(
+                    view,
+                    module.ModuleName,
+                    name => module.ModuleFunctions.Any(x => x.Name == name)
+                ),
+            ],
+        };
 }
