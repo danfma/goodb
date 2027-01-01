@@ -68,7 +68,6 @@
 - **Migrations**: an exclusion over `daterange(a, b, '[]')` that a `sql` block made is taken by `adopt postgres::no_overlap(…, includes_end:
   true)`. One over `daterange(a, b + 1)` is another one. A change from one rule to the other is a `remove` and an `add`.
 - The editors complete the option. The grammars read it as they were.
-
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the
