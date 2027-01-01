@@ -901,7 +901,7 @@ public class CreateViewOverEntityTests
     }
 
     [Test]
-    public async Task A_forgotten_external_entity_lets_go_of_one_that_leaves_and_refers_to_it()
+    public async Task A_table_that_refers_back_is_kept_before_the_external_entity_is_forgotten()
     {
         var first = Schemas.Created(
             [],
@@ -913,15 +913,9 @@ public class CreateViewOverEntityTests
 
         var second = Schemas.Created([first], after);
 
-        var letsGo = second.IndexOf(
-            "entity Customer { id: Int @primary }",
-            StringComparison.Ordinal
-        );
-        var keeps = second.IndexOf("keep entity Note", StringComparison.Ordinal);
-        var drops = second.IndexOf("drop entity Customer", StringComparison.Ordinal);
-
-        await Assert.That(letsGo).IsBetween(0, keeps);
-        await Assert.That(keeps).IsLessThan(drops);
+        await Assert
+            .That(second.IndexOf("keep entity Note", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("drop entity Customer", StringComparison.Ordinal));
         await Assert.That(Schemas.Created([first, second], after)).IsEmpty();
     }
 
@@ -984,9 +978,7 @@ public class CreateViewOverEntityTests
         var second = Schemas.Created([first], after);
 
         await AssertKeepsColumnsAsync(first, second);
-        await Assert
-            .That(second)
-            .Contains("// Without its references, so that what they go to can leave.");
+        await Assert.That(second).DoesNotContain("entity Customer {");
     }
 
     // A part of the key that is a reference cannot stay without it, so that the entity is not declared again.
@@ -1007,6 +999,150 @@ public class CreateViewOverEntityTests
 
         await Assert.That(second).DoesNotContain("entity Customer {");
         await AssertKeepsColumnsAsync(first, second);
+    }
+
+    // What one that leaves late refers to is there as long as it is.
+    [Test]
+    [Arguments("external entity Folder { id: Int @primary; of: Revenue }\n")]
+    [Arguments(
+        "external entity Folder { id: Int @primary; of: Shelf }\nexternal entity Shelf { id: Int @primary; of: Revenue }\n"
+    )]
+    public async Task What_an_entity_that_leaves_late_refers_to_leaves_after_it(string chain)
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Revenue { id: Int @primary }\n"
+                + chain
+                + "external entity Note { id: Int @primary; folder: Folder }\nexternal view Board { id: Int; note: Note }"
+        );
+        var after =
+            Sale
+            + "external view Revenue { id: Int }\nview Middle { from s in Sale select { s.id } }\n"
+            + "view Board { from m in Middle select { m.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("drop entity Folder", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("drop entity Note", StringComparison.Ordinal));
+    }
+
+    // 'keep' takes away nothing that a view refers to, so that a table does not wait for the view.
+    [Test]
+    public async Task A_table_that_a_view_still_refers_to_is_kept_at_once()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "@table(\"old_r\") external entity Revenue { id: Int @primary }\n"
+                + "entity Note { id: Int @primary; of: Revenue }\nexternal view Board { id: Int; note: Note }"
+        );
+        var after =
+            Sale
+            + "view Revenue { from s in Sale select { s.id } }\nview Board { from r in Revenue select { r.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("keep entity Note", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("drop entity Revenue", StringComparison.Ordinal));
+    }
+
+    // What refers to an entity has its columns from what it named there, which is gone once it is declared with less.
+    [Test]
+    [Arguments("@table(\"old_c\") ", "code: Int @unique", "", "code")]
+    [Arguments("", "code: Int @unique", "", "code")]
+    [Arguments("@table(\"old_c\") ", "a: Int; b: Int", "; rules { unique(a, b) }", "a, b")]
+    [Arguments("", "a: Int; b: Int", "; rules { unique(a, b) }", "a, b")]
+    public async Task What_refers_by_other_than_the_key_keeps_its_columns(
+        string table,
+        string members,
+        string rules,
+        string by
+    )
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + table
+                + "external entity Customer { id: Int @primary; "
+                + members
+                + "; note: Note?"
+                + rules
+                + " }\nentity Note { id: Int @primary; of: Customer by ("
+                + by
+                + ") }"
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Sale + "view Customer { from s in Sale select { s.id } }"
+        );
+
+        await AssertKeepsColumnsAsync(first, second);
+    }
+
+    // An external entity and a table that refer to each other, away from the views that take a name.
+    [Test]
+    public async Task A_table_is_kept_before_the_external_entity_that_it_refers_to_is_dropped()
+    {
+        var first = Schemas.Created(
+            [],
+            Sale
+                + "entity Gamma { id: Int @primary; r0: Beta }\n"
+                + "external entity Beta { id: Int @primary; r0: Alpha?; r1: Gamma }\n"
+                + "entity Alpha { id: Int @primary }\nexternal view Board { id: Int; r0: Gamma }"
+        );
+        var after =
+            Sale
+            + "external view Alpha { id: Int }\nview Middle { from x in Sale select { x.id } }";
+
+        var second = Schemas.Created([first], after);
+
+        await Assert
+            .That(second.IndexOf("keep entity Gamma", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf("drop entity Beta", StringComparison.Ordinal));
+    }
+
+    // The table that is kept is all that refers back from the last of the external entities to the first.
+    [Test]
+    [Arguments(
+        "entity Delta { id: Int @primary; code: Int @unique; r0: Gamma }\n"
+            + "external entity Gamma { id: Int @primary; r0: Beta }\n"
+            + "external entity Beta { id: Int @primary; r0: Delta? by (code); r1: Alpha? }\n"
+            + "entity Alpha { id: Int @primary; code: Int @unique }\n"
+            + "external view Board { id: Int; r0: Delta; r1: Alpha }",
+        "external view Alpha { id: Int }\nview Middle { from x in Sale select { x.id } }\n"
+            + "view Board { from x in Middle select { x.id } }",
+        "Gamma",
+        "Beta"
+    )]
+    [Arguments(
+        "entity Delta { id: Int @primary; code: Int @unique; r0: Beta }\n"
+            + "external entity Beta { id: Int @primary; r0: Alpha?; r1: Delta? by (code) }\n"
+            + "external entity Alpha { id: Int @primary; r0: Gamma }\n"
+            + "entity Gamma { id: Int @primary; code: Int @unique }\n"
+            + "external view Board { id: Int; r0: Gamma }",
+        "view Board { from x in Sale select { x.id } }\nview Middle { from x in Sale select { x.id } }\n"
+            + "external view Gamma { id: Int }",
+        "Beta",
+        "Alpha"
+    )]
+    public async Task External_entities_leave_referrers_first_once_the_table_between_them_is_kept(
+        string before,
+        string after,
+        string referrer,
+        string referred
+    )
+    {
+        var first = Schemas.Created([], Sale + before);
+
+        var second = Schemas.Created([first], Sale + after);
+
+        await Assert
+            .That(second.IndexOf($"drop entity {referrer}\n", StringComparison.Ordinal))
+            .IsBetween(0, second.IndexOf($"drop entity {referred}\n", StringComparison.Ordinal));
     }
 
     // The columns that the replay has of 'Note.of' once it is kept are those that the table has.

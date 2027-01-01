@@ -47,7 +47,12 @@ internal sealed class ViewSuccession
         _project = project;
         _waiting = [.. views.Declared];
         _isBlocked = blockage.Entities.Count > 0;
-        MakingWay = MakingWayFor(match.UnderViews, leaving);
+        var reached = MakingWayFor(match.UnderViews, leaving);
+
+        // A table that no view has the name of is kept, and refers to nothing from then on: it orders nothing else.
+        var kept = reached.Where(x => !x.Model.IsExternal && !views.TakesTheNameOf(x)).ToList();
+
+        MakingWay = [.. kept, .. KeepOrder.ReferrersFirst(reached.Except(kept))];
         _takenOver = [.. MakingWay.Where(x => KeepOrder.IsTakenOver(x, match, blockage))];
 
         // One that goes on under another name is no table to drop.
@@ -92,6 +97,16 @@ internal sealed class ViewSuccession
 
     private void Plan()
     {
+        // The tables whose names no view has are kept before all else, which what refers to them does not stop: each has
+        // the columns of its references from what they name while that is still declared, and no longer refers to what is
+        // dropped or declared anew.
+        foreach (
+            var table in MakingWay.Where(x => !x.Model.IsExternal && !_views.TakesTheNameOf(x))
+        )
+        {
+            Leave(table, _steps);
+        }
+
         // What refers to an entity lets go of it before that is taken away, and before a table is to be dropped.
         var releasing = _waiting.Where(LetsGoOfAnEntity).ToList();
 
@@ -137,16 +152,21 @@ internal sealed class ViewSuccession
             && statement.View.External?.RefersTo(x.QualifiedName) != true
         );
 
+    // An external entity is dropped, which nothing may refer to then: a view that is still to be declared may until it is,
+    // and so may what leaves after all of them. A table is kept, which what refers to it does not stop.
+    private bool LeavesLast(EntityShape entity) =>
+        entity.Model.IsExternal
+        && (
+            _waiting.Any(x =>
+                _views.Known(x.View)?.External?.RefersTo(entity.QualifiedName) == true
+            ) || _last.Any(x => x.Entity!.RefersTo(entity.QualifiedName))
+        );
+
     private void MakeWay(EntityShape entity)
     {
         if (!_views.TakesTheNameOf(entity))
         {
-            // A view that is still to be declared may refer to it until it is: it leaves after all of them then.
-            var isReferred = _waiting.Any(x =>
-                _views.Known(x.View)?.External?.RefersTo(entity.QualifiedName) == true
-            );
-
-            Leave(entity, isReferred ? _last : _steps);
+            Leave(entity, LeavesLast(entity) ? _last : _steps);
         }
         else if (IsForgotten(entity))
         {
@@ -156,11 +176,14 @@ internal sealed class ViewSuccession
                 foreach (
                     var referrer in MakingWay
                         .SkipWhile(x => x != entity)
-                        .Where(x => x != entity && x.RefersTo(entity.QualifiedName))
+                        .Where(x =>
+                            x != entity && !_left.Contains(x) && x.RefersTo(entity.QualifiedName)
+                        )
                 )
                 {
                     if (!_views.TakesTheNameOf(referrer))
                     {
+                        // It is dropped, which the entity has to let go of it for.
                         if (entity.RefersTo(referrer.QualifiedName))
                         {
                             LetGo(entity, "so that what they go to can leave");
