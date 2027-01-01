@@ -22,7 +22,7 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
 
         CheckResult(members);
 
-        var called = new CalledFunctions();
+        var called = context.Called;
         var scope = CreateScope(called);
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();

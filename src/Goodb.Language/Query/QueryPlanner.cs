@@ -24,6 +24,9 @@ internal sealed record PlannedQuery(
     /// <summary>The databases that have no name for a function the query calls (042).</summary>
     public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
 
+    /// <summary>The computed members that the query reads, each where it is named (106).</summary>
+    public IReadOnlyList<ReadMember> Members { get; init; } = [];
+
     /// <summary>The words of the row lock of the query, as <c>for update</c>; null without one (059).</summary>
     public string? RowLock { get; init; }
 }
@@ -45,7 +48,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         var isResultReadable = CheckResult();
         context.IsUnreadable |= !isResultReadable;
 
-        var called = new CalledFunctions();
+        var called = context.Called;
         var (scope, collections) = CreateScope(called);
         var uses = context.UsesIn(query.Body);
         var named = NameBeforeLoop(scope, collections, uses);
@@ -114,6 +117,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             : new PlannedQuery(statement, scope.Binds, shape, context.NonNegative)
             {
                 Unavailable = called.Unavailable,
+                Members = called.Members,
                 RowLock = query.Body.Lock?.Written,
             };
     }
@@ -124,7 +128,7 @@ internal sealed class QueryPlanner(PlanningContext context)
     /// </summary>
     public CatalogEntity? RowOfTheSource()
     {
-        var called = new CalledFunctions();
+        var called = context.Called;
         var (scope, collections) = CreateScope(called);
 
         var named = NameBeforeLoop(scope, collections, context.UsesIn(query.Body));
@@ -223,7 +227,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         );
 
     private bool IsRelational =>
-        query.IsRelational || ProjectsShape || CallsWrittenFunction || AsksLengthOfAMember;
+        query.IsRelational || ProjectsShape || WritesBody || AsksLengthOfAMember;
 
     // A length was written after a path (105), and a view whose text is converted has to give the SQL that made it.
     private bool AsksLengthOfAMember =>
@@ -242,11 +246,8 @@ internal sealed class QueryPlanner(PlanningContext context)
             );
 
     // What it is given may be computed before the clause (103), beside the row, which then needs its name.
-    private bool CallsWrittenFunction =>
-        query
-            .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
-            .OfType<FunctionExpression>()
-            .Any(x => context.ReadsOf(x) is not null);
+    private bool WritesBody =>
+        query.Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf()).Any(context.MayWriteBody);
 
     private static bool ComputesChildren(QueryStages stages) =>
         stages.Current.Steps.OfType<ComputeJoin>().Any(x => x.Value is not ColumnExpr);

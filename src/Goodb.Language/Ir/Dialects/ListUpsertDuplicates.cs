@@ -194,6 +194,7 @@ internal static class ListUpsertDuplicates
             or CheckConditionExpr
             or ParamExpr
             or LiteralExpr
+            or WrittenValueExpr
             or NullExpr
             or InstantExpr
             or WallClockExpr

@@ -689,6 +689,14 @@ internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
 /// <summary>NULL, which a statement writes for a value that is missing (052).</summary>
 internal sealed record NullExpr : SqlExpr;
 
+/// <summary>
+/// A constant of a statement that is written in it, and not bound as the others are: one of the body of a computed
+/// member (106), which has to be the same expression wherever the member is read, as in an index over it.
+/// </summary>
+/// <param name="Input">The constant.</param>
+/// <param name="Type">The type that it would be bound as.</param>
+internal sealed record WrittenValueExpr(ConstantInput Input, GoodbType Type) : SqlExpr;
+
 /// <summary>An instant written in a <c>check</c> definition.</summary>
 internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 

@@ -326,6 +326,63 @@ it is `ORM703`: in a mutation, in a query in parentheses, after a `group`, in th
 not always computed. Name it with a `let` of the query before, or pass it as a parameter of the unit. An argument that the body does not read is held to the same
 rules, and is not in the SQL; nor is a `let` that only such arguments name.
 
+## Computed Members Of A Type
+
+A calculation over one value can be a member of its type. An `extension`, at the level of a module, names the type, and each
+member is a [function with a body](#functions-with-a-body) whose argument is `this`:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary
+  day: Date
+  due: Date?
+  contact: Email
+}
+-->
+```goql
+scalar Email extending String
+
+extension Date {
+  quarter: Int { (this.month + 2) / 3 }
+  half_year {
+    let quarter = this.quarter
+    quarter > 2 ? 2 : 1
+  }
+}
+
+extension Email {
+  is_internal { ends_with(this, "@example.com") }
+}
+
+query of_a_quarter(asked: Date) {
+  from o in Order
+  where o.day.quarter == asked.quarter && !o.contact.is_internal
+  select { o.id; o.day.quarter; due_in = o.due?.quarter }
+}
+```
+
+**The build writes the body where the member is read**: `o.day.quarter` is `(month of o.day + 2) / 3` in the SQL. It is no
+column, the database knows nothing of it, and no migration mentions it.
+
+- The type is a value type, or a `scalar` of the module or of another (`module.Email`). The members of `String` are those of
+  each `scalar` over it too; the members of a `scalar` are of its values alone. Collections and records have none (`ORM370`).
+  The parameter and the result of a function are of the type under a `scalar`, so they have the members of that type alone.
+  Entities, traits and views take none yet (`ORM140`).
+- The type of the result may be left out, as for a function. A member takes no parameters: write a function for that.
+- An `extension` serves the whole project, whatever module declares it.
+- It is read in queries and mutations, of anything that has the type: a member, a parameter, a `let`, a key of a group, a
+  result. `select { o.day.quarter }` names the field `quarter`. What the database keeps reads none, and
+  says so: a `view` (`ORM374`), a `check`, a `policy` and the `where:` of an index.
+- A member of a value that is missing is missing, whatever the body would give for it: `o.due?.quarter` is null where `due`
+  is, and so is a member whose body is `this == "" ? 1 : 2`.
+- A body only computes (`ORM700`), and does not read itself (`ORM701`). A value that may be another one each time is
+  computed once, or is `ORM703`, as an argument is; a member that calls [`@pure`](custom-types-and-database-features.md#a-pure-function)
+  functions alone is written wherever it is read, as such a call is.
+- A literal of a body is written in the SQL, and is not a parameter of it.
+- A member has a name that nothing else of the type has (`ORM371`): not another member, in any `extension`; not what the type
+  has by itself, as `year` of a `Date`; not a function of the module or of the language that takes that type alone, as
+  `length` of a `String`. Where two modules declare a `scalar` of one name, neither is extended (`ORM370`).
+
 ## SQL Of Your Own
 
 For what GoodbQL does not say yet, such as a recursive query or a session variable, a session runs SQL that you write,

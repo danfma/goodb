@@ -17,7 +17,10 @@ internal static class MemberItems
             ReceiverType.OfGroup group => OfNamedMembers(group.Keys),
             ReceiverType.OfGroupShape shape => OfNamedMembers(shape.Fields),
             ReceiverType.OfKey key => OfKey(key, subject),
-            ReceiverType.OfValue value => MethodCatalog.PropertiesOf(value.Type).Select(Property),
+            ReceiverType.OfValue value => MethodCatalog
+                .PropertiesOf(value.Type)
+                .Select(Property)
+                .Concat(Computed(value.Type, value.Scalar, subject)),
             ReceiverType.OfRecord record => OfRecord(record.Record, subject),
             _ => [],
         };
@@ -209,14 +212,16 @@ internal static class MemberItems
     /// Whether a path goes on from the member to a name of its own, as from <c>day</c> to <c>day.year</c> and from a
     /// reference to its members.
     /// </summary>
-    public static bool GoesOn(Completion member)
+    public static bool GoesOn(Completion member, CompletionSubject subject)
     {
         if (member.Kind == CompletionKind.Property)
         {
             return MethodCatalog.MomentMember(member.Label) is { Part: MomentPart.Date };
         }
 
-        return member.ValueType is not { } type || MethodCatalog.PropertiesOf(type).Count > 0;
+        return member.ValueType is not { } type
+            || MethodCatalog.PropertiesOf(type).Count > 0
+            || Computed(type, scalar: null, subject).Any();
     }
 
     private static IEnumerable<Completion> OfNamedMembers(
@@ -240,6 +245,27 @@ internal static class MemberItems
                 Rank = CompletionRank.Likely,
             };
         });
+
+    // The members that the extensions of the project compute of a value (106).
+    private static IEnumerable<Completion> Computed(
+        string type,
+        string? scalar,
+        CompletionSubject subject
+    )
+    {
+        var functions = subject.Entities.Functions.Written;
+
+        return functions
+            .Members.Of(GoodbType.From(type), scalar)
+            .Select(x => new Completion(x.Function.MemberName, CompletionKind.Property)
+            {
+                Detail = TypeOf(functions.Judged(x)) + " (computed)",
+                Documentation = subject.CommentOf(x.Function.Location),
+            });
+    }
+
+    private static string TypeOf(FunctionJudgement member) =>
+        member.ResultType is { } type ? type.Name + (member.ResultCanBeNull ? "?" : "") : "?";
 
     private static Completion Property(MethodShape property) =>
         new(property.Name, CompletionKind.Property) { Detail = property.Signature };

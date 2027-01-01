@@ -347,6 +347,40 @@
     }
   },
   {
+    "type": "computed_member",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "function_body",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "conditional_expression",
     "named": true,
     "fields": {},
@@ -2211,6 +2245,10 @@
           "named": true
         },
         {
+          "type": "type_extension_definition",
+          "named": true
+        },
+        {
           "type": "view_definition",
           "named": true
         }
@@ -2326,6 +2364,36 @@
         },
         {
           "type": "type_size",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "type_extension_definition",
+    "named": true,
+    "fields": {
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "primitive_type",
+            "named": true
+          },
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "computed_member",
           "named": true
         }
       ]

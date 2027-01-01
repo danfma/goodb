@@ -29,7 +29,7 @@ internal sealed class DocumentSymbolRequest : ILanguageRequest
             NameKind.Group or NameKind.Rules => 3,
             NameKind.Entity => 5,
             NameKind.Query or NameKind.Mutation => 6,
-            NameKind.Member => 8,
+            NameKind.Member or NameKind.ComputedMember => 8,
             NameKind.Trait => 11,
             NameKind.DatabaseFunction or NameKind.WrittenFunction => 12,
             NameKind.Scalar or NameKind.Record => 23,

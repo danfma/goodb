@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -42,6 +43,11 @@ internal sealed class FunctionSyntax
 
     private Token? Start { get; init; }
 
+    // The type that what is read is a member of, if it is one (106).
+    private ExtendedType? Extends { get; init; }
+
+    private string Title => WrittenFunction.TitleOf(_function, Extends);
+
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
     /// is refused is still given, marked as broken.
@@ -67,6 +73,82 @@ internal sealed class FunctionSyntax
             BodyRefusal = bodyRefusal,
             Start = start,
         }.Read();
+
+    /// <summary>
+    /// Reads <c>name (':' type '?'?)? body</c> of an <c>extension</c> (106), which is a function of <c>this</c>, or
+    /// returns null after reporting that it has no body.
+    /// </summary>
+    public static WrittenFunction? ReadMember(
+        TokenStream tokens,
+        ModuleNames names,
+        ExtendedType type
+    ) =>
+        new FunctionSyntax(tokens, names, inBlock: true, isMigration: false)
+        {
+            Extends = type,
+        }.ReadMember(type);
+
+    private WrittenFunction? ReadMember(ExtendedType type)
+    {
+        var name = _tokens.Advance();
+        var location = _tokens.LocationOf(name);
+        _function = type.Name + "." + name.Text;
+        _tokens.Said?.Declare(name, NameKind.ComputedMember);
+
+        if (_tokens.Current.Kind == TokenKind.LeftParen)
+        {
+            Refuse(location, "a computed member takes no parameters; write a function");
+            SkipParameters();
+        }
+
+        var result =
+            _tokens.Current.Kind == TokenKind.Colon && !_tokens.StartsNewLine ? ReadResult() : null;
+
+        if (_tokens.Current.Kind == TokenKind.Equals)
+        {
+            Refuse(
+                location,
+                "a computed member has a body, in which a function of the database is called, as in '{ name(this) }'"
+            );
+
+            _tokens.SkipRestOfLine();
+
+            return null;
+        }
+
+        if (!StartsBody())
+        {
+            _tokens.Error($"expected '{{' and the body of the member '{name.Text}'");
+            _tokens.SkipRestOfLine();
+
+            return null;
+        }
+
+        var member = ReadWritten(
+            [
+                new FunctionParameter(
+                    WrittenFunction.This,
+                    type.Base,
+                    TakesNull: false,
+                    ColumnType: null
+                ),
+            ],
+            result,
+            location
+        );
+
+        _tokens.Covered(name, name);
+        _tokens.Said?.EndUnit();
+
+        return member;
+    }
+
+    private void SkipParameters()
+    {
+        var open = _tokens.Position + 1;
+        _tokens.Advance();
+        _tokens.SkipPastClosingParenthesis(open);
+    }
 
     private FunctionDeclaration? Read()
     {
@@ -203,7 +285,7 @@ internal sealed class FunctionSyntax
             Refuse(at, problem);
         }
 
-        var body = FunctionBodySyntax.Read(_tokens, _names, _function, parameters);
+        var body = FunctionBodySyntax.Read(_tokens, _names, Title, parameters, Extends);
 
         return new WrittenFunction(
             _function,
@@ -215,6 +297,7 @@ internal sealed class FunctionSyntax
         )
         {
             IsBroken = _isBroken || body.IsBroken,
+            Extends = Extends,
         };
     }
 
@@ -236,7 +319,13 @@ internal sealed class FunctionSyntax
 
         if (holder is not null)
         {
-            Refuse(DiagnosticDescriptors.FunctionNameTaken, location, _function, holder);
+            Refuse(
+                DiagnosticDescriptors.FunctionNameTaken,
+                location,
+                _function,
+                "a function",
+                holder
+            );
         }
     }
 
@@ -683,7 +772,7 @@ internal sealed class FunctionSyntax
                 _tokens.ReportLimitOfPostgreSql(
                     DiagnosticDescriptors.InvalidFunctionDeclaration,
                     _tokens.LocationOf(text),
-                    _function,
+                    Title,
                     refusal
                 );
             }
@@ -721,7 +810,7 @@ internal sealed class FunctionSyntax
     }
 
     private void Refuse(LocationInfo location, string problem) =>
-        Refuse(DiagnosticDescriptors.InvalidFunctionDeclaration, location, _function, problem);
+        Refuse(DiagnosticDescriptors.InvalidFunctionDeclaration, location, Title, problem);
 
     private void Refuse(
         DiagnosticDescriptor descriptor,

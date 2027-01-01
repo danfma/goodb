@@ -3209,3 +3209,6 @@ create view OpenTicket {
   from t in Ticket
   select { t.id; due = t.state == "Open" ? t.deadline : null; price = t.is_urgent ? null : t.price }
 }
+
+create module computed_members
+create entity Reading { id: Int @primary; count: Int; other: Int?; day: Date; due: Date?; note: String?; code: String; is_open: Bool }

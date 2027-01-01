@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -18,6 +19,18 @@ internal readonly record struct LetUse(int Reads, bool IsChecked)
     public int Places { get; init; }
 }
 
+/// <summary>What reads a value more than once where it is written once.</summary>
+/// <param name="ReadsOf">
+/// How often a call reads each of its arguments (103), or null where it is of the database, which computes each once.
+/// </param>
+/// <param name="ReadsOfMember">
+/// How often the computed member that is named there reads its value (106): 1 where the name is of none.
+/// </param>
+internal sealed record LetReaders(
+    System.Func<FunctionExpression, IReadOnlyList<int>?> ReadsOf,
+    System.Func<string, LocationInfo, int> ReadsOfMember
+);
+
 /// <summary>
 /// How many times the value of each <c>let</c> of a block is read, which decides between writing it where it is read
 /// and computing it once. A use inside an aggregate or a query in parentheses is evaluated many times, and counts twice; so
@@ -28,7 +41,8 @@ internal sealed class LetUses
 {
     private readonly Dictionary<LetClause, LetUse> _lets = new();
     private readonly HashSet<string> _before;
-    private readonly System.Func<FunctionExpression, IReadOnlyList<int>?>? _readsOf;
+    private readonly HashSet<string> _named;
+    private readonly LetReaders? _readers;
     private readonly System.Func<Expression, bool>? _mayChange;
 
     // A name that is here with no read is one that is only checked.
@@ -37,28 +51,32 @@ internal sealed class LetUses
 
     private LetUses(
         HashSet<string> before,
-        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf,
+        HashSet<string> named,
+        LetReaders? readers,
         System.Func<Expression, bool>? mayChange
     )
     {
         _before = before;
-        _readsOf = readsOf;
+        _named = named;
+        _readers = readers;
         _mayChange = mayChange;
     }
 
     /// <param name="block">The block.</param>
-    /// <param name="readsOf">How often a call reads each of its arguments (103), or null where it is of the database.</param>
+    /// <param name="readers">What reads a value more than once where it is written once.</param>
     /// <param name="mayChange">
     /// Whether an expression calls a function of the database without <c>@pure</c>, so that the rows of a query that is read
     /// twice are held (107, 111).
     /// </param>
     public static IReadOnlyDictionary<LetClause, LetUse> Of(
         QueryBlockModel block,
-        System.Func<FunctionExpression, IReadOnlyList<int>?>? readsOf = null,
+        LetReaders? readers = null,
         System.Func<Expression, bool>? mayChange = null
     )
     {
-        var uses = new LetUses([.. block.LetsBefore.Select(x => x.Name)], readsOf, mayChange);
+        var before = block.LetsBefore.Select(x => x.Name).ToList();
+        var named = before.Concat(block.Clauses.OfType<LetClause>().Select(x => x.Name));
+        var uses = new LetUses([.. before], [.. named], readers, mayChange);
         uses.Count(block);
 
         return uses._lets;
@@ -187,11 +205,14 @@ internal sealed class LetUses
 
             if (first is not null)
             {
-                uses[first] = Found(uses, first) + weight;
+                var times = expression is NameExpression path ? ReadsAlong(path) : 1;
+
+                uses[first] = Found(uses, first) + Within(weight, times);
+
                 continue;
             }
 
-            if (expression is FunctionExpression call && _readsOf?.Invoke(call) is { } reads)
+            if (expression is FunctionExpression call && _readers?.ReadsOf(call) is { } reads)
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
@@ -204,7 +225,13 @@ internal sealed class LetUses
 
             if (expression is not SubqueryExpression query)
             {
-                Count(expression.Children, uses, weight, readsSourceOnce);
+                var times =
+                    expression is PropertyExpression property && NamesLet(property)
+                        ? _readers?.ReadsOfMember(property.Name, property.Location) ?? 1
+                        : 1;
+
+                Count(expression.Children, uses, Within(weight, times), readsSourceOnce);
+
                 continue;
             }
 
@@ -213,6 +240,26 @@ internal sealed class LetUses
             Count(query.Children.Except(outside), uses, Within(weight, times: 2), readsSourceOnce);
         }
     }
+
+    // What a member reads is asked of a 'let' alone: it may ask for another plan of the unit, and nothing else is counted.
+    private bool NamesLet(Expression expression) =>
+        expression
+            .DescendantsAndSelf()
+            .Any(x =>
+                x switch
+                {
+                    NameExpression name => _named.Contains(name.Segments[0].Text),
+                    ParameterExpression parameter => _named.Contains(parameter.Name),
+                    _ => false,
+                }
+            );
+
+    private int ReadsAlong(NameExpression path) =>
+        _readers is { } readers
+        && _named.Contains(path.Segments[0].Text)
+        && path.Segments.Skip(1).Any(x => readers.ReadsOfMember(x.Text, x.Location) > 1)
+            ? 2
+            : 1;
 
     private static int Found(Dictionary<string, int> uses, string name) =>
         uses.TryGetValue(name, out var found) ? found : 0;

@@ -63,7 +63,8 @@ internal sealed class WriteQueries
             unit.Root,
             unit.Entities,
             unit.Convention,
-            diagnostics
+            diagnostics,
+            unit.Called
         )
         {
             Names = unit.Names,

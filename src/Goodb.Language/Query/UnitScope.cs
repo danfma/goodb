@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -156,6 +157,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public int BlockDepth { get; private set; }
 
     protected override bool ReadsCollections => Collections is not null;
+
+    /// <inheritdoc />
+    public override CallSite Site =>
+        new(unit.Name, unit.Module, unit.Entities.Functions, unit.Called);
 
     public override string? JsonReadRefusal => unit.Entities.HasNoSession ? "a migration" : null;
 
@@ -1777,6 +1782,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         var last = segments[segments.Count - 1];
         var isMember = IsValueMember(segments);
 
+        // That of an extension takes its place where it is found (106).
         if (isMember)
         {
             unit.Names?.Add(last.Location, last.Text, NameKind.BuiltinMember);
@@ -1808,7 +1814,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         // 's.at.date.year': what comes before is such a member itself.
         if (
             before.Count > 1
-            && MethodCatalog.MomentMember(before[before.Count - 1].Text) is not null
+            && MayBeMemberOfAValue(before[before.Count - 1].Text)
             && IsOfAValue(before)
         )
         {
@@ -1902,8 +1908,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         return last == MethodCatalog.Length
             ? IsLength(segments)
-            : MethodCatalog.MomentMember(last) is not null && IsOfAValue(segments);
+            : MayBeMemberOfAValue(last) && IsOfAValue(segments);
     }
+
+    // Of some value: the type of this one is known once it is read.
+    private bool MayBeMemberOfAValue(string name) =>
+        MethodCatalog.MomentMember(name) is not null || HasComputedMember(name);
+
+    private bool HasComputedMember(string name) =>
+        unit.Entities.Functions.Written.Members.HasOneNamed(name);
 
     public override bool DeclaresFunction(string name) =>
         unit.Entities.Functions.Find(unit.Module, name) is not null
@@ -1921,17 +1934,18 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         Calls(new PredicateTranslator(this)).Command(call);
 
     private FunctionCallTranslator Calls(PredicateTranslator translator) =>
-        new(
-            this,
-            translator,
-            new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Called)
-        );
+        new(this, translator, Site);
+
+    /// <inheritdoc />
+    public override void SaysMember(LocationInfo location, WrittenFunction member) =>
+        unit.Names?.ComputedMember(location, member.MemberName, member.Location);
 
     /// <inheritdoc />
     public override Operand? ReadOnce(
         string name,
         System.Func<Operand?> read,
-        System.Action<string> refuse
+        System.Action<string> refuse,
+        System.Func<Operand, bool>? isReadAgain = null
     )
     {
         // What is computed once comes before what is joined for the rest of the clause.
@@ -1946,7 +1960,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
-        if (!SqlInspect.MayChange(value.Sql))
+        if (!SqlInspect.MayChange(value.Sql) || isReadAgain?.Invoke(value) == false)
         {
             Joins.AddRange(
                 joins.Where(x => Joins.All(kept => kept.Target.Alias != x.Target.Alias)).ToList()

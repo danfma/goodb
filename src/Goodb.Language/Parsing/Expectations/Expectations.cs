@@ -36,6 +36,9 @@ internal enum TypePlace
     AliasElement,
     AliasKey,
     SessionValue,
+
+    /// <summary>The type that an <c>extension</c> extends (106).</summary>
+    Extension,
 }
 
 /// <summary>The name of a type.</summary>

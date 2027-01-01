@@ -59,14 +59,14 @@ internal sealed class LetsBeforePlanner(
         if (
             use.Places < 2
             || let.Value.Unwrapped is not SubqueryExpression query
-            || context.ImpureCallIn(query) is not { } call
+            || context.ImpureCallIn(query) is not { } calls
         )
         {
             return named;
         }
 
         // What is only checked holds nothing. What could not be held is an error already, and stays a collection.
-        return !scope.IsReadApart && collections.HoldRows(let.Name, query, call) is { } held
+        return !scope.IsReadApart && collections.HoldRows(let.Name, query, calls) is { } held
             ? named with
             {
                 Collection = held,

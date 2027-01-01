@@ -138,6 +138,126 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
+        return Body(called, judged, type, arguments, call.Location) is { } result
+            ? FunctionBodyScope.Named(result, type, result.Absence)
+            : null;
+    }
+
+    /// <summary>
+    /// A member that an extension computes of a value (106): its body, with the value where it reads <c>this</c>.
+    /// </summary>
+    /// <param name="read">Reads the value; null after reporting why there is none.</param>
+    /// <param name="name">The member, which some type is extended with.</param>
+    /// <param name="location">Where it is named.</param>
+    /// <param name="otherwise">What the name means where the type of the value is not extended with it.</param>
+    public Operand? Member(
+        System.Func<Operand?> read,
+        string name,
+        LocationInfo location,
+        System.Func<Operand, Operand?> otherwise
+    )
+    {
+        // It is told as soon as the value is read: where that is then refused, the unit may be planned again with what is
+        // known of it.
+        Operand? ReadAndTell()
+        {
+            var value = read();
+
+            if (value is not null)
+            {
+                TellMemberOf(value, name, location);
+            }
+
+            return value;
+        }
+
+        var receiver = scope.ReadOnce(
+            name,
+            ReadAndTell,
+            reason =>
+                scope.Report(
+                    DiagnosticDescriptors.ArgumentNotHeld,
+                    location,
+                    NotHeld(name, WrittenFunction.This, reason)
+                ),
+            x => WritesAgain(x, name)
+        );
+
+        if (receiver is null)
+        {
+            return null;
+        }
+
+        return MemberOf(receiver, name) is { } member
+            ? OfAnExtension(member, receiver, location)
+            : otherwise(receiver);
+    }
+
+    private bool WritesAgain(Operand receiver, string name) =>
+        MemberOf(receiver, name) is { } member
+        && site.Judged(member).WritesOfThis(receiver.CanBeNull) > 1;
+
+    private void TellMemberOf(Operand receiver, string name, LocationInfo location)
+    {
+        if (scope.IsOwnText && MemberOf(receiver, name) is { } member)
+        {
+            site.Called.AddMember(new ReadMember(location, member));
+        }
+    }
+
+    private FunctionInModule? MemberOf(Operand receiver, string name) =>
+        receiver.Key is null
+            ? site.Functions.Written.Members.Find(receiver.Type, receiver.ScalarName, name)
+            : null;
+
+    private Operand? OfAnExtension(FunctionInModule member, Operand receiver, LocationInfo location)
+    {
+        var function = member.Function;
+        var judged = site.Judged(member);
+
+        scope.SaysMember(location, function);
+
+        if (judged is not { IsBroken: false, ResultType: { } type })
+        {
+            site.Called.AddRefused();
+
+            return null;
+        }
+
+        var self = FunctionBodyScope.Named(receiver, receiver.Type, Absence.None) with
+        {
+            Scalar = function.Extends!.Scalar,
+        };
+
+        var arguments = new Dictionary<string, Operand> { [WrittenFunction.This] = self };
+
+        if (Body(member, judged, type, arguments, location) is not { } result)
+        {
+            return null;
+        }
+
+        var value = judged.IsGuarded(receiver.CanBeNull)
+            ? result with
+            {
+                Sql = new GuardedExpr(self.Sql, result.Sql),
+            }
+            : result;
+
+        return FunctionBodyScope.Named(value, type, receiver.Absence | result.Absence) with
+        {
+            IsBody = true,
+        };
+    }
+
+    private Operand? Body(
+        FunctionInModule called,
+        FunctionJudgement judged,
+        GoodbType type,
+        IReadOnlyDictionary<string, Operand> arguments,
+        LocationInfo location
+    )
+    {
+        var function = called.Function;
         var problems = new List<DiagnosticInfo>();
 
         var body = new FunctionBodyScope(
@@ -161,7 +281,7 @@ internal sealed class FunctionCallTranslator(
             )
         )
         {
-            scope.Report(problem.Descriptor, call.Location, [.. problem.MessageArgs]);
+            scope.Report(problem.Descriptor, location, [.. problem.MessageArgs]);
         }
 
         if (result is null)
@@ -178,7 +298,10 @@ internal sealed class FunctionCallTranslator(
             )
             : Absence.None;
 
-        return FunctionBodyScope.Named(result, type, absence);
+        return result with
+        {
+            Absence = absence,
+        };
     }
 
     // By the names of the parameters that the body reads; null after reporting what is wrong with any of them.

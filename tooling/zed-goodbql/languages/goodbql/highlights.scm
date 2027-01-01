@@ -189,6 +189,10 @@
 ; Functions of the database (042): the declaration, and a call with the module it names
 (function_definition name: (identifier) @function)
 (function_parameter name: (identifier) @variable.parameter @variable.special)
+
+; The members that an extension computes of a type (106)
+(type_extension_definition "extension" @keyword)
+(computed_member name: (identifier) @property)
 (function_target database: (identifier) @property)
 (function_call function: (identifier) @function)
 

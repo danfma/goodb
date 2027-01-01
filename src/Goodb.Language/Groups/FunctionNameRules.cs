@@ -57,6 +57,6 @@ internal static class FunctionNameRules
         new(
             DiagnosticDescriptors.FunctionNameTaken,
             function.Location,
-            new EquatableArray<string>([function.Name, holder])
+            new EquatableArray<string>([function.Name, "a function", holder])
         );
 }

@@ -10,6 +10,7 @@ using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Records;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -178,6 +179,8 @@ internal static class SchemaReader
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             WrittenFunctions = new EquatableArray<WrittenFunction>([.. parse.WrittenFunctions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),
+            TypeExtensions = new EquatableArray<TypeExtension>([.. parse.TypeExtensions]),
+            Scalars = new EquatableArray<string>([.. parse.Scalars.Select(x => x.Name)]),
             // Only a file that says something of the schema is told that it disagrees, or has a function whose call may
             // name the module. Keeping the place of no other keeps the model of a file of units as it was when a line
             // moves in it.
@@ -187,6 +190,7 @@ internal static class SchemaReader
                 || parse.Functions.Count > 0
                 || parse.Views.Count > 0
                 || parse.WrittenFunctions.Count > 0
+                || parse.TypeExtensions.Count > 0
                     ? parse.ModuleLocation
                     : null,
         };

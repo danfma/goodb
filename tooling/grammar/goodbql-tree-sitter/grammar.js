@@ -46,6 +46,7 @@ module.exports = grammar({
       $.group_definition,
       $.function_definition,
       $.extension_definition,
+      $.type_extension_definition,
     )),
 
     // An item ends with ';', a new line, before '}', or at EOF (090).
@@ -354,6 +355,23 @@ module.exports = grammar({
 
     // What a function that is written in GoodbQL gives (103): any number of `let`, and one expression.
     function_body: $ => seq('{', repeat($.let_clause), $.expression, optional(';'), '}'),
+
+    // The members that a module computes of a type (106): `extension Date { quarter: Int { (this.month + 2) / 3 } }`. The
+    // word is not reserved, and neither is `this`.
+    type_extension_definition: $ => seq(
+      'extension',
+      field('type', choice($.primitive_type, $.type_identifier)),
+      '{',
+      repeat($.computed_member),
+      '}',
+    ),
+
+    computed_member: $ => seq(
+      field('name', $.identifier),
+      optional($._function_result),
+      $.function_body,
+      optional(';'),
+    ),
 
     function_parameter: $ => seq(
       field('name', $.identifier),

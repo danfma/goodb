@@ -232,6 +232,24 @@ internal sealed class NameIndex(
         }
     }
 
+    /// <summary>
+    /// Says that a name after a value is that of a member that an extension computes (106), which a parser took for one
+    /// of the language.
+    /// </summary>
+    public void ComputedMember(LocationInfo location, string written, LocationInfo declaration)
+    {
+        if (
+            _files.TryGetValue(location.FilePath, out var names)
+            && names.TryGetValue(location.TextSpan.Start, out var named)
+            && named is { Kind: NameKind.BuiltinMember, Declaration: null }
+        )
+        {
+            names.Remove(location.TextSpan.Start);
+        }
+
+        Add(location, written, NameKind.ComputedMember, declaration);
+    }
+
     /// <summary>Says that a member of <paramref name="entity"/> is named; nothing when it has none of the name.</summary>
     public void Member(LocationInfo? location, string written, EntityModel entity)
     {

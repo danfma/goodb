@@ -18,7 +18,8 @@ internal sealed class PlanningContext(
     CatalogEntity root,
     EntityCatalog entities,
     NamingConvention convention,
-    List<DiagnosticInfo> diagnostics
+    List<DiagnosticInfo> diagnostics,
+    CalledFunctions called
 )
 {
     private readonly HashSet<string> _computed = new(System.StringComparer.OrdinalIgnoreCase);
@@ -62,6 +63,22 @@ internal sealed class PlanningContext(
     public int Errors =>
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
+    /// <summary>What the functions that the unit calls say of it, and the computed members that it is known to read.</summary>
+    public CalledFunctions Called => called;
+
+    /// <summary>What reads a <c>let</c> more than once where it is named once.</summary>
+    public LetReaders LetReaders => new(ReadsOf, ReadsOfMember);
+
+    // The most that it may be, whether or not what it is read of can be missing.
+    private int ReadsOfMember(string name, LocationInfo location)
+    {
+        var written = entities.Functions.Written;
+
+        return written.ReadsOfMember(name) > 1 && called.AskMemberAt(location) is { } member
+            ? written.Judged(member).WritesOfThis(canBeMissing: true)
+            : 1;
+    }
+
     /// <summary>The entity a name stands for, or null after reporting why it is none.</summary>
     public CatalogEntity? Entity(string name, LocationInfo location)
     {
@@ -101,29 +118,86 @@ internal sealed class PlanningContext(
         entities.Functions.Written.ReadsOf(call, module);
 
     /// <summary>
-    /// A call in the expression that reaches a function of the database without <c>@pure</c> (107, 111), itself or through a
-    /// function that is written in GoodbQL; null where there is none. What is read by the name of a <c>let</c> is not looked
-    /// into.
+    /// What in the expression reaches a function of the database without <c>@pure</c> (107, 111), as a message says it: a
+    /// call, itself or through a function that is written in GoodbQL, or a computed member (106), as far as its text says
+    /// that it is one. Null where there is none. What is read by the name of a <c>let</c> is not looked into.
     /// </summary>
-    public FunctionExpression? ImpureCallIn(Expression expression) =>
-        expression
-            .DescendantsAndSelf()
-            .OfType<FunctionExpression>()
-            .FirstOrDefault(x => entities.Functions.ImpureFunctionsOf(x, module).Any());
+    public string? ImpureCallIn(Expression expression) =>
+        ImpureCallsIn(expression).Select(x => x.Said).FirstOrDefault();
 
     /// <summary>The functions whose <c>@pure</c> would let a query be written wherever it is read (111).</summary>
     public IReadOnlyList<string> ImpureFunctionsIn(Expression expression) =>
-        [
-            .. expression
-                .DescendantsAndSelf()
-                .OfType<FunctionExpression>()
-                .SelectMany(x => entities.Functions.ImpureFunctionsOf(x, module))
-                .Distinct(),
-        ];
+        [.. ImpureCallsIn(expression).SelectMany(x => x.Functions).Distinct()];
+
+    private IEnumerable<(string Said, IReadOnlyList<string> Functions)> ImpureCallsIn(
+        Expression expression
+    ) =>
+        expression.DescendantsAndSelf().SelectMany(ImpureCallsOf).Where(x => x.Functions.Count > 0);
+
+    private IEnumerable<(string Said, IReadOnlyList<string> Functions)> ImpureCallsOf(
+        Expression expression
+    ) =>
+        expression switch
+        {
+            FunctionExpression call =>
+            [
+                (
+                    $"calls '{call.Written}'",
+                    [.. entities.Functions.ImpureFunctionsOf(call, module)]
+                ),
+            ],
+            PropertyExpression property =>
+            [
+                ($"reads '{property.Name}'", ImpureFunctionsOf(property.Name, property.Location)),
+            ],
+            NameExpression path => path
+                .Segments.Skip(1)
+                .Select(x => ($"reads '{x.Text}'", ImpureFunctionsOf(x.Text, x.Location))),
+            _ => [],
+        };
+
+    private IReadOnlyList<string> ImpureFunctionsOf(string member, LocationInfo location)
+    {
+        var functions = entities.Functions;
+
+        return
+            functions.ImpureFunctionsOf(functions.Written.Members.Named(member)).Any()
+            && called.AskMemberAt(location) is { } found
+            ? [.. functions.ImpureFunctionsOf([found])]
+            : [];
+    }
 
     /// <summary>How the <c>let</c>s of a block are used.</summary>
     public IReadOnlyDictionary<LetClause, LetUse> UsesIn(QueryBlockModel block) =>
-        LetUses.Of(block, ReadsOf, x => ImpureCallIn(x) is not null);
+        LetUses.Of(block, LetReaders, x => ImpureCallIn(x) is not null);
+
+    /// <summary>
+    /// Whether an expression is the body of a function (103), or of a computed member (106), as far as its text says it.
+    /// </summary>
+    public bool MayWriteBody(Expression expression) =>
+        expression switch
+        {
+            FunctionExpression call => ReadsOf(call) is not null,
+            PropertyExpression property => entities.Functions.Written.Members.HasOneNamed(
+                property.Name
+            ),
+            NameExpression path => path.Segments.Skip(1)
+                .Any(x => entities.Functions.Written.Members.HasOneNamed(x.Text))
+                && !IsOfTheRow(path),
+            _ => false,
+        };
+
+    // A path to a member of the row, or of one that it refers to, whatever a value has by that name.
+    private bool IsOfTheRow(NameExpression path) =>
+        path.Segments[0].Text == query.Alias
+        && NavigationPath.Resolve(
+            root,
+            [.. path.Segments.Skip(1).Select(x => x.Text)],
+            entities,
+            convention,
+            out _
+        )
+            is not null;
 
     /// <summary>
     /// The alias of a value computed once, which is its own in the whole statement: a <c>let</c> of a collection is

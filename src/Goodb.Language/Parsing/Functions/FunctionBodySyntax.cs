@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
@@ -16,7 +17,8 @@ internal sealed class FunctionBodySyntax
 {
     private readonly TokenStream _tokens;
     private readonly ModuleNames _module;
-    private readonly string _function;
+    private readonly string _title;
+    private readonly ExtendedType? _extends;
     private readonly IReadOnlyList<FunctionParameter> _parameters;
     private readonly HashSet<string> _parameterNames;
     private readonly NamesInScope _names = new();
@@ -26,27 +28,38 @@ internal sealed class FunctionBodySyntax
     private FunctionBodySyntax(
         TokenStream tokens,
         ModuleNames module,
-        string function,
-        IReadOnlyList<FunctionParameter> parameters
+        string title,
+        IReadOnlyList<FunctionParameter> parameters,
+        ExtendedType? extends
     )
     {
+        _extends = extends;
         _tokens = tokens;
         _module = module;
-        _function = function;
+        _title = title;
         _parameters = parameters;
         _parameterNames = [.. parameters.Select(x => x.Name)];
         _names.Reserve(module.Functions);
     }
 
-    private string ReadsQuery => $"Function '{_function}' reads a query";
+    // The title where it starts no sentence.
+    private string TitleInside => char.ToLowerInvariant(_title[0]) + _title.Substring(1);
+
+    private string ReadsQuery => $"{_title} reads a query";
 
     /// <summary>Reads the body at its <c>{</c>, and goes on after its <c>}</c>.</summary>
+    /// <param name="tokens">The tokens, at the <c>{</c>.</param>
+    /// <param name="module">What the names of the module mean.</param>
+    /// <param name="title">What a message calls the function.</param>
+    /// <param name="parameters">What the body reads.</param>
+    /// <param name="extends">The type that it computes a member of (106), or null for a function.</param>
     public static FunctionBody Read(
         TokenStream tokens,
         ModuleNames module,
-        string function,
-        IReadOnlyList<FunctionParameter> parameters
-    ) => new FunctionBodySyntax(tokens, module, function, parameters).Read();
+        string title,
+        IReadOnlyList<FunctionParameter> parameters,
+        ExtendedType? extends
+    ) => new FunctionBodySyntax(tokens, module, title, parameters, extends).Read();
 
     /// <summary>Why a parameter or a <c>let</c> of a body cannot have the name, or <see langword="null"/>.</summary>
     public static string? RefusalOfName(string name, ModuleNames module) =>
@@ -78,7 +91,12 @@ internal sealed class FunctionBodySyntax
     }
 
     private List<QueryParameter> DeclaredParameters() =>
-        [.. _parameters.Select(x => new QueryParameter(x.Name, x.DslType, ClrType: string.Empty))];
+        [
+            .. _parameters.Select(x => new QueryParameter(x.Name, x.DslType, ClrType: string.Empty)
+            {
+                Scalar = _extends?.Scalar,
+            }),
+        ];
 
     private bool ReadLets()
     {
@@ -226,7 +244,7 @@ internal sealed class FunctionBodySyntax
             new NestedQueryRefusal(
                 DiagnosticDescriptors.FunctionBodyOnlyComputes,
                 ReadsQuery,
-                $"Function '{_function}' aggregates the rows of a query"
+                $"{_title} aggregates the rows of a query"
             ),
             () => _isBroken = true
         );
@@ -286,7 +304,7 @@ internal sealed class FunctionBodySyntax
             if (_tokens.StartsNewLine && _tokens.StartsStatement())
             {
                 _isBroken = true;
-                _tokens.Error($"expected '}}' to close the body of function '{_function}'");
+                _tokens.Error($"expected '}}' to close the body of {TitleInside}");
 
                 return;
             }
@@ -297,7 +315,7 @@ internal sealed class FunctionBodySyntax
         if (depth > 0)
         {
             _isBroken = true;
-            _tokens.Error($"expected '}}' to close the body of function '{_function}'");
+            _tokens.Error($"expected '}}' to close the body of {TitleInside}");
         }
     }
 
@@ -326,12 +344,7 @@ internal sealed class FunctionBodySyntax
     {
         _isBroken = true;
 
-        _tokens.Report(
-            DiagnosticDescriptors.InvalidFunctionDeclaration,
-            location,
-            _function,
-            problem
-        );
+        _tokens.Report(DiagnosticDescriptors.InvalidFunctionDeclaration, location, _title, problem);
     }
 }
 

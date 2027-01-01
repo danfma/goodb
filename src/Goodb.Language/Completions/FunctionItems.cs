@@ -15,7 +15,7 @@ internal static class FunctionItems
         Functions(new ExpectedFunction(module), subject)
             .Concat(
                 subject
-                    .Entities.Functions.Written.InOrder.Where(x => x.Module == module)
+                    .Entities.Functions.Written.Functions.Where(x => x.Module == module)
                     .Select(x => Called(x, x.Function.Name, subject))
             );
 
@@ -55,7 +55,7 @@ internal static class FunctionItems
             .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
             .Concat(
                 subject
-                    .Entities.Functions.Written.InOrder.Where(x => x.Module != subject.Module)
+                    .Entities.Functions.Written.Functions.Where(x => x.Module != subject.Module)
                     .Select(x => Called(x, x.Module + "." + x.Function.Name, subject))
             );
 
@@ -92,7 +92,9 @@ internal static class FunctionItems
             .Concat(OfTheLanguage(subject, x => x.Parameters.Count > 0))
             .Concat(
                 subject
-                    .Entities.Functions.Written.InOrder.Where(x => x.Function.Parameters.Count > 0)
+                    .Entities.Functions.Written.Functions.Where(x =>
+                        x.Function.Parameters.Count > 0
+                    )
                     .Select(x =>
                         Called(
                             x,
@@ -159,7 +161,7 @@ internal static class FunctionItems
                 .Select(x => x.Name)
                 .Concat(
                     functions
-                        .Written.InOrder.Where(x => x.Module == subject.Module)
+                        .Written.Functions.Where(x => x.Module == subject.Module)
                         .Select(x => x.Function.Name)
                 ),
             System.StringComparer.Ordinal

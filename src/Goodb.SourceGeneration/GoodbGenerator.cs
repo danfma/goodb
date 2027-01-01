@@ -267,7 +267,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             declaredSchemas.Combine(unitDeclarations.Collect()),
             static (productionContext, pair) =>
             {
-                foreach (var diagnostic in FunctionNameRules.Problems(pair.Left, pair.Right))
+                foreach (
+                    var diagnostic in FunctionNameRules
+                        .Problems(pair.Left, pair.Right)
+                        .Concat(ComputedMemberNameRules.Problems([.. pair.Left]))
+                )
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }

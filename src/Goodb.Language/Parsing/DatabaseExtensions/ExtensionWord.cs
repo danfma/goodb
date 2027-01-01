@@ -1,12 +1,13 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 
 namespace Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 
 /// <summary>
 /// Reads the words that a schema and a migration write an extension with: <c>postgres::extension name @schema("…")</c>.
-/// The word <c>extension</c> is not reserved.
+/// The word <c>extension</c> is not reserved, and alone before a type and a <c>{</c> it declares members (106).
 /// </summary>
 internal static class ExtensionWord
 {
@@ -32,7 +33,9 @@ internal static class ExtensionWord
         && (
             second.Kind == TokenKind.DoubleColon
                 ? third is { Kind: TokenKind.Identifier, Text: Keyword }
-                : first.Text == Keyword && second.Kind is TokenKind.Identifier or TokenKind.String
+                : first.Text == Keyword
+                    && second.Kind is TokenKind.Identifier or TokenKind.String
+                    && !TypeExtensionSyntax.Starts(first, second, third)
         );
 
     /// <summary>

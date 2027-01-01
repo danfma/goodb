@@ -112,11 +112,23 @@ internal sealed class ViewResolution(
             _problems.AddRange(judged.Diagnostics);
         }
 
+        var members = judged
+            .Queries.Concat(judged.OfWithheldTypes)
+            .SelectMany(x => ViewRules.ReadsOfMembers(written, x.Plan.Members))
+            .ToList();
+
+        if (members.Count > 0)
+        {
+            _problems.AddRange(members);
+
+            return null;
+        }
+
         return
             judged.Queries.Concat(judged.OfWithheldTypes).ToList()
                 is [{ Plan: { Shape: { } shape, Statement: SelectBlock block } plan }]
-            && ViewMembers.Of(query, shape, block, _problems) is { } members
-            && Resolved(view, members, block, plan, MaterializedViewRules.ReadsClock(written))
+            && ViewMembers.Of(query, shape, block, _problems) is { } selected
+            && Resolved(view, selected, block, plan, MaterializedViewRules.ReadsClock(written))
                 is { } resolved
             ? (resolved, judged.OfWithheldTypes.Count > 0)
             : null;

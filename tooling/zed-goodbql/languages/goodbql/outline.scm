@@ -13,6 +13,8 @@
 (member_declaration name: (identifier) @name) @item
 (rules_block "rules" @name) @item
 (function_definition "function" @context name: (identifier) @name) @item
+(type_extension_definition "extension" @context type: (_) @name) @item
+(computed_member name: (identifier) @name) @item
 (group_definition "group" @context name: (identifier) @name) @item
 (query_definition "query" @context (identifier) @name) @item
 (mutation_definition "mutation" @context (identifier) @name) @item

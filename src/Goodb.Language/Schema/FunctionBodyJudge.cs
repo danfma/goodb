@@ -14,12 +14,10 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class FunctionBodyJudge
 {
     /// <param name="declared">The function, whose declaration was read whole.</param>
-    /// <param name="reads">How often each of its names is read.</param>
     /// <param name="project">All that it may call.</param>
     /// <param name="judged">What those that it calls were found to be.</param>
     public static FunctionJudgement Judge(
         FunctionInModule declared,
-        IReadOnlyDictionary<string, int> reads,
         ProjectFunctions project,
         System.Func<FunctionInModule, FunctionJudgement> judged
     )
@@ -32,13 +30,13 @@ internal static class FunctionBodyJudge
             new JudgedBodyScope(function.Name, project.Database, problems),
             new CallSite(function.Name, declared.Module, project, called, judged),
             function,
-            function.Parameters.ToDictionary(x => x.Name, ParameterValue),
+            function.Parameters.ToDictionary(x => x.Name, x => ParameterValue(x, function)),
             problems
         );
 
-        // One that nothing reads is judged too, and as one that is read once.
+        // One that nothing reads is judged too, and how often one is read changes nothing of what it is.
         var result = scope.Read(
-            x => System.Math.Max(1, reads.TryGetValue(x, out var count) ? count : 0),
+            _ => 1,
             function.DeclaredResult is { } written ? GoodbType.From(written.DslType) : null
         );
 
@@ -66,7 +64,12 @@ internal static class FunctionBodyJudge
             IsBroken = isRefused,
             ResultType = isRefused ? null : result?.Type,
             ResultCanBeNull = function.DeclaredResult?.CanBeNull ?? result?.CanBeNull ?? false,
-            Reads = reads,
+            IsMissingWithThis =
+                result is not null && MissingValues.Follow(result.Sql, WrittenFunction.This),
+            AsksOfNoValues =
+                result is not null
+                && SqlInspect.Any(result.Sql, static x => x is InExpr { Items.Count: 0 }),
+            Members = called.Members,
             Unavailable = called.Unavailable,
             Values = [.. Values(function, scope, isRefused ? null : result)],
         };
@@ -76,13 +79,14 @@ internal static class FunctionBodyJudge
         problem.Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax;
 
     // A column of no table: no value of it is known, and nothing of it is of one call alone.
-    private static Operand ParameterValue(FunctionParameter parameter)
+    private static Operand ParameterValue(FunctionParameter parameter, WrittenFunction function)
     {
         var type = GoodbType.From(parameter.DslType);
 
         return new Operand(new ColumnExpr(null, parameter.Name, StoredType.Plain(type)), type)
         {
             Absence = Absence.If(parameter.TakesNull),
+            Scalar = function.Extends?.Scalar,
         };
     }
 
@@ -123,7 +127,7 @@ internal static class FunctionBodyJudge
             DiagnosticDescriptors.FunctionResultMismatch,
             function.Result!.Location,
             new EquatableArray<string>([
-                function.Name,
+                function.Title,
                 TypeOf(declared.DslType, declared.CanBeNull),
                 result.TypeDescription,
                 advice,

@@ -136,3 +136,11 @@ entity Enrollment {
 #                ^ entity.name.function.decorator
 #                           ^ keyword.control
 }
+extension Date {
+# <- keyword.control
+#         ^ storage.type.goodbql
+  quarter: Int { (this.month + 2) / 3 }
+# ^ variable.other.property
+#          ^ storage.type
+#                 ^ variable.other
+}

@@ -42,6 +42,23 @@ internal static class ViewRules
                 ])
             ));
 
+    /// <summary>The computed members that it reads (106), which are bodies as well.</summary>
+    public static IEnumerable<DiagnosticInfo> ReadsOfMembers(
+        QueryModel view,
+        IReadOnlyList<ReadMember> members
+    ) =>
+        members
+            .GroupBy(x => x.Location)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                x.Key,
+                new EquatableArray<string>([
+                    x.First().Member.Function.Name,
+                    $"view '{view.Name}'",
+                    ReasonsOfNoCall.ViewKeepsNoBody,
+                ])
+            ));
+
     public static DiagnosticInfo ReadsItself(ViewCycle cycle)
     {
         var name = cycle.View.Model.Name;

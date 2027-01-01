@@ -203,11 +203,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     /// <summary>Computes the rows of a query once for the statement (107), and gives the query that reads them.</summary>
-    public SubqueryExpression? HoldRows(
-        string name,
-        SubqueryExpression query,
-        FunctionExpression call
-    ) => new HeldQueryPlanner(scope, context, this).Hold(name, query, call);
+    public SubqueryExpression? HoldRows(string name, SubqueryExpression query, string calls) =>
+        new HeldQueryPlanner(scope, context, this).Hold(name, query, calls);
 
     private CollectionRows OpenHeld(
         QueryBlockModel query,

@@ -1,0 +1,362 @@
+# Feature 106: members that an extension computes of a value, whose bodies the build writes where they are read.
+module computed_members
+
+function made_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
+
+function half_of(value: Decimal) { value / 2 }
+function next_quarter(value: Date) { value.quarter_of_year % 4 + 1 }
+
+scalar PostalCode extending String
+
+extension Int {
+  sum_of_two { this + 2 }
+  difference_of_ten { 10 - this }
+  choice_of_size { this > 5 ? 1 : 2 }
+  halved_whole { this / 2 }
+  either_of_two { this > 5 || this == 1 }
+  less_a_negative { this - -5 }
+  negated_twice { -(-5) * this }
+  from_a_negative { -5 - this }
+  always_one { 1 }
+  of_a_function { half_of(5) + half_of(this) }
+  over_an_int { this + 3000000000 }
+  in_nothing { this in [] }
+  not_in_nothing { this not in [] }
+  chained_gap {
+    let sum = this.sum_of_two
+    this.difference_of_ten - sum
+  }
+}
+
+extension Date {
+  quarter_of_year: Int { (this.month + 2) / 3 }
+  is_late { this >= "2026-05-01" }
+  closes_quarter: Bool { this.month in [3, 6, 9, 12] }
+}
+
+extension String {
+  presence { length(this) > 0 ? "some" : "empty" }
+}
+
+extension String {
+  quoted { "it's \"" + this + "'; --" }
+  starts_odd { starts_with(this, "f") || this like "N%" }
+  or_first_letters { this == "" ? "none" : this }
+}
+
+extension Decimal {
+  with_tax { this * 1.1 + 0.05 }
+}
+
+extension Long {
+  halved_long { this / 2 }
+}
+
+extension PostalCode {
+  region { this + "-region" }
+}
+
+extension Uuid {
+  equals_itself { this == this }
+}
+
+entity Reading {
+  id: Int @primary
+  count: Int
+  other: Int?
+  day: Date
+  due: Date?
+  note: String?
+  code: PostalCode
+  is_open: Bool
+}
+
+mutation add_reading(id: Int, count: Int, other: Int?, day: Date, due: Date?, note: String?, code: PostalCode, is_open: Bool) {
+  insert Reading r { r.id = id; r.count = count; r.other = other; r.day = day; r.due = due; r.note = note; r.code = code; r.is_open = is_open }
+}
+
+mutation raise(id: Int) {
+  update Reading r where r.id == id && r.day.quarter_of_year > 0 set { r.count = r.count.difference_of_ten; r.other = r.count.sum_of_two * 2 }
+}
+
+query operators_of_a_sum() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    alone = r.count.sum_of_two
+    times = r.count.sum_of_two * 3
+    times_right = 3 * r.count.sum_of_two
+    less = 100 - r.count.sum_of_two
+    more = r.count.sum_of_two + 1
+    divided = r.count.sum_of_two / 2
+    dividing = 100 / r.count.sum_of_two
+    rest = r.count.sum_of_two % 4
+    resting = 100 % r.count.sum_of_two
+    negated = -r.count.sum_of_two
+    equal = r.count.sum_of_two == 9
+    within = r.count.sum_of_two in [3, 9]
+  }
+}
+
+query operators_of_a_difference() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    alone = r.count.difference_of_ten
+    times = r.count.difference_of_ten * 3
+    times_right = 3 * r.count.difference_of_ten
+    less = 100 - r.count.difference_of_ten
+    more = r.count.difference_of_ten + 1
+    divided = r.count.difference_of_ten / 2
+    dividing = 100 / r.count.difference_of_ten
+    rest = r.count.difference_of_ten % 4
+    resting = 100 % r.count.difference_of_ten
+    negated = -r.count.difference_of_ten
+    equal = r.count.difference_of_ten == 3
+    within = r.count.difference_of_ten in [3, 9]
+  }
+}
+
+query operators_of_a_choice() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    alone = r.count.choice_of_size
+    times = r.count.choice_of_size * 3
+    times_right = 3 * r.count.choice_of_size
+    less = 100 - r.count.choice_of_size
+    more = r.count.choice_of_size + 1
+    divided = r.count.choice_of_size / 2
+    dividing = 100 / r.count.choice_of_size
+    rest = r.count.choice_of_size % 2
+    resting = 101 % r.count.choice_of_size
+    negated = -r.count.choice_of_size
+    equal = r.count.choice_of_size == 1
+    within = r.count.choice_of_size in [1, 9]
+  }
+}
+
+query operators_of_a_condition() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    alone = r.count.either_of_two
+    negated = !r.count.either_of_two
+    both = r.count.either_of_two && r.is_open
+    either = r.is_open || r.count.either_of_two
+    equal = r.count.either_of_two == r.is_open
+    within = r.count.either_of_two in [true]
+    chosen = r.count.either_of_two ? "yes" : "no"
+    missing = r.other?.either_of_two is null
+  }
+}
+
+query texts_and_chains() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    halved = (r.count + 1).halved_whole * 2
+    chained = 100 - r.count.chained_gap
+    region = "in " + r.code.region + "!"
+    presence = r.code.presence
+    quarter = r.day.quarter_of_year
+    by_hand = (r.day.month + 2) / 3
+  }
+}
+
+query missing_values() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    sum = r.other?.sum_of_two
+    size = r.other?.choice_of_size
+    either = r.other?.either_of_two
+    quarter = r.due?.quarter_of_year
+    presence = r.note?.presence
+    nowhere = r.other?.in_nothing
+    anywhere = r.other?.not_in_nothing
+    odd = r.note?.starts_odd
+    quoted = r.note?.quoted
+    or_zero = r.other?.choice_of_size ?? 0
+  }
+}
+
+query in_clauses(asked: Date) {
+  from r in Reading
+  let quarter = r.day.quarter_of_year
+  where quarter == asked.quarter_of_year || r.day.closes_quarter
+  order by r.count.difference_of_ten, r.id
+  select { r.id; quarter = quarter }
+}
+
+query by_quarter() {
+  from r in Reading
+  group r by quarter = r.day.quarter_of_year into g
+  order by g.quarter
+  select { g.quarter; total = sum(from x in g select x.count.sum_of_two); rows = count(g) }
+}
+
+query made_once() {
+  from r in Reading
+  order by r.id
+  select { r.id; same = made_id().equals_itself }
+}
+
+query literals_of_every_type(amount: Decimal, size: Long) {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    less = r.count.less_a_negative * 2
+    twice = 100 - r.count.negated_twice
+    from_it = 100 - r.count.from_a_negative
+    one = r.count.always_one
+    over = r.count.over_an_int
+    late = r.day.is_late
+    quoted = r.code.quoted
+    odd = r.code.starts_odd
+    letters = r.code.or_first_letters
+    taxed = amount.with_tax * 2
+    halved = size.halved_long
+    halves = r.count.of_a_function
+    next = next_quarter(r.day)
+    of_a_literal = (-7).difference_of_ten
+  }
+}
+
+query ordered_by_a_constant() {
+  from r in Reading
+  order by r.count.always_one, r.count.in_nothing, r.count.choice_of_size, r.id descending
+  select { r.id }
+}
+
+query after_a_page() {
+  from r in Reading
+  order by r.day.quarter_of_year descending
+  skip 1
+  take 2
+  where r.count.sum_of_two > 6
+  select { r.id; quarter = r.day.quarter_of_year }
+}
+
+query of_a_group() {
+  from r in Reading
+  group { r.id; r.day; gap = r.count - 1 } by r.day, large = r.count.choice_of_size == 1 into g
+  order by g.day.quarter_of_year
+  select {
+    quarter = g.day.quarter_of_year
+    g.large
+    gaps = sum(from x in g select x.gap.difference_of_ten)
+    late = count(from x in g where x.day.is_late)
+  }
+}
+
+query chained_after_missing() {
+  from r in Reading
+  let quarter = r.due?.quarter_of_year
+  where quarter?.choice_of_size is not null || r.other?.either_of_two is null
+  order by r.id
+  select { r.id; size = quarter?.choice_of_size; twice = r.other?.sum_of_two?.sum_of_two }
+}
+
+# Each call gives another value, so rows that are read twice are the same only where they are computed once (107).
+function chance(): Double = postgres::"pg_catalog.random", sqlite::"random"
+
+extension Int {
+  marked: Double { this * 0.0 + chance() }
+  marked_again {
+    let mark = this.marked
+    mark + 1.0
+  }
+}
+
+query marked_twice() {
+  let rows = (from r in Reading select { r.id; mark = r.count.marked })
+  from e in rows also rows
+  select e
+}
+
+query marked_twice_through_another() {
+  let rows = (from r in Reading select { r.id; mark = r.count.marked_again })
+  from e in rows also rows
+  select e
+}
+
+query marked_for_each_row() {
+  from o in Reading
+  let rows = (from r in Reading where r.id >= o.id select { r.id; mark = (r.count + o.id).marked })
+  order by o.id
+  select { o.id; most = max(from r in rows select r.mark); again = max(from r in rows select r.mark) }
+}
+
+# What calls '@pure' functions alone is written where it is read (111). 'chance_anywhere' is none, and says so here only to
+# show that each place has a call of its own.
+@pure function magnitude(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+@pure function chance_anywhere(): Double = postgres::"pg_catalog.random", sqlite::"random"
+
+extension Int {
+  sized { magnitude(this - 5) }
+  marked_anywhere: Double { this * 0.0 + chance_anywhere() }
+}
+
+query sized_twice() {
+  let rows = (from r in Reading select { r.id; size = r.count.sized; square = r.count.sized.squared; by_call = magnitude(r.count - 5) })
+  from e in rows also rows
+  order by e.id
+  select e
+}
+
+query marked_in_each_place() {
+  let rows = (from r in Reading select { r.id; mark = r.count.marked_anywhere })
+  from e in rows also rows
+  select e
+}
+
+# What is read twice and has no place of its own is computed once where a 'let' names it, as for a call (103).
+function squared_of(value: Int) { value * value }
+
+extension Int {
+  squared { this * this }
+}
+
+extension Date {
+  starts_there { datetime(this, "00:00", "America/Sao_Paulo") }
+}
+
+query squared_in_a_query() {
+  from o in Reading
+  order by o.id
+  select {
+    o.id
+    total = sum(from r in Reading let below = count(from x in Reading where x.count <= r.count) select below.squared)
+    by_call = sum(from r in Reading let below = count(from x in Reading where x.count <= r.count) select squared_of(below))
+    rows = (from r in Reading let below = count(from x in Reading where x.count <= r.count) order by r.id select { r.id; square = below.squared })
+  }
+}
+
+query marked_after_another() {
+  let rows = (
+    from r in Reading
+    let below = count(from x in Reading where x.count <= r.count)
+    select { r.id; mark = below.squared.marked }
+  )
+  from e in rows also rows
+  select e
+}
+
+query starts_of_days() {
+  from r in Reading
+  order by r.id
+  select {
+    r.id
+    starts = r.day.starts_there
+    of_due = r.due?.starts_there
+    by_hand = datetime(r.day, "00:00", "America/Sao_Paulo")
+  }
+}

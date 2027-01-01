@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Records;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -145,6 +146,7 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
         }
 
         return ExtensionWord.Starts(first, second, third)
+            || TypeExtensionSyntax.Starts(first, second, third)
             || (
                 first.Kind == TokenKind.Identifier
                 && second.Kind == TokenKind.Identifier

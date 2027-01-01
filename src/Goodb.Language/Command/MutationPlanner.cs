@@ -31,9 +31,24 @@ internal static class MutationPlanner
         NameIndex? names = null
     )
     {
-        command = WithoutDroppedRows(command);
+        var written = WithoutDroppedRows(command);
 
-        var called = new CalledFunctions();
+        return UnitPlanning.Plan(
+            diagnostics,
+            (called, told) => Plan(written, module, entities, convention, told, called, names)
+        );
+    }
+
+    private static PlannedMutation? Plan(
+        CommandModel command,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics,
+        CalledFunctions called,
+        NameIndex? names
+    )
+    {
         var nonNegative = new List<QueryParameter>();
 
         var statements = Translate(

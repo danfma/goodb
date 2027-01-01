@@ -188,6 +188,7 @@ internal sealed class SqlRewriter(
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr
+            or WrittenValueExpr
             or InstantExpr
             or WallClockExpr
             or DateExpr

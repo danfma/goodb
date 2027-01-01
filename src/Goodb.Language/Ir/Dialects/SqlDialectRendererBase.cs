@@ -1997,6 +1997,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             function.Argument is null ? string.Empty : RenderAsText(function.Argument, numbered)
         );
 
+    // An Int is one to every database as it stands; any other value is written with its type.
+    private string RenderWritten(WrittenValueExpr written) =>
+        written is { Input: NumberConstant number, Type: var type } && type == GoodbType.Int
+            ? number.Text
+            : WrittenLiteral(new SqlBind(written.Input, written.Type, []))
+                + ParameterCast(written.Type.Name);
+
     private string RenderTerms(ArithmeticExpr arithmetic, bool numbered) =>
         RenderArithmetic(
             arithmetic,
@@ -2012,6 +2019,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             HeldValueExpr v => $"(SELECT {Quote(HeldValueExpr.Column)} FROM {Quote(v.Rows)})",
             OneExpr o => RenderOne(o.Type),
             ParamExpr p => (numbered ? Bound(p.Index) : Marked(p.Index)) + ParameterCast(p.Type),
+            WrittenValueExpr w => RenderWritten(w),
             RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),
             ComparisonExpr c => RenderComparison(c, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),

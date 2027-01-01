@@ -567,6 +567,6 @@ internal sealed class ClausePlanner(
             GroupExpr group => IsSingleTerm(group.Inner),
             TextFunctionExpr { Function: TextFunction.Length or TextFunction.ByteLength } length =>
                 IsSingleTerm(length.Text),
-            _ => sql is ColumnExpr or ParamExpr or LiteralExpr,
+            _ => sql is ColumnExpr or ParamExpr or LiteralExpr or WrittenValueExpr,
         };
 }

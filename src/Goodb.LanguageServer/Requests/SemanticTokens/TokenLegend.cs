@@ -50,6 +50,7 @@ internal static class TokenLegend
             NameKind.RowAlias or NameKind.GroupAlias => Of("variable"),
             NameKind.Member
             or NameKind.BuiltinMember
+            or NameKind.ComputedMember
             or NameKind.ResultMember
             or NameKind.GroupKey
             or NameKind.Group

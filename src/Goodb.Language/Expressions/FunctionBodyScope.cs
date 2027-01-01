@@ -38,6 +38,10 @@ internal sealed class FunctionBodyScope(
 
     public override string? JsonReadRefusal => caller.JsonReadRefusal;
 
+    public override CallSite? Site => site;
+
+    public override bool IsOwnText => caller.JudgesBody;
+
     /// <summary>
     /// The value of the body, or null after reporting why it has none.
     /// </summary>
@@ -68,7 +72,16 @@ internal sealed class FunctionBodyScope(
                 return null;
             }
 
-            _lets[let.Name] = Named(value, value.Type, value.Absence);
+            var named = Named(value, value.Type, value.Absence);
+
+            // A value of the scalar that is extended has the members of it under another name too (106).
+            _lets[let.Name] =
+                function.Extends?.Scalar is not null && value.ScalarName is { } scalar
+                    ? named with
+                    {
+                        Scalar = scalar,
+                    }
+                    : named;
         }
 
         var result = expected is { } type
@@ -93,6 +106,7 @@ internal sealed class FunctionBodyScope(
         sql
             is ColumnExpr
                 or ParamExpr
+                or WrittenValueExpr
                 or RowValueExpr
                 or GroupExpr
                 or CaseExpr
@@ -133,8 +147,12 @@ internal sealed class FunctionBodyScope(
     public override Operand? ReadOnce(
         string name,
         System.Func<Operand?> read,
-        System.Action<string> refuse
-    ) => IsSkippable ? base.ReadOnce(name, read, refuse) : caller.ReadOnce(name, read, refuse);
+        System.Action<string> refuse,
+        System.Func<Operand, bool>? isReadAgain = null
+    ) =>
+        IsSkippable
+            ? base.ReadOnce(name, read, refuse, isReadAgain)
+            : caller.ReadOnce(name, read, refuse, isReadAgain);
 
     // 'RefusesMissing' and 'BoundAsText' are of a unit alone: a parameter with '?' is read here as a member that may have
     // no value is, whatever the call gives, and the text of a document is compared with none.
@@ -170,7 +188,9 @@ internal sealed class FunctionBodyScope(
 
         Invalid(
             first.Location,
-            $"'{first.Text}' is neither a parameter nor a 'let' before it of function '{function.Name}'"
+            function.Extends is null
+                ? $"'{first.Text}' is neither a parameter nor a 'let' before it of function '{function.Name}'"
+                : $"'{first.Text}' is no 'let' before it of member '{function.Name}', which reads its value as 'this'"
         );
 
         return null;
@@ -179,10 +199,22 @@ internal sealed class FunctionBodyScope(
     public override bool EndsInValueMember(NameExpression name) =>
         name.Segments.Count > 1 && LetNamed(name.Segments[0].Text) is not null;
 
+    // That of a computed member is written in the statement, so that the expression is the one that an index has (106).
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
-        caller.Literal(literal, type);
+        function.Extends is null
+            ? caller.Literal(literal, type)
+            : new Operand(
+                new WrittenValueExpr(ConstantInput.Written(literal.Text, type), type),
+                type
+            )
+            {
+                IsLiteral = true,
+            };
 
-    public override string? ConstantText(Operand operand) => caller.ConstantText(operand);
+    public override string? ConstantText(Operand operand) =>
+        operand.Sql is WrittenValueExpr { Input: TextConstant constant }
+            ? constant.Text
+            : caller.ConstantText(operand);
 
     public override bool TryJudgeZoneBeforeSend(Operand zone) =>
         caller.TryJudgeZoneBeforeSend(zone);
@@ -210,19 +242,13 @@ internal sealed class FunctionBodyScope(
     ) => new FunctionCallTranslator(this, translator, site).Translate(call);
 
     public override Operand? Session(SessionExpression value) =>
-        OnlyComputes(
-            value,
-            $"Function '{function.Name}' reads '{SessionExpression.Prefix}{value.Name}'"
-        );
+        OnlyComputes(value, $"{function.Title} reads '{SessionExpression.Prefix}{value.Name}'");
 
     public override Operand? Aggregate(AggregateCallExpression call) =>
-        OnlyComputes(
-            call,
-            $"Function '{function.Name}' calls '{call.Name}', which aggregates rows"
-        );
+        OnlyComputes(call, $"{function.Title} calls '{call.Name}', which aggregates rows");
 
     public override Operand? Subquery(SubqueryExpression subquery) =>
-        OnlyComputes(subquery, $"Function '{function.Name}' reads a query");
+        OnlyComputes(subquery, $"{function.Title} reads a query");
 
     private Operand? OnlyComputes(Expression expression, string problem)
     {

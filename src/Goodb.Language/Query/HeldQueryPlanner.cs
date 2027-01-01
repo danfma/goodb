@@ -41,15 +41,11 @@ internal sealed class HeldQueryPlanner(
     /// <summary>The query that reads the rows, or <see langword="null"/> after reporting what is wrong with them.</summary>
     /// <param name="name">The name of the query.</param>
     /// <param name="written">The query.</param>
-    /// <param name="call">What it calls, which may give another value each time.</param>
-    public SubqueryExpression? Hold(
-        string name,
-        SubqueryExpression written,
-        FunctionExpression call
-    )
+    /// <param name="calls">What it calls or reads, as a message says it, which may give another value each time.</param>
+    public SubqueryExpression? Hold(string name, SubqueryExpression written, string calls)
     {
         var why =
-            $"'{name}' calls '{call.Written}', which may give another value each time, and its rows are read more than once";
+            $"'{name}' {calls}, which may give another value each time, and its rows are read more than once";
 
         // What it reads through a reference of a row around is joined where its rows are computed.
         var around = scope.Joins;

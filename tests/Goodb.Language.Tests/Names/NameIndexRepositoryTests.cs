@@ -73,6 +73,8 @@ public sealed class NameIndexRepositoryTests
         "true",
         "false",
         "session",
+        "extension",
+        "this",
         "for",
         "no",
         "key",

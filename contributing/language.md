@@ -117,6 +117,15 @@ front end reaches the generator, the tool and the language server is in [the arc
   `GetAsync` may rely on it ([063](../specs/063-indexes/spec.md)).
 - `WrittenFunctions` judges the body of each function that is written in GoodbQL once, after those that it calls, and tells
   its errors there. A call of one with an error says nothing more ([103](../specs/103-functions-in-goodbql/spec.md)).
+- A member of an `extension` is a `WrittenFunction` of `this`, and `FunctionCallTranslator` writes it as it writes a call. Which
+  one a name means takes the type of what is before it, which only judging a body finds: `WrittenFunctions` judges the bodies
+  again, in an order that knows the members that the last round found, until none is new. A project without an `extension`
+  takes one round. A scalar is known by its name alone where a value is read, so two modules with one name are refused
+  ([106](../specs/106-extensions/spec.md)).
+- How often a `let` is read, and whether the rows of a query are held, is decided before anything has a type, and a path that ends
+  in the name of a computed member may be a column. `UnitPlanning` plans the unit with what is known, and again where such a
+  name turned out to be a member. A member is told to `CalledFunctions` before its value is judged, also where that is refused:
+  the refusal may be of the plan that did not know it ([106](../specs/106-extensions/spec.md)).
 - `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
   The function is that of the module where the default is written, also for a `trait` that another module extends
   (`SchemaCallModules`, which does it for an index too, [072](../specs/072-defaults-across/spec.md)).

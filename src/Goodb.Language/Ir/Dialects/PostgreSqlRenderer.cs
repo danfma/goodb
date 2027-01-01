@@ -535,7 +535,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         argument switch
         {
             GroupExpr group => IsParameter(group.Inner),
-            _ => argument is ParamExpr,
+            _ => argument is ParamExpr or WrittenValueExpr,
         };
 
     public override string Quote(string identifier) =>

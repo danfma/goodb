@@ -276,6 +276,51 @@ query totals() {
 
 Um argumento é um valor só, por mais vezes que o corpo o leia. Um que só chama funções [`@pure`](custom-types-and-database-features.md#uma-função-pura) é escrito em cada lugar em que o corpo o lê, como `a + b` é: onde o corpo o lê duas vezes, são duas chamadas para cada linha, e `let t = tax(s.amount)` faz delas uma só. Um que pode ser outro valor a cada vez que é calculado, como o que outra função do banco dá, é calculado uma vez para cada linha, antes da cláusula que faz a chamada. Onde não há lugar para isso, é `ORM703`: em uma mutation, em uma query entre parênteses, depois de um `group`, no `on` de um `join`, nas chaves de um `group` ou de um `pick`, onde ele lê a linha de um `join`, ou um `let` que é calculado uma vez, de antes de um `pick`, ou de antes de uma página (`skip`, `take`) seguida por outra cláusula, em uma cláusula com `when`, e em um lado de `? :`, `??`, `&&` ou `||` que não é sempre calculado. Dê um nome a ele com um `let` da query antes, ou passe-o como um parâmetro da unit. Um argumento que o corpo não lê segue as mesmas regras, e não está no SQL; tampouco está um `let` que só argumentos assim citam.
 
+## Membros calculados de um tipo
+
+Um cálculo sobre um único valor pode ser um membro do tipo dele. Uma `extension`, no nível de um módulo, nomeia o tipo, e cada membro é uma [função com corpo](#funções-com-corpo) cujo argumento é `this`:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary
+  day: Date
+  due: Date?
+  contact: Email
+}
+-->
+```goql
+scalar Email extending String
+
+extension Date {
+  quarter: Int { (this.month + 2) / 3 }
+  half_year {
+    let quarter = this.quarter
+    quarter > 2 ? 2 : 1
+  }
+}
+
+extension Email {
+  is_internal { ends_with(this, "@example.com") }
+}
+
+query of_a_quarter(asked: Date) {
+  from o in Order
+  where o.day.quarter == asked.quarter && !o.contact.is_internal
+  select { o.id; o.day.quarter; due_in = o.due?.quarter }
+}
+```
+
+**O build escreve o corpo onde o membro é lido**: `o.day.quarter` é `(mês de o.day + 2) / 3` no SQL. Ele não é uma coluna, o banco não sabe nada dele, e nenhuma migration o menciona.
+
+- O tipo é um tipo de valor, ou um `scalar` do módulo ou de outro (`module.Email`). Os membros de `String` são também os de cada `scalar` sobre ele; os membros de um `scalar` são só dos valores dele. Coleções e records não têm nenhum (`ORM370`). O parâmetro e o resultado de uma função são do tipo que está sob um `scalar`, e por isso têm só os membros desse tipo. Entidades, traits e views ainda não aceitam nenhum (`ORM140`).
+- O tipo do resultado pode ser omitido, como em uma função. Um membro não recebe parâmetros: para isso, escreva uma função.
+- Uma `extension` serve o projeto inteiro, seja qual for o módulo que a declara.
+- Ele é lido em queries e mutations, de qualquer coisa que tenha o tipo: um membro, um parâmetro, um `let`, uma chave de um grupo, um resultado. `select { o.day.quarter }` dá ao campo o nome `quarter`. O que o banco guarda não lê nenhum, e diz isso: uma `view` (`ORM374`), um `check`, uma `policy` e o `where:` de um índice.
+- Um membro de um valor ausente é ausente, seja o que for que o corpo daria para ele: `o.due?.quarter` é null onde `due` é, e também é null um membro cujo corpo é `this == "" ? 1 : 2`.
+- Um corpo só calcula (`ORM700`), e não lê a si mesmo (`ORM701`). Um valor que pode ser outro a cada vez é calculado uma vez, ou é `ORM703`, como um argumento; um membro que só chama funções [`@pure`](custom-types-and-database-features.md#uma-função-pura) é escrito em cada lugar em que é lido, como uma chamada assim é.
+- Um literal de um corpo é escrito no SQL, e não é um parâmetro dele.
+- Um membro tem um nome que nada mais do tipo tem (`ORM371`): nem outro membro, em qualquer `extension`; nem o que o tipo tem por si mesmo, como `year` de um `Date`; nem uma função do módulo ou da linguagem que recebe só aquele tipo, como `length` de um `String`. Onde dois módulos declaram um `scalar` com o mesmo nome, nenhum dos dois é estendido (`ORM370`).
+
 ## SQL próprio
 
 Para o que o GoodbQL ainda não diz, como uma query recursiva ou uma variável de sessão, uma sessão executa SQL que você escreve, com um resultado tipado e na mesma transação das units. **O build não verifica esse SQL**: um erro nele, ou uma coluna lida como outro tipo, é um erro na execução. É o SQL de um banco só, então mantenha-o junto do código que sabe qual banco ele tem.

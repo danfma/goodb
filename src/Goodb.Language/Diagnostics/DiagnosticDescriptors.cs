@@ -2060,7 +2060,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor InvalidFunctionDeclaration = new(
         id: "ORM370",
         title: "Invalid function declaration",
-        messageFormat: "Function '{0}': {1}",
+        messageFormat: "{0}: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2070,7 +2070,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor FunctionNameTaken = new(
         id: "ORM371",
         title: "Function name taken",
-        messageFormat: "'{0}' cannot be the name of a function: {1}",
+        messageFormat: "'{0}' cannot be the name of {1}: {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3642,7 +3642,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor FunctionCallsItself = new(
         id: "ORM701",
         title: "Function that calls itself",
-        messageFormat: "Function '{0}' calls itself: {1}; its body is written where it is called, which would never end",
+        messageFormat: "{0} calls itself: {1}; its body is written where it is called, which would never end",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3652,7 +3652,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor FunctionResultMismatch = new(
         id: "ORM702",
         title: "Function body of another type than its result",
-        messageFormat: "Function '{0}' is declared to give {1}, and its body gives {2}; {3}",
+        messageFormat: "{0} is declared to give {1}, and its body gives {2}; {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

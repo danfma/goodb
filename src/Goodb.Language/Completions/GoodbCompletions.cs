@@ -307,7 +307,9 @@ internal static class GoodbCompletions
                 ? UnitItems.WithoutOtherTime(
                     MemberItems
                         .Of(receiver, subject)
-                        .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x)),
+                        .Where(x =>
+                            !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x, subject)
+                        ),
                     types.ValueTypeOf(expected.ComparedWith)
                 )
             : receiver is ReceiverType.OfRow row ? MemberItems.StepsToRows(row.Entity, subject)

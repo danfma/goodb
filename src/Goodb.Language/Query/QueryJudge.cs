@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -151,21 +152,24 @@ internal static class QueryJudge
             return null;
         }
 
-        var context = new PlanningContext(
-            typed,
-            file.ModuleName,
-            file.FilePath,
-            RowlessQueryPlanner.EmptyRoot(file.ModuleName),
-            entities,
-            settings.Naming,
-            found
-        )
-        {
-            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
-            Names = names,
-        };
+        var ofTheSource = UnitPlanning.Plan(
+            found,
+            (called, told) =>
+                new QueryPlanner(
+                    ContextOf(
+                        typed,
+                        RowlessQueryPlanner.EmptyRoot(file.ModuleName),
+                        file,
+                        entities,
+                        settings,
+                        names,
+                        told,
+                        called
+                    )
+                ).RowOfTheSource()
+        );
 
-        if (new QueryPlanner(context).RowOfTheSource() is not { } row)
+        if (ofTheSource is not { } row)
         {
             diagnostics.AddRange(found);
 
@@ -192,21 +196,22 @@ internal static class QueryJudge
             return null;
         }
 
-        var context = new PlanningContext(
-            typed,
-            file.ModuleName,
-            file.FilePath,
-            RowlessQueryPlanner.EmptyRoot(file.ModuleName),
-            entities,
-            settings.Naming,
-            diagnostics
-        )
-        {
-            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
-            Names = names,
-        };
-
-        var plan = new RowlessQueryPlanner(context).Plan();
+        var plan = UnitPlanning.Plan(
+            diagnostics,
+            (called, told) =>
+                new RowlessQueryPlanner(
+                    ContextOf(
+                        typed,
+                        RowlessQueryPlanner.EmptyRoot(file.ModuleName),
+                        file,
+                        entities,
+                        settings,
+                        names,
+                        told,
+                        called
+                    )
+                ).Plan()
+        );
 
         if (plan is null)
         {
@@ -220,6 +225,31 @@ internal static class QueryJudge
 
         return new JudgedRowlessQuery(typed, plan);
     }
+
+    private static PlanningContext ContextOf(
+        QueryModel typed,
+        CatalogEntity root,
+        QueryFile file,
+        EntityCatalog entities,
+        ProjectSettings settings,
+        NameIndex? names,
+        List<DiagnosticInfo> diagnostics,
+        CalledFunctions called
+    ) =>
+        new(
+            typed,
+            file.ModuleName,
+            file.FilePath,
+            root,
+            entities,
+            settings.Naming,
+            diagnostics,
+            called
+        )
+        {
+            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
+            Names = names,
+        };
 
     // The query with the types of its parameters, or null after reporting one that has none.
     private static QueryModel? Typed(
@@ -252,21 +282,13 @@ internal static class QueryJudge
             return null;
         }
 
-        var context = new PlanningContext(
-            typed,
-            file.ModuleName,
-            file.FilePath,
-            root,
-            entities,
-            settings.Naming,
-            diagnostics
-        )
-        {
-            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
-            Names = names,
-        };
-
-        var plan = new QueryPlanner(context).Plan();
+        var plan = UnitPlanning.Plan(
+            diagnostics,
+            (called, told) =>
+                new QueryPlanner(
+                    ContextOf(typed, root, file, entities, settings, names, told, called)
+                ).Plan()
+        );
 
         if (plan is null)
         {

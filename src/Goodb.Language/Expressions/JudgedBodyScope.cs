@@ -38,7 +38,8 @@ internal sealed class JudgedBodyScope(
     public override Operand? ReadOnce(
         string name,
         System.Func<Operand?> read,
-        System.Action<string> refuse
+        System.Action<string> refuse,
+        System.Func<Operand, bool>? isReadAgain = null
     ) => read();
 
     public override void Unsupported(

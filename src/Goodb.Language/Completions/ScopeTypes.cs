@@ -119,11 +119,25 @@ internal sealed partial class ScopeTypes(
             : new ReceiverType.OfRow(target, reference, entity);
     }
 
-    private static ReceiverType.OfValue? PropertyOf(ReceiverType.OfValue value, string member) =>
-        MethodCatalog.PropertiesOf(value.Type).FirstOrDefault(x => x.Name == member)
-            is { Result: { } result }
+    private ReceiverType.OfValue? PropertyOf(ReceiverType.OfValue value, string member)
+    {
+        var functions = entities.Functions.Written;
+
+        if (
+            functions.Members.Find(GoodbType.From(value.Type), value.Scalar, member) is { } computed
+        )
+        {
+            return functions.Judged(computed).ResultType is { } type
+                ? new ReceiverType.OfValue(type.Name)
+                : null;
+        }
+
+        return
+            MethodCatalog.PropertiesOf(value.Type).FirstOrDefault(x => x.Name == member)
+                is { Result: { } result }
             ? new ReceiverType.OfValue(result)
             : null;
+    }
 
     private ReceiverType? OfExpression(Expression expression) =>
         expression switch

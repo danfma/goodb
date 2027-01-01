@@ -51,6 +51,10 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   (`ComputedValues`). On PostgreSQL one that reads no column gets a condition over a column of the row (`PerRowOf`), or
   it is computed once for all the rows. A new clause that cannot take a `ComputeJoin` has to leave `Computed` out of its
   scope, and the call is then `ORM703` ([103](../specs/103-functions-in-goodbql/spec.md)).
+- A literal in the body of a computed member is a `WrittenValueExpr`, in the statement, and everywhere else a parameter: a plan of
+  PostgreSQL made before the values are known uses an index over an expression only where the expression is the same.
+  `MissingValues` says whether a body gives null for a null by itself; where it does not know, the value is guarded
+  ([106](../specs/106-extensions/spec.md)).
 
 - A `let` before `from` ([107](../specs/107-let-before-from/spec.md)) is planned by `LetsBeforePlanner`, in the names of the place
   around its query and never in those of its rows. What has to be one value is a `HeldBlock` of the statement (`PlanningContext.Held`), a

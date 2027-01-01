@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Functions;
 
@@ -17,21 +18,25 @@ internal static class FunctionReads
     /// <param name="readsOf">
     /// How often a call reads each of its arguments, or null where it computes each once, as the database does.
     /// </param>
+    /// <param name="readsOfMember">
+    /// How often the computed member that is named there reads its value (106); 1 where none is.
+    /// </param>
     public static IReadOnlyDictionary<string, int> Of(
         WrittenFunction function,
-        System.Func<FunctionExpression, IReadOnlyList<int>?> readsOf
+        System.Func<FunctionExpression, IReadOnlyList<int>?> readsOf,
+        System.Func<LocationInfo, int> readsOfMember
     )
     {
         var reads = new Dictionary<string, int>();
 
-        Count(function.Result!, reads, 1, readsOf);
+        Count(function.Result!, reads, 1, readsOf, readsOfMember);
 
         // From the last, so that a 'let' that nothing reads is no reader of those before it.
         foreach (var let in function.Lets.Reverse())
         {
             if (reads.TryGetValue(let.Name, out var count) && count > 0)
             {
-                Count(let.Value, reads, count, readsOf);
+                Count(let.Value, reads, count, readsOf, readsOfMember);
             }
         }
 
@@ -42,7 +47,8 @@ internal static class FunctionReads
         Expression expression,
         Dictionary<string, int> reads,
         int times,
-        System.Func<FunctionExpression, IReadOnlyList<int>?> readsOf
+        System.Func<FunctionExpression, IReadOnlyList<int>?> readsOf,
+        System.Func<LocationInfo, int> readsOfMember
     )
     {
         var pending = new Stack<(Expression Expression, int Times)>();
@@ -54,6 +60,17 @@ internal static class FunctionReads
 
             if (NameOf(next) is { } name)
             {
+                // 'let.member' names the value and what is read of it at once.
+                if (next is NameExpression path)
+                {
+                    count = path
+                        .Segments.Skip(1)
+                        .Aggregate(
+                            count,
+                            (all, x) => System.Math.Min(Many, all * readsOfMember(x.Location))
+                        );
+                }
+
                 reads[name] = System.Math.Min(
                     Many,
                     count + (reads.TryGetValue(name, out var found) ? found : 0)
@@ -62,6 +79,11 @@ internal static class FunctionReads
 
             var ofArguments = next is FunctionExpression call ? readsOf(call) : null;
             var place = 0;
+
+            if (next is PropertyExpression property)
+            {
+                count = System.Math.Min(Many, count * readsOfMember(property.Location));
+            }
 
             foreach (var child in next.Children)
             {

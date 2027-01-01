@@ -205,6 +205,7 @@ internal static class SqlInspect
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr
+            or WrittenValueExpr
             or InstantExpr
             or WallClockExpr
             or DateExpr

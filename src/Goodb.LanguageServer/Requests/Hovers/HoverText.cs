@@ -74,6 +74,7 @@ internal static class HoverText
             NameKind.ResultMember => "member of the result",
             NameKind.DatabaseFunction => "function of the database",
             NameKind.WrittenFunction => "function written where it is called",
+            NameKind.ComputedMember => "computed member, written where it is read",
             NameKind.AggregateFunction => "aggregate function",
             NameKind.Function => "function of the language",
             NameKind.SessionValue => "session value",

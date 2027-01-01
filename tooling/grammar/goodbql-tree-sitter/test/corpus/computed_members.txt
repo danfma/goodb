@@ -1,0 +1,100 @@
+==================
+Members that an extension computes of a type (106)
+==================
+
+extension Date {
+  quarter: Int { (this.month + 2) / 3 }
+  label {
+    let found = this.quarter
+    found > 2 ? "late" : "early"
+  }
+}
+
+extension app.Email { is_ours: Bool? { true }; size { 1 } }
+
+---
+
+(source_file
+  (type_extension_definition
+    (primitive_type)
+    (computed_member
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (function_body
+        (expression
+          (binary_expression
+            (expression
+              (parenthesized_expression
+                (expression
+                  (binary_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (binary_operator)
+                    (expression
+                      (number_literal))))))
+            (binary_operator)
+            (expression
+              (number_literal))))))
+    (computed_member
+      (identifier)
+      (function_body
+        (let_clause
+          (identifier)
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        (expression
+          (conditional_expression
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (number_literal))))
+            (expression
+              (string_literal))
+            (expression
+              (string_literal)))))))
+  (type_extension_definition
+    (type_identifier
+      (identifier)
+      (identifier))
+    (computed_member
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (function_body
+        (expression
+          (boolean_literal))))
+    (computed_member
+      (identifier)
+      (function_body
+        (expression
+          (number_literal))))))
+
+==================
+'extension' and 'this' are names elsewhere (106)
+==================
+
+entity extension { this: String; }
+
+extension Int { }
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))))
+  (type_extension_definition
+    (primitive_type)))

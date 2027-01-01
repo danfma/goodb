@@ -20,10 +20,10 @@ internal sealed class FunctionCalls
     private readonly HashSet<FunctionInModule> _inACircle = new(ReferenceComparer.Instance);
 
     /// <param name="functions">The functions, in the order of their declarations.</param>
-    /// <param name="called">The one that a call in a module means, if it is one of them.</param>
+    /// <param name="called">Those that the body of one calls or reads.</param>
     public FunctionCalls(
         IReadOnlyList<FunctionInModule> functions,
-        System.Func<FunctionExpression, string, FunctionInModule?> called
+        System.Func<FunctionInModule, IEnumerable<FunctionInModule>> called
     )
     {
         var places = new Dictionary<FunctionInModule, int>(ReferenceComparer.Instance);
@@ -32,13 +32,7 @@ internal sealed class FunctionCalls
         {
             places[function] = places.Count;
 
-            _calls[function] =
-            [
-                .. In(function)
-                    .Select(x => called(x, function.Module))
-                    .OfType<FunctionInModule>()
-                    .Distinct(ReferenceComparer.Instance),
-            ];
+            _calls[function] = [.. called(function).Distinct(ReferenceComparer.Instance)];
         }
 
         var seen = new HashSet<FunctionInModule>(ReferenceComparer.Instance);
@@ -144,9 +138,13 @@ internal sealed class FunctionCalls
         return told;
     }
 
+    /// <summary>The expressions of a body, each with all that it is made of.</summary>
+    public static IEnumerable<Expression> ExpressionsOf(FunctionInModule declared) =>
+        Written(declared).SelectMany(x => x.DescendantsAndSelf());
+
     /// <summary>The calls that the function writes.</summary>
     public static IEnumerable<FunctionExpression> In(FunctionInModule function) =>
-        Written(function).SelectMany(x => x.DescendantsAndSelf()).OfType<FunctionExpression>();
+        ExpressionsOf(function).OfType<FunctionExpression>();
 
     private static IEnumerable<Expression> Written(FunctionInModule declared)
     {
@@ -162,7 +160,7 @@ internal sealed class FunctionCalls
     }
 
     // A function is compared by all that it writes, which is asked for at every step.
-    private sealed class ReferenceComparer : IEqualityComparer<FunctionInModule>
+    internal sealed class ReferenceComparer : IEqualityComparer<FunctionInModule>
     {
         public static ReferenceComparer Instance { get; } = new();
 

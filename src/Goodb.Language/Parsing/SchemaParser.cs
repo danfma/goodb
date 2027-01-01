@@ -10,6 +10,7 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -42,6 +43,9 @@ internal readonly record struct ParseResult(
 
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public IReadOnlyList<DatabaseExtension> Extensions { get; init; } = [];
+
+    /// <summary>The types that the file gives computed members (106).</summary>
+    public IReadOnlyList<TypeExtension> TypeExtensions { get; init; } = [];
 
     /// <summary>The custom scalars that the file declares.</summary>
     public IReadOnlyList<ScalarTypeModel> Scalars { get; init; } = [];
@@ -92,7 +96,8 @@ internal sealed class SchemaParser
         ("function", "function", DeclaredWord.Function),
         // Read by 'RecordWord', which takes its former name too, and so of no kind here (055).
         (RecordWord.Record, RecordWord.Record, DeclaredWord.Unknown),
-        // Told apart by the words that follow (043), and so of no kind here.
+        // Told apart by what follows (043, 106), and so of no kind here.
+        (ExtensionWord.Keyword, ExtensionWord.Keyword, DeclaredWord.Unknown),
         (
             ExtensionWord.Keyword,
             $"{DatabaseName.PostgreSql.Value}::{ExtensionWord.Keyword}",
@@ -128,6 +133,7 @@ internal sealed class SchemaParser
     private readonly List<DatabaseFunction> _functions = [];
     private readonly List<WrittenFunction> _writtenFunctions = [];
     private readonly List<DatabaseExtension> _extensions = [];
+    private readonly List<TypeExtension> _typeExtensions = [];
     private readonly EntityComposition _composition;
     private readonly FileImports _imports;
     private readonly CollectionMemberReader _collections;
@@ -215,6 +221,7 @@ internal sealed class SchemaParser
             Functions = _functions,
             WrittenFunctions = _writtenFunctions,
             Extensions = _extensions,
+            TypeExtensions = _typeExtensions,
             Scalars = _declaredScalars,
             Records = _records,
             Views = _views,
@@ -477,6 +484,10 @@ internal sealed class SchemaParser
         {
             ParseFunction(annotations);
         }
+        else if (TypeExtensionSyntax.StartsAt(_tokens))
+        {
+            ParseTypeExtension(annotations);
+        }
         else if (ExtensionWord.StartsAt(_tokens))
         {
             ParseExtension(annotations);
@@ -703,6 +714,17 @@ internal sealed class SchemaParser
         if (declaration.Written is { } written)
         {
             _writtenFunctions.Add(written);
+        }
+    }
+
+    // 'extension' type '{' … '}' (106)
+    private void ParseTypeExtension(IReadOnlyList<Annotation> annotations)
+    {
+        RefuseDangling(annotations, allowsArguments: false);
+
+        if (TypeExtensionSyntax.Read(_tokens, _names) is { } extension)
+        {
+            _typeExtensions.Add(extension);
         }
     }
 

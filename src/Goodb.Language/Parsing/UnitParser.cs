@@ -11,6 +11,7 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -371,6 +372,10 @@ internal sealed partial class UnitParser
             {
                 SkipFunction();
             }
+            else if (StartsTypeExtension(_pos))
+            {
+                SkipTypeExtension();
+            }
             else if (StartsExtension(_pos))
             {
                 SkipExtension();
@@ -508,6 +513,18 @@ internal sealed partial class UnitParser
         Token At(int at) => _tokens[Math.Min(at, _tokens.Count - 1)];
 
         return ExtensionWord.Starts(At(index), At(index + 1), At(index + 2));
+    }
+
+    private bool StartsTypeExtension(int index) =>
+        index + 2 < _tokens.Count
+        && TypeExtensionSyntax.Starts(_tokens[index], _tokens[index + 1], _tokens[index + 2]);
+
+    // `extension Type { … }` (106), which the SchemaParser reads.
+    private void SkipTypeExtension()
+    {
+        var tokens = SkipStream();
+        TypeExtensionSyntax.Read(tokens, _moduleNames);
+        _pos = tokens.Position;
     }
 
     // `function name(…): Type @… = target, …`, which the SchemaParser reads.
@@ -869,7 +886,7 @@ internal sealed partial class UnitParser
     {
         var token = _tokens[index];
 
-        if (depth == 0 && StartsExtension(index))
+        if (depth == 0 && (StartsExtension(index) || StartsTypeExtension(index)))
         {
             return true;
         }

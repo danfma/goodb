@@ -50,6 +50,19 @@ internal sealed class ProjectFunctions
             }
         }
 
+        // A member that is declared twice is reported as well, and the first is read.
+        var members = new HashSet<(string Type, string Member)>();
+
+        foreach (var schema in InOrder(schemas))
+        {
+            written.AddRange(
+                schema
+                    .TypeExtensions.SelectMany(x => x.Members)
+                    .Where(x => members.Add((x.Extends!.Name, x.MemberName)))
+                    .Select(x => new FunctionInModule(schema.ModuleName, x))
+            );
+        }
+
         Written = new WrittenFunctions(written, this);
     }
 
@@ -107,30 +120,59 @@ internal sealed class ProjectFunctions
     /// </summary>
     public IEnumerable<string> ImpureFunctionsOf(FunctionExpression call, string module)
     {
-        var seen = new HashSet<(string, string)>();
-        var left = new Stack<(FunctionExpression Call, string Module)>([(call, module)]);
+        if (!IsCall(call, module))
+        {
+            return [];
+        }
+
+        return Written.Find(DeclaredIn(call, module), call.Name) is { } written
+                ? ImpureFunctionsOf([written])
+            : IsPure(call, module) ? []
+            : [call.Name];
+    }
+
+    /// <summary>
+    /// The functions of the database without <c>@pure</c> that the bodies run: themselves, or through the functions that
+    /// they call and the computed members that they read (106).
+    /// </summary>
+    public IEnumerable<string> ImpureFunctionsOf(IEnumerable<FunctionInModule> bodies)
+    {
+        var seen = new HashSet<FunctionInModule>(FunctionCalls.ReferenceComparer.Instance);
+        var left = new Stack<FunctionInModule>(bodies);
 
         while (left.Count > 0)
         {
-            var (next, where) = left.Pop();
-            var declaredIn = next.IsOfTheDatabase ? next.Library ?? where : where;
+            var body = left.Pop();
 
-            if (Written.Find(declaredIn, next.Name) is { } written && IsCall(next, where))
+            if (!seen.Add(body))
             {
-                if (seen.Add((declaredIn, next.Name)))
+                continue;
+            }
+
+            foreach (var call in FunctionCalls.In(body).Where(x => IsCall(x, body.Module)))
+            {
+                if (Written.Find(DeclaredIn(call, body.Module), call.Name) is { } called)
                 {
-                    foreach (var inside in FunctionCalls.In(written))
-                    {
-                        left.Push((inside, written.Module));
-                    }
+                    left.Push(called);
+                }
+                else if (!IsPure(call, body.Module))
+                {
+                    yield return call.Name;
                 }
             }
-            else if (IsCall(next, where) && Find(declaredIn, next.Name) is not { IsPure: true })
+
+            foreach (var read in Written.Judged(body).Members)
             {
-                yield return next.Name;
+                left.Push(read.Member);
             }
         }
     }
+
+    private bool IsPure(FunctionExpression call, string module) =>
+        Find(DeclaredIn(call, module), call.Name) is { IsPure: true };
+
+    private static string DeclaredIn(FunctionExpression call, string module) =>
+        call.IsOfTheDatabase ? call.Library ?? module : module;
 
     // A name of the language that the module declares too is its call, where it stands alone (105).
     private bool IsCall(FunctionExpression call, string module) =>
@@ -148,7 +190,7 @@ internal sealed class ProjectFunctions
     public IReadOnlyList<string> ModulesDeclaring(string name) =>
         [
             .. _declared
-                .Keys.Concat(Written.InOrder.Select(x => (x.Module, x.Function.Name)))
+                .Keys.Concat(Written.Functions.Select(x => (x.Module, x.Function.Name)))
                 .Where(x => x.Name == name)
                 .Select(x => x.Module)
                 .OrderBy(x => x, System.StringComparer.Ordinal),

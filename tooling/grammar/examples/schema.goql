@@ -165,3 +165,12 @@ record NewReview {
   id: Uuid
   rating: Int
 }
+
+# What the values of a type have beside what the language gives them, computed where it is read.
+extension Date {
+  quarter: Int { (this.month + 2) / 3 }
+  half_year {
+    let quarter = this.quarter
+    quarter > 2 ? 2 : 1
+  }
+}

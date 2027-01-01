@@ -526,6 +526,7 @@ internal static class StatementTables
             or RowValueExpr
             or ParamExpr
             or LiteralExpr
+            or WrittenValueExpr
             or NullExpr
             or InstantExpr
             or WallClockExpr

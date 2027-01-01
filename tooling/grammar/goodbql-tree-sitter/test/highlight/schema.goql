@@ -137,3 +137,10 @@ entity Enrollment {
 #                ^ attribute
 #                           ^ keyword
 }
+extension Date {
+# <- keyword
+#         ^ type.builtin
+  quarter: Int { (this.month + 2) / 3 }
+# ^ property
+#          ^ type.builtin
+}

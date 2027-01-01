@@ -37,11 +37,20 @@ internal sealed class WrittenFunctions
             _declared[KeyOf(declared)] = declared;
         }
 
+        Members = new ComputedMembers(inOrder);
+        Functions = [.. inOrder.Where(x => x.Function.Extends is null)];
         _judged = new(Judge);
     }
 
-    /// <summary>The functions, in the order in which each was first declared.</summary>
-    public IReadOnlyList<FunctionInModule> InOrder => _inOrder;
+    /// <summary>The functions that are called, in the order in which each was first declared.</summary>
+    public IReadOnlyList<FunctionInModule> Functions { get; }
+
+    /// <summary>The members that are read of a value (106), which are judged as the functions are.</summary>
+    public ComputedMembers Members { get; }
+
+    /// <summary>The computed members that the bodies read, each where it is named, for an editor.</summary>
+    public IEnumerable<ReadMember> MembersRead =>
+        _inOrder.SelectMany(x => _judged.Value[KeyOf(x)].Members);
 
     /// <summary>What is wrong with the bodies, in the order of the functions.</summary>
     public IEnumerable<DiagnosticInfo> Problems =>
@@ -54,6 +63,12 @@ internal sealed class WrittenFunctions
     /// <summary>The function that the module writes by the name, if any.</summary>
     public FunctionInModule? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var found) ? found : null;
+
+    /// <summary>
+    /// The most that a computed member of the name writes its value, whatever type it is of; 1 where there is none.
+    /// </summary>
+    public int ReadsOfMember(string name) =>
+        Members.Named(name).Select(x => Judged(x).WritesOfThis(canBeMissing: true)).Append(1).Max();
 
     public FunctionJudgement Judged(FunctionInModule function) => _judged.Value[KeyOf(function)];
 
@@ -75,11 +90,87 @@ internal sealed class WrittenFunctions
     private FunctionInModule? Called(FunctionExpression call, string module) =>
         call.IsOfTheDatabase ? Find(call.Library ?? module, call.Name) : null;
 
+    // What a computed member is read of has a type that only judging the body finds, so a member that was not judged yet
+    // is found while the body that reads it is: they are judged again in an order that knows it, until nothing is new.
     private Dictionary<(string Module, string Name), FunctionJudgement> Judge()
+    {
+        var members = new Dictionary<FunctionInModule, HashSet<FunctionInModule>>(
+            FunctionCalls.ReferenceComparer.Instance
+        );
+
+        if (!Members.IsEmpty)
+        {
+            foreach (var function in _inOrder)
+            {
+                members[function] = new HashSet<FunctionInModule>(
+                    MembersOfParameters(function),
+                    FunctionCalls.ReferenceComparer.Instance
+                );
+            }
+        }
+
+        while (true)
+        {
+            var calls = new FunctionCalls(
+                _inOrder,
+                x => members.TryGetValue(x, out var read) ? CallsIn(x).Concat(read) : CallsIn(x)
+            );
+
+            var judged = Judge(calls);
+            var isComplete = true;
+
+            foreach (var (function, read) in members.Select(x => (x.Key, x.Value)))
+            {
+                foreach (var member in judged[KeyOf(function)].Members)
+                {
+                    if (read.Add(member.Member))
+                    {
+                        isComplete = false;
+                    }
+                }
+            }
+
+            if (isComplete)
+            {
+                return judged;
+            }
+        }
+    }
+
+    private IEnumerable<FunctionInModule> CallsIn(FunctionInModule function) =>
+        FunctionCalls
+            .ExpressionsOf(function)
+            .OfType<FunctionExpression>()
+            .Select(x => Called(x, function.Module))
+            .OfType<FunctionInModule>();
+
+    // 'this.member' and 'parameter.member', whose types are written.
+    private IEnumerable<FunctionInModule> MembersOfParameters(FunctionInModule declared)
+    {
+        var parameters = declared.Function.Parameters;
+
+        foreach (var property in FunctionCalls.ExpressionsOf(declared).OfType<PropertyExpression>())
+        {
+            if (
+                property.Receiver.Unwrapped is ParameterExpression named
+                && parameters.FirstOrDefault(x => x.Name == named.Name) is { } parameter
+                && Members.Find(
+                    GoodbType.From(parameter.DslType),
+                    declared.Function.Extends?.Scalar,
+                    property.Name
+                )
+                    is { } member
+            )
+            {
+                yield return member;
+            }
+        }
+    }
+
+    private Dictionary<(string Module, string Name), FunctionJudgement> Judge(FunctionCalls calls)
     {
         var judged = new Dictionary<(string Module, string Name), FunctionJudgement>();
         var chains = new Dictionary<(string Module, string Name), int>();
-        var calls = new FunctionCalls(_inOrder, Called);
 
         foreach (var function in calls.CalledFirst)
         {
@@ -110,7 +201,7 @@ internal sealed class WrittenFunctions
         {
             return FunctionJudgement.Refused([
                 .. circles.Select(x =>
-                    Problem(DiagnosticDescriptors.FunctionCallsItself, function, x)
+                    Problem(DiagnosticDescriptors.FunctionCallsItself, function, function.Title, x)
                 ),
             ]);
         }
@@ -129,10 +220,20 @@ internal sealed class WrittenFunctions
                     Problem(
                         DiagnosticDescriptors.FunctionCallTooLarge,
                         function,
+                        function.Name,
                         $"it calls a function that calls another one, and so on, more than {LongestChain} deep"
                     )
                 );
         }
+
+        FunctionJudgement JudgedSoFar(FunctionInModule other) =>
+            judged.TryGetValue(KeyOf(other), out var known) ? known : FunctionJudgement.Refused();
+
+        var judgement = FunctionBodyJudge.Judge(declared, _project, JudgedSoFar);
+
+        var members = judgement
+            .Members.GroupBy(x => x.Location)
+            .ToDictionary(x => x.Key, x => JudgedSoFar(x.First().Member));
 
         var reads = FunctionReads.Of(
             function,
@@ -140,20 +241,22 @@ internal sealed class WrittenFunctions
                 Called(x, declared.Module) is { } other
                 && judged.TryGetValue(KeyOf(other), out var known)
                     ? ReadsOf(other, known)
-                    : null
+                    : null,
+            // As of a value that may be missing, whether or not this one is.
+            x =>
+                members.TryGetValue(x, out var member) ? member.WritesOfThis(canBeMissing: true) : 1
         );
 
-        return FunctionBodyJudge.Judge(
-            declared,
-            reads,
-            _project,
-            x => judged.TryGetValue(KeyOf(x), out var known) ? known : FunctionJudgement.Refused()
-        );
+        return judgement with
+        {
+            Reads = reads,
+        };
     }
 
     private static DiagnosticInfo Problem(
         DiagnosticDescriptor descriptor,
         WrittenFunction function,
+        string named,
         string problem
-    ) => new(descriptor, function.Location, new EquatableArray<string>([function.Name, problem]));
+    ) => new(descriptor, function.Location, new EquatableArray<string>([named, problem]));
 }

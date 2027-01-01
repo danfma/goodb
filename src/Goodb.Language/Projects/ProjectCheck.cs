@@ -110,6 +110,7 @@ internal static class ProjectCheck
                 schemas,
                 files.Select(x => UnitDeclarations.Of(x.Path, x.Units))
             ),
+            .. ComputedMemberNameRules.Problems(schemas),
             .. entities.Functions.Written.Problems,
             .. files.SelectMany(x => ProblemsOfUnits(x, entities, names, cancellationToken)),
         ];
@@ -119,6 +120,15 @@ internal static class ProjectCheck
             foreach (var value in entities.Functions.Written.Values)
             {
                 names.Describe(value.Location, value.Type);
+            }
+
+            foreach (var (location, member) in entities.Functions.Written.MembersRead)
+            {
+                names.ComputedMember(
+                    location,
+                    member.Function.MemberName,
+                    member.Function.Location
+                );
             }
 
             var types = new DeclaredTypes(declarations, entities);

@@ -19,7 +19,9 @@ internal static class RefusedValuePath
         var type = GoodbType.From(member.DslType);
         var part = path.Segments[1].Text;
         var written = $"{member.Name}.{part}";
-        var unknown = $"'{part}' is no member of the type {member.TypeName}";
+
+        var unknown =
+            $"'{part}' is no member of the type {member.TypeName}, and {rule} reads none that an 'extension' computes";
 
         return type.Name switch
         {

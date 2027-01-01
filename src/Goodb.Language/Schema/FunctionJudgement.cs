@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Functions;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -24,6 +25,15 @@ internal sealed record FunctionJudgement(IReadOnlyList<DiagnosticInfo> Problems)
     /// <summary>How often each parameter and each <c>let</c> is read to compute the result: 0, 1, or 2 for more.</summary>
     public IReadOnlyDictionary<string, int> Reads { get; init; } = new Dictionary<string, int>();
 
+    /// <summary>Whether its result is missing wherever <c>this</c> is, for a computed member (106).</summary>
+    public bool IsMissingWithThis { get; init; }
+
+    /// <summary>Whether it has an <c>in []</c>, which is written as a constant without the value before it.</summary>
+    public bool AsksOfNoValues { get; init; }
+
+    /// <summary>The computed members that its body reads, each where it is named (106).</summary>
+    public IReadOnlyList<ReadMember> Members { get; init; } = [];
+
     /// <summary>
     /// The databases that have no name for a function that it calls, itself or through others, one entry for each.
     /// </summary>
@@ -35,6 +45,17 @@ internal sealed record FunctionJudgement(IReadOnlyList<DiagnosticInfo> Problems)
     /// <summary>Whether it was refused before its body was looked into.</summary>
     public static FunctionJudgement Refused(params DiagnosticInfo[] problems) =>
         new(problems.ToList()) { IsBroken = true };
+
+    /// <summary>
+    /// Whether what it computes is written for a value that is there alone (106): the body would give one for a missing
+    /// value, or it does not read the value, which the statement then would not have either.
+    /// </summary>
+    public bool IsGuarded(bool canBeMissing) =>
+        ReadsOf(WrittenFunction.This) == 0 || AsksOfNoValues || canBeMissing && !IsMissingWithThis;
+
+    /// <summary>How often the value is written where the computed member is read, as <see cref="Reads"/> counts.</summary>
+    public int WritesOfThis(bool canBeMissing) =>
+        ReadsOf(WrittenFunction.This) + (IsGuarded(canBeMissing) ? 1 : 0);
 
     public int ReadsOf(string name) => Reads.TryGetValue(name, out var count) ? count : 0;
 }

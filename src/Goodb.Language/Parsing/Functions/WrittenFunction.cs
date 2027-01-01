@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
 
@@ -13,7 +14,8 @@ internal sealed record DeclaredResult(string DslType, bool CanBeNull);
 
 /// <summary>
 /// A function that a module writes in GoodbQL (103). The build writes its body where it is called, so neither the
-/// database nor a migration knows of it.
+/// database nor a migration knows of it. A member that an <c>extension</c> computes of a value (106) is one too, with
+/// <see cref="This"/> as its only parameter.
 /// </summary>
 /// <param name="Name">The name a unit calls it by.</param>
 /// <param name="Parameters">Its parameters, in order.</param>
@@ -30,6 +32,22 @@ internal sealed record WrittenFunction(
     LocationInfo Location
 )
 {
+    /// <summary>The parameter of a computed member: the value that it is read of.</summary>
+    public const string This = "this";
+
+    /// <summary>The type that it is a computed member of (106), or null for a function.</summary>
+    public ExtendedType? Extends { get; init; }
+
+    /// <summary>What it is read by after a value, where it is a computed member.</summary>
+    public string MemberName => Name.Substring(Name.LastIndexOf('.') + 1);
+
+    /// <summary>What a message calls it at its start.</summary>
+    public string Title => TitleOf(Name, Extends);
+
     /// <summary>Whether the declaration was refused where it was read: its calls then say nothing more.</summary>
     public bool IsBroken { get; init; }
+
+    /// <summary>What a message calls a function, or a member of a type that is extended.</summary>
+    public static string TitleOf(string name, ExtendedType? extends) =>
+        extends is null ? $"Function '{name}'" : $"Member '{name}'";
 }

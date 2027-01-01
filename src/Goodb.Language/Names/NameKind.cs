@@ -54,6 +54,9 @@ internal enum NameKind
     /// <summary>A function that a module writes in GoodbQL (103).</summary>
     WrittenFunction,
 
+    /// <summary>A member that an <c>extension</c> computes of a value (106).</summary>
+    ComputedMember,
+
     /// <summary>The database before a <c>::</c>, as <c>postgres</c>.</summary>
     Database,
 

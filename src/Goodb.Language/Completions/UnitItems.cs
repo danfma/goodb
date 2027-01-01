@@ -256,7 +256,7 @@ internal static class UnitItems
                 new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).OfName(group),
                 subject
             )
-            .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x))
+            .Where(x => !expected.Taken.Contains(x.Label) || MemberItems.GoesOn(x, subject))
             .Select(x =>
                 x with
                 {

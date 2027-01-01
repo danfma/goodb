@@ -178,10 +178,36 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         }
 
         return IsNeedless(property.Receiver, property.IsConditional)
-                ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
-            : Translate(property.Receiver, expected: null) is { } receiver
-                ? MemberOf(receiver, property.Name, property.Location, property.OldForm)
-            : null;
+            ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
+            : Member(
+                () => Translate(property.Receiver, expected: null),
+                property.Name,
+                property.Location,
+                property.OldForm
+            );
+    }
+
+    // One that an extension computes (106), or else one that the value has by itself.
+    private Operand? Member(
+        System.Func<Operand?> read,
+        string member,
+        LocationInfo location,
+        OldForm? oldForm
+    )
+    {
+        Operand? OfTheLanguage(Operand receiver) => MemberOf(receiver, member, location, oldForm);
+
+        if (scope.Site is { } site && site.Functions.Written.Members.HasOneNamed(member))
+        {
+            return new FunctionCallTranslator(scope, this, site).Member(
+                read,
+                member,
+                location,
+                OfTheLanguage
+            );
+        }
+
+        return read() is { } value ? OfTheLanguage(value) : null;
     }
 
     private Operand? MemberOf(
@@ -522,8 +548,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         sql switch
         {
             GroupExpr group => IsComputed(group.Inner),
-            ColumnExpr or HeldValueExpr or ParamExpr or RowValueExpr or JsonValueExpr or FitExpr =>
-                false,
+            ColumnExpr
+            or HeldValueExpr
+            or ParamExpr
+            or WrittenValueExpr
+            or RowValueExpr
+            or JsonValueExpr
+            or FitExpr => false,
             _ => true,
         };
 
@@ -531,9 +562,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     public Operand? Read(Expression expression) =>
         Translate(expression, expected: null) is { } value ? Alone(expression, value) : null;
 
-    // The body of a function (103) is kept whole beside an operator, and here nothing is beside it.
+    // The body of a function (103) or of a computed member (106) is kept whole beside an operator, and here nothing is
+    // beside it.
     private static Operand Alone(Expression expression, Operand value) =>
-        expression is FunctionExpression && value.Sql is GroupExpr group
+        (
+            expression is FunctionExpression
+            || expression is NameExpression or PropertyExpression && value.IsBody
+        ) && value.Sql is GroupExpr group
             ? value with
             {
                 Sql = group.Inner,
@@ -548,20 +583,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return scope.Name(name);
         }
 
-        var receiver = Name(
-            name with
-            {
-                Segments = new EquatableArray<NameSegment>([
-                    .. name.Segments.Take(name.Segments.Count - 1),
-                ]),
-            }
-        );
+        var receiver = name with
+        {
+            Segments = new EquatableArray<NameSegment>([
+                .. name.Segments.Take(name.Segments.Count - 1),
+            ]),
+        };
 
         var member = name.Segments[name.Segments.Count - 1];
 
-        return receiver is null
-            ? null
-            : MemberOf(receiver, member.Text, member.Location, name.OldForm);
+        return Member(() => Name(receiver), member.Text, member.Location, name.OldForm);
     }
 
     private Operand? Function(FunctionExpression call)
@@ -920,7 +951,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var isTested =
             missing is not null
             || test.Operand is NameExpression or ItemExpression or JsonValueExpression
-            || test.Operand is PropertyExpression property && ItemOf(property) is not null
+            || test.Operand is PropertyExpression property
+                && (ItemOf(property) is not null || MayBeComputed(property.Name))
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
             || IsLengthOfMember(test.Operand)
             || test.Operand is AggregateCallExpression;
@@ -947,6 +979,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
+        // Some type has a computed member of the name, and this value does not.
+        if (test.Operand is PropertyExpression read && ItemOf(read) is null && !operand.IsBody)
+        {
+            scope.Invalid(read.Location, "only a member can be tested for 'null'");
+
+            return null;
+        }
+
         if (operand.Key is { PresenceGuards.Count: > 0 } key)
         {
             var combinator = test.Negated ? LogicalOperator.And : LogicalOperator.Or;
@@ -967,6 +1007,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
     }
+
+    private bool MayBeComputed(string member) =>
+        scope.Site?.Functions.Written.Members.HasOneNamed(member) == true;
 
     // The length of a member, also of one of an item, which is missing where the member is.
     private bool IsLengthOfMember(Expression value) =>

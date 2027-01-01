@@ -50,6 +50,12 @@ tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.
 
 # A 'let' or a parameter that is a date or a time, before one of its members (093), as above.
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | at | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | amount | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | asked | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | below | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | quarter | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | size | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | value | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | day | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | local | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.special | variable
@@ -57,6 +63,7 @@ tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.speci
 # A group alias written alone as an aggregate argument or 'from' source, as in 'count(g)' or 'from x in g': by its
 # syntax it is indistinguishable from a 'let' collection.
 tests/Goodb.Providers.ConformanceTests/schema/combined.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special

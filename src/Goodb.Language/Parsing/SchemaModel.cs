@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Parsing.TypeExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -57,6 +58,12 @@ internal sealed record SchemaModel(
 
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
+
+    /// <summary>The types that the file gives computed members (106), which serve the whole project.</summary>
+    public EquatableArray<TypeExtension> TypeExtensions { get; init; } = new([]);
+
+    /// <summary>The names of the scalars that the file declares.</summary>
+    public EquatableArray<string> Scalars { get; init; } = new([]);
 
     /// <summary>
     /// The views that the file declares (099), without their members: those come from what their queries select, once every

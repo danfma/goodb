@@ -147,6 +147,16 @@ mutation close_case(id: Uuid) {
 - On SQLite the log says 0 rows, and no longer -1, for a statement that the driver counts no rows of, as on PostgreSQL.
 - The grammars and the completions read both.
 
+### Language — `extension`, computed members of value types and scalars (106, #304)
+
+- `extension Date { quarter: Int { (this.month + 2) / 3 } }` at the level of a module gives the values of a type members that the
+  build writes where they are read, as `o.day.quarter`. Each is a function with a body (103) of `this`. A `scalar` is
+  extended as well, and what extends `String` is of the scalars over it too. An `extension` serves the whole project.
+- A member of a missing value is missing. A literal of a body is written in the SQL, and is no parameter.
+- A name that the type has already is `ORM371`, at both places where two extensions give it.
+- The editors complete the members after a `.`, show the body on hover, and find the places that read one.
+- `extension` and `this` are words in their places only: names of today stay as they are.
+
 ### Migrations — a member becomes a relation over the same column, and back (086, #146)
 
 - `rename room_code to room` and `alter room: Room by (tenant_id shared, code)` in one block are one change: the column and its data stay,

@@ -188,6 +188,7 @@ internal static class TypeItems
         {
             TypePlace.AliasType or TypePlace.AliasElement or TypePlace.AliasKey =>
                 subject.ScalarsOfModule(),
+            TypePlace.Extension => subject.ScalarsOfModule(),
             // As the validator, which takes a scalar of any file of the module over a type that a session holds.
             TypePlace.SessionValue => subject.ScalarsOfModule(AcceptedTypes.At(held).Values),
             _ => [.. expected.Scalars.Where(x => Holds(held, x)).Select(x => x.Name)],

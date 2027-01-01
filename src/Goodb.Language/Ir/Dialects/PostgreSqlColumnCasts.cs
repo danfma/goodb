@@ -81,8 +81,8 @@ internal static class PostgreSqlColumnCasts
         expression switch
         {
             LiteralExpr => sql,
-            ColumnExpr or ParamExpr => sql + "::" + type,
-            GroupExpr { Inner: ColumnExpr or ParamExpr } => sql + "::" + type,
+            ColumnExpr or ParamExpr or WrittenValueExpr => sql + "::" + type,
+            GroupExpr { Inner: ColumnExpr or ParamExpr or WrittenValueExpr } => sql + "::" + type,
             _ => "CAST(" + sql + " AS " + type + ")",
         };
 

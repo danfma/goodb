@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
@@ -48,6 +49,12 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
 
     /// <summary>Whether it is an aggregate that already has the type that the cast around it asks for.</summary>
     public bool HasAskedType { get; init; }
+
+    /// <summary>
+    /// Whether it is the body of a computed member (106), which is in parentheses for what may stand beside it. That of a
+    /// function (103) is known by its call.
+    /// </summary>
+    public bool IsBody { get; init; }
 
     /// <summary>What it is, when it is a whole number computed from literals alone.</summary>
     public decimal? Constant { get; init; }
@@ -187,6 +194,14 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual string? JsonReadRefusal => null;
 
+    /// <summary>
+    /// Where the functions and the computed members (106) that are read here are looked for, or null where none is read.
+    /// </summary>
+    public virtual CallSite? Site => null;
+
+    /// <summary>Whether what is read is written here, and not in the body of what is called or read.</summary>
+    public virtual bool IsOwnText => true;
+
     /// <summary>Whether this is around a body that is judged by itself, and not one that a unit calls (103).</summary>
     public virtual bool JudgesBody => false;
 
@@ -294,10 +309,14 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <param name="name">What names it.</param>
     /// <param name="read">Reads it; null after reporting why there is none.</param>
     /// <param name="refuse">Told why it cannot be computed once.</param>
+    /// <param name="isReadAgain">
+    /// Whether it is written more than once, where only the value says it; null where it is.
+    /// </param>
     public virtual Operand? ReadOnce(
         string name,
         System.Func<Operand?> read,
-        System.Action<string> refuse
+        System.Action<string> refuse,
+        System.Func<Operand, bool>? isReadAgain = null
     )
     {
         if (read() is not { } value)
@@ -305,7 +324,7 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             return null;
         }
 
-        if (!SqlInspect.MayChange(value.Sql))
+        if (!SqlInspect.MayChange(value.Sql) || isReadAgain?.Invoke(value) == false)
         {
             return value;
         }
@@ -346,6 +365,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
         return null;
     }
+
+    /// <summary>Told that a name after a value is that of a computed member (106).</summary>
+    public virtual void SaysMember(LocationInfo location, WrittenFunction member) { }
 
     /// <summary>Whether a parameter of the unit is a list of values of the type.</summary>
     public virtual bool IsListOf(string parameter, string element) => false;
