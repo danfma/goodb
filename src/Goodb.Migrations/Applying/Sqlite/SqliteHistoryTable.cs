@@ -183,18 +183,26 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
         IDbSession session,
         string name,
         MigrationHash hash,
+        string? sql,
         CancellationToken cancellationToken
     )
     {
+        var ofSql = sql is null ? string.Empty : ", \"sql\" = @p3";
+
         var written = await session
             .ExecuteAsync(
                 new AdmittedStatement(
                     new SqlStatement(
-                        $"UPDATE {Qualified} SET \"hash\" = @p1 WHERE \"name\" = @p2",
+                        $"UPDATE {Qualified} SET \"hash\" = @p1{ofSql} WHERE \"name\" = @p2",
                         x =>
                         {
                             x.Write(1, hash.Value);
                             x.Write(2, name);
+
+                            if (sql is not null)
+                            {
+                                x.Write(3, sql);
+                            }
                         }
                     )
                 ),

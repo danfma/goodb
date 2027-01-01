@@ -146,7 +146,7 @@ internal static class HistoryCommands
     /// <param name="applied">Record it as applied.</param>
     /// <param name="forget">Remove its record.</param>
     /// <param name="converted">Write the new hash of every applied file that was converted and runs what it ran.</param>
-    /// <param name="accept">With --converted, those recorded without SQL that are taken as they are, as a,b.</param>
+    /// <param name="accept">With --converted, those recorded without SQL, or with other SQL now, that are taken as they are, as a,b.</param>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
@@ -385,7 +385,7 @@ internal static class HistoryCommands
             Console.WriteLine($"{done}: {string.Join(", ", report.Migrations)}");
         }
 
-        TellLines(report.Notes.Select(ProblemPresenter.Said));
+        TellLines(report.Notes.Select(x => ProblemPresenter.Said(x, report.Cited)));
 
         return 0;
     }

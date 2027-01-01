@@ -262,18 +262,26 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         IDbSession session,
         string name,
         MigrationHash hash,
+        string? sql,
         CancellationToken cancellationToken
     )
     {
+        var ofSql = sql is null ? string.Empty : ", \"sql\" = $3";
+
         var written = await session
             .ExecuteAsync(
                 new AdmittedStatement(
                     new SqlStatement(
-                        $"UPDATE {Qualified} SET \"hash\" = $1 WHERE \"name\" = $2",
+                        $"UPDATE {Qualified} SET \"hash\" = $1{ofSql} WHERE \"name\" = $2",
                         x =>
                         {
                             x.Write(1, hash.Value);
                             x.Write(2, name);
+
+                            if (sql is not null)
+                            {
+                                x.Write(3, sql);
+                            }
                         }
                     )
                 ),

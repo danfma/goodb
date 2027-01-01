@@ -459,4 +459,190 @@ public sealed class SqliteConvertedMigrationTests
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(report.Migrations).Count().IsEqualTo(4);
     }
+
+    private static readonly string[] ThreeFiles =
+    [
+        "create module app; create entity Item { id: Int @primary; price: Int }",
+        "module app\ncreate view Listed { from i in Item where i.price > 1 select { i.id } }",
+        "create entity app.Region { id: Int @primary }",
+    ];
+
+    // As an older version would have written it: this one gives no such comment.
+    private static async Task<SqliteAppliedDatabase> AppliedWithOtherSqlAsync(params string[] names)
+    {
+        var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(ThreeFiles);
+        foreach (var name in names)
+        {
+            await database.ExecuteAsync(
+                $"UPDATE goodb_migration_history SET sql = '/* older {name} */ ' || sql WHERE name = '{name}'"
+            );
+        }
+
+        return database;
+    }
+
+    // The report of #408.
+    [Test]
+    public async Task A_migration_with_other_sql_is_accepted_by_name_and_the_others_keep_their_proof()
+    {
+        await using var fresh = await AppliedWithOtherSqlAsync();
+        await using var database = await AppliedWithOtherSqlAsync("m2");
+        var before = await database.RowsAsync(History);
+        string[] converted = Converted(ThreeFiles);
+
+        var refused = await Recorder(database, converted).MarkConvertedAsync([]);
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(refused.Refusal!.Message).Contains("0002_m2 does not run what it ran");
+        await Assert.That(refused.Refusal.Message).Contains("/* older m2 */ CREATE");
+
+        await Assert
+            .That(refused.Refusal.Message)
+            .Contains("'goodb migration mark --converted --accept m2'");
+
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+
+        var report = await Recorder(database, converted).MarkConvertedAsync(["m2"]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).IsEquivalentTo(["0001_m1", "0002_m2", "0003_m3"]);
+        var said = string.Join('\n', report.Notes);
+        await Assert.That(said).Contains("/* older m2 */ CREATE");
+        await Assert.That(said).Contains("'goodb migration status'");
+
+        const string Sql = "SELECT name, sql FROM goodb_migration_history ORDER BY position";
+
+        await Assert.That(await database.RowsAsync(Sql)).IsEquivalentTo(await fresh.RowsAsync(Sql));
+
+        var after = await database.RowsAsync(History);
+
+        // The date and the command of the record stay.
+        await Assert.That(after[1].Split("|CREATE")[0]).IsEqualTo(before[1].Split("|/*")[0]);
+
+        string[] again = [.. converted.Select(x => "// again\n" + x)];
+        var next = await Recorder(database, again).MarkConvertedAsync([]);
+
+        await Assert.That(next.Refusal?.Message).IsNull();
+        await Assert.That(next.Migrations).Count().IsEqualTo(3);
+
+        var status = await new MigrationStatusReader(
+            SqliteDirectory(again).Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Pending).IsEmpty();
+        await Assert.That(status.Warnings).IsEmpty();
+    }
+
+    // A name of a proven migration, and one that is accepted while another one is not.
+    [Test]
+    [Arguments("m2,m3", "'m3'")]
+    [Arguments("m2,nothing", "'nothing'")]
+    public async Task A_name_that_needs_no_acceptance_is_refused(string names, string said)
+    {
+        await using var database = await AppliedWithOtherSqlAsync("m2");
+        var before = await database.RowsAsync(History);
+        string[] converted = Converted(ThreeFiles);
+
+        var report = await Recorder(database, converted).MarkConvertedAsync(names.Split(','));
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains(said);
+        await Assert.That(report.Refusal.Message).Contains("needs no acceptance");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task Both_kinds_of_acceptance_are_told_apart_and_are_in_one_command()
+    {
+        await using var database = await AppliedWithOtherSqlAsync("m2", "m3");
+
+        await database.ExecuteAsync(
+            "UPDATE goodb_migration_history SET how = 'marked', sql = '' WHERE name = 'm1'"
+        );
+
+        var before = await database.RowsAsync(History);
+        string[] converted = Converted(ThreeFiles);
+        var recorder = Recorder(database, converted);
+
+        // What is accepted already is in the command too.
+        foreach (var accepted in new string[][] { [], ["m2"], ["0003_m3", "m1"] })
+        {
+            var refused = await recorder.MarkConvertedAsync(accepted);
+
+            await Assert
+                .That(refused.Refusal!.Message)
+                .Contains("'goodb migration mark --converted --accept m1,m2,m3'");
+
+            await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+        }
+
+        var all = (await recorder.MarkConvertedAsync([])).Refusal!.Message;
+
+        await Assert.That(all).Contains("/* older m2 */");
+        await Assert.That(all).Contains("/* older m3 */");
+        await Assert.That(all).Contains("nothing shows that their files changed nothing: m1.");
+
+        var report = await recorder.MarkConvertedAsync(["m1", "m2", "m3"]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT name FROM goodb_migration_history WHERE how = 'marked' AND sql = ''"
+                )
+            )
+            .IsEquivalentTo(["m1"]);
+    }
+
+    // What a person wrote, and what a rebuild writes, which only a run on an empty database gives.
+    [Test]
+    [Arguments("m2", "(''a'')", "(''z'')", "VALUES ('z')")]
+    [Arguments("m3", "DROP TABLE", "DROP TABLE IF EXISTS", "DROP TABLE IF EXISTS")]
+    public async Task Other_sql_of_a_block_or_a_rebuild_is_accepted_and_proven_from_then_on(
+        string name,
+        string ran,
+        string recorded,
+        string shown
+    )
+    {
+        await using var database = await AppliedAsync();
+
+        await database.ExecuteAsync(
+            $"UPDATE goodb_migration_history SET sql = replace(sql, '{ran}', '{recorded}') WHERE name = '{name}'"
+        );
+
+        var report = await Recorder(database, Converted(Applied)).MarkConvertedAsync([name]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(string.Join('\n', report.Notes)).Contains(shown);
+        await Assert
+            .That(string.Join('\n', await database.RecordedSqlAsync()))
+            .DoesNotContain(shown);
+
+        var next = await Recorder(database, Converted(Converted(Applied))).MarkConvertedAsync([]);
+
+        await Assert.That(next.Refusal?.Message).IsNull();
+        await Assert.That(next.Migrations).Count().IsEqualTo(4);
+    }
+
+    // No name makes up for SQL that nobody can look at.
+    [Test]
+    public async Task What_cannot_be_run_to_be_compared_is_not_accepted()
+    {
+        string[] applied = [First, "sqlite::sql { INSERT INTO by_hand VALUES (1) }", Third];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ExecuteAsync("CREATE TABLE by_hand (id INTEGER)");
+        await database.AppliesAsync(applied);
+        var before = await database.RowsAsync(History);
+
+        var report = await Recorder(database, Converted(applied)).MarkConvertedAsync(["m3"]);
+
+        await Assert.That(report.Refusal!.Message).Contains("could not be compared");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
 }

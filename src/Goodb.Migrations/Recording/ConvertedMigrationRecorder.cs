@@ -7,8 +7,8 @@ using Goodb.SourceGeneration.Migrations.Files;
 namespace Goodb.Migrations.Recording;
 
 /// <summary>
-/// Writes to the history of a database the hashes of the files that were converted and change nothing of what ran:
-/// <c>mark --converted</c> (031). It holds the lock of the database, and writes in one transaction.
+/// Writes to the history of a database the hashes of the files that were converted and change nothing of what ran, or
+/// that a person accepts: <c>mark --converted</c> (031). It holds the lock of the database, and writes in one transaction.
 /// </summary>
 /// <param name="prepared">The migrations, prepared for the database that recorded them.</param>
 /// <param name="dataSource">The way to it.</param>
@@ -23,17 +23,20 @@ internal sealed class ConvertedMigrationRecorder(
     EmptyDatabase? emptyDatabase = null
 )
 {
+    private const string NothingRan =
+        "Nothing ran, and nothing of the database was changed but the hashes";
+
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
     private readonly IMigrationDatabase _database = prepared.Database;
     private readonly ReadableDirectory _directory = prepared.Directory;
 
     /// <summary>
     /// Writes the new hash of every applied migration whose file has another one, when the SQL that its history keeps
-    /// is the SQL of the file: all of them in one transaction, or none.
+    /// is the SQL of the file, or when it is accepted: all of them in one transaction, or none.
     /// </summary>
     /// <param name="accepted">
-    /// The numbers, names or labels of the migrations recorded without SQL, which is nothing to compare, that are taken
-    /// as they are.
+    /// The numbers, names or labels of the migrations that are taken as they are: those recorded without SQL, which is
+    /// nothing to compare, and those with other SQL now, which the history holds from then on.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public async ValueTask<RecordingReport> MarkConvertedAsync(
@@ -88,16 +91,12 @@ internal sealed class ConvertedMigrationRecorder(
         var changed = records.Where(x => files[x.Name].Hash != x.Hash).ToList();
         var taken = accepted.Select(x => (Said: x, _directory.FileOf(x)?.FileName.Name)).ToList();
 
-        var needless = taken.FirstOrDefault(x =>
-            !changed.Any(y => y.Name == x.Name && y.IsWithoutSql)
-        );
+        // Whether one that was changed needs it is known once the SQL is compared.
+        var unchanged = taken.FirstOrDefault(x => !changed.Any(y => y.Name == x.Name));
 
-        if (needless.Said is not null)
+        if (unchanged.Said is not null)
         {
-            return RecordingReport.Refused(
-                $"'{needless.Said}' is not an applied migration that was changed and is recorded without SQL, which "
-                    + "is what --accept takes. Nothing was recorded."
-            );
+            return Needless(unchanged.Said);
         }
 
         if (changed.Count == 0)
@@ -117,22 +116,41 @@ internal sealed class ConvertedMigrationRecorder(
 
         var ordered = prepared.Replay([.. recorded, .. _directory.Files.Except(recorded)]);
 
-        var refusal = await new ConvertedSqlProof(_database, emptyDatabase)
-            .RefusalAsync(
-                records,
-                ordered.Migrations,
-                changed,
-                taken.Select(x => x.Name).ToHashSet(),
-                cancellationToken
-            )
+        var comparison = await new ConvertedSqlProof(_database, emptyDatabase)
+            .CompareAsync(records, ordered.Migrations, changed, cancellationToken)
             .ConfigureAwait(false);
 
-        if (refusal is not null)
+        if (comparison.Refusal is not null)
+        {
+            return new RecordingReport([], comparison.Refusal);
+        }
+
+        var toAccept = new AcceptanceNeeded(
+            [.. changed.Where(x => x.IsWithoutSql).Select(x => x.Name)],
+            comparison.Differing
+        );
+
+        var needless = taken.FirstOrDefault(x => !toAccept.Names.Any(y => y == x.Name));
+
+        if (needless.Said is not null)
+        {
+            return Needless(needless.Said);
+        }
+
+        if (toAccept.RefusalBut(taken.Select(x => x.Name).ToHashSet()) is { } refusal)
         {
             return new RecordingReport([], refusal);
         }
 
-        var kept = await RehashAsync(held.Session, history, changed, files, cancellationToken)
+        var differing = comparison.Differing;
+
+        var kept = await RewriteAsync(
+                held.Session,
+                history,
+                [.. changed.Select(x => files[x.Name])],
+                differing.ToDictionary(x => x.File.Name, x => x.Sql),
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         if (kept is not null)
@@ -145,9 +163,25 @@ internal sealed class ConvertedMigrationRecorder(
 
         return new RecordingReport([.. changed.Select(x => files[x.Name].FileName.Label)], null)
         {
-            Notes = ["Nothing ran, and nothing of the database was changed but the hashes."],
+            Notes = differing.Count == 0 ? [NothingRan + "."] : NotesOn(differing),
+            Cited = [.. differing.SelectMany(x => x.Cited)],
         };
     }
+
+    private static RecordingReport Needless(string said) =>
+        RecordingReport.Refused(
+            $"'{said}' needs no acceptance: --accept takes an applied migration whose file was changed, and which is "
+                + "recorded without SQL or has other SQL now. Nothing was recorded."
+        );
+
+    private static IReadOnlyList<string> NotesOn(IReadOnlyList<DifferingSql> differing) =>
+        [
+            .. differing.Select(x => x.Shown),
+            $"{NothingRan}, and the SQL that the history holds of "
+                + $"{string.Join(", ", differing.Select(x => x.File.Label))}: it is that of the file now.",
+            "A view, an index or a check that was made with the SQL of before stays as it is: 'goodb migration status' "
+                + "tells whether it is still what the schema says.",
+        ];
 
     private MigrationRefusal? WithoutFile(IReadOnlyList<HistoryRecord> records) =>
         HistoryAgreement
@@ -155,27 +189,35 @@ internal sealed class ConvertedMigrationRecorder(
             .FirstOrDefault(x => x.Code == DiagnosticDescriptors.AppliedMigrationWithoutFile.Id);
 
     // The name of the record that was not written, for which none of them is; or null.
-    private static async ValueTask<string?> RehashAsync(
+    private static async ValueTask<string?> RewriteAsync(
         IDbSession session,
         IHistoryRecords history,
-        IReadOnlyList<HistoryRecord> changed,
-        Dictionary<MigrationName, ReadMigration> files,
+        IReadOnlyList<ReadMigration> changed,
+        IReadOnlyDictionary<MigrationName, string> otherSql,
         CancellationToken cancellationToken
     )
     {
         await session.BeginAsync(cancellationToken).ConfigureAwait(false);
 
-        foreach (var record in changed)
+        foreach (var file in changed)
         {
+            var name = file.FileName.Name;
+
             var isWritten = await history
-                .RehashAsync(session, record.Name.Value, files[record.Name].Hash, cancellationToken)
+                .RehashAsync(
+                    session,
+                    name.Value,
+                    file.Hash,
+                    otherSql.GetValueOrDefault(name),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
 
             if (!isWritten)
             {
                 await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
 
-                return record.Name.Value;
+                return name.Value;
             }
         }
 

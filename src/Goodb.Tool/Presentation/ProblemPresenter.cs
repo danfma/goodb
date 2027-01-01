@@ -17,7 +17,11 @@ internal static class ProblemPresenter
     public static void CommandsCarry(GivenOptions given) => _given = given;
 
     /// <summary>A message as it is said, its commands with the options of the command in use.</summary>
-    public static string Said(string message) => _given.CompletedIn(message, []);
+    public static string Said(string message) => Said(message, []);
+
+    /// <summary>A message as it is said, but for the texts that it cites, which stay as they are.</summary>
+    public static string Said(string message, IReadOnlyList<string> cited) =>
+        _given.CompletedIn(message, cited);
 
     /// <summary>A cancellation as it is said: what it cites stays as it is.</summary>
     public static string SaidOf(MigrationCanceledException cancellation) =>

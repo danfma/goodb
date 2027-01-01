@@ -17,6 +17,9 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
     /// <summary>What who asked has to know.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
+    /// <summary>The texts in <see cref="Notes"/> that are not of Goodb, as the SQL of a migration.</summary>
+    public IReadOnlyList<string> Cited { get; init; } = [];
+
     /// <summary>The history was not touched, for what a baseline or a mark is refused (<c>ORM250</c>).</summary>
     public static RecordingReport Refused(string why) =>
         new([], MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why));

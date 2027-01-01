@@ -31,13 +31,14 @@ internal interface IHistoryRecords
     );
 
     /// <summary>
-    /// Writes into the record of a migration another hash of its file, and nothing else; false when no record was
-    /// written, as where a trigger keeps it.
+    /// Writes into the record of a migration another hash of its file, with the SQL of it where that is given, and nothing
+    /// else; false when no record was written, as where a trigger keeps it.
     /// </summary>
     ValueTask<bool> RehashAsync(
         IDbSession session,
         string name,
         MigrationHash hash,
+        string? sql,
         CancellationToken cancellationToken
     );
 

@@ -18,17 +18,15 @@ namespace Goodb.Migrations.Recording;
 /// </param>
 internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDatabase? emptyDatabase)
 {
-    /// <summary>Why the hashes are not written, or null.</summary>
+    /// <summary>Compares the SQL of each record whose file has another hash, where the record has any.</summary>
     /// <param name="records">The history, in order.</param>
     /// <param name="ordered">The migrations of the files, replayed in the order of the history.</param>
     /// <param name="changed">The records whose file has another hash.</param>
-    /// <param name="accepted">The names of those without SQL that are taken as they are.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public async ValueTask<MigrationRefusal?> RefusalAsync(
+    public async ValueTask<SqlComparison> CompareAsync(
         IReadOnlyList<HistoryRecord> records,
         IReadOnlyList<PreparedMigration> ordered,
         IReadOnlyList<HistoryRecord> changed,
-        IReadOnlySet<MigrationName?> accepted,
         CancellationToken cancellationToken
     )
     {
@@ -40,21 +38,7 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
 
         if (unwritable is not null)
         {
-            return unwritable;
-        }
-
-        var unproven = changed
-            .Where(x => x.IsWithoutSql && !accepted.Contains(x.Name))
-            .Select(x => x.Name.Value)
-            .ToList();
-
-        if (unproven.Count > 0)
-        {
-            return Refused(
-                $"Nothing was recorded. These were recorded without SQL, by 'mark' or 'baseline', so nothing shows that "
-                    + $"their files changed nothing: {string.Join(", ", unproven)}. Look at what changed in them, and "
-                    + $"take them as they are with '--accept {string.Join(",", unproven)}'."
-            );
+            return SqlComparison.Refused(unwritable);
         }
 
         // The line ends are those of the checkout, so every SQL is compared with a CRLF read as a LF, as the hash is.
@@ -76,62 +60,78 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
             );
         }
 
-        var differing = compared
+        var suspects = compared
             .Where(x => x.Sql != LineEnds.AsLineFeeds(migrations[x.Name].Sql))
             .ToList();
 
-        if (differing.Count == 0)
+        if (suspects.Count == 0)
         {
-            return null;
+            return new SqlComparison(Refusal: null, []);
         }
 
-        var written = emptyDatabase is null
-            ? null
-            : await RunOnEmptyAsync(
-                    [.. records.Select(x => migrations[x.Name])],
-                    differing,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+        if (emptyDatabase is null)
+        {
+            return new SqlComparison(
+                Refusal: null,
+                [
+                    .. suspects.Select(x =>
+                        DifferingFrom(x.Sql, migrations[x.Name], migrations[x.Name].Sql)
+                    ),
+                ]
+            );
+        }
 
-        foreach (var record in differing)
+        var written = await RunOnEmptyAsync(
+                [.. records.Select(x => migrations[x.Name])],
+                suspects,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return ComparisonWith(written, suspects, migrations);
+    }
+
+    private SqlComparison ComparisonWith(
+        IReadOnlyDictionary<MigrationName, Written> written,
+        IReadOnlyList<HistoryRecord> suspects,
+        Dictionary<MigrationName, PreparedMigration> migrations
+    )
+    {
+        var differing = new List<DifferingSql>();
+
+        foreach (var record in suspects)
         {
             var migration = migrations[record.Name];
-
-            if (written is null)
-            {
-                return Differs(migration, record.Sql, LineEnds.AsLineFeeds(migration.Sql));
-            }
-
             var (sql, failure, cited) = written.GetValueOrDefault(record.Name);
 
             if (sql is null)
             {
-                return Refused(
-                    $"Nothing was recorded: what {migration.File.Label} runs could not be compared with what it ran. "
-                        + failure
-                ) with
-                {
-                    Cited = cited ?? [],
-                };
+                return SqlComparison.Refused(
+                    Refusal(
+                        $"Nothing was recorded: what {migration.File.Label} runs could not be compared with what it ran. "
+                            + failure
+                    ) with
+                    {
+                        Cited = cited ?? [],
+                    }
+                );
             }
 
             // What a person wrote is in what ran as it is: what is left out of the comparison cannot hide a change of it.
             var isOfAnother = WrittenByAPerson(migration)
                 .Any(x => !record.Sql.Contains(x, StringComparison.Ordinal));
 
-            var ran = LineEnds.AsLineFeeds(sql);
+            var isSame =
+                database.WithoutWhatRowsSay(LineEnds.AsLineFeeds(sql))
+                == database.WithoutWhatRowsSay(record.Sql);
 
-            if (
-                isOfAnother
-                || database.WithoutWhatRowsSay(ran) != database.WithoutWhatRowsSay(record.Sql)
-            )
+            if (isOfAnother || !isSame)
             {
-                return Differs(migration, record.Sql, ran);
+                differing.Add(DifferingFrom(record.Sql, migration, sql, showsAll: isOfAnother));
             }
         }
 
-        return null;
+        return new SqlComparison(Refusal: null, differing);
     }
 
     // What a run of each records, up to the last that is asked for; and why the rest could not be run.
@@ -271,34 +271,29 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
             .Statements.Where(x => x.IsAsWritten || x is DataSql)
             .Select(x => LineEnds.AsLineFeeds(x.Terminated));
 
-    private MigrationRefusal Differs(PreparedMigration migration, string applied, string converted)
+    // With 'showsAll', also what the rows decide, which a change of a person may look like.
+    private DifferingSql DifferingFrom(
+        string applied,
+        PreparedMigration migration,
+        string sql,
+        bool showsAll = false
+    )
     {
-        var before = database.WithoutWhatRowsSay(applied).Split(";\n");
-        var after = database.WithoutWhatRowsSay(converted).Split(";\n");
-        var at = 0;
+        var ofFile = LineEnds.AsLineFeeds(sql);
 
-        while (at < before.Length && at < after.Length && before[at] == after[at])
-        {
-            at++;
-        }
+        var differences = showsAll
+            ? StatementDifferences.Between(applied, ofFile)
+            : StatementDifferences.Between(
+                database.WithoutWhatRowsSay(applied),
+                database.WithoutWhatRowsSay(ofFile)
+            );
 
-        var was = Shown(before, at);
-        var now = Shown(after, at);
-
-        return Refused(
-            $"Nothing was recorded: {migration.File.Label} does not run what it ran. The first statement that differs "
-                + $"is, as applied:\n  {was}\nand, of the file now:\n  {now}\n"
-                + "A converted file changes nothing: restore the file, and write a new migration for a change."
-        ) with
-        {
-            Cited = [was, now],
-        };
+        return new DifferingSql(migration.File, sql, differences);
     }
 
-    private static string Shown(string[] statements, int at) =>
-        at < statements.Length ? statements[at] : "(no statement)";
+    private static SqlComparison Refused(string why) => SqlComparison.Refused(Refusal(why));
 
-    private static MigrationRefusal Refused(string why) =>
+    private static MigrationRefusal Refusal(string why) =>
         MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why);
 
     // The SQL that a run on the empty database records, or why there is none.
