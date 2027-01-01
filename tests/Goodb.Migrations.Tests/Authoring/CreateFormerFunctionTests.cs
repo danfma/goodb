@@ -98,6 +98,7 @@ public sealed class CreateFormerFunctionTests
 
         var without =
             $"{Day}entity Shop {{ id: Int @primary; {At}; day_at: DateTime @default(now()) }}\n";
+
         var second = Created([first], without);
 
         await Assert.That(second).Contains("alter day_at: DateTime @default(std.now())");
