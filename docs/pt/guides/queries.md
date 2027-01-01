@@ -914,8 +914,8 @@ query large_orders(least: Decimal) {
   uma referência: sem objeto aninhado, sem coleção. Um `order by` precisa de um `take` ou um `pick` depois dele. O que quebra uma regra é `ORM688`.
 - Uma view pode ler outras views, inclusive de outros módulos, e nunca a si mesma.
 - Um [`let` antes do `from` dela](shapes-joins-and-subqueries.md#let) é um valor para todas as linhas. Um que não chama nenhuma
-  função do banco é escrito em cada lugar que o lê, também quando ele lê linhas: o PostgreSQL então funde a view na query que a
-  lê, e dois lugares podem calculá-lo duas vezes. Um que chama uma função é calculado uma vez para cada lugar de um comando que
+  função do banco, ou só funções [`@pure`](custom-types-and-database-features.md#uma-função-pura), é escrito em cada lugar que o lê, também quando ele lê linhas: o PostgreSQL
+  então funde a view na query que a lê, e dois lugares podem calculá-lo duas vezes. Um que chama outra função é calculado uma vez para cada lugar de um comando que
   lê a view, e de novo no comando seguinte. O PostgreSQL não funde uma view dessas, então um join para poucas linhas lê todas as
   linhas da view.
 - Ela não tem chave nem tabela. Não se grava nela, e nenhum membro de uma entidade a referencia (`ORM689`).

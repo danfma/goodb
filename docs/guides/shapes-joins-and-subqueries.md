@@ -489,13 +489,16 @@ or an expression of these. It reads no row of the `from` below it. Every clause 
 - **In parentheses**, as in `(let n = new_id() from o in c.orders select { o.id; n })`, it is one value for each row around
   the parentheses, whether the query reads that row or not. So it is in `count(let n = … from …)`.
 - There is no place to compute a call once for each row around in a mutation, after a `group`, in the `on` of a `join`, in
-  a clause with `when`, or on a side of `? :`, `??`, `&&` or `||` that is not always computed. It is `ORM703` there. Name
-  the value with a `let` after the `from` around, or pass it as a parameter.
+  a clause with `when`, or on a side of `? :`, `??`, `&&` or `||` that is not always computed. A [`@pure`](custom-types-and-database-features.md#a-pure-function)
+  function is called there where its value is read. Another one is `ORM703`: name the value with a `let` after the `from`
+  around, or pass it as a parameter.
 
 `let` of a query in parentheses names its rows. They are read where the name is used, with the SQL that the query would
-have there. A query that calls a function of the database and is read more than once has its rows once, so a
-`tag = new_id()` of it is the same in every place. This has a cost: a filter outside of the named query reads all its rows,
-with no index. Write the filter inside the parentheses.
+have there, also when every function of the database that it calls is [`@pure`](custom-types-and-database-features.md#a-pure-function).
+
+A query that calls another function and is read more than once has its rows once, so a `tag = new_id()` of it is the same in
+every place. This has a cost: a filter outside of the named query reads all its rows, with no index. Write the filter inside
+the parentheses, or `@pure` before the function if it gives the same for the same arguments.
 
 - In a loop, as after the outer `from`, it has its rows once for each row around it, whether it reads that row or not. Every
   row of the query is kept in one value of the row around, so a long query costs memory for each.
@@ -520,7 +523,7 @@ a function reads twice.
   that `let` before `from`.
 - After a `group` with no `skip`, `take` or `pick` between it and the `let`, it is written where it is read, so `new_id()`
   would be another one at each place.
-- In a query in parentheses, one that is read twice or more, calls a function of the database and names no row is another
+- In a query in parentheses, one that is read twice or more, calls a function without `@pure` and names no row is another
   one for each of its rows and for each row of the queries around it: ten customers with five rows each have fifty. One that
   reads a group around it by `count(g)` or `any(g)` alone counts as one that names no row.
 - One that names a row, or another `let` that is computed once, is not tied to the other rows. So a function that gives a new

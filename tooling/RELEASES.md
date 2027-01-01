@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language, migrations — `@pure`, a function that gives the same for the same arguments (111, #334)
+
+- `@pure` before a `function` of the database says that in one statement two calls with the same arguments give the same result, and
+  that a call changes nothing. Without it nothing changes.
+- A named query that is read twice, a `let` before the `from` of a view and an argument that a body reads twice are then written where
+  they are read, so an index serves a filter outside. A `let` after `from` that names no row is one call, not one for each row, and what was
+  `ORM703` for want of a place builds.
+- The messages of `ORM703` name the function that `@pure` would free. Anywhere but before a function of the database it is `ORM036`.
+- **Migrations**: `create @pure function …` and `alter @pure function …`. `status`, with the project and a connection, and `apply --project` warn
+  of a `@pure` function that PostgreSQL has as `VOLATILE`, with the `ALTER FUNCTION … STABLE` that ends it.
+- Completion offers it, hover shows it, and the Tree-sitter grammars read it before `function`.
+
 ### Language — `null` as a branch of `? :` wherever a value is computed (113, #371)
 
 - `state == "Open" ? deadline : null` is taken in the body of a function, a `let`, a `select`, a `where`, an `order by`, an argument and an

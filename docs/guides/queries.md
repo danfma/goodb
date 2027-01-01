@@ -940,8 +940,8 @@ query large_orders(least: Decimal) {
   a reference: no nested object, no collection. An `order by` needs a `take` or a `pick` after it. What breaks a rule is `ORM688`.
 - A view may read other views, of other modules too, and never itself.
 - A [`let` before its `from`](shapes-joins-and-subqueries.md#let) is one value for all its rows. One that calls no function of the
-  database is written in each place that reads it, also when it reads rows: PostgreSQL then merges the view into the query that
-  reads it, and two places may compute it twice. One that calls a function is computed once for each place of a statement that
+  database, or [`@pure`](custom-types-and-database-features.md#a-pure-function) ones alone, is written in each place that reads it, also when it reads rows: PostgreSQL then merges
+  the view into the query that reads it, and two places may compute it twice. One that calls another function is computed once for each place of a statement that
   reads the view, and again in the next statement. PostgreSQL does not merge such a view, so a join for a few rows reads all the
   rows of the view.
 - It has no key and no table. It is not written to, and no member of an entity refers to it (`ORM689`).

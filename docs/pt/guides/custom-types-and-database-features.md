@@ -478,6 +478,37 @@ Alguns nomes que parecem funções são só sintaxe do PostgreSQL, e um nome ent
 
 Uma função com um corpo entre chaves não é uma função do banco: ela é [escrita em GoodbQL](advanced-units.md#funções-com-corpo), e o banco nunca a tem.
 
+### Uma função pura
+
+O Goodb toma toda função do banco por uma que pode dar outro valor a cada chamada, como `gen_random_uuid` faz. A maioria não é
+assim, e `@pure` diz isso:
+
+```goql
+module app
+
+@pure
+function tax(amount: Int): Int = "tax"
+```
+
+**Em um comando, duas chamadas com os mesmos argumentos dão o mesmo resultado, e uma chamada não altera nada.** Uma função que
+lê uma tabela ou uma configuração pode ser `@pure`. Uma que escreve, pega um lock, ou lê uma sequência, um número aleatório ou o
+relógio que corre não é. O build acredita na annotation, como acredita nos tipos.
+
+O Goodb então escreve a chamada onde o valor dela é lido, e o banco consegue fazer busca por um índice: uma
+[query com nome](shapes-joins-and-subqueries.md#antes-de-from) que é lida duas vezes, um `let` de uma view e um
+[argumento](advanced-units.md#funções-com-corpo) que um corpo lê duas vezes deixam de ser calculados à parte. Um `let` de uma
+query continua a ser uma só chamada.
+
+- Ela fica antes de `function`, para todos os nomes da declaração. Em qualquer outro lugar é `ORM036`. Uma função com corpo é tão
+  pura quanto o que ela chama, e uma função da linguagem não precisa de nenhuma.
+- No PostgreSQL a função precisa ser `STABLE` ou `IMMUTABLE`. **Um `CREATE FUNCTION` que não diz nada é `VOLATILE`**: o banco
+  então não faz busca por índice em um join, e o que uma função assim lê de uma tabela pode mudar entre duas chamadas.
+  `goodb migration status` e `apply --project` avisam disso, com o `ALTER FUNCTION … STABLE` a executar.
+- No SQLite, registre-a com `isDeterministic: true`, e qualquer outra função sem ele. Sem ele os resultados são os mesmos, com mais
+  chamadas.
+- Ela não promete um índice sobre a função, que precisa de `IMMUTABLE`, e um `check` e uma policy continuam a não chamar nenhuma
+  (`ORM374`).
+
 ### Tipos de coluna de uma função
 
 No PostgreSQL, um argumento que não é um parâmetro sofre cast para o tipo declarado, então uma coluna `daterange` de um membro `String` chegaria a `upper_inf` como `text`, que não tem essa função. Um parâmetro e o resultado aceitam [`@postgres::column_type`](#tipos-de-coluna), depois do tipo e do `?` dele:

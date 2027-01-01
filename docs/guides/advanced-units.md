@@ -316,8 +316,10 @@ serves a `where` that calls it.
 - A function does not call itself, directly or through others (`ORM701`, with the path), and what a call becomes has a limit
   of size (`ORM704`).
 
-An argument is one value, however often the body reads it. One that may be another value each time it is computed, as what
-a function of the database gives, is computed once for each row, before the clause that calls. Where there is no place for that,
+An argument is one value, however often the body reads it. One that calls [`@pure`](custom-types-and-database-features.md#a-pure-function)
+functions alone is written in each place that the body reads it, as `a + b` is: where the body reads it twice, it is two calls
+for each row, and `let t = tax(s.amount)` makes it one. One that may be another value each time it is computed, as what another
+function of the database gives, is computed once for each row, before the clause that calls. Where there is no place for that,
 it is `ORM703`: in a mutation, in a query in parentheses, after a `group`, in the `on` of a `join`, in the keys of a `group` or a
 `pick`, where it reads the row of a `join`, or a `let` that is computed once, from before a `pick`, or from before a page
 (`skip`, `take`) that another clause follows, in a clause with `when`, and on a side of `? :`, `??`, `&&` or `||` that is

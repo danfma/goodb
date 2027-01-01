@@ -4,12 +4,12 @@
     "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
   },
   "guides/advanced-units.md": {
-    "source": "0b469ca648c9a50f5a29ad976202a3594acc90a6988e57ce51a7340c8f784661",
+    "source": "1f5c2c86e4a40ca4c96fe3b78d67d449a29b953d4b254e56009b28c976006543",
     "code": "352132590b43bcd26e5a52e741f13de9a27c9cf1273062cfbe7d1c15941b36d8"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "b4c65803cb0a448052bbff0f8eade6ccdc6f090715b33e1ee3d5d8c66dc6230f",
-    "code": "0aca40a0e019ec5ed5df33bd24e1a0b1cd422fcf2fff457df2bcd273f1907b98"
+    "source": "1004ccddd40de07135876c4a151986f54581c63e9e3012dfcc7198f3c97c1242",
+    "code": "d5eae65f42736a4ca4123374666d8a191b4c50b86f1cd62485fb542888bed9b1"
   },
   "guides/existing-databases.md": {
     "source": "dc66825468b5e95bedf07961d5c813b48caf280a095cf1235ff68c5cdff58a0f",
@@ -24,7 +24,7 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "cd40c0d6fbd49e56beeb8f0cf7f98821dfac729e766d4248f19282eb334218c9",
+    "source": "80b248aadc2c95d3ce711a65ea6a5b10c5dc1a9c835272c5abc7ffbbd1fc4ecb",
     "code": "3d42f97fa9b44e7197e1aaada1049a6f0445c66bf744520cd201dce55daa6151"
   },
   "guides/multi-tenancy.md": {
@@ -44,7 +44,7 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "4bf31d99324db4206da9e2f1b8db4999d77652d9f55ff6904fc02bb085239655",
+    "source": "b494d8679bd424afaf0d58f30e7f90517c800348961363fb446c6be9482b5a96",
     "code": "6090f84150c89dcff6ae1b3d141d983391e222512509745b900f0f4353ed7670"
   },
   "guides/references-and-collections.md": {
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "2d4f0ad04eed0c0279dadac42bd447343a1046c4ba3c6d8ecbcb1fd78592f8d5",
+    "source": "d4378d9aebd4452146a097ad1cc06c6af03f0abc696961115ab154d0ea314034",
     "code": "e014dab9737bf10c299d335b556338ef259ef82b5328c5b1415ae4d9d13e5e30"
   },
   "guides/testing.md": {

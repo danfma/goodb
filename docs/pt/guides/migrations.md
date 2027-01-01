@@ -1141,6 +1141,9 @@ migration.
 O `create` escreve uma função junto com o primeiro default, índice ou view que a chama, e deixa o `drop function` para
 você, como comentário. Uma que mudou para outro módulo do schema, a mesma função no banco, é a exceção: o `create` escreve
 `drop function` para a declaração antiga quando nenhum default, nenhum índice e nenhuma view a chama.
+[`@pure`](custom-types-and-database-features.md#uma-função-pura) faz parte da declaração, como em `create @pure function tax(amount: Int): Int = "tax"`, e o `alter` também o
+escreve. Onde um arquivo tem a função, o `create` escreve um `alter` quando ele entra ou sai. Nada é executado para um índice,
+e uma view cujo SQL muda com isso é criada de novo.
 A migration que tira o último membro dela, deixando só o que foi mantido para chamá-la, pergunta com `todo`; onde só o que
 foi mantido já a chamava, o `create` não escreve nada até que nada mais chame. Uma assinatura nova de uma função que um
 default chama é também um comentário: ordene-a junto com a mudança do default.
@@ -1313,7 +1316,9 @@ tabela que existe perdeu junto com ela continua sendo informado como próprio de
 que sumiu, ou uma policy que lia uma coluna que sumiu. Nenhum `CREATE TABLE` é escrito: cabe a você saber se os dados
 sumiram ou se o script nunca rodou. O `mark --applied` registra sem procurar as tabelas, então o `status` informa isso
 também depois dele. No PostgreSQL, uma constraint que existe como `NOT VALID` produz um aviso (que faz o `--strict`
-falhar) com o comando `ALTER TABLE … VALIDATE CONSTRAINT`. Tipos de coluna, nulabilidade, defaults, expressões de check e
+falhar) com o comando `ALTER TABLE … VALIDATE CONSTRAINT`. Com um projeto, uma função [`@pure`](custom-types-and-database-features.md#uma-função-pura) que o banco tem como
+`VOLATILE` também produz um, com o comando `ALTER FUNCTION … STABLE`; o `--check` não falha por ela, e o `apply --project`
+termina com o mesmo aviso. Tipos de coluna, nulabilidade, defaults, expressões de check e
 constraints a mais presentes só no banco não são comparados, então outras mudanças feitas por `sql` ou à mão passam sem
 ser vistas.
 

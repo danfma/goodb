@@ -606,6 +606,36 @@ commas and no words: `position` is `"position"(text, part)`. A function of your 
 A function with a body in braces is no function of the database: it is
 [written in GoodbQL](advanced-units.md#functions-with-a-body), and the database never has it.
 
+### A Pure Function
+
+Goodb takes every function of the database for one that may give another value at each call, as `gen_random_uuid` does. Most
+are not like that, and `@pure` says so:
+
+```goql
+module app
+
+@pure
+function tax(amount: Int): Int = "tax"
+```
+
+**In one statement, two calls with the same arguments give the same result, and a call changes nothing.** A function that
+reads a table or a setting may be `@pure`. One that writes, takes a lock, or reads a sequence, a random number or the running
+clock is not. The build believes the annotation, as it believes the types.
+
+Goodb then writes the call where its value is read, and the database can search an index: a
+[named query](shapes-joins-and-subqueries.md#before-from) that is read twice, a `let` of a view, and an
+[argument](advanced-units.md#functions-with-a-body) that a body reads twice are no longer computed apart. A `let` of a query is
+still one call.
+
+- It stands before `function`, for every name of the declaration. Anywhere else it is `ORM036`. A function with a body is as pure
+  as what it calls, and a function of the language needs none.
+- On PostgreSQL the function has to be `STABLE` or `IMMUTABLE`. **A `CREATE FUNCTION` that says nothing is `VOLATILE`**: the
+  database then searches no index in a join, and what such a function reads from a table may change between two calls.
+  `goodb migration status`, and `apply --project`, warn of it with the `ALTER FUNCTION … STABLE` to run.
+- On SQLite, register it with `isDeterministic: true`, and any other function without it. Without it the results are the same, with
+  more calls.
+- It promises no index over the function, which needs `IMMUTABLE`, and a `check` and a policy still call none (`ORM374`).
+
 ### Column Types Of A Function
 
 On PostgreSQL an argument that is not a parameter is cast to the declared type, so a `daterange` column of a `String`

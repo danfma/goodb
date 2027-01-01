@@ -1106,6 +1106,9 @@ As with the entities that it reads, a view that names the function of a renamed 
 `create` writes a function with the first default, index or view that calls it, and leaves `drop function` for you, as a comment. One
 that moved to another module of the schema, the same function in the database, is the exception: `create` writes
 `drop function` for the former declaration once no default, no index and no view calls it.
+[`@pure`](custom-types-and-database-features.md#a-pure-function) is part of the declaration, as in `create @pure function tax(amount: Int): Int = "tax"`, and `alter` states it
+too. Where a file has the function, `create` writes an `alter` when it comes or goes. It runs nothing for an index, and a view
+whose SQL it changes is made again.
 The migration that takes the last member off it,
 leaving only what is kept to call it, asks with `todo`; where only what is kept called it already, `create` writes
 nothing until nothing does. A new
@@ -1287,7 +1290,8 @@ constraint. What a table that is there lost with it is still told as its own: a 
 or a policy that read a column that is gone. No `CREATE TABLE` is
 written: whether the data is gone or the script never ran is for you to know. `mark --applied` records without looking
 for the tables, so `status` tells it after that too. On PostgreSQL, a constraint that exists as `NOT VALID` produces a warning (which fails `--strict`) with the
-`ALTER TABLE … VALIDATE CONSTRAINT` command. Column types, nullability, defaults, check expressions, and extra constraints
+`ALTER TABLE … VALIDATE CONSTRAINT` command. With a project, so does a [`@pure`](custom-types-and-database-features.md#a-pure-function) function that it has as `VOLATILE`, with the
+`ALTER FUNCTION … STABLE` command; `--check` does not fail for it, and `apply --project` ends with the same warning. Column types, nullability, defaults, check expressions, and extra constraints
 present only in the database are not compared, so other changes made by `sql` or by hand go unseen.
 
 When there is no `--project` and the current folder does not hold exactly one project, `status` still works, and says

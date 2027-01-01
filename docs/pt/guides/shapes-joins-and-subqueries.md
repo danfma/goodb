@@ -490,13 +490,16 @@ menos `skip` e `take`, que precisam de um parâmetro ou de um número. As linhas
 - **Entre parênteses**, como em `(let n = new_id() from o in c.orders select { o.id; n })`, é um valor para cada linha ao redor
   dos parênteses, quer a query leia essa linha ou não. O mesmo vale em `count(let n = … from …)`.
 - Não há lugar para calcular uma chamada uma vez para cada linha ao redor em uma mutation, depois de um `group`, no `on` de um
-  `join`, em uma cláusula com `when` ou em um lado de `? :`, `??`, `&&` ou `||` que nem sempre é calculado. Ali é `ORM703`.
-  Dê nome ao valor com um `let` depois do `from` ao redor, ou passe-o como parâmetro.
+  `join`, em uma cláusula com `when` ou em um lado de `? :`, `??`, `&&` ou `||` que nem sempre é calculado. Uma função
+  [`@pure`](custom-types-and-database-features.md#uma-função-pura) é chamada ali onde o valor dela é lido. Outra é `ORM703`: dê nome ao valor com um `let` depois do `from` ao
+  redor, ou passe-o como parâmetro.
 
 Um `let` de uma query entre parênteses dá nome às linhas dela. Elas são lidas onde o nome é usado, com o SQL que a query teria
-ali. Uma query que chama uma função do banco e é lida mais de uma vez tem as linhas dela uma única vez, então um
-`tag = new_id()` dela é o mesmo em todo lugar. Isso tem um custo: um filtro fora da query com nome lê todas as linhas dela, sem
-índice. Escreva o filtro dentro dos parênteses.
+ali, também quando toda função do banco que ela chama é [`@pure`](custom-types-and-database-features.md#uma-função-pura).
+
+Uma query que chama outra função e é lida mais de uma vez tem as linhas dela uma única vez, então um `tag = new_id()` dela é o
+mesmo em todo lugar. Isso tem um custo: um filtro fora da query com nome lê todas as linhas dela, sem índice. Escreva o filtro
+dentro dos parênteses, ou `@pure` antes da função, se ela dá o mesmo para os mesmos argumentos.
 
 - Em um laço, como depois do `from` externo, ela tem as linhas dela uma vez para cada linha ao redor, quer leia essa linha ou
   não. Todas as linhas da query ficam em um só valor da linha ao redor, então uma query longa custa memória para cada uma.
@@ -521,7 +524,7 @@ corpo de uma função lê duas vezes.
   condição com ela. Escreva esse `let` antes de `from`.
 - Depois de um `group` sem nenhum `skip`, `take` ou `pick` entre ele e o `let`, ele é escrito onde é lido, então `new_id()`
   seria outro em cada lugar.
-- Em uma query entre parênteses, um que é lido duas vezes ou mais, chama uma função do banco e não cita nenhuma linha é outro
+- Em uma query entre parênteses, um que é lido duas vezes ou mais, chama uma função sem `@pure` e não cita nenhuma linha é outro
   para cada uma das linhas dela e para cada linha das queries ao redor: dez clientes com cinco linhas cada têm cinquenta. Um
   que lê um grupo ao redor dela só por `count(g)` ou `any(g)` conta como um que não cita nenhuma linha.
 - Um que cita uma linha, ou outro `let` que é calculado uma vez, não fica preso às outras linhas. Então uma função que dá um
