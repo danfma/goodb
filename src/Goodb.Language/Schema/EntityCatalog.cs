@@ -16,7 +16,16 @@ internal sealed record ResolvedCatalogReferenceKey(
     EntityKeyType KeyType,
     IReadOnlyList<ReferenceColumn> Columns,
     IReadOnlyList<BoundKeyPart> BoundParts
-);
+)
+{
+    public KeyIdentity Identity => new(Target, KeyType.Name);
+}
+
+/// <summary>
+/// Which key a value is: two are compared with, and assigned to, each other where it is the same one (086). The name of the
+/// type stands for its parts, as an entity has one type of each name.
+/// </summary>
+internal readonly record struct KeyIdentity(CatalogEntity Entity, string TypeName);
 
 /// <summary>An entity as a unit sees it.</summary>
 /// <param name="Model">The declaration.</param>

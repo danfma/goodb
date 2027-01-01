@@ -116,6 +116,8 @@ internal sealed record CompositeValue(
     IReadOnlyList<string> Held
 )
 {
+    public KeyIdentity Identity => new(Entity, KeyType.Name);
+
     /// <summary>
     /// Guard columns that determine whether an optional reference holding this key is present (non-empty for optional
     /// references whose key columns include required shared members or multiple nullable shared members).

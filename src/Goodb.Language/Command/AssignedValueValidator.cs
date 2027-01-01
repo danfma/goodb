@@ -200,11 +200,11 @@ internal sealed class AssignedValueValidator(
             );
         }
 
-        var paramEntity = parameter.KeyModule is { } keyModule
-            ? entities.Find(parameter.DslType, keyModule)
-            : null;
-
-        if (paramEntity == resolved.Target && parameter.KeyTypeName == resolved.KeyType.Name)
+        if (
+            parameter is { KeyModule: { } keyModule, KeyTypeName: { } typeName }
+            && entities.Find(parameter.DslType, keyModule) is { } keyEntity
+            && new KeyIdentity(keyEntity, typeName) == resolved.Identity
+        )
         {
             return null;
         }

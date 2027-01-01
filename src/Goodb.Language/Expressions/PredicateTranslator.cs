@@ -387,7 +387,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var first = left.Key!;
         var second = right.Key!;
 
-        if (first.Entity != second.Entity || first.KeyType.Name != second.KeyType.Name)
+        if (first.Identity != second.Identity)
         {
             scope.Report(
                 DiagnosticDescriptors.IncompatibleKeyTypes,

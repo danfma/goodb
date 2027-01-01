@@ -208,20 +208,9 @@ internal static class ReferenceKeyTypes
             StringComparer.Ordinal
         );
 
-        var primary = PrimaryKeyOf(target, targets, convention);
-
-        if (primary is not null && primary.Parts.All(x => referencedColumns.Contains(x.Column)))
-        {
-            return new ReferenceKeyResolution(
-                target,
-                primary,
-                columns,
-                PairParts(primary, columns)
-            );
-        }
-
-        var matched = MatchAlternateKey(
+        var matched = TypeOver(
             target,
+            PrimaryKeyOf(target, targets, convention),
             reference.KeyParts.Select(x => x.Part),
             referencedColumns,
             targets,
@@ -327,14 +316,6 @@ internal static class ReferenceKeyTypes
         error = null;
         members = new List<string>(keyParts.Count);
 
-        if (keyParts.Any(x => x.IsShared))
-        {
-            error =
-                "'shared' is only valid on entity references, not on parameters or records; list the target key parts alone";
-
-            return false;
-        }
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var part in keyParts)
@@ -401,52 +382,36 @@ internal static class ReferenceKeyTypes
         out string? error
     )
     {
-        error = null;
-
-        if (primary is not null && referencedColumns.SetEquals(primary.Parts.Select(x => x.Column)))
-        {
-            return primary;
-        }
-
-        var hasMatchingUnique = DeclaredUniques(target)
-            .Any(u =>
-            {
-                var key = resolution.KeyOfMembers(target, u.Members);
-
-                return key.Problem == KeyProblem.None
-                    && key.Columns.Count > 0
-                    && referencedColumns.SetEquals(key.Columns.Select(c => c.Column));
-            });
-
-        if (!hasMatchingUnique)
-        {
-            error = MissingUniqueError(target.Name, members);
-
-            return null;
-        }
-
-        if (primary is not null && primary.Parts.All(x => referencedColumns.Contains(x.Column)))
-        {
-            return primary;
-        }
-
-        var matchedAlternate = MatchAlternateKey(
-            target,
-            members,
-            referencedColumns,
-            targets,
+        var matcher = new TargetKeyMatcher<EntityModel>(
+            resolution,
+            (_, reference) => targets.Target(reference),
             convention
         );
 
-        if (matchedAlternate is null)
-        {
-            error = MissingUniqueError(target.Name, members);
+        var names = new HashSet<string>(members, StringComparer.Ordinal);
+        var key = resolution.KeyOf(target);
 
-            return null;
-        }
+        var matched = matcher.Match(target, target, names, referencedColumns, key) is not null
+            ? TypeOver(target, primary, members, referencedColumns, targets, convention)
+            : null;
 
-        return matchedAlternate;
+        error = matched is null ? MissingUniqueError(target.Name, members) : null;
+
+        return matched;
     }
+
+    // The type of the key over the columns: that of the primary key where they hold all of it.
+    private static EntityKeyType? TypeOver(
+        EntityModel target,
+        EntityKeyType? primary,
+        IEnumerable<string> writtenPartNames,
+        HashSet<string> referencedColumns,
+        ReferenceTargets targets,
+        NamingConvention convention
+    ) =>
+        primary is not null && primary.Parts.All(x => referencedColumns.Contains(x.Column))
+            ? primary
+            : MatchAlternateKey(target, writtenPartNames, referencedColumns, targets, convention);
 
     private static EntityKeyType? MatchAlternateKey(
         EntityModel target,

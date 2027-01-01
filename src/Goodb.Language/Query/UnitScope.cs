@@ -1039,59 +1039,55 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             };
         }
 
-        if (!held.IsReference)
-        {
-            return ColumnOperand(held.Columns[0]);
-        }
+        return held.IsReference
+            ? KeyOperand(held, guards, Absence.If(mayBeAbsent), ColumnOperand)
+            : ColumnOperand(held.Columns[0]);
+    }
 
+    // The key that the columns of a reference make; null where they do not hold all of it.
+    private Operand? KeyOperand(
+        HeldColumns held,
+        EquatableArray<ColumnExpr> guards,
+        Absence absence,
+        System.Func<ReferenceColumn, Operand> read
+    )
+    {
         var keyType = held.KeyType!;
 
         var byReferred = held
             .Columns.GroupBy(x => ReferredColumn(held, x), System.StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), System.StringComparer.Ordinal);
 
-        var keyParts = new List<Operand>(keyType.Parts.Count);
-        var heldNames = new List<string>(keyType.Parts.Count);
-        var partPaths = new List<IReadOnlyList<string>>(keyType.Parts.Count);
+        var heldNames = keyType.Parts.Select(x => x.Column).ToList();
 
-        foreach (var part in keyType.Parts)
-        {
-            if (byReferred.TryGetValue(part.Column, out var matched))
-            {
-                keyParts.Add(ColumnOperand(matched));
-                heldNames.Add(part.Column);
-                partPaths.Add([.. matched.Path.Skip(held.Path.Count)]);
-            }
-        }
-
-        if (keyParts.Count == 0 || keyParts.Count != keyType.Parts.Count)
+        if (heldNames.Count == 0 || !heldNames.All(byReferred.ContainsKey))
         {
             return null;
         }
 
-        var extraParts = new List<CarriedKeyColumn>();
-
-        foreach (var entry in byReferred)
-        {
-            if (!heldNames.Contains(entry.Key))
-            {
-                extraParts.Add(new CarriedKeyColumn(entry.Key, ColumnOperand(entry.Value)));
-            }
-        }
-
-        var suggestedPart = held
-            .Columns.FirstOrDefault(x => !x.IsShared && x.Part is not null)
-            ?.Part;
+        var keyParts = heldNames.Select(x => read(byReferred[x])).ToList();
 
         return new Operand(keyParts[0].Sql, GoodbType.From(held.Entity.Model.Name))
         {
-            Absence = Absence.If(mayBeAbsent),
+            Absence = absence,
             Key = new CompositeValue(held.Entity, keyType, keyParts, heldNames)
             {
-                PresenceGuards = guards.Count > 0 ? [.. guards] : [],
-                SuggestedPart = suggestedPart,
-                ExtraParts = extraParts,
-                PartPaths = partPaths,
+                PresenceGuards = [.. guards],
+                SuggestedPart = held
+                    .Columns.FirstOrDefault(x => !x.IsShared && x.Part is not null)
+                    ?.Part,
+                ExtraParts =
+                [
+                    .. byReferred
+                        .Where(x => !heldNames.Contains(x.Key))
+                        .Select(x => new CarriedKeyColumn(x.Key, read(x.Value))),
+                ],
+                PartPaths =
+                [
+                    .. heldNames.Select(x =>
+                        (IReadOnlyList<string>)[.. byReferred[x].Path.Skip(held.Path.Count)]
+                    ),
+                ],
             },
         };
     }

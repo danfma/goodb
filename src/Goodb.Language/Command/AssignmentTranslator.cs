@@ -545,8 +545,6 @@ internal sealed class AssignmentTranslator(
         IReadOnlyList<ReferenceColumn> shared
     )
     {
-        var target = resolved.Target;
-
         if (assignment.Value.Tree?.Unwrapped is not { } value || !scope.IsKey(value))
         {
             if (assignment.Value.Tree?.Unwrapped is { } nonKey)
@@ -598,11 +596,7 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        if (
-            operand.Key is not { } key
-            || key.Entity != target
-            || key.KeyType.Name != resolved.KeyType.Name
-        )
+        if (operand.Key is not { } key || key.Identity != resolved.Identity)
         {
             var actual = operand.Key?.KeyType.Name ?? operand.TypeName;
 
