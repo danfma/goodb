@@ -587,10 +587,10 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     /// <param name="row">The name of the row where a statement reads several, or null.</param>
     public string PeriodRange(PeriodDef period, string? row = null)
     {
-        var of = row is null ? string.Empty : row + ".";
+        var qualifier = row is null ? string.Empty : row + ".";
         var bounds = period.IncludesEnd ? ", '[]'" : string.Empty;
 
-        return $"{period.Range.Name}({of}{Quote(period.Start)}, {of}{Quote(period.End)}{bounds})";
+        return $"{period.Range.Name}({qualifier}{Quote(period.Start)}, {qualifier}{Quote(period.End)}{bounds})";
     }
 
     // CREATE INDEX IF NOT EXISTS acquires a SHARE lock and checks table ownership even when the index already exists.

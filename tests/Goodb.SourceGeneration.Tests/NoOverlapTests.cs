@@ -448,6 +448,7 @@ public sealed class NoOverlapTests
             + "rules { check(starts <= ends); postgres::no_overlap(starts, ends, includes_end: true) } }";
 
         await Assert.That(Reported(schema)).IsEmpty();
+
         await Assert
             .That(Generated(schema))
             .Contains("(daterange(\"starts\", \"ends\", '[]') WITH &&)");

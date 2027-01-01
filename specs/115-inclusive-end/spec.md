@@ -53,7 +53,7 @@ CONSTRAINT "leave_person_id_first_day_last_day_excl"
 
 ## What was seen
 
-PostgreSQL 17, through units. A leave of one person is there from 10 to 12.
+PostgreSQL 16, through units. A leave of one person is there from 10 to 12.
 
 | Case | Result |
 | --- | --- |

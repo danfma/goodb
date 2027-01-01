@@ -142,14 +142,14 @@ internal static class IndexDefinitions
         return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{PeriodSaid(index.Period)}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
     }
 
+    public static bool IsSame(IndexDef first, IndexDef second) =>
+        SqliteNameComparer.Instance.Equals(first.Name, second.Name)
+        && Described(first) == Described(second);
+
     private static string PeriodSaid(PeriodDef? period) =>
         period is null ? string.Empty
         : period.IncludesEnd ? $"{period.Range.Name}[]"
         : period.Range.Name;
-
-    public static bool IsSame(IndexDef first, IndexDef second) =>
-        SqliteNameComparer.Instance.Equals(first.Name, second.Name)
-        && Described(first) == Described(second);
 
     private static string InEachDatabase(IndexDef index, IndexColumn key)
     {

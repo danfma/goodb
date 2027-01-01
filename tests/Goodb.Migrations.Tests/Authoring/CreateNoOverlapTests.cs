@@ -231,10 +231,12 @@ public sealed class CreateNoOverlapTests
             await Assert.That(first).Contains(before);
 
             var second = Of([first], Days(after));
+
             var removed = second.IndexOf(
                 "remove postgres::no_overlap(name: \"one\")",
                 StringComparison.Ordinal
             );
+
             var added = second.IndexOf($"add {after}", StringComparison.Ordinal);
 
             await Assert.That(removed).IsGreaterThan(0).Because(second);
@@ -252,6 +254,7 @@ public sealed class CreateNoOverlapTests
             "per: room, includes_end: false",
             StringComparison.Ordinal
         );
+
         var first = Of([], Days(said));
 
         await Assert.That(first).DoesNotContain("includes_end");

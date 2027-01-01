@@ -54,6 +54,7 @@ internal static class AnnotationArguments
     private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
+
     private static readonly string[] OfNoOverlap =
     [
         Per,
