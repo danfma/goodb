@@ -349,13 +349,7 @@ internal sealed partial class UnitParser
                 RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
             }
-            else if (
-                IsKeyword("entity")
-                || IsKeyword("abstract")
-                || IsKeyword("external")
-                || IsKeyword("trait")
-                || RecordWord.Is(Current.Text)
-            )
+            else if (DeclarationWords.Of(Current) is { HasMembers: true })
             {
                 // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
                 RecoverToUnitEnd();
@@ -451,20 +445,14 @@ internal sealed partial class UnitParser
     // one line.
     private void EndModuleDeclaration()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        switch (ItemEnd.After(_tokens, _pos, refusesComma: false))
         {
-            _pos++;
+            case AfterItem.Semicolon:
+                _pos++;
 
-            return;
-        }
-
-        if (
-            Current.Kind == TokenKind.EndOfFile
-            || IsAtCursor
-            || ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
-        )
-        {
-            return;
+                return;
+            case AfterItem.Ended or AfterItem.Cursor:
+                return;
         }
 
         if (StartsDeclaration(_pos, depth: 0) || _written[_pos].Kind == TokenKind.Parameter)
@@ -484,7 +472,7 @@ internal sealed partial class UnitParser
 
         while (
             Current.Kind is not (TokenKind.EndOfFile or TokenKind.Semicolon)
-            && Current.Line == errorLine
+            && !ItemEnd.IsBelow(Current, errorLine)
             && !StartsDeclaration(_pos, depth: 0)
             && _written[_pos].Kind != TokenKind.Parameter
         )
@@ -880,65 +868,11 @@ internal sealed partial class UnitParser
 
     private bool IsRightBrace(int index) => _tokens[index].Kind == TokenKind.RightBrace;
 
-    // Outside braces a declaration keyword is enough, unless it names a parameter or a unit. Inside them, only the whole header
-    // of a unit is one: the unit before it lacks its '}'.
-    private bool StartsDeclaration(int index, int depth)
-    {
-        var token = _tokens[index];
-
-        if (depth == 0 && (StartsExtension(index) || StartsTypeExtension(index)))
-        {
-            return true;
-        }
-
-        // Words that 035 added stay names, so they begin a declaration only before a name.
-        if (
-            token.Kind == TokenKind.Identifier
-            && token.Text is "alias" or "trait" or ViewWord or "function" or "session" or "record"
-        )
-        {
-            return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
-        }
-
-        if (token.Kind == TokenKind.Identifier && token.Text == "stream")
-        {
-            if (depth == 0)
-            {
-                return _tokens[index + 1].Text is "query" or "mutation";
-            }
-
-            return _tokens[index + 1].Text is "query" or "mutation"
-                && _tokens[index + 2].Kind == TokenKind.Identifier
-                && _tokens[index + 3].Kind == TokenKind.LeftParen;
-        }
-
-        if (
-            token.Kind != TokenKind.Identifier
-            || token.Text
-                is not (
-                    "query"
-                    or "mutation"
-                    or "command"
-                    or "group"
-                    or "entity"
-                    or "abstract"
-                    or "external"
-                    or "scalar"
-                )
-        )
-        {
-            return false;
-        }
-
-        if (depth == 0)
-        {
-            return _tokens[index + 1].Kind is not (TokenKind.Colon or TokenKind.LeftParen);
-        }
-
-        return token.Text is "query" or "mutation"
-            && _tokens[index + 1].Kind == TokenKind.Identifier
-            && _tokens[index + 2].Kind == TokenKind.LeftParen;
-    }
+    // Inside braces, only the whole header of a unit is a declaration: the unit before it lacks its '}'.
+    private bool StartsDeclaration(int index, int depth) =>
+        depth == 0
+            ? DeclarationWords.MayStart(_tokens, index)
+            : DeclarationWords.StartsHeaderOfUnit(_tokens, index);
 
     private void ParseDeclaredUnit(
         List<QueryModel> queries,
@@ -1880,16 +1814,16 @@ internal sealed partial class UnitParser
     // there takes a ';' or a new line before it.
     private void EndLetClause()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        switch (ItemEnd.After(_tokens, _pos, refusesComma: false))
         {
-            _pos++;
+            case AfterItem.Semicolon:
+                _pos++;
 
-            return;
-        }
+                break;
+            case AfterItem.SameLine when IsKeyword("let"):
+                _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
 
-        if (IsKeyword("let") && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
-        {
-            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+                break;
         }
     }
 
@@ -5429,45 +5363,26 @@ internal sealed partial class UnitParser
     // accepts ';', a new line, or '}'; refuses ',' (ORM656) and two items on one line without ';' (ORM655).
     private void EndUnitBlockItem()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        switch (ItemEnd.After(_tokens, _pos, refusesComma: true))
         {
-            _pos++;
+            case AfterItem.Semicolon:
+                _pos++;
 
-            return;
-        }
+                break;
+            case AfterItem.Comma:
+                _diagnostics.Add(ItemEnd.Comma(_filePath, Current));
+                _pos++;
 
-        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
-        {
-            return;
-        }
-
-        if (IsAtCursor)
-        {
-            // No item begins on the line of the one before it, so nothing but what goes on with that one is offered.
-            if (!ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
-            {
+                break;
+            case AfterItem.Cursor:
+                // No item begins on the line of the one before it, so nothing but what goes on with that one is offered.
                 _cursor?.Takes(new ExpectedWords([]));
-            }
 
-            return;
-        }
+                break;
+            case AfterItem.SameLine when Current.Kind == TokenKind.Identifier:
+                _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
 
-        if (Current.Kind == TokenKind.Comma)
-        {
-            _diagnostics.Add(ItemEnd.Comma(_filePath, Current));
-            _pos++;
-
-            return;
-        }
-
-        if (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
-        {
-            return;
-        }
-
-        if (_pos > 0 && Current.Kind == TokenKind.Identifier)
-        {
-            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+                break;
         }
     }
 
@@ -6203,16 +6118,7 @@ internal sealed partial class UnitParser
                 depth--;
                 continue;
             }
-            else if (
-                depth == 0
-                && (
-                    IsKeyword("query")
-                    || IsKeyword("mutation")
-                    || IsKeyword("command")
-                    || IsKeyword("group")
-                    || (IsKeyword("stream") && Peek().Text is "query" or "mutation")
-                )
-            )
+            else if (depth == 0 && DeclarationWords.StartsUnit(Current, Peek()))
             {
                 return;
             }

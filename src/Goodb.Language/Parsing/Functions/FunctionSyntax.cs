@@ -259,7 +259,7 @@ internal sealed class FunctionSyntax
 
         for (var i = 0; _tokens.PeekAt(i) is { Kind: not TokenKind.EndOfFile } token; i++)
         {
-            if (token.Line > line || _tokens.StartsItemAtOffset(i))
+            if (ItemEnd.IsBelow(token, line) || _tokens.StartsItemAtOffset(i))
             {
                 return false;
             }

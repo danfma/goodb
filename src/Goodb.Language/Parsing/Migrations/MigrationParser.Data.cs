@@ -78,7 +78,7 @@ internal sealed partial class MigrationParser
     // A word that begins a statement, at the start of its line.
     private bool StartsAnotherStatement() =>
         _tokens.Current.Kind == TokenKind.Identifier
-        && _tokens.Current.Line != _tokens.Previous.Line
+        && _tokens.StartsNewLine
         && _tokens.StartsItem();
 
     // What cannot be read is ORM230 (or ORM655/ORM656), as in the rest of a migration; what a mutation refuses besides

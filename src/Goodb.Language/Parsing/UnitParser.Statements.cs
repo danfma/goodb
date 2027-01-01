@@ -363,30 +363,25 @@ internal sealed partial class UnitParser
     // Ends a command, 'with' binding, or 'atomic' block in a mutation (090): two on one line require ';'.
     private void EndMutationStatement()
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        switch (ItemEnd.After(_tokens, _pos, refusesComma: false))
         {
-            while (Current.Kind == TokenKind.Semicolon)
-            {
-                _pos++;
-            }
+            case AfterItem.Semicolon:
+                while (Current.Kind == TokenKind.Semicolon)
+                {
+                    _pos++;
+                }
 
-            return;
-        }
+                break;
+            case AfterItem.SameLine when StartsStatement():
+                _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
 
-        if (
-            Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
-            || IsAtCursor
-            || (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
-        )
-        {
-            return;
-        }
-
-        if (CommandHere() is not null || IsCallHere() || IsKeyword("with") || IsAtomicBlock())
-        {
-            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+                break;
         }
     }
+
+    // Whether another command, 'with' or block is written here.
+    private bool StartsStatement() =>
+        CommandHere() is not null || IsCallHere() || IsKeyword("with") || IsAtomicBlock();
 
     // The mode that is written, or the default. Null after a syntax error.
     private AtomicMode? ParseAtomicMode(MutationBody body)
@@ -442,13 +437,7 @@ internal sealed partial class UnitParser
     // Whether another command, 'with' or block starts here, after reporting what stands there instead.
     private bool RequireStatement()
     {
-        if (
-            CommandHere() is not null
-            || IsCallHere()
-            || IsKeyword("with")
-            || IsAtomicBlock()
-            || IsAtCursor
-        )
+        if (StartsStatement() || IsAtCursor)
         {
             return true;
         }

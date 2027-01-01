@@ -15,18 +15,6 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 /// </summary>
 internal sealed partial class MigrationParser
 {
-    private static readonly string[] ChangeWords =
-    [
-        "add",
-        "adopt",
-        "alter",
-        "restore",
-        "rename",
-        "keep",
-        "drop",
-        "remove",
-    ];
-
     private readonly string _text;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly TokenStream _tokens;
@@ -708,21 +696,19 @@ internal sealed partial class MigrationParser
             return changes;
         }
 
-        if (
-            _tokens.Accept(TokenKind.Semicolon)
-            || _tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
-            || _tokens.StartsNewLine
-        )
+        switch (ItemEnd.After(_tokens.Tokens, _tokens.Position, refusesComma: _blockDepth > 0))
         {
-            return [];
-        }
+            case AfterItem.Semicolon:
+                _tokens.Advance();
 
-        if (_blockDepth > 0 && _tokens.Current.Kind == TokenKind.Comma)
-        {
-            _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
-            _tokens.Advance();
+                return [];
+            case AfterItem.Comma:
+                _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                _tokens.Advance();
 
-            return [];
+                return [];
+            case AfterItem.Ended:
+                return [];
         }
 
         if (StartsNext())
@@ -1142,7 +1128,7 @@ internal sealed partial class MigrationParser
             TokenKind.Parameter => _tokens.StartsNewLine,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
                 || _tokens.StartsItem()
-                || ChangeWords.Contains(_tokens.Current.Text)
+                || MigrationWords.Of(_tokens.Current) is { IsChange: true }
                 || EntityRulePlacement.StartsRulesBlock(_tokens),
             _ => false,
         };
@@ -1183,7 +1169,10 @@ internal sealed partial class MigrationParser
         {
             var kind = _tokens.Current.Kind;
 
-            if (depth == 0 && (kind == TokenKind.RightBrace || _tokens.Current.Line > stopLine))
+            if (
+                depth == 0
+                && (kind == TokenKind.RightBrace || ItemEnd.IsBelow(_tokens.Current, stopLine))
+            )
             {
                 return;
             }

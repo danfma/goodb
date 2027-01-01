@@ -210,10 +210,7 @@ internal static class AnnotationReader
         }
 
         // What stands on the next line is another declaration: the name is still being written.
-        if (
-            tokens.Current.Kind != TokenKind.Identifier
-            || tokens.Current.Line != tokens.Previous.Line
-        )
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsNewLine)
         {
             tokens.Report(
                 DiagnosticDescriptors.SyntaxError,

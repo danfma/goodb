@@ -135,6 +135,10 @@ internal sealed record FileDeclarations(
                 case "entity" or "view":
                     ReadName(tokens, DeclaredName.Entity, named);
                     break;
+                // What follows the word on the next line may be a declaration, and then the scalar has no name.
+                case "scalar" when DeclarationStartsBelow(tokens):
+                    tokens.Advance();
+                    break;
                 case "scalar":
                     ReadScalar(tokens, annotations, named, scalars);
                     break;
@@ -234,6 +238,14 @@ internal sealed record FileDeclarations(
             );
         }
     }
+
+    private static bool DeclarationStartsBelow(TokenStream tokens) =>
+        ItemEnd.IsNewLine(tokens.Current, tokens.Peek)
+        && SchemaStatementBoundary.Instance.StartsStatement(
+            tokens.Tokens,
+            tokens.Position + 1,
+            out _
+        );
 
     // 'scalar Name extending Base …', with its annotations wherever the parser takes them. What is wrong with how it is
     // written is the parsers' to say.

@@ -10,7 +10,7 @@ internal static class RecordWord
 {
     public const string Record = "record";
 
-    private const string Former = "struct";
+    public const string Former = "struct";
 
     public static bool StartsAt(TokenStream tokens) =>
         tokens.IsKeyword(Record) || tokens.IsKeyword(Former);

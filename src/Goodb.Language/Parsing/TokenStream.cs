@@ -152,29 +152,19 @@ internal sealed class TokenStream
     /// </summary>
     public bool EndsItem(bool inBlock, System.Func<bool> startsNext)
     {
-        if (Current.Kind == TokenKind.Semicolon)
+        switch (ItemEnd.After(_tokens, _pos, refusesComma: inBlock))
         {
-            Advance();
+            case AfterItem.Semicolon:
+                Advance();
 
-            return true;
-        }
+                return true;
+            case AfterItem.Comma:
+                Report(ItemEnd.Comma(_filePath, Current));
+                Advance();
 
-        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
-        {
-            return true;
-        }
-
-        if (inBlock && Current.Kind == TokenKind.Comma)
-        {
-            Report(ItemEnd.Comma(_filePath, Current));
-            Advance();
-
-            return true;
-        }
-
-        if (StartsNewLine || IsAtCursor)
-        {
-            return true;
+                return true;
+            case AfterItem.Ended or AfterItem.Cursor:
+                return true;
         }
 
         if (startsNext())
@@ -292,7 +282,7 @@ internal sealed class TokenStream
         {
             var kind = Current.Kind;
 
-            if (depth == 0 && (kind == TokenKind.RightBrace || Current.Line > stopLine))
+            if (depth == 0 && (kind == TokenKind.RightBrace || ItemEnd.IsBelow(Current, stopLine)))
             {
                 return;
             }
@@ -383,7 +373,7 @@ internal sealed class TokenStream
 
         while (
             Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
-            && Current.Line <= stopLine
+            && !ItemEnd.IsBelow(Current, stopLine)
             && !StartsItem()
         )
         {

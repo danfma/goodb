@@ -1,8 +1,5 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Parsing.Annotations;
-using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
-using Goodb.SourceGeneration.Parsing.Records;
-using Goodb.SourceGeneration.Parsing.TypeExtensions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -18,13 +15,12 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
 
     /// <inheritdoc />
     public bool StartsItem(IReadOnlyList<Token> tokens, int index) =>
-        tokens[index].Kind == TokenKind.Parameter
-        || StartsDeclarationWithoutAnnotations(tokens, index);
+        tokens[index].Kind == TokenKind.Parameter || DeclarationWords.Starts(tokens, index);
 
     /// <inheritdoc />
     public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
     {
-        if (StartsDeclarationWithoutAnnotations(tokens, index))
+        if (DeclarationWords.Starts(tokens, index))
         {
             nextIndex = index;
 
@@ -52,7 +48,7 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
 
         nextIndex = at;
 
-        return at < tokens.Count && StartsDeclarationWithoutAnnotations(tokens, at);
+        return at < tokens.Count && DeclarationWords.Starts(tokens, at);
     }
 
     /// <summary>
@@ -60,8 +56,7 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
     /// start of a declaration following an unfinished <c>module</c> (090).
     /// </summary>
     public static bool StartsModuleName(IReadOnlyList<Token> tokens, int index) =>
-        tokens[index].Kind == TokenKind.Identifier
-        && !StartsDeclarationWithoutAnnotations(tokens, index);
+        tokens[index].Kind == TokenKind.Identifier && !DeclarationWords.Starts(tokens, index);
 
     private static bool TrySkipAnnotation(IReadOnlyList<Token> tokens, ref int at)
     {
@@ -110,7 +105,7 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
                 ItemEnd.IsNewLine(tokens[at - 1], tokens[at])
                 && (
                     AnnotationReader.StartsAnnotation(tokens[at])
-                    || StartsDeclarationWithoutAnnotations(tokens, at)
+                    || DeclarationWords.Starts(tokens, at)
                 )
             )
             {
@@ -130,44 +125,5 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
         }
 
         return depth == 0;
-    }
-
-    private static bool StartsDeclarationWithoutAnnotations(IReadOnlyList<Token> tokens, int index)
-    {
-        Token At(int offset) => tokens[System.Math.Min(index + offset, tokens.Count - 1)];
-
-        var first = At(0);
-        var second = At(1);
-        var third = At(2);
-
-        if (ItemEnd.IsNewLine(first, second))
-        {
-            return false;
-        }
-
-        return ExtensionWord.Starts(first, second, third)
-            || TypeExtensionSyntax.Starts(first, second, third)
-            || (
-                first.Kind == TokenKind.Identifier
-                && second.Kind == TokenKind.Identifier
-                && (
-                    first.Text
-                        is "entity"
-                            or "abstract"
-                            or "external"
-                            or "scalar"
-                            or "trait"
-                            or "view"
-                            or "alias"
-                            or "function"
-                            or "session"
-                            or "query"
-                            or "mutation"
-                            or "group"
-                            or "module"
-                    || RecordWord.Is(first.Text)
-                    || (first.Text == "stream" && second.Text is "query" or "mutation")
-                )
-            );
     }
 }

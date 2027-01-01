@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
 /// <summary>
-/// Single source of truth for <c>.goml</c> migration statement keywords, <c>database::sql { … }</c> blocks, and
-/// recovery boundaries (031, 090).
+/// Where a statement of a <c>.goml</c> file starts, by the words of <see cref="MigrationWords"/>, and a
+/// <c>database::sql { … }</c> block (031, 090).
 /// </summary>
 internal sealed class MigrationStatementBoundary : IStatementBoundary
 {
@@ -17,8 +17,8 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
 
     /// <inheritdoc />
     public bool StartsItem(IReadOnlyList<Token> tokens, int index) =>
-        tokens[index].Kind == TokenKind.Identifier
-        && (IsStatementWord(tokens[index].Text) || StartsDatabaseSql(tokens, index));
+        MigrationWords.Of(tokens[index]) is { IsStatement: true }
+        || StartsDatabaseSql(tokens, index);
 
     /// <inheritdoc />
     public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
@@ -52,17 +52,15 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
             return false;
         }
 
-        if (first.Text == "todo")
+        var word = MigrationWords.Of(first);
+
+        if (word is { StandsAlone: true })
         {
             return second.Kind is TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile
-                || (
-                    ItemEnd.IsNewLine(first, second)
-                    && second.Kind == TokenKind.Identifier
-                    && (IsStatementWord(second.Text) || StartsDatabaseSql(tokens, index + 1))
-                );
+                || (ItemEnd.IsNewLine(first, second) && Instance.StartsItem(tokens, index + 1));
         }
 
-        if (first.Text is "declare" or "run" or SqlBlockHeader.Keyword)
+        if (word is { OpensBlock: true })
         {
             return second.Kind == TokenKind.LeftBrace;
         }
@@ -72,20 +70,16 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
             return StartsDatabaseSql(tokens, index);
         }
 
-        if (ItemEnd.IsNewLine(first, second))
+        if (word is not { IsStatement: true } || (exclusiveOnly && word.IsChange))
         {
             return false;
         }
 
-        if (second.Kind == TokenKind.Parameter)
-        {
-            return exclusiveOnly
-                ? first.Text is "create" or "external"
-                : first.Text is "create" or "external" or "adopt" or "alter";
-        }
-
-        return second.Kind == TokenKind.Identifier
-            && (exclusiveOnly ? IsExclusiveHeaderKeyword(first.Text) : IsHeaderKeyword(first.Text));
+        return !ItemEnd.IsNewLine(first, second)
+            && (
+                second.Kind == TokenKind.Identifier
+                || (second.Kind == TokenKind.Parameter && word.TakesAnnotations)
+            );
     }
 
     private static bool StartsDatabaseSql(IReadOnlyList<Token> tokens, int index) =>
@@ -94,16 +88,6 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
         && DatabaseName.Named(At(tokens, index, 0).Text) is not null
         && At(tokens, index, 2) is { Kind: TokenKind.Identifier, Text: SqlBlockHeader.Keyword }
         && At(tokens, index, 3).Kind == TokenKind.LeftBrace;
-
-    private static bool IsStatementWord(string word) =>
-        word is "declare" or SqlBlockHeader.Keyword or "todo" || IsHeaderKeyword(word);
-
-    private static bool IsHeaderKeyword(string word) =>
-        IsExclusiveHeaderKeyword(word)
-        || word is "adopt" or "alter" or "rename" or "keep" or "restore" or "drop";
-
-    private static bool IsExclusiveHeaderKeyword(string word) =>
-        word is "module" or "create" or "external" or "insert" or "update" or "delete" or "without";
 
     private static Token At(IReadOnlyList<Token> tokens, int index, int offset) =>
         tokens[System.Math.Min(index + offset, tokens.Count - 1)];
