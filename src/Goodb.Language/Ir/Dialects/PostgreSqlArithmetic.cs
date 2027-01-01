@@ -12,9 +12,6 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal static class PostgreSqlArithmetic
 {
-    // Between 0001-01-02 and 9999-12-30, as a difference with a day outside them fails.
-    private static readonly Range DaysOfTheCalendar = new(-3652056, 3652056);
-
     /// <summary>The type to write for an operand, or <see langword="null"/> where the text needs none.</summary>
     public static GoodbType? StatedType(ArithmeticExpr arithmetic)
     {
@@ -92,8 +89,9 @@ internal static class PostgreSqlArithmetic
                 return (complemented.Number, new Range(-range.High - 1, -range.Low - 1));
             case BitExpr x:
                 return OfBits(x.Operator, Computed(x.Left), Computed(x.Right));
+            // The days between two dates are any integer: a date computed in PostgreSQL goes on past the year 9999.
             case ArithmeticExpr { IsOfDays: true }:
-                return (PostgreSqlNumber.Integer, DaysOfTheCalendar);
+                return OfColumn(GoodbType.Int);
             case ArithmeticExpr x:
                 return After(Natural(x), x.Type);
             case CoalesceExpr x:

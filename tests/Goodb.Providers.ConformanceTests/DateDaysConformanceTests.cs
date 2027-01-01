@@ -14,8 +14,8 @@ using static Goodb.Providers.ConformanceTests.LanguageMigrations;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// Feature 117: a date with a number of days, and the days between two dates, are the same on both databases, and where
-/// there is no such day both refuse the statement.
+/// Feature 117: a date with a number of days, and the days between two dates, are the same on both databases. Past the
+/// ends of the calendar of C#, PostgreSQL goes on and SQLite refuses the statement.
 /// </summary>
 public sealed class DateDaysConformanceTests
 {
@@ -133,7 +133,7 @@ public sealed class DateDaysConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task A_day_out_of_the_calendar_fails_the_statement(string provider)
+    public async Task A_day_that_no_database_has_fails_the_statement(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
@@ -141,10 +141,6 @@ public sealed class DateDaysConformanceTests
 
         var moved = new (DateOnly Day, int Number)[]
         {
-            (Last.AddDays(-1), 1),
-            (Last.AddDays(-1), 2),
-            (First.AddDays(1), -1),
-            (First.AddDays(1), -2),
             (Day("2026-01-01"), int.MaxValue),
             (Day("2026-01-01"), int.MinValue),
         };
@@ -179,6 +175,101 @@ public sealed class DateDaysConformanceTests
         }
 
         await Assert.That((await session.OfRows(1)).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task On_PostgreSql_a_filter_goes_on_past_the_ends_of_the_calendar()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddStay(1, First, null, 0, Noon);
+        await session.AddStay(2, First.AddDays(1), null, 0, Noon);
+        await session.AddStay(3, Last.AddDays(-1), null, 0, Noon);
+        await session.AddStay(4, Last, null, 0, Noon);
+
+        var cases = new (DateOnly Day, int Number, string Found)[]
+        {
+            (Last.AddDays(-1), 1, "4"),
+            (Last.AddDays(-1), 2, "4"),
+            (First.AddDays(1), -1, "2 3 4"),
+            (First.AddDays(1), -2, "2 3 4"),
+        };
+
+        foreach (var (day, number, found) in cases)
+        {
+            var stays = await session.AfterDay(day, number);
+
+            await Assert.That(Ids(stays.Select(x => x.Id))).IsEqualTo(found);
+        }
+    }
+
+    [Test]
+    public async Task On_PostgreSql_a_day_that_CSharp_does_not_have_fails_where_it_is_read()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddStay(1, Day("2026-01-01"), null, 0, Noon);
+
+        var last = (await session.Computed(Last.AddDays(-1), 1, null)).Single();
+        var first = (await session.Computed(First.AddDays(1), -1, null)).Single();
+
+        await Assert.That(last.Later).IsEqualTo(Last);
+        await Assert.That(first.Later).IsEqualTo(First);
+
+        foreach (var (day, number) in new[] { (Last.AddDays(-1), 2), (First.AddDays(1), -2) })
+        {
+            await Assert
+                .That(async () => await session.Computed(day, number, null))
+                .Throws<ArgumentOutOfRangeException>();
+        }
+    }
+
+    [Test]
+    public async Task On_PostgreSql_a_day_past_the_ends_of_the_calendar_is_stored_as_it_is()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddStayOf(1, Last.AddDays(-1), 1, Noon);
+        await session.AddStayOf(2, Last.AddDays(-1), 2, Noon);
+
+        var stored = await harness.RowsAsync(
+            """SELECT "last_day"::text || ' ' || ("last_day" = 'infinity') FROM "stays"."stay" ORDER BY "id" """
+        );
+
+        await Assert
+            .That(string.Join(", ", stored))
+            .IsEqualTo("9999-12-31 false, 10000-01-01 false");
+        await Assert.That(Ids((await session.OfNights(2)).Select(x => x.Id))).IsEqualTo("2");
+    }
+
+    [Test]
+    public async Task On_SQLite_a_day_past_the_ends_of_the_calendar_fails_the_statement()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddStay(1, Day("2026-01-01"), null, 0, Noon);
+
+        var moved = new (DateOnly Day, int Number)[]
+        {
+            (Last.AddDays(-1), 1),
+            (Last.AddDays(-1), 2),
+            (First.AddDays(1), -1),
+            (First.AddDays(1), -2),
+        };
+
+        foreach (var (day, number) in moved)
+        {
+            // A condition too, which reads no such day.
+            await Assert
+                .That(async () => await session.AfterDay(day, number))
+                .Throws<DbException>()
+                .WithMessageContaining("date out of range");
+
+            await Assert
+                .That(async () => await session.AddStayOf(2, day, number, Noon))
+                .Throws<DbException>()
+                .WithMessageContaining("date out of range");
+        }
     }
 
     [Test]

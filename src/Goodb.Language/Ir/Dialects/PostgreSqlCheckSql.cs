@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -17,7 +18,7 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
         Named(PostgreSqlArithmetic.StatedType(negation));
 
     public virtual string Days(ArithmeticExpr arithmetic, string left, string right) =>
-        PostgreSqlDays.Of(arithmetic, left, right);
+        left + " " + ArithmeticTranslator.Symbol(arithmetic.Operator) + " " + right;
 
     public virtual string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         Converted(sql, whole.To);

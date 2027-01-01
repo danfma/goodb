@@ -5,8 +5,8 @@ using SQLitePCL;
 namespace Goodb.Provider.Sqlite;
 
 /// <summary>
-/// What the generated SQL asks of a date and a number of days (117), as PostgreSQL gives it. <c>date()</c> gives NULL for a
-/// day after the last of the calendar, and a year 0 before the first: here the statement fails. A NULL gives NULL.
+/// What the generated SQL asks of a date and a number of days (117). <c>date()</c> gives NULL for a day after the last of
+/// the calendar, and a year 0 before the first: here the statement fails. A NULL gives NULL.
 /// </summary>
 internal static class DateDays
 {
@@ -32,8 +32,8 @@ internal static class DateDays
         );
     }
 
-    // PostgreSQL holds the first and the last date as '-infinity' and 'infinity', which no number moves. So neither is the
-    // result of another one: it would be a date that is not equal to them there.
+    // No number moves the first and the last date, as PostgreSQL holds them as '-infinity' and 'infinity'. So neither is the
+    // result of another one: their text is the same here, and the day would be one without an end from then on.
     private static DateOnly Later(DateOnly day, long days)
     {
         if (IsEndless(day))

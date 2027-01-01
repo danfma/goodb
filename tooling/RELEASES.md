@@ -147,8 +147,10 @@
 - `day + n` and `day - n` are a `Date`, with `n` an `Int` or a `Short`, and `last - first` is the `Int` of the days between. So one day is
   `where b.starts >= datetime(day, "00:00", tz) && b.starts < datetime(day + 1, "00:00", tz)`, with one parameter. It goes wherever
   arithmetic goes, `b.last_day += 7`, a `check` and an index over a computed member included. It was `ORM065`, or `ORM132` in a `check`.
-- A day out of the calendar fails the statement on both databases, and is never a null. `DateOnly.MaxValue` and `MinValue` stay what they
-  are with any number of days, and the days between one of them and another day fail too.
+- A day out of the calendar of C# is never a null. PostgreSQL goes on with the year 10000, so a filter compares as it should, and reading
+  such a day in C# fails. SQLite fails the statement, for 9999-12-31 and 0001-01-01 as the result of another day too.
+  `DateOnly.MaxValue` and `MinValue` stay what they are with any number of days, and the days between one of them and another day fail on
+  both.
 - A `DateTime`, a `LocalDateTime` and a `Time` still take no number. `ORM065` now says why, and what to write, as it does for `1 + day` and
   for a `Long`.
 - A row of `group { … }` written alone in a list, as in `where x.paid in x`, is told to be a row (`ORM065`), as one of `group o` was. It was

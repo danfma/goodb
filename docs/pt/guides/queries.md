@@ -568,14 +568,17 @@ A janela de um dia acima, da meia-noite dele até a próxima, recebe um parâmet
 - **Um `DateTime`, um `LocalDateTime` e um `Time` não aceitam número e não têm diferença** (`ORM065`): poderia ser de dias, de horas
   ou de segundos. Escreva `(b.starts in zone tz).date + 1` ou `b.local.date + 1`, ou calcule o valor em C#.
 - Quando falta um dos lados, falta o resultado.
-- **Um dia fora do calendário faz a instrução falhar, nos dois bancos**, também em um `where`. O resultado é um dia de 0001-01-02 a
-  9999-12-30.
+- **Um dia fora do calendário do C# nunca vira null, e ali os dois bancos diferem.** O PostgreSQL continua no ano 10000: um `where`
+  compara com ele como deve, uma escrita o grava, e o C# falha ao lê-lo. No SQLite a instrução falha, também em um `where`, para qualquer
+  resultado fora de 0001-01-02 a 9999-12-30. No PostgreSQL, o dia seguinte a 9999-12-30 é lido como `DateOnly.MaxValue`, mas não é igual a
+  ele em uma query.
 - `DateOnly.MaxValue` e `DateOnly.MinValue` continuam os mesmos com qualquer número de dias, então um período sem fim continua sem
   fim. Os dias entre um deles e outro dia fazem a instrução falhar: dê antes outro valor a essa linha, como em
   `b.last_day == "9999-12-31" ? null : b.last_day - b.first_day`.
-- Um `check`, um membro calculado e um índice sobre ele aceitam o mesmo, com os mesmos erros: uma linha cujo resultado não existe é
-  recusada. O SQLite calcula com funções que o provider registra em cada conexão (`goodb_add_days`, `goodb_days_between`), então
-  outra ferramenta que escreve em uma tabela assim, ou que lê uma `view` com esse cálculo, precisa delas.
+- Um `check`, um membro calculado e um índice sobre ele aceitam o mesmo, com os mesmos erros: uma linha cujo resultado falha é
+  recusada, o que fora do calendário só o SQLite faz. O SQLite calcula com funções que o provider registra em cada conexão
+  (`goodb_add_days`, `goodb_days_between`), então outra ferramenta que escreve em uma tabela assim, ou que lê uma `view` com esse
+  cálculo, precisa delas.
 - Não há meses nem anos para somar.
 
 ### Cálculos com literais

@@ -568,14 +568,16 @@ The window of a day above, from its midnight to the next one, takes the one para
 - **A `DateTime`, a `LocalDateTime` and a `Time` take no number and have no difference** (`ORM065`): it could be of days, hours or
   seconds. Write `(b.starts in zone tz).date + 1` or `b.local.date + 1`, or compute the value in C#.
 - Where one side is missing, so is the result.
-- **A day out of the calendar fails the statement, on both databases**, in a `where` too. The result is a day from 0001-01-02 to
-  9999-12-30.
+- **A day out of the calendar of C# is never a null, and the two databases differ there.** PostgreSQL goes on with the year 10000: a
+  `where` compares with it as it should, a write stores it, and C# fails where it reads it. SQLite fails the statement, in a `where` too,
+  and for any result out of 0001-01-02 to 9999-12-30. On PostgreSQL the day after 9999-12-30 is read as `DateOnly.MaxValue`, but is
+  not equal to it in a query.
 - `DateOnly.MaxValue` and `DateOnly.MinValue` stay what they are with any number of days, so a period without an end still has none.
   The days between one of them and another day fail the statement: give such a row another value first, as in
   `b.last_day == "9999-12-31" ? null : b.last_day - b.first_day`.
-- A `check`, a computed member and an index over one take it, with the same errors: a row whose result does not exist is refused.
-  SQLite computes with functions that the provider registers on every connection (`goodb_add_days`, `goodb_days_between`), so
-  another tool that writes to such a table, or reads a `view` that computes one, needs them.
+- A `check`, a computed member and an index over one take it, with the same errors: a row whose result fails is refused,
+  which past the ends of the calendar SQLite alone does. SQLite computes with functions that the provider registers on every connection
+  (`goodb_add_days`, `goodb_days_between`), so another tool that writes to such a table, or reads a `view` that computes one, needs them.
 - There are no months and no years to add.
 
 ### Computations over literals

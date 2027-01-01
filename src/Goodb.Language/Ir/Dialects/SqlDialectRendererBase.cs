@@ -2242,8 +2242,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + right;
 
     /// <summary>
-    /// Writes a date with a number of days, or the days between two dates, over sides already written (117). A result out of
-    /// the calendar makes the statement fail, and is never a null.
+    /// Writes a date with a number of days, or the days between two dates, over sides already written (117). A result that
+    /// the database does not have makes the statement fail, and is never a null.
     /// </summary>
     protected abstract string RenderDays(ArithmeticExpr arithmetic, string left, string right);
 

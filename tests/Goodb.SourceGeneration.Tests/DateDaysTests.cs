@@ -30,7 +30,7 @@ public sealed class DateDaysTests
         await Assert
             .That(Text(result))
             .Contains(
-                "((CAST($1 AS date) + CAST($2 AS integer) + 2142110010 - 2143831437 + 1721427 + TIME '00:00:00') AT TIME ZONE $3)"
+                "((CAST($1 AS date) + CAST($2 AS integer) + TIME '00:00:00') AT TIME ZONE $3)"
             );
 
         await Assert
@@ -44,6 +44,38 @@ public sealed class DateDaysTests
         await Assert
             .That(Text(result))
             .Contains("goodb_days_between(\"b\".\"last_day\", \"b\".\"first_day\")");
+    }
+
+    [Test]
+    [Arguments("", "b.first_day + 1", "\"b\".\"first_day\" + CAST($1 AS integer)")]
+    [Arguments("n: Int", "b.first_day - n", "\"b\".\"first_day\" - CAST($1 AS integer)")]
+    [Arguments(
+        "",
+        "b.first_day + 1 - 2",
+        "\"b\".\"first_day\" + CAST($1 AS integer) - CAST($2 AS integer)"
+    )]
+    [Arguments(
+        "",
+        "b.last_day - (b.first_day + 1)",
+        "\"b\".\"last_day\" - (\"b\".\"first_day\" + CAST($1 AS integer))"
+    )]
+    [Arguments(
+        "",
+        "b.first_day + 1 > b.first_day",
+        "\"b\".\"first_day\" + CAST($1 AS integer) > \"b\".\"first_day\""
+    )]
+    public async Task On_PostgreSql_nothing_comes_after_the_number_of_days(
+        string parameters,
+        string value,
+        string expected
+    )
+    {
+        var result = Run(
+            $"query read({parameters}) {{ from b in Booking select {{ value = {value} }} }}"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(Text(result)).Contains("SELECT " + expected + " FROM");
     }
 
     [Test]

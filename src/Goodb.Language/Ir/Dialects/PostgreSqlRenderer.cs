@@ -881,7 +881,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             : base.RenderArithmetic(arithmetic, left, right);
 
     protected override string RenderDays(ArithmeticExpr arithmetic, string left, string right) =>
-        PostgreSqlDays.Of(
+        RenderArithmetic(
             arithmetic,
             OfKnownType(left, Ungrouped(arithmetic.Left), "date"),
             OfKnownType(
