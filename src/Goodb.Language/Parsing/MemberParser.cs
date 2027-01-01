@@ -355,6 +355,9 @@ internal sealed class MemberParser
                 Alias = signature.Alias?.Alias,
                 CSharp = converted,
                 Scalar = signature.Scalar?.Name,
+                Kept = declared.Stored?.Expression is { } computed
+                    ? IndexComputation.Of(computed)
+                    : null,
             };
 
             if (_judgesSizes)

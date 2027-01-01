@@ -259,7 +259,11 @@ internal sealed record DataStatement(CommandModel Command, LocationInfo Location
 internal abstract record MemberChange(LocationInfo Location);
 
 internal sealed record AddMember(MigrationMember Member, LocationInfo Location)
-    : MemberChange(Location);
+    : MemberChange(Location)
+{
+    /// <summary><c>adopt</c> (116): the table has the kept column already, and nothing makes it.</summary>
+    public bool IsAdopted { get; init; }
+}
 
 internal sealed record AlterMember(MigrationMember Member, LocationInfo Location)
     : MemberChange(Location);

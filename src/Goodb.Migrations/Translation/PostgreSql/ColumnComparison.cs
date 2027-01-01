@@ -62,11 +62,19 @@ internal sealed class ColumnComparison
             return rearranged;
         }
 
-        foreach (var column in _before.Columns.Where(x => _pairs.All(y => y.Before != x)))
+        // One that the database computes goes before those that it reads (116), which PostgreSQL holds until then.
+        var dropped = _before
+            .Columns.Where(x => _pairs.All(y => y.Before != x))
+            .OrderBy(x => x.Definition.Kept is null);
+
+        foreach (var column in dropped)
         {
             changes.Add(
                 ChangePhase.DroppedColumns,
                 new DropColumn(_before.Table, column.Definition.Name)
+                {
+                    IsComputed = column.Definition.Kept is not null,
+                }
             );
         }
 
@@ -89,7 +97,12 @@ internal sealed class ColumnComparison
 
             var fill = FillOf(column.Member, column.Definition);
 
-            changes.Add(ChangePhase.AddedColumns, new AddColumn(table, column.Definition, fill));
+            // What it is computed from is there, and has its values, once the others are filled.
+            var phase = column.Definition.Kept is null
+                ? ChangePhase.AddedColumns
+                : ChangePhase.AddedComputedColumns;
+
+            changes.Add(phase, new AddColumn(table, column.Definition, fill));
         }
 
         return null;

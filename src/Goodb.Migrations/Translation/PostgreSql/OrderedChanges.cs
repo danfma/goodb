@@ -17,6 +17,7 @@ internal enum ChangePhase
     AlteredColumns,
     AddedColumns,
     FilledColumns,
+    AddedComputedColumns,
     RenamedConstraints,
     NewTables,
     AddedConstraints,

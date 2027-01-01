@@ -40,5 +40,22 @@ internal sealed record IndexComputation(Expression? Expression, string? Problem)
     public static IndexComputation Of(Expression expression) =>
         new(ExpressionGroups.Canonical(expression), null);
 
+    /// <summary>The same with <paramref name="change"/> made to its expression, where it has one.</summary>
+    public IndexComputation With(System.Func<Expression, Expression> change) =>
+        Expression is null ? this : Of(change(Expression));
+
+    /// <summary>The same with <paramref name="change"/> made to each call.</summary>
+    public IndexComputation WithCalls(System.Func<FunctionExpression, FunctionExpression> change)
+    {
+        return With(Changed);
+
+        Expression Changed(Expression part)
+        {
+            var whole = part.WithChildren(Changed);
+
+            return whole is FunctionExpression called ? change(called) : whole;
+        }
+    }
+
     public static IndexComputation Refused(string problem) => new(null, problem);
 }

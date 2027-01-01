@@ -79,7 +79,7 @@ internal static class EntityStatements
             ExistingRowFills.Apply(migration, entity, member);
         }
 
-        return true;
+        return !KeptColumnRules.Refuse(migration, entity, statement.Entity.Location);
     }
 
     private static ReplayedEntity? Existing(ReplayedMigration migration, CreateEntity statement) =>
@@ -160,7 +160,7 @@ internal static class EntityStatements
             entity.Traces[member.Name] = migration.Trace(statement.Location, "declared");
         }
 
-        return true;
+        return !KeptColumnRules.Refuse(migration, entity, statement.Entity.Location);
     }
 
     public static bool Rename(ReplayedMigration migration, RenameEntity statement)

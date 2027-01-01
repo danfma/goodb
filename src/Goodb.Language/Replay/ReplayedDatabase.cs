@@ -233,6 +233,30 @@ internal sealed class ReplayedDatabase
             }
         }
 
+        foreach (var member in entity.Model.Properties)
+        {
+            foreach (var call in member.Kept?.Calls.Where(x => x.IsOfTheDatabase) ?? [])
+            {
+                yield return new FunctionCall(
+                    entity,
+                    owner,
+                    member.Name,
+                    call.Library ?? entity.Module.Name,
+                    call.Name,
+                    "a kept column",
+                    x =>
+                        KeptColumnRules.ProblemOf(
+                            entity.Model,
+                            member,
+                            x,
+                            References.TargetsOf(entity, entity.Model),
+                            Convention,
+                            Target
+                        )
+                );
+            }
+        }
+
         foreach (var index in entity.Model.Indexes)
         {
             foreach (var member in index.Members)
@@ -275,7 +299,9 @@ internal sealed class ReplayedDatabase
         foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
         {
             if (
-                !entity.Model.Properties.Any(x => Calls(x.Default, old))
+                !entity.Model.Properties.Any(x =>
+                    Calls(x.Default, old) || x.Kept?.Calls.Any(y => y.Library == old) == true
+                )
                 && !entity
                     .Model.Indexes.SelectMany(x => x.Members)
                     .SelectMany(x => x.Calls)
@@ -295,7 +321,17 @@ internal sealed class ReplayedDatabase
                                 Default = x.Default!.Naming(module.Name)
                                     .SeenFrom(entity.Module.Name),
                             }
-                            : x
+                        : x.Kept is { } kept
+                            ? x with
+                            {
+                                Kept = SchemaCallModules.Following(
+                                    kept,
+                                    old,
+                                    module.Name,
+                                    entity.Module.Name
+                                ),
+                            }
+                        : x
                     ),
                 ]),
                 Indexes = SchemaCallModules.Following(
@@ -700,7 +736,10 @@ internal sealed class ReplayedDatabase
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
         _hasCallsAcross |=
-            entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null)
+            entity.Model.Properties.Any(x =>
+                x.Default?.Call?.Library is not null
+                || x.Kept?.Calls.Any(y => y.Library is not null) == true
+            )
             || entity
                 .Model.Indexes.SelectMany(x => x.Members)
                 .SelectMany(x => x.Calls)

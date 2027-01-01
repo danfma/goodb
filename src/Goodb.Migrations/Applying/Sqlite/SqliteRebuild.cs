@@ -297,8 +297,11 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     {
         var rowId = await RowIdAsync(cancellationToken).ConfigureAwait(false);
 
+        // What SQLite computes (116) is computed again in the new table.
         var columns = _change
-            .Columns.Where(x => x.After is not null && (x.Before is not null || x.Fill is not null))
+            .Columns.Where(x =>
+                x.After is { Kept: null } && (x.Before is not null || x.Fill is not null)
+            )
             .Select(x => (Target: Renderer.Quote(x.After!.Name), Source: SourceOf(x)));
 
         var copied = RowNumber(rowId).Select(x => (Target: x, Source: x)).Concat(columns).ToList();
@@ -375,7 +378,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     {
         var same = _change
             .Columns.Where(x =>
-                x is { Before: { } before, After: { } after, Fill: null }
+                x is { Before: { } before, After: { Kept: null } after, Fill: null }
                 && TypeOf(before) == Renderer.TypeName(after.DslType)
             )
             .Select(x => $"quote({Renderer.Quote(x.After!.Name)})");

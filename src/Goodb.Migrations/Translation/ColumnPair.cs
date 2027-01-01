@@ -1,9 +1,18 @@
+using Goodb.SourceGeneration.Schema;
+
 namespace Goodb.Migrations.Translation;
 
 /// <summary>A column as it was and as it is to be.</summary>
 internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
 {
-    /// <summary>The columns that a table keeps, paired by the members that they are.</summary>
+    private bool IsRetyped =>
+        Before.Definition.DslType != After.Definition.DslType
+        || Before.Definition.ColumnType != After.Definition.ColumnType;
+
+    /// <summary>
+    /// The columns that a table keeps, paired by the members that they are. One that the database computes (116) is among
+    /// them while it computes the same of columns of the same types: no database changes what it is, and it is made again.
+    /// </summary>
     public static IReadOnlyList<ColumnPair> Of(
         PhysicalTable before,
         PhysicalTable after,
@@ -23,7 +32,7 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
             }
         }
 
-        return pairs;
+        return [.. pairs.Where(x => !x.IsComputedAnew(pairs))];
 
         static IReadOnlyList<(int Entity, string? Member)> NamesOf(PhysicalColumn column) =>
             [.. column.Path.Select(x => (x.Entity, Member: (string?)x.Member))];
@@ -107,5 +116,24 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
 
             return alike == 1 ? candidates[0] : null;
         }
+    }
+
+    private bool IsComputedAnew(IReadOnlyList<ColumnPair> pairs)
+    {
+        var (before, after) = (Before.Definition, After.Definition);
+
+        if (before.Kept is not { } was || after.Kept is not { } now)
+        {
+            return before.Kept is not null || after.Kept is not null;
+        }
+
+        var readAs = was.WithColumns(x =>
+            pairs.FirstOrDefault(y => y.Before.Definition.Name == x)?.After.Definition.Name ?? x
+        );
+
+        return IsRetyped
+            || before.NotNull != after.NotNull
+            || !IndexedExpression.IsSame(readAs.Sql, now.Sql)
+            || pairs.Any(x => x.IsRetyped && was.Columns.Contains(x.Before.Definition.Name));
     }
 }

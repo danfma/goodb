@@ -255,6 +255,7 @@ internal static class MemberDeclarations
                     {
                         Name = x.Name == from ? to : x.Name,
                         Constraints = Renaming(x.Constraints, from, to),
+                        Kept = x.Kept?.With(y => Renaming(y, from, to)),
                     }
                 ),
             ]),
@@ -323,6 +324,7 @@ internal static class MemberDeclarations
                     x with
                     {
                         Constraints = RenamingPart(x.Constraints, reference, from, to),
+                        Kept = x.Kept?.With(y => RenamingPart(y, reference, from, to)),
                     }
                 ),
             ]),

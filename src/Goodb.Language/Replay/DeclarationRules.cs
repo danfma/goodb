@@ -37,6 +37,15 @@ internal static class DeclarationRules
                     database
                 )
             )
+            .Concat(
+                KeptColumnRules.Problems(
+                    entity,
+                    functions: null,
+                    ReferenceTargets.Of([entity, .. targets]),
+                    convention,
+                    database
+                )
+            )
             .ToList();
 
     /// <summary>

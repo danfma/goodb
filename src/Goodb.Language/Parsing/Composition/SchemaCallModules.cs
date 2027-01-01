@@ -51,12 +51,12 @@ internal static class SchemaCallModules
 
     /// <summary>The value as an entity of <paramref name="module"/> writes it.</summary>
     public static PropertyModel SeenFrom(PropertyModel property, string module) =>
-        property.Default is { } value
-            ? property with
-            {
-                Default = value.SeenFrom(module),
-            }
-            : property;
+        property switch
+        {
+            { Default: { } value } => property with { Default = value.SeenFrom(module) },
+            { Kept: { } kept } => property with { Kept = kept.WithCalls(x => SeenFrom(x, module)) },
+            _ => property,
+        };
 
     /// <summary>The index as an entity of <paramref name="module"/> writes it.</summary>
     public static IndexModel SeenFrom(IndexModel index, string module) =>
@@ -72,14 +72,22 @@ internal static class SchemaCallModules
         string old,
         string module,
         string owner
-    ) =>
-        new([
-            .. indexes.Select(index =>
-                index.WithCalls(x =>
-                    x.Library == old ? SeenFrom(x with { Library = module }, owner) : x
-                )
-            ),
-        ]);
+    ) => new([.. indexes.Select(x => x.WithCalls(y => Following(y, old, module, owner)))]);
+
+    /// <summary>The same of what the database keeps in a column (116).</summary>
+    public static IndexComputation Following(
+        IndexComputation kept,
+        string old,
+        string module,
+        string owner
+    ) => kept.WithCalls(x => Following(x, old, module, owner));
+
+    private static FunctionExpression Following(
+        FunctionExpression call,
+        string old,
+        string module,
+        string owner
+    ) => call.Library == old ? SeenFrom(call with { Library = module }, owner) : call;
 
     private static FunctionExpression SeenFrom(FunctionExpression call, string module) =>
         !call.UsesColons && call.Library == module ? call with { Library = null } : call;

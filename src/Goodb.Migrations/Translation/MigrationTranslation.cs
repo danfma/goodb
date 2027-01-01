@@ -495,7 +495,7 @@ internal sealed class MigrationTranslation
                 .ToHashSet();
 
             var columns = table
-                .Columns.Where(x => !staying.Contains(x.Member))
+                .Columns.Where(x => x.Definition.Kept is null && !staying.Contains(x.Member))
                 .Select(x =>
                     $"column \"{table.Table.Schema}\".\"{table.Table.Name}\".\"{x.Definition.Name}\""
                 );

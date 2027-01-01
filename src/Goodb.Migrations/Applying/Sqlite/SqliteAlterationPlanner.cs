@@ -101,7 +101,9 @@ internal sealed class SqliteAlterationPlanner
         KeysAfter.Count(x => x.Columns.Any(y => y.Column == column)) == 1;
 
     private bool ColumnsAskForARebuild() =>
-        _change.Columns.Any(x =>
+        // SQLite adds to a table that is there no column that it computes and keeps (116).
+        _change.Columns.Any(x => x is { Before: null, After.Kept: not null })
+        || _change.Columns.Any(x =>
             x is { Before: { } before, After: { } after }
             && Column(before) is var old
             && (
@@ -167,7 +169,12 @@ internal sealed class SqliteAlterationPlanner
 
     private void DropColumns()
     {
-        foreach (var column in _change.Columns.Where(x => x.After is null))
+        // One that SQLite computes goes before those that it reads (116), which it holds until then.
+        var dropped = _change
+            .Columns.Where(x => x.After is null)
+            .OrderBy(x => Column(x.Before!).Kept is null);
+
+        foreach (var column in dropped)
         {
             _steps.Add(
                 new SqliteStep(

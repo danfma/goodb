@@ -11,7 +11,12 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed class LanguageCalls(System.Func<string, bool> declares)
 {
     public PropertyModel Of(PropertyModel member) =>
-        member.Default is { } value ? member with { Default = Of(value) } : member;
+        member switch
+        {
+            { Default: { } value } => member with { Default = Of(value) },
+            { Kept: { } kept } => member with { Kept = kept.WithCalls(Of) },
+            _ => member,
+        };
 
     public MemberDefault Of(MemberDefault value)
     {

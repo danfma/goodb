@@ -108,11 +108,11 @@ internal sealed partial class MigrationParser
         }
     }
 
-    // 'adopt' takes an index or a rule of periods (108), written as after 'add'.
+    // 'adopt' takes an index, a rule of periods (108) or a kept column (116), written as after 'add'.
     private MemberChange? ReadAdoption(string entity, LocationInfo location)
     {
         const string taken =
-            "an index after 'adopt': 'index(…)', 'postgres::index(…)' or 'unique(…, where: …)', or 'postgres::no_overlap(…)'";
+            "an index after 'adopt': 'index(…)', 'postgres::index(…)' or 'unique(…, where: …)', or 'postgres::no_overlap(…)', or a member that the database keeps: 'name: Type @stored(…)'";
 
         if (
             _tokens.Current.Kind != TokenKind.Identifier
@@ -131,6 +131,8 @@ internal sealed partial class MigrationParser
         {
             case AddIndex index:
                 return index with { IsAdopted = true };
+            case AddMember { Member.Parsed: ValueMember { Property.Kept: not null } } member:
+                return member with { IsAdopted = true };
             case null:
                 return null;
             default:
@@ -326,9 +328,20 @@ internal sealed partial class MigrationParser
             RepeatsConstraints = true,
         };
 
-        return _members.Declare(signature, declared.All, new RemovedBlock([]), target) is { } member
-            ? new MigrationMember(member, fill)
-            : null;
+        var member = _members.Declare(signature, declared.All, new RemovedBlock([]), target);
+
+        if (hasFill && member is ValueMember { Property.Kept: not null })
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                _tokens.LocationOf(valueStart),
+                $"the database computes '{name.Text}' for the rows that exist, so it takes no '= …'"
+            );
+
+            return null;
+        }
+
+        return member is null ? null : new MigrationMember(member, fill);
     }
 
     // A collection of values is a column (037). The rows that exist take the empty one, so it says no fill.

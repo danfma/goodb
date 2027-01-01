@@ -22,6 +22,9 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
     /// <summary>The type of what it computes.</summary>
     public GoodbType? Type { get; private init; }
 
+    /// <summary>Whether it gives no value for some row.</summary>
+    public bool CanBeNull { get; private init; }
+
     /// <param name="entity">The entity of the index.</param>
     /// <param name="expression">The expression, over the members of the entity.</param>
     /// <param name="members">What an index of the entity may name.</param>
@@ -64,6 +67,7 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
         )
         {
             Type = value.Type,
+            CanBeNull = value.CanBeNull,
         };
     }
 

@@ -263,6 +263,7 @@ internal sealed class RecordReader(TokenStream tokens)
         {
             { IsValueCollection: true } => "is a collection; a record has values only",
             { IsGenerated: true } => "cannot be '@generated': nothing fills an item",
+            { Kept: not null } => "cannot be '@stored': an item holds what it is written with",
             { IsConcurrency: true } => "cannot be '@concurrency': an item has no version",
             { Default: not null } => "cannot have a '@default': an item is written whole",
             { IsPrimary: true } => "cannot be '@primary': an item has no key of its own",

@@ -54,8 +54,13 @@ internal sealed class AddColumn : ColumnChange
 
 internal sealed class DropColumn(TableRef table, string column) : ColumnChange(table, column)
 {
-    public override string Deletes =>
-        $"column {(Table.Schema is null ? "" : $"\"{Table.Schema}\".")}\"{Table.Name}\".\"{Column}\"";
+    /// <summary>Whether the database computes the column from the others (116), so that nothing goes with it.</summary>
+    public bool IsComputed { get; init; }
+
+    public override string? Deletes =>
+        IsComputed
+            ? null
+            : $"column {(Table.Schema is null ? "" : $"\"{Table.Schema}\".")}\"{Table.Name}\".\"{Column}\"";
 }
 
 internal sealed class RenameColumn : ColumnChange

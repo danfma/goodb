@@ -236,7 +236,7 @@ internal static class PostgreSqlChangeSql
 
         // A default of a session value has none here: 'apply' sets no value of the session.
         var refusal =
-            definition.NotNull
+            definition is { NotNull: true, Kept: null }
             && (
                 definition.SessionDefault is not null
                 || Renderer.ColumnDefaultOf(definition) is null

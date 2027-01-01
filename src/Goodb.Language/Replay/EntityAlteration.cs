@@ -71,7 +71,8 @@ internal sealed class EntityAlteration
 
         return !alteration._keyNames.RefuseRestores()
             && applied
-            && !alteration.RefuseRolesAlone(statement);
+            && !alteration.RefuseRolesAlone(statement)
+            && !KeptColumnRules.Refuse(migration, entity, statement.Entity.Location);
     }
 
     // The SQL of the statement runs where it stands, so the general policy has to be there when it ends, and not only at
@@ -216,7 +217,10 @@ internal sealed class EntityAlteration
             return RefuseMissing(name, location);
         }
 
-        if (RefuseRestatedIndex(change.Member, location))
+        if (
+            RefuseRestatedIndex(change.Member, location)
+            || RefuseOtherHolder(name, change.Member, location)
+        )
         {
             return false;
         }
@@ -298,6 +302,12 @@ internal sealed class EntityAlteration
     // as where the key is judged: the entity that the member refers to by now does, if it is there.
     private bool RefuseColumn(EntityModel model, string name, LocationInfo location)
     {
+        // The database computes a kept column again, whatever it held (116).
+        if (IsKeptColumn(name))
+        {
+            return false;
+        }
+
         var written = ColumnOf(model, name);
 
         return Retyping.RefuseType(name, ColumnOf(name), written, location)
@@ -339,9 +349,60 @@ internal sealed class EntityAlteration
             : null;
     }
 
+    private bool IsKeptColumn(string name) =>
+        Model.Properties.Any(x => x.Name == name && x.Kept is not null);
+
+    // What the members wrote is not what the database computes, so that one column does not become the other (116).
+    private bool RefuseOtherHolder(string name, MigrationMember written, LocationInfo location)
+    {
+        var wasKept = IsKeptColumn(name);
+
+        if (wasKept == written.Parsed is ValueMember { Property.Kept: not null })
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            wasKept
+                ? $"{_entity.Name}.{name} is computed by the database, and an alteration of it says '@stored(…)'; for a "
+                    + $"member that is written, write 'drop {name}' and then 'add'."
+                : $"{_entity.Name}.{name} has what its rows were written with, which '@stored' would compute in its place; "
+                    + $"write 'drop {name}', which loses it, and then 'add'."
+        );
+
+        return true;
+    }
+
+    // A column goes, or is left, only once no other is computed from it.
+    private bool RefuseComputedFrom(string name, string verb, LocationInfo location)
+    {
+        if (KeptColumnRules.ComputedFrom(Without(name), name) is not { } reader)
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"{_entity.Name}.{reader.Name} is computed from '{name}'; drop it, or alter what it is computed from, before "
+                + $"'{verb} {name}'."
+        );
+
+        return true;
+    }
+
     private bool Restore(RestoreMember change)
     {
         var (name, location) = (change.Member.Name, change.Location);
+
+        if (change.Member.Parsed is ValueMember { Property.Kept: not null })
+        {
+            return Refuse(
+                location,
+                $"The database computes {_entity.Name}.{name} again, so nothing of it is restored; write 'add {name}: …'."
+            );
+        }
+
         Database.NameKeyParts();
 
         if (RefuseRestatedIndex(change.Member, location))
@@ -767,6 +828,19 @@ internal sealed class EntityAlteration
             return RefuseMissing(name, location);
         }
 
+        if (IsKeptColumn(name))
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{name} is computed by the database, and loses nothing when it goes; write 'drop {name}'."
+            );
+        }
+
+        if (RefuseComputedFrom(name, "keep", location))
+        {
+            return false;
+        }
+
         if (
             EntityColumns.ToOne(Model).FirstOrDefault(x => x.Name == name) is { } keptReference
             && (
@@ -867,7 +941,10 @@ internal sealed class EntityAlteration
                 $"{_entity.Name}.{name} is part of the primary key; a change of key is written with 'declare'."
             );
         }
-        else if (RefuseSessionReads(Without(name), location))
+        else if (
+            RefuseSessionReads(Without(name), location)
+            || RefuseComputedFrom(name, "drop", location)
+        )
         {
             return false;
         }
