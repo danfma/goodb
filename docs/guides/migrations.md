@@ -155,13 +155,17 @@ string to limit it, and interrupt `apply` (Ctrl+C) to stop it.
 goodb migration create --project ../Planner
 goodb migration create --project Planner/Planner.csproj --configuration Release
 goodb migration create --no-build
+goodb migration baseline --project ../Planner --no-build
 ```
 
 - Without `--project`, the tool reads the one `.csproj` of the current folder.
-- It builds the project first. With `--no-build` it reads what an earlier build left: give the same `--configuration` and
+- It builds the project first, where it needs the schema. With `--no-build` it reads what an earlier build left: give the same `--configuration` and
   `--framework` as that build, and remember that a schema changed after it is not seen. To run several `goodb` commands
   at once over one project, build the project once first and pass `--no-build` to each command so concurrent builds do
   not contend over the same output files.
+- Every command takes the four options. `create` and `status` build the project, and `apply` does when one of them is given,
+  for the functions that the project declares. The others ask the project only which databases it is for (`GoodbDatabases`)
+  and never build it, with or without `--no-build`.
 - After an update of the packages of Goodb, build the project again before you use `--no-build`. When an
   earlier version built it, the tool refuses it and says which version that was. An older project that it refers to is
   named when it cannot be loaded.

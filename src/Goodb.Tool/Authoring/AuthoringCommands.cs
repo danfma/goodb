@@ -65,11 +65,19 @@ internal static class AuthoringCommands
     /// <param name="onto">The branch or commit to come after (default: the default branch of origin).</param>
     /// <param name="move">Without Git: the name of the migration to put after all the others.</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
+    /// <param name="project">A .csproj or its folder, which says its databases (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Accepted as by the commands that build: this one never builds the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> RebaseAsync(
         string? onto = null,
         string? move = null,
         string? migrationsDir = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -83,7 +91,7 @@ internal static class AuthoringCommands
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
 
         var declared = await DeclaredDatabases.AtHandAsync(
-            ProjectRequest.OfCurrentFolder,
+            new ProjectRequest(project, noBuild, configuration, framework),
             LimitsAreTold,
             cancellationToken
         );
@@ -108,9 +116,17 @@ internal static class AuthoringCommands
 
     /// <summary>Rewrite the hashes of the lock that are stale, and add the migrations after its last one.</summary>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
+    /// <param name="project">A .csproj or its folder, which says its databases (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Accepted as by the commands that build: this one never builds the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> LockAsync(
         string? migrationsDir = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -118,7 +134,7 @@ internal static class AuthoringCommands
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
 
         var declared = await DeclaredDatabases.AtHandAsync(
-            ProjectRequest.OfCurrentFolder,
+            new ProjectRequest(project, noBuild, configuration, framework),
             LimitsAreTold,
             cancellationToken
         );

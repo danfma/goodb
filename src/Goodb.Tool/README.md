@@ -8,14 +8,14 @@ AOT-friendly).
 
 ```bash
 goodb migration create   [--name <name>] [--empty] [<project options>]
-goodb migration apply    [--connection <cs>] [--allow-destructive] [--history-schema <schema>]
+goodb migration apply    [--connection <cs>] [--allow-destructive] [--history-schema <schema>] [<project options>]
 goodb migration status   [--connection <cs>] [--check] [--strict] [--history-schema <schema>] [<project options>]
-goodb migration script   --provider <postgres|sqlite> [--from <n>] [--to <n>] [--allow-destructive] [--history-schema <schema>]
-goodb migration rebase   [--onto <ref>] [--move <name>]
-goodb migration lock
-goodb migration baseline [--through <n>] [--connection <cs>] [--history-schema <schema>]
-goodb migration mark     <number or name> (--applied | --forget) [--connection <cs>] [--history-schema <schema>]
-goodb migration mark     --converted [--accept <name,name>] [--connection <cs>] [--history-schema <schema>]
+goodb migration script   --provider <postgres|sqlite> [--from <n>] [--to <n>] [--allow-destructive] [--history-schema <schema>] [<project options>]
+goodb migration rebase   [--onto <ref>] [--move <name>] [<project options>]
+goodb migration lock     [<project options>]
+goodb migration baseline [--through <n>] [--connection <cs>] [--history-schema <schema>] [<project options>]
+goodb migration mark     <number or name> (--applied | --forget) [--connection <cs>] [--history-schema <schema>] [<project options>]
+goodb migration mark     --converted [--accept <name,name>] [--connection <cs>] [--history-schema <schema>] [<project options>]
 
 <project options>: [--project <folder or .csproj>] [--no-build] [--configuration <name>] [--framework <tfm>]
 ```
@@ -23,7 +23,8 @@ goodb migration mark     --converted [--accept <name,name>] [--connection <cs>] 
 Every command takes `--migrations-dir <folder>`, relative to the current folder, also with `--project`, and `migrations` by
 default. What each does, and the exit codes, are in [`docs/guides/migrations.md`](../../docs/guides/migrations.md).
 
-`create` and `status` read the schema of a project; the others work from the migration files. A command that is used wrongly
+`create` and `status` read the schema of a project, and so does `apply` with a project option, for its functions. The others
+work from the migration files, and ask the project only for its `GoodbDatabases`, without building it. A command that is used wrongly
 ends with a message on standard error and an exit code that is not 0.
 
 ## How the schema of a project is read

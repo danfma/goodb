@@ -174,6 +174,12 @@
      `UPDATE` on PostgreSQL. On SQLite a database that ran the file has the smaller `CHECK` already, and a new one the larger, so take away the
      constraint and add it: `ALTER TABLE "app.booking" DROP CONSTRAINT "booking_room_size"`, and then `ADD CONSTRAINT` with the new size.
 
+### Migrations — every command takes the options of a project (#417)
+
+- `baseline`, `mark`, `script`, `lock` and `rebase` take `--project`, `--no-build`, `--configuration` and `--framework`, as `create`, `apply`
+  and `status` do. They ask the project for its `GoodbDatabases` alone, and build nothing. Before, they refused the options, and from
+  another folder nothing told them that the project is for one database.
+
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 
 - Where this version writes other SQL for a converted file than the one that ran, as for a view whose sum is computed once (#369),

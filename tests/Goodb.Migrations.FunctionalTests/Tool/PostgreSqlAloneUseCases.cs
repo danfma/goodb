@@ -56,6 +56,68 @@ public sealed class PostgreSqlAloneUseCases
         await run.RunAsync("script", "--provider", "postgres");
     }
 
+    // #417: from another folder, the project that is named says it, and nothing is built for that.
+    [Test]
+    public async Task Every_command_takes_the_options_of_a_project_and_asks_the_one_that_is_named()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks, database: "PostgreSql");
+        await using var postgres = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, postgres);
+        await run.RunAsync("create", "--name", "init");
+        await File.WriteAllTextAsync(solution.PathOf("local.db"), "");
+
+        string[] ofProject =
+        [
+            "--project",
+            "App",
+            "--no-build",
+            "--configuration",
+            "Debug",
+            "--framework",
+            "net10.0",
+            "--migrations-dir",
+            "App/migrations",
+        ];
+
+        Task<ProcessRun> GoodbAsync(params string[] command) =>
+            solution.GoodbAsync(".", ["migration", .. command, .. ofProject]);
+
+        foreach (
+            var command in new[]
+            {
+                "apply -c Data_Source=local.db",
+                "status -c Data_Source=local.db",
+                "baseline -c Data_Source=local.db",
+                "mark 1 --applied -c Data_Source=local.db",
+                "mark --converted -c Data_Source=local.db",
+                "script --provider sqlite",
+            }
+        )
+        {
+            var refused = await GoodbAsync(Arguments(command));
+
+            await Assert.That(refused.ExitCode).IsEqualTo(1).Because(refused.Transcript);
+            await Assert.That(refused.Error).Contains(Property).Because(refused.Transcript);
+        }
+
+        foreach (
+            var command in new[]
+            {
+                "create",
+                "lock",
+                "rebase --move init",
+                "script --provider postgres",
+            }
+        )
+        {
+            var done = await GoodbAsync(Arguments(command));
+
+            await Assert.That(done.ExitCode).IsEqualTo(0).Because(done.Transcript);
+            await Assert.That(done.Output).DoesNotContain("Building").Because(done.Transcript);
+        }
+    }
+
     // 095: the same the other way round.
     [Test]
     public async Task A_project_of_SQLite_alone_migrates_it_and_refuses_PostgreSQL()

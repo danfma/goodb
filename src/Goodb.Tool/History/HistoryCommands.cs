@@ -115,12 +115,20 @@ internal static class HistoryCommands
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="project">A .csproj or its folder, which says its databases (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Accepted as by the commands that build: this one never builds the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> BaselineAsync(
         int? through = null,
         string? connection = null,
         string? migrationsDir = null,
         string? historySchema = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -131,6 +139,7 @@ internal static class HistoryCommands
             target,
             migrationsDir,
             historySchema,
+            new ProjectRequest(project, noBuild, configuration, framework),
             cancellationToken
         );
 
@@ -150,6 +159,10 @@ internal static class HistoryCommands
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="project">A .csproj or its folder, which says its databases (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Accepted as by the commands that build: this one never builds the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> MarkAsync(
         [Argument] string migration = "",
@@ -160,6 +173,10 @@ internal static class HistoryCommands
         string? connection = null,
         string? migrationsDir = null,
         string? historySchema = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -192,12 +209,13 @@ internal static class HistoryCommands
             throw new CommandFailedException("--accept goes with --converted.");
         }
 
+        var request = new ProjectRequest(project, noBuild, configuration, framework);
         await using var target = DatabaseTarget.Existing(connection);
 
         if (converted)
         {
             var ofConverted = new ConvertedMigrationRecorder(
-                await PreparedForAsync(target, migrationsDir, cancellationToken),
+                await PreparedForAsync(target, migrationsDir, request, cancellationToken),
                 target.DataSource,
                 HistoryLocation.Of(historySchema),
                 target.Database == SqliteMigrationDatabase.Instance ? EmptyDatabases.Sqlite : null
@@ -213,6 +231,7 @@ internal static class HistoryCommands
             target,
             migrationsDir,
             historySchema,
+            request,
             cancellationToken
         );
 
@@ -228,10 +247,11 @@ internal static class HistoryCommands
         DatabaseTarget target,
         string? migrationsDir,
         string? historySchema,
+        ProjectRequest request,
         CancellationToken cancellationToken
     ) =>
         new(
-            await PreparedForAsync(target, migrationsDir, cancellationToken),
+            await PreparedForAsync(target, migrationsDir, request, cancellationToken),
             target.DataSource,
             ToolRelease.Version,
             HistoryLocation.Of(historySchema),
@@ -241,6 +261,7 @@ internal static class HistoryCommands
     private static async Task<PreparedDirectory> PreparedForAsync(
         DatabaseTarget target,
         string? migrationsDir,
+        ProjectRequest request,
         CancellationToken cancellationToken
     )
     {
@@ -249,7 +270,7 @@ internal static class HistoryCommands
         var (directory, _) = await DatabaseAdmission.ReadAsync(
             target.Database,
             folder,
-            ProjectRequest.OfCurrentFolder,
+            request,
             cancellationToken
         );
 

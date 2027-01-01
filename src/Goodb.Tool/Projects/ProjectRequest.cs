@@ -12,10 +12,6 @@ internal sealed record ProjectRequest(
     string? Framework
 )
 {
-    /// <summary>That of a command that takes none of these options.</summary>
-    public static ProjectRequest OfCurrentFolder { get; } =
-        new(Project: null, NoBuild: false, Configuration: null, Framework: null);
-
     /// <summary>Whether any of the options was given.</summary>
     public bool IsGiven =>
         Project is not null || NoBuild || Configuration is not null || Framework is not null;
