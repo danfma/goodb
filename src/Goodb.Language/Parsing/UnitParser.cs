@@ -6003,6 +6003,7 @@ internal sealed partial class UnitParser
         )
         {
             AssignedTo = assignedTo,
+            IsTakenForParameter = IsTakenForParameter,
             Place = place ?? ExpressionPlace.Any,
             NestedQueryRefusal = nestedQueryRefusal,
             AggregateRefusalPlace =
@@ -6173,6 +6174,14 @@ internal sealed partial class UnitParser
         : ReservedNames.OfLanguage(name) is { } language ? language
         : _moduleNames.Functions.Contains(name) ? NamesInScope.TakenByFunction
         : null;
+
+    // Whether a parameter could not be added to the unit under the name: of the names of the unit, those read so far are
+    // known, also the 'with' of a block that ended.
+    private bool IsTakenForParameter(string name) =>
+        _parameterNames.Contains(name)
+        || _declaredBindingNames.Contains(name)
+        || _aliases.Exists(x => x.Text == name)
+        || ReservedName(name) is not null;
 
     private bool ConsumeKeyword(string keyword)
     {

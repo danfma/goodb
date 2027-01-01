@@ -58,6 +58,39 @@ public sealed class ErrorsThatLeadTests
         await Assert.That(Said($"{corrected}{instead} }} }}")).IsEmpty();
     }
 
+    // A parameter has no name that the unit gives to something else.
+    [Test]
+    [Arguments(
+        "with tags = (insert Loan l { l.id = id; l.member.id = id } returning l.id)",
+        "l.id == tags"
+    )]
+    [Arguments(
+        "atomic { with tags = (insert Loan l { l.id = id; l.member.id = id } returning l.id); delete Loan l where l.id == tags }",
+        "l.id == id"
+    )]
+    [Arguments("delete Loan tags where tags.id == id", "l.id == id")]
+    [Arguments(
+        "with n = (insert Loan l { l.id = id; l.member.id = id } returning l.id)",
+        "l.id == n",
+        "function tags(a: Int): Int { a }"
+    )]
+    public async Task The_parameter_that_a_list_is_told_to_be_takes_no_name_of_the_unit(
+        string before,
+        string read,
+        string declared = ""
+    )
+    {
+        string Unit(string parameters, string value) =>
+            $"{declared} mutation q(id: Int{parameters}) {{ {before}; update Member x where x.id == id set {{ x.tags = {value} }}; delete Loan l where {read} }}";
+
+        await Assert
+            .That(Said(Unit(string.Empty, "[\"a\"]")))
+            .Contains("as in 'tags2: List<String>', and write 'x.tags = tags2'");
+
+        await Assert.That(Said(Unit(", tags2: List<String>", "tags2"))).IsEmpty();
+        await Assert.That(Said(Unit(", tags: List<String>", "tags"))).IsNotEmpty();
+    }
+
     [Test]
     [Arguments("x.tags = []", "List<…>")]
     [Arguments("x.tags = [\"a\", 1]", "List<…>")]

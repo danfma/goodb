@@ -237,6 +237,63 @@ public sealed class DataStatementReplayTests
         await Assert.That(compareError).DoesNotContain("parameter");
     }
 
+    // 434: a migration takes no parameter, so the message of a mutation would lead to another error.
+    [Test]
+    [Arguments(
+        "n.tags = [\"a\", \"b\"]",
+        "assign it in a 'sql' block, or add one value in each 'update', as in 'n.tags += \"a\"'",
+        "n.tags += \"a\""
+    )]
+    [Arguments(
+        "n.tags += [\"a\", \"b\"]",
+        "write one value in each 'update', as in 'n.tags += \"a\"'",
+        "n.tags += \"a\""
+    )]
+    [Arguments(
+        "n.marks -= [-1, 2]",
+        "write one value in each 'update', as in 'n.marks -= -1'",
+        "n.marks -= -1"
+    )]
+    [Arguments(
+        "n.tags = []",
+        "assign it in a 'sql' block, or add one value in each 'update', as in 'n.tags += …'",
+        null
+    )]
+    [Arguments(
+        "n.marks = [1 + 1]",
+        "assign it in a 'sql' block, or add one value in each 'update', as in 'n.marks += …'",
+        null
+    )]
+    public async Task A_list_in_a_data_statement_is_told_what_a_migration_takes(
+        string assignment,
+        string instead,
+        string? shown
+    )
+    {
+        const string Before = """
+            module shop
+            create entity Note { id: Int @primary; tags: Set<String>; marks: List<Int> }
+
+            """;
+
+        var said = Replayed.Said(
+            Shop,
+            $"{Before}update Note n where n.id == 1 set {{ {assignment} }}"
+        );
+
+        await Assert.That(said).StartsWith("ORM230 0002(3,").And.EndsWith(instead);
+        await Assert.That(said).DoesNotContain("declare a parameter");
+
+        if (shown is not null)
+        {
+            await Assert
+                .That(
+                    Replayed.Said(Shop, $"{Before}update Note n where n.id == 1 set {{ {shown} }}")
+                )
+                .IsEmpty();
+        }
+    }
+
     [Test]
     public async Task What_an_entity_lacks_is_told_once_for_all_its_statements()
     {

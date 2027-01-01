@@ -49,8 +49,8 @@ internal sealed record GroupSymbol(
     int BlockDepth
 )
 {
-    /// <summary>The name that the grouped row had before <c>group</c>, or null where the group has a shape.</summary>
-    public string? GroupedRow => (Payload as GroupRowPayload.OfRow)?.Row.Name;
+    /// <summary>The grouped row, by the name that it had before <c>group</c>, or null where the group has a shape.</summary>
+    public RowSymbol? GroupedRow => (Payload as GroupRowPayload.OfRow)?.Row;
 
     /// <summary>Whether <paramref name="name"/> was that of a row or of a <c>let</c> before the group.</summary>
     public bool HadBefore(string name) =>

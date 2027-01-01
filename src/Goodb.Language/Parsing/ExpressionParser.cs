@@ -86,6 +86,9 @@ internal sealed class ExpressionParser(
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
 
+    /// <summary>Whether a new parameter of the unit could not have a name, for a message that shows one.</summary>
+    public System.Func<string, bool> IsTakenForParameter { get; init; } = _ => false;
+
     /// <summary>What the place of the expression says of it, for the one who asks inside it.</summary>
     public ExpressionPlace Place { get; init; } = ExpressionPlace.Any;
 
@@ -1503,10 +1506,7 @@ internal sealed class ExpressionParser(
                 return Removed(
                     "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
                 );
-            case TokenKind.LeftBracket
-                when Position == _start
-                    && ListInText.Refusal(tokens, Position, AssignedTo, parameterNames)
-                        is { } refusal:
+            case TokenKind.LeftBracket when Position == _start && RefusalOfList() is { } refusal:
                 return Fail(token, refusal);
             default:
                 return Fail(
@@ -1515,6 +1515,12 @@ internal sealed class ExpressionParser(
                 );
         }
     }
+
+    // What is said of a list that a whole collection is assigned, or null where none is.
+    private string? RefusalOfList() =>
+        AssignedTo is not { WholeBy: { } assignment } member ? null
+        : IsOfAMigration ? ListInText.RefusalInAMigration(tokens, Position, member, assignment)
+        : ListInText.RefusalInAUnit(tokens, Position, member, assignment, IsTakenForParameter);
 
     private Expression? ParseGroup()
     {

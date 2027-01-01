@@ -18,7 +18,7 @@ internal static class NamesBeforeGroup
     {
         var name = query.Alias;
 
-        if (!group.HadBefore(name) || name == group.GroupedRow)
+        if (!group.HadBefore(name) || name == group.GroupedRow?.Name)
         {
             return null;
         }
@@ -30,7 +30,7 @@ internal static class NamesBeforeGroup
 
         if (!group.PreGroupRows.TryGetValue(name, out var row))
         {
-            return $"'{name}' was declared before 'group', and '{group.Name}' holds the rows of '{grouped}'; use a new name, or include it in 'group {{ … }}' to read it from '{group.Name}'";
+            return $"'{name}' was declared before 'group', and '{group.Name}' holds the rows of '{grouped.Name}'; use a new name, or include it in 'group {{ … }}' to read it from '{group.Name}'";
         }
 
         var read = query
@@ -38,7 +38,7 @@ internal static class NamesBeforeGroup
             .Where(x => x.Segments.Count > 1 && x.Segments[0].Text == name)
             .Select(x => x.Segments[1].Text);
 
-        return $"'{name}' was another row before 'group', and '{group.Name}' holds the rows of '{grouped}'; use a new name, or group what you need of both, as in '{Shape(group, row, read)}'";
+        return $"'{name}' was another row before 'group', and '{group.Name}' holds the rows of '{grouped.Name}'; use a new name, or group what you need of both, as in '{Shape(group, grouped, row, read)}'";
     }
 
     /// <summary>What is said where <paramref name="name"/>, which was before the group, is read after it.</summary>
@@ -49,28 +49,33 @@ internal static class NamesBeforeGroup
             return $"'{name}' was declared before 'group'; include it in 'group {{ … }}' to read it from '{group.Name}', or make it a key of 'by'";
         }
 
-        if (name == group.GroupedRow)
+        if (name == group.GroupedRow?.Name)
         {
             return $"'{name}' was before 'group'; read it through 'from {name} in {group.Name}' or make it a key of 'by'";
         }
 
         return group.GroupedRow is { } grouped
-            ? $"'{name}' was before 'group', and '{group.Name}' holds the rows of '{grouped}'; group what you need of both, as in '{Shape(group, row, member is null ? [] : [member])}', or make it a key of 'by'"
+            ? $"'{name}' was before 'group', and '{group.Name}' holds the rows of '{grouped.Name}'; group what you need of both, as in '{Shape(group, grouped, row, member is null ? [] : [member])}', or make it a key of 'by'"
             : $"'{name}' was before 'group'; include what you need of it in 'group {{ … }}' to read it from '{group.Name}', or make it a key of 'by'";
     }
 
-    // With what was read of the row, as far as it has it and a group can keep it.
-    private static string Shape(GroupSymbol group, RowSymbol row, IEnumerable<string> read)
+    // With a place for what is read of the grouped row, and what was read of the other, as far as it has it and a group can
+    // keep it.
+    private static string Shape(
+        GroupSymbol group,
+        RowSymbol grouped,
+        RowSymbol row,
+        IEnumerable<string> read
+    )
     {
-        var access = row.IsOptional ? "?." : ".";
+        var kept = read.Distinct().Where(x => IsKept(row, x)).DefaultIfEmpty("…");
+        var members = kept.Select(x => MemberOf(row, x)).Prepend(MemberOf(grouped, "…"));
 
-        var kept = read.Distinct()
-            .Where(x => IsKept(row, x))
-            .Select(x => $"{row.Name}{access}{x}")
-            .ToList();
-
-        return $"group {{ {(kept.Count == 0 ? "…" : string.Join("; ", kept))} }} by … into {group.Name}";
+        return $"group {{ {string.Join("; ", members)} }} by … into {group.Name}";
     }
+
+    private static string MemberOf(RowSymbol row, string member) =>
+        $"{row.Name}{(row.IsOptional ? "?." : ".")}{member}";
 
     private static bool IsKept(RowSymbol row, string member)
     {

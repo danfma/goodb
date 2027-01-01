@@ -151,7 +151,7 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
 
         var instead =
             call.Kind == AggregateKind.All
-                ? $"all(from {ItemName()} in {source} select …)"
+                ? $"all(from {scope.NameOfNewRow()} in {source} select …)"
                 : $"{call.Name}({source})";
 
         scope.Report(
@@ -175,7 +175,7 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
         string text
     )
     {
-        var item = ItemName();
+        var item = scope.NameOfNewRow();
         var source = path.UpTo(each).Path;
 
         // A text of the query is left as it is.
@@ -219,7 +219,7 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
 
     private void ReportSeveralMembers(AggregateCallExpression call, NameExpression path, int each)
     {
-        var item = ItemName();
+        var item = scope.NameOfNewRow();
         var source = path.UpTo(each).Path;
         var rest = string.Join(".", path.Segments.Skip(each + 1).Select(x => x.Text));
 
@@ -292,7 +292,7 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
             return;
         }
 
-        var item = ItemName();
+        var item = scope.NameOfNewRow();
         var member = path.Segments[path.Segments.Count - 1].Text;
 
         var isEntity =
@@ -309,16 +309,4 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
             problem
         );
     }
-
-    // A name for the row of a query that a message shows, which the query around it does not have.
-    private string ItemName() =>
-        FreeName.Like(
-            "x",
-            name =>
-                scope.Row(name) is not null
-                || scope.Let(name) is not null
-                || scope.Group(name) is not null
-                || scope.WasBeforeGroup(name)
-                || context.Query.Parameters.Any(x => x.Name == name)
-        );
 }

@@ -99,7 +99,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         scope.Report(
             DiagnosticDescriptors.InvalidAggregateArgument,
             call.Location,
-            $"'{call.Name}' takes a query that selects {expected}, as in '{call.Name}(from x in {group.Name} select …)'"
+            $"'{call.Name}' takes a query that selects {expected}, as in '{call.Name}(from {scope.NameOfNewRow()} in {group.Name} select …)'"
         );
 
         return null;
@@ -118,16 +118,18 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             scope.Report(
                 DiagnosticDescriptors.InvalidAggregateArgument,
                 call.Location,
-                $"'{call.Name}' takes a collection or a query, not '{path.Path}'; write '{call.Name}(from x in {group.Name} select …)'"
+                $"'{call.Name}' takes a collection or a query, not '{path.Path}'; write '{call.Name}(from {scope.NameOfNewRow()} in {group.Name} select …)'"
             );
 
             return null;
         }
 
+        var row = scope.NameOfNewRow();
+
         scope.Report(
             DiagnosticDescriptors.AggregateWithoutGroup,
             call.Location,
-            $"'{call.Name}({path.Path})' is not supported; write '{call.Name}(from x in {group.Name} select x.{member})'"
+            $"'{call.Name}({path.Path})' is not supported; write '{call.Name}(from {row} in {group.Name} select {row}.{member})'"
         );
 
         return null;

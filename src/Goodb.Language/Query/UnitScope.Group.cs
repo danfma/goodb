@@ -108,7 +108,7 @@ internal sealed partial class UnitScope
                 Report(
                     DiagnosticDescriptors.InvalidGroupScopeUse,
                     keySegment.Location,
-                    $"'{keySegment.Text}' is not a key of '{group.Name}'; read members of the grouped rows through 'from x in {group.Name}'"
+                    $"'{keySegment.Text}' is not a key of '{group.Name}'; read members of the grouped rows through 'from {NameOfNewRow()} in {group.Name}'"
                 );
 
                 return null;

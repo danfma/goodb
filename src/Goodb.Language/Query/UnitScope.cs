@@ -453,6 +453,24 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         : _readsApart > 0 && let.Checked is { } value ? let with { Value = value.Now }
         : _groupStages.Resolve(let);
 
+    /// <summary>
+    /// A name for the row of a query that a message shows: nothing in sight has it, and nothing had it before a group,
+    /// whose rows could not take it (#432).
+    /// </summary>
+    public string NameOfNewRow() =>
+        FreeName.Like(
+            "x",
+            x =>
+                Row(x) is not null
+                || Let(x) is not null
+                || Group(x) is not null
+                || GroupShape(x) is not null
+                || WasBeforeGroup(x)
+                || unit.Parameters.Any(y => y.Name == x)
+                || unit.Bindings.ContainsKey(x)
+                || DeclaresFunction(x)
+        );
+
     /// <summary>Whether an expression reads a member of a row or group, itself or through a <c>let</c>.</summary>
     public bool ReadsAnyRow(Expression expression) =>
         expression
@@ -2744,7 +2762,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             Report(
                 DiagnosticDescriptors.InvalidGroupScopeUse,
                 segment.Location,
-                $"cannot use group '{group.Name}' as a value; read its keys ('{group.Name}.…') or aggregate it with 'count({group.Name})' or 'sum(from x in {group.Name} select …)'"
+                $"cannot use group '{group.Name}' as a value; read its keys ('{group.Name}.…') or aggregate it with 'count({group.Name})' or 'sum(from {NameOfNewRow()} in {group.Name} select …)'"
             );
 
             return null;

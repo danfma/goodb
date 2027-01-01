@@ -46,10 +46,14 @@ internal static class EachForm
 
         var each = segments[segments.Count - 2];
 
-        // A name of the unit may be 'each', and the row of the query hides none.
+        // A name of the unit may be 'each', and the row of the query hides none. One from before a group is refused as the
+        // name of its rows (#432), and the user wrote no name here.
         var alias = FreeName.Like(
             Word,
-            x => names?.Find(x) is not null || parameterNames.Contains(x)
+            x =>
+                names?.Find(x) is not null
+                || names?.WasBeforeGroup(x) == true
+                || parameterNames.Contains(x)
         );
 
         var origin = isNamedAlone ? names?.OriginOfSource(root) : null;

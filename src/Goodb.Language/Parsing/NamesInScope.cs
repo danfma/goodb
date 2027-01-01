@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -91,6 +92,10 @@ internal sealed class NamesInScope
 
     public bool IsGroup(string name) =>
         _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Group);
+
+    /// <summary>Whether <paramref name="name"/> was in scope before a group that is in scope now (087).</summary>
+    public bool WasBeforeGroup(string name) =>
+        _names.Exists(x => x.PreGroupNames?.Any(y => y.Text == name) == true);
 
     /// <summary>
     /// What <paramref name="name"/>, written alone as the source of a query, stands for: a group, a <c>let</c> or a row;

@@ -54,7 +54,7 @@
   rows of `a`, which `g` holds, under the name of `b`. So is the name of a `let` from before the group, and every name from before after
   `group { … }`, which makes a row that is none of them. The name of the row that was grouped stays, as in `from a in g`. No SQL changes.
 - **To convert**: give the row a new name, as in `from x in g`, if the rows of `a` are what you want. If you meant `b`, the query was wrong: group
-  what you need of it, as in `group { b?.returned_at } by … into g`.
+  what you need of both, as in `group { a.pages; b?.returned_at } by … into g`.
 - A view of a `.goml` file that does it is refused too (`ORM236`), also in a file that a database already ran, and `apply` and `status` stop at it. Give the
   row a new name in that file, run `goodb migration lock`, and record it again on each database that ran it, before any `apply`, with
   `goodb migration mark --converted`. The SQL of the view is the same with the new name, and nothing runs.
@@ -63,6 +63,7 @@
 ### Language — three errors lead to the correction (#434)
 
 - The codes are the same, and what is refused too. `x.tags = ["a"]` in a mutation is still `ORM001`, and tells to declare a parameter and to assign it.
+  In a data statement of a `.goml` file, which takes no parameter, it tells to write one value in each `update`, or a `sql` block.
 - `m.name == m.nick ?? other` is `ORM065`, which says that `==` is read before `??` and writes `m.name == (m.nick ?? other)`.
 - `ORM491` for `any(…)` in the `where` of a query that locks says that there is a query in its `where`, in place of an aggregate.
 

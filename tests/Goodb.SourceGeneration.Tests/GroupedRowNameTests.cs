@@ -38,25 +38,31 @@ public sealed class GroupedRowNameTests
     [Arguments(
         LeftJoined
             + "group a by a.reader.id into g where count(from b in g where b.returned_at is null) == 0 select { g.id }",
-        "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { b?.returned_at } by … into g'"
+        "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; b?.returned_at } by … into g'"
     )]
     [Arguments(
         "from a in Loan join b in Loan on b.reader.id == a.reader.id group a by a.kind into g select { g.kind; n = sum(from b in g where b.kind == \"x\" select b.pages) }",
-        "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { b.kind; b.pages } by … into g'"
+        "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; b.kind; b.pages } by … into g'"
     )]
     // The row that was grouped may be that of the 'join'.
     [Arguments(
         "from a in Loan join b in Loan on b.reader.id == a.reader.id group b by b.kind into g select { g.kind; n = max(from a in g select a.pages) }",
-        "ORM617 'a' was another row before 'group', and 'g' holds the rows of 'b'; use a new name, or group what you need of both, as in 'group { a.pages } by … into g'"
+        "ORM617 'a' was another row before 'group', and 'g' holds the rows of 'b'; use a new name, or group what you need of both, as in 'group { b.…; a.pages } by … into g'"
+    )]
+    // Or that of a 'left join', which is read with '?.'.
+    [Arguments(
+        LeftJoined
+            + "group b by a.kind into g select { g.kind; n = max(from a in g select a.pages) }",
+        "ORM617 'a' was another row before 'group', and 'g' holds the rows of 'b'; use a new name, or group what you need of both, as in 'group { b?.…; a.pages } by … into g'"
     )]
     // Nothing that is read through the name is a value of that row.
     [Arguments(
         "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = count(from r in g); m = count(from x in g where x.pages > 1) }",
-        "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { … } by … into g'"
+        "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; r.… } by … into g'"
     )]
     [Arguments(
         "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = sum(from r in g select r.pages) }",
-        "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { … } by … into g'"
+        "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; r.… } by … into g'"
     )]
     [Arguments(
         "from a in Loan let long = a.pages * 2; group a by a.kind into g select { g.kind; n = count(from long in g where long.pages > 1) }",
@@ -101,7 +107,7 @@ public sealed class GroupedRowNameTests
         await Assert
             .That(string.Join('\n', diagnostics))
             .IsEqualTo(
-                "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { b.returned_at } by … into g'"
+                "ORM617 'b' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; b.returned_at } by … into g'"
             );
     }
 
@@ -155,11 +161,11 @@ public sealed class GroupedRowNameTests
     [Arguments(
         LeftJoined
             + "group a by a.reader.id into g where count(from x in g where b.returned_at is null) == 0 select { g.id }",
-        "ORM617 'b' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { b?.returned_at } by … into g', or make it a key of 'by'"
+        "ORM617 'b' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { a.…; b?.returned_at } by … into g', or make it a key of 'by'"
     )]
     [Arguments(
         "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = count(r.loans) }",
-        "ORM617 'r' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { … } by … into g', or make it a key of 'by'"
+        "ORM617 'r' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { a.…; r.… } by … into g', or make it a key of 'by'"
     )]
     [Arguments(
         "from a in Loan group { a.pages } by a.kind into g select { g.kind; a.pages }",
@@ -180,23 +186,82 @@ public sealed class GroupedRowNameTests
     public async Task The_shape_that_is_advised_builds()
     {
         const string Unit =
-            $"query q() {{ {LeftJoined} group {{ b?.returned_at }} by a.reader.id into g where count(from x in g where x.returned_at is null) == 0 select {{ g.id }} }}";
+            $"query q() {{ {LeftJoined} group {{ a.pages; b?.returned_at }} by a.reader.id into g where count(from x in g where x.returned_at is null) == 0 select {{ g.id; n = sum(from x in g select x.pages) }} }}";
 
         await Assert.That(Filled.Diagnostics(Schema, Unit)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Unit)).IsEmpty();
     }
 
-    // 'each' shows a query too, and its name is none from before the group.
+    // The user wrote no name for the row of 'g.each', so none from before the group is in its way.
     [Test]
-    public async Task The_query_that_each_shows_takes_a_name_that_builds()
+    [Arguments("from a in Loan join each in Loan on each.id == a.id group a by a.kind")]
+    [Arguments("from a in Loan let each = a.pages * 2; group a by a.kind")]
+    [Arguments("from each in Loan group { each.pages } by each.kind")]
+    [Arguments("from each in Loan group each by each.kind")]
+    [Arguments("from a in Loan let each = a.pages; group { each; a.pages } by a.kind")]
+    [Arguments(
+        "from each in Loan join each2 in Loan on each2.id == each.id group each2 by each.kind"
+    )]
+    public async Task The_short_form_of_an_aggregate_reads_a_group_after_a_row_named_each(
+        string grouped
+    )
     {
-        var diagnostics = Filled.Diagnostics(
-            Schema,
-            "query q() { from a in Loan join x in Loan on x.id == a.id group a by a.kind into g select { g.kind; n = sum(g.each.pages * 2) } }"
-        );
+        const string Short = "sum(g.each.pages)";
+        const string Long = "sum(from x in g select x.pages)";
+
+        string Unit(string sum) =>
+            $"query q() {{ {grouped} into g select {{ g.kind; n = {sum} }} }}";
+
+        await Assert.That(Filled.Diagnostics(Schema, Unit(Short))).IsEmpty();
+
+        // What is generated has the source too.
+        await Assert
+            .That(Filled.Generated(Schema, Unit(Short)).Replace(Short, Long))
+            .IsEqualTo(Filled.Generated(Schema, Unit(Long)));
+    }
+
+    [Test]
+    public async Task A_query_that_a_message_shows_takes_no_name_of_a_function()
+    {
+        const string Head =
+            "function x(a: Int): Int { a } query q() { from a in Loan group a by a.kind into g select { n = ";
+
+        await Assert
+            .That(Filled.Diagnostics(Schema, $"{Head}sum(g.pages) }} }}").Single())
+            .Contains("'sum(from x2 in g select x2.pages)'");
+
+        await Assert
+            .That(Filled.Diagnostics(Schema, $"{Head}sum(from x in g select x.pages) }} }}"))
+            .IsNotEmpty();
+
+        await Assert
+            .That(Filled.Diagnostics(Schema, $"{Head}sum(from x2 in g select x2.pages) }} }}"))
+            .IsEmpty();
+    }
+
+    // Each message that shows a query over the group gives its row a name that builds.
+    [Test]
+    [Arguments("n = sum(g)", "sum(from x2 in g select …)")]
+    [Arguments("n = sum(g.kind)", "sum(from x2 in g select …)")]
+    [Arguments("n = sum(g.pages)", "sum(from x2 in g select x2.pages)")]
+    [Arguments("n = g.kind == \"a\" ? g : 1", "sum(from x2 in g select …)")]
+    [Arguments("n = g.pages + 1", "from x2 in g")]
+    [Arguments("n = sum(g.each.pages * 2)", "sum(from x2 in g select x2.pages * 2)")]
+    public async Task A_query_over_the_group_that_a_message_shows_takes_a_name_that_builds(
+        string member,
+        string shown
+    )
+    {
+        const string Head =
+            "query q() { from a in Loan join x in Loan on x.id == a.id group a by a.kind into g select { ";
+
+        var diagnostics = Filled.Diagnostics(Schema, $"{Head}{member} }} }}");
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM642");
-        await Assert.That(diagnostics[0]).DoesNotContain("from x in g");
+        await Assert.That(diagnostics[0]).Contains($"'{shown}'");
+
+        var written = shown.Contains("select") ? shown.Replace("…", "x2.pages") : $"count({shown})";
+
+        await Assert.That(Filled.Diagnostics(Schema, $"{Head}n = {written} }} }}")).IsEmpty();
     }
 }
