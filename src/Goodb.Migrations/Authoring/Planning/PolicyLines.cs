@@ -78,7 +78,8 @@ internal sealed class PolicyLines
                     .Any(y => y.Segments[0].Text == member)
             );
 
-    public IEnumerable<ChangeLine> Lines()
+    /// <summary>What a person decides of each policy that the schema no longer has.</summary>
+    public IEnumerable<ChangeLine> Removals()
     {
         // A policy of roles cannot stand without that of every role: it goes before it, and comes after it.
         foreach (var policy in _gone.OrderBy(x => x.IsOfRoles ? 0 : 1))
@@ -92,7 +93,11 @@ internal sealed class PolicyLines
                 ]
             );
         }
+    }
 
+    /// <summary>Every other change, which stands after those.</summary>
+    public IEnumerable<ChangeLine> Lines()
+    {
         foreach (var (old, now) in _unforced)
         {
             yield return new ChangeLine(

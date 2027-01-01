@@ -760,6 +760,45 @@ public class CreateReferenceOutOfKeyTests
         await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
     }
 
+    // #299: who does what the comments say, and leaves the order as it is, keeps the columns that the tables have.
+    [Test]
+    [Arguments(Widening, true)]
+    [Arguments("external " + TwoKeys, true)]
+    [Arguments(Widening, false)]
+    public async Task What_a_policy_holds_leaves_before_the_external_key(
+        string later,
+        bool isThroughAnother
+    )
+    {
+        var held = isThroughAnother ? "slot: Slot" : "room: Room";
+        var policy = $"postgres::policy({(isThroughAnother ? "slot" : "room")} == session.at)";
+        const string session = "session at: Int; ";
+
+        var first = Schemas.Created(
+            [],
+            Module(
+                session
+                    + "external "
+                    + OneKey
+                    + (isThroughAnother ? Referring : "")
+                    + $"entity Ticket {{ id: Int @primary; {held}; rules {{ {policy} }} }}"
+            )
+        );
+
+        var schema = Module(session + later + "entity Ticket { id: Int @primary }");
+        var followed = WithTheComments(TextOf(() => Schemas.Created([first], schema)));
+        var state = Schemas.Replayed(first, Completed(followed));
+
+        var kept = isThroughAnother
+            ? state.Entities.Single().References.Single()
+            : state.Columns.Single();
+
+        await Assert.That(kept.Column).IsEqualTo("room_id");
+        await Assert.That(kept.Type).IsEqualTo("Int");
+        await Assert.That(kept.Held.Count).IsEqualTo(1);
+        await Assert.That(Schemas.Created([first, Completed(followed)], schema)).IsEmpty();
+    }
+
     // #345: what leaves reads the keys of both, and what is new that of one.
     [Test]
     public async Task Two_external_keys_wait_together()
@@ -859,6 +898,22 @@ public class CreateReferenceOutOfKeyTests
 
     private static string Stay(string target) =>
         "entity Stay { id: Int @primary; to: " + target + " } ";
+
+    // A file that only a person can complete is refused as it is, and the message starts with it.
+    private static string TextOf(Func<string> created)
+    {
+        try
+        {
+            return created();
+        }
+        catch (InvalidOperationException refused)
+        {
+            return refused.Message[..(refused.Message.LastIndexOf('\n') + 1)];
+        }
+    }
+
+    private static string WithTheComments(string text) =>
+        text.Replace("// remove postgres::", "remove postgres::").Replace("// keep ", "keep ");
 
     private static string Module(string entities) => "module m; " + entities;
 

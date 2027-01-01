@@ -109,6 +109,23 @@ internal sealed class EntityChanges
         Index([.. gone.Select(x => x.Name)]);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
+        // A reference that a policy holds leaves before the external entities, and the policy before it.
+        var isPolicyAhead = gone.Any(x =>
+            _policies.Holds(x.Name) && PlaceOfKeeping(x) == RemovalPlace.AheadOfExternals
+        );
+
+        foreach (var line in _policies.Removals())
+        {
+            if (isPolicyAhead)
+            {
+                _changes.Remove(RemovalPlace.AheadOfExternals, line, isDeclared: false);
+            }
+            else
+            {
+                _changes.Add(BlockPosition.Constraint, line);
+            }
+        }
+
         foreach (var line in _policies.Lines())
         {
             _changes.Add(BlockPosition.Constraint, line);
@@ -571,15 +588,20 @@ internal sealed class EntityChanges
 
         if (_policies.Holds(member.Name))
         {
-            _changes.Add(
-                BlockPosition.Keeping,
-                new ChangeLine(
-                    string.Empty,
-                    [
-                        $"'{member.Name}' is read by a policy that stays, so it stays too. Once the policy is removed:",
-                        line.Code,
-                    ]
-                )
+            var held = new ChangeLine(
+                string.Empty,
+                [
+                    $"'{member.Name}' is read by a policy that stays, so it stays too. Once the policy is removed:",
+                    line.Code,
+                ]
+            );
+
+            var place = PlaceOfKeeping(member);
+
+            _changes.Keep(
+                place == RemovalPlace.AheadOfExternals ? place : RemovalPlace.OwnBlock,
+                held,
+                isDeclared: false
             );
         }
         else

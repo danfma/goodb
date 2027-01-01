@@ -858,7 +858,7 @@ internal sealed class MigrationPlanner
                     "todo",
                     [
                         "The key of an external entity has another type, and no statement gives it to what refers to it.",
-                        "Write the SQL that gives each of these columns its new type:",
+                        "Write the SQL that gives each of these columns its new type, but those that are kept or dropped above:",
                         .. lines,
                     ]
                 )

@@ -535,6 +535,41 @@ public sealed class ReferenceOutOfKeyMigrationTests
             """
         );
 
+    // #299: what a policy held is kept with the column of its table once a person follows the comments, and comes back by it.
+    [Test]
+    public async Task What_a_policy_held_is_kept_before_the_wider_key()
+    {
+        await using var story = await Story.BeginAsync(RoomOfAnother, SqliteRoomOfAnother);
+        const string session = "session at: Int; ";
+        const string policy = "postgres::policy(room == session.at)";
+        const string guarded = "room: Room; rules { " + policy + " } }";
+
+        await story.CreateAsync(
+            session + "external " + OneKey + "entity Stay { id: Int @primary; " + guarded
+        );
+
+        await FillStayAsync(story, hasSeats: false);
+        await story.WidenRoomAsync("Long");
+
+        var wider = session + "external " + OneKey.Replace("id: Int", "id: Long");
+        var project = wider + "entity Stay { id: Int @primary }";
+
+        await story.AppliesAsync(
+            WithoutTheWait(story.Written(project))
+                .Replace("// remove " + policy, "remove " + policy)
+                .Replace("// keep room", "keep room")
+        );
+
+        await story.IsDoneAsync(project);
+        await story.HasColumnAsync("stay", "room_id", "integer", "INTEGER");
+
+        var restored = wider + "entity Stay { id: Int @primary; room: Room? }";
+        await story.CreateAsync(restored);
+        await story.IsDoneAsync(restored);
+        await story.HasColumnAsync("stay", "room_id", "bigint", "INTEGER");
+        await story.HasAsync("SELECT id, room_id FROM {m.stay}", "5|1");
+    }
+
     private static string WideningStay(bool hasSeats, bool isLong)
     {
         if (!isLong)

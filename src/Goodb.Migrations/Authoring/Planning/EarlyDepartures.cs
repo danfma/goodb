@@ -130,12 +130,11 @@ internal sealed class EarlyDepartures
         _references.UnionWith(references);
     }
 
-    // A kept entity is not there yet, a member of the primary key stays until the 'declare' has removed that key, and one
-    // that a policy reads does not leave.
+    // A kept entity is not there yet, and a member of the primary key stays until the 'declare' has removed that key. One
+    // that a policy reads is a comment, which has to be right at its place once a person follows it.
     private static bool CanLeaveEarly(EntityPair pair, MemberShape member) =>
         member.IsReference
         && !pair.IsRestored
         && pair.Target.Member(member.Name) is null
-        && !pair.Source.Key.Contains(member.Name)
-        && !PolicyLines.Between(pair.Source.Model, pair.Target.Model).Holds(member.Name);
+        && !pair.Source.Key.Contains(member.Name);
 }

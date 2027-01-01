@@ -223,9 +223,10 @@ public sealed class CreateExternalEntityTests
             );
     }
 
-    // The policy stays, and so does the reference that it reads: nothing leaves, and nothing has to go before it.
+    // The policy stays until a person removes it, and so does the reference that it reads. What says how stands where it is
+    // right once it is followed, which is before the key changes (#299).
     [Test]
-    public async Task What_a_policy_holds_does_not_leave_before_the_new_key_of_an_external_entity()
+    public async Task What_a_policy_holds_is_said_before_the_new_key_of_an_external_entity()
     {
         const string session = "module m; session tenant: Int; ";
 
@@ -247,7 +248,7 @@ public sealed class CreateExternalEntityTests
         await Assert
             .That(Statements(second))
             .IsEquivalentTo(
-                ["external entity Seat {", "alter entity Ticket {"],
+                ["alter entity Ticket {", "external entity Seat {"],
                 CollectionOrdering.Matching
             );
     }

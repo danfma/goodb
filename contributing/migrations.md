@@ -37,6 +37,8 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
 - `keep` and `drop`, of a reference or of its entity, read the columns from the key that the target has by then, and the
   table has those of the key before. So what leaves goes before the external entity (`EarlyDepartures`), and with it what
   refers to an entity that leaves, and each check or index in SQL of the table, which may read the column.
+  What a policy of the schema before holds is a comment, which a person follows where it stands: it goes there too, after the one that removes the
+  policy (#299).
 - The rule of the three: a statement stands where the keys that it reads are those of the columns that the table has. What
   goes away reads the keys before, what comes reads the new ones, and the new key of an external entity stands between.
 - What leaves and cannot go before the external entity needs a migration of its own (#287). `ClosedPlan` decides it by replays, and no rule foresees

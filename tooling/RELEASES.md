@@ -13,6 +13,9 @@
   the columns that refer to it, and widen them in a `sql` block.
 - `create` no longer splits in two, or refuses, a migration in which a reference to an external entity leaves while the key of that
   entity only follows a key of the project that becomes wider, nor one from `Int` to `Long` on SQLite alone.
+- A reference that leaves with the `postgres::policy` that reads it is a comment of the file, as before. Where the key of an external entity
+  changes in the same migration, the comments stand **before** the external entity now: who followed them where they stood kept the reference with
+  the type of the new key, over a column of the one before.
 
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 
