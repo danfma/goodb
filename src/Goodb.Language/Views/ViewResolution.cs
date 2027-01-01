@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
@@ -19,21 +20,18 @@ namespace Goodb.SourceGeneration.Views;
 /// </summary>
 /// <param name="project">The entities, which know each view by its name.</param>
 /// <param name="names">Told what the names in the queries of the views name; null where nobody asks.</param>
-/// <param name="keep">
-/// Takes each view with its members, and whether its query names a type that is not generated, before the next one is
-/// read.
-/// </param>
-internal sealed class ViewResolution(
-    ProjectEntities project,
-    NameIndex? names,
-    Action<DeclaredView, EntityModel, bool> keep
-)
+internal sealed class ViewResolution(ProjectEntities project, NameIndex? names)
 {
     private readonly List<ResolvedView> _views = [];
 
     private readonly List<DiagnosticInfo> _problems = [];
 
-    public ResolvedViews Resolve(IReadOnlyList<DeclaredView> declared)
+    /// <param name="declared">The views of the project.</param>
+    /// <param name="cancellationToken">Looked at before each view.</param>
+    public ResolvedViews Resolve(
+        IReadOnlyList<DeclaredView> declared,
+        CancellationToken cancellationToken
+    )
     {
         var byName = declared.ToDictionary(x => x.FullName, StringComparer.Ordinal);
 
@@ -54,8 +52,10 @@ internal sealed class ViewResolution(
 
         foreach (var view in order.Ordered)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (
-                Resolved(view)
+                Resolved(view, cancellationToken)
                 is not { View: var resolved, NamesWithheldType: var namesWithheldType }
             )
             {
@@ -63,7 +63,13 @@ internal sealed class ViewResolution(
             }
 
             _views.Add(resolved);
-            keep(view, Declared(resolved.Model), namesWithheldType);
+
+            // Before the next one, which may read it.
+            project.GiveMembers(
+                view.Schema.ModuleName,
+                Declared(resolved.Model),
+                namesWithheldType
+            );
         }
 
         return new ResolvedViews(_views, _problems);
@@ -71,7 +77,10 @@ internal sealed class ViewResolution(
 
     // The view with its members, or null after reporting why it has none. One that reads a view without members, as
     // those of a cycle are, has none either, and that is not said again.
-    private (ResolvedView View, bool NamesWithheldType)? Resolved(DeclaredView view)
+    private (ResolvedView View, bool NamesWithheldType)? Resolved(
+        DeclaredView view,
+        CancellationToken cancellationToken
+    )
     {
         if (view.Model.View?.Query is not { } written)
         {
@@ -104,7 +113,7 @@ internal sealed class ViewResolution(
             ),
             project,
             names,
-            cancellationToken: default
+            cancellationToken
         );
 
         if (!judged.ReachesLackingEntity)

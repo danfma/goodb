@@ -77,7 +77,7 @@ internal static class ReplayedViewRules
 
     /// <summary>The entities of a state, its views among them, each with its members.</summary>
     public static ProjectEntities EntitiesOf(SchemaState state, NamingConvention convention) =>
-        ProjectEntities.Of(
+        EntitiesWithViews.Of(
             ModuleFunctions.DeclaredByModules(state.Modules),
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {

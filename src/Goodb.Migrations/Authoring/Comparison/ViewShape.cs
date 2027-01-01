@@ -111,7 +111,7 @@ internal sealed record ViewShape(string Module, EntityModel Model, TableRef Tabl
             return views;
         }
 
-        var project = ProjectEntities.Of(
+        var project = EntitiesWithViews.Of(
             ModuleFunctions.DeclaredByModules(modules),
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {

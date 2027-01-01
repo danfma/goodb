@@ -25,7 +25,7 @@ public sealed class SchemaListsTests
 
         view UserNames {
           from u in User
-          select u { u.name }
+          select { u.name }
         }
         """;
 

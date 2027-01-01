@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -93,7 +94,7 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
     }
 
     private ProjectEntities EntitiesOf(SchemaState state) =>
-        _entities ??= ProjectEntities.Of(
+        _entities ??= EntitiesWithViews.Of(
             ModuleFunctions.DeclaredByModules(state.Modules),
             new ProjectSettings(null, null, database.Convention, new EquatableArray<FileLink>([]))
             {

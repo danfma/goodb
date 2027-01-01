@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Tests.Agreement;
 
@@ -88,7 +89,7 @@ public sealed class LanguageServerAgreementTests
             settings
         );
 
-        var entities = ProjectEntities.Of(
+        var entities = EntitiesWithViews.Of(
             EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList(),
             settings
         );

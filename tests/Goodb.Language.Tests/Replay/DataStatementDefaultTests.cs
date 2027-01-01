@@ -9,6 +9,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -244,7 +245,7 @@ public sealed class DataStatementDefaultTests
             0
         ];
 
-        var entities = ProjectEntities.Of([file.Schema], settings);
+        var entities = EntitiesWithViews.Of([file.Schema], settings);
 
         return MutationJudge
             .Judge(CommandFile.Of(file.Path, file.Units), entities)

@@ -510,11 +510,23 @@ internal sealed class ProjectEntities
         ];
     }
 
-    // Apart from the constructor: the query of a view is planned against the entities, which have to be gathered.
-    private void ResolveViews(NameIndex? names)
+    /// <summary>Gives a view the members that its query was found to select (099), before what reads it is planned.</summary>
+    /// <param name="module">The module of the view.</param>
+    /// <param name="found">The view with its members.</param>
+    /// <param name="namesWithheldType">Whether its query names a type that is not generated.</param>
+    public void GiveMembers(string module, EntityModel found, bool namesWithheldType)
     {
-        var found = ViewsOf(names);
+        var byModule = _tables[found.Name];
 
+        byModule[module] = byModule[module].With(found, namesWithheldType);
+    }
+
+    /// <summary>Takes the views, once each has its members, and says what is planned over the entities from here on.</summary>
+    /// <param name="found">The views, and what is wrong with those that have no members.</param>
+    /// <param name="hasNoSession">See <see cref="HasNoSession"/>.</param>
+    /// <param name="hasNoFunctions">Whether what is planned from here on finds none of <see cref="Functions"/>.</param>
+    public void Complete(ResolvedViews found, bool hasNoSession, bool hasNoFunctions)
+    {
         // One whose type is not generated is only read: nothing is written for it.
         Views = found with
         {
@@ -526,28 +538,13 @@ internal sealed class ProjectEntities
         {
             _policed = [.. _policed.Select(x => x.ReadBy(Views.Views))];
         }
-    }
 
-    private ResolvedViews ViewsOf(NameIndex? names)
-    {
-        var declared = _files
-            .SelectMany(x => x.Views, (schema, view) => new DeclaredView(schema, view))
-            .ToList();
+        if (hasNoFunctions)
+        {
+            Functions = new ProjectFunctions([], Settings.Database, rows: null);
+        }
 
-        return declared.Count == 0
-            ? ResolvedViews.None
-            : new ViewResolution(
-                this,
-                names,
-                (view, found, namesWithheldType) =>
-                {
-                    var module = view.Schema.ModuleName;
-
-                    _tables[found.Name][module] = _tables[found.Name]
-                        [module]
-                        .With(found, namesWithheldType);
-                }
-            ).Resolve(declared);
+        HasNoSession = hasNoSession;
     }
 
     // Every one of them: which count is known only once the declaration that counts is.
@@ -588,43 +585,22 @@ internal sealed class ProjectEntities
         return added;
     }
 
-    /// <summary>Gathers the entities, and then gives each view its members (099).</summary>
+    /// <summary>
+    /// The entities alone: each view lacks its members, and <see cref="Views"/> has none. What plans units over them asks
+    /// <see cref="EntitiesWithViews"/>.
+    /// </summary>
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
     /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
-    /// <param name="names">Told what the queries of the views name (099); null where nobody asks.</param>
-    /// <param name="hasNoSession">See <see cref="HasNoSession"/>.</param>
-    /// <param name="viewsAloneCall">
-    /// Whether the queries of the views alone find <see cref="Functions"/>, and what is planned over these entities has none.
-    /// </param>
+    /// <param name="names">See <see cref="Names"/>.</param>
     /// <param name="withheld">See <see cref="Withheld"/>; null where nothing is generated.</param>
-    public static ProjectEntities Of(
-        IEnumerable<SchemaModel> schemas,
+    public static ProjectEntities Gathered(
+        IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings,
         FunctionLookup? defaultFunctions = null,
         NameIndex? names = null,
-        bool hasNoSession = false,
-        bool viewsAloneCall = false,
         WithheldDeclarations? withheld = null
-    )
-    {
-        var entities = new ProjectEntities([.. schemas], settings, defaultFunctions, withheld)
-        {
-            Names = names,
-        };
-
-        entities.ResolveViews(names);
-
-        if (viewsAloneCall)
-        {
-            entities.Functions = new ProjectFunctions([], settings.Database, rows: null);
-        }
-
-        // After the views, which are planned as those of the application are.
-        entities.HasNoSession = hasNoSession;
-
-        return entities;
-    }
+    ) => new(schemas, settings, defaultFunctions, withheld) { Names = names };
 
     // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.
     private static bool IsOf(

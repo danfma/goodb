@@ -10,6 +10,7 @@ using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Projects;
 
@@ -94,7 +95,12 @@ internal static class ProjectCheck
             settings.Naming,
             settings.Database
         );
-        var entities = ProjectEntities.Of(declared, settings, names: names);
+        var entities = EntitiesWithViews.Of(
+            declared,
+            settings,
+            names: names,
+            cancellationToken: cancellationToken
+        );
 
         List<DiagnosticInfo> diagnostics =
         [

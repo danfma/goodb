@@ -84,6 +84,12 @@ front end reaches the generator, the tool and the language server is in [the arc
 - A message names a rule as the user has to write it (`EntityRulePlacement.Quoted`), and it is often made before the
   word `entity` is read: annotations in front of a declaration or in a change are read with `AnnotationReader.ReadInFront`,
   never with `Read`.
+- An `external view` is among the `Entities` of a `SchemaModel`, and a `view` among its `Views`. Ask the list that says what it
+  is for, and never join the two: `Tables` (what declares its columns), `ReadByName` (what a unit reads), `Referable` and
+  `Reachable` (what a reference may lead to), `Declared` (what takes a name, templates too)
+  ([099](../specs/099-views/spec.md)).
+- `ProjectEntities.Gathered` has the entities, whose views have no members yet. `EntitiesWithViews` plans the query of each
+  view over them and gives the whole: what judges units asks for that one.
 - A collection with a table of its own is an `EntityModel` that no file declares. What goes over the tables of a schema
   has to add `CollectionTables.Of(entity)` ([collections](collections.md)).
 - A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or

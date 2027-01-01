@@ -112,8 +112,9 @@ internal static class ComputedIndexMembers
             return files;
         }
 
-        // Nothing is generated here, so no namespace is asked for.
-        var project = ProjectEntities.Of(
+        // Nothing is generated here, so no namespace is asked for, nor are the views: an index reads the row of an entity,
+        // and no body has a query.
+        var project = ProjectEntities.Gathered(
             files,
             new ProjectSettings(null, null, convention, new EquatableArray<FileLink>([]))
             {

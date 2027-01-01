@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -99,7 +100,7 @@ internal static class Reports
 
         var declared = EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList();
 
-        var entities = ProjectEntities.Of(declared, settings);
+        var entities = EntitiesWithViews.Of(declared, settings);
         var broken = project.Files.Where(x => x.Units.Diagnostics.Count > 0).ToList();
 
         var judged = broken.SelectMany(x =>

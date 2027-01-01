@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Completions;
 
@@ -172,7 +173,7 @@ internal static class GoodbCompletions
             },
         ];
 
-        var entities = ProjectEntities.Of(
+        var entities = EntitiesWithViews.Of(
             EntityDeclarations.FirstOfEach(schemas).ToList(),
             question.Settings
         );

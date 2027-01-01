@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Views;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -48,7 +49,7 @@ public sealed class UnfinishedPlanTests
             .Run([new ProjectFile("schema/app.goql", Schema + unit)], Settings)
             .Files[0];
 
-        var entities = ProjectEntities.Of([file.Schema], Settings);
+        var entities = EntitiesWithViews.Of([file.Schema], Settings);
         var queries = QueryJudge.Judge(QueryFile.Of(file.Path, file.Units), entities);
         var mutations = MutationJudge.Judge(CommandFile.Of(file.Path, file.Units), entities);
 

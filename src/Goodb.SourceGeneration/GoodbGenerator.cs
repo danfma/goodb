@@ -593,8 +593,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(config)
             .Combine(withheldDeclarations)
             .Select(
-                static (pair, _) =>
-                    ProjectEntities.Of(pair.Left.Left, pair.Left.Right, withheld: pair.Right)
+                static (pair, cancellationToken) =>
+                    EntitiesWithViews.Of(
+                        pair.Left.Left,
+                        pair.Left.Right,
+                        withheld: pair.Right,
+                        cancellationToken: cancellationToken
+                    )
             );
 
         context.RegisterSourceOutput(
