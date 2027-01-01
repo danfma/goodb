@@ -103,8 +103,8 @@ internal static class DeploymentCommands
         return 0;
     }
 
-    // 043, 111: what the project declares of functions and the database lacks or has otherwise. It is a warning, and so is every reason for
-    // which it cannot be said.
+    // 043, 111: what the project declares of functions and the database lacks or has otherwise. It is a warning, and so is
+    // every reason for which it cannot be said.
     private static async Task WarnOfFunctionsAsync(
         DatabaseTarget target,
         ReadableDirectory directory,
