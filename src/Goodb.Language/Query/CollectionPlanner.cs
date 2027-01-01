@@ -164,11 +164,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var rows =
             context.Errors > errorsBefore
                 ? null
-                : Open(
-                    written.WithoutLetsBefore(),
-                    rowName: null,
-                    allowTableCollectionQuery
-                );
+                : Open(written.WithoutLetsBefore(), rowName: null, allowTableCollectionQuery);
 
         // What is around the rows is what was here before the 'let's.
         if (rows is null)
@@ -220,9 +216,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var outer = scope.EnterNestedBlock(stages.Current.FilterJoins);
         scope.Use(names);
 
-        scope.Declare(
-            new RowSymbol(query.Alias, alias, held.Row) { Declaration = query.Location }
-        );
+        scope.Declare(new RowSymbol(query.Alias, alias, held.Row) { Declaration = query.Location });
 
         scope.Loop = LoopOf(stages, alias, held.Row);
         Count++;
@@ -825,12 +819,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     private bool IsSourceByName(QueryBlockModel query) =>
-        context
-            .Query.Body.Expressions
-            .Any(x =>
-                x is SubqueryExpression { ReadBy: not null } source
-                && source.Query.Location == query.Location
-            );
+        context.Query.Body.Expressions.Any(x =>
+            x is SubqueryExpression { ReadBy: not null } source
+            && source.Query.Location == query.Location
+        );
 
     // The order of rows that are not paged says nothing to what asks about all of them.
     internal static SelectBlock Unordered(SelectBlock block) =>

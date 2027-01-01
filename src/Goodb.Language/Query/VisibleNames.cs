@@ -25,6 +25,11 @@ internal sealed record VisibleNames(
     private static readonly ImmutableDictionary<string, GroupShapeRow> NoGroupShapes =
         ImmutableDictionary.Create<string, GroupShapeRow>(System.StringComparer.Ordinal);
 
+    /// <summary>
+    /// The rows of the <c>from</c> below, which a <c>let</c> before it does not read (107); said where one is named.
+    /// </summary>
+    public ImmutableHashSet<string> RowsBelow { get; init; } = ImmutableHashSet<string>.Empty;
+
     public static VisibleNames Empty { get; } = new(NoRows, NoLets, NoGroups, NoGroupShapes);
 
     public static VisibleNames Of(RowSymbol root) =>

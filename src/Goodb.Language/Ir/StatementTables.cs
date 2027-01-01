@@ -168,8 +168,7 @@ internal static class StatementTables
 
                 break;
             // What is held is visited with the statement that holds it.
-            case SingleRowSource
-            or HeldSource:
+            case SingleRowSource or HeldSource:
                 break;
             default:
                 throw new NotSupportedException(

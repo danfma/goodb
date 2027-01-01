@@ -132,7 +132,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public bool IsReadApart => _readsApart > 0;
 
     /// <summary>The names of the rows of the <c>from</c> that follows the <c>let</c> that is read, if any (107).</summary>
-    public IReadOnlyCollection<string> RowsBelow { get; set; } = [];
+    public IReadOnlyCollection<string> RowsBelow => _names.RowsBelow;
 
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
@@ -2149,8 +2149,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
         else
         {
-            var suggestion = ClosestName.To(name, NamesInScope()) is { } closest
-                ? $"; did you mean '{closest}'?"
+            var suggestion =
+                _names.Let(name) is not null
+                    ? $"; '{name}' is a 'let', and what stands here is a parameter or a number"
+                : ClosestName.To(name, NamesInScope()) is { } closest
+                    ? $"; did you mean '{closest}'?"
                 : string.Empty;
 
             Report(DiagnosticDescriptors.UnknownName, location, unit.Name, name, suggestion);

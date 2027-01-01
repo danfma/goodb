@@ -53,9 +53,8 @@ internal sealed class PlanningContext(
     public List<HeldBlock> Held { get; } = [];
 
     /// <summary>The queries that read rows that the statement holds (107).</summary>
-    public Dictionary<QueryBlockModel, HeldRows> HeldQueries { get; } = new(
-        ReferenceIdentity<QueryBlockModel>.Instance
-    );
+    public Dictionary<QueryBlockModel, HeldRows> HeldQueries { get; } =
+        new(ReferenceIdentity<QueryBlockModel>.Instance);
 
     /// <summary>The caller's values that must not be negative.</summary>
     public List<QueryParameter> NonNegative { get; } = [];

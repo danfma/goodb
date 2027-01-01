@@ -426,6 +426,13 @@ internal sealed class AggregatePlanner(
                 return null;
             }
 
+            if (scope.RowsBelow.Contains(path.Segments[0].Text))
+            {
+                scope.ReportUndeclared(path.Segments[0]);
+
+                return null;
+            }
+
             if (path.Segments.Count == 1)
             {
                 var name = path.Segments[0].Text;

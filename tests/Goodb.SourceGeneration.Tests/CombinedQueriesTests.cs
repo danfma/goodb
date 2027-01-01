@@ -186,10 +186,6 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         "query q() { from e in Payment also Refund select e }",
         "joins queries in parentheses"
     )]
-    [Arguments(
-        "query q() { let n = 1; from p in Payment select p }",
-        "only names a query in parentheses"
-    )]
     [Arguments("query q() { from p in Payment select { x = null } }", "'null'")]
     public async Task What_is_no_query_in_parentheses_is_refused(string unit, string message)
     {

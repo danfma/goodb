@@ -27,12 +27,7 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();
 
-        var clausePlanner = new ClausePlanner(
-            scope,
-            context,
-            stages,
-            context.UsesIn(query.Body)
-        )
+        var clausePlanner = new ClausePlanner(scope, context, stages, context.UsesIn(query.Body))
         {
             OuterNames = VisibleNames.Empty,
             RootAlias = SingleRowSource.AliasName,

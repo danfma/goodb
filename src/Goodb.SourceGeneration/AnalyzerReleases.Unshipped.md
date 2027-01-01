@@ -347,6 +347,6 @@ ORM698  | GoodbQL | Error    | 'or where' where no filter is left out
 ORM700  | GoodbQL | Error    | Function body that does more than compute
 ORM701  | GoodbQL | Error    | Function that calls itself
 ORM702  | GoodbQL | Error    | Function body of another type than its result
-ORM703  | GoodbQL | Error    | Argument that would be computed more than once
+ORM703  | GoodbQL | Error    | Value that would be computed more than once
 ORM704  | GoodbQL | Error    | Function call that becomes too large
 ORM699  | GoodbQL | Error    | Materialized view over a table with row level security

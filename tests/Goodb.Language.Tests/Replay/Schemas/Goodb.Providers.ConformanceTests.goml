@@ -3078,3 +3078,42 @@ create view ProbedInstant {
   from p in Probe
   select { p.id; at = datetime(p.day, p.time, p.zone); noon = datetime("2026-07-01", "12:00", p.zone) }
 }
+
+// Views (107).
+module nested_lets
+
+create function chance(): Double = postgres::"pg_catalog.random", sqlite::"random"
+
+create view Portion {
+  let total = sum(from i in Item select i.id)
+  from i in Item
+  select { i.id; total; rest = total - i.id }
+}
+
+create view Marked {
+  let mark = chance()
+  from i in Item
+  select { i.id; mark; again = mark }
+}
+
+create view MarkedTwice {
+  let rows = (from i in Item select { i.id; mark = chance() })
+  from e in rows also rows
+  select { e.id; e.mark }
+}
+
+create view MarkedWithin {
+  from o in Owner
+  select {
+    o.id
+    least = min(let mark = chance() from i in Item select mark)
+    most = max(let under = o.id + 1 from i in Item where i.id < under select i.id)
+  }
+}
+
+create @materialized view MarkedOnce {
+  let mark = chance()
+  from i in Item
+  select { i.id; mark }
+  rules { primary(id) }
+}

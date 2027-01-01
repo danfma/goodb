@@ -433,33 +433,7 @@ as is every form of this section in a `check`.
 
 ## Let
 
-`let name = value` names a value that every later clause, and the result, can read. A value that is read once is written
-where it is read. A value that is read twice or more is computed once for each row: `let id = new_id()`, which calls a
-function of the database and names no row, is another one in each row, and the same wherever the row reads it. A read in
-an aggregate, in a query in parentheses, or in the `order by` before a `skip`, `take` or `pick` counts as two, and so does
-an argument that the body of a function reads twice.
-
-A value that is computed once is computed before any `? :`, `??`, `&&` or `||` that reads it is judged. So a call that can
-fail, as the square root of a number that may be negative, belongs inside the branch and not in the `let`. After a `group`
-with no `skip`, `take` or `pick` between it and the `let`, a `let` is written where it is read, so `new_id()` would be
-another one at each place.
-
-This has a cost where the value calls a function of the database and names no row, as `let t = unaccent(text)` does for
-a parameter `text` and a declared `function unaccent`. `where o.name == t || o.note == t` cannot search the index of
-`name`. And a query in parentheses that reads nothing of the outer row runs again for each outer row, and not once.
-Write `unaccent(text)` in the condition itself, or pass the value ready as a parameter.
-
-In a query in parentheses, a `let` that is read twice or more, calls a function of the database and names no row is
-another one for each of its rows and for each row of the queries around it: ten customers with five rows each have
-fifty. A `let` of an inner query that reads a group around it by `count(g)` or `any(g)` alone counts as one that names
-no row. One that names a row, of that query or of one around it, is not tied to the other rows. One that names another
-`let` that is computed once counts as one that names a row. So a function that gives a new value each time may give the
-same one for several outer rows, or another one. The same holds for a `let` that is read once, and there an index over
-the function serves the condition. Such a function may also repeat between outer rows where the `let` follows a `group`
-in the parentheses with no `skip`, `take` or `pick` between them, as in
-`(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, and where it is called with no `let`.
-
-`let` of a collection or of a query in parentheses names the query, which is read where it is used.
+A `let` after `from` is one value for each row. A `let` before `from` is one value for the whole query.
 
 <!-- example:define customer_orders goql
 entity Customer {
@@ -490,6 +464,62 @@ query spent_within_limit() {
   select { name = c.name; left = c.limit - spent }
 }
 ```
+
+<!-- example:uses customer_orders -->
+```goql
+query share_of_the_day(day: Date) {
+  let total = sum(from o in Order where o.day == day select o.total)
+  from o in Order
+  where o.day == day
+  order by o.id
+  select { o.id; share = o.total / total }
+}
+```
+
+### Before `from`
+
+The value is a parameter, a value of the session, a literal, a call, an aggregate over a query of its own, an earlier `let`,
+or an expression of these. It reads no row of the `from` below it. Every clause and every query inside can read it, but
+`skip` and `take`, which need a parameter or a number. The rows of a query are not one value: write
+`max(from o in Order select o.day)`.
+
+- A function of the database is called at most once, and not at all when nothing reads the value. With
+  `let t = unaccent(text)` and a declared `function unaccent`, `where o.name == t` can search the index of `name`.
+- Of no rows, `count` and `sum` are 0. `average`, `min` and `max` are missing, so a comparison with one keeps no row.
+- **In parentheses**, as in `(let n = new_id() from o in c.orders select { o.id; n })`, it is one value for each row around
+  the parentheses, whether the query reads that row or not. So it is in `count(let n = … from …)`.
+- There is no place to compute a call once for each row around in a mutation, after a `group`, in the `on` of a `join`, in
+  a clause with `when`, or on a side of `? :`, `??`, `&&` or `||` that is not always computed. It is `ORM703` there. Name
+  the value with a `let` after the `from` around, or pass it as a parameter.
+
+`let` of a query in parentheses names its rows. They are read where the name is used, with the SQL that the query would
+have there. A query that calls a function of the database and is read more than once has its rows once, so a
+`tag = new_id()` of it is the same in every place. This has a cost: a filter outside of the named query reads all its rows,
+with no index. Write the filter inside the parentheses. One that stands in a loop, as after the outer `from`, cannot be held
+so: it is `ORM703` when it is read more than once. Name it before the main `from`, or read it once.
+
+On SQLite, a `now()` inside of a named query or an aggregate that is computed once may be some milliseconds later than
+another `now()` of the statement. `let at = now()` is the same everywhere.
+
+### After `from`
+
+A value that is read once is written where it is read. One that is read twice or more is computed once for each row:
+`let id = new_id()` is another one in each row, and the same wherever the row reads it. A read in an aggregate, in a query in
+parentheses, or in the `order by` before a `skip`, `take` or `pick` counts as two, and so does an argument that the body of
+a function reads twice.
+
+- It is computed before any `? :`, `??`, `&&` or `||` that reads it is judged. So a call that can fail, as the square root
+  of a number that may be negative, belongs inside the branch and not in the `let`.
+- A call that names no row, as `unaccent(text)`, is made again for each row, and no index serves a condition with it. Write
+  that `let` before `from`.
+- After a `group` with no `skip`, `take` or `pick` between it and the `let`, it is written where it is read, so `new_id()`
+  would be another one at each place.
+- In a query in parentheses, one that is read twice or more, calls a function of the database and names no row is another
+  one for each of its rows and for each row of the queries around it: ten customers with five rows each have fifty. One that
+  reads a group around it by `count(g)` or `any(g)` alone counts as one that names no row.
+- One that names a row, or another `let` that is computed once, is not tied to the other rows. So a function that gives a new
+  value each time may give the same one for several outer rows. The same holds for a `let` that is read once, for one that
+  follows a `group` in the parentheses with no `skip`, `take` or `pick` between them, and for a call with no `let`.
 
 ## Queries In Parentheses
 
@@ -599,7 +629,7 @@ the same day than the longer form does. Nor is it the same where a clause after 
 where a name of it is read. A source joins at most 64 queries, and those of one unit are at most 256. The rows are of no table, so
 they are not locked (`ORM491`).
 
-A `let` before `from` gives a query a name, and nothing else is written there. The SQL is the same:
+A `let` before `from` can give each query a name, and the SQL is the same:
 
 <!-- example:uses payments -->
 ```goql

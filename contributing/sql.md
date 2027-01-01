@@ -52,6 +52,14 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   it is computed once for all the rows. A new clause that cannot take a `ComputeJoin` has to leave `Computed` out of its
   scope, and the call is then `ORM703` ([103](../specs/103-functions-in-goodbql/spec.md)).
 
+- A `let` before `from` ([107](../specs/107-let-before-from/spec.md)) is planned by `LetsBeforePlanner`, in the names of the place
+  around its query and never in those of its rows. What has to be one value is a `HeldBlock` of the statement (`PlanningContext.Held`), a
+  materialized `WITH`, and is read as a `HeldValueExpr`; the rows of a named query are read from a `HeldSource` (`HeldQueryPlanner`).
+  Their names begin with `$`, since a `WITH` with the name of a table would hide it. In a loop nothing is held: PostgreSQL gives
+  one value for all the outer rows there, and SQLite several inside one. The value is a `ComputeJoin` of the loop around.
+- `LetUses` counts the places that read a name, once for each place of the SQL. A place inside a loop which the `let` is outside of
+  counts as two.
+
 ## Columns, types and casts
 
 - `ColumnTypeTable` is the one place that says the column of a type. A column of another type (`@postgres::column_type`)

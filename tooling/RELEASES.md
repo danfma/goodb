@@ -73,6 +73,19 @@
 - `==` in a `where` does not change, nor does `matched by` over any other key. A reference, a `Map` key and `GetAsync` go on not relying on it.
 - A list with `else update` or `else keep` that leaves a member of such a key out is `ORM582`; write `= null`.
 
+### Language — a `let` before `from` is one value for the whole query (107, #319)
+
+- `let batch = new_id()` or `let total = sum(from s in Sale …)` before `from` is one value for the whole query, which every clause and
+  every query inside reads. A function of the database is called at most once, and its value can be searched in an index. It was a
+  syntax error, save for a query in parentheses. A `let` after `from` is one value for each row, as before.
+- In parentheses, `(let n = new_id() from o in c.orders …)` and `count(let n = … from …)`, it is one value for each row around them.
+  Where a call has no place to be computed so, it is `ORM703`.
+- A `view` has it too. A value that calls a function is a new one in each statement, and with `@materialized` in each `refresh`.
+- **Break**: a named query that calls a function of the database and is read more than once has its rows once.
+  `let rows = (from s in Sale select { s.id; tag = new_id() })` gave other tags at each place. A filter outside of its
+  parentheses now reads all its rows: write it inside. The SQL of any other query is the same.
+- **Break**: such a query after the outer `from`, read more than once, is `ORM703`. Name it before the main `from`, or read it once.
+
 ### Language — functions that give nothing, called alone in a mutation (110, #295)
 
 - `function lock_key(key: Long) = "lock_key"`, without a type before `=`, declares a function of the database that gives nothing. It was a

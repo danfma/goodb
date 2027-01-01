@@ -278,10 +278,7 @@ internal sealed record PlannedQueryRows(
         Rows.Stages.Assemble(
             Rows.Table,
             Rows.Alias,
-            new Selection([.. members.Select(Item)], Joins, [])
-            {
-                Distinct = Query.Select.Distinct,
-            }
+            new Selection([.. members.Select(Item)], Joins, []) { Distinct = Query.Select.Distinct }
         );
 
     private ExpressionItem Item(PropertyModel member)

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
@@ -23,8 +25,8 @@ internal sealed class LetsBeforePlanner(
             return;
         }
 
-        var below = scope.RowsBelow;
-        scope.RowsBelow = RowsOf(block);
+        var below = scope.Capture().RowsBelow;
+        scope.Use(scope.Capture() with { RowsBelow = RowsOf(block) });
 
         foreach (var let in block.LetsBefore)
         {
@@ -34,7 +36,7 @@ internal sealed class LetsBeforePlanner(
             );
         }
 
-        scope.RowsBelow = below;
+        scope.Use(scope.Capture() with { RowsBelow = below });
     }
 
     /// <summary>The name of a collection, whose rows are held where they would be computed again and may be others.</summary>
@@ -101,18 +103,6 @@ internal sealed class LetsBeforePlanner(
         };
     }
 
-    private static HashSet<string> RowsOf(QueryBlockModel block)
-    {
-        var rows = new HashSet<string> { block.Alias };
-
-        foreach (var clause in block.Clauses)
-        {
-            if (clause is JoinClause join)
-            {
-                rows.Add(join.Alias);
-            }
-        }
-
-        return rows;
-    }
+    private static ImmutableHashSet<string> RowsOf(QueryBlockModel block) =>
+        [block.Alias, .. block.Clauses.OfType<JoinClause>().Select(x => x.Alias)];
 }

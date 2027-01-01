@@ -13,11 +13,7 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Name">The name that the statement holds them by.</param>
 /// <param name="Row">What one of them is.</param>
 /// <param name="Order">The order that the query gives them, whose columns have no alias yet.</param>
-internal sealed record HeldRows(
-    string Name,
-    CatalogEntity Row,
-    IReadOnlyList<SqlOrderExpr> Order
-)
+internal sealed record HeldRows(string Name, CatalogEntity Row, IReadOnlyList<SqlOrderExpr> Order)
 {
     public IReadOnlyList<SqlOrderExpr> OrderOf(string alias) =>
         [.. Order.Select(x => x with { Expr = (ColumnExpr)x.Expr with { Alias = alias } })];
@@ -213,7 +209,10 @@ internal sealed class HeldQueryPlanner(
     }
 
     // Each column is kept as the type that it is read as.
-    private static SelectBlock Converted(SelectBlock block, IReadOnlyList<CombinedColumn> columns) =>
+    private static SelectBlock Converted(
+        SelectBlock block,
+        IReadOnlyList<CombinedColumn> columns
+    ) =>
         new(
             new CombinedSource(
                 new EquatableArray<SelectBlock>([block]),
@@ -229,10 +228,7 @@ internal sealed class HeldQueryPlanner(
         );
 
     // What the query selects, read from the rows that hold it.
-    private static SelectModel Reading(
-        QueryBlockModel query,
-        IReadOnlyList<PropertyModel> members
-    )
+    private static SelectModel Reading(QueryBlockModel query, IReadOnlyList<PropertyModel> members)
     {
         var select = query.Select;
 

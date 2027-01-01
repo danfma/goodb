@@ -860,7 +860,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         if (block.From is BlockSource { IsMaterialized: true } materialized)
         {
-            composer.Append((followsHeld ? string.Empty : "WITH ") + Quote(StepName(block)) + " AS MATERIALIZED (");
+            composer.Append(
+                (followsHeld ? string.Empty : "WITH ")
+                    + Quote(StepName(block))
+                    + " AS MATERIALIZED ("
+            );
             ComposeBlock(composer, materialized.Block, numbered);
             composer.Append(") ");
         }

@@ -146,9 +146,7 @@ internal sealed class FunctionCalls
 
     /// <summary>The calls that the function writes.</summary>
     public static IEnumerable<FunctionExpression> In(FunctionInModule function) =>
-        Written(function)
-            .SelectMany(x => x.DescendantsAndSelf())
-            .OfType<FunctionExpression>();
+        Written(function).SelectMany(x => x.DescendantsAndSelf()).OfType<FunctionExpression>();
 
     private static IEnumerable<Expression> Written(FunctionInModule declared)
     {

@@ -916,6 +916,11 @@ query large_orders(least: Decimal) {
 - Its query takes no parameters and no value of the session, and no `into`. Each thing that it selects has a name, and is a value or
   a reference: no nested object, no collection. An `order by` needs a `take` or a `pick` after it. What breaks a rule is `ORM688`.
 - A view may read other views, of other modules too, and never itself.
+- A [`let` before its `from`](shapes-joins-and-subqueries.md#let) is one value for all its rows. One that calls no function of the
+  database is written in each place that reads it, also when it reads rows: PostgreSQL then merges the view into the query that
+  reads it, and two places may compute it twice. One that calls a function is computed once for each place of a statement that
+  reads the view, and again in the next statement. PostgreSQL does not merge such a view, so a join for a few rows reads all the
+  rows of the view.
 - It has no key and no table. It is not written to, and no member of an entity refers to it (`ORM689`).
 - On PostgreSQL every view is made `WITH (security_invoker = true)`, so the policies of the tables under it hold for who reads. Such
   a unit needs the values of the session that it would need over the tables, and the role needs `SELECT` on the view and on what the
@@ -964,6 +969,8 @@ mutation refresh_customer_totals() {
   with a policy is refused, through other views too (`ORM688`), and the database is asked for row level security that the schema does not say before the view is
   made, at the end of every migration, and when `EnsureCreated` finds the view there (`ORM699`).
 - It takes no `now()`, which would be the time of the last `refresh`.
+- A `let` before its `from` that calls a function of the database has the value of the last `refresh`. On SQLite it is another one
+  in each statement.
 - It is made with its rows, which takes as long as its query does.
 
 ## Lists And Explicit Streams (`stream query`)

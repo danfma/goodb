@@ -64,12 +64,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();
 
-        var planner = new ClausePlanner(
-            scope,
-            context,
-            stages,
-            uses
-        )
+        var planner = new ClausePlanner(scope, context, stages, uses)
         {
             OuterNames = named,
             RootAlias = query.Alias,

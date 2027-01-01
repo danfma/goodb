@@ -1,0 +1,202 @@
+# Feature 107: a `let` before `from` is one value for the whole query, and in parentheses one for each row around them.
+module nested_lets
+
+# What it gives is another value at each call, on both databases.
+function chance(): Double = postgres::"pg_catalog.random", sqlite::"random"
+
+query one_value() {
+  let n = next_number()
+  from i in Item
+  where i.id < n + 100
+  order by i.id
+  select {
+    i.id
+    n
+    spots = (from s in Spot where s.line < n + 100 select { s.line; n })
+    of_owners = max(from o in Owner select n + o.id - o.id)
+  }
+}
+
+query never_read() { let n = next_number(); from i in Item select { i.id } }
+
+query read_by_a_condition_that_may_be_left_out(over: Int?) {
+  let n = next_number()
+  from i in Item
+  where i.id + n > over when over
+  select { i.id }
+}
+
+query one_of_another() {
+  let n = next_number()
+  let m = next_after(7)
+  let both = n + m
+  from i in Item
+  select { i.id; n; m; both }
+}
+
+query after_group() {
+  let n = next_number()
+  let total = sum(from i in Item select i.id)
+  from i in Item
+  group i by owner = i.owner.id into g
+  where sum(g.each.id) < total
+  order by g.owner
+  select { g.owner; n; part = sum(g.each.id); total }
+}
+
+query after_page_and_pick() {
+  let n = next_number()
+  from i in Item
+  order by i.id
+  pick 1 per i.owner.id
+  order by i.id
+  take 3
+  select { i.id; n; again = n }
+}
+
+query of_a_source() {
+  let n = next_number()
+  from e in (from i in Item select { i.id; n }) also (let m = next_number() from s in Spot select { id = s.line; n = m })
+  select e
+}
+
+stream query streamed() { let n = next_number(); from i in Item select { i.id; n } }
+
+query of_no_rows() {
+  let count_of = count(from i in Item where i.id > 99)
+  let sum_of = sum(from i in Item where i.id > 99 select i.id)
+  let most = max(from i in Item where i.id > 99 select i.id)
+  from o in Owner
+  order by o.id
+  select { o.id; count_of; sum_of; most; kept = count(from i in Item where i.id > most) }
+}
+
+# In parentheses: one for each row around them.
+
+query for_each_owner() {
+  from o in Owner
+  select { o.id; rows = (let n = next_number() from i in Item select { i.id; n; again = n }) }
+}
+
+query for_each_owner_that_it_reads() {
+  from o in Owner
+  select { o.id; rows = (let n = next_after(o.id) from i in o.items select { i.id; n; again = n }) }
+}
+
+query for_each_pair() {
+  from o in Owner
+  join s in Spot on s.line > o.id - 10
+  select { o.id; rows = (let n = next_number() from i in Item select { i.id; n }) }
+}
+
+query for_each_owner_in_a_sum() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = sum(let n = next_number() from i in Item select n) }
+}
+
+query for_each_owner_kept() {
+  from o in Owner
+  where sum(let n = next_number() from i in Item select n) > o.id - o.id + 5
+  select { o.id }
+}
+
+query for_each_row_of_two_loops() {
+  from o in Owner
+  select { o.id; rows = (from s in Spot select { s.line; n = max(let n = next_number() from i in Item select n + i.id - i.id) }) }
+}
+
+query in_place_in_parentheses() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(let own = o.id + 1 from i in Item where i.id < own) }
+}
+
+# A named query that is read more than once has its rows once.
+
+query rows_twice() {
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  from e in rows also rows
+  select e
+}
+
+query rows_in_a_loop() {
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  from o in Owner
+  select { o.id; rows }
+}
+
+query rows_read_once() {
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  from e in rows
+  select e
+}
+
+query rows_without_from() {
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  select { rows; again = rows; most = max(rows.each.tag); n = count(rows) }
+}
+
+query rows_of_a_page() {
+  let rows = (from i in Item order by i.id descending take 3 select { i.id; tag = next_number() })
+  from o in Owner
+  order by o.id
+  select { o.id; rows; values = (from r in rows order by r.id select r.tag) }
+}
+
+query rows_of_one_value() {
+  let tags = (from i in Item select next_number())
+  from o in Owner
+  select { o.id; tags; n = count(tags) }
+}
+
+query rows_of_an_entity() {
+  let late = (from i in Item order by next_after(i.id) descending take 2 select i)
+  from o in Owner
+  select { o.id; n = count(late); ids = sum(late.each.id) }
+}
+
+# What a view keeps.
+
+view Portion {
+  let total = sum(from i in Item select i.id)
+  from i in Item
+  select { i.id; total; rest = total - i.id }
+}
+
+view Marked {
+  let mark = chance()
+  from i in Item
+  select { i.id; mark; again = mark }
+}
+
+view MarkedTwice {
+  let rows = (from i in Item select { i.id; mark = chance() })
+  from e in rows also rows
+  select { e.id; e.mark }
+}
+
+view MarkedWithin {
+  from o in Owner
+  select {
+    o.id
+    least = min(let mark = chance() from i in Item select mark)
+    most = max(let under = o.id + 1 from i in Item where i.id < under select i.id)
+  }
+}
+
+@materialized
+view MarkedOnce {
+  let mark = chance()
+  from i in Item
+  select { i.id; mark }
+  rules { primary(id) }
+}
+
+query portions() { from p in Portion order by p.id select p }
+query portions_of(first: Int) { from p in Portion where p.id == first select p }
+query marked() { from m in Marked order by m.id select m }
+query marked_twice() { from m in MarkedTwice order by m.id select m }
+query marked_within() { from m in MarkedWithin order by m.id select m }
+query marked_once() { from m in MarkedOnce order by m.id select m }
+mutation read_marked_once_again() { refresh MarkedOnce }

@@ -134,7 +134,12 @@ internal sealed class LetUses
         var once = System.Math.Min(count, 1);
         var isRows = let.NamesCollection;
 
-        Count(let.Expressions, _reads, let.Value.ReadsCollection ? count : once, readsSourceOnce: false);
+        Count(
+            let.Expressions,
+            _reads,
+            let.Value.ReadsCollection ? count : once,
+            readsSourceOnce: false
+        );
 
         Count(
             let.Expressions,
