@@ -2579,7 +2579,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         var problem = isBound
-            ? $"and a page has no missing bound; to leave the clause out without it, write 'when {name}'"
+            ? $"and a page has no missing bound; {WayToBoundAPage(name)}"
             : $"and a missing value is neither compared nor searched for; give it one with '??'{OtherWaysToRead(name)}";
 
         InvalidWithoutWhen(name, location, $"'{name}' may be missing, {problem}");
@@ -2601,6 +2601,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ? condition
             : $"{condition}, or, to leave a filter of a query out, write 'when {name}'";
     }
+
+    // A write has no 'when', and neither has a query inside it (104, 112).
+    private string WayToBoundAPage(string name) =>
+        unit.TakesRecords
+            ? "declare it without '?'"
+            : $"to leave the clause out without it, write 'when {name}'";
 
     private Operand? RefuseMissingList(ParameterExpression parameter)
     {

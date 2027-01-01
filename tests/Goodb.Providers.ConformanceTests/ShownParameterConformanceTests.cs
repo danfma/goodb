@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Shown;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -74,20 +75,20 @@ public sealed class ShownParameterConformanceTests
 
         await using var session = await Filled(harness);
 
-        await Assert.That(await Ranks(session, null, null)).IsEquivalentTo([2, 2, 2]);
+        await Assert.That(await Ranks(session, null, null)).IsEqualTo("1:2 2:2 3:2");
 
-        await Assert.That(await Ranks(session, Ana, null)).IsEquivalentTo([0, 2, 2]);
+        await Assert.That(await Ranks(session, Ana, null)).IsEqualTo("1:0 2:2 3:2");
 
-        await Assert.That(await Ranks(session, null, "b")).IsEquivalentTo([2, 1, 2]);
+        await Assert.That(await Ranks(session, null, "b")).IsEqualTo("1:2 2:1 3:2");
 
-        await Assert.That(await Ranks(session, Ana, "b")).IsEquivalentTo([0, 1, 2]);
+        await Assert.That(await Ranks(session, Ana, "b")).IsEqualTo("1:0 2:1 3:2");
 
         // The value is there whatever is given, so that C# has an 'int' and no 'int?'.
         var stored = await session.SizesOr(null).Select(x => x.Size).ToArrayAsync();
 
         var given = await session.SizesOr(9).Select(x => x.Size).ToArrayAsync();
 
-        await Assert.That(stored).IsEquivalentTo([10, 20, 30]);
+        await Assert.That(stored).IsEquivalentTo([10, 20, 30], CollectionOrdering.Matching);
 
         await Assert.That(given).IsEquivalentTo([9, 9, 9]);
     }
@@ -277,6 +278,68 @@ public sealed class ShownParameterConformanceTests
         await Assert.That(zero.Select(x => $"{x.Id}{x.Label}")).IsEquivalentTo(["2zero"]);
     }
 
+    // A missing key is sent as some value of its type, which here is a key of the first row.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_missing_key_finds_no_key_that_is_stored(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await using var session = await WithKeys(harness);
+
+        await Assert
+            .That(await Keyed(session, null, null))
+            .IsEqualTo("1:False none False none|2:False none False none|3:False none False none");
+
+        await Assert.That(await Ids(session.WithCode(null).Select(x => x.Id))).IsEqualTo("");
+
+        await Assert.That(await Ids(session.WithTime(null).Select(x => x.Id))).IsEqualTo("");
+
+        await Assert
+            .That(await Ids(session.WithCodeOrAll(null).Select(x => x.Id)))
+            .IsEqualTo("1 2 3");
+
+        await Assert
+            .That(await Ids(session.WithTimeOrAll(null).Select(x => x.Id)))
+            .IsEqualTo("1 2 3");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_key_that_is_given_finds_its_own(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await using var session = await WithKeys(harness);
+
+        // What is sent for a missing key is found as any other where it is given.
+        await Assert
+            .That(await Keyed(session, Guid.Empty, DateTime.UnixEpoch))
+            .IsEqualTo("1:True empty True epoch|2:False  False |3:False  False ");
+
+        await Assert
+            .That(await Keyed(session, Ana, Instant))
+            .IsEqualTo("1:False  False |2:True ana True instant|3:False  False ");
+
+        await Assert.That(await Ids(session.WithCode(Guid.Empty).Select(x => x.Id))).IsEqualTo("1");
+
+        await Assert.That(await Ids(session.WithCode(Ana).Select(x => x.Id))).IsEqualTo("2");
+
+        await Assert.That(await Ids(session.WithCodeOrAll(Ana).Select(x => x.Id))).IsEqualTo("2");
+
+        await Assert
+            .That(await Ids(session.WithTime(DateTime.UnixEpoch).Select(x => x.Id)))
+            .IsEqualTo("1");
+
+        await Assert.That(await Ids(session.WithTime(Instant).Select(x => x.Id))).IsEqualTo("2");
+
+        await Assert
+            .That(await Ids(session.WithTimeOrAll(Instant).Select(x => x.Id)))
+            .IsEqualTo("2");
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
@@ -404,6 +467,31 @@ public sealed class ShownParameterConformanceTests
         return session;
     }
 
+    private static async Task<ISession> WithKeys(ProviderHarness harness)
+    {
+        var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddKeyed(
+            1,
+            new Dictionary<Guid, string> { [Guid.Empty] = "empty" },
+            new Dictionary<DateTime, string> { [DateTime.UnixEpoch] = "epoch" }
+        );
+
+        await session.AddKeyed(
+            2,
+            new Dictionary<Guid, string> { [Ana] = "ana" },
+            new Dictionary<DateTime, string> { [Instant] = "instant" }
+        );
+
+        await session.AddKeyed(
+            3,
+            new Dictionary<Guid, string>(),
+            new Dictionary<DateTime, string>()
+        );
+
+        return session;
+    }
+
     private static async Task AddEntries(ISession session)
     {
         await session.AddEntry(
@@ -443,8 +531,24 @@ public sealed class ShownParameterConformanceTests
         );
     }
 
-    private static async Task<int[]> Ranks(ISession session, Guid? owner, string? hash) =>
-        await session.ByPriority(owner, hash).Select(x => x.Rank).ToArrayAsync();
+    // Each row with its rank, as 'id:rank'.
+    private static async Task<string> Ranks(ISession session, Guid? owner, string? hash) =>
+        string.Join(
+            " ",
+            await session.ByPriority(owner, hash).Select(x => $"{x.Id}:{x.Rank}").ToArrayAsync()
+        );
+
+    private static async Task<string> Keyed(ISession session, Guid? code, DateTime? time) =>
+        string.Join(
+            "|",
+            await session
+                .Keyed(code, time)
+                .Select(x => $"{x.Id}:{x.HasCode} {x.OfCode} {x.HasTime} {x.OfTime}")
+                .ToArrayAsync()
+        );
+
+    private static async Task<string> Ids(IAsyncEnumerable<int> ids) =>
+        string.Join(" ", await ids.ToArrayAsync());
 
     private static async Task<int[]> Sizes(ISession session) =>
         await session.SizesOr(null).Select(x => x.Size).ToArrayAsync();

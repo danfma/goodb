@@ -19,6 +19,13 @@ entity Mark {
   size: Int
 }
 
+# A key may be the very value that is sent in place of a missing one.
+entity Keyed {
+  id: Int @primary
+  codes: Map<Uuid, String>
+  times: Map<DateTime, String>
+}
+
 function is_of(value: Int, asked: Int?) { asked is not null && value == asked }
 
 mutation add_entry(
@@ -32,6 +39,10 @@ mutation add_entry(
 }
 
 mutation add_mark(id: Int, entry: Int, size: Int) { insert Mark m { m.id = id; m.entry.id = entry; m.size = size } }
+
+mutation add_keyed(id: Int, codes: Map<Uuid, String>, times: Map<DateTime, String>) {
+  insert Keyed k { k.id = id; k.codes = codes; k.times = times }
+}
 
 # A value that is asked for and read nowhere else, whose type only the statement can say.
 stream query asked(
@@ -120,6 +131,34 @@ stream query labelled(key: Int?) {
   where key is null || has_key(e.labels, key)
   order by e.id
   select { e.id; label = key is not null ? e.labels[key] : "all" }
+}
+
+stream query keyed(code: Uuid?, time: DateTime?) {
+  from k in Keyed
+  order by k.id
+  select {
+    k.id
+    has_code = code is not null && has_key(k.codes, code)
+    of_code = code is not null ? k.codes[code] : "none"
+    has_time = time is not null && has_key(k.times, time)
+    of_time = time is not null ? k.times[time] : "none"
+  }
+}
+
+stream query with_code(code: Uuid?) {
+  from k in Keyed where code is not null && has_key(k.codes, code) order by k.id select { k.id }
+}
+
+stream query with_code_or_all(code: Uuid?) {
+  from k in Keyed where code is null || has_key(k.codes, code) order by k.id select { k.id }
+}
+
+stream query with_time(time: DateTime?) {
+  from k in Keyed where time is not null && has_key(k.times, time) order by k.id select { k.id }
+}
+
+stream query with_time_or_all(time: DateTime?) {
+  from k in Keyed where time is null || has_key(k.times, time) order by k.id select { k.id }
 }
 
 stream query marks_of(entry: Entry?) {

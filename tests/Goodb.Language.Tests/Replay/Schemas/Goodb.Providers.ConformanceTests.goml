@@ -3303,4 +3303,5 @@ create entity Entry {
   id: Int @primary; hash: String; owner: Uuid?; size: Int; price: Decimal; at: DateTime; wall: LocalDateTime; day: Date
   labels: Map<Int, String>
 }
+create entity Keyed { id: Int @primary; codes: Map<Uuid, String>; times: Map<DateTime, String> }
 create entity Mark { id: Int @primary; entry: Entry; size: Int }

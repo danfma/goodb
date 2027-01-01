@@ -54,7 +54,8 @@ public sealed partial class CompletionAcceptanceTests
     // corrects it takes its lines away. They have no offset, which any change above them in the file would move.
     private static readonly string[] KnownRefusals =
     [
-        // What follows a '.' is offered whatever the argument takes.
+        // What follows a '.' is offered whatever the argument takes. It was so before #423, whose schema only moved the
+        // draw to this place.
         "ORM065 [Property time] tests/Goodb.Providers.ConformanceTests/schema/passes.goql 'datetime' takes a Date as its first argument, not a Time",
     ];
 

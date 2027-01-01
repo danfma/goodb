@@ -32,7 +32,7 @@
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
-    "source": "57687c8c706a41260a1738f772b493322c879d77a42d202f801243c6e0811a7b",
+    "source": "fb5b63c98201c9e7a88fe44cfbd48dd7c3de9d561184dc9e8d38e7eb4466a9c4",
     "code": "d127a60e92a6b7fe2e8362699744169e9be434c206405ec324e3249f6f3d4ebe"
   },
   "guides/naming-and-generated-code.md": {
@@ -44,8 +44,8 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "2bb9ce5e9a57618c2d225a393589e6f9eb58af79d046c9aa3a45cca9a7cb5d28",
-    "code": "d5cf4a2989a36466dfc7445b6ae60538e90e8c13b09925029aea2bdbfaae08ca"
+    "source": "2b6f00741f064fca5d7781694aea7fa66baa1b77fa0ad163af447ff09311ca0e",
+    "code": "f38c1d624e74e2e1fc0825493a175bcac02d84de1a6f92d534457568ebd98e82"
   },
   "guides/references-and-collections.md": {
     "source": "303d7f5605f5b66a7f5619d9a5765b44c9878da1c703d858ed9cd15d9b9f8f8a",

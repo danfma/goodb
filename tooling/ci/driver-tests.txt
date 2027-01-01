@@ -59,6 +59,7 @@ ExplicitStreamsConformanceTests
 RowLockConformanceTests
 LoggingConformanceTests
 ExtensionConformanceTests
+ShownParameterConformanceTests
 
 # Migrations over the driver
 MigrationApplierConformanceTests

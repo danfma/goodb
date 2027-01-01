@@ -230,10 +230,12 @@ public sealed class ShownParameterTests
     [Arguments("String")]
     [Arguments("DateTime")]
     [Arguments("LocalDateTime")]
+    [Arguments("Code")]
     public async Task A_list_takes_it(string element)
     {
         var units =
-            $"entity Box {{ id: Int @primary; value: {element} }}\n"
+            "scalar Code extending String\n"
+            + $"entity Box {{ id: Int @primary; value: {element} }}\n"
             + $"query q(p: List<{element}>? = null) {{ from b in Box where p is not null && b.value in p select b }}\n"
             + $"query r(p: List<{element}>? = null) {{ from b in Box where p is null || b.value not in p select b }}\n"
             + $"query s(p: List<{element}>? = null) {{ from b in Box select {{ b.id; given = p is not null }} }}";
@@ -364,6 +366,22 @@ public sealed class ShownParameterTests
         await Assert.That(ofQuery).Contains("write 'when p'");
         await Assert.That(ofWrite).Contains("'p is not null && …'");
         await Assert.That(ofWrite).DoesNotContain("when p");
+
+        // The bound of a page has no other way in a write than a parameter that is always there.
+        string[] pagesOfWrites =
+        [
+            "update Job j where j.status == \"ready\" take p set { j.status = \"running\" }",
+            "delete Article a where any(from t in a.tags order by t.id take p)",
+        ];
+
+        foreach (var write in pagesOfWrites)
+        {
+            var ofPage = JudgedWrite("p: Int?", write).Single();
+
+            await Assert.That(ofPage).Contains("declare it without '?'");
+            await Assert.That(ofPage).DoesNotContain("when p");
+            await Assert.That(JudgedWrite("p: Int", write)).IsEmpty();
+        }
     }
 
     private static string[] Judged(string parameters, string condition) =>
@@ -372,7 +390,10 @@ public sealed class ShownParameterTests
         );
 
     private static string[] JudgedInADelete(string parameters, string condition) =>
+        JudgedWrite(parameters, $"delete Article a where {condition}");
+
+    private static string[] JudgedWrite(string parameters, string write) =>
         UnitRun.Diagnostics(
-            $"{Functions}mutation m({parameters}) {{ delete Article a where {condition} }}"
+            $"{Functions}entity Job {{ id: Int @primary; status: String }}\nmutation m({parameters}) {{ {write} }}"
         );
 }
