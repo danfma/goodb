@@ -20,6 +20,7 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql:rate:value:variable:
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql:revenue:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:count:value:variable:2
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:pages:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/tallies.goql:asked:value:variable:4
 
 # A name after 'in' that a 'let' gave: TextMate takes it for a member that is a collection of values.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql:written:value:property:1
