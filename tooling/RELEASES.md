@@ -7,7 +7,7 @@
 - On PostgreSQL a query in parentheses ran several times for each row, up to seven, where it stands in
   a `Decimal` that is computed, as `sum(from b in Booking … select b.total)` or `r.limit - sum(…)`;
   a text that is read as another type, as `max(from …) as Int`; the choice of the `Json` that a key is read from, or of the
-  `DateTime` collection that an item of a nested query gives; or the zone of `in zone`. It runs once now, and the rows are
+  `DateTime` collection that an item of a nested query gives; the `Map` whose keys are counted; or the zone of `in zone`. It runs once now, and the rows are
   the same. SQLite ran it once already.
 - Two cases are as they were: a value that reads a member of a view, or of a query in `from`, which holds the query, and the argument
   of `average(from … select …)`, which is in the sum and in the count.

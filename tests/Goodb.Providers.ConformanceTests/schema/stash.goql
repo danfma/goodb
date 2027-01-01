@@ -300,3 +300,11 @@ query shelves_with_chosen_instants() {
     )
   }
 }
+
+# A query chooses the map, whose keys are counted (#369).
+query chosen_title_counts() {
+  from c in Crate
+  let titles = any(from o in Note where o.crate.id == c.id) ? c.titles : c.titles
+  order by c.id
+  select { c.id; value = count(titles) }
+}

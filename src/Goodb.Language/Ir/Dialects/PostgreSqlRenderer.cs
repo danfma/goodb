@@ -777,14 +777,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 + TypeName(GoodbType.From(collection.Element))
                 + ")])",
             CollectionQuestion.ContainsKey => "(" + column + " ? CAST(" + sought + " AS text))",
-            _ when collection.IsMap => "CASE WHEN "
-                + column
-                + " IS NOT NULL THEN CAST((SELECT count(*) FROM jsonb_object_keys("
-                + column
-                + ")) AS integer) END",
+            _ when collection.IsMap => ReadOnce(question.Column, column, CountedKeys),
             _ => "cardinality(" + column + ")",
         };
     }
+
+    private static string CountedKeys(string map) =>
+        "CASE WHEN "
+        + map
+        + " IS NOT NULL THEN CAST((SELECT count(*) FROM jsonb_object_keys("
+        + map
+        + ")) AS integer) END";
 
     // Each is one expression over the stored column, which an update that waited for another computes again from the
     // row that the other left, so neither loses the items of the other.

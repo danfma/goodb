@@ -36,6 +36,7 @@ public sealed class QueryReadOnceConformanceTests
         ["let"] = async x => await x.CustomersWithSumReadTwice(),
         ["zone"] = async x => await x.TimesInZoneOfAQuery(),
         ["instants"] = async x => await x.ShelvesWithChosenInstants(),
+        ["map"] = async x => await x.ChosenTitleCounts(),
         ["document"] = async x => await x.ChosenDocument(),
     };
 
@@ -51,6 +52,7 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("let")]
     [Arguments("zone")]
     [Arguments("instants")]
+    [Arguments("map")]
     [Arguments("suffix")]
     [Arguments("document")]
     public async Task PostgreSql_plans_the_query_once(string value)
@@ -87,6 +89,7 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("whole")]
     [Arguments("zone")]
     [Arguments("instants")]
+    [Arguments("map")]
     [Arguments("document")]
     public async Task Sqlite_plans_the_query_once(string value)
     {
@@ -258,5 +261,43 @@ public sealed class QueryReadOnceConformanceTests
 
         await Assert.That(read.Select(x => x.Year).SequenceEqual([2026, 2025])).IsTrue();
         await Assert.That(read[0].Hour).IsEqualTo(3);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_aggregate_is_in_the_zone_that_a_query_gives(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var noon = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var wall = new DateTime(2000, 1, 1);
+        var day = new DateOnly(2026, 1, 15);
+        await session.AddSale(1, noon, "Asia/Kolkata", wall, null, day, null, 1m);
+        await session.AddSale(2, noon.AddHours(1), null, wall, null, day, null, 1m);
+
+        var rows = await session.LastTimesInZoneOfAQuery();
+
+        await Assert
+            .That(rows.Single().Value?.ToString("HH:mm", CultureInfo.InvariantCulture))
+            .IsEqualTo("18:30");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_keys_of_a_map_that_a_query_chooses_are_counted(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddShelf(1);
+        await session.AddCrate(1, 1);
+        var table = provider == "postgres" ? "stash.crate" : "\"stash.crate\"";
+
+        await harness.ExecuteAsync($"UPDATE {table} SET titles = '{{\"a\":\"x\",\"b\":\"y\"}}'");
+
+        var rows = await session.ChosenTitleCounts();
+
+        await Assert.That(rows.Single().Value).IsEqualTo(2);
     }
 }

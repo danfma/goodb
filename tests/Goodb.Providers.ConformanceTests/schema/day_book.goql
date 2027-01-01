@@ -157,3 +157,12 @@ query times_in_zone_of_a_query() {
   order by s.id
   select { s.id; value = s.sold_at in zone tz }
 }
+
+# An aggregate of the group in the zone that a query gives.
+query last_times_in_zone_of_a_query() {
+  from s in Sale
+  group s by s.day into g
+  let tz = max(from o in Sale select o.zone) ?? "UTC"
+  order by g.day
+  select { g.day; value = max(from s in g select s.sold_at) in zone tz }
+}
