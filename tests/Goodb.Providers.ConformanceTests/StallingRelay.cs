@@ -10,23 +10,32 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 internal sealed class StallingRelay : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    // A socket and not a TcpListener, which fails with a null reference when it is stopped as it begins to accept.
+    private readonly Socket _listener = new(
+        AddressFamily.InterNetwork,
+        SocketType.Stream,
+        ProtocolType.Tcp
+    );
+
     private readonly CancellationTokenSource _closing = new();
     private readonly string _host;
-    private readonly int _port;
+    private readonly int _serverPort;
+    private readonly int _relayPort;
     private readonly Task _accepting;
     private readonly Lock _links = new();
     private volatile TaskCompletionSource? _stall;
     private volatile int _epoch;
     private int _trips;
-    private List<TcpClient> _clients = [];
+    private List<Socket> _clients = [];
     private bool _isClosed;
 
     private StallingRelay(string host, int port)
     {
         _host = host;
-        _port = port;
-        _listener.Start();
+        _serverPort = port;
+        _listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        _listener.Listen();
+        _relayPort = ((IPEndPoint)_listener.LocalEndPoint!).Port;
         _accepting = AcceptAsync();
     }
 
@@ -44,7 +53,7 @@ internal sealed class StallingRelay : IAsyncDisposable
         var builder = new NpgsqlConnectionStringBuilder(connectionString)
         {
             Host = IPAddress.Loopback.ToString(),
-            Port = ((IPEndPoint)_listener.LocalEndpoint).Port,
+            Port = _relayPort,
             SslMode = SslMode.Disable,
         };
 
@@ -76,8 +85,7 @@ internal sealed class StallingRelay : IAsyncDisposable
         // Taken at once: who is cut may link again before the last of them is.
         foreach (var client in TakeClients())
         {
-            // A link that has ended disposed its client, which has no socket left.
-            client.Client?.Close(0);
+            client.Close(0);
         }
 
         var stall = _stall;
@@ -93,7 +101,7 @@ internal sealed class StallingRelay : IAsyncDisposable
             _isClosed = true;
         }
 
-        _listener.Stop();
+        _listener.Dispose();
         Cut();
     }
 
@@ -101,12 +109,12 @@ internal sealed class StallingRelay : IAsyncDisposable
     {
         Resume();
         await _closing.CancelAsync();
-        _listener.Stop();
+        _listener.Dispose();
         await _accepting;
         _closing.Dispose();
     }
 
-    private List<TcpClient> TakeClients()
+    private List<Socket> TakeClients()
     {
         lock (_links)
         {
@@ -118,7 +126,7 @@ internal sealed class StallingRelay : IAsyncDisposable
     }
 
     // False when it was accepted as the relay closed.
-    private bool TryKeep(TcpClient client)
+    private bool TryKeep(Socket client)
     {
         lock (_links)
         {
@@ -141,7 +149,7 @@ internal sealed class StallingRelay : IAsyncDisposable
         {
             while (true)
             {
-                var client = await _listener.AcceptTcpClientAsync(_closing.Token);
+                var client = await _listener.AcceptAsync(_closing.Token);
                 links.Add(LinkAsync(client));
             }
         }
@@ -158,7 +166,7 @@ internal sealed class StallingRelay : IAsyncDisposable
         await Task.WhenAll(links);
     }
 
-    private async Task LinkAsync(TcpClient client)
+    private async Task LinkAsync(Socket client)
     {
         using var near = client;
 
@@ -171,13 +179,14 @@ internal sealed class StallingRelay : IAsyncDisposable
 
         try
         {
-            await far.ConnectAsync(_host, _port, _closing.Token);
+            await far.ConnectAsync(_host, _serverPort, _closing.Token);
 
+            await using var nearStream = new NetworkStream(near, ownsSocket: true);
             var turn = new Turn();
 
             await Task.WhenAny(
-                PumpAsync(near.GetStream(), far.GetStream(), turn, stalls: false),
-                PumpAsync(far.GetStream(), near.GetStream(), turn, stalls: true)
+                PumpAsync(nearStream, far.GetStream(), turn, stalls: false),
+                PumpAsync(far.GetStream(), nearStream, turn, stalls: true)
             );
         }
         catch (Exception exception)
