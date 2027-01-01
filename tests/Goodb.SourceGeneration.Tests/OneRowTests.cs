@@ -153,6 +153,50 @@ public sealed class OneRowTests
         await Assert.That(Code(run)).DoesNotContain("QueryListAsync");
     }
 
+    // A member that the table keeps (116) is a column, and the key is over that.
+    [Test]
+    [Arguments("from b in Book where b.short_code == text select one b", "unique(short_code)")]
+    [Arguments(
+        "from b in Book let code = b.short_code where code == text select one { b.id; code }",
+        "unique(short_code)"
+    )]
+    [Arguments(
+        "from b in Book where b.short_code == text && b.edition == year select one b",
+        "unique(short_code, edition)"
+    )]
+    [Arguments(
+        "from b in Book where b.short_code == text && b.slot == text select one b",
+        "unique(slot, short_code, distinct_nulls: false)"
+    )]
+    [Arguments(
+        "from b in Book where b.short_code == text && b.isArchived == false select one b",
+        "unique(short_code, where: isArchived == false)"
+    )]
+    public async Task A_key_over_a_member_that_the_table_keeps_gives_it_or_null(
+        string body,
+        string rule
+    )
+    {
+        var run = DriverOver(Kept(rule), Query(body));
+
+        await Assert.That(Messages(run)).IsEmpty();
+        await Assert.That(Code(run)).Contains("QuerySingleOrDefaultAsync");
+    }
+
+    [Test]
+    [Arguments("update Book b where b.short_code == text set { b.year = 1 }")]
+    [Arguments("delete Book b where b.short_code == text")]
+    public async Task A_write_by_a_key_over_a_member_that_the_table_keeps_gives_it_or_null(
+        string write
+    )
+    {
+        var units = $"mutation m(text: String) {{ {write} returning one b }}";
+        var run = DriverOver(Kept("unique(short_code)"), units);
+
+        await Assert.That(Messages(run)).IsEmpty();
+        await Assert.That(Code(run)).Contains("?> M(");
+    }
+
     [Test]
     [Arguments(
         "from a in Author select one a",
@@ -706,9 +750,14 @@ public sealed class OneRowTests
     private static string Query(string body) =>
         $$"""query q(id: Uuid, text: String, year: Int, order: Long, missing: String?, several: List<String>, author: Author) { {{body}} }""";
 
-    private static GeneratorDriverRunResult Driver(string units) =>
+    private static string Kept(string rule) =>
+        Schema.Replace("short_code {", "short_code @stored {").Replace("unique(short_code)", rule);
+
+    private static GeneratorDriverRunResult Driver(string units) => DriverOver(Schema, units);
+
+    private static GeneratorDriverRunResult DriverOver(string schema, string units) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/shop.goql", $"{Schema}\n{units}"))
+            .CreateDriver(new TestAdditionalText("schema/shop.goql", $"{schema}\n{units}"))
             .RunGenerators(CSharpCompilation.Create("Test"))
             .GetRunResult();
 

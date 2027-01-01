@@ -29,7 +29,8 @@ internal sealed record KeyOfRows(IReadOnlyList<SqlExpr> Parts)
         NamingConvention convention
     )
     {
-        var model = entity.Model;
+        // A key over a member that the table keeps (116) is over its column, as what compares the member is.
+        var model = entity.Model.WithKeptColumns();
 
         // A materialized view has a unique index at the most, which its last refresh may have been without.
         if (model.IsView)
