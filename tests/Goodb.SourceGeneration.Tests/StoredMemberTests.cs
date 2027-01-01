@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -85,6 +86,97 @@ public sealed class StoredMemberTests
         await Assert.That(said).StartsWith("ORM710");
         await Assert.That(said).DoesNotContain("\n");
         await Assert.That(said).Contains(why);
+    }
+
+    // What the column would be made from is of the type that the annotation says, which PostgreSQL converts or not.
+    [Test]
+    [Arguments("Uuid", "text", "this.a ?? this.b", "uuid")]
+    [Arguments("Uuid", "varchar(36)", "this.a", "uuid")]
+    [Arguments("Uuid", "char(36)", "this.b != this.a ? this.a : this.b", "uuid")]
+    [Arguments("Decimal", "text\", force: true", "this.a", "numeric")]
+    [Arguments("DateTime", "timestamp\", force: true", "this.a", "timestamptz")]
+    [Arguments("String", "citext", "this.a", "text")]
+    [Arguments("Char", "char(1)\", force: true", "this.a", "text")]
+    public async Task A_column_that_the_database_does_not_make_of_what_it_reads_is_refused(
+        string type,
+        string column,
+        string body,
+        string kept
+    )
+    {
+        var said = string.Join("\n", Filled.Diagnostics(Typed(type, column, body)));
+
+        await Assert.That(said).StartsWith("ORM710");
+        await Assert.That(said).DoesNotContain("\n");
+        await Assert.That(said).Contains(column.Split('"')[0]);
+        await Assert.That(said).Contains($"would be {kept}");
+    }
+
+    [Test]
+    [Arguments("Int", "bigint", "this.a ?? this.b")]
+    [Arguments("Int", "numeric", "this.a")]
+    [Arguments("Int", "smallint\", force: true", "this.a")]
+    [Arguments("Int", "quantity\", force: true", "this.a")]
+    [Arguments("Long", "numeric", "this.a * 2")]
+    [Arguments("Decimal", "numeric(9,2)", "this.a")]
+    [Arguments("Float", "float8", "this.a ?? this.b")]
+    [Arguments("String", "varchar(9)", "this.a")]
+    [Arguments("Char", "varchar(1)", "this.a")]
+    [Arguments("Uuid", "uuid", "this.a")]
+    [Arguments("Uuid", "text", "this.a == this.b")]
+    [Arguments("Uuid", "text", "this.a is null ? 1 : 2")]
+    public async Task A_column_that_the_database_makes_of_what_it_reads_is_taken(
+        string type,
+        string column,
+        string body
+    ) => await Assert.That(Filled.Diagnostics(Typed(type, column, body))).IsEmpty();
+
+    [Test]
+    [Arguments("String", "citext", "text")]
+    [Arguments("Uuid", "text", "uuid")]
+    public async Task So_is_what_a_function_of_the_database_gives(
+        string type,
+        string column,
+        string kept
+    )
+    {
+        var said = Said(
+            $"@pure function made_of(value: String): {type} @postgres::column_type(\"{column}\") = \"made_of\"\n"
+                + "extension Payment { made @stored { made_of(this.code) } }"
+        );
+
+        await Assert.That(said).StartsWith("ORM710");
+        await Assert.That(said).DoesNotContain("\n");
+
+        await Assert
+            .That(said)
+            .Contains($"{column}, and the column that PostgreSQL keeps would be {kept}");
+    }
+
+    // SQLite has none of these types, and gives the two columns the same one.
+    [Test]
+    [Arguments("Uuid", "text")]
+    [Arguments("String", "citext")]
+    public async Task The_type_says_nothing_where_the_project_runs_on_sqlite_alone(
+        string type,
+        string column
+    )
+    {
+        var told = GeneratorTestHarness
+            .CreateDriver(
+                new TestOptionsProvider(new() { [TestOptionsProvider.Databases] = "Sqlite" }),
+                [
+                    new TestAdditionalText(
+                        "schema/shop.goql",
+                        Typed(type, column, "this.a ?? this.b")
+                    ),
+                ]
+            )
+            .RunGenerators(CSharpCompilation.Create("Kept"))
+            .GetRunResult()
+            .Diagnostics.Select(x => x.Id);
+
+        await Assert.That(told).DoesNotContain("ORM710");
     }
 
     [Test]
@@ -197,7 +289,9 @@ public sealed class StoredMemberTests
     {
         const string units =
             "query all() { from p in Payment select p }\n"
-            + "mutation pay(id: Int, at: DateTime) { update p in Payment where p.id == id { p.paid_at = at } select p }\n";
+            + "mutation pay(id: Int, at: DateTime) { update Payment p where p.id == id set { p.paid_at = at } returning p }\n";
+
+        await Assert.That(Said(Moment + units)).IsEqualTo(string.Empty);
 
         var kept = Generated(Moment + units);
         var computed = Generated(Moment.Replace(" @stored", "") + units);
@@ -255,13 +349,22 @@ public sealed class StoredMemberTests
     public async Task Nobody_writes_it()
     {
         const string write =
-            "mutation pay(id: Int, at: DateTime) { update p in Payment where p.id == id { p.moment = at } }";
+            "mutation pay(id: Int, at: DateTime) { update Payment p where p.id == id set { p.moment = at } }";
 
-        await Assert.That(Said(Moment + write)).IsNotEqualTo(string.Empty);
+        await Assert.That(Said(Moment + write)).StartsWith("ORM374");
+        await Assert.That(Said(Moment + write)).DoesNotContain("\n");
 
         await Assert
             .That(Said(Moment + write))
             .IsEqualTo(Said(Moment.Replace(" @stored", "") + write));
+    }
+
+    private static string Typed(string type, string column, string body)
+    {
+        var annotation = column.Contains('"') ? column : column + "\"";
+
+        return $"module shop\nentity Item {{ id: Int @primary; b: {type}; a: {type}? @postgres::column_type(\"{annotation}) }}\n"
+            + $"extension Item {{ made @stored {{ {body} }} }}";
     }
 
     private static string Inserts(string generated) =>

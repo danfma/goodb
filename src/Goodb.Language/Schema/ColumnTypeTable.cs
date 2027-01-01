@@ -5,7 +5,8 @@ namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// The column types that each GoodbQL type may have (044, 079): those that hold every value of it, and compare and order
-/// as C# does. A <c>String</c> takes any. It also says which of them go back to the type's own column.
+/// as C# does. A <c>String</c> takes any. It also says which of them go back to the type's own column, and
+/// which PostgreSQL turns into that column by itself, a value that it rounds too (116).
 /// </summary>
 internal static class ColumnTypeTable
 {
@@ -61,6 +62,58 @@ internal static class ColumnTypeTable
         ["JsonText"] = ["json"],
         ["Bytes"] = ["bytea"],
     };
+
+    private static readonly string[] AnyNumber =
+    [
+        .. Smallints,
+        .. Integers,
+        .. Bigints,
+        .. Numbers,
+        "real",
+        "float4",
+        "float8",
+    ];
+
+    private static readonly string[] Documents = ["jsonb", "json"];
+
+    // What PostgreSQL converts to the column that a GoodbQL type has without an annotation, with no cast and by no time zone
+    // of the session. It makes a text of any type.
+    private static readonly Dictionary<string, string[]> Converted = new(
+        System.StringComparer.Ordinal
+    )
+    {
+        ["Uuid"] = ["uuid"],
+        ["Byte"] = AnyNumber,
+        ["Short"] = AnyNumber,
+        ["Int"] = AnyNumber,
+        ["Long"] = AnyNumber,
+        ["Decimal"] = AnyNumber,
+        ["Float"] = AnyNumber,
+        ["Double"] = AnyNumber,
+        ["Bool"] = ["boolean", "bool"],
+        ["DateTime"] = ["timestamptz"],
+        ["LocalDateTime"] = ["timestamp", "date"],
+        ["Date"] = ["date", "timestamp"],
+        ["Time"] = ["time", "timetz", "timestamp"],
+        ["Json"] = Documents,
+        ["JsonText"] = Documents,
+        ["Bytes"] = ["bytea"],
+    };
+
+    // The names whose conversion is known: no other is judged.
+    private static readonly HashSet<string> JudgedNames = new(
+        [.. Texts, "nchar", "citext", .. Converted.Values.SelectMany(x => x)],
+        System.StringComparer.Ordinal
+    );
+
+    /// <summary>
+    /// Whether PostgreSQL puts a value of <paramref name="column"/> in the column that the type has without an annotation as
+    /// it is. A type that the table does not know, as a domain, is taken: only the database says what it is.
+    /// </summary>
+    public static bool IsConvertedToItsOwn(DatabaseColumnType column, string dslType) =>
+        !Converted.TryGetValue(dslType, out var names)
+        || names.Contains(column.Name)
+        || !JudgedNames.Contains(column.Name);
 
     /// <summary>Whether the table takes the column type for the type; none is the type's own.</summary>
     public static bool IsTaken(DatabaseColumnType? column, string dslType) =>

@@ -20,11 +20,16 @@
   takes it, and nobody writes it. Under a policy PostgreSQL searches an index over a column, as `index(tenant_id, moment)`, and not
   one over what the body computes.
 - The body is one that an index over a computed member takes. It is of an entity, an `abstract entity` or a `trait` whose tables are of
-  the module of the extension. Elsewhere, and for what a database cannot keep, it is the new error `ORM710`.
+  the module of the extension. Elsewhere, and for what a database cannot keep, it is the new error `ORM710`: on PostgreSQL also over a
+  `@postgres::column_type` that is not that of the column, as `citext`, or `text` of a `Uuid`.
 - **Migrations**: `add moment: DateTime @stored(paid_at ?? created_at)`, `alter` for another body, `drop`, `rename`, and `adopt` for a
   column that the database has. `create` writes them, and says that `add` and `alter` write the table again and lock it meanwhile.
   `status` and `baseline` compare what the database computes. A column that is `VIRTUAL` is not taken for one.
 - A schema without `@stored` has the same SQL, C# and migrations as before.
+
+### Completion — the collections beyond a required reference (#410)
+
+- Completion in a query in parentheses offers the collections beyond a required reference too, as `i.owner.items`.
 
 ### Fixed — a line of an `extension` that begins with no name ends the reading of it (#410)
 

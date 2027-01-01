@@ -189,7 +189,12 @@ internal static class IndexCallRules
             return ComputedInAQuery + ", and no column of SQLite keeps one; leave '@stored' out";
         }
 
-        return KeptColumnType.ProblemOf(expression.Sql, computed.Type)
+        // SQLite has one type of column for each type of the language, whatever '@postgres::column_type' says.
+        var typeProblem = database.IsSqliteAlone()
+            ? null
+            : KeptColumnType.ProblemOf(expression.Sql, computed.Type);
+
+        return typeProblem
             ?? CalledBy(expression.Sql)
                 .Select(x => ProblemOfNames(x, database))
                 .FirstOrDefault(x => x is not null);

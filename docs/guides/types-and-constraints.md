@@ -451,6 +451,8 @@ What it takes:
   member that is kept.
 - The column has the type of the member, and is `NOT NULL` where the member always has a value. `@column("…")` beside `@stored` gives
   it a name.
+- On PostgreSQL the column takes what the body gives as it is. Over a `String` in a column of `citext` or `char(n)`, which compares
+  otherwise, or a `Uuid` in a column of `text`, it is `ORM710`. One number type for another is taken.
 - A `check`, a `policy`, a key, `matched by` and `returning` take no computed member, with `@stored` or without it.
 
 Another body makes the column again, which writes the whole table: see
