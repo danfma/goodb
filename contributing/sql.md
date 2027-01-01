@@ -146,6 +146,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   day of C# is `infinity` on PostgreSQL, and a date computed there is never equal to it. On SQLite both have the same text, so there
   `goodb_add_days` refuses it as a result too ([117](../specs/117-days-of-a-date/spec.md)).
 
+- An instant with a duration (126) is an `ArithmeticExpr` with a `Unit`. `timestamptz ± interval` is STABLE on PostgreSQL, which an
+  index refuses, so what the schema holds (`IsHeldBySchema`) makes the sum on the clock of UTC, and a query that reads the computed
+  member writes the same. The short form, everywhere else, is not that expression to the planner. SQLite calls `goodb_add_seconds`:
+  `strftime` keeps three digits after the second, and the text has six ([126](../specs/126-durations/spec.md)).
+
 - `InstantRanges` bounds a stored instant beside a condition over its day, for the index. It is asked where a `WHERE` is
   written, before the block is lowered, so that on SQLite the bounds go in the materialized step. A bound that is `NULL`
   or strict loses rows at the ends of the calendar: PostgreSQL has `infinity` there, and `date()` of SQLite gives `NULL`.

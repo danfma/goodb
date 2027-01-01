@@ -81,7 +81,9 @@ front end reaches the generator, the tool and the language server is in [the arc
   an error of the build, which a name in a text (`date_get(d, "year")`) is not. `datetime(day, time, zone)` is a function.
   Each new one comes with a real case ([109](../specs/109-datetime-of-a-place/spec.md)). The one exception is the days of a `Date`,
   which are `+` and `-` (`DateArithmetic`): it has nothing smaller, so the number needs no unit
-  ([117](../specs/117-days-of-a-date/spec.md)).
+  ([117](../specs/117-days-of-a-date/spec.md)). An instant takes `seconds(n)`, `minutes(n)` and `hours(n)`, which no type names: they stand
+  beside `+` and `-` alone (`DurationArithmetic`), so that no value is left whose length depends on a place
+  ([126](../specs/126-durations/spec.md)).
 - `sum(c.orders.each.total)` becomes its query in the parser (`EachForm`), so nothing plans it a second time. The parser
   does not know the schema, where a member may be named `each`. Code that does calls
   `AggregateCallExpression.ReadBy`, which goes back to the path as it was written where that path is a collection itself.

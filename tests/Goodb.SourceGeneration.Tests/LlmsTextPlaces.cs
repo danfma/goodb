@@ -145,6 +145,10 @@ internal static class LlmsTextPlaces
             ],
             ["`where b.title == p or where b.isbn == p`"] = [OfBooks],
             ["`where b.title like p`"] = [OfBooks],
+            ["`where k.until + 30 < now()`, `where k.until > minutes(5) + k.starts_at`"] =
+            [
+                Units("query q() { from k in Booking $ select k }"),
+            ],
             ["`where k.until > k.starts_at + 1`, `where (k.until in zone tz).date == 1 + day`"] =
             [
                 Units("query q(tz: String, day: Date) { from k in Booking $ select k }"),

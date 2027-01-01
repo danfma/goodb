@@ -241,7 +241,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             provider,
             "clocks",
             await Clocks(session),
-            "2018-01-14T23:30:00/2018-01-14/01:30:00/2018-01-14T02:00:00"
+            "2018-01-14T23:30:00/2018-01-14/01:30:00/2018-01-14T02:00:00/2018-01-15T00:00:00"
         )
         && Matches(provider, "badges", await Badges(session), "True/one True")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
@@ -1039,7 +1039,7 @@ static async Task<string> Clocks(ISession session)
 
     return string.Create(
         CultureInfo.InvariantCulture,
-        $"{row.Local:s}/{row.Day:yyyy-MM-dd}/{row.Time:HH:mm:ss}/{row.Midnight:s}"
+        $"{row.Local:s}/{row.Day:yyyy-MM-dd}/{row.Time:HH:mm:ss}/{row.Midnight:s}/{row.Earlier:s}"
     );
 }
 

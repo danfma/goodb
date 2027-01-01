@@ -567,7 +567,8 @@ The window of a day above, from its midnight to the next one, takes the one para
 - The `Date` is on the left, and the number is an `Int` or a `Short`. `1 + day`, a `Long`, a `Decimal`, `day + day` and `day * 2` are
   `ORM065`, which says what to write.
 - **A `DateTime`, a `LocalDateTime` and a `Time` take no number and have no difference** (`ORM065`): it could be of days, hours or
-  seconds. Write `(b.starts in zone tz).date + 1` or `b.local.date + 1`, or compute the value in C#.
+  seconds. Write `(b.starts in zone tz).date + 1` or `b.local.date + 1`, or
+  [a duration](#hours-minutes-and-seconds-of-an-instant), as in `b.starts + hours(1)`.
 - Where one side is missing, so is the result.
 - **A day out of the calendar of C# is never a null, and the two databases differ there.** PostgreSQL goes on with the year 10000: a
   `where` compares with it as it should, a write stores it, and C# fails where it reads it. SQLite fails the statement, in a `where` too,
@@ -580,6 +581,52 @@ The window of a day above, from its midnight to the next one, takes the one para
   which past the ends of the calendar SQLite alone does. SQLite computes with functions that the provider registers on every connection
   (`goodb_add_days`, `goodb_days_between`), so another tool that writes to such a table, or reads a `view` that computes one, needs them.
 - There are no months and no years to add.
+
+### Hours, Minutes And Seconds Of An Instant
+
+A `DateTime` and a `LocalDateTime` take a duration, `seconds(n)`, `minutes(n)` or `hours(n)`, with `+` and `-`. The result is an instant
+of the same type.
+
+<!-- example:goql
+entity Lease {
+  id: Uuid @primary;
+  until: DateTime @index;
+  grace: Int?;
+}
+-->
+```goql
+mutation extend(lease: Uuid, by: Int) {
+  update Lease l where l.id == lease set { l.until += minutes(by) }
+}
+
+query expired() {
+  from l in Lease
+  where l.until < now() - seconds(30)
+  order by l.until
+  select { l.id; closes = l.until + hours(1); frees = l.until + minutes(l.grace) }
+}
+```
+
+- **Leave the member alone, for its index.** The index of `until` serves `l.until < now() - seconds(30)`. It does not serve
+  `l.until + seconds(30) < now()`, which computes a value for every row. Where the number is in the row, as in
+  `l.starts + minutes(l.length)`, make it a [computed member](advanced-units.md#computed-members-of-a-row) with an index over it.
+- The instant is on the left, and `n` is an `Int` or a `Short`, which may be negative. A `Long`, a `Decimal` and `minutes(5) + l.until`
+  are `ORM065`, which says what to write.
+- **A duration is no value.** No member, parameter, `let` or `select` holds one: pass the number. Two are added one after the other, as
+  in `l.until + hours(1) + minutes(30)`.
+- **There is no `days(n)`**: a day of a place has 23 or 25 hours where its clocks change. Write
+  `datetime(day + 1, "00:00", tz)` for the next day of a place, and `hours(24)` for 24 hours.
+- A `Date` takes [days](#days-of-a-date), and a `Time` takes nothing: it has no day to go on to.
+- An hour of a `LocalDateTime` is one of the clock on the wall, which knows of no change of the clocks.
+- Where the instant or the number is missing, so is the result, and its C# type is optional.
+- **An instant out of the calendar of C# is never a null, and the two databases differ there**, as for a `Date`. PostgreSQL goes on
+  with the year 10000: a `where` compares with it, a write stores it, and C# fails where it reads it. SQLite fails the statement, in a
+  `where` too, and for a result that is the first or the last instant itself. `DateTime.MaxValue` and `DateTime.MinValue` stay what
+  they are with any duration, so a lease without an end still has none.
+- A `check`, a computed member and an index over one take it: `check(until >= starts + minutes(5))`. SQLite computes with
+  `goodb_add_seconds`, which the provider registers on every connection, so another tool that writes to such a table, or reads a
+  `view` that computes one, needs it.
+- A function of your module named `minutes` [comes first](#the-functions-of-the-language), and `std.minutes(n)` is that of the language.
 
 ### Computations over literals
 
@@ -717,8 +764,8 @@ Concatenation follows SQL: if **either side is missing, the result is missing**.
 
 ## The Functions Of The Language
 
-`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now` and `datetime` are called by name, with
-no declaration, and a value has no methods.
+`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now`, `datetime`,
+`seconds`, `minutes` and `hours` are called by name, with no declaration, and a value has no methods.
 
 | Function | Takes | Gives |
 | --- | --- | --- |
@@ -728,6 +775,7 @@ no declaration, and a value has no methods.
 | `has_key(map, key)` | a `Map` and a key of it | `Bool` |
 | `now()` | nothing | `DateTime` |
 | `datetime(day, time, zone)` | a `Date`, a `Time` and a `String` | `DateTime`, [the instant of a place](#the-instant-of-a-date-and-a-time) |
+| `seconds(n)`, `minutes(n)`, `hours(n)` | an `Int` or a `Short` | [a duration](#hours-minutes-and-seconds-of-an-instant), beside an instant alone |
 
 - **Your own function comes first.** In a module that declares `function lower(value: String): String = "lower"`, `lower(x)` is
   that one, and `std.lower(x)` is the one of the language. `std.` may be written everywhere.
@@ -735,7 +783,7 @@ no declaration, and a value has no methods.
 - `std`, `session` and `pg` name no module, row, `let`, `with` binding, lambda or parameter (`ORM064`): a `.` after them starts
   a name of the language.
 - `upper`, `lower`, `trim` and `length` may be a key of an [index](types-and-constraints.md#an-index-over-a-function). A `check` and
-  a policy call none of them.
+  a policy call none of them. A `check` takes a duration beside an instant.
 - `contains` is of a text. A collection of values is searched with `x in p.tags`.
 
 ## Choices

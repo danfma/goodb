@@ -28,13 +28,14 @@ query absolutes(value: Int) {
   select { own = absolute(value); shifted = absolute(value - 10) }
 }
 
-# The time on the clocks of a place (093), and the instant of one (109), which functions of the provider give on SQLite.
+# The time on the clocks of a place (093), the instant of one (109) and a duration (126), which functions of the provider give on SQLite.
 query clocks(at: DateTime, tz: String) {
   select {
     local = at in zone tz
     day = (at in zone tz).date
     time = (at in zone "UTC").time
     midnight = datetime((at in zone tz).date, "00:00", tz)
+    earlier = at - minutes(90)
   }
 }
 

@@ -567,7 +567,8 @@ A janela de um dia acima, da meia-noite dele até a próxima, recebe um parâmet
 - O `Date` fica à esquerda, e o número é um `Int` ou um `Short`. `1 + day`, um `Long`, um `Decimal`, `day + day` e `day * 2` são
   `ORM065`, que diz o que escrever.
 - **Um `DateTime`, um `LocalDateTime` e um `Time` não aceitam número e não têm diferença** (`ORM065`): poderia ser de dias, de horas
-  ou de segundos. Escreva `(b.starts in zone tz).date + 1` ou `b.local.date + 1`, ou calcule o valor em C#.
+  ou de segundos. Escreva `(b.starts in zone tz).date + 1` ou `b.local.date + 1`, ou
+  [uma duração](#horas-minutos-e-segundos-de-um-instante), como em `b.starts + hours(1)`.
 - Quando falta um dos lados, falta o resultado.
 - **Um dia fora do calendário do C# nunca vira null, e ali os dois bancos diferem.** O PostgreSQL continua no ano 10000: um `where`
   compara com ele como deve, uma escrita o grava, e o C# falha ao lê-lo. No SQLite a instrução falha, também em um `where`, para qualquer
@@ -581,6 +582,52 @@ A janela de um dia acima, da meia-noite dele até a próxima, recebe um parâmet
   (`goodb_add_days`, `goodb_days_between`), então outra ferramenta que escreve em uma tabela assim, ou que lê uma `view` com esse
   cálculo, precisa delas.
 - Não há meses nem anos para somar.
+
+### Horas, minutos e segundos de um instante
+
+Um `DateTime` e um `LocalDateTime` aceitam uma duração, `seconds(n)`, `minutes(n)` ou `hours(n)`, com `+` e `-`. O resultado é um
+instante do mesmo tipo.
+
+<!-- example:goql
+entity Lease {
+  id: Uuid @primary;
+  until: DateTime @index;
+  grace: Int?;
+}
+-->
+```goql
+mutation extend(lease: Uuid, by: Int) {
+  update Lease l where l.id == lease set { l.until += minutes(by) }
+}
+
+query expired() {
+  from l in Lease
+  where l.until < now() - seconds(30)
+  order by l.until
+  select { l.id; closes = l.until + hours(1); frees = l.until + minutes(l.grace) }
+}
+```
+
+- **Deixe o membro sozinho, por causa do índice.** O índice de `until` serve a `l.until < now() - seconds(30)`. Ele não serve a
+  `l.until + seconds(30) < now()`, que calcula um valor para cada linha. Quando o número está na linha, como em
+  `l.starts + minutes(l.length)`, faça dele um [membro calculado](advanced-units.md#membros-calculados-de-uma-linha) com um índice.
+- O instante fica à esquerda, e `n` é um `Int` ou um `Short`, que pode ser negativo. Um `Long`, um `Decimal` e `minutes(5) + l.until` são
+  `ORM065`, que diz o que escrever.
+- **Uma duração não é um valor.** Nenhum membro, parâmetro, `let` ou `select` guarda uma: passe o número. Duas se somam uma depois da
+  outra, como em `l.until + hours(1) + minutes(30)`.
+- **Não existe `days(n)`**: um dia de um lugar tem 23 ou 25 horas quando os relógios mudam. Escreva
+  `datetime(day + 1, "00:00", tz)` para o próximo dia de um lugar, e `hours(24)` para 24 horas.
+- Um `Date` aceita [dias](#dias-de-uma-data), e um `Time` não aceita nada: ele não tem um dia para o qual passar.
+- Uma hora de um `LocalDateTime` é a do relógio na parede, que não conhece mudança de horário.
+- Quando falta o instante ou o número, falta o resultado, e o tipo dele em C# é opcional.
+- **Um instante fora do calendário do C# nunca vira null, e ali os dois bancos diferem**, como em um `Date`. O PostgreSQL continua no
+  ano 10000: um `where` compara com ele, uma escrita o grava, e o C# falha ao lê-lo. No SQLite a instrução falha, também em um `where`, e
+  também quando o resultado é o próprio primeiro ou último instante. `DateTime.MaxValue` e `DateTime.MinValue` continuam os mesmos com
+  qualquer duração, então um lease sem fim continua sem fim.
+- Um `check`, um membro calculado e um índice sobre ele aceitam o mesmo: `check(until >= starts + minutes(5))`. O SQLite calcula com
+  `goodb_add_seconds`, que o provider registra em cada conexão, então outra ferramenta que escreve em uma tabela assim, ou que lê uma
+  `view` com esse cálculo, precisa dela.
+- Uma função do seu módulo chamada `minutes` [vem primeiro](#as-funções-da-linguagem), e `std.minutes(n)` é a da linguagem.
 
 ### Cálculos com literais
 
@@ -718,8 +765,8 @@ A concatenação segue o SQL: se **qualquer um dos lados estiver ausente, o resu
 
 ## As funções da linguagem
 
-`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now` e `datetime` são chamadas pelo
-nome, sem declaração, e um valor não tem métodos.
+`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now`, `datetime`,
+`seconds`, `minutes` e `hours` são chamadas pelo nome, sem declaração, e um valor não tem métodos.
 
 | Função | Recebe | Dá |
 | --- | --- | --- |
@@ -729,6 +776,7 @@ nome, sem declaração, e um valor não tem métodos.
 | `has_key(map, key)` | um `Map` e uma chave dele | `Bool` |
 | `now()` | nada | `DateTime` |
 | `datetime(day, time, zone)` | um `Date`, um `Time` e um `String` | `DateTime`, [o instante de um lugar](#o-instante-de-uma-data-e-de-uma-hora) |
+| `seconds(n)`, `minutes(n)`, `hours(n)` | um `Int` ou um `Short` | [uma duração](#horas-minutos-e-segundos-de-um-instante), só ao lado de um instante |
 
 - **A sua função vem primeiro.** Em um módulo que declara `function lower(value: String): String = "lower"`, `lower(x)` é
   essa, e `std.lower(x)` é a da linguagem. `std.` pode ser escrito em qualquer lugar.
@@ -736,7 +784,7 @@ nome, sem declaração, e um valor não tem métodos.
 - `std`, `session` e `pg` não dão nome a módulo, linha, `let`, binding de `with`, lambda ou parâmetro (`ORM064`): um `.`
   depois deles começa um nome da linguagem.
 - `upper`, `lower`, `trim` e `length` podem ser chave de um [índice](types-and-constraints.md#um-índice-sobre-uma-função). Um
-  `check` e uma policy não chamam nenhuma delas.
+  `check` e uma policy não chamam nenhuma delas. Um `check` aceita uma duração ao lado de um instante.
 - `contains` é de um texto. Em uma coleção de valores se procura com `x in p.tags`.
 
 ## Escolhas

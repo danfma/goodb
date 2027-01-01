@@ -38,6 +38,18 @@
 - `update … take … skip locked` stays as it is.
 - Both grammars, the Zed extension and the Orca plugin (0.2.7) read the new form.
 
+### Language — an instant takes `seconds(n)`, `minutes(n)` and `hours(n)` (126, #425)
+
+- `l.until + minutes(by)`, `l.until < now() - seconds(30)` and `set { l.until += hours(1) }` were `ORM065`. They give a `DateTime` from a
+  `DateTime` and a `LocalDateTime` from a `LocalDateTime`, exact to the microsecond and the same on both databases. `n` is an `Int` or a
+  `Short`, and may come from a parameter or the row. A `check`, a computed member and an index over one take it too.
+- The index of `until` serves `l.until < now() - seconds(30)`, and not `l.until + seconds(30) < now()`.
+  [The guide](../docs/guides/queries.md#hours-minutes-and-seconds-of-an-instant) has the rest.
+- A duration is no value: no member, parameter or `let` holds one. There is no `days(n)`, since a day of a place may have 23 or 25 hours.
+- **A module that declares a function `seconds`, `minutes` or `hours`** keeps it: it comes first, and `std.minutes(n)` is that of the
+  language.
+- SQLite computes with `goodb_add_seconds`, which the provider registers. Another tool that writes to a table with such a `check` needs it.
+
 ### Language — a computed member that the table keeps (116, #410)
 
 - `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:

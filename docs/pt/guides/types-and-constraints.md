@@ -158,11 +158,12 @@ parâmetros. Diferentemente de `where`, aceita um literal de texto para uma data
 `=` sozinho não é aceito.
 
 Um `check` também calcula: `+ - * / %` e `& | ~` sobre números inteiros, e `+ - * /` sobre `Double`, e
-[os dias de um `Date`](queries.md#dias-de-uma-data): `check(last_day - first_day >= 1)`. `&` e `|` ligam
+[os dias de um `Date`](queries.md#dias-de-uma-data): `check(last_day - first_day >= 1)`. Um instante aceita
+[uma duração](queries.md#horas-minutos-e-segundos-de-um-instante): `check(until >= starts + minutes(5))`. `&` e `|` ligam
 entre a comparação e `+ -`, como os dois bancos os leem, então `n & 1 == 0` é `(n & 1) == 0`. O que os dois bancos
 calculariam de forma diferente é recusado (`ORM132`): aritmética sobre um `Decimal` ou um `Float` (o SQLite calcula os
-dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e chamadas,
-`like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem o
+dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e outras
+chamadas, `like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem o
 interior de um `Json`: escreva isso em [SQL](#checks-escritos-em-sql). Um texto que não passa no parse é um erro de
 sintaxe (`ORM001`, `ORM020`). Um [schema que roda só no
 PostgreSQL](custom-types-and-database-features.md#um-schema-que-roda-só-no-postgresql) calcula mais.

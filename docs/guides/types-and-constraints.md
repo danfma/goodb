@@ -153,10 +153,11 @@ with no parameters. Unlike `where`, it accepts a text literal for a date, time o
 accepted.
 
 A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`, and
-[the days of a `Date`](queries.md#days-of-a-date): `check(last_day - first_day >= 1)`. `&` and `|` bind between
+[the days of a `Date`](queries.md#days-of-a-date): `check(last_day - first_day >= 1)`. An instant takes
+[a duration](queries.md#hours-minutes-and-seconds-of-an-instant): `check(until >= starts + minutes(5))`. `&` and `|` bind between
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
-number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. Nor does a `check` read the parts of a date or
+number with a fraction, `+` of two texts, a condition that is not one, and other calls, `like` and `? :`. Nor does a `check` read the parts of a date or
 of a moment (`at.year`), or inside a `Json`: write those in [SQL](#checks-written-in-sql). A text that does
 not parse is a syntax error (`ORM001`, `ORM020`). A
 [schema that runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) computes more.
