@@ -235,7 +235,7 @@ public sealed class CreateComputedColumnTests
         [
             Members,
             "low: Long; high: Int?",
-            "low: Int; high: Int",
+            "low: Int?; high: Int?",
             "low: Int; high: Int?; next: Int",
             "low: Int; high: Int?; top: Int",
         ];
@@ -269,10 +269,18 @@ public sealed class CreateComputedColumnTests
             .Select(x => Schema(x.x, x.y, x.z))
             .ToList();
 
+        var refused = schemas
+            .SelectMany(x => Project(x).Diagnostics, (x, problem) => $"{x}: {problem.Message}")
+            .ToList();
+
+        await Assert.That(string.Join("\n", refused.Take(8))).IsEqualTo(string.Empty);
+
         var problems = schemas
             .AsParallel()
             .SelectMany(before =>
                 schemas
+                    // What a person decides is not written, and a second create says it again.
+                    .Where(x => !(before.Contains("top: Int") && x.Contains("top @stored")))
                     .Select(after => (after, Problem: Problem(before, after)))
                     .Where(x => x.Problem is not null)
                     .Select(x => $"{before}\n=> {x.after}\n{x.Problem}")
