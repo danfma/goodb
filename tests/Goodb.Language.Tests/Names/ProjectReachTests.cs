@@ -70,6 +70,21 @@ public sealed class ProjectReachTests
             .IsEquivalentTo([naming.Path, middle.Path, last.Path]);
     }
 
+    [Test]
+    public async Task What_extends_a_type_is_reached_with_no_name()
+    {
+        var extending = new ProjectFile(
+            "dates.goql",
+            "module dates\n\nextension Date { half { this.month } }\n"
+        );
+
+        var reading = new ProjectFile("desk.goql", "module desk\n\nalias Day = Date\n");
+
+        await Assert
+            .That(PathsReached(reading, extending))
+            .IsEquivalentTo([reading.Path, extending.Path]);
+    }
+
     // Beside a file that nothing names, which is never reached.
     private static IEnumerable<string> PathsReached(
         ProjectFile naming,

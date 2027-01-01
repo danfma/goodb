@@ -80,7 +80,11 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             {
                 TakesScalars = true,
             },
-            TypePlace.Extension => new AcceptedTypes(TypeMap.Names) { TakesScalars = true },
+            TypePlace.Extension => new AcceptedTypes(TypeMap.Names)
+            {
+                TakesScalars = true,
+                TakesEntities = true,
+            },
             TypePlace.ListElement => new AcceptedTypes(TypeMap.Names)
             {
                 TakesScalarsOfUnits = true,

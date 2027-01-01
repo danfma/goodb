@@ -42,6 +42,13 @@ internal sealed class FunctionBodyScope(
 
     public override bool IsOwnText => caller.JudgesBody;
 
+    /// <summary>The row that the body reads as <c>this</c>; null for a value, and where the body is judged.</summary>
+    public BodyRow? Row { get; init; }
+
+    /// <summary>Whether what the body reads of the row may have no value where the row is there.</summary>
+    public IReadOnlyDictionary<LocationInfo, Absence> Absences { get; init; } =
+        new Dictionary<LocationInfo, Absence>();
+
     /// <summary>
     /// The value of the body, or null after reporting why it has none.
     /// </summary>
@@ -181,6 +188,11 @@ internal sealed class FunctionBodyScope(
     {
         var first = name.Segments[0];
 
+        if (InCaller(name) is { } ofTheRow)
+        {
+            return MemberOfRow(name, ofTheRow);
+        }
+
         if (name.Segments.Count == 1 && LetNamed(first.Text) is { } value)
         {
             return value;
@@ -189,7 +201,9 @@ internal sealed class FunctionBodyScope(
         Invalid(
             first.Location,
             function.Extends is null
-                ? $"'{first.Text}' is neither a parameter nor a 'let' before it of function '{function.Name}'"
+                    ? $"'{first.Text}' is neither a parameter nor a 'let' before it of function '{function.Name}'"
+                : function.IsOfRows
+                    ? $"'{first.Text}' is no 'let' before it of member '{function.Name}', which reads its row as 'this', as in 'this.{first.Text}'"
                 : $"'{first.Text}' is no 'let' before it of member '{function.Name}', which reads its value as 'this'"
         );
 
@@ -197,7 +211,43 @@ internal sealed class FunctionBodyScope(
     }
 
     public override bool EndsInValueMember(NameExpression name) =>
-        name.Segments.Count > 1 && LetNamed(name.Segments[0].Text) is not null;
+        InCaller(name) is { } ofTheRow
+            ? name.Segments.Count > 1 && caller.EndsInValueMember(ofTheRow)
+            : name.Segments.Count > 1 && LetNamed(name.Segments[0].Text) is not null;
+
+    public override bool IsKey(Expression expression) =>
+        expression is NameExpression name
+        && InCaller(name) is { } ofTheRow
+        && name.Segments.Count > 1
+        && caller.IsKey(ofTheRow);
+
+    /// <inheritdoc />
+    public override Operand? PresenceOfRow(NameExpression row) =>
+        InCaller(row) is { } ofTheRow ? caller.PresenceOfRow(ofTheRow) : null;
+
+    // The name by which the scope of the read has what the body reads of its row, or null for any other name.
+    private NameExpression? InCaller(NameExpression name) =>
+        !function.IsOfRows || !BodyRow.IsReadBy(name) ? null
+        : Row is null ? name
+        : Row.NameOf(name);
+
+    // A column of a row that may be missing is, in the body, what it is where the row is there.
+    private Operand? MemberOfRow(NameExpression name, NameExpression inCaller)
+    {
+        if (caller.Name(inCaller) is not { } value)
+        {
+            return null;
+        }
+
+        var last = name.Segments[name.Segments.Count - 1].Location;
+
+        return Absences.TryGetValue(last, out var absence)
+            ? value with
+            {
+                Absence = absence,
+            }
+            : value;
+    }
 
     // That of a computed member is written in the statement, so that the expression is the one that an index has (106).
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
@@ -226,6 +276,7 @@ internal sealed class FunctionBodyScope(
         var type = receiver.Unwrapped switch
         {
             ParameterExpression parameter => Parameter(parameter)?.Type,
+            NameExpression name when InCaller(name) is { } ofTheRow => caller.JsonTypeOf(ofTheRow),
             NameExpression { Segments.Count: 1 } name => LetNamed(name.Segments[0].Text)?.Type,
             FunctionExpression call => site.ResultTypeOf(call),
             CoalesceExpression coalesce => JsonTypeOf(coalesce.Left) ?? JsonTypeOf(coalesce.Right),

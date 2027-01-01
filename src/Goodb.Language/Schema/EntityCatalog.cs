@@ -126,6 +126,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>Whether no statement planned here has a session (031).</summary>
     public bool HasNoSession => project.HasNoSession;
 
+    /// <summary>
+    /// The entity, the template or the view that an extension (106) of <paramref name="module"/> names, if any.
+    /// </summary>
+    public CatalogEntity? Extended(string name, string module) =>
+        project.Extended(name, module)?.SeenFrom(unitNamespace);
+
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
     {

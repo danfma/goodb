@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -18,28 +19,43 @@ internal sealed class WrittenFunctions
     private const int LongestChain = 32;
 
     private readonly Dictionary<(string Module, string Name), FunctionInModule> _declared = new();
-    private readonly List<FunctionInModule> _inOrder;
+
+    // Those that read a value, or nothing: what a row has is known only once the views are read.
+    private readonly List<FunctionInModule> _ofValues;
     private readonly ProjectFunctions _project;
+    private readonly ProjectEntities? _rows;
 
     private readonly System.Lazy<
         Dictionary<(string Module, string Name), FunctionJudgement>
     > _judged;
 
+    private readonly object _judgingOfRows = new();
+
+    // Replaced when a view that had no members has them.
+    private Dictionary<(string Module, string Name), FunctionJudgement> _judgedOfRows = new();
+
     /// <param name="inOrder">The functions, in the order in which each was first declared.</param>
     /// <param name="project">All that a body may call.</param>
-    public WrittenFunctions(IReadOnlyList<FunctionInModule> inOrder, ProjectFunctions project)
+    /// <param name="rows">The entities whose rows have computed members, or null where nobody reads one.</param>
+    public WrittenFunctions(
+        IReadOnlyList<FunctionInModule> inOrder,
+        ProjectFunctions project,
+        ProjectEntities? rows
+    )
     {
-        _inOrder = [.. inOrder];
+        _ofValues = [.. inOrder.Where(x => !x.Function.IsOfRows)];
         _project = project;
+        _rows = rows;
 
-        foreach (var declared in inOrder)
+        foreach (var declared in _ofValues)
         {
             _declared[KeyOf(declared)] = declared;
         }
 
-        Members = new ComputedMembers(inOrder);
+        Members = new ComputedMembers(_ofValues);
+        RowMembers = new RowMembers([.. inOrder.Where(x => x.Function.IsOfRows)], rows);
         Functions = [.. inOrder.Where(x => x.Function.Extends is null)];
-        _judged = new(Judge);
+        _judged = new(() => Judge(_ofValues));
     }
 
     /// <summary>The functions that are called, in the order in which each was first declared.</summary>
@@ -48,29 +64,41 @@ internal sealed class WrittenFunctions
     /// <summary>The members that are read of a value (106), which are judged as the functions are.</summary>
     public ComputedMembers Members { get; }
 
+    /// <summary>The members that are read of a row (106), which are judged as the functions are.</summary>
+    public RowMembers RowMembers { get; }
+
     /// <summary>The computed members that the bodies read, each where it is named, for an editor.</summary>
-    public IEnumerable<ReadMember> MembersRead =>
-        _inOrder.SelectMany(x => _judged.Value[KeyOf(x)].Members);
+    public IEnumerable<ReadMember> MembersRead => All.SelectMany(x => Judged(x).Members);
 
     /// <summary>What is wrong with the bodies, in the order of the functions.</summary>
-    public IEnumerable<DiagnosticInfo> Problems =>
-        _inOrder.SelectMany(x => _judged.Value[KeyOf(x)].Problems);
+    public IEnumerable<DiagnosticInfo> Problems => All.SelectMany(x => Judged(x).Problems);
 
     /// <summary>The types that the bodies are found to have, for an editor.</summary>
-    public IEnumerable<DeclaredValue> Values =>
-        _inOrder.SelectMany(x => _judged.Value[KeyOf(x)].Values);
+    public IEnumerable<DeclaredValue> Values => All.SelectMany(x => Judged(x).Values);
+
+    private IEnumerable<FunctionInModule> All => _ofValues.Concat(RowMembers.Declared);
+
+    /// <summary>Whether a value of some type, or a row of some entity, has a computed member of the name.</summary>
+    public bool HasMemberNamed(string name) =>
+        Members.HasOneNamed(name) || RowMembers.HasOneNamed(name);
+
+    /// <summary>The computed members of the name, of whatever type or entity.</summary>
+    public IEnumerable<FunctionInModule> MembersNamed(string name) =>
+        Members.Named(name).Concat(RowMembers.Named(name));
 
     /// <summary>The function that the module writes by the name, if any.</summary>
     public FunctionInModule? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var found) ? found : null;
 
     /// <summary>
-    /// The most that a computed member of the name writes its value, whatever type it is of; 1 where there is none.
+    /// The most that a computed member of the name writes its value, whatever type it is of; 1 where there is none. A row is no
+    /// value: each of its columns is the same however often it is read.
     /// </summary>
     public int ReadsOfMember(string name) =>
         Members.Named(name).Select(x => Judged(x).WritesOfThis(canBeMissing: true)).Append(1).Max();
 
-    public FunctionJudgement Judged(FunctionInModule function) => _judged.Value[KeyOf(function)];
+    public FunctionJudgement Judged(FunctionInModule function) =>
+        function.Function.IsOfRows ? JudgedOfRow(function) : _judged.Value[KeyOf(function)];
 
     /// <summary>
     /// How often a call that <paramref name="module"/> writes reads each of its arguments, or null where the call is of
@@ -84,6 +112,69 @@ internal sealed class WrittenFunctions
         FunctionJudgement judgement
     ) => [.. called.Function.Parameters.Select(x => judgement.ReadsOf(x.Name))];
 
+    // Those of every entity together, since they read one another through the references. The entities are asked for when
+    // the first of them is read, which is after the query of a view that has any.
+    private FunctionJudgement JudgedOfRow(FunctionInModule member)
+    {
+        lock (_judgingOfRows)
+        {
+            if (_judgedOfRows.TryGetValue(KeyOf(member), out var known))
+            {
+                return known;
+            }
+
+            if (RowMembers.OwnerOf(member) is not { } owner)
+            {
+                return FunctionJudgement.Refused([.. ProblemsOfType(member)]);
+            }
+
+            // What it lacks is told where it is declared. A view has its members later, and is asked again then.
+            if (owner.Model.LacksMembers)
+            {
+                return FunctionJudgement.Refused();
+            }
+
+            _judgedOfRows = Judge([
+                .. RowMembers.Declared.Where(x =>
+                    RowMembers.OwnerOf(x) is { Model.LacksMembers: false }
+                ),
+            ]);
+
+            return _judgedOfRows[KeyOf(member)];
+        }
+    }
+
+    // At the first member alone, since it is the extension that names the type.
+    private IEnumerable<DiagnosticInfo> ProblemsOfType(FunctionInModule member)
+    {
+        var type = member.Function.Extends!;
+
+        var first = RowMembers.Declared.First(x => x.Function.Extends!.Location == type.Location);
+
+        if (_rows is null || !ReferenceEquals(first, member))
+        {
+            yield break;
+        }
+
+        var modules = _rows
+            .DeclarationsNamed(QualifiedTypeName.Parse(type.Name).Name)
+            .Select(x => x.Module)
+            .ToList();
+
+        // One that no module has was refused where it is declared.
+        if (modules.Count > 1)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidFunctionDeclaration,
+                type.Location,
+                new EquatableArray<string>([
+                    $"Extension of '{type.Name}'",
+                    $"the modules {string.Join(", ", modules)} each declare one; write the module in front of it, as in '{modules[0]}.{type.Name}'",
+                ])
+            );
+        }
+    }
+
     private static (string Module, string Name) KeyOf(FunctionInModule function) =>
         (function.Module, function.Function.Name);
 
@@ -92,28 +183,39 @@ internal sealed class WrittenFunctions
 
     // What a computed member is read of has a type that only judging the body finds, so a member that was not judged yet
     // is found while the body that reads it is: they are judged again in an order that knows it, until nothing is new.
-    private Dictionary<(string Module, string Name), FunctionJudgement> Judge()
+    private Dictionary<(string Module, string Name), FunctionJudgement> Judge(
+        IReadOnlyList<FunctionInModule> functions
+    )
     {
         var members = new Dictionary<FunctionInModule, HashSet<FunctionInModule>>(
             FunctionCalls.ReferenceComparer.Instance
         );
 
-        if (!Members.IsEmpty)
+        if (!Members.IsEmpty || functions.Any(x => x.Function.IsOfRows))
         {
-            foreach (var function in _inOrder)
+            foreach (var function in functions)
             {
                 members[function] = new HashSet<FunctionInModule>(
-                    MembersOfParameters(function),
+                    MembersOfParameters(function).Concat(MembersOfThisRow(function)),
                     FunctionCalls.ReferenceComparer.Instance
                 );
             }
         }
 
+        // A value that a row reads is of the other group, which reads no row and is judged when it is asked for.
+        var group = new HashSet<FunctionInModule>(
+            functions,
+            FunctionCalls.ReferenceComparer.Instance
+        );
+
         while (true)
         {
             var calls = new FunctionCalls(
-                _inOrder,
-                x => members.TryGetValue(x, out var read) ? CallsIn(x).Concat(read) : CallsIn(x)
+                functions,
+                x =>
+                    (
+                        members.TryGetValue(x, out var read) ? CallsIn(x).Concat(read) : CallsIn(x)
+                    ).Where(group.Contains)
             );
 
             var judged = Judge(calls);
@@ -165,6 +267,24 @@ internal sealed class WrittenFunctions
                 yield return member;
             }
         }
+    }
+
+    // 'this.member' of a row, which may come by what the entity extends.
+    private IEnumerable<FunctionInModule> MembersOfThisRow(FunctionInModule declared)
+    {
+        if (!declared.Function.IsOfRows)
+        {
+            return [];
+        }
+
+        var row = RowMembers.OwnerOf(declared)!.SeenFrom(unitNamespace: string.Empty);
+
+        return FunctionCalls
+            .ExpressionsOf(declared)
+            .OfType<NameExpression>()
+            .Where(x => x.Segments.Count > 1 && x.Segments[0].Text == WrittenFunction.This)
+            .Select(x => RowMembers.Find(row, x.Segments[1].Text))
+            .OfType<FunctionInModule>();
     }
 
     private Dictionary<(string Module, string Name), FunctionJudgement> Judge(FunctionCalls calls)
@@ -226,10 +346,13 @@ internal sealed class WrittenFunctions
                 );
         }
 
+        // One of the group that is not judged yet is read for now alone: the group is judged again in an order that knows it.
         FunctionJudgement JudgedSoFar(FunctionInModule other) =>
-            judged.TryGetValue(KeyOf(other), out var known) ? known : FunctionJudgement.Refused();
+            judged.TryGetValue(KeyOf(other), out var known) ? known
+            : calls.Has(other) ? FunctionJudgement.Refused()
+            : Judged(other);
 
-        var judgement = FunctionBodyJudge.Judge(declared, _project, JudgedSoFar);
+        var judgement = FunctionBodyJudge.Judge(declared, _project, _rows, JudgedSoFar);
 
         var members = judgement
             .Members.GroupBy(x => x.Location)
@@ -239,8 +362,8 @@ internal sealed class WrittenFunctions
             function,
             x =>
                 Called(x, declared.Module) is { } other
-                && judged.TryGetValue(KeyOf(other), out var known)
-                    ? ReadsOf(other, known)
+                && (function.IsOfRows || judged.ContainsKey(KeyOf(other)))
+                    ? ReadsOf(other, JudgedSoFar(other))
                     : null,
             // As of a value that may be missing, whether or not this one is.
             x =>

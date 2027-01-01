@@ -25,11 +25,11 @@ internal static class ModuleFunctions
         var given = files.ToList();
 
         // The names alone are asked for here: no body is judged, so nothing is told of one.
-        var project = new ProjectFunctions(given, TargetDatabase.Every);
+        var project = new ProjectFunctions(given, TargetDatabase.Every, rows: null);
 
         return Called([
             .. given.Select(x =>
-                x with
+                ComputedMembersInRules.Told(x, given) with
                 {
                     ModuleFunctions = Placeless(project, x.ModuleName),
                     WrittenFunctionsCalled = WrittenCalledBy(x, project),

@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Expressions;
 /// What is around the body of a function while it is judged by itself (103): no unit, so nothing to read, and any value
 /// may be computed once.
 /// </summary>
-internal sealed class JudgedBodyScope(
+internal class JudgedBodyScope(
     string function,
     TargetDatabase database,
     List<DiagnosticInfo> diagnostics

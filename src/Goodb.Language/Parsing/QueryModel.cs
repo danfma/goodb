@@ -303,6 +303,13 @@ internal sealed record SelectModel(
             .Concat(Shape is null ? [] : TargetsOf(Shape.Nodes))
             .Concat(TargetsOf(ComposedShapes));
 
+    /// <summary>
+    /// The members that a list or a shape names alone, which are no expressions: each is a column, or what an extension
+    /// computes of the row (106).
+    /// </summary>
+    public IEnumerable<SelectedMember> NamedAlone =>
+        Projection.Concat(Shape is null ? [] : NamedIn(Shape.Nodes));
+
     public IEnumerable<Expression> Expressions =>
         (Composition?.Members.Select(x => x.Value) ?? [])
             .Concat(Shape is null ? [] : ComputedMembers(Shape.Nodes))
@@ -312,6 +319,13 @@ internal sealed record SelectModel(
     // The shapes written after items of maps (047) among the values of a composition.
     private EquatableArray<ShapeNode> ComposedShapes =>
         new([.. Composition?.Members.Select(x => x.Shape).OfType<ShapeNode>() ?? []]);
+
+    private static IEnumerable<SelectedMember> NamedIn(EquatableArray<ShapeNode> nodes) =>
+        nodes.SelectMany(x =>
+            x is { IsRef: false, Value: null }
+                ? [new SelectedMember(x.Name, x.Location)]
+                : NamedIn(x.Children)
+        );
 
     private static IEnumerable<Expression> ComputedMembers(EquatableArray<ShapeNode> nodes) =>
         nodes.SelectMany(x =>

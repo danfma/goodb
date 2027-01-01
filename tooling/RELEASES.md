@@ -163,6 +163,17 @@ mutation close_case(id: Uuid) {
 - The editors complete the members after a `.`, show the body on hover, and find the places that read one.
 - `extension` and `this` are words in their places only: names of today stay as they are.
 
+### Language — `extension` of an entity, a trait and a view (106, #304)
+
+- `extension Sale { net: Decimal { this.total - (this.discount ?? 0) } }` gives each row of an entity a member that is no column. So for a
+  `trait` and an `abstract entity`, for every entity that has it, and for a `view`. It was `ORM140`.
+- It is read as a column is, also through a reference: `s.net`, `s.customer.full_name`, `s.seller.full_name`. A list and a shape name it:
+  `select s { id; net }`. `select s` does not bring it, the C# type does not have it, and no migration has it.
+- What is written or kept takes none (`ORM374`): `insert`, `set`, `returning`, a `check`, a `policy`, the `where:` of a `unique` and the query
+  of a `view`. Its body reads what the row itself holds: no
+  member of another row, no collection and no query (`ORM700`).
+- A name that the entity, or what it extends, has already is `ORM371`, at both places.
+
 ### Migrations — a member becomes a relation over the same column, and back (086, #146)
 
 - `rename room_code to room` and `alter room: Room by (tenant_id shared, code)` in one block are one change: the column and its data stay,

@@ -277,10 +277,12 @@ internal static class QueryJudge
         NameIndex? names
     )
     {
-        if (Typed(query, file, entities, diagnostics) is not { } typed)
+        if (Typed(query, file, entities, diagnostics) is not { } written)
         {
             return null;
         }
+
+        var typed = ComputedSelection.Of(written, root, entities.Functions.Written.RowMembers);
 
         var plan = UnitPlanning.Plan(
             diagnostics,

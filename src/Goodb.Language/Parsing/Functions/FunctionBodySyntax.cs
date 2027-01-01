@@ -40,6 +40,13 @@ internal sealed class FunctionBodySyntax
         _parameters = parameters;
         _parameterNames = [.. parameters.Select(x => x.Name)];
         _names.Reserve(module.Functions);
+
+        if (extends is { HasRows: true })
+        {
+            _names.Introduce(
+                new ScopedName(WrittenFunction.This, NameOrigin.Row, Location: null, extends.Name)
+            );
+        }
     }
 
     // The title where it starts no sentence.

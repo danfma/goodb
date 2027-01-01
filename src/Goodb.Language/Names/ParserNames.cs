@@ -125,6 +125,12 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     {
         if (scope?.Find(name) is { } ofQuery)
         {
+            // 'this' of a row (106) is a word, which nothing declares.
+            if (ofQuery is { Origin: NameOrigin.Row, Location: null })
+            {
+                return;
+            }
+
             var kind = ofQuery.Origin switch
             {
                 NameOrigin.Let => NameKind.Let,

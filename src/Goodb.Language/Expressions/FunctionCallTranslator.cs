@@ -36,6 +36,9 @@ internal sealed class FunctionCallTranslator(
     CallSite site
 )
 {
+    private static readonly IReadOnlyDictionary<string, Operand> NoArguments =
+        new Dictionary<string, Operand>();
+
     /// <summary>What <c>ORM703</c> says of an argument that a body reads more than once (103).</summary>
     public static string NotHeld(string function, string parameter, string reason) =>
         $"'{function}' reads '{parameter}' more than once, and this value may be another one each time it is computed; it cannot be computed once {reason}";
@@ -249,12 +252,72 @@ internal sealed class FunctionCallTranslator(
         };
     }
 
+    /// <summary>
+    /// A member that an extension computes of a row (106): its body, with the row where it reads <c>this</c>.
+    /// </summary>
+    /// <param name="member">The member, which the entity of the row has.</param>
+    /// <param name="row">The row, in the scope of the read.</param>
+    /// <param name="canBeMissing">Whether there may be no such row.</param>
+    /// <param name="name">What the member is read by, which ends in its name.</param>
+    public Operand? MemberOfRow(
+        FunctionInModule member,
+        BodyRow row,
+        bool canBeMissing,
+        NameExpression name
+    )
+    {
+        var judged = site.Judged(member);
+        var location = name.Segments[name.Segments.Count - 1].Location;
+
+        // What a body reads is told of the body, where that is judged.
+        if (!name.IsOfBody)
+        {
+            scope.SaysMember(location, member.Function);
+            site.Called.AddMember(new ReadMember(location, member));
+        }
+
+        if (judged is not { IsBroken: false, ResultType: { } type })
+        {
+            site.Called.AddRefused();
+
+            return null;
+        }
+
+        if (Body(member, judged, type, NoArguments, location, row) is not { } result)
+        {
+            return null;
+        }
+
+        var value = judged.IsGuarded(canBeMissing) ? Guarded(result, row) : result;
+
+        return value is null
+            ? null
+            : FunctionBodyScope.Named(
+                value,
+                type,
+                canBeMissing ? result.Absence | Absence.Possible : result.Absence
+            ) with
+            {
+                IsBody = true,
+            };
+    }
+
+    // The value where the row is there, and none where it is not.
+    private Operand? Guarded(Operand value, BodyRow row) =>
+        scope.PresenceOfRow(row.Name) is { } presence
+            ? value with
+            {
+                Sql = new GuardedExpr(presence.Sql, value.Sql),
+            }
+            : null;
+
     private Operand? Body(
         FunctionInModule called,
         FunctionJudgement judged,
         GoodbType type,
         IReadOnlyDictionary<string, Operand> arguments,
-        LocationInfo location
+        LocationInfo location,
+        BodyRow? row = null
     )
     {
         var function = called.Function;
@@ -270,7 +333,11 @@ internal sealed class FunctionCallTranslator(
             function,
             arguments,
             problems
-        );
+        )
+        {
+            Row = row,
+            Absences = judged.Absences,
+        };
 
         var result = body.Read(judged.ReadsOf, type);
 

@@ -27,6 +27,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     private EntityCatalog Entities => context.Entities;
 
+    private RowMembers RowMembers => Entities.Functions.Written.RowMembers;
+
     public ShapePlan Shape(string resultType, QueryModel query, CatalogEntity entity) =>
         Shape(resultType, query, entity, query.Shape!.Nodes);
 
@@ -157,11 +159,18 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return PlanKeyExpression(value, columns);
         }
 
-        if (new PredicateTranslator(scope).Read(value) is not { } operand)
-        {
-            return null;
-        }
+        return new PredicateTranslator(scope).Read(value) is { } operand
+            ? ValueOf(operand, columns, ColumnPresence.Always)
+            : null;
+    }
 
+    // What a value is read into; 'presence' is that of one that its row always has.
+    private (ResultType Type, ResultValue Read)? ValueOf(
+        Operand operand,
+        IShapeColumns columns,
+        ColumnPresence presence
+    )
+    {
         // The parser says that there is no such type.
         if (ClrType(operand) is not { } clrType)
         {
@@ -178,7 +187,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 PredicateTranslator.Output(operand),
                 operand.Type,
                 converted?.DatabaseTypeName ?? clrType,
-                operand.CanBeNull ? ColumnPresence.Optional : ColumnPresence.Always,
+                operand.CanBeNull ? ColumnPresence.Optional : presence,
                 converted
             )
         );
@@ -807,6 +816,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 )
                     is { } keyRef
                     ? PlanReferenceKey(owner, keyRef, columns)
+                : ComputedSelection.IsComputed(node, owner.Entity, RowMembers)
+                    ? PlanComputed(node, owner, columns, joins)
                 : PlanScalar(node, owner, columns);
 
             if (planned is not var (type, read))
@@ -824,6 +835,33 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         return built.Construction(arguments);
+    }
+
+    // A computed member (106) of the row of a node, which no name of the unit is: it is read as of a row that is there, as
+    // the members beside it are, since the whole record is missing with the row.
+    private (ResultType Type, ResultValue Read)? PlanComputed(
+        ShapeNode node,
+        Owner owner,
+        IShapeColumns columns,
+        List<SqlJoin> joins
+    )
+    {
+        var row = new RowSymbol(ReadValuesQuery.Hidden + owner.Alias, owner.Alias, owner.Entity);
+        var outer = columns is ElementColumns ? scope.EnterNestedBlock(joins) : scope.Enter();
+        scope.Use(scope.Capture().With(row));
+
+        try
+        {
+            var name = ComputedSelection.ValueOf(row.Name, node.Name, node.Location);
+
+            return new PredicateTranslator(scope).Read(name) is { } value
+                ? ValueOf(value, columns, PresenceIn(owner, isNullable: false))
+                : null;
+        }
+        finally
+        {
+            scope.Leave(outer);
+        }
     }
 
     // 'map[key]' in a shape, with the map named as the member of the shape it is, which no value of a unit is read as.

@@ -114,6 +114,14 @@ internal sealed class TypeExtensionSyntax
             return (new ExtendedType(own, scalar.Base, IsScalar: true, location), true);
         }
 
+        if (HasRows(meant))
+        {
+            return (
+                new ExtendedType(meant, meant, IsScalar: false, location) { HasRows = true },
+                true
+            );
+        }
+
         RefuseType(written.Text, meant, location);
 
         return (new ExtendedType(own, meant, IsScalar: false, location), false);
@@ -145,23 +153,12 @@ internal sealed class TypeExtensionSyntax
             return;
         }
 
-        if (HasRows(meant))
-        {
-            _tokens.Report(
-                DiagnosticDescriptors.UnsupportedForm,
-                location,
-                $"'{written}' has rows, and an extension is of a value type or of a scalar for now; write a function of its members"
-            );
-
-            return;
-        }
-
         Refuse(
             location,
             written,
             _names.Records.Contains(meant)
                 ? "a 'record' has no computed members; write a function"
-                : $"an extension is of a scalar or of a value type, which are {TypeMap.ValueTypes}"
+                : $"an extension is of an entity, a trait, a view, a scalar or a value type, which are {TypeMap.ValueTypes}"
         );
     }
 

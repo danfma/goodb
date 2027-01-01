@@ -291,7 +291,15 @@ internal static class MutationJudge
             diagnostics
         );
 
-        if (mainOk && new ReturningValidator(command, root).Untellable() is { } untellable)
+        if (
+            mainOk
+            && new ReturningValidator(
+                command,
+                root,
+                entities.Functions.Written.RowMembers
+            ).Untellable()
+                is { } untellable
+        )
         {
             diagnostics.Add(untellable);
             mainOk = false;
@@ -469,7 +477,12 @@ internal static class MutationJudge
         diagnostics.AddRange(incomplete);
         ok &= incomplete.Count == 0;
 
-        var unreturnable = new ReturningValidator(command, root).Problems();
+        var unreturnable = new ReturningValidator(
+            command,
+            root,
+            entities.Functions.Written.RowMembers
+        ).Problems();
+
         diagnostics.AddRange(unreturnable);
 
         return unreturnable.Count == 0 && ok;

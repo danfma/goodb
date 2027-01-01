@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -88,7 +89,9 @@ internal sealed partial class ScopeTypes(
 
         if (entity.Model.References.FirstOrDefault(x => x.Name == member) is not { } reference)
         {
-            return null;
+            return ComputedOf(entity, member) is { ResultType: { } type }
+                ? new ReceiverType.OfValue(type.Name)
+                : null;
         }
 
         // The values that an entity holds (047) are no rows: they have no members.
@@ -117,6 +120,16 @@ internal sealed partial class ScopeTypes(
                 ? new ReceiverType.OfRows(target) { Key = reference.KeyType }
             : target is null ? null
             : new ReceiverType.OfRow(target, reference, entity);
+    }
+
+    // What an extension (106) computes of a row by the name, if any.
+    private FunctionJudgement? ComputedOf(CatalogEntity entity, string member)
+    {
+        var functions = entities.Functions.Written;
+
+        return functions.RowMembers.Find(entity, member) is { } computed
+            ? functions.Judged(computed)
+            : null;
     }
 
     private ReceiverType.OfValue? PropertyOf(ReceiverType.OfValue value, string member)
@@ -365,6 +378,7 @@ internal sealed partial class ScopeTypes(
             NameOrigin.Row when name.Queries is { } queries => new ReceiverType.OfRow(
                 RowOf(queries, name.Text)
             ),
+            NameOrigin.Row when name.Text == WrittenFunction.This => RowExtended(name.Entity!),
             NameOrigin.Row when name.Over is null => RowNamed(name.Entity),
             NameOrigin.Let => OfLet(name),
             NameOrigin.Item => RecordNamed(name.Entity),
@@ -429,6 +443,10 @@ internal sealed partial class ScopeTypes(
         entity is not null && entities.Find(entity, module) is { } found
             ? new ReceiverType.OfRow(found)
             : null;
+
+    // 'this' in an extension (106) is a row of an entity, or of whatever extends a trait.
+    private ReceiverType.OfRow? RowExtended(string type) =>
+        entities.Extended(type, module) is { } found ? new ReceiverType.OfRow(found) : null;
 
     private ReceiverType? OfParameter(string name)
     {
@@ -572,6 +590,11 @@ internal sealed partial class ScopeTypes(
                 if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } prop)
                 {
                     return prop.IsNullable;
+                }
+
+                if (ComputedOf(entity, member) is { ResultCanBeNull: true })
+                {
+                    return true;
                 }
 
                 if (

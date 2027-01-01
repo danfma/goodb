@@ -44,6 +44,7 @@ internal static class TypeItems
             taken.TakesEntities && !expected.HasTable
                 ? subject
                     .Entities.VisibleFrom(subject.Module)
+                    .Concat(place == TypePlace.Extension ? TemplatesOf(subject) : [])
                     .Where(x =>
                         MayType(place, x, expected.Member, expected.NamesItsKey, subject)
                         && IsMeant(x, index, subject)
@@ -156,6 +157,9 @@ internal static class TypeItems
             )
         );
 
+    private static IEnumerable<ProjectEntity> TemplatesOf(CompletionSubject subject) =>
+        subject.Entities.Templates.Where(x => x.Module == subject.Module);
+
     public static Completion Of(ProjectEntity entity, CompletionSubject subject) =>
         new(entity.Model.Name, CompletionKind.Entity)
         {
@@ -216,7 +220,7 @@ internal static class TypeItems
         bool namesItsKey,
         CompletionSubject subject
     ) =>
-        !entity.Model.IsView
+        (place == TypePlace.Extension || !entity.Model.IsView)
         && place switch
         {
             // A record holds an entity key: primary, or one that 'by (…)' names (049, 055, 086).

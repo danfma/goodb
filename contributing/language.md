@@ -126,6 +126,11 @@ front end reaches the generator, the tool and the language server is in [the arc
   in the name of a computed member may be a column. `UnitPlanning` plans the unit with what is known, and again where such a
   name turned out to be a member. A member is told to `CalledFunctions` before its value is judged, also where that is refused:
   the refusal may be of the plan that did not know it ([106](../specs/106-extensions/spec.md)).
+- `RowMembers` finds what extensions compute of a row, also by what the entity extends. `JudgedRowScope` judges its body once, by
+  itself. Where a unit reads it, `BodyRow` puts the path that was written there in the place of `this`, so `s.customer.full_name`
+  makes the one join that `s.customer.first` makes. `ComputedSelection`
+  rewrites a list or a shape that names one as a named value, before anything else reads it. `this` is recorded as no name: it has no
+  declaration that an editor could show ([106](../specs/106-extensions/spec.md)).
 - `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
   The function is that of the module where the default is written, also for a `trait` that another module extends
   (`SchemaCallModules`, which does it for an index too, [072](../specs/072-defaults-across/spec.md)).

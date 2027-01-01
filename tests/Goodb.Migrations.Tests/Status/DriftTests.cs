@@ -53,6 +53,19 @@ public sealed class DriftTests
         await Assert.That(status.ProjectProblems.Where(x => x.IsError)).IsNotEmpty();
     }
 
+    [Test]
+    public async Task A_computed_member_is_no_drift()
+    {
+        var status = await StatusOf(
+            "module shop; entity Item { id: Int @primary }\nextension Item { next { this.id + 1 } }",
+            "snake_case"
+        );
+
+        await Assert.That(status.ProjectProblems).IsEmpty();
+        await Assert.That(status.Drift).IsEmpty();
+        await Assert.That(status.Standing).IsNotEqualTo(Standing.Drift);
+    }
+
     // What 'create' refuses of a view keeps the rest from being listed (#346).
     [Test]
     public async Task A_view_that_create_refuses_has_no_drift_but_its_diagnostic()

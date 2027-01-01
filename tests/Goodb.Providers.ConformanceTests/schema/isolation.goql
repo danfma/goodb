@@ -822,3 +822,33 @@ stream query isolated_lessons_either(low: Int? = null, high: Int? = null) {
   order by l.id
   select l
 }
+
+# Members that an extension computes of the rows of policed entities (106), beside their bodies written by hand.
+extension Crate {
+  worth { this.stock * this.level }
+  title { this.label + "/" + "crate" }
+  constant { "crate" }
+}
+
+extension TenantOwned {
+  is_of_session_row { this.tenant_id == this.tenant_id }
+}
+
+stream query reach_computed(least: Int) {
+  from c in Crate
+  where c.worth >= least
+  order by c.worth
+  select { c.label; c.worth; by_hand = c.stock * c.level; c.title }
+}
+
+stream query reach_computed_through_crate() {
+  from p in Parcel
+  order by p.id
+  select { p.id; p.crate.title; by_hand = p.crate.label + "/" + "crate"; p.crate.constant; p.is_of_session_row }
+}
+
+mutation reach_computed_change(least: Int) {
+  update Crate c
+  where c.worth >= least
+  set { c.stock = c.worth + 1 }
+}

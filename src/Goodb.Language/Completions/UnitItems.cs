@@ -519,6 +519,7 @@ internal static class UnitItems
         return MemberItems
             .Properties(entity, subject)
             .Concat(shaped)
+            .Concat(expected.IsAlone ? [] : MemberItems.Computed(entity, subject))
             .Where(x => !expected.Written.Contains(x.Label));
     }
 

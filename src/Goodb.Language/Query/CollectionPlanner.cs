@@ -738,9 +738,18 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var select = query.Select;
 
+        var computed = ComputedSelection.Listed(
+            query,
+            rows.Entity,
+            context.Entities.Functions.Written.RowMembers
+        );
+
         foreach (var field in select.Projection)
         {
-            if (rows.Entity.Model.Properties.All(x => x.Name != field.Name))
+            if (
+                rows.Entity.Model.Properties.All(x => x.Name != field.Name)
+                && computed.All(x => x.Name != field.Name)
+            )
             {
                 context.Report(
                     DiagnosticDescriptors.UnknownQueryColumn,
@@ -761,9 +770,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             ).Validate(shape.Nodes, rows.Entity, recordType: null, into: null, isElement: true);
         }
 
-        var values = select.Value is { } one
-            ? [one]
-            : select.Composition?.Members.Select(x => x.Value).ToList() ?? [];
+        var values = ValuesOf(select, computed);
 
         RefuseUntypedNulls(query);
         scope.ReadApart(() => CheckValues(values));
@@ -1082,4 +1089,16 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         return null;
     }
+
+    private static IReadOnlyList<Expression> ValuesOf(
+        SelectModel select,
+        IReadOnlyList<CompositionMember> computed
+    ) =>
+        select.Value is { } one
+            ? [one]
+            :
+            [
+                .. computed.Select(x => x.Value),
+                .. select.Composition?.Members.Select(x => x.Value) ?? [],
+            ];
 }

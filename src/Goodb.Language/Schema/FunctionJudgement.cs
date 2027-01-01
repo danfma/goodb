@@ -31,6 +31,12 @@ internal sealed record FunctionJudgement(IReadOnlyList<DiagnosticInfo> Problems)
     /// <summary>Whether it has an <c>in []</c>, which is written as a constant without the value before it.</summary>
     public bool AsksOfNoValues { get; init; }
 
+    /// <summary>
+    /// Whether what a body reads of a row may have no value where the row is there, by the place of its last name (106).
+    /// </summary>
+    public IReadOnlyDictionary<LocationInfo, Absence> Absences { get; init; } =
+        new Dictionary<LocationInfo, Absence>();
+
     /// <summary>The computed members that its body reads, each where it is named (106).</summary>
     public IReadOnlyList<ReadMember> Members { get; init; } = [];
 

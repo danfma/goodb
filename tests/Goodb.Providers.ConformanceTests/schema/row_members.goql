@@ -1,0 +1,323 @@
+# Feature 106: members that an extension computes of a row, each beside its body written by hand.
+module row_members
+
+trait Named {
+  first: String
+  last: String
+}
+
+abstract entity Dated {
+  day: Date
+}
+
+entity Client extending Named {
+  id: Int @primary
+  city: String?
+}
+
+entity Agent extending Named {
+  id: Int @primary
+  city: String?
+  manager: Agent?
+}
+
+entity Order extending Dated {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  is_paid: Bool
+  note: String?
+  client: Client
+  agent: Agent?
+  lines: Bag<OrderLine>
+}
+
+entity OrderLine {
+  id: Int @primary
+  order: Order
+  price: Decimal
+  amount: Int
+}
+
+view OpenOrder {
+  from o in Order
+  where !o.is_paid
+  select { o.id; o.total; o.note; o.client }
+}
+
+extension Date {
+  half { this.month > 6 ? 2 : 1 }
+}
+
+extension Order {
+  net: Decimal { this.total - (this.discount ?? 0) }
+  net_again {
+    let net = this.net
+    net * 2 - net
+  }
+  is_open { !this.is_paid }
+  label { this.note ?? "none" }
+  note_size { length(this.note ?? "") }
+  kind { "order" }
+  of_client { this.client.id * 10 }
+  has_agent { this.agent is not null }
+  is_large { this.net > 50 && this.is_open }
+}
+
+extension Order {
+  said: String? { this.note }
+}
+
+extension Dated {
+  half { this.day.half }
+  is_late { this.day >= "2026-05-01" }
+}
+
+extension Named {
+  full_name: String { this.first + " " + this.last }
+}
+
+extension Agent {
+  place { this.city ?? "nowhere" }
+  is_known { this.city is not null }
+}
+
+extension OrderLine {
+  cost { this.price * this.amount }
+}
+
+extension OpenOrder {
+  doubled { this.total * 2 }
+  text { this.note ?? "-" }
+}
+
+mutation add_client(id: Int, first: String, last: String) {
+  insert Client c { c.id = id; c.first = first; c.last = last }
+}
+
+mutation add_agent(id: Int, first: String, last: String, city: String?, manager: Agent?) {
+  insert Agent a { a.id = id; a.first = first; a.last = last; a.city = city; a.manager = manager }
+}
+
+mutation add_order(id: Int, total: Decimal, discount: Decimal?, is_paid: Bool, note: String?, day: Date, client: Client, agent: Agent?) {
+  insert Order o {
+    o.id = id
+    o.total = total
+    o.discount = discount
+    o.is_paid = is_paid
+    o.note = note
+    o.day = day
+    o.client = client
+    o.agent = agent
+  }
+}
+
+mutation add_line(id: Int, order: Order, price: Decimal, amount: Int) {
+  insert OrderLine l { l.id = id; l.order = order; l.price = price; l.amount = amount }
+}
+
+query of_the_row() {
+  from o in Order
+  order by o.id
+  select {
+    o.id
+    o.net
+    net_by_hand = o.total - (o.discount ?? 0)
+    o.net_again
+    o.is_open
+    is_open_by_hand = !o.is_paid
+    o.label
+    label_by_hand = o.note ?? "none"
+    o.note_size
+    note_size_by_hand = length(o.note ?? "")
+    o.said
+    said_by_hand = o.note
+    o.kind
+    o.half
+    half_by_hand = o.day.month > 6 ? 2 : 1
+    o.is_late
+    is_late_by_hand = o.day >= "2026-05-01"
+    o.of_client
+    of_client_by_hand = o.client.id * 10
+    o.has_agent
+    has_agent_by_hand = o.agent is not null
+    o.is_large
+    is_large_by_hand = o.total - (o.discount ?? 0) > 50 && !o.is_paid
+  }
+}
+
+query filtered(least: Decimal) {
+  from o in Order
+  where o.net >= least && o.is_open
+  order by o.net descending, o.id
+  select { o.id; o.net }
+}
+
+query filtered_by_hand(least: Decimal) {
+  from o in Order
+  where o.total - (o.discount ?? 0) >= least && !o.is_paid
+  order by o.total - (o.discount ?? 0) descending, o.id
+  select { o.id; net = o.total - (o.discount ?? 0) }
+}
+
+query by_constant() {
+  from o in Order
+  order by o.kind, o.id descending
+  select o
+}
+
+query through_references() {
+  from o in Order
+  order by o.id
+  select {
+    o.id
+    o.client.full_name
+    client_by_hand = o.client.first + " " + o.client.last
+    agent_name = o.agent.full_name
+    agent_by_hand = o.agent.first + " " + o.agent.last
+    place = o.agent.place
+    is_known = o.agent.is_known
+    manager_name = o.agent.manager.full_name
+    manager_place = o.agent.manager.place
+  }
+}
+
+query through_a_join() {
+  from o in Order
+  left join a in Agent on a.id == o.id
+  order by o.id
+  select { o.id; a?.full_name; a?.place; a?.is_known }
+}
+
+query known_agents() {
+  from o in Order
+  where o.agent.is_known
+  order by o.agent.place, o.id
+  select o
+}
+
+query as_a_shape() {
+  from o in Order
+  order by o.id
+  select o {
+    id
+    net
+    client: { full_name }
+    agent: { place; manager: { full_name; place } }
+    lines: { id; cost }
+  }
+}
+
+query of_a_view() {
+  from v in OpenOrder
+  order by v.id
+  select { v.id; v.doubled; v.text; v.client.full_name }
+}
+
+query of_the_lines() {
+  from o in Order
+  order by o.id
+  select {
+    o.id
+    sum = sum(from l in o.lines select l.cost)
+    sum_of_each = sum(o.lines.each.cost)
+    by_hand = sum(from l in o.lines select l.price * l.amount)
+    has_dear = any(from l in o.lines where l.cost > 20)
+    costs = (from l in o.lines order by l.cost select l.cost)
+    rows = (from l in o.lines order by l.cost descending select { l.id; l.cost })
+  }
+}
+
+query with_lines_of_cost() {
+  from o in Order
+  where any(from l in o.lines where l.cost > 20 select { l.cost })
+  select { o.id; lines = count(from l in o.lines select { l.cost }) }
+}
+
+query by_openness() {
+  from o in Order
+  group o by o.is_open into g
+  where sum(g.each.net) > 0
+  order by g.is_open
+  select { g.is_open; net = sum(from x in g select x.net); count = count(g) }
+}
+
+query by_client_name() {
+  from o in Order
+  group o by o.client.full_name into g
+  select { g.full_name; net = sum(g.each.net) }
+}
+
+query named() {
+  from o in Order
+  let net = o.net
+  let place = o.agent.place
+  where net > 50
+  order by net
+  select { o.id; net; again = net + o.net; place }
+}
+
+query told_apart() {
+  from o in Order
+  order by o.kind
+  select distinct { o.kind; o.has_agent }
+}
+
+query over_a_query() {
+  from x in (from o in Order select { o.id; o.net })
+  where x.net > 50
+  order by x.id
+  select { id = x.id; net = x.net }
+}
+
+query if_asked(least: Decimal?) {
+  from o in Order
+  where o.net >= least when least
+  order by o.id
+  select o
+}
+
+mutation settle(least: Decimal) {
+  update Order o
+  where o.net >= least && o.is_open
+  set { o.total = o.net; o.discount = null; o.note = o.label + "!" }
+}
+
+mutation put_line(id: Int, order: Order, price: Decimal, amount: Int) {
+  insert OrderLine l matched by l.id { l.id = id; l.order = order; l.price = price; l.amount = amount }
+  else update { l.price = l.cost }
+}
+
+mutation drop_lines(most: Decimal) {
+  delete OrderLine l where l.cost <= most
+}
+
+mutation drop_orders_of(name: String) {
+  delete Order o where o.agent.full_name == name
+}
+
+# What calls '@pure' functions alone is written where it is read (111). 'chance' is none, and says so only to show that each
+# place has a call of its own.
+@pure function magnitude(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+@pure function chance(): Double = postgres::"pg_catalog.random", sqlite::"random"
+function chance_anew(): Double = postgres::"pg_catalog.random", sqlite::"random"
+
+extension Order {
+  magnitude_of { magnitude(this.id - 5) }
+  mark: Double { this.id * 0.0 + chance() }
+  mark_anew: Double { this.id * 0.0 + chance_anew() }
+}
+
+query marked_twice() {
+  let rows = (from o in Order select { o.id; size = o.magnitude_of; by_call = magnitude(o.id - 5); o.mark })
+  from e in rows also rows
+  order by e.id
+  select e
+}
+
+query marked_once() {
+  let rows = (from o in Order select { o.id; o.mark; o.mark_anew })
+  from e in rows also rows
+  order by e.id
+  select e
+}

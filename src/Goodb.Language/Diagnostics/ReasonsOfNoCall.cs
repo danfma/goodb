@@ -11,6 +11,18 @@ internal static class ReasonsOfNoCall
     public const string ReadsMembersAsTheyAre =
         "a rule of an entity compares its members as they are, and computes nothing of a text or of a map";
 
+    /// <summary>Of a computed member (106) in a rule of an entity, which the database keeps.</summary>
+    public const string RuleKeepsNoBody =
+        "its body is written in GoodbQL, and a change of it would change the rule with no migration that says so; name the members that it reads, or write the expression where the rule takes one";
+
+    /// <summary>Of a computed member (106) that an assignment would write.</summary>
+    public const string NothingHoldsIt =
+        "an 'extension' computes it, so no column holds it; write the members that its body reads";
+
+    /// <summary>Of a computed member (106) after <c>returning</c>.</summary>
+    public const string ReturningTakesWhatIsHeld =
+        "a 'returning' gives members as the row holds them; compute it in C#, or in a query that reads the row";
+
     /// <summary>Of a function that is declared without a type, where a value is asked for (110).</summary>
     public const string GivesNoValue =
         "it is declared without a type, so it gives nothing; write the type if the database gives a value, or call it alone in a mutation";

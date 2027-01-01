@@ -3212,3 +3212,14 @@ create view OpenTicket {
 
 create module computed_members
 create entity Reading { id: Int @primary; count: Int; other: Int?; day: Date; due: Date?; note: String?; code: String; is_open: Bool }
+
+create module row_members
+create entity Client { first: String; last: String; id: Int @primary; city: String? }
+create entity Agent { first: String; last: String; id: Int @primary; city: String?; manager: Agent? }
+create entity Order { day: Date; id: Int @primary; total: Decimal; discount: Decimal?; is_paid: Bool; note: String?; client: Client; agent: Agent? }
+create entity OrderLine { id: Int @primary; order: Order; price: Decimal; amount: Int }
+create view OpenOrder {
+  from o in Order
+  where !o.is_paid
+  select { o.id; o.total; o.note; o.client }
+}

@@ -125,7 +125,7 @@ internal sealed class ProjectEntities
     {
         Settings = settings;
         Withheld = withheld ?? WithheldDeclarations.None;
-        Functions = new ProjectFunctions(files, settings.Database);
+        Functions = new ProjectFunctions(files, settings.Database, this);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
         Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
         var homonyms = HomonymsOf(files);
@@ -233,6 +233,9 @@ internal sealed class ProjectEntities
 
     public ProjectSettings Settings { get; }
 
+    /// <summary>What is told of the names that are resolved, if anything is.</summary>
+    public NameIndex? Names { get; private init; }
+
     /// <summary>What is not generated because its name is taken.</summary>
     public WithheldDeclarations Withheld { get; }
 
@@ -252,6 +255,10 @@ internal sealed class ProjectEntities
     /// Whether no statement planned over these entities has a session, as those of a migration have none (031).
     /// </summary>
     public bool HasNoSession { get; private set; }
+
+    /// <summary>Every entity, template and view of the project.</summary>
+    public IEnumerable<ProjectEntity> Declarations =>
+        _templates.Values.Concat(_tables.Values.SelectMany(x => x.Values));
 
     /// <summary>The entities of every module whose tables have a policy.</summary>
     public IReadOnlyList<PolicedEntity> Policed => _policed;
@@ -387,6 +394,77 @@ internal sealed class ProjectEntities
     /// <summary>The abstract entity or trait that the module declares by the name, if any.</summary>
     public ProjectEntity? Template(string module, string name) =>
         _templates.TryGetValue((module, name), out var template) ? template : null;
+
+    /// <summary>
+    /// The entity, the template or the view that an extension (106) names: that of its module, or the only one of the name.
+    /// Null where there is none, or more than one.
+    /// </summary>
+    public ProjectEntity? Extended(FunctionInModule member) =>
+        Extended(member.Function.Extends!.Name, member.Module);
+
+    /// <summary>The same, of a name that <paramref name="from"/> writes.</summary>
+    public ProjectEntity? Extended(string written, string from)
+    {
+        var (module, name) = QualifiedTypeName.Parse(written);
+
+        if (DeclaredIn(module ?? from, name) is { } declared)
+        {
+            return declared;
+        }
+
+        return module is null && DeclarationsNamed(name) is [var only] ? only : null;
+    }
+
+    /// <summary>The entities, the templates and the views of the name, in every module.</summary>
+    public IReadOnlyList<ProjectEntity> DeclarationsNamed(string name) =>
+        [
+            .. _templates
+                .Values.Where(x => x.Model.Name == name)
+                .Concat(Named(name)?.Values ?? Enumerable.Empty<ProjectEntity>())
+                .OrderBy(x => x.Module, System.StringComparer.Ordinal),
+        ];
+
+    /// <summary>The declaration of an entity, and those that it extends, itself or through others, each once.</summary>
+    public IReadOnlyList<ProjectEntity> OriginsOf(string module, EntityModel entity)
+    {
+        var found = new List<ProjectEntity>();
+
+        var pending = new Queue<ProjectEntity?>([DeclaredIn(module, entity.Name)]);
+
+        while (pending.Count > 0)
+        {
+            if (pending.Dequeue() is not { } next || found.Contains(next))
+            {
+                continue;
+            }
+
+            found.Add(next);
+
+            foreach (var extended in next.Model.Extends)
+            {
+                pending.Enqueue(TemplateMeant(extended, next.Module));
+            }
+        }
+
+        return found;
+    }
+
+    private ProjectEntity? DeclaredIn(string module, string name) =>
+        Template(module, name)
+        ?? (Named(name) is { } tables && tables.TryGetValue(module, out var table) ? table : null);
+
+    private ProjectEntity? TemplateMeant(string written, string from)
+    {
+        var (module, name) = QualifiedTypeName.Parse(written);
+
+        return Template(module ?? from, name)
+            ?? (
+                module is null
+                && _templates.Values.Where(x => x.Model.Name == name).Take(2).ToList() is [var only]
+                    ? only
+                    : null
+            );
+    }
 
     public bool IsTrait(string name) =>
         _templates.Values.Any(x => x.Model.Kind == EntityKind.Trait && x.Model.Name == name);
@@ -530,13 +608,16 @@ internal sealed class ProjectEntities
         WithheldDeclarations? withheld = null
     )
     {
-        var entities = new ProjectEntities([.. schemas], settings, defaultFunctions, withheld);
+        var entities = new ProjectEntities([.. schemas], settings, defaultFunctions, withheld)
+        {
+            Names = names,
+        };
 
         entities.ResolveViews(names);
 
         if (viewsAloneCall)
         {
-            entities.Functions = new ProjectFunctions([], settings.Database);
+            entities.Functions = new ProjectFunctions([], settings.Database, rows: null);
         }
 
         // After the views, which are planned as those of the application are.

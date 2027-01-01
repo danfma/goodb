@@ -20,6 +20,8 @@ internal sealed class ShapeValidator(
     NameIndex? names = null
 )
 {
+    private RowMembers RowMembers => entities.Functions.Written.RowMembers;
+
     /// <summary>Validates the shape of <paramref name="entity"/>; returns whether it can be planned.</summary>
     /// <param name="nodes">The members of the shape.</param>
     /// <param name="entity">The entity they are read from.</param>
@@ -83,6 +85,7 @@ internal sealed class ShapeValidator(
                 node.IsRef || IsReadValues(node, entity.Model)
                     ? ValidateReference(node, entity, recordType, isElement)
                 : IsProperty(node.Name, entity.Model) ? true
+                : ComputedSelection.IsComputed(node, entity, RowMembers) ? true
                 : ValidateReferenceKey(node, entity);
         }
 
@@ -288,6 +291,15 @@ internal sealed class ShapeValidator(
 
     private bool CanStandAlone(ShapeNode node, ReferenceModel collection, CatalogEntity element)
     {
+        if (RowMembers.Find(element, node.Member[0]) is not null)
+        {
+            return ReportNotAlone(
+                node,
+                element.Model,
+                $"an 'extension' computes it, and only what the element holds stands for it; select it in braces, as in '{{ {node.Member[0]} }}'"
+            );
+        }
+
         if (
             element.Model.Properties.All(x => x.Name != node.Member[0])
             && element.Model.References.All(x => x.Name != node.Member[0])

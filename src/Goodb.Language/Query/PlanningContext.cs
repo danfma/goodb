@@ -153,6 +153,9 @@ internal sealed class PlanningContext(
             NameExpression path => path
                 .Segments.Skip(1)
                 .Select(x => ($"reads '{x.Text}'", ImpureFunctionsOf(x.Text, x.Location))),
+            SubqueryExpression { ReadBy: null } query => query
+                .Query.Select.NamedAlone.Where(x => x.Location is not null)
+                .Select(x => ($"reads '{x.Name}'", ImpureFunctionsOf(x.Name, x.Location!))),
             _ => [],
         };
 
@@ -161,7 +164,7 @@ internal sealed class PlanningContext(
         var functions = entities.Functions;
 
         return
-            functions.ImpureFunctionsOf(functions.Written.Members.Named(member)).Any()
+            functions.ImpureFunctionsOf(functions.Written.MembersNamed(member)).Any()
             && called.AskMemberAt(location) is { } found
             ? [.. functions.ImpureFunctionsOf([found])]
             : [];
@@ -182,8 +185,7 @@ internal sealed class PlanningContext(
                 property.Name
             ),
             NameExpression path => path.Segments.Skip(1)
-                .Any(x => entities.Functions.Written.Members.HasOneNamed(x.Text))
-                && !IsOfTheRow(path),
+                .Any(x => entities.Functions.Written.HasMemberNamed(x.Text)) && !IsOfTheRow(path),
             _ => false,
         };
 

@@ -10,14 +10,16 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class MissingValues
 {
     /// <param name="expression">What is computed.</param>
-    /// <param name="name">The name that the value has in it, as a column of no table.</param>
-    public static bool Follow(SqlExpr expression, string name)
+    /// <param name="name">
+    /// The name that the value has in it, as a column of no table; null for a row, every column of which is missing with it.
+    /// </param>
+    public static bool Follow(SqlExpr expression, string? name)
     {
         bool Follows(SqlExpr x) => Follow(x, name);
 
         return expression switch
         {
-            ColumnExpr { Alias: null } column => column.Column == name,
+            ColumnExpr { Alias: null } column => name is null || column.Column == name,
             GroupExpr x => Follows(x.Inner),
             NegateExpr x => Follows(x.Operand),
             ComplementExpr x => Follows(x.Operand),

@@ -312,7 +312,7 @@ query of_a_quarter(asked: Date) {
 
 **O build escreve o corpo onde o membro é lido**: `o.day.quarter` é `(mês de o.day + 2) / 3` no SQL. Ele não é uma coluna, o banco não sabe nada dele, e nenhuma migration o menciona.
 
-- O tipo é um tipo de valor, ou um `scalar` do módulo ou de outro (`module.Email`). Os membros de `String` são também os de cada `scalar` sobre ele; os membros de um `scalar` são só dos valores dele. Coleções e records não têm nenhum (`ORM370`). O parâmetro e o resultado de uma função são do tipo que está sob um `scalar`, e por isso têm só os membros desse tipo. Entidades, traits e views ainda não aceitam nenhum (`ORM140`).
+- O tipo é um tipo de valor, ou um `scalar` do módulo ou de outro (`module.Email`). Os membros de `String` são também os de cada `scalar` sobre ele; os membros de um `scalar` são só dos valores dele. Coleções e records não têm nenhum (`ORM370`). O parâmetro e o resultado de uma função são do tipo que está sob um `scalar`, e por isso têm só os membros desse tipo. Para uma entidade, um trait ou uma view, veja [abaixo](#membros-calculados-de-uma-linha).
 - O tipo do resultado pode ser omitido, como em uma função. Um membro não recebe parâmetros: para isso, escreva uma função.
 - Uma `extension` serve o projeto inteiro, seja qual for o módulo que a declara.
 - Ele é lido em queries e mutations, de qualquer coisa que tenha o tipo: um membro, um parâmetro, um `let`, uma chave de um grupo, um resultado. `select { o.day.quarter }` dá ao campo o nome `quarter`. O que o banco guarda não lê nenhum, e diz isso: uma `view` (`ORM374`), um `check`, uma `policy` e o `where:` de um índice.
@@ -320,6 +320,56 @@ query of_a_quarter(asked: Date) {
 - Um corpo só calcula (`ORM700`), e não lê a si mesmo (`ORM701`). Um valor que pode ser outro a cada vez é calculado uma vez, ou é `ORM703`, como um argumento; um membro que só chama funções [`@pure`](custom-types-and-database-features.md#uma-função-pura) é escrito em cada lugar em que é lido, como uma chamada assim é.
 - Um literal de um corpo é escrito no SQL, e não é um parâmetro dele.
 - Um membro tem um nome que nada mais do tipo tem (`ORM371`): nem outro membro, em qualquer `extension`; nem o que o tipo tem por si mesmo, como `year` de um `Date`; nem uma função do módulo ou da linguagem que recebe só aquele tipo, como `length` de um `String`. Onde dois módulos declaram um `scalar` com o mesmo nome, nenhum dos dois é estendido (`ORM370`).
+
+### Membros calculados de uma linha
+
+Uma `extension` de uma entidade, de um `trait` ou de uma `view` dá um membro a cada linha. O que estende um `trait` ou uma `abstract entity` é de toda entidade que o tem:
+
+<!-- example:goql
+abstract entity Person {
+  first: String
+  last: String
+}
+entity Customer extending Person {
+  id: Int @primary
+}
+entity Seller extending Person {
+  id: Int @primary
+}
+-->
+```goql
+entity Sale {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  customer: Customer
+  seller: Seller?
+}
+
+extension Person {
+  full_name: String { this.first + " " + this.last }
+}
+
+extension Sale {
+  net: Decimal { this.total - (this.discount ?? 0) }
+}
+
+query large_sales(least: Decimal) {
+  from s in Sale
+  where s.net >= least
+  order by s.customer.full_name
+  select s { id; net; customer = s.customer.full_name; seller = s.seller.full_name }
+}
+```
+
+`s.net` é `total - coalesce(discount, 0)` no SQL, e por isso as duas queries, a do membro e a escrita à mão, são a mesma. Vale o que foi dito acima, e também:
+
+- **Ele não é uma coluna.** `select s` não o traz e o tipo em C# não o tem: nomeie-o em uma lista ou em um shape, como `net` aqui, e o resultado o terá. `insert`, `set` e `returning` o recusam (`ORM374`): leia-o em uma query.
+- `this` é a linha, e o corpo lê o que a própria linha guarda: os membros dela, a chave de uma referência (`this.customer.id`) e os outros membros calculados dela. `this.customer.first` seria um join que a query não mostra, e uma coleção ou uma query seria outro (`ORM700`): leia isso na query, onde `s.customer.full_name` faz o join que `s.customer.first` faz.
+- Por uma referência que pode faltar ele é nulo onde a linha falta, seja qual for o valor que o corpo daria. O alias de um `left join` é lido com `?.`, como para uma coluna.
+- Ele é lido onde uma função com corpo é chamada: `where`, `order by`, `group by`, `let`, uma agregação, um shape, uma query nomeada, o `where` de um `update` ou `delete`, e o valor de um `set`. Um `check`, uma `policy`, o `where:` de um `unique` e a query de uma `view` não leem nenhum (`ORM374`). Uma `view` pode ser ela mesma estendida.
+- Uma policy da entidade vale como sempre: o banco a aplica às linhas, antes de o membro ser calculado.
+- O nome dele não é o de nenhum membro da linha, na entidade ou no que ela estende (`ORM371`, nos dois lugares). Dois traits de uma mesma entidade que recebem o mesmo nome também têm esse erro. Uma função pode ter o mesmo nome.
 
 ## SQL próprio
 

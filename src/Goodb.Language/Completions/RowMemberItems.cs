@@ -28,14 +28,18 @@ internal static class RowMemberItems
             RowMemberUse.Selection => MemberItems.Properties(entity, subject),
             RowMemberUse.Projection => MemberItems
                 .Properties(entity, subject)
-                .Concat(MemberItems.SelectedReferences(entity, subject)),
+                .Concat(MemberItems.SelectedReferences(entity, subject))
+                .Concat(MemberItems.Computed(entity, subject)),
             RowMemberUse.NestedProjection => MemberItems
                 .Properties(entity, subject)
-                .Concat(MemberItems.ToOneReferences(entity, subject)),
+                .Concat(MemberItems.ToOneReferences(entity, subject))
+                .Concat(MemberItems.Computed(entity, subject)),
             RowMemberUse.ColumnProjection => MemberItems
                 .SingleValueProperties(entity, subject)
                 .Concat(MemberItems.ToOneReferences(entity, subject)),
-            RowMemberUse.ValueProjection => MemberItems.Properties(entity, subject),
+            RowMemberUse.ValueProjection => MemberItems
+                .Properties(entity, subject)
+                .Concat(MemberItems.Computed(entity, subject)),
             RowMemberUse.DistinctValueProjection => MemberItems.SingleValueProperties(
                 entity,
                 subject

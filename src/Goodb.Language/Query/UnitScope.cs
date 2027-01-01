@@ -160,7 +160,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     /// <inheritdoc />
     public override CallSite Site =>
-        new(unit.Name, unit.Module, unit.Entities.Functions, unit.Called);
+        new(unit.Name, unit.Module, unit.Entities.Functions, unit.Called, unit.JudgedSoFar);
 
     public override string? JsonReadRefusal => unit.Entities.HasNoSession ? "a migration" : null;
 
@@ -618,6 +618,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
+        if (ComputedAt(row, name.Segments) is { } computed)
+        {
+            return ReadComputed(computed, name);
+        }
+
         if (ColumnsAlong(row, name.Segments) is { } held)
         {
             SayMembers(name.Segments, held.Declarations);
@@ -697,8 +702,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>
     public void Say(NameSegment segment, RowSymbol row)
     {
-        // The row of an item, or of a value that an entity holds, has no name that is written.
-        if (segment.Text[0] == ReadValuesQuery.Hidden)
+        // The row of an item, or of a value that an entity holds, has no name that is written, and 'this' is a word.
+        if (segment.Text[0] == ReadValuesQuery.Hidden || segment.Text == WrittenFunction.This)
         {
             return;
         }
@@ -745,6 +750,114 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 declarations[i]
             );
         }
+    }
+
+    // The computed member (106) that a name ends at, of its row or of one that it refers to; null for any other name.
+    private ComputedRead? ComputedAt(RowSymbol row, EquatableArray<NameSegment> segments)
+    {
+        var members = unit.Entities.Functions.Written.RowMembers;
+        var last = segments[segments.Count - 1].Text;
+
+        if (segments.Count < 2 || !members.HasOneNamed(last))
+        {
+            return null;
+        }
+
+        var owner = row.Entity;
+        var canBeMissing = row.IsOptional;
+        var declarations = new List<LocationInfo?>();
+
+        foreach (var segment in segments.Skip(1).Take(segments.Count - 2))
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == segment.Text
+            );
+
+            if (reference is null || unit.Entities.Target(owner, reference) is not { } target)
+            {
+                return null;
+            }
+
+            declarations.Add(reference.DeclaredAt);
+            canBeMissing |= !reference.IsRequired;
+            owner = target;
+        }
+
+        return members.Find(owner, last) is { } member
+            ? new ComputedRead(member, canBeMissing, declarations)
+            : null;
+    }
+
+    private Operand? ReadComputed(ComputedRead computed, NameExpression name)
+    {
+        SayMembers(name.Segments, computed.Declarations);
+
+        var last = name.Segments[name.Segments.Count - 1];
+        var path = name.UpTo(name.Segments.Count - 1);
+
+        return Calls(new PredicateTranslator(this))
+            .MemberOfRow(
+                computed.Member,
+                new BodyRow(
+                    path.Segments,
+                    IsConditional: last.IsConditional && path.Segments.Count == 1,
+                    last.Location
+                ),
+                computed.CanBeMissing,
+                name
+            );
+    }
+
+    /// <inheritdoc />
+    public override Operand? PresenceOfRow(NameExpression row)
+    {
+        if (Row(row.Segments[0].Text) is not { } first)
+        {
+            return null;
+        }
+
+        var owner = first.Entity;
+        var hops = new List<NavigationHop>();
+
+        foreach (var segment in row.Segments.Skip(1))
+        {
+            var reference = owner.Model.References.First(x => x.Name == segment.Text);
+            var target = unit.Entities.Target(owner, reference)!;
+
+            hops.Add(
+                new NavigationHop(
+                    reference,
+                    target.Model,
+                    target.DefaultSchema,
+                    unit.Entities.ColumnsOf(owner, reference, unit.Convention)
+                )
+            );
+
+            owner = target;
+        }
+
+        if (PresenceColumn(owner) is not var (column, stored))
+        {
+            Report(
+                DiagnosticDescriptors.InvalidCollectionUse,
+                row.Location,
+                $"'{row.Path}' has no required member that says whether the row is there, which a computed member asks here"
+            );
+
+            return null;
+        }
+
+        if (AddNavigationJoins(hops, first, row.Location) is not { } alias)
+        {
+            return null;
+        }
+
+        var qualifier = QualifiesRoot || !first.IsRoot || hops.Count > 0 ? alias : null;
+
+        return new Operand(new ColumnExpr(qualifier, column, stored), stored.Value)
+        {
+            Absence = Absence.Possible,
+        };
     }
 
     // What a name reads from the columns of a reference, which the row that refers holds itself: a reference key
@@ -1383,7 +1496,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         var propertyName = name.Segments[name.Segments.Count - 1].Text;
         var property = owner.Model.Properties.FirstOrDefault(x => x.Name == propertyName);
 
-        return property is null ? null : GoodbType.From(property.DslType);
+        return property is not null ? GoodbType.From(property.DslType)
+            : unit.Entities.Functions.Written.RowMembers.Find(owner, propertyName) is { } computed
+                ? Site.Judged(computed).ResultType
+            : null;
     }
 
     public override ReferenceModel? TableCollectionOf(Expression receiver) =>
@@ -1826,8 +1942,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return segments.Count > 2
                 && PathOf(row, segments) is null
                 && ColumnsAlong(row, segments) is null
+                && ComputedAt(row, segments) is null
                 && (
                     PathOf(row, before) is not null
+                    || ComputedAt(row, before) is not null
                     || ColumnsAlong(row, before) is { IsReference: false }
                 );
         }
@@ -2853,6 +2971,16 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
     public string? Scalar { get; init; }
 }
 
+/// <summary>A computed member of a row (106) that a name ends at.</summary>
+/// <param name="Member">The member.</param>
+/// <param name="CanBeMissing">Whether there may be no such row, for its alias or for a reference on the way.</param>
+/// <param name="Declarations">Where each reference on the way is declared.</param>
+internal sealed record ComputedRead(
+    FunctionInModule Member,
+    bool CanBeMissing,
+    IReadOnlyList<LocationInfo?> Declarations
+);
+
 /// <summary>The columns of a reference that a name reads from the row that refers.</summary>
 /// <param name="Hops">The references followed to the row that holds them.</param>
 /// <param name="Reference">The reference, to a key of one member or of several.</param>
@@ -2902,6 +3030,9 @@ internal sealed record UnitContext(
 {
     /// <summary>Whether it is the query of a <c>view</c>, which another query may be merged with (107).</summary>
     public bool IsOfAView { get; init; }
+
+    /// <summary>What a function is found to be, where the unit is the body of one that is judged (106); else null.</summary>
+    public System.Func<FunctionInModule, FunctionJudgement>? JudgedSoFar { get; init; }
 
     /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
     public IReadOnlyDictionary<string, BindingValue?> Bindings { get; init; } =

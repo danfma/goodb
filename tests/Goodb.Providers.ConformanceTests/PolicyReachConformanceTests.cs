@@ -140,6 +140,36 @@ public sealed class PolicyReachConformanceTests
     }
 
     [Test]
+    public async Task Members_that_an_extension_computes_stay_within_the_tenant()
+    {
+        await using var school = await SeededAsync();
+        var before = await SouthAsync(school);
+
+        await using (var session = await school.OpenAsync(North))
+        {
+            var crates = await ListAsync(session.ReachComputed(0));
+            var parcels = await ListAsync(session.ReachComputedThroughCrate());
+
+            await Assert
+                .That(crates.Select(x => x.Title))
+                .IsEquivalentTo(ValuesOf("north 1/crate", "north 2/crate"));
+
+            await Assert.That(crates.All(x => x.Worth == x.ByHand)).IsTrue();
+            await Assert.That(parcels.Single().Title).IsEqualTo(parcels.Single().ByHand);
+            await Assert.That(parcels.Single().Constant).IsEqualTo("crate");
+            await Assert.That(parcels.Single().IsOfSessionRow).IsTrue();
+
+            await session.ReachComputedChange(0);
+
+            var changed = await ListAsync(session.ReachCrates());
+
+            await Assert.That(changed.Select(x => x.Stock)).IsEquivalentTo(ValuesOf(11, 41));
+        }
+
+        await AssertSouthUntouchedAsync(school, before);
+    }
+
+    [Test]
     public async Task Let_joins_and_subqueries_stay_within_the_tenant()
     {
         await using var school = await SeededAsync();

@@ -95,13 +95,7 @@ internal sealed class AssignmentTargetValidator(
 
         if (!isMember)
         {
-            yield return Report(
-                DiagnosticDescriptors.UnknownQueryColumn,
-                assignment.ColumnLocation!,
-                command.Name,
-                assignment.Column,
-                _entity.Name
-            );
+            yield return NoMember(assignment);
         }
 
         if (
@@ -119,6 +113,23 @@ internal sealed class AssignmentTargetValidator(
             );
         }
     }
+
+    private DiagnosticInfo NoMember(Assignment assignment) =>
+        entities.Functions.Written.RowMembers.Find(root, assignment.Column) is { } computed
+            ? Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                assignment.ColumnLocation!,
+                computed.Function.Name,
+                "the target of an assignment",
+                ReasonsOfNoCall.NothingHoldsIt
+            )
+            : Report(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                assignment.ColumnLocation!,
+                command.Name,
+                assignment.Column,
+                _entity.Name
+            );
 
     private IEnumerable<DiagnosticInfo> OfPartAssignment(Assignment assignment)
     {
@@ -142,13 +153,7 @@ internal sealed class AssignmentTargetValidator(
             }
             else
             {
-                yield return Report(
-                    DiagnosticDescriptors.UnknownQueryColumn,
-                    assignment.ColumnLocation!,
-                    command.Name,
-                    assignment.Column,
-                    _entity.Name
-                );
+                yield return NoMember(assignment);
             }
 
             yield break;

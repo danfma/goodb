@@ -675,6 +675,11 @@ internal sealed record NameExpression(EquatableArray<NameSegment> Segments, Loca
     public OldForm? OldForm { get; init; }
 
     /// <summary>
+    /// Whether the body of a computed member (106) wrote it, so that the unit that reads the member does not read it itself.
+    /// </summary>
+    public bool IsOfBody { get; init; }
+
+    /// <summary>
     /// The same as an item of a list that its last name names: what a removed <c>.Length</c> is now has no name, so it is
     /// told with that one (105).
     /// </summary>

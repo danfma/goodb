@@ -64,6 +64,7 @@ tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.speci
 # syntax it is indistinguishable from a 'let' collection.
 tests/Goodb.Providers.ConformanceTests/schema/combined.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
@@ -94,6 +95,8 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | decade | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | net | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | place | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | both | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | count_of | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | last | variable.special | property
@@ -113,6 +116,7 @@ tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | weight | vari
 # The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | property
+tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | each | variable | property
 
 # A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable

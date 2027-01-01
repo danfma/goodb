@@ -3,7 +3,9 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Query;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -15,10 +17,12 @@ internal static class FunctionBodyJudge
 {
     /// <param name="declared">The function, whose declaration was read whole.</param>
     /// <param name="project">All that it may call.</param>
+    /// <param name="rows">The entities, of which a computed member reads a row (106).</param>
     /// <param name="judged">What those that it calls were found to be.</param>
     public static FunctionJudgement Judge(
         FunctionInModule declared,
         ProjectFunctions project,
+        ProjectEntities? rows,
         System.Func<FunctionInModule, FunctionJudgement> judged
     )
     {
@@ -26,8 +30,15 @@ internal static class FunctionBodyJudge
         var problems = new List<DiagnosticInfo>();
         var called = new CalledFunctions();
 
+        var row =
+            function.IsOfRows
+            && rows is not null
+            && project.Written.RowMembers.OwnerOf(declared) is { } owner
+                ? RowOf(declared, owner, rows, judged, called, problems)
+                : null;
+
         var scope = new FunctionBodyScope(
-            new JudgedBodyScope(function.Name, project.Database, problems),
+            row ?? new JudgedBodyScope(function.Name, project.Database, problems),
             new CallSite(function.Name, declared.Module, project, called, judged),
             function,
             function.Parameters.ToDictionary(x => x.Name, x => ParameterValue(x, function)),
@@ -65,7 +76,12 @@ internal static class FunctionBodyJudge
             ResultType = isRefused ? null : result?.Type,
             ResultCanBeNull = function.DeclaredResult?.CanBeNull ?? result?.CanBeNull ?? false,
             IsMissingWithThis =
-                result is not null && MissingValues.Follow(result.Sql, WrittenFunction.This),
+                result is not null
+                && MissingValues.Follow(
+                    result.Sql,
+                    function.IsOfRows ? null : WrittenFunction.This
+                ),
+            Absences = row?.Absences ?? new Dictionary<LocationInfo, Absence>(),
             AsksOfNoValues =
                 result is not null
                 && SqlInspect.Any(result.Sql, static x => x is InExpr { Items.Count: 0 }),
@@ -73,6 +89,41 @@ internal static class FunctionBodyJudge
             Unavailable = called.Unavailable,
             Values = [.. Values(function, scope, isRefused ? null : result)],
         };
+    }
+
+    // The row is read as the one of a query is, by the alias 'this'.
+    private static JudgedRowScope RowOf(
+        FunctionInModule declared,
+        ProjectEntity owner,
+        ProjectEntities rows,
+        System.Func<FunctionInModule, FunctionJudgement> judged,
+        CalledFunctions called,
+        List<DiagnosticInfo> problems
+    )
+    {
+        var function = declared.Function;
+
+        var unit = new UnitContext(
+            function.Name,
+            WrittenFunction.This,
+            owner.SeenFrom(unitNamespace: string.Empty),
+            new EquatableArray<QueryParameter>([]),
+            new EntityCatalog(rows, unitNamespace: string.Empty),
+            rows.Settings.Naming,
+            declared.Module,
+            called
+        )
+        {
+            Names = rows.Names,
+            JudgedSoFar = judged,
+        };
+
+        return new JudgedRowScope(
+            function,
+            new UnitScope(unit, problems),
+            rows.Settings.Database,
+            problems
+        );
     }
 
     private static bool IsRemovedForm(DiagnosticInfo problem) =>

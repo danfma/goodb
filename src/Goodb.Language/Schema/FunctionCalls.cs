@@ -48,6 +48,9 @@ internal sealed class FunctionCalls
 
     public IReadOnlyList<FunctionInModule> Of(FunctionInModule function) => _calls[function];
 
+    /// <summary>Whether the function is one of those that are judged together.</summary>
+    public bool Has(FunctionInModule function) => _calls.ContainsKey(function);
+
     public bool IsInACircle(FunctionInModule function) => _inACircle.Contains(function);
 
     /// <summary>The path of each circle that is told at the function, which is the first of it.</summary>

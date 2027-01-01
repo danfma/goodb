@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
@@ -5,8 +6,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Names;
 
 /// <summary>
-/// The files of a project that a file reaches: those of its module, and those of every module that one of them names,
-/// or whose declaration it names alone. To check these says of the file what a check of the whole project says, for a
+/// The files of a project that a file reaches: those of its module, those of every module that one of them names,
+/// or whose declaration it names alone, and those of every module that extends a type. To check these says of the file what a check of the whole project says, for a
 /// small part of its cost.
 /// </summary>
 /// <remarks>
@@ -17,6 +18,8 @@ namespace Goodb.SourceGeneration.Names;
 /// </remarks>
 internal sealed class ProjectReach
 {
+    private static readonly Regex Extension = new(@"^\s*extension\s", RegexOptions.Multiline);
+
     private readonly IReadOnlyList<(ProjectFile File, string Module)> _files;
 
     private readonly DeclarationIndex _types;
@@ -24,6 +27,8 @@ internal sealed class ProjectReach
     // Once more alone, as a unit looks for an entity among them, whatever else its module calls by the name. It is asked
     // of the file that is judged and not of what it reaches, whose units say nothing of it.
     private readonly DeclarationIndex _entities;
+
+    private readonly IReadOnlyList<string> _extending;
 
     private readonly Dictionary<string, HashSet<string>> _namedByModule;
 
@@ -52,6 +57,15 @@ internal sealed class ProjectReach
             named.Where(x => x.Kind == DeclaredName.Entity).Select(x => x.Declared)
         );
 
+        // The members that an extension (106) computes are of its type wherever that is, and no file names them.
+        _extending =
+        [
+            .. _files
+                .Where(x => Extension.IsMatch(x.File.Text))
+                .Select(x => x.Module)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
         _namedByModule = declarations
             .GroupBy(x => x.ModuleName, StringComparer.Ordinal)
             .ToDictionary(
@@ -74,6 +88,7 @@ internal sealed class ProjectReach
             declarations.ModuleName,
             .. NamedIn(declarations, _types),
             .. NamedIn(declarations, _entities),
+            .. _extending,
         ]);
 
         while (waiting.TryDequeue(out var module))

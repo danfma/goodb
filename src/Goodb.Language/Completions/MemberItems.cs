@@ -13,7 +13,8 @@ internal static class MemberItems
         receiver switch
         {
             ReceiverType.OfRow row => Properties(row.Entity, subject)
-                .Concat(References(row.Entity, subject)),
+                .Concat(References(row.Entity, subject))
+                .Concat(Computed(row.Entity, subject)),
             ReceiverType.OfGroup group => OfNamedMembers(group.Keys),
             ReceiverType.OfGroupShape shape => OfNamedMembers(shape.Fields),
             ReceiverType.OfKey key => OfKey(key, subject),
@@ -246,22 +247,35 @@ internal static class MemberItems
             };
         });
 
+    /// <summary>The members that the extensions of the project compute of a row of the entity (106).</summary>
+    public static IEnumerable<Completion> Computed(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) => Computed(subject.Entities.Functions.Written.RowMembers.Of(entity), subject);
+
     // The members that the extensions of the project compute of a value (106).
     private static IEnumerable<Completion> Computed(
         string type,
         string? scalar,
         CompletionSubject subject
+    ) =>
+        Computed(
+            subject.Entities.Functions.Written.Members.Of(GoodbType.From(type), scalar),
+            subject
+        );
+
+    private static IEnumerable<Completion> Computed(
+        IEnumerable<FunctionInModule> members,
+        CompletionSubject subject
     )
     {
         var functions = subject.Entities.Functions.Written;
 
-        return functions
-            .Members.Of(GoodbType.From(type), scalar)
-            .Select(x => new Completion(x.Function.MemberName, CompletionKind.Property)
-            {
-                Detail = TypeOf(functions.Judged(x)) + " (computed)",
-                Documentation = subject.CommentOf(x.Function.Location),
-            });
+        return members.Select(x => new Completion(x.Function.MemberName, CompletionKind.Property)
+        {
+            Detail = TypeOf(functions.Judged(x)) + " (computed)",
+            Documentation = subject.CommentOf(x.Function.Location),
+        });
     }
 
     private static string TypeOf(FunctionJudgement member) =>

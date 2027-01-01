@@ -603,7 +603,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     projectEntities.Settings
                 );
 
-                foreach (var diagnostic in clashes)
+                var ofRows = RowMemberNameRules.Problems([.. allSchemas], projectEntities);
+
+                foreach (var diagnostic in clashes.Concat(ofRows))
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }

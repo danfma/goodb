@@ -20,10 +20,8 @@ internal static class ComputedMemberNameRules
     {
         var members = ProjectFunctions
             .InOrder(schemas)
-            .SelectMany(x =>
-                x.TypeExtensions.SelectMany(extension => extension.Members)
-                    .Select(member => new FunctionInModule(x.ModuleName, member))
-            )
+            .SelectMany(Members)
+            .Where(x => !x.Function.IsOfRows)
             .ToList();
 
         if (members.Count == 0)
@@ -39,6 +37,12 @@ internal static class ComputedMemberNameRules
             .Select(x => Problem(x.Member.Function, x.Holder!))
             .Concat(ScalarsOfSeveralModules(schemas));
     }
+
+    /// <summary>The members of the extensions of a file, two of one name both.</summary>
+    public static IEnumerable<FunctionInModule> Members(SchemaModel schema) =>
+        schema
+            .TypeExtensions.SelectMany(x => x.Members)
+            .Select(x => new FunctionInModule(schema.ModuleName, x));
 
     // Each of two members of one name is told, since either may be the one to change.
     private static string? HolderOf(

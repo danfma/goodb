@@ -367,7 +367,7 @@ column, the database knows nothing of it, and no migration mentions it.
 - The type is a value type, or a `scalar` of the module or of another (`module.Email`). The members of `String` are those of
   each `scalar` over it too; the members of a `scalar` are of its values alone. Collections and records have none (`ORM370`).
   The parameter and the result of a function are of the type under a `scalar`, so they have the members of that type alone.
-  Entities, traits and views take none yet (`ORM140`).
+  For an entity, a trait or a view, see [below](#computed-members-of-a-row).
 - The type of the result may be left out, as for a function. A member takes no parameters: write a function for that.
 - An `extension` serves the whole project, whatever module declares it.
 - It is read in queries and mutations, of anything that has the type: a member, a parameter, a `let`, a key of a group, a
@@ -382,6 +382,65 @@ column, the database knows nothing of it, and no migration mentions it.
 - A member has a name that nothing else of the type has (`ORM371`): not another member, in any `extension`; not what the type
   has by itself, as `year` of a `Date`; not a function of the module or of the language that takes that type alone, as
   `length` of a `String`. Where two modules declare a `scalar` of one name, neither is extended (`ORM370`).
+
+### Computed Members Of A Row
+
+An `extension` of an entity, a `trait` or a `view` gives a member to each row. What extends a `trait` or an `abstract entity` is of
+every entity that has it:
+
+<!-- example:goql
+abstract entity Person {
+  first: String
+  last: String
+}
+entity Customer extending Person {
+  id: Int @primary
+}
+entity Seller extending Person {
+  id: Int @primary
+}
+-->
+```goql
+entity Sale {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  customer: Customer
+  seller: Seller?
+}
+
+extension Person {
+  full_name: String { this.first + " " + this.last }
+}
+
+extension Sale {
+  net: Decimal { this.total - (this.discount ?? 0) }
+}
+
+query large_sales(least: Decimal) {
+  from s in Sale
+  where s.net >= least
+  order by s.customer.full_name
+  select s { id; net; customer = s.customer.full_name; seller = s.seller.full_name }
+}
+```
+
+`s.net` is `total - coalesce(discount, 0)` in the SQL, so the two queries, by the member and by hand, are the same one. What is said
+above holds, and this too:
+
+- **It is no column.** `select s` does not bring it and the C# type does not have it: name it in a list or a shape, as `net` here, and
+  the result has it. `insert`, `set` and `returning` refuse it (`ORM374`): read it in a query.
+- `this` is the row, and the body reads what the row itself holds: its members, the key of a reference (`this.customer.id`), and its
+  other computed members. `this.customer.first` would be a join that the query does not show, and a collection or a query would be
+  another one (`ORM700`): read those in the query, where `s.customer.full_name` makes the join that `s.customer.first` makes.
+- Through a reference that may be missing it is null where the row is missing, whatever the body would give. The alias of a
+  `left join` is read with `?.`, as for a column.
+- It is read where a function with a body is called: `where`, `order by`, `group by`, `let`, an aggregate, a shape, a named query, the
+  `where` of an `update` or `delete`, and the value of a `set`. A `check`, a `policy`, the `where:` of a `unique` and the query of a
+  `view` read none (`ORM374`). A `view` can be extended itself.
+- A policy of the entity holds as always: the database applies it to the rows, before the member is computed.
+- Its name is that of no member of the row, in the entity or in what it extends (`ORM371`, at both places). Two traits of one entity
+  that are given the same name have it too. A function may have the same name.
 
 ## SQL Of Your Own
 

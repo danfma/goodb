@@ -32,13 +32,19 @@ internal sealed record WrittenFunction(
     LocationInfo Location
 )
 {
-    /// <summary>The parameter of a computed member: the value that it is read of.</summary>
+    /// <summary>
+    /// The parameter of a computed member: the value that it is read of. Of a row it is no parameter, and its members are
+    /// read by this name as those of a unit are by an alias.
+    /// </summary>
     public const string This = "this";
 
     /// <summary>The type that it is a computed member of (106), or null for a function.</summary>
     public ExtendedType? Extends { get; init; }
 
-    /// <summary>What it is read by after a value, where it is a computed member.</summary>
+    /// <summary>Whether it is a computed member of a row.</summary>
+    public bool IsOfRows => Extends is { HasRows: true };
+
+    /// <summary>What it is read by after a value or a row, where it is a computed member.</summary>
     public string MemberName => Name.Substring(Name.LastIndexOf('.') + 1);
 
     /// <summary>What a message calls it at its start.</summary>

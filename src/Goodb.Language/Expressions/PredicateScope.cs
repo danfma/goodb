@@ -261,6 +261,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual Operand? RowPresence(NameExpression name) => null;
 
+    /// <summary>
+    /// A column that every row of an entity has a value in, of the row that the path leads to (106); null after reporting
+    /// that it has none.
+    /// </summary>
+    public virtual Operand? PresenceOfRow(NameExpression row) => null;
+
     /// <summary>Whether what a method is called on is a collection.</summary>
     public virtual bool IsCollection(Expression receiver) => false;
 

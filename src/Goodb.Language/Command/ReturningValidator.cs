@@ -9,7 +9,11 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>Checks what <c>returning</c> asks of a command.</summary>
-internal sealed class ReturningValidator(CommandModel command, CatalogEntity root)
+internal sealed class ReturningValidator(
+    CommandModel command,
+    CatalogEntity root,
+    RowMembers computed
+)
 {
     private readonly EntityModel _entity = root.Model;
 
@@ -26,13 +30,7 @@ internal sealed class ReturningValidator(CommandModel command, CatalogEntity roo
             System.StringComparer.Ordinal
         );
 
-        var unknown = returning
-            .Members.Where(x => !columns.Contains(x.Name))
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.UnknownQueryColumn,
-                x.Location!,
-                new EquatableArray<string>([command.Name, x.Name, _entity.Name])
-            ));
+        var unknown = returning.Members.Where(x => !columns.Contains(x.Name)).Select(NoMember);
 
         var missingKey =
             command.OrderByItem is { } orderBy && root.Key is null && !root.HasCompositeKey
@@ -63,6 +61,23 @@ internal sealed class ReturningValidator(CommandModel command, CatalogEntity roo
                 new EquatableArray<string>([command.Name, command.Alias, member.Name])
             )
             : null;
+
+    private DiagnosticInfo NoMember(SelectedMember member) =>
+        computed.Find(root, member.Name) is { } found
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                member.Location!,
+                new EquatableArray<string>([
+                    found.Function.Name,
+                    "a 'returning'",
+                    ReasonsOfNoCall.ReturningTakesWhatIsHeld,
+                ])
+            )
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                member.Location!,
+                new EquatableArray<string>([command.Name, member.Name, _entity.Name])
+            );
 
     private IEnumerable<DiagnosticInfo> ClashesOfTheRecord(ReturningShape returning)
     {

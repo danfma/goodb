@@ -520,7 +520,6 @@ public sealed class ComputedMemberTests
     [Arguments("extension Nothing { a { 1 } }", "ORM370")]
     [Arguments("record Line { id: Int } extension Line { a { 1 } }", "ORM370")]
     [Arguments("extension Set<String> { a { 1 } }", "ORM370")]
-    [Arguments("extension Sale { a { 1 } }", "ORM140")]
     public async Task A_type_that_takes_none_is_refused(string text, string code)
     {
         await Assert.That(Reported(text)).IsEquivalentTo([code]);

@@ -266,8 +266,10 @@ internal sealed class CombinedMembers(UnitScope scope, PlanningContext context)
     private LocationInfo DeclarationOf(string name, LocationInfo written, Operand? value) =>
         context.Names?.StartingAt(written.FilePath, written.TextSpan.Start) switch
         {
-            { Kind: NameKind.Member or NameKind.ResultMember, Declaration: { } declaration } =>
-                declaration,
+            {
+                Kind: NameKind.Member or NameKind.ResultMember or NameKind.ComputedMember,
+                Declaration: { } declaration
+            } => declaration,
             _ => value?.Member is { NameLocation: { } origin } read && read.Name == name
                 ? origin
                 : written,

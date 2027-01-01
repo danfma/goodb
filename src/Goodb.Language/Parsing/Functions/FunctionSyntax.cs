@@ -124,15 +124,19 @@ internal sealed class FunctionSyntax
             return null;
         }
 
+        // A row is no value, so it is no parameter either.
         var member = ReadWritten(
-            [
-                new FunctionParameter(
-                    WrittenFunction.This,
-                    type.Base,
-                    TakesNull: false,
-                    ColumnType: null
-                ),
-            ],
+            type.HasRows
+                ? []
+                :
+                [
+                    new FunctionParameter(
+                        WrittenFunction.This,
+                        type.Base,
+                        TakesNull: false,
+                        ColumnType: null
+                    ),
+                ],
             result,
             location
         );

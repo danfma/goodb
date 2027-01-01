@@ -19,7 +19,12 @@ internal sealed class ProjectFunctions
 
     /// <param name="schemas">The files that declare them.</param>
     /// <param name="database">The databases of the project, which decide what is told of the bodies.</param>
-    public ProjectFunctions(IEnumerable<SchemaModel> schemas, TargetDatabase database)
+    /// <param name="rows">The entities whose rows have computed members (106), or null where nobody reads one.</param>
+    public ProjectFunctions(
+        IEnumerable<SchemaModel> schemas,
+        TargetDatabase database,
+        ProjectEntities? rows
+    )
     {
         Database = database;
 
@@ -50,20 +55,25 @@ internal sealed class ProjectFunctions
             }
         }
 
-        // A member that is declared twice is reported as well, and the first is read.
-        var members = new HashSet<(string Type, string Member)>();
+        // A member that is declared twice is reported as well, and the first is read. Which entity a name means depends on
+        // the module that writes it.
+        var members = new HashSet<(string? Module, string Type, string Member)>();
 
         foreach (var schema in InOrder(schemas))
         {
             written.AddRange(
                 schema
                     .TypeExtensions.SelectMany(x => x.Members)
-                    .Where(x => members.Add((x.Extends!.Name, x.MemberName)))
+                    .Where(x =>
+                        members.Add(
+                            (x.IsOfRows ? schema.ModuleName : null, x.Extends!.Name, x.MemberName)
+                        )
+                    )
                     .Select(x => new FunctionInModule(schema.ModuleName, x))
             );
         }
 
-        Written = new WrittenFunctions(written, this);
+        Written = new WrittenFunctions(written, this, rows);
     }
 
     /// <summary>The databases that the project says its schema runs on (077).</summary>
