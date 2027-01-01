@@ -133,6 +133,7 @@ public sealed class OneSyntaxHistoryTests
         }
 
         var directory = LanguageMigrations.Directory(Converted);
+
         var report = await new ConvertedMigrationRecorder(
             directory,
             database.DataSource
@@ -165,6 +166,7 @@ public sealed class OneSyntaxHistoryTests
         }
 
         var directory = LanguageMigrations.SqliteDirectory(Converted);
+
         var report = await new ConvertedMigrationRecorder(
             directory,
             database.DataSource,

@@ -31,6 +31,12 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
         CancellationToken cancellationToken
     ) => await PostgreSqlRunLock.TakeAsync(dataSource, cancellationToken).ConfigureAwait(false);
 
+    // An advisory lock is of one database, so this is never the one of the history.
+    public ValueTask<IRunLock> HoldEmptyAsync(
+        IDataSource dataSource,
+        CancellationToken cancellationToken
+    ) => LockAsync(dataSource, cancellationToken);
+
     public IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema) =>
         PostgreSqlHistoryTable.Of(session, schema);
 

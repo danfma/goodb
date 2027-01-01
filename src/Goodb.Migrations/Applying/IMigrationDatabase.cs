@@ -29,12 +29,10 @@ internal interface IMigrationDatabase
     ValueTask<IRunLock> LockAsync(IDataSource dataSource, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Opens a database that nobody else has, as a run holds one. It waits for no lock, which the run that asks may hold.
+    /// Opens a database that nobody else has, as a run holds one. It does not wait for the lock of the history, which the
+    /// run that asks may hold.
     /// </summary>
-    ValueTask<IRunLock> HoldEmptyAsync(
-        IDataSource dataSource,
-        CancellationToken cancellationToken
-    ) => LockAsync(dataSource, cancellationToken);
+    ValueTask<IRunLock> HoldEmptyAsync(IDataSource dataSource, CancellationToken cancellationToken);
 
     /// <summary>
     /// The SQL of a record without what a run wrote into it of the rows that were there, which no file says.

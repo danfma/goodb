@@ -41,9 +41,6 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
 
     private string New => Renderer.Quote(NewTable + _name);
 
-    /// <summary>The SQL of a record without the numbers that its rebuilds kept (<see cref="KeepSequenceAsync"/>).</summary>
-    public static string WithoutKeptNumbers(string sql) => KeptNumber.Replace(sql, string.Empty);
-
     /// <returns>The SQL that ran.</returns>
     public async ValueTask<string> RunAsync(
         SqliteTableDefinition real,
@@ -269,7 +266,8 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         return given.Count == 0 ? null : given.Max();
     }
 
-    // KeptNumber reads this text. In 'main': a temporary table that counts up has a sequence of its own, which stands before this one.
+    // KeptNumber reads this text, and changes with it.
+    // In 'main': a temporary table that counts up has a sequence of its own, which stands before this one.
     private async ValueTask KeepSequenceAsync(long highest, CancellationToken cancellationToken)
     {
         var isNumbered = _change.After.Columns.Any(x => x.IsGenerated);
@@ -498,4 +496,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     // What a 'CREATE INDEX' says after 'WHERE'.
     private static IEnumerable<SqliteToken> ConditionOf(string sql) =>
         Tokens(sql).SkipWhile(x => !x.Is("WHERE")).Skip(1);
+
+    /// <summary>The SQL of a record without the numbers that its rebuilds kept (<see cref="KeepSequenceAsync"/>).</summary>
+    public static string WithoutKeptNumbers(string sql) => KeptNumber.Replace(sql, string.Empty);
 }

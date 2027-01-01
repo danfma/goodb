@@ -135,22 +135,13 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
     }
 
     // What a run of each records, up to the last that is asked for; and why the rest could not be run.
-    private async ValueTask<
-        IReadOnlyDictionary<
-            MigrationName,
-            (string? Sql, string? Failure, IReadOnlyList<string>? Cited)
-        >
-    > RunOnEmptyAsync(
+    private async ValueTask<IReadOnlyDictionary<MigrationName, Written>> RunOnEmptyAsync(
         IReadOnlyList<PreparedMigration> recorded,
         IReadOnlyList<HistoryRecord> asked,
         CancellationToken cancellationToken
     )
     {
-        var written =
-            new Dictionary<
-                MigrationName,
-                (string? Sql, string? Failure, IReadOnlyList<string>? Cited)
-            >();
+        var written = new Dictionary<MigrationName, Written>();
         var left = asked.Select(x => x.Name).ToHashSet();
 
         await using var source = emptyDatabase!();
@@ -159,40 +150,18 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
             .HoldEmptyAsync(source, cancellationToken)
             .ConfigureAwait(false);
 
-        var failure = default(string);
-        var cited = default(IReadOnlyList<string>);
+        var last = default(Written);
 
         foreach (var migration in recorded)
         {
-            var sql = default(string);
-
-            if (failure is null)
+            // What comes after one that failed is not run, and says the same.
+            if (last.Failure is null)
             {
-                try
-                {
-                    // As 'apply' does, so that nothing that one left in the session is there for the next.
-                    await held.ResetAsync(cancellationToken).ConfigureAwait(false);
-
-                    sql = await RunAsync(held.Session, migration, cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                    when (exception
-                            is DbException
-                                or StatementRefusedException
-                                or InvalidOperationException
-                    )
-                {
-                    failure =
-                        $"{migration.File.Label} could not be run on an empty database, to see what it writes: "
-                        + exception.Message;
-
-                    cited = (exception as StatementRefusedException)?.Cited;
-                }
+                last = await WrittenByAsync(held, migration, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            written[migration.File.Name] = (sql, failure, cited);
-
+            written[migration.File.Name] = last;
             left.Remove(migration.File.Name);
 
             if (left.Count == 0)
@@ -202,6 +171,35 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
         }
 
         return written;
+    }
+
+    private async ValueTask<Written> WrittenByAsync(
+        IRunLock held,
+        PreparedMigration migration,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            // As 'apply' does, so that nothing that one left in the session is there for the next.
+            await held.ResetAsync(cancellationToken).ConfigureAwait(false);
+
+            var sql = await RunAsync(held.Session, migration, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new Written(sql, Failure: null, Cited: null);
+        }
+        catch (Exception exception)
+            when (exception is DbException or StatementRefusedException or InvalidOperationException
+            )
+        {
+            return new Written(
+                Sql: null,
+                $"{migration.File.Label} could not be run on an empty database, to see what it writes: "
+                    + exception.Message,
+                (exception as StatementRefusedException)?.Cited
+            );
+        }
     }
 
     // The SQL that a record of this run would have.
@@ -302,4 +300,11 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
 
     private static MigrationRefusal Refused(string why) =>
         MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why);
+
+    // The SQL that a run on the empty database records, or why there is none.
+    private readonly record struct Written(
+        string? Sql,
+        string? Failure,
+        IReadOnlyList<string>? Cited
+    );
 }
