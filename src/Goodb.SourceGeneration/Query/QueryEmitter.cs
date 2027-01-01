@@ -115,10 +115,11 @@ internal static class QueryEmitter
         }
         else if (query.SelectsOneValue)
         {
-            records = [];
             var member = root!.Model.Properties.First(x =>
                 x.Name == query.ProjectionFields[0].Name
             );
+
+            records = [];
             materializer = $"static reader => {ReadOf(member, ordinal: 0)}";
         }
         else if (query.IsProjection)

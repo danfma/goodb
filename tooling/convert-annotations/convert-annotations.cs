@@ -19535,6 +19535,39 @@ internal static class OneRowFile
 
     private static readonly string[] Commands = ["insert", "update", "delete", "refresh", "atomic"];
 
+    private static readonly string[] Operators =
+    [
+        "=",
+        "==",
+        "!",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">=",
+        "&&",
+        "||",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "??",
+        "?",
+        ":",
+    ];
+
+    private static readonly string[] BeforeValues =
+    [
+        .. Operators,
+        "where",
+        "when",
+        "by",
+        "in",
+        "zone",
+        "let",
+    ];
+
     /// <summary>A mode of its own: a <c>returning</c> without the word is still read, and gives every row.</summary>
     public static ConversionMode Mode { get; } =
         new(
@@ -19605,7 +19638,7 @@ internal static class OneRowFile
                     return SaysOne(code, i + 1) ? null : i;
                 }
 
-                if (code.Is(i, "take") || code.Is(i, "matched") || StartsCommand(code, i))
+                if (!IsOperand(code, i) && EndsReturning(code, i))
                 {
                     return null;
                 }
@@ -19615,8 +19648,15 @@ internal static class OneRowFile
         return null;
     }
 
-    private static bool StartsCommand(GoqlCode code, int i) =>
-        Commands.Any(x => code.Is(i, x)) || code.Is(i, "with") && code.Is(i + 2, "=");
+    private static bool EndsReturning(GoqlCode code, int i) =>
+        code.Is(i, "take")
+        || code.Is(i, "matched")
+        || Commands.Any(x => code.Is(i, x))
+        || (code.Is(i, "with") && code.Is(i + 2, "="));
+
+    // A parameter may have the name of a clause or of a command: it has an operator beside it, or a word that takes a value.
+    private static bool IsOperand(GoqlCode code, int i) =>
+        BeforeValues.Any(x => code.Is(i - 1, x)) || Operators.Any(x => code.Is(i + 1, x));
 
     // 'one' before what is returned, and not a row of that name.
     private static bool SaysOne(GoqlCode code, int i) =>

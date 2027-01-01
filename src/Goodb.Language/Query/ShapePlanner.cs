@@ -629,14 +629,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         if (element.IsNullable)
         {
             context.Diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.ReturningCannotTellNoRow,
+                LoneOptionalMember.At(
                     one,
-                    new EquatableArray<string>([
-                        $"Query '{context.Query.Name}'",
-                        "select one",
-                        value?.Unwrapped is NameExpression written ? written.Path : "…",
-                    ])
+                    $"Query '{context.Query.Name}'",
+                    "select one",
+                    value?.Unwrapped is NameExpression written ? written.Path : "…"
                 )
             );
         }

@@ -39,7 +39,8 @@ internal sealed record SeveralRows(string Rows, string Advice)
 
 /// <summary>
 /// Whether a unit gives one row at most (114), read from its conditions as they were translated: a <c>take 1</c>, or a key
-/// of each row that it reads, held to values that are not of the same row. What is in doubt is no proof.
+/// of each row that it reads, held to values that are not of the same row. What is in doubt is no proof. An instance
+/// proves one unit: what it learnt of one says nothing of another.
 /// </summary>
 /// <param name="entities">The entities of the unit.</param>
 /// <param name="convention">How the project names its columns.</param>
@@ -193,12 +194,12 @@ internal sealed class OneRowProof(
     // Each row that is held may hold another one, until nothing more does. The first that is not is the one to tell of.
     private ReadRow? FirstUnheld(List<ReadRow> rows, List<SqlJoin> steps)
     {
-        var left = rows.ToList();
+        var left = rows.Select(x => (Row: x, Keys: KeysOf(x))).ToList();
         var references = steps.ToList();
 
         while (left.Count > 0)
         {
-            var found = left.RemoveAll(x => IsHeld(x) && _held.Add(x.Alias));
+            var found = left.RemoveAll(x => IsHeld(x.Row, x.Keys) && _held.Add(x.Row.Alias));
 
             // A reference leads to one row of each.
             found += references.RemoveAll(x =>
@@ -207,21 +208,21 @@ internal sealed class OneRowProof(
 
             if (found == 0)
             {
-                return left[0];
+                return left[0].Row;
             }
         }
 
         return null;
     }
 
-    private bool IsHeld(ReadRow row) =>
-        row.Entity is { } entity
-        && KeyOfRows
-            .Of(entity, entities, convention)
-            .Any(key =>
-                key.Conditions.All(x => IsMet(Of(x, row.Alias), row.Alias))
-                && key.Parts.All(x => IsFixed(Of(x, row.Alias), row.Alias, key.HasSameNulls))
-            );
+    private IReadOnlyList<KeyOfRows> KeysOf(ReadRow row) =>
+        row.Entity is { } entity ? KeyOfRows.Of(entity, entities, convention) : [];
+
+    private bool IsHeld(ReadRow row, IReadOnlyList<KeyOfRows> keys) =>
+        keys.Any(key =>
+            key.Conditions.All(x => IsMet(Of(x, row.Alias), row.Alias))
+            && key.Parts.All(x => IsFixed(Of(x, row.Alias), row.Alias, key.HasSameNulls))
+        );
 
     private bool IsMet(SqlExpr condition, string alias) =>
         _facts.Any(x => x.IsOf(alias) && x.Condition.Equals(condition));
@@ -249,13 +250,15 @@ internal sealed class OneRowProof(
         !SqlInspect.CallsImpure(value)
         && SqlRewriter.Reads(value).All(x => x == besides || _held.Contains(x));
 
-    // A 'citext' finds equal to it several texts that a key of a 'text' tells apart (044).
+    // A 'citext' finds equal to it several texts that a key of a 'text' tells apart (044): a column, what a 'let' keeps of
+    // one, or the result of a function (062).
     private static bool ComparesLoosely(SqlExpr part, SqlExpr value) =>
-        SqlInspect.Any(
-            value,
-            x => x is ColumnExpr { Stored.MayEqualAnotherText: true },
-            skipsSubqueries: false
-        ) && part is not ColumnExpr { Stored.MayEqualAnotherText: true };
+        SqlInspect.Any(value, MayEqualAnotherText, skipsSubqueries: false)
+        && !MayEqualAnotherText(part);
+
+    private static bool MayEqualAnotherText(SqlExpr expression) =>
+        StoredColumn.Of(expression) is { } stored
+        && new StoredType(stored.ValueType, stored.ColumnType).MayEqualAnotherText;
 
     // A part of an optional reference is its column where the reference is there, and a wider whole number is the same
     // number.
@@ -331,6 +334,7 @@ internal sealed class OneRowProof(
     private string? FixedMember(ReadRow row)
     {
         var model = row.Entity!.Model;
+
         var ofKeys = new HashSet<string>(
             UniqueKeys
                 .Of(model)

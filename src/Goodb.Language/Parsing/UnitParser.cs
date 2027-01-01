@@ -2564,7 +2564,7 @@ internal sealed partial class UnitParser
 
         // Optional `returning` clause shapes the result (FR-017).
         ReturningShape? returning = null;
-        var one = default(LocationInfo);
+        LocationInfo? one = null;
 
         if (IsKeyword("returning"))
         {

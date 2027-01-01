@@ -68,6 +68,10 @@ public sealed class OneRowTests
 
         entity Visit { page: String; at: Long }
 
+        entity Guest { id: Uuid @primary; mail: String @postgres::column_type("citext") }
+
+        @pure function folded(text: String): String @postgres::column_type("citext") = "folded"
+
         view Titles { from b in Book select { b.id; b.title } }
         """;
 
@@ -299,6 +303,22 @@ public sealed class OneRowTests
         "from v in Visit where v.page == text select one v",
         "rows of 'Visit'",
         "declare 'page' of 'Visit' '@unique'"
+    )]
+    // A value that the database compares without the case finds several texts that the key tells apart.
+    [Arguments(
+        "let wanted = min(from g in Guest select g.mail) from a in Author where a.email == wanted select one a",
+        "rows of 'Author'",
+        "compare a key of 'Author'"
+    )]
+    [Arguments(
+        "from a in Author where a.email == folded(text) select one a",
+        "rows of 'Author'",
+        "compare a key of 'Author'"
+    )]
+    [Arguments(
+        "let wanted = folded(text) from a in Author where a.email == wanted select one a",
+        "rows of 'Author'",
+        "compare a key of 'Author'"
     )]
     [Arguments(
         "from v in Visit select one v",

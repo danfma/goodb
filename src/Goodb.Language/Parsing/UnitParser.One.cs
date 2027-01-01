@@ -135,13 +135,24 @@ internal sealed partial class UnitParser
         );
 
     // Why the rows of the block are not the caller's to have as one, or null.
-    private string? RefusalOfOne(bool isNested, bool isDistinct) =>
-        isDistinct ? "one row is distinct already; leave 'distinct' out"
-        : !isNested
-            ? _viewName is null ? null
-                : "a view is a set of rows; say it in the query that reads the view"
-        : _isMemberQuery && _inQuery ? null
-        : "what reads this query takes its rows; only a query in parentheses that a member of a 'select' holds, as 'last = (from …)', gives one row or none";
+    private string? RefusalOfOne(bool isNested, bool isDistinct)
+    {
+        if (isDistinct)
+        {
+            return "one row is distinct already; leave 'distinct' out";
+        }
+
+        if (!isNested)
+        {
+            return _viewName is null
+                ? null
+                : "a view is a set of rows; say it in the query that reads the view";
+        }
+
+        return _isMemberQuery && _inQuery
+            ? null
+            : "what reads this query takes its rows; only a query in parentheses that a member of a 'select' holds, as 'last = (from …)', gives one row or none";
+    }
 
     private static string WhyInsertHasNoOne(ConflictClause? conflict, RowsFromList? rows) =>
         rows is not null ? "an 'insert' from a list gives a row for each item"

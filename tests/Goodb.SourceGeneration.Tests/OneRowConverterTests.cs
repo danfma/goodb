@@ -28,6 +28,14 @@ public sealed class OneRowConverterTests
         "module app;\n\nmutation m(id: Int) { delete Book one where one.id == id returning one.id }\n",
         "module app;\n\nmutation m(id: Int) { delete Book one where one.id == id returning one one.id }\n"
     )]
+    [Arguments(
+        "module app;\n\nmutation m(take: Int) { delete Item i where i.n > take returning i.id }\n",
+        "module app;\n\nmutation m(take: Int) { delete Item i where i.n > take returning one i.id }\n"
+    )]
+    [Arguments(
+        "module app;\n\nmutation m(update: Int) { delete Item i where update == i.id returning i.id }\n",
+        "module app;\n\nmutation m(update: Int) { delete Item i where update == i.id returning one i.id }\n"
+    )]
     public async Task A_write_that_gave_one_row_says_so(string before, string expected)
     {
         var (exitCode, converted, _) = Run("schema.goql", before);

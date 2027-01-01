@@ -243,27 +243,25 @@ internal sealed class QueryPlanner(PlanningContext context)
         if (query.SelectsOneValue && MayGiveNull(shape))
         {
             context.Diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.ReturningCannotTellNoRow,
+                LoneOptionalMember.At(
                     one,
-                    new EquatableArray<string>([
-                        $"Query '{query.Name}'",
-                        "select one",
-                        $"{query.Alias}.{MemberAlone}",
-                    ])
+                    $"Query '{query.Name}'",
+                    "select one",
+                    $"{query.Alias}.{MemberAlone}"
                 )
             );
         }
     }
 
+    private bool MayGiveNull(ShapePlan? shape) =>
+        shape?.ValueType?.IsNullable
+        ?? root.Model.Properties.Any(x => x.Name == MemberAlone && x.IsNullable);
+
+    // What a 'select one u.email' gives (114).
     private string MemberAlone =>
         query.Composition is { } composed
             ? composed.Members[0].Name
             : query.ProjectionFields[0].Name;
-
-    private bool MayGiveNull(ShapePlan? shape) =>
-        shape?.ValueType?.IsNullable
-        ?? root.Model.Properties.Any(x => x.Name == MemberAlone && x.IsNullable);
 
     // A projection that names a collection of values (047) or a to-one reference key (086) reads it as a shape does.
     private bool ProjectsShape =>

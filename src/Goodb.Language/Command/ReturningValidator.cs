@@ -60,14 +60,11 @@ internal sealed class ReturningValidator(
         command.Kind != CommandKind.Insert
         && command is { One: not null, Returning: { } returning }
         && returning.LoneOptionalMember(_entity) is { } member
-            ? new DiagnosticInfo(
-                DiagnosticDescriptors.ReturningCannotTellNoRow,
+            ? LoneOptionalMember.At(
                 member.Location,
-                new EquatableArray<string>([
-                    $"Mutation '{command.Name}'",
-                    "returning one",
-                    $"{command.Alias}.{member.Name}",
-                ])
+                $"Mutation '{command.Name}'",
+                "returning one",
+                $"{command.Alias}.{member.Name}"
             )
             : null;
 
