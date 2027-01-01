@@ -49,7 +49,7 @@ internal static class Filled
                 ),
         ];
 
-    private static GeneratorDriverRunResult Run(string schema, string units) =>
+    internal static GeneratorDriverRunResult Run(string schema, string units) =>
         Run(new TestAdditionalText("schema/app.goql", Source(schema, units)));
 
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>

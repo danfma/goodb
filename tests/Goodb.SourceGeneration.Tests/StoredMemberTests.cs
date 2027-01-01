@@ -230,6 +230,27 @@ public sealed class StoredMemberTests
         await Assert.That(written).IsEqualTo(Inserts(Generated(units.Replace(" @stored", ""))));
     }
 
+    // #419: what is meant for all tenants is so over a member that the table keeps too.
+    [Test]
+    [Arguments("unique(twice)", true)]
+    [Arguments("unique(twice, across_tenants: true)", false)]
+    [Arguments("unique(tenant_id, twice)", false)]
+    public async Task A_unique_over_it_that_crosses_tenants_is_told_unless_it_is_meant(
+        string rule,
+        bool isTold
+    )
+    {
+        var schema =
+            "module shop\nsession tenant_id: Uuid\n"
+            + "entity Sale { id: Int @primary; tenant_id: Uuid; total: Int; "
+            + $"rules {{ postgres::policy(tenant_id == session.tenant_id); {rule} }} }}\n"
+            + "extension Sale { twice @stored { this.total * 2 } }\n";
+
+        var told = Filled.Run(schema, "").Diagnostics.Select(x => x.Id);
+
+        await Assert.That(told).IsEquivalentTo(isTold ? ["ORM361"] : System.Array.Empty<string>());
+    }
+
     [Test]
     public async Task Nobody_writes_it()
     {

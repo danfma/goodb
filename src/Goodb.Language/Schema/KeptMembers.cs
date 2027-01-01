@@ -128,6 +128,7 @@ internal static class KeptMembers
         {
             Trait = index.Trait,
             IsNamedAsRule = index.IsNamedAsRule,
+            IsAcrossTenants = index.IsAcrossTenants,
             TargetLocations = new EquatableArray<LocationInfo>([
                 .. index.Members.Select(x => x.Location),
             ]),
