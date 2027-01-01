@@ -244,6 +244,9 @@ external entity platform.Operator {
 - **Nem `external` nem `adopt` mudam uma coluna**, e uma chave que só fica mais larga, como de `Int` para `Long`, também é uma chave
   nova aqui. Por isso vale o mesmo para uma entidade que é adotada com uma chave mais larga, e para uma referência a uma entidade do
   projeto cuja própria chave tem uma referência à externa.
+- Uma referência que **fica** enquanto uma chave dessas fica mais larga tem uma coluna sua, que nada alarga. O `create` declara a referência
+  de novo em um `declare`, e o comentário dele lista cada coluna com o tipo novo. Escreva o SQL: no PostgreSQL
+  `ALTER TABLE … ALTER COLUMN … TYPE bigint`, e no SQLite, onde um `Int` e um `Long` são um tipo só, `sqlite::sql { SELECT 1; }`.
 - Uma entidade **mantida** que volta **sem uma referência** cujo alvo, a essa altura, tem outras colunas de chave não pode
   ser restaurada sobre elas. O `create` diz isso em um `todo`: escreva `alter entity X { drop reference }`, que apaga a
   coluna mantida, ou traga a entidade de volta com a referência. Uma que está na chave primária da entidade sai em um

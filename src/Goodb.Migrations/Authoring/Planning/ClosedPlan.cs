@@ -176,7 +176,7 @@ internal sealed class ClosedPlan
     private IReadOnlyList<KeptColumn> LostIn(ReplayResult replay, SchemaState before) =>
         new KeptReferences(
             new ReplayedSchema(before, _convention, _target),
-            [.. replay.Steps.Where(x => x.File.Path == Planned)],
+            StepsOf(replay),
             _convention
         ).LostIn(replay.Final);
 
@@ -199,10 +199,34 @@ internal sealed class ClosedPlan
     private MigrationPlan PlanOf(WrittenStatements opening, SchemaState state, PlanOrder order)
     {
         var plan = Following(opening, state, order);
+        var unfollowed = UnfollowedBy(plan);
+
+        if (!unfollowed.IsEmpty)
+        {
+            plan = Following(opening, state, order, unfollowed);
+        }
 
         return plan.Refused.Count == 0 && plan.HasDeclare
-            ? WithRetypedColumns(plan, opening, state, order)
+            ? WithRetypedColumns(plan, opening, state, order, unfollowed)
             : plan;
+    }
+
+    // What the new key of an external entity retypes is read off the replay of the plan, which is then written again.
+    private UnfollowedMembers UnfollowedBy(MigrationPlan plan)
+    {
+        if (plan.Refused.Count > 0 || !plan.DeclaresExternals)
+        {
+            return UnfollowedMembers.None;
+        }
+
+        var replay = ReplayOf(plan.Text);
+
+        return Replays(replay)
+            ? UnfollowedMembers.Of(
+                UnfollowedColumns.Of(StepsOf(replay), _convention, _target),
+                replay.Final
+            )
+            : UnfollowedMembers.None;
     }
 
     // What a 'declare' retypes is read off the replay of the plan, which is then written again with it.
@@ -210,7 +234,8 @@ internal sealed class ClosedPlan
         MigrationPlan plan,
         WrittenStatements opening,
         SchemaState state,
-        PlanOrder order
+        PlanOrder order,
+        UnfollowedMembers unfollowed
     )
     {
         var replay = ReplayOf(plan.Text);
@@ -221,6 +246,7 @@ internal sealed class ClosedPlan
                 opening,
                 state,
                 order,
+                unfollowed,
                 RetypedColumns.Of(replay.Steps, Planned, _convention, _target)
             )
             : plan;
@@ -230,6 +256,7 @@ internal sealed class ClosedPlan
         WrittenStatements opening,
         SchemaState state,
         PlanOrder order,
+        UnfollowedMembers? unfollowed = null,
         IReadOnlyList<string>? retyped = null
     ) =>
         MigrationPlanner.Plan(
@@ -240,8 +267,12 @@ internal sealed class ClosedPlan
             _target,
             retyped,
             order,
-            opening
+            opening,
+            unfollowed
         );
+
+    private static IReadOnlyList<ReplayStep> StepsOf(ReplayResult replay) =>
+        [.. replay.Steps.Where(x => x.File.Path == Planned)];
 
     private ReplayResult ReplayOf(string text) =>
         MigrationReplay.Run(

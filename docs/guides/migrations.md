@@ -239,6 +239,9 @@ external entity platform.Operator {
 - **Neither `external` nor `adopt` changes a column**, and a key that only becomes wider, as from `Int` to `Long`, is a new key here
   too. So the same holds for an entity that is adopted with a wider key, and for a reference to an entity of the project whose own
   key holds a reference to the external one.
+- A reference that **stays** while such a key becomes wider has a column of yours, which nothing widens. `create` restates the reference in a
+  `declare`, and its comment lists each column with its new type. Write the SQL: on PostgreSQL
+  `ALTER TABLE … ALTER COLUMN … TYPE bigint`, and on SQLite, where an `Int` and a `Long` are one type, `sqlite::sql { SELECT 1; }`.
 - A **kept** entity that comes back **without a reference** whose target has other key columns by now cannot be restored over
   them. `create` says so in a `todo`: write `alter entity X { drop reference }`, which deletes the kept column, or bring it
   back with the reference. One in the primary key of the entity is dropped in a `declare`, whose SQL takes the key away with it.

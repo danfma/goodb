@@ -41,6 +41,7 @@ internal sealed class MigrationPlanner
     private readonly ViewLines _views;
     private readonly ViewSuccession _succession;
     private readonly IReadOnlyList<WaitingKeys> _waiting;
+    private readonly UnfollowedMembers _unfollowed;
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -50,9 +51,11 @@ internal sealed class MigrationPlanner
         IReadOnlyList<string> retyped,
         PlanOrder order,
         WrittenStatements opening,
-        IReadOnlyList<WaitingKeys> waiting
+        IReadOnlyList<WaitingKeys> waiting,
+        UnfollowedMembers unfollowed
     )
     {
+        _unfollowed = unfollowed;
         _migration = new MigrationText(opening);
         _waiting = waiting;
         _retyped = retyped;
@@ -71,7 +74,7 @@ internal sealed class MigrationPlanner
 
         _leaving = KeepOrder.Of(_match, _blockage);
         _succession = new ViewSuccession(_views, _match, _blockage, _leaving, project);
-        _keys = KeyRedefinitions.Of(Writable, project);
+        _keys = KeyRedefinitions.Of(Writable, project, unfollowed);
 
         _externals = ExternalKeyChanges.Of(
             ExternalEntityStatements.Of(_match, _blockage),
@@ -113,6 +116,7 @@ internal sealed class MigrationPlanner
     /// <param name="retyped">The columns that the SQL of a <c>declare</c> gives another type.</param>
     /// <param name="order">What waits for a later migration.</param>
     /// <param name="opening">What the migration starts with; nothing where it is null.</param>
+    /// <param name="unfollowed">The references that do not follow the key of an external entity; none where it is null.</param>
     public static MigrationPlan Plan(
         SchemaState state,
         SchemaShape project,
@@ -121,7 +125,8 @@ internal sealed class MigrationPlanner
         TargetDatabase target = TargetDatabase.Every,
         IReadOnlyList<string>? retyped = null,
         PlanOrder order = default,
-        WrittenStatements? opening = null
+        WrittenStatements? opening = null,
+        UnfollowedMembers? unfollowed = null
     )
     {
         var replayed = new ReplayedSchema(state, convention, target);
@@ -135,7 +140,8 @@ internal sealed class MigrationPlanner
             retyped ?? [],
             order,
             opening ?? WrittenStatements.None,
-            schema.Waiting
+            schema.Waiting,
+            unfollowed ?? UnfollowedMembers.None
         );
 
         planner.WriteAll();
@@ -153,6 +159,7 @@ internal sealed class MigrationPlanner
             ],
             MovedFunctions = planner._moved,
             HasDeclare = !planner._declare.IsEmpty,
+            DeclaresExternals = planner.DeclaredExternals.Count > 0,
             LeftReadersToATable = planner._match.LeftReadersToATable,
             HasKeysThatWait = schema.Waiting.Count > 0,
         };
@@ -841,6 +848,21 @@ internal sealed class MigrationPlanner
         foreach (var keys in _waiting)
         {
             _migration.Add(keys.Externals[0].Module, new ChangeLine("todo", keys.Comments));
+        }
+
+        foreach (var (module, lines) in _unfollowed.LeftBy([.. Writable], _replayed.Target))
+        {
+            _migration.Add(
+                module,
+                new ChangeLine(
+                    "todo",
+                    [
+                        "The key of an external entity has another type, and no statement gives it to what refers to it.",
+                        "Write the SQL that gives each of these columns its new type:",
+                        .. lines,
+                    ]
+                )
+            );
         }
 
         var written = new HashSet<string>();

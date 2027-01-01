@@ -24,6 +24,9 @@ internal sealed record MigrationPlan(
     /// <summary>Whether it has a <c>declare</c>, whose SQL a person writes.</summary>
     public bool HasDeclare { get; init; }
 
+    /// <summary>Whether it declares an entity whole, which may give a key another type and runs nothing.</summary>
+    public bool DeclaresExternals { get; init; }
+
     /// <summary>
     /// Whether what reads an <c>external view</c> over a table was written as reading that table, which only a replay can
     /// say to hold.

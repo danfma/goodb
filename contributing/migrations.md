@@ -47,9 +47,11 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   columns that the table does not have.
 - `KeptReferences` takes a type that only became wider for that of the table, as `alter` gives it to what refers to the key too. A
   statement that says what a table is (`external`, `adopt`) gives it in the replay alone. So the columns that change their type at such
-  a statement are read from the tables around it (`TablesAroundStep`), and not guessed from what is external: a key may have parts of
-  both kinds, also through others, and SQLite has one type for an `Int` and a `Long` (#389). A target that is itself external after the
-  migration is held to the exact types of before, which is older and stricter: a key may wait there without need.
+  a statement are read from the tables around it (`UnfollowedColumns`), and not guessed from what is external: a key may have parts of
+  both kinds, also through others, and SQLite has one type for an `Int` and a `Long` (#389).
+- The same columns of a reference that **stays** are of the project (#299). `ClosedPlan` reads them off the replay of a first plan, and plans
+  again with them (`UnfollowedMembers`): the `declare` restates the reference, and what refers to an entity whose key has one waits for
+  it as for any new key. Those of an entity whose changes wait are a `todo` of their own.
 - A reference in the primary key of its own entity goes with that key (`RemovalPlace.WithOwnKey`), after all that refers to the
   entity and before the key of its target.
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on

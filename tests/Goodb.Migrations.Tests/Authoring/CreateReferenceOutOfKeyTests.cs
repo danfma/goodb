@@ -630,6 +630,136 @@ public class CreateReferenceOutOfKeyTests
             .Contains($"'Stay.to' leaves while the key of '{target}' changes");
     }
 
+    // #299: the column of a reference that stays is of the project, and nothing widens it but the SQL of a person.
+    [Test]
+    [Arguments("external " + OneKey, "", "Room", Widening, "", "", "\"to_id\" bigint")]
+    [Arguments(
+        "external " + OneKey,
+        "",
+        "Room",
+        "entity Room { id: Long @primary; b: Int } ",
+        "",
+        "",
+        "\"to_id\" bigint"
+    )]
+    [Arguments(OneKey, "", "Room", Widening, "", "", "\"to_id\" bigint")]
+    [Arguments(
+        "external " + OneKey,
+        Seats,
+        "Seat",
+        Widening,
+        Seats,
+        "alter entity Seat {",
+        "\"to_room_id\" bigint"
+    )]
+    [Arguments(
+        "external " + OneKey,
+        Seats,
+        "Seat",
+        Widening,
+        "entity Seat { room: Room; n: Long; rules { primary(room, n) } } ",
+        "alter entity Seat {",
+        "\"to_room_id\" bigint"
+    )]
+    [Arguments(
+        "external entity Room { id: String(8) @primary } ",
+        "",
+        "Room",
+        "external entity Room { id: String(16) @primary } ",
+        "",
+        "",
+        "\"to_id\" varchar(16)"
+    )]
+    public async Task The_column_of_a_reference_that_stays_is_left_to_a_person(
+        string room,
+        string others,
+        string target,
+        string wider,
+        string later,
+        string alsoDeclared,
+        string column
+    )
+    {
+        var first = Schemas.Created([], Module(room + others + Stay(target)));
+        var schema = Module(wider + later + Stay(target));
+
+        var second = Schemas.Created([first], schema);
+
+        await Assert
+            .That(second)
+            .Contains("declare {")
+            .And.Contains(alsoDeclared)
+            .And.Contains($"alter to: {target}")
+            .And.Contains($"postgres: \"m\".\"stay\".{column}")
+            .And.Contains("  todo");
+
+        await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
+    }
+
+    // #299: a new entity refers to the key that the SQL of the 'declare' gives 'Seat', so it comes after that.
+    [Test]
+    public async Task A_new_entity_waits_for_the_key_that_does_not_follow()
+    {
+        var first = Schemas.Created([], Module("external " + OneKey + Seats));
+
+        var second = Schemas.Created([first], Module(Widening + Seats + Stay("Seat")));
+
+        await Assert.That(second).Contains("  todo");
+
+        await Assert
+            .That(second.IndexOf("create entity Stay", StringComparison.Ordinal))
+            .IsGreaterThan(second.IndexOf("  todo", StringComparison.Ordinal));
+    }
+
+    // #299: 'alter' widens the columns that follow the key of the project, and SQLite has one type for both.
+    [Test]
+    public async Task A_reference_that_stays_follows_a_key_of_the_project_through_an_external_one()
+    {
+        var first = Schemas.Created([], Module(Mid + RoomOfMid + Stay("Room")));
+        var schema = Module("entity Mid { id: Long @primary } " + RoomOfMid + Stay("Room"));
+
+        var second = Schemas.Created([first], schema);
+
+        await Assert.That(second).Contains(": Long").And.DoesNotContain("todo");
+        await Assert.That(Schemas.Created([first, second], schema)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_reference_that_stays_asks_for_nothing_on_sqlite_alone()
+    {
+        var first = Schemas.CreatedFor(
+            TargetDatabase.Sqlite,
+            [],
+            Module("external " + OneKey + Seats + Stay("Seat"))
+        );
+
+        var second = Schemas.CreatedFor(
+            TargetDatabase.Sqlite,
+            [first],
+            Module(Widening + Seats + Stay("Seat"))
+        );
+
+        await Assert.That(second).Contains("external entity Room").And.DoesNotContain("todo");
+    }
+
+    // #299: the key of the external entity holds one of the project, whose 'alter' widens what leaves too.
+    [Test]
+    public async Task What_leaves_over_an_external_key_that_follows_one_of_the_project_waits_for_nothing()
+    {
+        var first = Schemas.Created([], Module(Mid + RoomOfMid + Billed("Stay") + Stay("Room")));
+        var schema = Module("entity Mid { id: Long @primary } " + RoomOfMid + Billed("Hotel"));
+
+        var second = Schemas.Created([first], schema);
+
+        await Assert
+            .That(second)
+            .Contains(": Long")
+            .And.Contains("keep entity Stay")
+            .And.DoesNotContain("waits for");
+
+        await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
+    }
+
     // #345: what leaves reads the keys of both, and what is new that of one.
     [Test]
     public async Task Two_external_keys_wait_together()

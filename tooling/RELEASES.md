@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Migrations — a reference that stays takes the wider key of an external entity by your SQL (#299)
+
+- When the key of an `external entity` became wider, as from `Int` to `Long`, a reference to it that stays kept an `integer` column, while the
+  migrations said `bigint`. Neither `create`, `apply` nor `status` told. The same held for an adopted entity, for one that becomes
+  external, and for a reference to an entity whose own key holds a reference to the external one.
+- `create` writes a `declare` for it now, with a `todo` for your SQL and a list of the columns and their new types. A project on SQLite alone
+  is asked for nothing from `Int` to `Long`, as both are one type there.
+- A file that is there already stays as it is, and its columns too. If a key of an external entity became wider in one, compare the type of
+  the columns that refer to it, and widen them in a `sql` block.
+- `create` no longer splits in two, or refuses, a migration in which a reference to an external entity leaves while the key of that
+  entity only follows a key of the project that becomes wider, nor one from `Int` to `Long` on SQLite alone.
+
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 
 - Where this version writes other SQL for a converted file than the one that ran, as for a view whose sum is computed once (#369),

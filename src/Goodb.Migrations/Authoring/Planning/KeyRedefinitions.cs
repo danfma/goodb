@@ -13,17 +13,36 @@ internal sealed class KeyRedefinitions
 {
     private readonly SchemaShape _project;
     private readonly HashSet<QualifiedEntityName> _entities;
+    private readonly UnfollowedMembers _unfollowed;
 
-    private KeyRedefinitions(SchemaShape project, HashSet<QualifiedEntityName> entities)
+    private KeyRedefinitions(
+        SchemaShape project,
+        HashSet<QualifiedEntityName> entities,
+        UnfollowedMembers unfollowed
+    )
     {
         _project = project;
         _entities = entities;
+        _unfollowed = unfollowed;
     }
 
     /// <param name="writable">The entities whose changes are written now.</param>
     /// <param name="project">The schema of the project.</param>
-    public static KeyRedefinitions Of(IEnumerable<EntityPair> writable, SchemaShape project) =>
-        new(project, [.. writable.Where(x => x.HasAnotherKey).Select(x => x.QualifiedName)]);
+    /// <param name="unfollowed">The references whose columns only the SQL of a person gives the type of the key.</param>
+    public static KeyRedefinitions Of(
+        IEnumerable<EntityPair> writable,
+        SchemaShape project,
+        UnfollowedMembers unfollowed
+    ) =>
+        new(
+            project,
+            [
+                .. writable
+                    .Where(x => x.HasAnotherKey || unfollowed.AreInTheKeyOf(x))
+                    .Select(x => x.QualifiedName),
+            ],
+            unfollowed
+        );
 
     /// <summary>Whether what refers to the entity depends on a <c>declare</c>.</summary>
     private bool Has(QualifiedEntityName entity) => _entities.Contains(entity);
@@ -87,6 +106,8 @@ internal sealed class KeyRedefinitions
             declared.UnionWith(pair.Source.Key);
             declared.UnionWith(pair.Target.Key);
         }
+
+        declared.UnionWith(_unfollowed.DeclaredOf(pair));
 
         // A reference takes the type of the key of its target, so it is restated beside the change of the key.
         declared.UnionWith(

@@ -422,13 +422,13 @@ public sealed class ReferenceOutOfKeyMigrationTests
         if (isPastTheKey)
         {
             await story.WidenRoomAsync(wider);
-            await story.AppliesAsync(leaving, story.Written(project, leaving));
+            await story.AppliesAsync(leaving, WithWiderSeats(story.Written(project, leaving)));
         }
         else
         {
             await story.AppliesAsync(leaving);
             await story.WidenRoomAsync(wider);
-            await story.CreateAsync(project);
+            await story.AppliesAsync(WithWiderSeats(story.Written(project)));
         }
 
         await story.IsDoneAsync(project);
@@ -445,6 +445,119 @@ public sealed class ReferenceOutOfKeyMigrationTests
         );
 
         await story.HasAsync($"SELECT id, {column} FROM {{m.stay}}", "5|1");
+    }
+
+    // #299: the table of the external entity is of its owner, and the column that refers to it is of the project.
+    [Test]
+    [Arguments("external ", "", "room: Room", "Long", "room_id")]
+    [Arguments("", "", "room: Room", "Long", "room_id")]
+    [Arguments("external ", "", "room: Room", "Decimal", "room_id")]
+    [Arguments("external ", Seats, "seat: Seat", "Long", "seat_room_id")]
+    public async Task A_reference_that_stays_has_the_type_of_the_wider_key(
+        string origin,
+        string seats,
+        string reference,
+        string wider,
+        string column
+    )
+    {
+        await using var story = await Story.BeginAsync(RoomOfAnother, SqliteRoomOfAnother);
+        var rest = seats + $"entity Stay {{ id: Int @primary; {reference} }} ";
+        await story.CreateAsync("external " + OneKey + rest);
+        await FillStayAsync(story, hasSeats: seats.Length > 0);
+        await story.WidenRoomAsync(wider);
+
+        var project = origin + OneKey.Replace("id: Int", $"id: {wider}") + rest;
+        var written = story.Written(project);
+        var isLong = wider == "Long";
+
+        await Assert
+            .That(written)
+            .Contains($"postgres: \"m\".\"stay\".\"{column}\" {(isLong ? "bigint" : "numeric")}");
+
+        await story.AppliesAsync(
+            written.Replace("  todo", WideningStay(hasSeats: seats.Length > 0, isLong))
+        );
+
+        await story.IsDoneAsync(project);
+
+        await story.HasColumnAsync(
+            "stay",
+            column,
+            isLong ? "bigint" : "numeric",
+            isLong ? "INTEGER" : "TEXT"
+        );
+
+        await story.HasAsync($"SELECT id, {column} FROM {{m.stay}}", "5|1");
+    }
+
+    // #299: the key of the external entity holds one of the project, and 'alter' widens the column of what leaves.
+    [Test]
+    public async Task What_leaves_has_the_type_of_a_key_of_the_project_through_an_external_one()
+    {
+        await using var story = await Story.BeginAsync(
+            "CREATE SCHEMA m; CREATE TABLE m.room (mid_id int, b int, PRIMARY KEY (mid_id, b)); INSERT INTO m.room VALUES (1, 7);",
+            "CREATE TABLE \"m.room\" (mid_id INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY (mid_id, b)); INSERT INTO \"m.room\" VALUES (1, 7);"
+        );
+
+        const string rest =
+            "external entity Room { mid: Mid; b: Int; rules { primary(mid, b) } } entity Hotel { id: Int @primary } ";
+
+        await story.CreateAsync(
+            "entity Mid { id: Int @primary } "
+                + rest
+                + "entity Stay { id: Int @primary; room: Room } entity Bill { id: Int @primary; of: Stay }"
+        );
+
+        await story.ExecuteAsync("INSERT INTO {m.hotel} (id) VALUES (9)");
+        await story.ExecuteAsync("INSERT INTO {m.stay} (id, room_mid_id, room_b) VALUES (5, 1, 7)");
+        await story.ExecuteAsync("INSERT INTO {m.bill} (id, of_id) VALUES (3, 5)");
+
+        var project =
+            "entity Mid { id: Long @primary } "
+            + rest
+            + "entity Bill { id: Int @primary; of: Hotel }";
+
+        await story.OnPostgreSqlAsync("ALTER TABLE m.room ALTER COLUMN mid_id TYPE bigint");
+        await story.AppliesAsync(story.Written(project).Replace("  todo", BilledToHotel));
+
+        await story.IsDoneAsync(project);
+        await story.HasColumnAsync("stay", "room_mid_id", "bigint", "INTEGER");
+    }
+
+    // The seats stay, and their column takes the type of the key by the SQL of a person (#299).
+    private static string WithWiderSeats(string written) =>
+        written.Replace(
+            "  todo",
+            """
+              postgres::sql { ALTER TABLE m.seat ALTER COLUMN room_id TYPE bigint; }
+              sqlite::sql { SELECT 1; }
+            """
+        );
+
+    private static string WideningStay(bool hasSeats, bool isLong)
+    {
+        if (!isLong)
+        {
+            return """
+                  postgres::sql { ALTER TABLE m.stay ALTER COLUMN room_id TYPE numeric; }
+                  sqlite::sql {
+                    CREATE TABLE "m.new" ("id" INTEGER NOT NULL, "room_id" TEXT NOT NULL, CONSTRAINT "stay_pkey" PRIMARY KEY ("id"), CONSTRAINT "stay_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "m.room" ("id"));
+                    INSERT INTO "m.new" SELECT id, room_id FROM "m.stay";
+                    DROP TABLE "m.stay";
+                    ALTER TABLE "m.new" RENAME TO "m.stay";
+                  }
+                """;
+        }
+
+        var column = hasSeats ? "seat_room_id" : "room_id";
+
+        var seat = hasSeats ? "ALTER TABLE m.seat ALTER COLUMN room_id TYPE bigint;" : "";
+
+        return $$"""
+              postgres::sql { {{seat}} ALTER TABLE m.stay ALTER COLUMN {{column}} TYPE bigint; }
+              sqlite::sql { SELECT 1; }
+            """;
     }
 
     private static async Task FillStayAsync(Story story, bool hasSeats)

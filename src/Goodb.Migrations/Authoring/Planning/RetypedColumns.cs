@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
@@ -37,120 +35,33 @@ internal static class RetypedColumns
             return [];
         }
 
-        var (before, after) = TablesAroundStep.Of(ofPlan, at, convention);
-        var origins = MemberOrigins.Of(new ReplayUnit(ofPlan[at]));
+        var declared = RetypedColumn.AtStep(ofPlan, at, convention, target);
 
-        var columns = after
-            .SelectMany(table =>
-                before
-                    .Where(x => x.Id == table.Id)
-                    .SelectMany(
-                        was => PairsOf(was, table, origins),
-                        (was, pair) => (was, table, pair)
-                    )
-            )
-            .ToList();
-
-        var postgreSql = columns
-            .Where(x => PostgreSqlType(x.pair.Before) != PostgreSqlType(x.pair.After))
-            .Select(x =>
-                Line(
-                    "postgres",
-                    PostgreSqlRenderer.Instance,
-                    x.table.Table,
-                    x.pair,
-                    PostgreSqlType(x.pair.After)
+        // What an external key gave another type before the 'declare' is for its SQL to change too.
+        var stated = UnfollowedColumns
+            .Of(ofPlan, convention, target)
+            .Where(x =>
+                declared.All(y =>
+                    y.Table.Id != x.Table.Id
+                    || y.Pair.Before.Definition.Name != x.Pair.After.Definition.Name
                 )
             );
 
-        if (target.IsPostgreSqlAlone())
-        {
-            return [.. postgreSql];
-        }
+        IReadOnlyList<RetypedColumn> columns = [.. stated, .. declared];
 
-        var sqlite = columns
-            .Where(x => IsAnotherInSqlite(x.was, x.table, x.pair))
-            .Select(x =>
-                Line(
-                    "sqlite",
-                    SqliteRenderer.Instance,
-                    x.table.Table,
-                    x.pair,
-                    SqliteType(x.table, x.pair.After)
-                )
-            );
-
-        return target.IsSqliteAlone() ? [.. sqlite] : [.. postgreSql, .. sqlite];
+        return LinesOf(columns, target);
     }
 
-    // A reference that goes between a key of one column and of several has no pair by the part that it holds, though a
-    // column of it may keep its name and take another type.
-    private static IEnumerable<ColumnPair> PairsOf(
-        PhysicalTable was,
-        PhysicalTable table,
-        MemberOrigins origins
-    )
-    {
-        var pairs = ColumnPair.Of(was, table, origins);
-
-        var named =
-            from after in table.Columns
-            where pairs.All(x => x.After != after)
-            from before in was.Columns
-            where
-                before.Definition.Name == after.Definition.Name
-                && before.Member == origins.Before(new(table.Id, after.Member))
-                && pairs.All(x => x.Before != before)
-            select new ColumnPair(before, after);
-
-        return pairs.Concat(named);
-    }
-
-    // The names are written as SQL writes them, and the one that a column still has beside the one that it gets.
-    private static string Line(
-        string database,
-        ISqlDialectRenderer renderer,
-        TableRef table,
-        ColumnPair pair,
-        string type
-    )
-    {
-        var (before, after) = (pair.Before.Definition.Name, pair.After.Definition.Name);
-        var was = before == after ? string.Empty : $" (was {renderer.Quote(before)})";
-
-        return $"{database}: {renderer.QualifyTable(table)}.{renderer.Quote(after)} {type}{was}";
-    }
-
-    private static string PostgreSqlType(PhysicalColumn column) =>
-        PostgreSqlRenderer.Instance.ColumnTypeName(column.Definition);
-
-    // SQLite has no size, so that a CHECK of the column is part of what its type is (079).
-    private static bool IsAnotherInSqlite(PhysicalTable was, PhysicalTable table, ColumnPair pair)
-    {
-        var renderer = SqliteRenderer.Instance;
-        var (before, after) = (pair.Before.Definition, pair.After.Definition);
-
-        var checkBefore = SizeCheckOf(was, pair.Before)
-            ?.Replace(renderer.Quote(before.Name), renderer.Quote(after.Name));
-
-        return renderer.ColumnTypeName(before) != renderer.ColumnTypeName(after)
-            || checkBefore != SizeCheckOf(table, pair.After);
-    }
-
-    private static string SqliteType(PhysicalTable table, PhysicalColumn column)
-    {
-        var type = SqliteRenderer.Instance.ColumnTypeName(column.Definition);
-
-        return SizeCheckOf(table, column) is { } check
-            ? $"{type} CHECK ({check})"
-            : $"{type}, with no CHECK of a size";
-    }
-
-    private static string? SizeCheckOf(PhysicalTable table, PhysicalColumn column) =>
-        table.Constraints.FirstOrDefault(x =>
-            x.IsOfSize && x.Columns.Contains(column.Definition.Name)
-        )
-            is { } check
-            ? SqliteRenderer.Instance.CheckCondition(check)
-            : null;
+    /// <summary>A line for each of the columns and database in which its type is another.</summary>
+    public static IReadOnlyList<string> LinesOf(
+        IReadOnlyList<RetypedColumn> columns,
+        TargetDatabase target
+    ) =>
+        [
+            .. DialectRenderers
+                .Of(target)
+                .SelectMany(renderer =>
+                    columns.Where(x => x.IsAnotherIn(renderer)).Select(x => x.LineFor(renderer))
+                ),
+        ];
 }
