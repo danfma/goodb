@@ -27,6 +27,21 @@ internal interface IConstraintDialect
         string? existingConstraintName = null
     );
 
+    /// <summary>
+    /// What gives the table a unique constraint: of an index that is there, where the database can (#430), and with what
+    /// holds its name, where the statement would fail for it.
+    /// </summary>
+    /// <param name="table">The table that lacks it.</param>
+    /// <param name="constraint">The declared constraint.</param>
+    /// <param name="existingConstraintName">The constraint that it takes the place of, or null.</param>
+    /// <param name="actual">What the database has of the table.</param>
+    string FormatUniqueRemedy(
+        PhysicalTable table,
+        ConstraintDef constraint,
+        string? existingConstraintName,
+        FoundTableConstraints actual
+    );
+
     string FormatForeignKeyRemedy(
         TableRef table,
         ForeignKeyDef definition,

@@ -403,6 +403,50 @@ postgres::sql {
 SQLite renames no constraint, and `ORM645` gives no such statement there: write the table again with the declared name, as
 the message says.
 
+### A Unique Index Without A Constraint
+
+Many databases keep columns unique by an index that no constraint owns:
+
+```sql
+CREATE TABLE app.records (id text PRIMARY KEY, a text NOT NULL, b text NOT NULL, c text NOT NULL);
+CREATE UNIQUE INDEX ux_records_dedup ON app.records (a, b, c);
+```
+
+<!-- example:goql
+module app
+-->
+```goql
+@table("records")
+entity Record {
+  id: String @primary
+  a: String
+  b: String
+  c: String
+
+  rules {
+    unique(a, b, c, name: "ux_records_dedup")
+  }
+}
+```
+
+A `unique` of the schema is a constraint, so `ORM645` says that PostgreSQL lacks it, and gives the statement that makes the
+index the constraint. It builds nothing again, and `status --strict` is in order after it:
+
+```sql
+ALTER TABLE "app"."records" ADD CONSTRAINT "ux_records_dedup" UNIQUE USING INDEX "ux_records_dedup";
+```
+
+The constraint has the name that the schema says. If the index has another one, PostgreSQL renames it, and the message says so.
+
+The index has to be what the constraint would make: valid, over the same columns in the same order, a `btree` with the
+default order, collation and operator classes, with no condition, expression or `INCLUDE`, not `NULLS NOT DISTINCT`, and
+not of a partitioned table or a part of one. For any other, the statement adds the constraint with an index of its own.
+Where something else holds the name of the constraint, the message says what it is and why it does not serve. Rename it or take
+it away first: until then the statement fails, with `42P07` where it is an index.
+
+A `unique` with `where:` or `distinct_nulls: false` is an index for Goodb too, and is compared as one (`ORM574`). SQLite takes a
+unique index for the constraint, and says nothing.
+
 A database that an earlier version of Goodb migrated has a history of another shape (`ORM246`): drop that table, write the
 first migration and record it with `baseline`.
 

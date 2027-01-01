@@ -403,6 +403,50 @@ postgres::sql {
 O SQLite não renomeia constraint, e o `ORM645` não dá essa instrução ali: grave a tabela de novo com o nome declarado, como
 a mensagem diz.
 
+### Um índice único sem constraint
+
+Muitos bancos mantêm colunas únicas por um índice que não pertence a nenhuma constraint:
+
+```sql
+CREATE TABLE app.records (id text PRIMARY KEY, a text NOT NULL, b text NOT NULL, c text NOT NULL);
+CREATE UNIQUE INDEX ux_records_dedup ON app.records (a, b, c);
+```
+
+<!-- example:goql
+module app
+-->
+```goql
+@table("records")
+entity Record {
+  id: String @primary
+  a: String
+  b: String
+  c: String
+
+  rules {
+    unique(a, b, c, name: "ux_records_dedup")
+  }
+}
+```
+
+Um `unique` do schema é uma constraint, então o `ORM645` diz que ela falta no PostgreSQL e dá a instrução que transforma o
+índice na constraint. Nada é construído de novo, e depois dela o `status --strict` fica em ordem:
+
+```sql
+ALTER TABLE "app"."records" ADD CONSTRAINT "ux_records_dedup" UNIQUE USING INDEX "ux_records_dedup";
+```
+
+A constraint fica com o nome que o schema diz. Se o índice tem outro, o PostgreSQL o renomeia, e a mensagem diz isso.
+
+O índice precisa ser o que a constraint criaria: válido, sobre as mesmas colunas na mesma ordem, um `btree` com a ordem, a
+collation e as classes de operador padrão, sem condição, expressão ou `INCLUDE`, sem `NULLS NOT DISTINCT`, e que não seja de uma
+tabela particionada nem parte de um. Para qualquer outro, a instrução adiciona a constraint com um índice próprio.
+Onde outra coisa tem o nome da constraint, a mensagem diz o que é e por que não serve. Renomeie-a ou remova-a
+antes: até lá a instrução falha, com `42P07` quando é um índice.
+
+Um `unique` com `where:` ou `distinct_nulls: false` também é um índice para o Goodb, e é comparado como tal (`ORM574`). O SQLite
+aceita um índice único como a constraint, e não diz nada.
+
 Um banco que uma versão anterior do Goodb migrou tem um histórico de outro formato (`ORM246`): descarte essa tabela, escreva a
 primeira migration e registre-a com `baseline`.
 

@@ -35,6 +35,13 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
         string? existingConstraintName = null
     ) => RebuildRemedy(Renderer.QualifyTable(table), Renderer.ConstraintDefinition(constraint));
 
+    public string FormatUniqueRemedy(
+        PhysicalTable table,
+        ConstraintDef constraint,
+        string? existingConstraintName,
+        FoundTableConstraints actual
+    ) => FormatConstraintRemedy(table.Table, constraint, existingConstraintName);
+
     public string FormatForeignKeyRemedy(
         TableRef table,
         ForeignKeyDef definition,

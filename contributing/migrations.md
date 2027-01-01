@@ -111,6 +111,11 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   not of one command. `IConstraintLookup` reads all constraints and foreign keys in one PostgreSQL query for every live
   table, and via `PRAGMA table_info`, `PRAGMA index_list`, `PRAGMA foreign_key_list`, and `SqliteTableDefinition` on
   SQLite.
+- The same query reads the unique indexes of a table with a `unique`, and what holds its name (`PostgreSqlRelationRow`), as a constraint
+  shares its name with its index. `UniqueOverIndex` suggests `USING INDEX` only for the index that the constraint would make
+  itself. PostgreSQL takes more: one with `INCLUDE` or `NULLS NOT DISTINCT` becomes another constraint without a word, and the part
+  of a partitioned index one that keeps that index from being dropped (#430). Whether an operator class is the default one is read
+  off `pg_get_indexdef`, which writes only one that is not.
 - Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
   `PostgreSqlIndexKey` does the same for a call in the key, with its collation; there a difference is another index

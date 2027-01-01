@@ -37,29 +37,29 @@ internal sealed class PostgreSqlConstraintDialect(string currentSchema) : IConst
         TableRef table,
         ConstraintDef constraint,
         string? existingConstraintName = null
+    ) => AddRemedy(table, Renderer.ConstraintDefinition(constraint), existingConstraintName);
+
+    public string FormatUniqueRemedy(
+        PhysicalTable table,
+        ConstraintDef constraint,
+        string? existingConstraintName,
+        FoundTableConstraints actual
     )
     {
-        var qualified = Renderer.QualifyTable(table);
-        var added = Renderer.ConstraintDefinition(constraint);
+        var overIndex = new UniqueOverIndex(table, constraint, existingConstraintName, actual);
 
-        return existingConstraintName is { } name
-            ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {Renderer.Quote(name)}, ADD {added};"
-            : $"Run: ALTER TABLE {qualified} ADD {added};";
+        var added = overIndex.Serving is { } index
+            ? $"CONSTRAINT {Renderer.Quote(constraint.Name)} UNIQUE USING INDEX {Renderer.Quote(index.Name)}"
+            : Renderer.ConstraintDefinition(constraint);
+
+        return overIndex.Explanation + AddRemedy(table.Table, added, existingConstraintName);
     }
 
     public string FormatForeignKeyRemedy(
         TableRef table,
         ForeignKeyDef definition,
         FoundForeignKey? existing
-    )
-    {
-        var qualified = Renderer.QualifyTable(table);
-        var added = Renderer.ForeignKeyDefinition(definition);
-
-        return existing?.Name is { } name
-            ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {Renderer.Quote(name)}, ADD {added};"
-            : $"Run: ALTER TABLE {qualified} ADD {added};";
-    }
+    ) => AddRemedy(table, Renderer.ForeignKeyDefinition(definition), existing?.Name);
 
     // Every constraint of PostgreSQL has a name.
     public string FormatCheckAtCommitRemedy(TableRef table, FoundForeignKey existing) =>
@@ -78,4 +78,13 @@ internal sealed class PostgreSqlConstraintDialect(string currentSchema) : IConst
                 .Instance.ConstraintsKept(table)
                 .Where(x => Renderer.ConstraintDefinition(x).Length > 0),
         ];
+
+    private static string AddRemedy(TableRef table, string added, string? dropped)
+    {
+        var qualified = Renderer.QualifyTable(table);
+
+        return dropped is null
+            ? $"Run: ALTER TABLE {qualified} ADD {added};"
+            : $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {Renderer.Quote(dropped)}, ADD {added};";
+    }
 }

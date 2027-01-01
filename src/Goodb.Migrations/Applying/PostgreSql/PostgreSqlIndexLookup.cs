@@ -38,11 +38,6 @@ internal sealed class PostgreSqlIndexLookup : IIndexLookup
         + "WHERE n.nspname = coalesce(nullif($1, '')::name, current_schema()) AND c.relname = $2::name "
         + "ORDER BY k.ord";
 
-    // The bits of 'indoption'.
-    private const int Descending = 1;
-
-    private const int NullsFirst = 2;
-
     private readonly IDbSession _session;
     private readonly PostgreSqlTableProbe _probe;
     private readonly PostgreSqlPeriodLookup _periods;
@@ -187,27 +182,8 @@ internal sealed class PostgreSqlIndexLookup : IIndexLookup
         };
     }
 
-    // PostgreSQL puts NULL last going up and first going down, which is said of neither side.
-    private static KeyColumn KeyColumnOf(IndexRow row)
-    {
-        var isDescending = (row.Option & Descending) != 0;
-        var isNullsFirst = (row.Option & NullsFirst) != 0;
-
-        var said = isNullsFirst == isDescending ? default(bool?) : isNullsFirst;
-
-        var collation = row.Collation.Length == 0 ? null : row.Collation;
-
-        return row.Column.Length == 0
-            ? KeyColumn.OfExpression(isDescending, said) with
-            {
-                Expression = row.Expression,
-                Collation = collation,
-            }
-            : KeyColumn.From(row.Column, isDescending, said) with
-            {
-                Collation = collation,
-            };
-    }
+    private static KeyColumn KeyColumnOf(IndexRow row) =>
+        PostgreSqlKeyColumn.From(row.Column, row.Expression, row.Option, row.Collation);
 
     private sealed record IndexRow(
         string Table,

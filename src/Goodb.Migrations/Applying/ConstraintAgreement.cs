@@ -119,7 +119,12 @@ internal static class ConstraintAgreement
             if (found.IsDeferrable)
             {
                 missing.Add(
-                    DeferrableMessage(table, tableLabel, "primary key", constraint, found, dialect)
+                    DeferrableMessage(
+                        tableLabel,
+                        "primary key",
+                        constraint,
+                        dialect.FormatConstraintRemedy(table.Table, constraint, found.Name)
+                    )
                 );
 
                 return;
@@ -175,12 +180,10 @@ internal static class ConstraintAgreement
         {
             missing.Add(
                 DeferrableMessage(
-                    table,
                     tableLabel,
                     "unique constraint",
                     constraint,
-                    matched,
-                    dialect
+                    dialect.FormatUniqueRemedy(table, constraint, matched.Name, actual)
                 )
             );
 
@@ -213,22 +216,20 @@ internal static class ConstraintAgreement
 
         missing.Add(
             $"{tableLabel} has no unique constraint over {cols} (declared as \"{constraint.Name}\"). "
-                + dialect.FormatConstraintRemedy(table.Table, constraint, sameName)
+                + dialect.FormatUniqueRemedy(table, constraint, sameName, actual)
         );
     }
 
     // No declaration says that a key is deferrable, and 'on conflict' does not take such a one.
     private static string DeferrableMessage(
-        PhysicalTable table,
         string tableLabel,
         string subject,
         ConstraintDef constraint,
-        FoundKeyConstraint found,
-        IConstraintDialect dialect
+        string remedy
     ) =>
         $"{tableLabel} does not have the {subject} \"{constraint.Name}\" over {QuotedNames(constraint.Columns)} "
         + "as the migrations have it: it is deferrable, and the declared one is not. "
-        + dialect.FormatConstraintRemedy(table.Table, constraint, found.Name);
+        + remedy;
 
     private static void CompareCheck(
         PhysicalTable table,

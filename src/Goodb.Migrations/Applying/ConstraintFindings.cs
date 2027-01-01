@@ -37,6 +37,12 @@ internal sealed record FoundTableConstraints(
 )
 {
     public static FoundTableConstraints Empty { get; } = new(null, [], [], []);
+
+    /// <summary>
+    /// The unique indexes of a table that is to have a unique constraint, and what holds the name of one. None on SQLite,
+    /// where a unique index is taken for the constraint and the two share no names.
+    /// </summary>
+    public IReadOnlyList<FoundNamedRelation> Relations { get; init; } = [];
 }
 
 /// <summary>Pairs one expected table from the replayed migrations with the constraints read from the catalog.</summary>

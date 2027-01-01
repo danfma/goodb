@@ -53,6 +53,16 @@
   changes in the same migration, the comments stand **before** the external entity now: who followed them where they stood kept the reference with
   the type of the new key, over a column of the one before.
 
+### Migrations — `ORM645` makes a unique index that is there the constraint (#430)
+
+- On PostgreSQL, where a `unique` is missing and the table has a unique index over its columns that no constraint owns, `status`, `apply` and
+  `baseline` gave an `ADD CONSTRAINT … UNIQUE (…)` that failed with `42P07` if the index had the declared name, and else left two indexes.
+  The statement is `ADD CONSTRAINT … UNIQUE USING INDEX …` now, which builds nothing again. If the index has another name, the message
+  says that PostgreSQL renames it.
+- An index that is not what the constraint would make is not suggested. Where it, or anything else, holds the name of the constraint, the
+  message says what it is, as the statement fails until the name is free.
+- SQLite takes a unique index for the constraint, and its messages are as they were.
+
 ### Migrations — a value that was a relation for a moment takes no smaller size unseen (#363)
 
 - A file written by hand could give a member a smaller size over a column that `@postgres::column_type("text")` fixes, when the member was a

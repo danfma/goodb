@@ -3,13 +3,15 @@ using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
-/// Looks in the PostgreSQL catalog for all constraints and foreign keys of every live table in a single query. A table
-/// that the database does not hold is left out of the comparison.
+/// Looks in the PostgreSQL catalog for all constraints and foreign keys of every live table in a single query, and with
+/// them for the unique indexes of a table that is to have a unique constraint, and for what holds its name. A table that
+/// the database does not hold is left out of the comparison.
 /// </summary>
 internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstraintLookup
 {
@@ -27,17 +29,27 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         + "CASE WHEN k.contype = 'f' THEN pg_catalog.pg_get_constraintdef(k.oid) ELSE '' END, "
         + "coalesce(current_schema()::text, ''), c.oid IS NOT NULL, coalesce(k.condeferred, false), "
         + "coalesce(k.condeferrable, false), coalesce(k.confupdtype::text, ''), "
-        + "coalesce(k.confmatchtype::text = 'f', false) "
+        + "coalesce(k.confmatchtype::text = 'f', false), "
+        + PostgreSqlRelationRow.Columns
+        + " "
         + "FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(schema_name, table_name, ord) "
         + "LEFT JOIN pg_catalog.pg_namespace n "
         + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, current_schema()) "
         + "LEFT JOIN pg_catalog.pg_class c "
         + "ON c.relnamespace = n.oid AND c.relname = t.table_name::name AND c.relkind IN ('r', 'p', 'f') "
-        + "LEFT JOIN pg_catalog.pg_constraint k "
-        + "ON k.conrelid = c.oid AND k.contype IN ('p', 'u', 'c', 'f') "
+        // Each row is of a constraint or of a relation.
+        + "LEFT JOIN LATERAL (SELECT tk.oid, NULL::oid FROM pg_catalog.pg_constraint tk "
+        + "WHERE tk.conrelid = c.oid AND tk.contype IN ('p', 'u', 'c', 'f') UNION ALL "
+        + PostgreSqlRelationRow.OfTable
+        + ") AS f(constraint_oid, relation_oid) ON true "
+        + "LEFT JOIN pg_catalog.pg_constraint k ON k.oid = f.constraint_oid "
         + "LEFT JOIN pg_catalog.pg_class rc ON rc.oid = k.confrelid "
         + "LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace "
-        + "ORDER BY t.ord, k.conname";
+        + PostgreSqlRelationRow.Joins
+        + "ORDER BY t.ord, k.conname, x.relname";
+
+    // Where the columns of 'PostgreSqlRelationRow' begin.
+    private const int FirstOfRelation = 16;
 
     /// <inheritdoc/>
     public async ValueTask<ConstraintCatalogReview> ReviewAsync(
@@ -73,12 +85,24 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         var schemas = tables.Select(x => x.Table.Schema ?? string.Empty).ToArray();
         var names = tables.Select(x => x.Table.Name).ToArray();
 
+        var uniques = tables
+            .SelectMany(
+                (x, i) =>
+                    PostgreSqlConstraintDialect
+                        .ExpectedOf(x)
+                        .Where(y => y.Kind == ConstraintIrKind.Unique)
+                        .Select(y => (Name: ConstraintNames.AsStored(y.Name), Ordinal: i + 1))
+            )
+            .ToList();
+
         var statement = new SqlStatement(
             AllTableConstraints,
             writer =>
             {
                 writer.WriteArray(1, schemas);
                 writer.WriteArray(2, names);
+                writer.WriteArray(3, uniques.Select(x => x.Name).ToArray());
+                writer.WriteArray(4, uniques.Select(x => x.Ordinal).ToArray());
             }
         );
 
@@ -105,7 +129,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                 reader.GetValue<bool>(12),
                 reader.GetValue<bool>(13),
                 reader.GetValue<string>(14),
-                reader.GetValue<bool>(15)
+                reader.GetValue<bool>(15),
+                PostgreSqlRelationRow.Read(reader, FirstOfRelation)
             ),
             cancellationToken
         );
@@ -178,7 +203,8 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         bool IsDeferred,
         bool IsDeferrable,
         string UpdateRuleCode,
-        bool IsMatchFull
+        bool IsMatchFull,
+        FoundNamedRelation? Relation
     );
 
     private sealed class TableAccumulator
@@ -186,10 +212,18 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         private readonly List<FoundKeyConstraint> _uniques = [];
         private readonly List<FoundCheck> _checks = [];
         private readonly List<FoundForeignKey> _foreignKeys = [];
+        private readonly List<FoundNamedRelation> _relations = [];
         private FoundKeyConstraint? _primaryKey;
 
         public void Add(CatalogRow row)
         {
+            if (row.Relation is { } relation)
+            {
+                _relations.Add(relation);
+
+                return;
+            }
+
             switch (row.Kind)
             {
                 case "p":
@@ -245,6 +279,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
             }
         }
 
-        public FoundTableConstraints Build() => new(_primaryKey, _uniques, _checks, _foreignKeys);
+        public FoundTableConstraints Build() =>
+            new(_primaryKey, _uniques, _checks, _foreignKeys) { Relations = _relations };
     }
 }

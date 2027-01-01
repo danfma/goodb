@@ -88,6 +88,51 @@ public sealed class ConstraintStatusUseCases
         await Assert.That(apply.Error).Contains("warning:").And.Contains(constraint);
     }
 
+    // Issue #430: the statement of the message is run as it is given.
+    [Test]
+    public async Task PostgreSql_cli_status_strict_is_in_order_after_the_statement_that_takes_the_unique_index()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Booking);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, database);
+
+        await run.RunAsync("create", "--name", "init");
+        await run.ApplyAsync();
+
+        await database.ExecuteAsync(
+            """
+            ALTER TABLE app.booking DROP CONSTRAINT booking_room_id_day_key;
+            CREATE UNIQUE INDEX booking_room_id_day_key ON app.booking (room_id, day);
+            """
+        );
+
+        var strict = new[]
+        {
+            "status",
+            "--check",
+            "--strict",
+            "--no-build",
+            "--connection",
+            database.ConnectionString,
+        };
+
+        var before = await run.GoodbAsync(strict);
+
+        await Assert.That(before.ExitCode).IsEqualTo(1).Because(before.Transcript);
+        await Assert.That(before.Error).Contains("ORM645").And.Contains("UNIQUE USING INDEX");
+
+        var statement = before.Error[
+            (before.Error.IndexOf("Run: ", StringComparison.Ordinal) + "Run: ".Length)..
+        ];
+
+        await database.ExecuteAsync(statement[..(statement.IndexOf(';') + 1)]);
+
+        var after = await run.GoodbAsync(strict);
+
+        await Assert.That(after.ExitCode).IsEqualTo(0).Because(after.Transcript);
+    }
+
     [Test]
     public async Task PostgreSql_cli_status_warns_on_NOT_VALID_and_strict_fails()
     {
