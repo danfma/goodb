@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — a query in a value that the SQL reads more than once runs once for each row (#369)
+
+- On PostgreSQL a query in parentheses ran up to seven times for each row where its value is fitted to a `Decimal`, as `sum(from b in Booking … select b.total)`
+  or `r.limit - sum(…)`, where it is read from a text, as `max(from …) as Int`, and where it chooses the `Json` that a key is read from. It runs
+  once now, and the rows are the same. SQLite ran it once already.
+- A value with no such query has the SQL that it had, the `sum` of a group included.
+- A view that holds such a value has another SQL now. One that an older version made stays in the database, with the right values and
+  the old cost: `migration create` writes nothing for it, and `apply` says nothing. `status` and `baseline` warn of another
+  query until the view is made again, as the warning says.
+- `migration mark --converted` refuses (`ORM250`) a converted file that made such a view before, as the SQL that ran is not the one of the file.
+
 ### Language, migrations — `postgres::no_overlap`, periods that do not overlap (108, #293)
 
 - `postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)` in `rules` refuses two rows of one room whose periods

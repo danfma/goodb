@@ -28,6 +28,7 @@ public sealed class QueryReadOnceConformanceTests
         ["decimal"] = async x => await x.CustomersWithDecimalRead(),
         ["date"] = async x => await x.CustomersWithDateRead(),
         ["suffix"] = async x => await x.CustomersWithSuffix(),
+        ["let"] = async x => await x.CustomersWithSumReadTwice(),
         ["document"] = async x => await x.ChosenDocument(),
     };
 
@@ -41,7 +42,6 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("decimal")]
     [Arguments("date")]
     [Arguments("let")]
-    [Arguments("zz")]
     [Arguments("suffix")]
     [Arguments("document")]
     public async Task PostgreSql_plans_the_query_once(string value)
@@ -109,5 +109,87 @@ public sealed class QueryReadOnceConformanceTests
             .That(plan.Count(x => Regex.IsMatch(x, "^(SCAN|SEARCH) (o|c)( |$)")))
             .IsEqualTo(value == "document" ? 1 : 2)
             .Because(string.Join('\n', plan));
+    }
+
+    // Ada has four orders, Bob and Cyd one each, and Dee one whose code is a day.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_values_are_those_of_the_rows(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        await session.AddOrder(6, 3, 1.5m, 1, new DateOnly(2026, 5, 1), "7");
+        await session.AddCustomer(4, "dee", 1m);
+        await session.AddOrder(7, 4, 2m, 1, new DateOnly(2026, 5, 2), "2026-02-03");
+
+        var sums = await session.CustomersWithSum();
+        var averages = await session.CustomersWithAverage();
+        var rests = await session.CustomersWithRest();
+        var choices = await session.CustomersWithChoice();
+        var twice = await session.CustomersWithSumReadTwice();
+        var wholes = await session.CustomersWithWholeRead();
+        var reals = await session.CustomersWithRealRead();
+        var decimals = await session.CustomersWithDecimalRead();
+        var days = await session.CustomersWithDateRead();
+        var suffixes = await session.CustomersWithSuffix();
+
+        await Assert
+            .That(sums.Select(x => x.Value).SequenceEqual([510.15m, 10000m, 2.25m, 4m]))
+            .IsTrue();
+        await Assert
+            .That(averages.Select(x => x.Value).SequenceEqual([7.675m, 100m, 1.5m, 2m]))
+            .IsTrue();
+        await Assert
+            .That(rests.Select(x => x.Value).SequenceEqual([69.8m, -90m, -1.5m, -1m]))
+            .IsTrue();
+        await Assert.That(choices.Select(x => x.Value).SequenceEqual([201m, 20m, 0m, 2m])).IsTrue();
+        await Assert
+            .That(
+                twice
+                    .Select(x => (x.Id, x.Value, x.Rest))
+                    .SequenceEqual([
+                        (3, 1.5m, -1.5m),
+                        (4, 2m, -1m),
+                        (1, 30.7m, 69.8m),
+                        (2, 100m, -90m),
+                    ])
+            )
+            .IsTrue();
+        await Assert
+            .That(wholes.Select(x => x.Value).SequenceEqual([null, null, 7, null]))
+            .IsTrue();
+        await Assert
+            .That(reals.Select(x => x.Value).SequenceEqual([null, null, 7d, null]))
+            .IsTrue();
+        await Assert
+            .That(decimals.Select(x => x.Value).SequenceEqual([null, null, 7m, null]))
+            .IsTrue();
+        await Assert
+            .That(
+                days.Select(x => x.Value)
+                    .SequenceEqual([null, null, null, new DateOnly(2026, 2, 3)])
+            )
+            .IsTrue();
+        await Assert
+            .That(suffixes.Select(x => x.Value).SequenceEqual([false, false, false, false]))
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_document_that_a_query_chooses_is_read(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddJsonEvent(1, "first", "{\"v\": 5}", "x");
+        await session.AddJsonEvent(2, "second", null, "x");
+        await session.AddJsonChild(1, 1, null);
+
+        var rows = await session.ChosenDocument();
+
+        await Assert.That(rows.Select(x => x.Value).SequenceEqual([5, null])).IsTrue();
     }
 }

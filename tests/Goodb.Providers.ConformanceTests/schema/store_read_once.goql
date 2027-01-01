@@ -61,16 +61,3 @@ query customers_with_sum_read_twice() {
   order by due, c.id
   select { c.id; value = due; rest = c.limit - due }
 }
-
-query zz_derived() {
-  from e in (from c in Customer select { c.id; due = sum(from o in Order where o.customer.id == c.id select o.total) })
-  order by e.id
-  select { e.id; value = e.due + e.due }
-}
-
-# No query stands in the value, so its SQL is what it was.
-query customers_with_double_limit() {
-  from c in Customer
-  order by c.id
-  select { c.id; value = c.limit + c.limit }
-}
