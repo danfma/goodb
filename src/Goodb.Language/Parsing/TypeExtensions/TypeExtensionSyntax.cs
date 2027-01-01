@@ -191,7 +191,7 @@ internal sealed class TypeExtensionSyntax
                     $"expected the name of a member but found '{TokenStream.Describe(_tokens.Current)}'"
                 );
 
-                _tokens.SkipRestOfLine();
+                _tokens.SkipLine();
 
                 continue;
             }

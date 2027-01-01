@@ -26,6 +26,12 @@
   `status` and `baseline` compare what the database computes. A column that is `VIRTUAL` is not taken for one.
 - A schema without `@stored` has the same SQL, C# and migrations as before.
 
+### Fixed — a line of an `extension` that begins with no name ends the reading of it (#410)
+
+- A line inside `extension X { … }` that began with anything but a name, as `@stored` before the name of its member or a `(`, was read
+  again and again: the build, and the editor while such a line was being written, took memory until there was none. It is one error at
+  that line now, and the lines after it are read.
+
 ### Provider of PostgreSQL — a session over your own connection makes no round trip of its own (067, #433)
 
 - `GoodbPostgres.CreateSession(connection, transaction, values)` asked the server whether your transaction has the values of the
