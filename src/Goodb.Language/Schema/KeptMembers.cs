@@ -108,16 +108,13 @@ internal static class KeptMembers
 
     // A 'unique' that took a computed member was made an index, since no constraint is over an expression.
     private static bool IsConstraint(IndexModel index) =>
-        index
-            is {
-                IsUnique: true,
-                HasExpression: false,
-                Where: null,
-                Sql: null,
-                AreNullsSame: false,
-                IsPostgreSqlOnly: false,
-                IsPrimary: false,
-            };
+        index.IsUnique
+        && !index.HasExpression
+        && index.Where is null
+        && index.Sql is null
+        && !index.AreNullsSame
+        && !index.IsPostgreSqlOnly
+        && !index.IsPrimary;
 
     private static ConstraintModel UniqueOf(IndexModel index) =>
         new(

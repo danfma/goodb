@@ -13,6 +13,8 @@ create entity Offer {
   starts: Int
   ends: Int
   free: Bool
+  late: Bool @stored(ends > 6)
+  label: Int @stored(price)
 
   rules {
     check(starts < ends && (price > 0 || !free))
