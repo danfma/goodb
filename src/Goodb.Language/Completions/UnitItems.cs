@@ -206,7 +206,8 @@ internal static class UnitItems
         || taken.Split([" | "], System.StringSplitOptions.None).Contains(given)
         || HasPartOf(taken, given);
 
-    // A member gives the type: the day of 'local.date' and of '(at in zone tz).date' (109).
+    // What begins with it gives the type: 'local.date', and '(at in zone tz).date' for an instant (109). Only a function of
+    // the language says what its argument takes.
     private static bool HasPartOf(string taken, string given) =>
         taken is "Date" or "Time" && given is "DateTime" or "LocalDateTime";
 
