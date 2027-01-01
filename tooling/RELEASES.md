@@ -24,8 +24,15 @@
   refused the longer rows, and PostgreSQL kept them under a member that says 5. It is `ORM255` now, as without the relation: write it with `declare`.
 - The size is held to the key of the entity that the member refers to, where that is there. A relation to an entity that comes later says no size,
   so such a file is taken as before.
-- A file that a database already ran is refused too if it does this. Write in it the size that the key has, record it again with
-  `goodb migration mark`, and make the member smaller in a new migration, whose `declare` says what becomes of the longer values.
+- A file that a database already ran is refused too if it does this, and `apply` and `status` stop at it. To go on:
+  1. Write in that file the size that the key has, as `String(20)`, and run `goodb migration lock`.
+  2. Record it again on each database that ran it, before any `apply`. On PostgreSQL the SQL of the file is the same, so run
+     `goodb migration mark --converted`. On SQLite the `CHECK` is another one, and `--converted` refuses it: run
+     `goodb migration mark <name> --forget` from the last recorded migration back to this one, and then `goodb migration mark <name> --applied`
+     for each of them, in the order of the files. Nothing of the tables changes.
+  3. Run `goodb migration create`, which writes a `declare` that makes the member smaller. Its SQL says what becomes of the longer values, as an
+     `UPDATE` on PostgreSQL. On SQLite a database that ran the file has the smaller `CHECK` already, and a new one the larger, so take away the
+     constraint and add it: `ALTER TABLE "app.booking" DROP CONSTRAINT "booking_room_size"`, and then `ADD CONSTRAINT` with the new size.
 
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 
