@@ -35,6 +35,21 @@
   order. Look at your calls of `SqlStatement` with two parameters or more: one whose numbers are not in order, and that gave what you
   wanted, has its numbers wrong.
 
+### Language — what a condition has shown to be there is read as there (#423)
+
+- A `Type?` parameter is compared and searched for (`==`, `<`, `in`, `like`, `contains`, `map[p]`) where a condition has shown that it is
+  there: on the right of `p is not null && …` and `p is null || …`, and in the value of a `? :` that the same test leaves it in, through
+  parentheses, chains and `!`. It was `ORM065`, or `ORM061` with `= null`. So a `select`, an `order by`, the `where` of an `update` or a
+  `delete`, and `else update if` take it, which have no `when`.
+- `p is not null` at the top of a `where` is no longer `ORM071` where a condition after it reads `p`. Alone it still is.
+- `when` stays the form that leaves a filter of a query out. `p is null || …` keeps the same rows and leaves the filter in the SQL, and
+  `p is not null && …` keeps no row without a value.
+- **Breaking**: a value that is always there is no longer optional in C#: `x = p is not null ? p : 0` was `int?` and is `int`. So is what a
+  function with a body gives by asking first for its own `Type?` parameter, whatever the call gives it. Take `.Value`, `.HasValue` and
+  `?? …` off it in C#. In GoodbQL a `??` after it is still taken. Its SQL no longer provides for a NULL that
+  cannot be: where it goes in an `order by`, and the one that a `count` of distinct values counts. The rows are the same.
+- The message of `ORM065` shows both forms, and no longer advises `when` in a mutation, which has none.
+
 ### Language — one row at most, by `select one` and `returning one` (114, #403)
 
 - **Breaking**: `returning` of an `update … where` and of a `delete` gives every row that changed, as `IReadOnlyList<T>`. It gave the first

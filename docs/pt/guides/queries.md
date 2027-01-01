@@ -112,7 +112,8 @@ query search(ids: List<Int>, page: Int, name: String? = null) {
 
 - uma comparação de uma expressão com ela mesma é um erro em qualquer lugar, inclusive `p.id == p.id` e `contains(s, s)` (`ORM070`);
 - cada condição ligada por `&&` no topo de um `where` precisa ler um membro, então `id == 1` e `all` sozinhos são erros que sugerem o
-  alias (`ORM071`). Dentro de `||`, uma condição sem membro é válida, como em `all || p.owner == owner`;
+  alias (`ORM071`). Dentro de `||`, uma condição sem membro é válida, como em `all || p.owner == owner`, e também um teste que
+  [mostra que um parâmetro está lá](#onde-uma-condição-pergunta-antes) para uma condição depois dele, como em `owner is not null && p.owner == owner`;
 - em um cálculo atribuído a um membro, um nome solto igual ao desse membro é um erro quando o cálculo não lê o próprio
   membro (`ORM072`): em `p.total = total + amount`, escreva `p.total` para o membro, ou dê outro nome ao parâmetro.
   `p.total = total`, `p.total = p.total + total` e `p.total += total` são válidos. Em um `insert` nenhum membro pode ser lido, então o
@@ -836,7 +837,7 @@ default, ou vários unidos por `&&`; um que não pode estar ausente é `ORM069`.
 em um `Bool?` também se aplica para `false`.
 
 Um parâmetro `Type? = null` usado em uma cláusula cujo `when` não o nomeia é um erro que mostra a cláusula a escrever (`ORM061`),
-a menos que esteja à esquerda de `??` ou em `is null`. Um sem esse default é `ORM065` onde é comparado ou pesquisado. O SQL é
+a menos que esteja à esquerda de `??`, em `is null`, ou seja lido [onde uma condição pergunta antes](#onde-uma-condição-pergunta-antes). Um sem esse default é `ORM065` onde é comparado ou pesquisado. O SQL é
 montado a partir de pedaços fixos em tempo de build.
 
 ### Entre parênteses
@@ -872,6 +873,56 @@ de fora vai junto com ela. O que a query interna seleciona, junta ou usa para or
 parâmetros ali.
 
 Uma mutation não deixa filtro nenhum de fora, nem mesmo nos parênteses dela.
+
+### Onde uma condição pergunta antes
+
+O que uma condição mostrou que está lá é lido como presente: um parâmetro `Type?` é então comparado e pesquisado como qualquer outro.
+Serve para os lugares que não têm `when`, como um `select`, um `order by` e uma mutation, e para um parâmetro que decide só uma parte
+de uma condição:
+
+<!-- example:goql
+entity Item {
+  id: Int @primary;
+  code: String;
+  maker: String;
+}
+-->
+```goql
+query by_priority(first: String?, second: String?) {
+  from i in Item
+  order by i.id
+  select { i.id; rank = first is not null && i.code == first ? 0 : second is not null && i.maker == second ? 1 : 2 }
+}
+
+mutation forget(code: String, maker: String?) {
+  delete Item i where i.code == code || (maker is not null && i.maker == maker)
+}
+```
+
+| Mostra que `p` está lá | Onde |
+| --- | --- |
+| `p is not null && …`, `p is null \|\| …` | à direita, também através de parênteses e de uma cadeia maior |
+| `p is not null ? … : …` | no primeiro valor |
+| `p is null ? … : …` | no segundo valor |
+| `!(p is null)` | como `p is not null` |
+
+Vale em uma query entre parênteses escrita ali, e termina com aquela parte: em `(p is not null && i.code == p) || i.maker == p`
+o último `p` pode estar ausente, e é recusado (`ORM065`). Um `let` antes da condição é lido como foi escrito, sem ela. Vale só para
+parâmetros: um membro que pode estar ausente é comparado como antes. `skip` e `take` continuam precisando de `when`.
+
+Cada forma diz outra coisa sobre as linhas quando não há valor:
+
+| | Sem um valor |
+| --- | --- |
+| `where i.code == p when p` | todas as linhas; o filtro não está no SQL |
+| `where p is null \|\| i.code == p` | todas as linhas; o filtro fica no SQL |
+| `where p is not null && i.code == p` | nenhuma linha |
+
+Para deixar um filtro de uma query de fora, escreva `when`: o banco de dados então planeja o comando sem o filtro. Escreva
+`p is null || …` onde não há `when`, como em uma mutation, e `p is not null && …` onde nada pode corresponder sem um valor.
+
+**Em um `update` ou um `delete`, `where p is null || …` sozinho grava ou remove todas as linhas quando `p` fica sem valor.** Escreva
+`p is not null && …` ali, a menos que seja isso o que você quer.
 
 ### Um filtro ou outro
 

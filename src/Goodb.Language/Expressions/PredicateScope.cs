@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -210,6 +211,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>Whether what is read now is a part that is computed only sometimes (<see cref="Skippable"/>).</summary>
     protected bool IsSkippable => _skippableParts > 0;
 
+    /// <summary>The parameters that the conditions around what is read now have shown to be there (#423).</summary>
+    protected virtual ImmutableHashSet<string> Shown { get; set; } = [];
+
     /// <summary>Whether the enclosing unit can declare parameters (false in migration data statements).</summary>
     public virtual bool HasParameters => true;
 
@@ -315,6 +319,19 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// disposed of: what is computed once for the row would be computed always (103).
     /// </summary>
     public SkippablePart Skippable(bool isSkippable = true) => new(this, isSkippable);
+
+    /// <summary>
+    /// Reads <paramref name="part"/> of <paramref name="whole"/> with what that shows to be there (#423), until the result is
+    /// disposed of.
+    /// </summary>
+    public ShownPart Showing(Expression part, Expression whole) =>
+        Showing(ShownPresence.To(part, whole));
+
+    /// <summary>Reads what follows with the parameters <paramref name="shown"/> known to be there, until the result is disposed of.</summary>
+    public ShownPart Showing(ImmutableHashSet<string> shown) => new(this, shown);
+
+    /// <summary>Whether a condition around what is read now has shown that the parameter is there (#423).</summary>
+    public bool IsShown(string parameter) => Shown.Contains(parameter);
 
     /// <summary>
     /// Reads a value that is written more than once (103), so that each place has the same one: where it may be another
@@ -630,5 +647,21 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         }
 
         public void Dispose() => _scope._skippableParts -= _parts;
+    }
+
+    /// <summary>The reading of a part to which a condition shows that parameters are there, which ends where it is disposed of.</summary>
+    internal readonly struct ShownPart : System.IDisposable
+    {
+        private readonly PredicateScope _scope;
+        private readonly ImmutableHashSet<string> _around;
+
+        internal ShownPart(PredicateScope scope, ImmutableHashSet<string> shown)
+        {
+            _scope = scope;
+            _around = scope.Shown;
+            _scope.Shown = _around.Union(shown);
+        }
+
+        public void Dispose() => _scope.Shown = _around;
     }
 }

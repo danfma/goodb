@@ -1,0 +1,169 @@
+# A parameter that a condition has shown to be there is read as there (#423).
+module shown
+
+entity Entry {
+  id: Int @primary
+  hash: String
+  owner: Uuid?
+  size: Int
+  price: Decimal
+  at: DateTime
+  wall: LocalDateTime
+  day: Date
+  labels: Map<Int, String>
+}
+
+entity Mark {
+  id: Int @primary
+  entry: Entry
+  size: Int
+}
+
+function is_of(value: Int, asked: Int?) { asked is not null && value == asked }
+
+mutation add_entry(
+  id: Int, hash: String, owner: Uuid?, size: Int, price: Decimal, at: DateTime, wall: LocalDateTime, day: Date,
+  labels: Map<Int, String>
+) {
+  insert Entry e {
+    e.id = id; e.hash = hash; e.owner = owner; e.size = size; e.price = price; e.at = at; e.wall = wall; e.day = day
+    e.labels = labels
+  }
+}
+
+mutation add_mark(id: Int, entry: Int, size: Int) { insert Mark m { m.id = id; m.entry.id = entry; m.size = size } }
+
+# A value that is asked for and read nowhere else, whose type only the statement can say.
+stream query asked(
+  text: String?, token: Uuid?, number: Int?, price: Decimal?, at: DateTime?, wall: LocalDateTime?, day: Date?, entry: Entry?,
+  ids: List<Int>? = null
+) {
+  from e in Entry
+  order by e.id
+  select {
+    e.id; text = text is not null; token = token is not null; number = number is not null; price = price is not null
+    at = at is not null; wall = wall is not null; day = day is not null; entry = entry is not null; ids = ids is not null
+  }
+}
+
+stream query by_priority(owner: Uuid?, hash: String?) {
+  from e in Entry
+  order by e.id
+  select { e.id; rank = owner is not null && e.owner == owner ? 0 : hash is not null && e.hash == hash ? 1 : 2 }
+}
+
+stream query sizes_or(size: Int?) {
+  from e in Entry
+  order by e.id
+  select { size = size is null ? e.size : size }
+}
+
+# Each leaves the rows as they are without a value, as a 'when' does.
+stream query matching(
+  hash: String?, owner: Uuid?, size: Int?, price: Decimal?, at: DateTime?, wall: LocalDateTime?, day: Date?
+) {
+  from e in Entry
+  where hash is null || e.hash == hash
+  where owner is null || e.owner == owner
+  where size is null || e.size < size + 1
+  where price is null || e.price == price
+  where at is null || e.at == at
+  where wall is null || e.wall == wall
+  where day is null || e.day >= day
+  order by e.id
+  select { e.id }
+}
+
+# Each has no row without a value.
+stream query with_hash(hash: String?) {
+  from e in Entry where hash is not null && e.hash == hash order by e.id select { e.id }
+}
+
+stream query with_price(price: Decimal?) {
+  from e in Entry where price is not null && e.price == price order by e.id select { e.id }
+}
+
+stream query without_hash(hash: String?) {
+  from e in Entry where !(hash is not null && e.hash == hash) order by e.id select { e.id }
+}
+
+stream query holding(text: String?) {
+  from e in Entry where text is not null && contains(e.hash, text) order by e.id select { e.id }
+}
+
+stream query first_with(hash: String?) {
+  from e in Entry order by hash is not null && e.hash == hash ? 0 : 1, e.id select { e.id }
+}
+
+stream query ranked(factor: Int?) {
+  from e in Entry order by factor is not null ? e.size * factor : e.size select { e.id }
+}
+
+stream query kinds(factor: Int?) {
+  from m in Mark
+  group m by m.size into g
+  order by g.size
+  select { g.size; kinds = count(from x in g select distinct (factor is not null ? factor : x.size)) }
+}
+
+stream query marked(size: Int?) {
+  from e in Entry
+  where size is not null && any(from m in Mark where m.entry.id == e.id && m.size == size)
+  order by e.id
+  select { e.id }
+}
+
+stream query by_function(size: Int?) { from e in Entry where is_of(e.size, size) order by e.id select { e.id } }
+
+stream query labelled(key: Int?) {
+  from e in Entry
+  where key is null || has_key(e.labels, key)
+  order by e.id
+  select { e.id; label = key is not null ? e.labels[key] : "all" }
+}
+
+stream query marks_of(entry: Entry?) {
+  from m in Mark where entry is not null && m.entry == entry order by m.id select { m.id }
+}
+
+stream query among(ids: List<Int>? = null) {
+  from e in Entry where ids is not null && e.id in ids order by e.id select { e.id }
+}
+
+stream query not_among(ids: List<Int>? = null) {
+  from e in Entry where ids is null || e.id not in ids order by e.id select { e.id }
+}
+
+stream query at_any(moments: List<DateTime>? = null, walls: List<LocalDateTime>? = null, hashes: List<String>? = null) {
+  from e in Entry
+  where moments is null || e.at in moments
+  where walls is null || e.wall in walls
+  where hashes is null || e.hash in hashes
+  order by e.id
+  select { e.id }
+}
+
+mutation forget(hash: String, owner: Uuid?) {
+  delete Entry e where e.hash == hash || (owner is not null && e.owner == owner)
+}
+
+mutation forget_of(owner: Uuid?) { delete Entry e where owner is not null && e.owner == owner }
+
+mutation resize(size: Int, hash: String?) {
+  update Entry e where hash is not null && e.hash == hash set { e.size = size }
+}
+
+mutation resize_or_keep(id: Int, size: Int?) {
+  update Entry e where e.id == id set { e.size = size is not null ? size : e.size }
+}
+
+mutation remark(size: Int, hash: String?) {
+  update Mark m where hash is not null && m.entry.hash == hash set { m.size = size }
+}
+
+mutation put_mark(id: Int, entry: Int, size: Int, expected: Int?) {
+  insert Mark m matched by m.id { m.id = id; m.entry.id = entry; m.size = size }
+  else update if expected is not null && m.size == expected { m.size = size }
+}
+
+stream query marks() { from m in Mark order by m.id select { m.id; m.size } }

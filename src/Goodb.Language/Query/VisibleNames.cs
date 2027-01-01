@@ -30,6 +30,12 @@ internal sealed record VisibleNames(
     /// </summary>
     public ImmutableHashSet<string> RowsBelow { get; init; } = ImmutableHashSet<string>.Empty;
 
+    /// <summary>
+    /// The parameters that the conditions around have shown to be there (#423). What a <c>let</c> named is read with those of its
+    /// declaration, as it is with its names.
+    /// </summary>
+    public ImmutableHashSet<string> Shown { get; init; } = ImmutableHashSet<string>.Empty;
+
     public static VisibleNames Empty { get; } = new(NoRows, NoLets, NoGroups, NoGroupShapes);
 
     public static VisibleNames Of(RowSymbol root) =>

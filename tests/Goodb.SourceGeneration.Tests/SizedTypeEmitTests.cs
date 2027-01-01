@@ -505,7 +505,7 @@ public sealed class SizedTypeEmitTests
         var held = ways.Where(x => x.IsSubclassOf(typeof(LimitableInput))).Select(x => x.Name);
 
         // The columns of the rows of a list have limits of their own; the others only wrap a value for a collection in
-        // one column, which takes no size.
+        // one column, which takes no size, or only say whether one is there.
         var told = ways.Where(x => !x.IsSubclassOf(typeof(LimitableInput))).Select(x => x.Name);
 
         await Assert
@@ -519,6 +519,7 @@ public sealed class SizedTypeEmitTests
                 nameof(ElementInput),
                 nameof(MapKeyInput),
                 nameof(MapValueInput),
+                nameof(PresenceInput),
             ]);
     }
 

@@ -91,7 +91,10 @@ internal static class RowSelectionClauses
 
         var operand = scope.BoundOfPage(parameter, guards);
 
-        if (operand?.Sql is not ParamExpr bind || scope.RefusesMissing(operand, parameter.Location))
+        if (
+            operand?.Sql is not ParamExpr bind
+            || scope.RefusesMissingBound(operand, parameter.Location)
+        )
         {
             return null;
         }

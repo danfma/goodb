@@ -75,6 +75,7 @@ internal static class FunctionBodyJudge
             IsBroken = isRefused,
             ResultType = isRefused ? null : result?.Type,
             ResultCanBeNull = function.DeclaredResult?.CanBeNull ?? result?.CanBeNull ?? false,
+            IsResultShownToBeThere = result?.Absence.IsShownNotToBe ?? false,
             IsMissingWithThis =
                 result is not null
                 && MissingValues.Follow(

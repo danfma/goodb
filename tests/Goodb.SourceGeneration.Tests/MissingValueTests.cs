@@ -120,7 +120,11 @@ public sealed class MissingValueTests
             .That(diagnostics[0])
             .Contains("'p' may be missing")
             .Or.Contains("'o' may be missing");
-        await Assert.That(diagnostics[0]).Contains("write 'when ");
+
+        // A write leaves no filter out.
+        await Assert
+            .That(diagnostics[0].Contains("write 'when ", StringComparison.Ordinal))
+            .IsEqualTo(unit.StartsWith("query", StringComparison.Ordinal));
     }
 
     [Test]

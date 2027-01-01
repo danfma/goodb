@@ -112,7 +112,8 @@ query search(ids: List<Int>, page: Int, name: String? = null) {
 
 - a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `contains(s, s)` included (`ORM070`);
 - each condition joined by `&&` at the top of a `where` has to read a member, so `id == 1` and `all` alone are errors that suggest the
-  alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`;
+  alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`, and so is a test that
+  [shows a parameter to be there](#where-a-condition-asks-first) for a condition after it, as in `owner is not null && p.owner == owner`;
 - in a calculation assigned to a member, a bare name equal to that member is an error when the calculation does not read the member
   itself (`ORM072`): in `p.total = total + amount`, write `p.total` for the member, or give the parameter another name.
   `p.total = total`, `p.total = p.total + total` and `p.total += total` are valid. In an `insert` no member can be read, so the
@@ -835,7 +836,7 @@ default or without, or several joined by `&&`; one that cannot be missing is `OR
 on a `Bool?` also applies for `false`.
 
 A `Type? = null` parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`),
-unless it is on the left of `??` or in `is null`. One without that default is `ORM065` where it is compared or searched for. The SQL is
+unless it is on the left of `??`, in `is null`, or read [where a condition asks first](#where-a-condition-asks-first). One without that default is `ORM065` where it is compared or searched for. The SQL is
 assembled from pieces fixed at build time.
 
 ### In Parentheses
@@ -871,6 +872,56 @@ out goes with it. What the inner query selects, joins or sorts by is no clause o
 the parameters there.
 
 A mutation leaves no filter out, in its parentheses either.
+
+### Where A Condition Asks First
+
+What a condition has shown to be there is read as there: a `Type?` parameter is then compared and searched for as any other. It is for
+the places that have no `when`, such as a `select`, an `order by` and a mutation, and for a parameter that decides only a part of a
+condition:
+
+<!-- example:goql
+entity Item {
+  id: Int @primary;
+  code: String;
+  maker: String;
+}
+-->
+```goql
+query by_priority(first: String?, second: String?) {
+  from i in Item
+  order by i.id
+  select { i.id; rank = first is not null && i.code == first ? 0 : second is not null && i.maker == second ? 1 : 2 }
+}
+
+mutation forget(code: String, maker: String?) {
+  delete Item i where i.code == code || (maker is not null && i.maker == maker)
+}
+```
+
+| Shows that `p` is there | Where |
+| --- | --- |
+| `p is not null && …`, `p is null \|\| …` | on the right, also through parentheses and a longer chain |
+| `p is not null ? … : …` | in the first value |
+| `p is null ? … : …` | in the second value |
+| `!(p is null)` | as `p is not null` |
+
+It holds in a query in parentheses that is written there, and ends with that part: in `(p is not null && i.code == p) || i.maker == p`
+the last `p` may be missing, and is refused (`ORM065`). A `let` before the condition is read as it was written, without it. It is so for
+parameters alone: a member that may be missing is compared as before. `skip` and `take` still need `when`.
+
+Each form says something else of the rows without a value:
+
+| | Without a value |
+| --- | --- |
+| `where i.code == p when p` | every row; the filter is not in the SQL |
+| `where p is null \|\| i.code == p` | every row; the filter stays in the SQL |
+| `where p is not null && i.code == p` | no row |
+
+To leave a filter of a query out, write `when`: the database then plans the statement without the filter. Write `p is null || …`
+where there is no `when`, as in a mutation, and `p is not null && …` where nothing may match without a value.
+
+**In an `update` or a `delete`, `where p is null || …` alone writes or removes every row when `p` is left without a value.** Write
+`p is not null && …` there, unless that is what you want.
 
 ### One Filter Or Another
 

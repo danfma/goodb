@@ -106,6 +106,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // The clause being translated that may have a 'when', or null outside of one.
     private OmissibleClause? Clause { get; set; }
 
+    protected override ImmutableHashSet<string> Shown
+    {
+        get => _names.Shown;
+        set => _names = _names with { Shown = value };
+    }
+
     public List<SqlJoin> Joins { get; set; } = [];
 
     /// <summary>Whether columns of the row are written with its alias.</summary>
@@ -1511,7 +1517,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public override SqlExpr? MapKey(Expression key, GoodbType type)
     {
-        if (key.Unwrapped is ParameterExpression parameter && MayBeMissing(parameter))
+        if (
+            key.Unwrapped is ParameterExpression parameter
+            && MayBeMissing(parameter)
+            && !IsShown(parameter.Name)
+        )
         {
             ReportMissing(parameter.Name, key.Location);
 
@@ -1536,12 +1546,18 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ParameterExpression x
                 when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
                     is { IsList: false } declared
-                    && declared.DslType == type.Name => InputOf(declared, type),
+                    && declared.DslType == type.Name => KeyInputOf(declared, type),
             LiteralExpression x when WrittenKey.IsOf(x, type) => ConstantInput.Written(
                 x.Text,
                 type
             ),
             _ => null,
+        };
+
+    private ParameterInput KeyInputOf(QueryParameter declared, GoodbType type) =>
+        InputOf(declared, type) with
+        {
+            IsAskedForInSql = IsAskedForInSql(declared),
         };
 
     // A map whose elements are entities of their own, and no column or member of them that holds values.
@@ -2242,14 +2258,27 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             null => null,
             { IsList: false } declared => Refuse(parameter, NotAList(declared)),
-            { MayBeMissing: true } when !IsGuarded(parameter.Name) => RefuseMissingList(parameter),
+            { MayBeMissing: true } when !IsKnownToBeThere(parameter.Name) => RefuseMissingList(
+                parameter
+            ),
             var declared => Bound(declared),
         };
 
-    // A key that is there has all its parts, so the first of them says it alone.
+    // A key that is there has all its parts, so the first of them says it alone. A list has no one value to ask, and a
+    // database does not know the type of one that is missing, so that C# says it.
     public override Operand? Presence(ParameterExpression parameter)
     {
-        if (Declared(parameter) is not { EntityTypeLocation: not null } declared)
+        if (Declared(parameter) is not { } declared)
+        {
+            return null;
+        }
+
+        if (declared.IsList)
+        {
+            return Bind(new PresenceInput(declared.Name), GoodbType.Bool);
+        }
+
+        if (declared.EntityTypeLocation is null)
         {
             return Parameter(parameter);
         }
@@ -2434,7 +2463,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         var type = GoodbType.From(declared.DslType);
 
-        return Bind(InputOf(declared, type), type, declared.IsList) with
+        var input = InputOf(declared, type) with
+        {
+            IsAskedForInSql = declared.IsList && IsAskedForInSql(declared),
+        };
+
+        return Bind(input, type, declared.IsList) with
         {
             Input = declared.Name,
             Scalar = declared.Scalar,
@@ -2473,13 +2507,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return result;
     }
 
-    /// <summary>The parameter of the bound of a page, which is bound only for the <c>when</c> of that bound.</summary>
+    /// <summary>
+    /// The parameter of the bound of a page, which is bound only for the <c>when</c> of that bound. A database takes no missing
+    /// bound, whatever a condition around has shown (#423).
+    /// </summary>
     public Operand? BoundOfPage(ParameterExpression parameter, IReadOnlyList<string> guards)
     {
         var (own, around) = (Guards, GuardsAround);
+        var shown = Shown;
         Guards = guards;
         GuardsAround = own;
+        Shown = [];
         var operand = Parameter(parameter);
+        Shown = shown;
         Guards = own;
         GuardsAround = around;
 
@@ -2490,10 +2530,16 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public bool IsGuarded(string parameter) =>
         Guards.Contains(parameter) || GuardsAround.Contains(parameter);
 
+    // Only a 'when' is asked in C#, before the value is bound. What a condition shows is known in the SQL alone.
+    private bool IsKnownToBeThere(string parameter) => IsGuarded(parameter) || IsShown(parameter);
+
+    private bool IsAskedForInSql(QueryParameter declared) =>
+        declared.MayBeMissing && !IsGuarded(declared.Name) && IsShown(declared.Name);
+
     private Absence AbsenceOf(QueryParameter declared) =>
-        declared.MayBeMissing && !IsGuarded(declared.Name)
-            ? Absence.Of(declared.Name)
-            : Absence.None;
+        !declared.MayBeMissing || IsGuarded(declared.Name) ? Absence.None
+        : IsShown(declared.Name) ? Absence.Shown
+        : Absence.Of(declared.Name);
 
     public override bool MayBeMissing(ParameterExpression parameter) =>
         unit.MayBeMissing(parameter.Name) && !IsGuarded(parameter.Name);
@@ -2510,25 +2556,50 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return true;
     }
 
-    private void ReportMissing(string name, LocationInfo location)
+    /// <summary>
+    /// <see cref="RefusesMissing"/> for the bound of a page, which only its <c>when</c> shows to be there.
+    /// </summary>
+    public bool RefusesMissingBound(Operand operand, LocationInfo location)
+    {
+        if (operand.Absence.Parameter is not { } name)
+        {
+            return false;
+        }
+
+        ReportMissing(name, location, isBound: true);
+
+        return true;
+    }
+
+    private void ReportMissing(string name, LocationInfo location, bool isBound = false)
     {
         if (IsLeftToTheClause(name))
         {
             return;
         }
 
-        // What was made of the value before the clause stays without one, whatever the clause says.
-        // A query inside a write has no 'when' (104, 112).
-        var filter =
-            IsGuarded(name) || WriteQueries is not null
-                ? string.Empty
-                : $", or, for a filter of a query, write 'when {name}'";
+        var problem = isBound
+            ? $"and a page has no missing bound; to leave the clause out without it, write 'when {name}'"
+            : $"and a missing value is neither compared nor searched for; give it one with '??'{OtherWaysToRead(name)}";
 
-        InvalidWithoutWhen(
-            name,
-            location,
-            $"'{name}' may be missing, and a missing value is neither compared nor searched for; give it one with '??'{filter}"
-        );
+        InvalidWithoutWhen(name, location, $"'{name}' may be missing, {problem}");
+    }
+
+    // What was made of the value before the clause or the condition stays without one, whatever those say. What a record leaves
+    // out is no parameter. A write has no 'when', and neither has a query inside it (104, 112).
+    private string OtherWaysToRead(string name)
+    {
+        if (IsKnownToBeThere(name) || !unit.MayBeMissing(name))
+        {
+            return string.Empty;
+        }
+
+        var condition =
+            $", read it where a condition has shown that it is there, as in '{name} is not null && …'";
+
+        return unit.TakesRecords
+            ? condition
+            : $"{condition}, or, to leave a filter of a query out, write 'when {name}'";
     }
 
     private Operand? RefuseMissingList(ParameterExpression parameter)
@@ -2538,7 +2609,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             InvalidWithoutWhen(
                 parameter.Name,
                 parameter.Location,
-                $"'{parameter.Name}' may be missing, and a missing list is not looked in; read it in a clause with 'when {parameter.Name}'"
+                $"'{parameter.Name}' may be missing, and a missing list is not looked in; read it where a condition has shown that it is there, as in '{parameter.Name} is not null && …', or, to leave a filter of a query out, in a clause with 'when {parameter.Name}'"
             );
         }
 

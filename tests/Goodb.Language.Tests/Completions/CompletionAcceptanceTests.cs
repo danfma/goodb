@@ -52,7 +52,11 @@ public sealed partial class CompletionAcceptanceTests
 
     // What is offered today and refused, one by one: an error of the completions, and not of this test. The one that
     // corrects it takes its lines away. They have no offset, which any change above them in the file would move.
-    private static readonly string[] KnownRefusals = [];
+    private static readonly string[] KnownRefusals =
+    [
+        // What follows a '.' is offered whatever the argument takes.
+        "ORM065 [Property time] tests/Goodb.Providers.ConformanceTests/schema/passes.goql 'datetime' takes a Date as its first argument, not a Time",
+    ];
 
     private static readonly string[] AboutHowItIsUsed =
     [
@@ -88,7 +92,14 @@ public sealed partial class CompletionAcceptanceTests
 
     // Where each of KnownRefusals is, so that the same refusal at another place is seen: these hold, and not an
     // offset that a comment there says. Those of a line that is taken away go with it.
-    private static readonly KnownPlace[] KnownPlaces = [];
+    private static readonly KnownPlace[] KnownPlaces =
+    [
+        new(
+            "tests/Goodb.Providers.ConformanceTests/schema/passes.goql",
+            "again = datetime((p.near in zone tz).date, (p.near in zone tz).time, tz)",
+            "time"
+        ),
+    ];
 
     [Test]
     public async Task What_is_offered_is_accepted()

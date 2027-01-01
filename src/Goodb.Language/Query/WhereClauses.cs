@@ -149,7 +149,11 @@ internal static class WhereClauses
     {
         foreach (var omitted in parameters.Where(x => x.IsNullWhenLeftOut))
         {
-            if (clause.IsValueNeeded(omitted.Name) && !scope.IsGuarded(omitted.Name))
+            if (
+                clause.IsValueNeeded(omitted.Name)
+                && !scope.IsGuarded(omitted.Name)
+                && !scope.IsShown(omitted.Name)
+            )
             {
                 clause.Needs(omitted.Name);
             }
@@ -170,7 +174,7 @@ internal static class WhereClauses
             yield return parameter;
         }
 
-        // The left of '??' and what 'is null' asks for say what a missing value is.
+        // The left of '??', what 'is null' asks for, and what a condition shows to be there say what a missing value is.
         var children = expression switch
         {
             SubqueryExpression when scope.Unit.WithoutFrom => [],
@@ -182,9 +186,14 @@ internal static class WhereClauses
 
         foreach (var child in children)
         {
+            var shown = ShownPresence.To(child, expression);
+
             foreach (var nested in OwnParameters(child, scope, isValueNeeded))
             {
-                yield return nested;
+                if (!isValueNeeded || !shown.Contains(nested.Name))
+                {
+                    yield return nested;
+                }
             }
         }
     }

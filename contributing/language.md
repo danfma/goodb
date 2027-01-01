@@ -91,6 +91,11 @@ front end reaches the generator, the tool and the language server is in [the arc
   parameter is a value that may be missing ([052](../specs/052-missing-values/spec.md)), and `= value` is what it is when the
   caller leaves it out: they are not the same thing ([100](../specs/100-parameter-defaults/spec.md)). Only the signature
   reads the default. A clause asks `MayBeMissing`, and `OmissibleClause` whether its `when` has to name the parameter.
+- What a condition shows to be there (#423) is known by `ShownPresence` alone. The scope keeps it while a part is read
+  (`PredicateScope.Showing`), in `VisibleNames`, so that a `let` is read with what was shown where it was written, and who reads a
+  parameter asks the scope. What goes over a condition without the translator, or takes its conjuncts one by one as `WriteFilter`
+  does, asks `ShownPresence` itself. It is known in the SQL and not in C#, as a `when` is: the value is still bound as one that may be
+  missing. `Absence.Shown` keeps a `??` after it from being refused.
 - A `where`, `skip` or `take` in parentheses answers for its own parameters. The clause around it answers for the rest of
   the query (`SubqueryExpression.PartsWithoutWhen`): what it selects, joins and sorts by
   ([102](../specs/102-filters-left-out/spec.md)). The `or where` clauses are inside the `WhereClause` that they follow

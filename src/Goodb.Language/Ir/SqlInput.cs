@@ -55,7 +55,17 @@ internal sealed record ParameterInput(
     /// Whether it is declared <c>name: Type?</c> (052), so that it, or a <see cref="Part"/> of it, may not be there.
     /// </summary>
     public bool MayBeMissing { get; init; }
+
+    /// <summary>
+    /// Whether it is a list or a key of a map that a condition of the SQL asks for before it is read (#423). Without one any other may
+    /// then be sent in its place, as that condition decides alone.
+    /// </summary>
+    public bool IsAskedForInSql { get; init; }
 }
+
+/// <summary>Whether a list that may be missing is there: true, or no value where it is not (#423).</summary>
+/// <param name="Name">The name of the parameter.</param>
+internal sealed record PresenceInput(string Name) : SqlInput;
 
 /// <summary>The digits after the point that a column holds, in each database (079).</summary>
 /// <param name="Member">The member that is assigned, as <c>Entity.member</c>.</param>

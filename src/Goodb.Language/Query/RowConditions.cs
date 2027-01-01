@@ -8,7 +8,8 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
 /// Each condition joined by <c>&amp;&amp;</c> at the top of a <c>where</c> reads a member of the row. A name alone is
-/// never a member, so a forgotten alias would leave a condition that keeps or drops every row alike.
+/// never a member, so a forgotten alias would leave a condition that keeps or drops every row alike. One that shows a
+/// parameter to be there for a condition after it (#423) is part of that one, and needs no member of its own.
 /// </summary>
 internal static class RowConditions
 {
@@ -19,9 +20,13 @@ internal static class RowConditions
     {
         var about = row ?? new RowSymbol(scope.Unit.Alias, scope.Unit.Alias, scope.Unit.Root);
 
-        foreach (var condition in Required(clause.Condition))
+        var conditions = Required(clause.Condition).ToList();
+
+        for (var i = 0; i < conditions.Count; i++)
         {
-            if (!scope.ReadsAnyRow(condition))
+            var condition = conditions[i];
+
+            if (!scope.ReadsAnyRow(condition) && !IsAskedFor(condition, conditions.Skip(i + 1)))
             {
                 scope.Report(
                     DiagnosticDescriptors.ConditionWithoutMember,
@@ -33,6 +38,16 @@ internal static class RowConditions
                 );
             }
         }
+    }
+
+    private static bool IsAskedFor(Expression condition, IEnumerable<Expression> after)
+    {
+        var shown = ShownPresence.Where(condition);
+
+        return shown.Count > 0
+            && after
+                .SelectMany(x => x.DescendantsAndSelf())
+                .Any(x => x is ParameterExpression parameter && shown.Contains(parameter.Name));
     }
 
     // Parentheses around conditions joined by '&&' do not make one condition of them.

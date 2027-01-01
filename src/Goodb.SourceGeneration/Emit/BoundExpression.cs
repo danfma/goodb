@@ -12,13 +12,13 @@ internal static class BoundExpression
     public static string Of(SqlBind bind) =>
         bind.Input switch
         {
-            MapKeyInput x => OfEntry(x.Value, x.Type),
+            PresenceInput x => $"({MethodScope.Identifier(x.Name)} is null ? (bool?)null : true)",
+            MapKeyInput x => OfKey(x.Value, x.Type),
             MapValueInput x => OfEntry(x.Value, x.Type),
             RowColumnInput x => OfColumn(x, bind.Type),
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
                 ? Collection(collection, input, bind)
-            : bind.IsList && input.Converted is { } list
-                ? ValueConversion.BindList(bind.Type, Value(input, bind.Type), list.Type)
+            : bind.IsList ? List(input, bind.Type)
             : One(input, bind.Type),
         };
 
@@ -90,6 +90,34 @@ internal static class BoundExpression
         postgres == sqlite
             ? postgres
             : $"({session}.Dialect == global::Goodb.Abstractions.Providers.DialectId.PostgreSql ? {postgres} : {sqlite})";
+
+    // One that is missing is sent as an empty list where a condition that asks for it is around what reads it (#423): that
+    // condition decides, whatever the list holds.
+    private static string List(SqlInput input, GoodbType type)
+    {
+        var values = input is ParameterInput { IsAskedForInSql: true }
+            ? $"({Value(input, type)} ?? [])"
+            : Value(input, type);
+
+        return input.Converted is { } list
+            ? ValueConversion.BindList(type, values, list.Type)
+            : ValueConversion.Bind(type, values);
+    }
+
+    // A missing key is sent as any other where a condition that asks for it is around what reads it (#423), as a missing list.
+    private static string OfKey(SqlInput input, GoodbType type) =>
+        input is ParameterInput { IsAskedForInSql: true }
+            ? $"({ClrTypeOf(type)})({One(input, type)} ?? {AnyKey(type)})"
+            : OfEntry(input, type);
+
+    // The time that C# holds by default is of no kind, and an instant has one.
+    private static string AnyKey(GoodbType type) =>
+        type.Name switch
+        {
+            "String" => "\"\"",
+            "DateTime" => "global::System.DateTime.UnixEpoch",
+            _ => $"default({ClrTypeOf(type)})",
+        };
 
     // The key or the value of one entry. The writer stores by the type it infers, which has to be that of the map
     // whatever the type of what is bound.

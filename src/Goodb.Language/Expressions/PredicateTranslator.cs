@@ -744,25 +744,37 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         if (isThenNull)
         {
-            var present = Branch(choice.Otherwise, expected, isAssigned);
+            var present = Branch(choice.Otherwise, expected, isAssigned, choice);
 
             return (MissingAs(present), present);
         }
 
         if (isOtherwiseNull)
         {
-            var present = Branch(choice.Then, expected, isAssigned);
+            var present = Branch(choice.Then, expected, isAssigned, choice);
 
             return (present, MissingAs(present));
         }
 
         return isAssigned
-            ? (Branch(choice.Then, expected, true), Branch(choice.Otherwise, expected, true))
-            : Pair(choice.Then, choice.Otherwise, expected);
+            ? (
+                Branch(choice.Then, expected, true, choice),
+                Branch(choice.Otherwise, expected, true, choice)
+            )
+            : Pair(choice.Then, choice.Otherwise, expected, choice);
     }
 
-    private Operand? Branch(Expression value, GoodbType? expected, bool isAssigned) =>
-        isAssigned ? Assigned(value, expected!.Value) : Typed(value, expected);
+    private Operand? Branch(
+        Expression value,
+        GoodbType? expected,
+        bool isAssigned,
+        ChoiceExpression choice
+    )
+    {
+        using var shown = scope.Showing(value, choice);
+
+        return isAssigned ? Assigned(value, expected!.Value) : Typed(value, expected);
+    }
 
     // NULL as a value of the type of the other branch, from which it also takes its type of C#.
     private static Operand? MissingAs(Operand? present) =>
@@ -780,6 +792,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             coalesce.Left,
             coalesce.Right,
             expected,
+            coalesce,
             skippable: coalesce.Right
         );
 
@@ -788,7 +801,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        if (!value.CanBeNull && value.Type != GoodbType.String && !scope.IsOfAnIndexKey)
+        if (
+            !value.CanBeNull
+            && !value.Absence.IsShownNotToBe
+            && value.Type != GoodbType.String
+            && !scope.IsOfAnIndexKey
+        )
         {
             var written = coalesce.IsAssignment ? "??=" : "??";
 
@@ -829,41 +847,52 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return new Operand(sql, type)
         {
-            Absence = value.CanBeNull ? fallback.Absence : Absence.None,
+            Absence =
+                value.CanBeNull ? fallback.Absence
+                : value.Absence.IsShownNotToBe ? Absence.Shown
+                : Absence.None,
             Converted = Operand.CSharpOfEither(value, fallback, type),
             Scalar = Operand.ScalarOfEither(value, fallback, type),
             IsLiteral = value.IsLiteral && fallback.IsLiteral,
         };
     }
 
-    // Two values that have to be of one type: a literal takes it from the other one.
+    // Two values of 'whole' that have to be of one type: a literal takes it from the other one.
     private (Operand? First, Operand? Second) Pair(
         Expression first,
         Expression second,
         GoodbType? expected,
+        Expression whole,
         Expression? skippable = null
     )
     {
         if (IsLiteral(first) && !IsLiteral(second))
         {
-            var (typed, literal) = Pair(second, first, expected, skippable);
+            var (typed, literal) = Pair(second, first, expected, whole, skippable);
 
             return (literal, typed);
         }
 
-        var one = OfAPair(first, expected, skippable);
+        var one = OfAPair(first, expected, whole, skippable);
 
         var other = OfAPair(
             second,
             one is not null && !IsLiteral(first) ? one.Type : expected,
+            whole,
             skippable
         );
 
         return (one, other);
     }
 
-    private Operand? OfAPair(Expression expression, GoodbType? hint, Expression? skippable)
+    private Operand? OfAPair(
+        Expression expression,
+        GoodbType? hint,
+        Expression whole,
+        Expression? skippable
+    )
     {
+        using var shown = scope.Showing(expression, whole);
         using var part = scope.Skippable(ReferenceEquals(expression, skippable));
 
         return Typed(expression, hint);
@@ -906,6 +935,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var left = Truth(logical.Left);
 
         using var part = scope.Skippable();
+        using var shown = scope.Showing(logical.Right, logical);
         var right = Truth(logical.Right);
 
         if (left is null || right is null)

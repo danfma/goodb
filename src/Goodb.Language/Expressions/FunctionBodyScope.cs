@@ -169,7 +169,9 @@ internal sealed class FunctionBodyScope(
         !caller.JudgesBody || base.AcceptsUnread(read);
 
     public override Operand? Parameter(ParameterExpression parameter) =>
-        arguments.TryGetValue(parameter.Name, out var value) ? value : null;
+        !arguments.TryGetValue(parameter.Name, out var value) ? null
+        : value.CanBeNull && IsShown(parameter.Name) ? value with { Absence = Absence.Shown }
+        : value;
 
     public override bool MayBeMissing(ParameterExpression parameter) =>
         function.Parameters.Any(x => x.Name == parameter.Name && x.TakesNull);

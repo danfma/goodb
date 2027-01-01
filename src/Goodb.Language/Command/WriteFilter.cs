@@ -51,8 +51,9 @@ internal static class WriteFilter
             var errorsBefore = scope.Errors;
             CheckWhen(clause, scope, parameters);
 
-            foreach (var condition in clause.Condition.Conjuncts())
+            foreach (var (condition, shown) in ShownPresence.Conjuncts(clause.Condition))
             {
+                using var part = scope.Showing(shown);
                 var holdsQuery = WriteQueries.AreIn(condition);
                 var navigates = !holdsQuery && scope.Navigates(condition);
 

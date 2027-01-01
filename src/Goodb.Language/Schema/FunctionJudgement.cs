@@ -22,6 +22,9 @@ internal sealed record FunctionJudgement(IReadOnlyList<DiagnosticInfo> Problems)
     /// <summary>Whether its result may have no value.</summary>
     public bool ResultCanBeNull { get; init; }
 
+    /// <summary>Whether its result has a value only because the body asks first for what may be missing (#423).</summary>
+    public bool IsResultShownToBeThere { get; init; }
+
     /// <summary>How often each parameter and each <c>let</c> is read to compute the result: 0, 1, or 2 for more.</summary>
     public IReadOnlyDictionary<string, int> Reads { get; init; } = new Dictionary<string, int>();
 

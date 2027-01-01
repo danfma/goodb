@@ -139,6 +139,10 @@ internal static class LlmsTextPlaces
             ] = [OfBooks],
             ["`where b.translator == null`"] = [OfBooks],
             ["`where b.title == text` — `text: String? = null`"] = [OfBooks],
+            ["""`delete Book b where b.isbn == isbn \|\| b.title == p` — `p: String?`"""] =
+            [
+                Units("mutation m(isbn: String, p: String?) { $ }"),
+            ],
             ["`where b.title == p or where b.isbn == p`"] = [OfBooks],
             ["`where b.title like p`"] = [OfBooks],
             ["`where k.until > k.starts_at + 1`, `where (k.until in zone tz).date == 1 + day`"] =

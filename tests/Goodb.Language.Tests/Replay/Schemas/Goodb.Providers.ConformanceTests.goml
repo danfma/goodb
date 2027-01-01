@@ -3298,3 +3298,9 @@ create entity Lease {
     index(last_day, where: last_day > first_day + 7)
   }
 }
+create module shown
+create entity Entry {
+  id: Int @primary; hash: String; owner: Uuid?; size: Int; price: Decimal; at: DateTime; wall: LocalDateTime; day: Date
+  labels: Map<Int, String>
+}
+create entity Mark { id: Int @primary; entry: Entry; size: Int }

@@ -6,11 +6,17 @@ namespace Goodb.SourceGeneration.Expressions;
 /// </summary>
 internal sealed record Absence
 {
-    private Absence(bool isPossible, string? parameter, bool isWritten = false)
+    private Absence(
+        bool isPossible,
+        string? parameter,
+        bool isWritten = false,
+        bool isShownNotToBe = false
+    )
     {
         IsPossible = isPossible;
         Parameter = parameter;
         IsWritten = isWritten;
+        IsShownNotToBe = isShownNotToBe;
     }
 
     /// <summary>That of a value that is always there.</summary>
@@ -21,6 +27,9 @@ internal sealed record Absence
 
     /// <summary>That of the word <c>null</c> in a branch of a <c>? :</c> (113).</summary>
     public static Absence Written { get; } = new(true, null, isWritten: true);
+
+    /// <summary>That of a parameter that may be missing, where a condition has shown that it is there (#423).</summary>
+    public static Absence Shown { get; } = new(false, null, isShownNotToBe: true);
 
     /// <summary>Whether the value may be NULL.</summary>
     public bool IsPossible { get; }
@@ -33,6 +42,11 @@ internal sealed record Absence
     /// </summary>
     public bool IsWritten { get; }
 
+    /// <summary>
+    /// Whether the value could be missing but for what a condition has shown, so that a <c>??</c> after it is still taken.
+    /// </summary>
+    public bool IsShownNotToBe { get; }
+
     /// <summary>That of a value that a row may not have, where <paramref name="isPossible"/>.</summary>
     public static Absence If(bool isPossible) => isPossible ? Possible : None;
 
@@ -44,6 +58,7 @@ internal sealed record Absence
         new(
             left.IsPossible || right.IsPossible,
             left.Parameter ?? right.Parameter,
-            left.IsWritten || right.IsWritten
+            left.IsWritten || right.IsWritten,
+            left.IsShownNotToBe || right.IsShownNotToBe
         );
 }
