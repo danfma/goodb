@@ -411,10 +411,9 @@ internal sealed class WithBindingValidator(
     {
         var word = command.Kind == CommandKind.Insert ? "returning" : "returning one";
 
-        var member =
-            command.Returning is { Kind: ReturningKind.Scalar } returning
-                ? returning.Members[0].Name
-                : "<member>";
+        var member = command.Returning is { Kind: ReturningKind.Scalar } returning
+            ? returning.Members[0].Name
+            : "<member>";
 
         return $"{word} {command.Alias}.{member}";
     }

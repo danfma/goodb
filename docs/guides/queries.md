@@ -1015,7 +1015,8 @@ a proof where
 - there is a `take 1`, written as a number. With `order by` it is the first row: `order by o.day descending take 1`.
 
 A condition under `when` or `||`, an `in`, a `take` of a parameter, and a `join` that may meet several rows for one prove nothing. Nor
-does the key of a `group`, of a `view` or of `from e in (…)`: there only `take 1` does. Without a proof the build says so at the
+does the key of a `group`, of a `view` or of `from e in (…)`: there only `take 1` does. What a policy hides proves nothing
+either, so a `unique(tenant_id, email)` needs `u.tenant_id == session.tenant_id` in the condition. Without a proof the build says so at the
 `one` (`ORM707`), with what to write: `@unique` on the member, `order by … take 1`, or no `one`.
 
 - The result is never one row without the word, also by a key. So a `@unique` added somewhere else changes no method and no JSON.

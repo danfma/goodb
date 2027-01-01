@@ -474,7 +474,7 @@ mutation add_account(id: Uuid, email: String) {
 query account_by_email(email: String) {
   from a in Account
   where a.email_key == lower(email)
-  select one a
+  select a
 }
 ```
 

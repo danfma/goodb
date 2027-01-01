@@ -1017,7 +1017,8 @@ silêncio. Há prova onde
 - há um `take 1`, escrito como número. Com `order by`, é a primeira linha: `order by o.day descending take 1`.
 
 Uma condição sob `when` ou `||`, um `in`, um `take` de um parâmetro e um `join` que pode encontrar várias linhas para uma não provam
-nada. Nem a chave de um `group`, de uma `view` ou de `from e in (…)`: ali, só `take 1` prova. Sem prova, o build diz isso no `one`
+nada. Nem a chave de um `group`, de uma `view` ou de `from e in (…)`: ali, só `take 1` prova. O que uma policy esconde também não
+prova nada, então um `unique(tenant_id, email)` precisa de `u.tenant_id == session.tenant_id` na condição. Sem prova, o build diz isso no `one`
 (`ORM707`), com o que escrever: `@unique` no membro, `order by … take 1`, ou nenhum `one`.
 
 - O resultado nunca é uma linha só sem a palavra, nem por uma chave. Assim, um `@unique` adicionado em outro lugar não muda nenhum
