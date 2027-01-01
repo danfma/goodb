@@ -36,7 +36,7 @@ internal static class RetypedColumns
         }
 
         var declared = RetypedColumn.AtStep(ofPlan, at, convention, target);
-        var restated = EntitiesIn((Declare)ofPlan[at].Statement);
+        var restated = RestatedBy((Declare)ofPlan[at].Statement);
 
         // What an external key gave another type before the 'declare' is for its SQL to change too. What no 'declare'
         // restates is told apart (UnfollowedMembers), as a person may still keep or drop it.
@@ -50,9 +50,7 @@ internal static class RetypedColumns
                 )
             );
 
-        IReadOnlyList<RetypedColumn> columns = [.. stated, .. declared];
-
-        return LinesOf(columns, target);
+        return LinesOf([.. stated, .. declared], target);
     }
 
     /// <summary>A line for each of the columns and database in which its type is another.</summary>
@@ -68,21 +66,24 @@ internal static class RetypedColumns
                 ),
         ];
 
-    private static ILookup<(string? Module, string Name), string> EntitiesIn(Declare declare) =>
+    private static ILookup<QualifiedEntityName, string> RestatedBy(Declare declare) =>
         declare
             .Changes.OfType<AlterEntity>()
             .SelectMany(x => x.Changes.OfType<AlterMember>(), (x, y) => (x.Entity, y.Member))
-            .ToLookup(x => (x.Entity.Module, x.Entity.Name), x => x.Member.Name);
+            .ToLookup(
+                x => QualifiedEntityName.From(x.Entity.Module!, x.Entity.Name),
+                x => x.Member.Name
+            );
 
     // The table of a collection has the key of its entity, and goes with it.
     private static bool IsRestated(
         RetypedColumn column,
         SchemaState state,
-        ILookup<(string? Module, string Name), string> restated
+        ILookup<QualifiedEntityName, string> restated
     )
     {
         var entity = state.Identities.First(x => x.Id == column.Table.EntityId);
-        var members = restated[(entity.Module, entity.Entity)];
+        var members = restated[QualifiedEntityName.From(entity.Module, entity.Entity)];
 
         return column.Table.Id == column.Table.EntityId
             ? members.Contains(column.Pair.After.Member)

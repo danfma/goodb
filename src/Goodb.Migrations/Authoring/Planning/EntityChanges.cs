@@ -109,6 +109,11 @@ internal sealed class EntityChanges
         Index([.. gone.Select(x => x.Name)]);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
+        WritePolicies(gone);
+    }
+
+    private void WritePolicies(IReadOnlyList<MemberShape> gone)
+    {
         // A reference that a policy holds leaves before the external entities, and the policy before it.
         var isPolicyAhead = gone.Any(x =>
             _policies.Holds(x.Name) && PlaceOfKeeping(x) == RemovalPlace.AheadOfExternals

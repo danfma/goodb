@@ -45,7 +45,9 @@ internal static class UnfollowedColumns
             from column in statement.Columns
             where live.Contains(column.Table.EntityId)
             let now = column.In(last, origins)
-            where now is not null && DialectRenderers.Of(target).All(x => HasTypeOf(x, column, now))
+            where
+                now is not null
+                && DialectRenderers.Of(target).All(x => !IsRetypedAgain(x, column, now))
             select now,
         ];
     }
@@ -68,11 +70,14 @@ internal static class UnfollowedColumns
             .Where(x => x.Item.Statement is CreateEntity { MakesTheTable: false })
             .Select(x => (x.Index, RetypedColumn.AtStep(migration, x.Index, convention, target)));
 
-    private static bool HasTypeOf(
+    private static bool IsRetypedAgain(
         ISqlDialectRenderer renderer,
         RetypedColumn stated,
         RetypedColumn now
     ) =>
-        renderer.ColumnTypeName(stated.Pair.After.Definition)
-        == renderer.ColumnTypeName(now.Pair.After.Definition);
+        new RetypedColumn(
+            stated.Table,
+            now.Table,
+            new ColumnPair(stated.Pair.After, now.Pair.After)
+        ).IsAnotherIn(renderer);
 }

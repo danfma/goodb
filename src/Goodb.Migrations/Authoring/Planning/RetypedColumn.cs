@@ -51,6 +51,29 @@ internal sealed record RetypedColumn(PhysicalTable Was, PhysicalTable Table, Col
             }
             : null;
 
+    // SQLite has no size, so that a CHECK of the column is part of what its type is (079).
+    private bool HasAnotherSizeCheck()
+    {
+        var renderer = SqliteRenderer.Instance;
+
+        var checkBefore = SizeCheckOf(Was, Pair.Before)
+            ?.Replace(
+                renderer.Quote(Pair.Before.Definition.Name),
+                renderer.Quote(Pair.After.Definition.Name)
+            );
+
+        return checkBefore != SizeCheckOf(Table, Pair.After);
+    }
+
+    private string TypeFor(ISqlDialectRenderer renderer)
+    {
+        var type = renderer.ColumnTypeName(Pair.After.Definition);
+
+        return renderer is not SqliteRenderer ? type
+            : SizeCheckOf(Table, Pair.After) is { } check ? $"{type} CHECK ({check})"
+            : $"{type}, with no CHECK of a size";
+    }
+
     /// <summary>The columns to which the step gives another type in a database of the project.</summary>
     /// <param name="migration">The steps of the migration, in order.</param>
     /// <param name="at">The place of the step among them.</param>
@@ -98,29 +121,6 @@ internal sealed record RetypedColumn(PhysicalTable Was, PhysicalTable Table, Col
             select new ColumnPair(before, after);
 
         return pairs.Concat(named);
-    }
-
-    // SQLite has no size, so that a CHECK of the column is part of what its type is (079).
-    private bool HasAnotherSizeCheck()
-    {
-        var renderer = SqliteRenderer.Instance;
-
-        var checkBefore = SizeCheckOf(Was, Pair.Before)
-            ?.Replace(
-                renderer.Quote(Pair.Before.Definition.Name),
-                renderer.Quote(Pair.After.Definition.Name)
-            );
-
-        return checkBefore != SizeCheckOf(Table, Pair.After);
-    }
-
-    private string TypeFor(ISqlDialectRenderer renderer)
-    {
-        var type = renderer.ColumnTypeName(Pair.After.Definition);
-
-        return renderer is not SqliteRenderer ? type
-            : SizeCheckOf(Table, Pair.After) is { } check ? $"{type} CHECK ({check})"
-            : $"{type}, with no CHECK of a size";
     }
 
     private static string? SizeCheckOf(PhysicalTable table, PhysicalColumn column) =>

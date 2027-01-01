@@ -21,15 +21,6 @@ internal sealed class UnfollowedMembers
 
     public static UnfollowedMembers None { get; } = new([]);
 
-    /// <param name="columns">The columns of the replay.</param>
-    /// <param name="after">The state that it ends with.</param>
-    public static UnfollowedMembers Of(IReadOnlyList<RetypedColumn> columns, SchemaState after) =>
-        new([
-            .. from column in columns
-            join identity in after.Identities on column.Table.EntityId equals identity.Id
-            select (QualifiedEntityName.From(identity.Module, identity.Entity), column),
-        ]);
-
     public bool IsEmpty => _columns.Count == 0;
 
     public bool AreInTheKeyOf(EntityPair pair) => DeclaredOf(pair).Any(pair.Source.Key.Contains);
@@ -68,6 +59,15 @@ internal sealed class UnfollowedMembers
             .GroupBy(x => x.Entity.Module)
             .Select(x => (x.Key, RetypedColumns.LinesOf([.. x.Select(y => y.Column)], target)));
     }
+
+    /// <param name="columns">The columns of the replay.</param>
+    /// <param name="after">The state that it ends with.</param>
+    public static UnfollowedMembers Of(IReadOnlyList<RetypedColumn> columns, SchemaState after) =>
+        new([
+            .. from column in columns
+            join identity in after.Identities on column.Table.EntityId equals identity.Id
+            select (QualifiedEntityName.From(identity.Module, identity.Entity), column),
+        ]);
 
     private static bool IsOfTheEntity(PhysicalTable table) => table.Id == table.EntityId;
 }
