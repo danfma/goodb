@@ -383,7 +383,12 @@ public sealed class SameNullKeysConformanceTests
         var kept = await session.KeepAll(items);
         await Assert.That(kept.Select(x => x.Id).SequenceEqual(items.Select(x => -x.Id))).IsTrue();
 
-        var log = await harness.ServerLogWithAsync("Nested Loop Left Join");
+        // What is logged after all the plans: the check of a foreign key has a nested loop too, and is there before them.
+        const string end = "every plan was logged";
+        await harness.ExecuteAsync($"SELECT '{end}'");
+
+        var log = await harness.ServerLogWithAsync(end);
+
         // The foreign key of the empty table was checked by reading it.
         log = log[log.LastIndexOf("generate_series(1, 200000)", StringComparison.Ordinal)..];
 
