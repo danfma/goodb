@@ -22,6 +22,7 @@ public sealed class PresentKeyOrderTests
         "text: String",
         "editor: Uuid",
         "ratings: List<Double>",
+        "bound: Double?",
     ];
 
     [Test]
@@ -43,6 +44,7 @@ public sealed class PresentKeyOrderTests
     [Arguments("where a.words == n when n where a.rating >= least")]
     [Arguments("where a.rating >= a.words")]
     [Arguments("where a.rating < least || a.done where a.rating is not null")]
+    [Arguments("where bound is not null && a.rating >= bound")]
     public async Task A_condition_that_every_row_has_to_pass_leaves_the_clause_out(string where)
     {
         var generated = Generated(
@@ -66,6 +68,7 @@ public sealed class PresentKeyOrderTests
     [Arguments("where a.rating >= least || a.done")]
     [Arguments("where a.words == n && (a.rating >= least || a.done)")]
     [Arguments("where a.rating >= least || a.rating is null")]
+    [Arguments("where bound is null || a.rating >= bound")]
     [Arguments("where a.rating >= least or where a.words == n when n")]
     [Arguments("where !(a.rating >= least)")]
     [Arguments("where !(a.rating is not null && a.done)")]
