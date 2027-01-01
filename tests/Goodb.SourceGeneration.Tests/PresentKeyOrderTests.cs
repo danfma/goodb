@@ -21,6 +21,7 @@ public sealed class PresentKeyOrderTests
         .. MayBeOptional,
         "text: String",
         "editor: Uuid",
+        "ratings: List<Double>",
     ];
 
     [Test]
@@ -30,6 +31,11 @@ public sealed class PresentKeyOrderTests
     [Arguments("where a.rating > least")]
     [Arguments("where a.rating >= least")]
     [Arguments("where least <= a.rating")]
+    [Arguments("where a.rating != least")]
+    [Arguments("where least != a.rating")]
+    [Arguments("where a.rating != a.words")]
+    [Arguments("where a.rating in ratings")]
+    [Arguments("where a.rating in [1.0, 2.0]")]
     [Arguments("where a.rating is not null")]
     [Arguments("where a.words == n && a.rating >= least && a.done")]
     [Arguments("where a.words == n && (a.done && (a.rating >= least))")]
@@ -50,7 +56,13 @@ public sealed class PresentKeyOrderTests
     [Arguments("")]
     [Arguments("where a.words == n")]
     [Arguments("where a.rating is null")]
-    [Arguments("where a.rating != least")]
+    [Arguments("where a.rating not in ratings")]
+    [Arguments("where a.rating not in [1.0, 2.0]")]
+    [Arguments("where !(a.rating in ratings)")]
+    [Arguments("where !(a.rating == least)")]
+    [Arguments("where a.rating != least || a.done")]
+    [Arguments("where a.rating in ratings || a.done")]
+    [Arguments("where a.rating != least when least")]
     [Arguments("where a.rating >= least || a.done")]
     [Arguments("where a.words == n && (a.rating >= least || a.done)")]
     [Arguments("where a.rating >= least || a.rating is null")]
@@ -88,6 +100,51 @@ public sealed class PresentKeyOrderTests
         await Assert.That(filtered).DoesNotContain("NULLS");
     }
 
+    // No row without the value passes it, but it is no condition of the 'where'.
+    [Test]
+    public async Task The_condition_of_a_join_is_not_judged()
+    {
+        const string joined =
+            "from a in Article join b in Article on b.words == a.words && b.rating >= least";
+
+        var without = Generated($"{joined} order by b.rating descending select {{ a.id }}");
+
+        var filtered = Generated(
+            $"{joined} where b.rating is not null order by b.rating descending select {{ a.id }}"
+        );
+
+        await Assert.That(without).Contains(Placed);
+        await Assert.That(filtered).DoesNotContain("NULLS");
+    }
+
+    // A whole number is compared with a wider one as it is, and is converted for a Decimal.
+    [Test]
+    [Arguments("b?.words != n", false)]
+    [Arguments("b?.words as Long > n", false)]
+    [Arguments("b?.words > a.price", true)]
+    public async Task A_whole_number_is_judged_where_the_comparison_does_not_convert_it(
+        string where,
+        bool keeps
+    )
+    {
+        var generated = Generated(
+            $"from a in Article left join b in Article on b.writer.id == a.writer.id where {where} order by b?.words descending select {{ a.id }}"
+        );
+
+        await Assert.That(generated).Contains("\"words\" DESC");
+        await Assert.That(generated.Contains("NULLS", StringComparison.Ordinal)).IsEqualTo(keeps);
+    }
+
+    [Test]
+    public async Task A_pattern_is_not_judged()
+    {
+        var generated = Generated(
+            "from a in Article where a.editor.nick like \"a%\" order by a.editor.nick select { a.id }"
+        );
+
+        await Assert.That(generated).Contains("\"nick\" ASC NULLS FIRST");
+    }
+
     // The same column of another row of the same table.
     [Test]
     public async Task The_condition_of_one_row_says_nothing_of_another()
@@ -117,9 +174,14 @@ public sealed class PresentKeyOrderTests
             "from a in Article where a.editor.id == editor order by a.editor.id select { a.id }"
         );
 
+        var otherKey = Generated(
+            "from a in Article where a.editor.id != editor order by a.editor.id select { a.id }"
+        );
+
         await Assert.That(same).Contains("\"nick\" ASC").And.DoesNotContain("NULLS");
         await Assert.That(other).Contains("\"nick\" ASC NULLS FIRST");
         await Assert.That(key).DoesNotContain("NULLS");
+        await Assert.That(otherKey).Contains("<>").And.DoesNotContain("NULLS");
     }
 
     [Test]
@@ -149,9 +211,13 @@ public sealed class PresentKeyOrderTests
     }
 
     [Test]
-    public async Task What_held_before_a_page_holds_for_a_key_of_after_it_only_where_it_is_written_again()
+    [Arguments("take 9")]
+    [Arguments("pick 1 per a.writer")]
+    public async Task What_held_before_a_page_holds_for_a_key_of_after_it_only_where_it_is_written_again(
+        string bound
+    )
     {
-        const string page = "from a in Article where a.rating >= least order by a.words take 9";
+        var page = $"from a in Article where a.rating >= least order by a.words {bound}";
 
         var unsaid = Generated($"{page} order by a.rating descending select {{ a.id }}");
 
@@ -205,6 +271,9 @@ public sealed class PresentKeyOrderTests
     [Arguments("a.words == n", true)]
     [Arguments("a.rating >= least || a.done", true)]
     [Arguments("a.writer.nick == text && a.rating >= least", false)]
+    [Arguments("a.rating >= length(a.title)", false)]
+    // What goes through a reference is read in a query of its own.
+    [Arguments("a.rating >= length(a.writer.name)", true)]
     public async Task The_rows_that_an_update_chooses_are_judged_by_its_where(
         string where,
         bool keeps
@@ -228,12 +297,9 @@ public sealed class PresentKeyOrderTests
 
     private static string Generated(string query)
     {
-        string[] optional =
-        [
-            .. MayBeOptional.Where(x =>
-                query.Contains($"when {x.Split(':')[0]}", StringComparison.Ordinal)
-            ),
-        ];
+        var optional = MayBeOptional
+            .Where(x => query.Contains($"when {x.Split(':')[0]}", StringComparison.Ordinal))
+            .ToList();
 
         var parameters = Parameters.Except(optional).Concat(optional.Select(x => $"{x}? = null"));
 

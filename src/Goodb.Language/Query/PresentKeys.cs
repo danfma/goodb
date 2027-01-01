@@ -50,7 +50,8 @@ internal static class PresentKeys
             _ => null,
         };
 
-    // A comparison with a missing value is not met. Anything else, one under a 'when' too, says nothing.
+    // A missing value meets no comparison, '!=' as little as the others, since it is '<>', and is 'in' no list. It does meet
+    // 'not in' where the list is empty. Anything else, one under a 'when' too, says nothing.
     private static IEnumerable<RowColumn> ColumnsWithValue(SqlExpr condition) =>
         condition switch
         {
@@ -58,11 +59,14 @@ internal static class PresentKeys
             ComparisonExpr
             {
                 Operator: ComparisonOperator.Equal
+                    or ComparisonOperator.NotEqual
                     or ComparisonOperator.Less
                     or ComparisonOperator.LessOrEqual
                     or ComparisonOperator.Greater
                     or ComparisonOperator.GreaterOrEqual
             } x => ComparedColumn(x.Left).Concat(ComparedColumn(x.Right)),
+            InExpr { Negated: false } x => ComparedColumn(x.Operand),
+            InListExpr { Negated: false } x => ComparedColumn(x.Operand),
             _ => [],
         };
 

@@ -810,16 +810,24 @@ query newest(shop: Uuid, since: DateTime) {
 }
 ```
 
-O que mostra isso é uma comparação desse mesmo membro com `==`, `<`, `<=`, `>` ou `>=`, ou `is not null`, sozinha ou unida por `&&`. Um lado de um
-`||` ou de um `or where`, uma condição sob `!`, uma com `when` e o `on` de um `join` não mostram nada, já que uma linha sem o valor pode passar.
-Uma chave que é uma expressão também não perde a cláusula. Qual índice serve a qual consulta no PostgreSQL:
+O que mostra isso é uma comparação desse mesmo membro, também `as` outro tipo de número, com `==`, `!=`, `<`, `<=`, `>` ou `>=`, um `in`, ou
+`is not null`, sozinha ou unida por `&&`. Todo o resto mantém a cláusula:
+
+- Uma linha sem o valor pode passar por um lado de um `||` ou de um `or where`, por uma condição sob `!`, por uma com `when` e por um `not in` de um
+  parâmetro de lista, que pode estar vazia. Também pode passar pelo `on` de um `left join`, que dá a linha da esquerda sem uma da direita.
+- Nenhuma linha dessas passa pelo `on` de um `join`, por um `like`, por um `not in` de valores escritos ou pela comparação de um número inteiro com um
+  tipo para o qual ele é convertido, como um `Decimal`, mas o Goodb não os avalia.
+- Um `where` antes de um `take` ou de um `pick` não é lido para um `order by` depois dele, e uma chave que é uma expressão sempre tem a cláusula.
+
+Qual índice serve a qual consulta no PostgreSQL:
 
 | A consulta | O índice |
 | --- | --- |
-| O `where` dela deixa de fora os ausentes | O comum, como `index(shop_id, published_at desc, id desc)` o declara |
-| Ela os mantém, `ascending` ou `descending` | Um da sua própria migration, com `(published_at ASC NULLS FIRST)` ou `(published_at DESC NULLS LAST)`, e cada um também serve à outra direção |
+| O `where` dela mostra, de uma das formas acima, que o membro está lá | O comum, como `index(shop_id, published_at desc, id desc)` o declara |
+| Qualquer outra, `ascending` ou `descending`, também onde nenhuma linha sem o valor passa | Um da sua própria migration, com `(published_at ASC NULLS FIRST)` ou `(published_at DESC NULLS LAST)`, e cada um também serve à outra direção |
 
-Nenhum dos dois índices serve à outra consulta. Onde as linhas sem valor não interessam, escreva `is not null`.
+Nenhum dos dois índices serve à outra consulta. Onde as linhas sem valor não interessam, ou ficam de fora de uma forma que não é avaliada,
+escreva `is not null` no `where`.
 
 ### Texto
 

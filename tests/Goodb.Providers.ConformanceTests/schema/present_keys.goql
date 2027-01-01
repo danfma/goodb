@@ -64,7 +64,35 @@ query of_shops_opened() {
   select i
 }
 
+query ranked_other_than(rank: Int) {
+  from i in Item
+  where i.rank != rank
+  order by i.rank descending, i.id
+  select i
+}
+
+query ranked_in(ranks: List<Int>) {
+  from i in Item
+  where i.rank in ranks
+  order by i.rank descending, i.id
+  select i
+}
+
+query ranked_in_written() {
+  from i in Item
+  where i.rank in [1, 3, 5]
+  order by i.rank, i.id
+  select i
+}
+
 # The conditions that do not.
+query ranked_not_in(ranks: List<Int>) {
+  from i in Item
+  where i.rank not in ranks
+  order by i.rank descending, i.id
+  select i
+}
+
 query newest_of_all(shop: Int) {
   from i in Item
   where i.shop.id == shop

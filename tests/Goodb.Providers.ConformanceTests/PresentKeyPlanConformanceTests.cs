@@ -58,13 +58,23 @@ public sealed partial class PresentKeyPlanConformanceTests
     {
         await using var harness = await FilledAsync();
         var sql = await SentAsync(harness, async session => await session.NextFailed(Since));
+
+        await Assert.That(sql).Contains("\"failed_at\" ASC, \"id\" ASC");
+
         var plan = await PlanAsync(harness, sql);
+
+        // What the statement was before.
+        var placed = await PlanAsync(
+            harness,
+            sql.Replace("\"failed_at\" ASC", "\"failed_at\" ASC NULLS FIRST")
+        );
 
         using var all = Assert.Multiple();
         await Assert.That(plan).Contains("failed_at_idx");
 
         // The dates are all apart, and the sort by the second key looks at the one after the first.
         await Assert.That(RowsRead(plan)).IsLessThanOrEqualTo(2).Because(plan);
+        await Assert.That(RowsRead(placed)).IsGreaterThan(Items / 20).Because(placed);
     }
 
     // As the guide says of which index serves which query.
@@ -138,10 +148,15 @@ public sealed partial class PresentKeyPlanConformanceTests
         );
     }
 
-    private static double RowsRead(string plan) =>
-        Scans()
-            .Matches(plan)
-            .Sum(x => double.Parse(x.Groups["rows"].Value, CultureInfo.InvariantCulture));
+    // A plan whose scans are not recognized would pass for one that reads nothing.
+    private static double RowsRead(string plan)
+    {
+        var scans = Scans().Matches(plan);
+
+        return scans.Count > 0
+            ? scans.Sum(x => double.Parse(x.Groups["rows"].Value, CultureInfo.InvariantCulture))
+            : throw new InvalidOperationException($"No scan of the items is in the plan:\n{plan}");
+    }
 
     [GeneratedRegex(@"Scan[^\n]* on \""?item\""?\b[^\n]*\(actual rows=(?<rows>[\d.]+) loops=1\)")]
     private static partial Regex Scans();

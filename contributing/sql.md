@@ -52,8 +52,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   one that is read once is written where it is read (#384).
 - A key of an `order by` that may be missing has `NULLS FIRST` or `NULLS LAST` on PostgreSQL, and no usual index then. `PresentKeys` takes it
   off where the conditions of the same stage leave no row without it (#441). One with a `when` shows nothing, as the text of the
-  `ORDER BY` is one for all the combinations. The order that a `List` has of its own is not judged. In doubt the clause stays: to lack it
-  changes the order, and nothing says so.
+  `ORDER BY` is one for all the combinations. Some conditions that no row without the value meets are not judged, and keep the
+  clause: the `on` of an inner `join`, one of an `update … take` that goes through a reference, which `WriteFilter` puts in an `EXISTS`, a
+  `like`, and a whole number that is converted for the comparison (`ComparedWholeExpr`). Nor is what is under a `!`, or a `not in`, which a
+  missing value may meet: that of a list parameter that is empty is met by every row. The order that a `List` has of its own is not
+  judged. In doubt the clause stays: to lack it changes the order, and nothing says so.
 - What a piece binds asks for nothing that the piece does not: a value is numbered where its placeholder is appended, so a
   guard on the value alone would shift every number after it.
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte

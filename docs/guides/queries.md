@@ -809,16 +809,24 @@ query newest(shop: Uuid, since: DateTime) {
 }
 ```
 
-What shows it is a comparison of that very member with `==`, `<`, `<=`, `>` or `>=`, or `is not null`, alone or joined by `&&`. A side of an
-`||` or of an `or where`, a condition under `!`, one with a `when`, and the `on` of a `join` show nothing, since a row without the value may pass.
-Nor does a key that is an expression lose the clause. Which index serves which query on PostgreSQL:
+What shows it is a comparison of that very member, also `as` another type of number, with `==`, `!=`, `<`, `<=`, `>` or `>=`, an `in`, or
+`is not null`, alone or joined by `&&`. Everything else keeps the clause:
+
+- A row without the value may pass a side of an `||` or of an `or where`, a condition under `!`, one with a `when`, and a `not in` of a list
+  parameter, which may be empty. It may pass the `on` of a `left join` too, which gives the row of the left without one of the right.
+- No such row passes the `on` of a `join`, a `like`, a `not in` of written values, or the comparison of a whole number with a type that it is
+  converted to, as a `Decimal`, but Goodb does not judge them.
+- A `where` before a `take` or a `pick` is not read for an `order by` after it, and a key that is an expression always has the clause.
+
+Which index serves which query on PostgreSQL:
 
 | The query | The index |
 | --- | --- |
-| Its `where` leaves the missing ones out | The usual one, as `index(shop_id, published_at desc, id desc)` declares it |
-| It keeps them, `ascending` or `descending` | One of your own migration, with `(published_at ASC NULLS FIRST)` or `(published_at DESC NULLS LAST)`, each of which also serves the other direction |
+| Its `where` shows, in one of the ways above, that the member is there | The usual one, as `index(shop_id, published_at desc, id desc)` declares it |
+| Any other, `ascending` or `descending`, also where no row without the value passes | One of your own migration, with `(published_at ASC NULLS FIRST)` or `(published_at DESC NULLS LAST)`, each of which also serves the other direction |
 
-Neither index serves the other query. Where the rows without a value are not wanted, write `is not null`.
+Neither index serves the other query. Where the rows without a value are not wanted, or are left out in a way that is not judged, write
+`is not null` in the `where`.
 
 ### Text
 

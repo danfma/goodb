@@ -64,6 +64,40 @@ public sealed class PresentKeyOrderConformanceTests
             Items.Where(x => x.Rank > 2).OrderByDescending(x => x.Rank).ThenBy(x => x.Id)
         );
 
+    // Unlike '!=' of C#, which a missing value meets.
+    [Test]
+    public async Task A_comparison_by_what_it_is_not_keeps_them_too() =>
+        await AssertSameAsync(
+            async session => await session.RankedOtherThan(3),
+            Items
+                .Where(x => x.Rank is not null && x.Rank != 3)
+                .OrderByDescending(x => x.Rank)
+                .ThenBy(x => x.Id)
+        );
+
+    [Test]
+    public async Task A_search_in_a_list_keeps_them_too()
+    {
+        await AssertSameAsync(
+            async session => await session.RankedIn([1, 3, 5]),
+            Items.Where(x => x.Rank is 1 or 3 or 5).OrderByDescending(x => x.Rank).ThenBy(x => x.Id)
+        );
+
+        await AssertSameAsync(
+            async session => await session.RankedInWritten(),
+            Items.Where(x => x.Rank is 1 or 3 or 5).OrderBy(x => x.Rank).ThenBy(x => x.Id)
+        );
+    }
+
+    [Test]
+    public async Task A_list_of_nothing_that_it_is_not_in_lets_them_pass()
+    {
+        var expected = Items.OrderByDescending(x => x.Rank).ThenBy(x => x.Id).ToList();
+
+        await Assert.That(expected[^1].Rank).IsNull();
+        await AssertSameAsync(async session => await session.RankedNotIn([]), expected);
+    }
+
     [Test]
     public async Task A_member_behind_a_reference_keeps_them_too() =>
         await AssertSameAsync(
