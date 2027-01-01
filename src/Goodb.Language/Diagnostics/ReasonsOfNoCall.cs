@@ -30,7 +30,11 @@ internal static class ReasonsOfNoCall
     public const string HeldByNoCommand =
         "a 'with' holds what a command gives; write the call where its value is used";
 
-    /// <summary>Of a function in a data statement of a migration, or alone in one (110).</summary>
+    /// <summary>Of a function that a data statement of a migration calls and nothing there declares (110).</summary>
+    public const string NotDeclaredInAMigration =
+        "write 'create function' before it if it gives a value, and call it in a 'sql' block if it gives nothing";
+
+    /// <summary>Of a function alone in a migration (110).</summary>
     public const string InAMigration = "a migration calls a function in a 'sql' block";
 
     /// <summary>Of a function alone in a query (110).</summary>

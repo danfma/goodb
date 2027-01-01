@@ -48,7 +48,6 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
   (`PlannedMutation.Terminal`), and the refreshes after it are `Following`. `SentRefresh` leaves it out of the batch on a database
   that keeps no rows of a view.
 - The driver counts -1 rows for a statement that PostgreSQL counts none of, which `ChangedRows` makes 0.
-
 - The call of a function that gives nothing (110) gives nothing either, and is always sent. It stays a statement of its own: PostgreSQL does not
   run it in a `WITH` that nobody reads, and in the `SELECT` of something else it reads the rows before it has the lock.
 - A lock that ends with the transaction is asked for by `RequireTransactionForLock` before the first statement of the unit, since a

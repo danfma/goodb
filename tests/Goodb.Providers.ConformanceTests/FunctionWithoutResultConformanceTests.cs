@@ -152,8 +152,8 @@ public sealed class FunctionWithoutResultConformanceTests
         await session.NoteTwice("b");
         await session.ChangedAmongCalls(1, 1);
 
-        var counts = log.Entries.Where(x => x.Properties.ContainsKey("Rows")).Select(x => x.Rows);
-        await Assert.That(log.Entries).IsNotEmpty();
+        var counts = log.Entries.Select(x => x.Rows).ToList();
+        await Assert.That(counts).IsNotEmpty();
         await Assert.That(counts.Where(x => x < 0)).IsEmpty();
     }
 

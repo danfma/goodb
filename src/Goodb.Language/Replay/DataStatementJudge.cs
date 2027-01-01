@@ -170,7 +170,7 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
             if (diagnostic.Descriptor == DiagnosticDescriptors.UnknownFunction)
             {
-                message += "; " + ReasonsOfNoCall.InAMigration;
+                message += "; " + ReasonsOfNoCall.NotDeclaredInAMigration;
             }
 
             Report(
