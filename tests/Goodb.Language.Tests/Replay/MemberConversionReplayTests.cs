@@ -19,6 +19,9 @@ public sealed class MemberConversionReplayTests
     private const string Change =
         "rename room_code to room; alter room: Room by (tenant_id shared, code)";
 
+    private const string ByAPart =
+        "alter room: Hall? by (code) }; create entity Hall { id: Int @primary; code: KEY }; alter entity Booking { VALUE";
+
     private const string WayBack = "rename room to room_code; alter room_code: String";
 
     // In the rules, HERE is what names the column of the member.
@@ -228,6 +231,53 @@ public sealed class MemberConversionReplayTests
         await Assert.That(said.Length == 0 ? "" : said[..6]).IsEqualTo(code);
     }
 
+    // #363: an entity that is there says what size the member has, also while the member waits for the key of it. KEY is that
+    // key, and VALUE the value that the member becomes again.
+    [Test]
+    [Arguments("alter room: Other?; VALUE", "String(20)", "String(5)", "ORM255")]
+    [Arguments("alter room: Other?; VALUE", "String(20)", "String(20)", "")]
+    [Arguments(
+        "keep room }; alter entity Booking { restore room: Other?; VALUE",
+        "String(20)",
+        "String(5)",
+        "ORM255"
+    )]
+    [Arguments(
+        "keep room }; alter entity Booking { restore room: Other?; VALUE",
+        "String(20)",
+        "String(20)",
+        ""
+    )]
+    [Arguments("alter room: Hall?; alter room: Other?; VALUE", "String(20)", "String(5)", "ORM255")]
+    [Arguments("alter room: Hall?; alter room: Other?; VALUE", "String", "String(5)", "ORM255")]
+    [Arguments("alter room: Hall?; alter room: Other?; VALUE", "String(5)", "String(5)", "")]
+    [Arguments(ByAPart, "String(20)", "String(5)", "ORM255")]
+    [Arguments(ByAPart, "String(20)", "String(20)", "")]
+    [Arguments(ByAPart, "String(5)", "String(5)", "")]
+    [Arguments(ByAPart, "Int", "String(5)", "")]
+    public async Task A_value_has_no_smaller_size_than_the_entity_that_it_referred_to(
+        string changes,
+        string key,
+        string size,
+        string code
+    )
+    {
+        const string text = " @postgres::column_type(\"text\")";
+        var typed = key == "Int" ? "" : text;
+
+        var before =
+            Booking($"id: Int @primary; room: String(20)?{text}", "", "")
+            + $"; create entity Other {{ code: {key} @primary{typed} }}";
+
+        var change = Altering(changes)
+            .Replace("KEY", $"{key}?{typed}")
+            .Replace("VALUE", $"alter room: {size}?{text}");
+
+        var said = Replayed.Said(before, change);
+
+        await Assert.That(said.Length == 0 ? "" : said[..6]).IsEqualTo(code);
+    }
+
     // The new declaration says what the member is: nothing is left of what waited for the entity.
     [Test]
     public async Task An_entity_that_is_declared_anew_leaves_no_member_waiting()
@@ -319,6 +369,34 @@ public sealed class MemberConversionReplayTests
         );
 
         await Assert.That(said).IsEqualTo("");
+    }
+
+    // #363: the table that is kept has the columns of the key that there was, and so has the former name of its index.
+    [Test]
+    public async Task An_index_of_a_kept_entity_is_removed_by_the_former_name_that_it_had()
+    {
+        const string desk = "; create entity Desk { a: Int; b: Int; rules { primary(a, b) } }";
+        const string run = " } run { sql { SELECT 1 } }; ";
+
+        var before =
+            Booking("id: Int @primary; owner: Room; desk: Desk", "index(owner.id, desk.a)", "")
+            + desk;
+
+        var change =
+            Altering("alter owner: Int")
+            + "; keep entity Booking; "
+            + "declare { alter entity Desk { remove primary(a, b); add primary(a) }"
+            + run
+            + "declare { alter entity Desk { remove primary(a); add primary(b) }"
+            + run
+            + "declare { restore entity Booking; "
+            + "alter entity Booking { remove index(name: \"booking_owner_id_desk_a_idx\") }"
+            + run;
+
+        await Assert.That(Replayed.Said(before, change)).IsEqualTo("");
+        await Assert
+            .That(Replayed.State(before, change).Modules[0].Entities.SelectMany(x => x.Indexes))
+            .IsEmpty();
     }
 
     // A file may take a rule away by the name that it had before the 'alter', and then has the rules that it says.

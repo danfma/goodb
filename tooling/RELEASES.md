@@ -17,6 +17,14 @@
   changes in the same migration, the comments stand **before** the external entity now: who followed them where they stood kept the reference with
   the type of the new key, over a column of the one before.
 
+### Migrations — a value that was a relation for a moment takes no smaller size unseen (#363)
+
+- A file written by hand could give a member a smaller size over a column that `@postgres::column_type("text")` fixes, when the member was a
+  relation for a moment in the same file, as in `restore room: Hall?; alter room: String(5)? …` over a key of `String(20)`. SQLite then
+  refused the longer rows, and PostgreSQL kept them under a member that says 5. It is `ORM255` now, as without the relation: write it with `declare`.
+- The size is held to the key of the entity that the member refers to, where that is there. A relation to an entity that comes later says no size,
+  so such a file is taken as before.
+
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 
 - Where this version writes other SQL for a converted file than the one that ran, as for a view whose sum is computed once (#369),

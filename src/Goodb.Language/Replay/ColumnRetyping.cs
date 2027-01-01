@@ -77,7 +77,7 @@ internal sealed class ColumnRetyping(ReplayedMigration migration, ReplayedEntity
 
     // A member takes no smaller size than it had, nor a first one (079). The column type does not say it where an
     // annotation replaces the size, and SQLite holds the size all the same.
-    private bool RefuseSmallerSize(
+    public bool RefuseSmallerSize(
         string member,
         HeldColumn? from,
         HeldColumn? to,

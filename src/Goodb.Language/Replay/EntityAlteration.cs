@@ -294,11 +294,53 @@ internal sealed class EntityAlteration
         return true;
     }
 
-    // Of a member that waits for the key of what comes later, the size is not asked, as where that key is judged.
-    private bool RefuseColumn(EntityModel model, string name, LocationInfo location) =>
-        _migration.LaterKeys.ContainsKey((_entity, name))
-            ? Retyping.RefuseType(name, ColumnOf(name), ColumnOf(model, name), location)
-            : Retyping.Refuse(name, ColumnOf(name), ColumnOf(model, name), location);
+    // A member that waits for the key of what comes later has the type of the value that it was. That value says no size,
+    // as where the key is judged: the entity that the member refers to by now does, if it is there.
+    private bool RefuseColumn(EntityModel model, string name, LocationInfo location)
+    {
+        var written = ColumnOf(model, name);
+
+        return Retyping.RefuseType(name, ColumnOf(name), written, location)
+            || Retyping.RefuseSmallerSize(name, SizedColumnOf(name), written, location);
+    }
+
+    private HeldColumn? SizedColumnOf(string name)
+    {
+        if (!_migration.LaterKeys.ContainsKey((_entity, name)))
+        {
+            return ColumnOf(name);
+        }
+
+        return Database.References.TargetOf(_entity, name) is not { } target ? null
+            : Database
+                .References.TargetsOf(_entity, Model)
+                .SharedProblemOf(
+                    Model,
+                    Model.References.First(x => x.Name == name),
+                    Database.Convention
+                )
+                is { HoldsColumns: false }
+                ? PartOfNoKeyYet(name, target)
+            : ColumnOfReference(Model, name, target);
+    }
+
+    // What 'by (…)' names may be there without being of a key, as an optional member is. Null where it is not there, or is
+    // of another type than the value: then nothing says what size the member has.
+    private HeldColumn? PartOfNoKeyYet(string name, ReplayedEntity target)
+    {
+        var own = Model
+            .References.First(x => x.Name == name)
+            .KeyParts.Where(x => !x.IsShared)
+            .Select(x => x.Part)
+            .ToList();
+
+        return
+            own.Count == 1
+            && target.Model.Properties.FirstOrDefault(x => x.Name == own[0]) is { } part
+            && ValueOf(name)?.Type == part.DslType
+            ? new HeldColumn(part.DslType, part.Size, part.ColumnType)
+            : null;
+    }
 
     private bool Restore(RestoreMember change)
     {
