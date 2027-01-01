@@ -24,7 +24,7 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "ec69353b5eba33e97559041f83ce7daa963692902d6ee196169ac3489be3873d",
+    "source": "59fadb38852613067b7bec93d62a7f9f51c7018380ec4baa850c3c636cb7426b",
     "code": "32b765761e86513a93ea0062dc497639013817cbc8f86553d1a1600a15f55ca4"
   },
   "guides/multi-tenancy.md": {
@@ -32,7 +32,7 @@
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
-    "source": "594ca9303ec4e199ad0a7cd28c64f97cb0041118d1d5095962d810d357ffd6de",
+    "source": "b960aab191307f29a102aaf1075d8abc05386264313a46edc7db7f34b1eabbba",
     "code": "a94384912e7ce4075e46818e993170dd0d005daf83a0c11606a834c947d40c13"
   },
   "guides/naming-and-generated-code.md": {
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "30e8c6707b8389f7032997862f9d8b1e73ba975b5001fd5c6a4dcddc12a96aa4",
+    "source": "1965c75ba1dfffd20e4e7fd11d78fb24ddef6f834331fe6e1e9060c0ea6b98dd",
     "code": "696c2a367bdd4a8004216f51a710ba546f488039a42462153bb736ba4d03116f"
   },
   "index.md": {
