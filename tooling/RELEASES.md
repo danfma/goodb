@@ -10,7 +10,8 @@
   still compared, and the next `mark --converted` does not ask again.
 - Without `--accept` it is refused as before (`ORM250`). The message has every statement that differs, of every such migration,
   tells them from those recorded without SQL, and gives one command that names all.
-- It runs nothing: a view, an index or a check made with the old SQL stays, and `status` tells whether it is what the schema says.
+- It runs nothing: a view, an index or a check made with the old SQL stays. `status` tells whether a view or an
+  index is what the schema says, and does not compare the condition of a check.
 
 ### Language — half of an optional reference is refused by the build (086, #116)
 

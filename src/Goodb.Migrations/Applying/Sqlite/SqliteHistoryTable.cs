@@ -179,7 +179,7 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
             )
             .ConfigureAwait(false);
 
-    public async ValueTask<bool> RehashAsync(
+    public async ValueTask<bool> RewriteRecordAsync(
         IDbSession session,
         string name,
         MigrationHash hash,

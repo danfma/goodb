@@ -34,7 +34,7 @@ internal interface IHistoryRecords
     /// Writes into the record of a migration another hash of its file, with the SQL of it where that is given, and nothing
     /// else; false when no record was written, as where a trigger keeps it.
     /// </summary>
-    ValueTask<bool> RehashAsync(
+    ValueTask<bool> RewriteRecordAsync(
         IDbSession session,
         string name,
         MigrationHash hash,

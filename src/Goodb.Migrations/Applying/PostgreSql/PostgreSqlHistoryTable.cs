@@ -258,7 +258,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
             )
             .ConfigureAwait(false);
 
-    public async ValueTask<bool> RehashAsync(
+    public async ValueTask<bool> RewriteRecordAsync(
         IDbSession session,
         string name,
         MigrationHash hash,

@@ -1259,11 +1259,13 @@ It refuses, and writes nothing, when:
   take it as it is by name: `--accept init,add_email`. The history still has no SQL of it, so the next
   `mark --converted` asks again;
 - the SQL of a file is not the one that ran: [look at the two, and accept it by name](#other-sql-in-this-version);
-- a rebuild cannot be reproduced on an empty database: a `sql` block fails there or needs what only your database has,
-  the database has an index or a trigger that no migration makes, or a column with a computed default was added to a
-  table with rows. A `VACUUM` in a `sql` block before the rebuild fails there too;
+- a rebuild cannot be reproduced on an empty database, as where a `sql` block fails there or needs what only your database
+  has. A `VACUUM` in a `sql` block before the rebuild fails there too. Where it runs and gives other SQL, because the
+  database has an index or a trigger that no migration makes, or a column with a computed default was added to a table
+  with rows, it is a difference as the one above;
 - a migration removes a constraint by its name and the SQL that ran does not show that `DROP CONSTRAINT` of that table:
-  it was not there, the table was rebuilt, or the line is new in the file.
+  it was not there, the table was rebuilt, or the line is new in the file. So is one of a constraint that no migration
+  makes, where SQLite needs the run on an empty database.
 
 `--accept` makes up for none of the others, and a name that needs no acceptance is an error.
 
@@ -1283,7 +1285,8 @@ The differences are shown again, and the history holds the SQL of this version f
 because they have no SQL, the command names them all: look at each before you run it.
 
 It runs nothing in the database. A view, an index or a check that was made with the old SQL stays as it is, and
-`goodb migration status` tells whether it is still what the schema says.
+`goodb migration status` tells whether a view or an index is still what the schema says. It does not compare the condition
+of a check.
 
 #### By Hand
 

@@ -127,6 +127,16 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
 
             if (isOfAnother || !isSame)
             {
+                // A record without the removal could never be proven again, as it would not show what the file removes.
+                if (UnshownRemovalOf(migration, LineEnds.AsLineFeeds(sql)) is { } name)
+                {
+                    return Refused(
+                        $"Nothing was recorded: {migration.File.Label} removes the constraint \"{name}\" by its name, which "
+                            + "no migration makes, so a run on an empty database does not show that removal. Look at "
+                            + "what changed in the file, and record it by hand."
+                    );
+                }
+
                 differing.Add(DifferingFrom(record.Sql, migration, sql, showsAll: isOfAnother));
             }
         }

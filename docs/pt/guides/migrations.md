@@ -1295,11 +1295,13 @@ Ele recusa, e não grava nada, quando:
   aceite-a como está, pelo nome: `--accept init,add_email`. O histórico continua sem o SQL dela, então o próximo
   `mark --converted` pergunta de novo;
 - o SQL de um arquivo não é o que rodou: [olhe os dois, e aceite-a pelo nome](#outro-sql-nesta-versão);
-- uma reconstrução não pode ser reproduzida em um banco vazio: um bloco `sql` falha ali ou precisa do que só o seu banco
-  tem, o banco tem um índice ou um trigger que nenhuma migration cria, ou uma coluna com um default calculado foi
-  acrescentada a uma tabela com linhas. Um `VACUUM` em um bloco `sql` antes da reconstrução também falha ali;
+- uma reconstrução não pode ser reproduzida em um banco vazio, como quando um bloco `sql` falha ali ou precisa do que só o
+  seu banco tem. Um `VACUUM` em um bloco `sql` antes da reconstrução também falha ali. Onde ela roda e dá outro SQL,
+  porque o banco tem um índice ou um trigger que nenhuma migration cria, ou porque uma coluna com um default calculado foi
+  acrescentada a uma tabela com linhas, é uma diferença como a de cima;
 - uma migration remove uma constraint pelo nome e o SQL que rodou não mostra aquele `DROP CONSTRAINT` daquela tabela: ela
-  não estava lá, a tabela foi reconstruída, ou a linha é nova no arquivo.
+  não estava lá, a tabela foi reconstruída, ou a linha é nova no arquivo. Também a de uma constraint que nenhuma
+  migration cria, onde o SQLite precisa da execução em um banco vazio.
 
 O `--accept` não resolve nenhum dos outros casos, e um nome que não precisa ser aceito é um erro.
 
@@ -1319,7 +1321,7 @@ diferenças são mostradas de novo, e o histórico guarda o SQL desta versão da
 precisam, por isso ou por não terem SQL, o comando cita todas: olhe cada uma antes de executá-lo.
 
 Ele não executa nada no banco. Uma view, um índice ou um check feito com o SQL antigo fica como está, e
-`goodb migration status` diz se ele ainda é o que o schema diz.
+`goodb migration status` diz se uma view ou um índice ainda é o que o schema diz. Ele não compara a condição de um check.
 
 #### À mão
 

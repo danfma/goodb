@@ -130,7 +130,7 @@ internal sealed class ConvertedMigrationRecorder(
             comparison.Differing
         );
 
-        var needless = taken.FirstOrDefault(x => !toAccept.Names.Any(y => y == x.Name));
+        var needless = taken.FirstOrDefault(x => !toAccept.IsOf(x.Name));
 
         if (needless.Said is not null)
         {
@@ -180,7 +180,8 @@ internal sealed class ConvertedMigrationRecorder(
             $"{NothingRan}, and the SQL that the history holds of "
                 + $"{string.Join(", ", differing.Select(x => x.File.Label))}: it is that of the file now.",
             "A view, an index or a check that was made with the SQL of before stays as it is: 'goodb migration status' "
-                + "tells whether it is still what the schema says.",
+                + "tells whether a view or an index is still what the schema says, and does not compare the condition of a "
+                + "check.",
         ];
 
     private MigrationRefusal? WithoutFile(IReadOnlyList<HistoryRecord> records) =>
@@ -204,7 +205,7 @@ internal sealed class ConvertedMigrationRecorder(
             var name = file.FileName.Name;
 
             var isWritten = await history
-                .RehashAsync(
+                .RewriteRecordAsync(
                     session,
                     name.Value,
                     file.Hash,

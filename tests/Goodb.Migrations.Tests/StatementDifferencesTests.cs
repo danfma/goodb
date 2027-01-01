@@ -28,4 +28,19 @@ public sealed class StatementDifferencesTests
 
         await Assert.That(string.Join(' ', said)).IsEqualTo(expected);
     }
+
+    [Test]
+    public async Task Too_many_to_be_paired_are_given_whole_between_what_both_have()
+    {
+        var applied = string.Concat(Enumerable.Range(0, 2100).Select(x => $"A{x};\n"));
+        var ofFile = applied.Replace("A", "B", StringComparison.Ordinal);
+
+        var difference = StatementDifferences
+            .Between($"First;\n{applied}Last;", $"First;\n{ofFile}Last;")
+            .Single();
+
+        await Assert.That(difference.Applied).Count().IsEqualTo(2100);
+        await Assert.That(difference.Applied[0]).IsEqualTo("A0");
+        await Assert.That(difference.OfFile[^1]).IsEqualTo("B2099");
+    }
 }

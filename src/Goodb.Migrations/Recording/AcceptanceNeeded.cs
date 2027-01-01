@@ -15,8 +15,11 @@ internal sealed class AcceptanceNeeded(
     IReadOnlyList<DifferingSql> differing
 )
 {
-    public IEnumerable<MigrationName> Names =>
+    private IEnumerable<MigrationName> Names =>
         withoutSql.Concat(differing.Select(x => x.File.Name));
+
+    /// <summary>Whether that migration is one of them.</summary>
+    public bool IsOf(MigrationName? name) => Names.Any(x => x == name);
 
     /// <summary>
     /// What is left to accept, each kind with what there is to look at, and the one command that accepts all; or null.
@@ -37,15 +40,20 @@ internal sealed class AcceptanceNeeded(
         {
             said.Add(
                 "These were recorded without SQL, by 'mark' or 'baseline', so nothing shows that their files changed "
-                    + $"nothing: {string.Join(", ", unproven)}."
+                    + $"nothing: {string.Join(", ", unproven)}. Look at what changed in them."
             );
         }
 
         said.AddRange(different.Select(x => x.Shown));
 
+        if (different.Count > 0)
+        {
+            said.Add("This version of Goodb may write other SQL for the same file.");
+        }
+
         said.Add(
             "A converted file changes nothing: where one has a change of yours, restore it, and write a new migration. "
-                + "Where it has none, and only this version of Goodb writes other SQL, take it as it is with "
+                + "Where none has, take them as they are, by name, with "
                 + $"'goodb migration mark --converted --accept {string.Join(",", Names)}', which runs nothing."
         );
 

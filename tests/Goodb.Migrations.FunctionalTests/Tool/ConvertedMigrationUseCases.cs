@@ -112,6 +112,7 @@ public sealed class ConvertedMigrationUseCases
 
         const string WithView =
             Schema + "\n\nview Listed {\n  from i in Item\n  select { i.id }\n}\n";
+
         const string WithRegion = WithView + "\nentity Region {\n  id: Int @primary\n}\n";
         const string Older = "SELECT 'goodb migration apply'";
 

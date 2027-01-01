@@ -472,6 +472,7 @@ public sealed class SqliteConvertedMigrationTests
     {
         var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(ThreeFiles);
+
         foreach (var name in names)
         {
             await database.ExecuteAsync(
@@ -619,6 +620,7 @@ public sealed class SqliteConvertedMigrationTests
 
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(string.Join('\n', report.Notes)).Contains(shown);
+
         await Assert
             .That(string.Join('\n', await database.RecordedSqlAsync()))
             .DoesNotContain(shown);
@@ -643,6 +645,30 @@ public sealed class SqliteConvertedMigrationTests
         var report = await Recorder(database, Converted(applied)).MarkConvertedAsync(["m3"]);
 
         await Assert.That(report.Refusal!.Message).Contains("could not be compared");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    // The run on an empty database drops nothing there, so what it writes would be refused by the next conversion.
+    [Test]
+    public async Task A_removal_of_a_constraint_that_no_migration_made_is_not_accepted()
+    {
+        string[] applied = [First, "alter entity Item { remove constraint \"by_hand\" }"];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First);
+
+        await database.ExecuteAsync(
+            "ALTER TABLE \"app.item\" ADD CONSTRAINT \"by_hand\" CHECK (id > 0)"
+        );
+
+        await database.AppliesAsync(applied);
+        var before = await database.RowsAsync(History);
+        await Assert.That(before[1]).Contains("DROP CONSTRAINT \"by_hand\"");
+
+        var report = await Recorder(database, Converted(applied)).MarkConvertedAsync(["m2"]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("which no migration makes");
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
     }
 }
