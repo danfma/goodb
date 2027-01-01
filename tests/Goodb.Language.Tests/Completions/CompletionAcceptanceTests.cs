@@ -78,6 +78,10 @@ public sealed partial class CompletionAcceptanceTests
         "of an optional member could not tell",
         "is not a method",
         "a parameter, a literal or a 'with' binding of that type",
+        // ORM065: an instant is offered where a date or a time is taken, as it begins '(at in zone tz).date', and so is the
+        // local one, which begins 'local.date' (109).
+        "argument, not a DateTime; write '(",
+        "argument, not a LocalDateTime; write '.",
         // As the key of an item of a map, where a function of another type is offered too.
         "cannot be compared with a value of type",
     ];
