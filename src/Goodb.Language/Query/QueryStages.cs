@@ -40,6 +40,9 @@ internal sealed class Stage(int number)
 
     public List<SqlJoin> OrderJoins { get; set; } = [];
 
+    /// <summary>What the page of this stage begins after (122), or null where it begins with the first row.</summary>
+    public PagePosition? Position { get; set; }
+
     public SqlLimit? Take { get; set; }
 
     public SqlLimit? Skip { get; set; }

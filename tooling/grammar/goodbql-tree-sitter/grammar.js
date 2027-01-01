@@ -618,8 +618,14 @@ module.exports = grammar({
       'order', 'by',
       $.order_term,
       repeat(seq(',', $.order_term)),
+      optional($.when_clause),
     ),
-    order_term: $ => seq($.expression, optional(choice('ascending', 'descending'))),
+    // `after <value>`: the value of this key in the row that the page begins after (122).
+    order_term: $ => seq(
+      $.expression,
+      optional(choice('ascending', 'descending')),
+      optional(seq('after', $.expression)),
+    ),
 
     insert_statement: $ => seq(
       'insert',

@@ -2077,6 +2077,18 @@
           }
         },
         {
+          "comment": "The row that a page begins after (122): `order by <key> after <value>`.",
+          "match": "(?<![.:])(?<!\\bby\\s)(?<!,\\s)\\b(after)\\s+(?!(?:from|where|let|join|left|order|group|skip|take|pick|select|set|when|in|is|not|like|as|to|on|by|for|into|if|else|returning|ascending|descending|per)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(:])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
           "comment": "The first rows of each key (094): `pick <n> per <key>, …`.",
           "match": "\\b(pick)\\s+(?:([0-9]+)|([A-Za-z_][A-Za-z0-9_]*))\\s+(per)\\b(?:\\s+(?!(?:not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|:)))?",
           "captures": {

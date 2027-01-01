@@ -77,6 +77,7 @@
   "order"
   "ascending"
   "descending"
+  "after"
   "take"
   "skip"
   "pick"

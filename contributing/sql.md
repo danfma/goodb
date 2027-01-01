@@ -168,5 +168,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - A column whose nulls are the same (101) is compared by `SameKeyValueExpr`, whose form in each database is the one that uses
   the index. PostgreSQL uses it for `a = b OR (a IS NULL AND b IS NULL)` in a `WHERE`, not in the `ON` of a join, so a list
   asks it in a `LATERAL`. `IS NOT DISTINCT FROM` uses none, and has no hash: `ARRAY[a] = ARRAY[b]` has one.
+- A position of a page (`PagePosition`, [122](../specs/122-page-after-a-row/spec.md)) is a comparison of rows where its keys go one way.
+  PostgreSQL seeks it in an index. SQLite seeks it by bare columns alone: where the first key has a collation, as each
+  `Decimal`, or is computed, it scans the index, so the renderer bounds that key by itself too. With directions that differ, the bound
+  and the `OR` are two conditions of the `WHERE`, since a `Decimal` inside one condition is isolated in a subquery.
 - Prove a change on both databases: a test in `tests/Goodb.Providers.ConformanceTests` runs on the two
   ([testing](testing.md)).

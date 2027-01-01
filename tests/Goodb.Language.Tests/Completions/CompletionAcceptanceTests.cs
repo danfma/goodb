@@ -82,6 +82,8 @@ public sealed partial class CompletionAcceptanceTests
         "is a collection",
         "is a list",
         "is optional",
+        // ORM065: 'take size' is right with the 'when size' that follows it.
+        "a page has no missing bound",
         // ORM150: the same member is right in braces, as 'returning { t.seen }'.
         "of an optional member could not tell",
         "is not a method",

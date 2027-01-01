@@ -38,6 +38,7 @@ public sealed class NameIndexRepositoryTests
         "external",
         "ascending",
         "descending",
+        "after",
         "desc",
         "skip",
         "take",

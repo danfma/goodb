@@ -1669,10 +1669,27 @@ internal sealed partial class UnitParser
     private bool ParseOrder(BlockBody body)
     {
         StartClause("order by", body);
+        var first = _pos;
         _pos++;
         var terms = new List<OrderTerm>();
-        ParseOrderBy(terms);
-        body.Clauses.Add(new OrderClause(new EquatableArray<OrderTerm>([.. terms])));
+        ParseOrderBy(terms, takesPosition: true);
+
+        var clause = new OrderClause(new EquatableArray<OrderTerm>([.. terms]))
+        {
+            Text = TextBetween(first, _pos - 1),
+        };
+
+        if (clause.HasPosition && ParseWhenOfPosition(first) is var guards)
+        {
+            if (guards is null)
+            {
+                return false;
+            }
+
+            clause = clause with { When = new EquatableArray<ParameterExpression>([.. guards]) };
+        }
+
+        body.Clauses.Add(clause);
 
         return true;
     }
@@ -4628,8 +4645,8 @@ internal sealed partial class UnitParser
         }
     }
 
-    // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
-    private void ParseOrderBy(List<OrderTerm> terms)
+    // order by := 'order' 'by' term (',' term)* ; term := member ('ascending'|'descending')? ('after' value)?
+    private void ParseOrderBy(List<OrderTerm> terms, bool takesPosition = false)
     {
         if (!ExpectKeyword("by"))
         {
@@ -4658,7 +4675,24 @@ internal sealed partial class UnitParser
                 _pos++;
             }
 
-            terms.Add(new OrderTerm(key, descending));
+            if (takesPosition)
+            {
+                ExpectAtCursor(AfterWord);
+            }
+
+            var after = (Expression?)null;
+
+            if (IsKeyword(AfterWord) && !ParseAfter(takesPosition, out after))
+            {
+                break;
+            }
+
+            terms.Add(new OrderTerm(key, descending) { After = after });
+
+            if (after is not null && IsKeyword("when") && RefuseWhenBeforeAnotherKey())
+            {
+                break;
+            }
 
             if (Current.Kind == TokenKind.Comma)
             {

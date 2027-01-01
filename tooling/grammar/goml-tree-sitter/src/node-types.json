@@ -1748,6 +1748,10 @@
         {
           "type": "order_term",
           "named": true
+        },
+        {
+          "type": "when_clause",
+          "named": true
         }
       ]
     }
@@ -1757,7 +1761,7 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
@@ -2989,6 +2993,10 @@
   },
   {
     "type": "adopt",
+    "named": false
+  },
+  {
+    "type": "after",
     "named": false
   },
   {
