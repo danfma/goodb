@@ -142,6 +142,18 @@ public sealed class CompletionPlaceTests
             "length,now"
         );
         yield return (
+            "query q(tz: String, at: DateTime, wall: LocalDateTime, day: Date, hour: Time) { select { x = datetime(~, hour, tz) } }",
+            "day",
+            "day,at,wall",
+            "tz,hour,length"
+        );
+        yield return (
+            "query q(tz: String, at: DateTime, day: Date, hour: Time) { select { x = std.datetime(day, hour, ~) } }",
+            "tz",
+            "tz,lower",
+            "at,day,hour,now"
+        );
+        yield return (
             "query q() { from o in Order where ~ select o }",
             "count",
             "count,any,all,sum,average,min,max",

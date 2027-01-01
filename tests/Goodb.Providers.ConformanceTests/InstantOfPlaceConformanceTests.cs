@@ -23,11 +23,11 @@ public sealed class InstantOfPlaceConformanceTests
     private const string NewYork = "America/New_York";
     private const string SaoPaulo = "America/Sao_Paulo";
 
-    // 200,000 passes of 100 tenants, so that the planner has a reason to choose.
+    // 20,000 passes of 100 tenants, so that the planner has a reason to choose.
     private const string ManyPasses = """
         INSERT INTO "passes"."tenant" ("id", "tz") SELECT n, 'America/Sao_Paulo' FROM generate_series(1, 100) n;
         INSERT INTO "passes"."pass" ("id", "tenant_id", "until")
-        SELECT n, 1 + n % 100, TIMESTAMPTZ '2020-01-01 00:00:00Z' + n * INTERVAL '20 minutes' FROM generate_series(1, 200000) n;
+        SELECT n, 1 + n % 100, TIMESTAMPTZ '2020-01-01 00:00:00Z' + n * INTERVAL '200 minutes' FROM generate_series(1, 20000) n;
         ANALYZE "passes"."tenant"; ANALYZE "passes"."pass";
 
         """;

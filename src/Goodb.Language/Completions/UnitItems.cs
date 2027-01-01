@@ -203,7 +203,12 @@ internal static class UnitItems
     private static bool IsTakenAs(string taken, string? given) =>
         given is null or "Bool"
         || !TypeMap.TryMap(given, out _)
-        || taken.Split([" | "], System.StringSplitOptions.None).Contains(given);
+        || taken.Split([" | "], System.StringSplitOptions.None).Contains(given)
+        || HasPartOf(taken, given);
+
+    // A member gives the type: the day of 'local.date' and of '(at in zone tz).date' (109).
+    private static bool HasPartOf(string taken, string given) =>
+        taken is "Date" or "Time" && given is "DateTime" or "LocalDateTime";
 
     // What the session gives, which is never missing.
     private static IEnumerable<Completion> SessionValues(

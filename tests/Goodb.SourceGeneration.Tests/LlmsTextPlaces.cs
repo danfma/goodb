@@ -125,12 +125,7 @@ internal static class LlmsTextPlaces
             ],
             ["`where (k.until in zone tz).date >= day` — for an end that is exclusive"] =
             [
-                new(
-                    GoodbQl(
-                        "query q(tz: String, day: Date) { from k in Booking $ select k }"
-                    ).Wrong,
-                    GoodbQl("query q(begins: DateTime) { from k in Booking $ select k }").Right
-                ),
+                Units("query q(tz: String, day: Date) { from k in Booking $ select k }"),
             ],
 
             // Mistakes that the build tells.

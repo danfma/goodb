@@ -65,6 +65,8 @@ public sealed partial class CompletionAcceptanceTests
         // ORM132: in a check, where the same member begins a comparison.
         "not a condition; compare it with",
         "is a row",
+        // ORM143: in an aggregate, where a collection is taken and a path through a reference begins with it.
+        "is one row, not a collection",
         "is a record, which is no value; write one of its members",
         // ORM687: a query of a source selects 'r.holder.id', which begins with the reference that is offered.
         "is the key of a reference; select a part of it",

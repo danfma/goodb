@@ -83,6 +83,7 @@ public sealed class CompletionRepositoryTests
                     || IsDeclaration(name, file.Path)
                     || IsInQuotes(file.Text, name.Location.TextSpan.Start)
                     || IsModuleOfType(file, name)
+                    || IsConditionOfAnArgument(name, file.Text)
                 )
                 {
                     continue;
@@ -167,6 +168,39 @@ public sealed class CompletionRepositoryTests
             && end + 1 < file.Text.Length
             && file.Text[end] == '.'
             && char.IsUpper(file.Text[end + 1]);
+    }
+
+    // An argument is offered what gives its type (105), and not what a choice there has as its condition:
+    // 'lower(ends_with(a, b) ? a : b)'.
+    private static bool IsConditionOfAnArgument(Name name, string text)
+    {
+        var span = name.Location.TextSpan;
+
+        if (
+            name.Kind != NameKind.Function
+            || !text[..span.Start].TrimEnd().EndsWith(',')
+            || text[span.End] != '('
+        )
+        {
+            return false;
+        }
+
+        var end = span.End;
+        var depth = 0;
+
+        do
+        {
+            depth += text[end] switch
+            {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+
+            end++;
+        } while (depth > 0 && end < text.Length);
+
+        return text[end..].TrimStart().StartsWith("? ", StringComparison.Ordinal);
     }
 
     private static bool IsDeclaration(Name name, string path) =>

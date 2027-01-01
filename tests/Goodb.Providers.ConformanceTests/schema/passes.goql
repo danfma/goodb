@@ -97,7 +97,7 @@ query by_instant(tz: String) {
   from p in Probe
   group p by at = datetime(p.day, "00:00", tz) into g
   order by g.at
-  select { g.at; many = count(from p in g) }
+  select { g.at; many = count(g) }
 }
 
 mutation renew(tenant: Int, day: Date, time: Time, tz: String) {

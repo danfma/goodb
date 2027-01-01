@@ -3061,6 +3061,7 @@ create view SoldTo {
 
 // The instant of a date and a time of a place (109).
 create module passes
+create session home: String
 create entity Tenant { id: Int @primary; tz: String? }
 create
 entity Pass {
