@@ -1078,8 +1078,14 @@ alter entity Booking {
   regra tem o seu check, como em um schema.
 - **Linhas que já se sobrepõem** fazem o `apply` falhar (`ORM244`), com a query que lista os pares, e nada fica para trás. O
   `create` avisa disso. O PostgreSQL não aceita `NOT VALID` aqui.
-- **O `add` bloqueia a tabela para leituras e escritas** enquanto cria o índice. Esse tempo cresce com as linhas da tabela, e
-  é dezenas de vezes o de um `unique` sobre a mesma quantidade: experimente antes em uma cópia de uma tabela grande.
+- **O `add` bloqueia a tabela para leituras e escritas** enquanto cria o índice e verifica cada linha. Esse tempo cresce com
+  as linhas da tabela: experimente antes em uma cópia de uma tabela grande. **400 000 linhas levaram cerca de 12 segundos** no
+  PostgreSQL 17, e cerca de 10 no 18, enquanto um `unique` sobre duas colunas da mesma tabela levou um quarto de segundo. Era um
+  servidor com um processador de 2,7 GHz e a tabela em memória, com 1000 salas de 400 reservas cada e um `Uuid` no `per:`.
+- O PostgreSQL não tem `CONCURRENTLY` para ela, e 1 GB de `maintenance_work_mem` em vez de 64 MB deu o mesmo tempo. O que o
+  encurta é um `where:` que deixa linhas de fora: na mesma tabela, uma regra sobre as últimas 40 000 linhas levou 1,1 segundo.
+  Ela então vale só para essas linhas, por isso deixe de fora só o que ninguém mais grava, como reservas que já terminaram há
+  muito tempo.
 - Um membro, uma referência ou uma entidade que muda de nome mantém a regra, e um nome derivado acompanha. Antes que um
   membro dela seja removido ou mantido só no banco, o `create` escreve o `remove`.
 - Outro tipo para o início e o fim exige um `declare`, como qualquer tipo, e o `create` escreve o `remove` da regra antes dele

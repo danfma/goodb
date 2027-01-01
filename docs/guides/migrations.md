@@ -1040,8 +1040,13 @@ alter entity Booking {
   rule has its check, as in a schema.
 - **Rows that overlap already** make `apply` fail (`ORM244`), with the query that lists the pairs, and nothing is left behind.
   `create` warns of it. PostgreSQL takes no `NOT VALID` here.
-- **`add` locks the table for reads and writes** while it makes the index. That time grows with the rows of
-  the table, and is tens of times that of a `unique` over as many: try it on a copy of a large table first.
+- **`add` locks the table for reads and writes** while it makes the index and checks each row. That time grows with the rows of
+  the table: try it on a copy of a large table first. **400 000 rows took about 12 seconds** on PostgreSQL 17, and about 10 on 18, where a
+  `unique` over two columns of the same table took a quarter of one. It was a server with a processor of 2.7 GHz and the table in
+  memory, with 1000 rooms of 400 bookings each and a `Uuid` in `per:`.
+- PostgreSQL has no `CONCURRENTLY` for it, and 1 GB of `maintenance_work_mem` in place of 64 MB gave the same time. What shortens it is a `where:`
+  that leaves rows out: of the same table, a rule over the last 40 000 rows took 1.1 seconds. It then holds for those rows alone, so leave out
+  only what nobody writes any more, as bookings that are long over.
 - A renamed member, reference or entity keeps the rule, and a derived name follows. Before a member of it is dropped or kept,
   `create` writes the `remove`.
 - Another type of the start and the end takes a `declare`, as any type does, and `create` writes the `remove` of the rule
