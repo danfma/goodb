@@ -496,9 +496,11 @@ public sealed class ReferenceOutOfKeyMigrationTests
     public async Task A_reference_that_takes_another_column_has_the_type_of_the_wider_key()
     {
         await using var story = await Story.BeginAsync(RoomOfAnother, SqliteRoomOfAnother);
+
         await story.CreateAsync(
             "external " + OneKey + "entity Stay { id: Int @primary; room: Room }"
         );
+
         await FillStayAsync(story, hasSeats: false);
         await story.WidenRoomAsync("Long");
 
