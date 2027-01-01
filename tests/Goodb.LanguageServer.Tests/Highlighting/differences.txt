@@ -38,6 +38,8 @@ tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | m | variable.sp
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | t | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/stays.goql | freed | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/stored_member_rows.goql | most | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/stored_member_rows.goql | twice | variable.special | property
 
 # A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special
@@ -66,6 +68,7 @@ tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.speci
 # syntax it is indistinguishable from a 'let' collection.
 tests/Goodb.Providers.ConformanceTests/schema/combined.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/stored_member_rows.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special

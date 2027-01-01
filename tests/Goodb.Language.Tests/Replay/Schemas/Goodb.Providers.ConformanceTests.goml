@@ -3316,6 +3316,18 @@ create entity Shift {
   id: Int @primary; planned_at: LocalDateTime; moved_to: LocalDateTime?
   starts_at: LocalDateTime @stored(moved_to ?? planned_at) @unique
 }
+create entity Till { id: Int @primary }
+create entity Line {
+  id: Int @primary; till: Till; parent: Line?; amount: Int; discount: Int?; price: Decimal; note: String?
+  net: Int @stored(amount - (discount ?? 0)) @column("net_amount") @index
+  cost: Decimal @stored(price * (amount as Decimal))
+  size: String @stored(amount - (discount ?? 0) > 5 ? "big" : "small")
+  is_dear: Bool @stored(amount > 7)
+  label: String? @stored(note)
+}
+create entity PlainLine {
+  id: Int @primary; till: Till; parent: PlainLine?; amount: Int; discount: Int?; price: Decimal; note: String?
+}
 create module row_members
 create entity Client { first: String; last: String; id: Int @primary; city: String? }
 create entity Agent { first: String; last: String; id: Int @primary; city: String?; manager: Agent? }

@@ -79,6 +79,16 @@ internal static class KeptMembers
         };
     }
 
+    /// <summary>
+    /// The entity as the rows that a statement carries have it, which are the members of its type: a kept member is no column
+    /// of them, and is computed from them where it is read.
+    /// </summary>
+    public static CatalogEntity WithoutKeptColumns(this CatalogEntity entity) =>
+        entity with
+        {
+            Model = entity.Model with { KeptMembers = new EquatableArray<PropertyModel>([]) },
+        };
+
     private static bool IsColumn(PropertyModel member) => member.Kept is { Expression: not null };
 
     private static IndexModel OverColumns(IndexModel index, HashSet<string> kept)

@@ -1,0 +1,591 @@
+# Feature 116: the places where a statement carries the rows of an entity: what reads a member of them gives the same whether
+# the table keeps it, as `Line`, or not, as `PlainLine`. The units of the second half are those of the first.
+module stored_members
+
+# It gives what it is given, and no build knows that.
+function steady(value: Int): Int = "abs"
+
+entity Till {
+  id: Int @primary
+  lines: Set<Line>
+  plain_lines: Set<PlainLine>
+}
+
+entity Line {
+  id: Int @primary
+  till: Till
+  parent: Line?
+  parts: Set<Line>(owner: parent)
+  amount: Int
+  discount: Int?
+  price: Decimal
+  note: String?
+
+  rules {
+    index(net)
+  }
+}
+
+entity PlainLine {
+  id: Int @primary
+  till: Till
+  parent: PlainLine?
+  parts: Set<PlainLine>(owner: parent)
+  amount: Int
+  discount: Int?
+  price: Decimal
+  note: String?
+}
+
+record NewLine {
+  id: Int
+  till: Int
+  amount: Int
+  price: Decimal
+}
+
+extension Line {
+  net @stored @column("net_amount") { this.amount - (this.discount ?? 0) }
+  cost @stored { this.price * this.amount }
+  size: String @stored { this.net > 5 ? "big" : "small" }
+  is_dear @stored { this.amount > 7 }
+  label @stored { this.note }
+}
+
+extension PlainLine {
+  net { this.amount - (this.discount ?? 0) }
+  cost { this.price * this.amount }
+  size: String { this.net > 5 ? "big" : "small" }
+  is_dear { this.amount > 7 }
+  label { this.note }
+}
+
+mutation add_till(id: Int) {
+  insert Till t { t.id = id }
+}
+
+mutation add_line(id: Int, till: Int, parent: Int?, amount: Int, discount: Int?, price: Decimal, note: String?) {
+  insert Line l {
+    l.id = id
+    l.till.id = till
+    l.parent.id = parent
+    l.amount = amount
+    l.discount = discount
+    l.price = price
+    l.note = note
+  }
+}
+
+# Rows that the statement holds.
+
+query held_lines() {
+  let late = (from l in Line order by steady(l.id) descending take 3 select l)
+  from t in Till
+  order by t.id
+  select {
+    t.id
+    n = count(late)
+    net = sum(from x in late select x.net)
+    dearest = max(from x in late where x.net > 1 select x.cost)
+    big = count(from x in late where x.size == "big")
+    sizes = count(from x in late select distinct x.size)
+    any_dear = any(from x in late where x.is_dear)
+    labels = count(from x in late where x.label is not null)
+    of_parents = sum(from x in late where x.parent is not null select x.parent.net)
+  }
+}
+
+query held_distinct_lines() {
+  let late = (from l in Line where steady(l.id) > 1 select distinct l)
+  from t in Till
+  order by t.id
+  select { t.id; n = count(late); net = sum(from x in late select x.net) }
+}
+
+query held_lines_of_each() {
+  from t in Till
+  let late = (from l in t.lines order by steady(l.id) descending take 2 select l)
+  order by t.id
+  select {
+    t.id
+    n = count(late)
+    net = sum(from x in late select x.net)
+    dearest = max(from x in late where x.net > 1 select x.cost)
+    big = count(from x in late where x.size == "big")
+    sizes = count(from x in late select distinct x.size)
+    any_dear = any(from x in late where x.is_dear)
+    labels = count(from x in late where x.label is not null)
+    of_parents = sum(from x in late where x.parent is not null select x.parent.net)
+  }
+}
+
+query held_lines_of_each_in_a_condition(least: Int) {
+  from t in Till
+  let late = (from l in Line where l.till.id == t.id && steady(l.id) > 0 select l)
+  where any(from x in late where x.net >= least) && count(late) > 1
+  order by t.id
+  select { t.id; net = sum(from x in late select x.net) }
+}
+
+query held_lines_within() {
+  from t in Till
+  order by t.id
+  select {
+    t.id
+    rows = (
+      let late = (from l in Line order by steady(l.id) descending take 2 select l)
+      from p in t.lines
+      order by p.id
+      select { p.id; n = count(late); net = sum(from x in late where x.id != p.id select x.net + p.net) }
+    )
+  }
+}
+
+query held_lines_by_a_held_one() {
+  let late = (from l in Line order by steady(l.id) descending take 3 select l)
+  let most = max(from x in late where steady(x.id) > 0 select x.net)
+  from t in Till
+  order by t.id
+  select { t.id; most; n = count(from x in late where x.net < most) }
+}
+
+query held_lines_in_one_row() {
+  let late = (from l in Line order by steady(l.id) descending take 3 select l)
+  select { n = count(late); net = sum(from x in late select x.net) }
+}
+
+# Rows that a part of the query chooses first.
+
+query picked_lines() {
+  from l in Line
+  order by l.net descending, l.id
+  pick 1 per l.till.id
+  order by l.net
+  select { l.id; l.net; l.size; of_parent = l.parent.net }
+}
+
+query picked_by_size() {
+  from l in Line
+  order by l.net descending, l.id
+  pick 1 per l.size
+  order by l.id
+  select { l.id; l.net }
+}
+
+query paged_lines() {
+  from l in Line
+  order by l.amount descending, l.id
+  take 4
+  where l.net > 1
+  let twice = l.net * 2
+  order by l.net descending, l.id
+  take 3
+  select { l.id; l.net; twice; parts = (from x in l.parts order by x.net, x.id select { x.id; x.net }) }
+}
+
+query paged_whole_lines() {
+  from l in Line
+  order by l.net descending, l.id
+  take 3
+  select l
+}
+
+query locked_lines() {
+  from l in Line
+  where l.net > 1
+  order by l.net, l.id
+  take 2
+  for update skip locked
+  select l
+}
+
+query layered_lines() {
+  from t in Till
+  let first = (from l in t.lines order by l.id take 2 select l)
+  let apart = (from l in t.lines order by l.net, l.id skip 1 select l)
+  order by t.id
+  select {
+    t.id
+    first = sum(from x in first select x.net)
+    apart = sum(from x in apart where x.net > 1 select x.net)
+    nets = count(from l in t.lines select distinct l.net)
+  }
+}
+
+query combined_lines() {
+  from e in (
+    from l in Line where l.net > 2 select { l.id; l.net; l.size }
+  ) also (
+    from l in Line order by l.net, l.id take 2 select { l.id; l.net; l.size }
+  )
+  order by e.net descending, e.id
+  select e
+}
+
+query one_source_lines() {
+  from e in (from l in Line order by l.net, l.id take 3 select { l.id; l.net; l.cost })
+  where e.net > 0
+  order by e.id
+  select e
+}
+
+query joined_lines() {
+  from t in Till
+  left join l in Line on l.till.id == t.id && l.net > 2
+  order by t.id, l?.net, l?.id
+  take 5
+  select { t.id; line = l?.id; net = l?.net; size = l?.size; of_parent = l?.parent.net }
+}
+
+query grouped_lines() {
+  from l in Line
+  let net = l.net
+  group l by till = l.till.id into g
+  where sum(from x in g select x.net) > 0
+  order by g.till
+  select {
+    g.till
+    n = count(g)
+    net = sum(from x in g where x.net > 1 select x.net)
+    most = max(from x in g select x.cost)
+    sizes = count(from x in g select distinct x.size)
+  }
+}
+
+query grouped_lines_by_net() {
+  from l in Line
+  group { l.amount; l.net } by size = l.size into g
+  order by g.size
+  select { g.size; net = sum(from x in g select x.net) }
+}
+
+query grouped_lines_of_parents() {
+  from l in Line
+  where l.parent is not null
+  group l by of_parent = l.parent.net into g
+  order by g.of_parent
+  select { g.of_parent; n = count(g); net = sum(from x in g select x.net) }
+}
+
+query one_line(id: Int) {
+  from l in Line
+  where l.id == id
+  select one { l.id; l.net; l.cost; l.size; l.is_dear; l.label }
+}
+
+query line_shapes() {
+  from l in Line
+  order by l.id
+  select l { id; net; parent: { id; net; is_dear }; parts: { id; size } }
+}
+
+query lines_over(net: Int?) {
+  from l in Line
+  where l.net > net when net
+  order by l.id
+  select { l.id }
+}
+
+# Rows that a mutation chooses, writes and gives.
+
+mutation raise_first_lines(count: Int) {
+  update Line l
+  where l.net > 0
+  order by l.net descending, l.id
+  take count
+  set { l.amount = l.net + 1; l.note = l.size }
+  returning l
+}
+
+mutation raise_lines_by_others() {
+  update Line l
+  where l.net > 0 && any(from x in Line where x.parent.id == l.id && x.net < l.net)
+  set { l.amount = max(from x in Line where x.till.id == l.till.id select x.net) ?? 0 }
+  returning l.id
+}
+
+mutation drop_lines(least: Int) {
+  delete Line l
+  where l.net < least && l.parent.net > l.net
+  returning l
+}
+
+mutation put_line(id: Int, till: Int, amount: Int, price: Decimal) {
+  insert Line l matched by l.id { l.id = id; l.till.id = till; l.amount = amount; l.price = price }
+  else update if l.net > 2 { l.amount = l.amount + l.net; l.discount = l.net }
+  returning l
+}
+
+mutation put_lines(rows: List<NewLine>) {
+  insert Line l from row in rows matched by l.id { l.id = row.id; l.till.id = row.till; l.amount = row.amount; l.price = row.price }
+  else update if l.net > 2 { l.amount = row.amount + l.net }
+  returning l
+  order by row
+}
+
+mutation put_or_add_line(id: Int, till: Int, more: Int, price: Decimal) {
+  update Line l matched by l.id == id { l.amount = l.net + more }
+  else insert { l.till.id = till; l.amount = more; l.price = price }
+  returning l
+}
+
+# The same over the table without its columns.
+
+mutation add_plain_line(id: Int, till: Int, parent: Int?, amount: Int, discount: Int?, price: Decimal, note: String?) {
+  insert PlainLine l {
+    l.id = id
+    l.till.id = till
+    l.parent.id = parent
+    l.amount = amount
+    l.discount = discount
+    l.price = price
+    l.note = note
+  }
+}
+
+query held_plain_lines() {
+  let late = (from l in PlainLine order by steady(l.id) descending take 3 select l)
+  from t in Till
+  order by t.id
+  select {
+    t.id
+    n = count(late)
+    net = sum(from x in late select x.net)
+    dearest = max(from x in late where x.net > 1 select x.cost)
+    big = count(from x in late where x.size == "big")
+    sizes = count(from x in late select distinct x.size)
+    any_dear = any(from x in late where x.is_dear)
+    labels = count(from x in late where x.label is not null)
+    of_parents = sum(from x in late where x.parent is not null select x.parent.net)
+  }
+}
+
+query held_distinct_plain_lines() {
+  let late = (from l in PlainLine where steady(l.id) > 1 select distinct l)
+  from t in Till
+  order by t.id
+  select { t.id; n = count(late); net = sum(from x in late select x.net) }
+}
+
+query held_plain_lines_of_each() {
+  from t in Till
+  let late = (from l in t.plain_lines order by steady(l.id) descending take 2 select l)
+  order by t.id
+  select {
+    t.id
+    n = count(late)
+    net = sum(from x in late select x.net)
+    dearest = max(from x in late where x.net > 1 select x.cost)
+    big = count(from x in late where x.size == "big")
+    sizes = count(from x in late select distinct x.size)
+    any_dear = any(from x in late where x.is_dear)
+    labels = count(from x in late where x.label is not null)
+    of_parents = sum(from x in late where x.parent is not null select x.parent.net)
+  }
+}
+
+query held_plain_lines_of_each_in_a_condition(least: Int) {
+  from t in Till
+  let late = (from l in PlainLine where l.till.id == t.id && steady(l.id) > 0 select l)
+  where any(from x in late where x.net >= least) && count(late) > 1
+  order by t.id
+  select { t.id; net = sum(from x in late select x.net) }
+}
+
+query held_plain_lines_within() {
+  from t in Till
+  order by t.id
+  select {
+    t.id
+    rows = (
+      let late = (from l in PlainLine order by steady(l.id) descending take 2 select l)
+      from p in t.plain_lines
+      order by p.id
+      select { p.id; n = count(late); net = sum(from x in late where x.id != p.id select x.net + p.net) }
+    )
+  }
+}
+
+query held_plain_lines_by_a_held_one() {
+  let late = (from l in PlainLine order by steady(l.id) descending take 3 select l)
+  let most = max(from x in late where steady(x.id) > 0 select x.net)
+  from t in Till
+  order by t.id
+  select { t.id; most; n = count(from x in late where x.net < most) }
+}
+
+query held_plain_lines_in_one_row() {
+  let late = (from l in PlainLine order by steady(l.id) descending take 3 select l)
+  select { n = count(late); net = sum(from x in late select x.net) }
+}
+
+query picked_plain_lines() {
+  from l in PlainLine
+  order by l.net descending, l.id
+  pick 1 per l.till.id
+  order by l.net
+  select { l.id; l.net; l.size; of_parent = l.parent.net }
+}
+
+query picked_plain_by_size() {
+  from l in PlainLine
+  order by l.net descending, l.id
+  pick 1 per l.size
+  order by l.id
+  select { l.id; l.net }
+}
+
+query paged_plain_lines() {
+  from l in PlainLine
+  order by l.amount descending, l.id
+  take 4
+  where l.net > 1
+  let twice = l.net * 2
+  order by l.net descending, l.id
+  take 3
+  select { l.id; l.net; twice; parts = (from x in l.parts order by x.net, x.id select { x.id; x.net }) }
+}
+
+query paged_whole_plain_lines() {
+  from l in PlainLine
+  order by l.net descending, l.id
+  take 3
+  select l
+}
+
+query locked_plain_lines() {
+  from l in PlainLine
+  where l.net > 1
+  order by l.net, l.id
+  take 2
+  for update skip locked
+  select l
+}
+
+query layered_plain_lines() {
+  from t in Till
+  let first = (from l in t.plain_lines order by l.id take 2 select l)
+  let apart = (from l in t.plain_lines order by l.net, l.id skip 1 select l)
+  order by t.id
+  select {
+    t.id
+    first = sum(from x in first select x.net)
+    apart = sum(from x in apart where x.net > 1 select x.net)
+    nets = count(from l in t.plain_lines select distinct l.net)
+  }
+}
+
+query combined_plain_lines() {
+  from e in (
+    from l in PlainLine where l.net > 2 select { l.id; l.net; l.size }
+  ) also (
+    from l in PlainLine order by l.net, l.id take 2 select { l.id; l.net; l.size }
+  )
+  order by e.net descending, e.id
+  select e
+}
+
+query one_source_plain_lines() {
+  from e in (from l in PlainLine order by l.net, l.id take 3 select { l.id; l.net; l.cost })
+  where e.net > 0
+  order by e.id
+  select e
+}
+
+query joined_plain_lines() {
+  from t in Till
+  left join l in PlainLine on l.till.id == t.id && l.net > 2
+  order by t.id, l?.net, l?.id
+  take 5
+  select { t.id; line = l?.id; net = l?.net; size = l?.size; of_parent = l?.parent.net }
+}
+
+query grouped_plain_lines() {
+  from l in PlainLine
+  let net = l.net
+  group l by till = l.till.id into g
+  where sum(from x in g select x.net) > 0
+  order by g.till
+  select {
+    g.till
+    n = count(g)
+    net = sum(from x in g where x.net > 1 select x.net)
+    most = max(from x in g select x.cost)
+    sizes = count(from x in g select distinct x.size)
+  }
+}
+
+query grouped_plain_lines_by_net() {
+  from l in PlainLine
+  group { l.amount; l.net } by size = l.size into g
+  order by g.size
+  select { g.size; net = sum(from x in g select x.net) }
+}
+
+query grouped_plain_lines_of_parents() {
+  from l in PlainLine
+  where l.parent is not null
+  group l by of_parent = l.parent.net into g
+  order by g.of_parent
+  select { g.of_parent; n = count(g); net = sum(from x in g select x.net) }
+}
+
+query one_plain_line(id: Int) {
+  from l in PlainLine
+  where l.id == id
+  select one { l.id; l.net; l.cost; l.size; l.is_dear; l.label }
+}
+
+query plain_line_shapes() {
+  from l in PlainLine
+  order by l.id
+  select l { id; net; parent: { id; net; is_dear }; parts: { id; size } }
+}
+
+query plain_lines_over(net: Int?) {
+  from l in PlainLine
+  where l.net > net when net
+  order by l.id
+  select { l.id }
+}
+
+mutation raise_first_plain_lines(count: Int) {
+  update PlainLine l
+  where l.net > 0
+  order by l.net descending, l.id
+  take count
+  set { l.amount = l.net + 1; l.note = l.size }
+  returning l
+}
+
+mutation raise_plain_lines_by_others() {
+  update PlainLine l
+  where l.net > 0 && any(from x in PlainLine where x.parent.id == l.id && x.net < l.net)
+  set { l.amount = max(from x in PlainLine where x.till.id == l.till.id select x.net) ?? 0 }
+  returning l.id
+}
+
+mutation drop_plain_lines(least: Int) {
+  delete PlainLine l
+  where l.net < least && l.parent.net > l.net
+  returning l
+}
+
+mutation put_plain_line(id: Int, till: Int, amount: Int, price: Decimal) {
+  insert PlainLine l matched by l.id { l.id = id; l.till.id = till; l.amount = amount; l.price = price }
+  else update if l.net > 2 { l.amount = l.amount + l.net; l.discount = l.net }
+  returning l
+}
+
+mutation put_plain_lines(rows: List<NewLine>) {
+  insert PlainLine l from row in rows matched by l.id { l.id = row.id; l.till.id = row.till; l.amount = row.amount; l.price = row.price }
+  else update if l.net > 2 { l.amount = row.amount + l.net }
+  returning l
+  order by row
+}
+
+mutation put_or_add_plain_line(id: Int, till: Int, more: Int, price: Decimal) {
+  update PlainLine l matched by l.id == id { l.amount = l.net + more }
+  else insert { l.till.id = till; l.amount = more; l.price = price }
+  returning l
+}

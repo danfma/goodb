@@ -142,7 +142,7 @@ internal sealed class HeldQueryPlanner(
             written,
             block,
             [.. columns.Select(x => new CombinedColumn(x.Column, x.Stored))],
-            rows.Entity,
+            rows.Entity.WithoutKeptColumns(),
             written.Query.Select
         );
     }
