@@ -373,22 +373,6 @@ internal sealed class WithBindingValidator(
             member
         );
 
-    private static string ExpectedReferenceDescription(
-        ReferenceModel reference,
-        EntityKeyType keyType
-    ) =>
-        $"a reference to '{reference.TypeName}{(reference.IsRequired ? string.Empty : "?")}' ('{keyType.Name}')";
-
-    private static string Returned(CommandModel command) =>
-        command.Take is not null
-            ? "a list of rows"
-            : command.Returning?.Kind switch
-            {
-                ReturningKind.Entity => "a whole entity",
-                ReturningKind.Projection => "a projection",
-                _ => "a new row without a primary key",
-            };
-
     private bool Report(
         DiagnosticDescriptor descriptor,
         LocationInfo location,
@@ -405,4 +389,20 @@ internal sealed class WithBindingValidator(
 
         return false;
     }
+
+    private static string ExpectedReferenceDescription(
+        ReferenceModel reference,
+        EntityKeyType keyType
+    ) =>
+        $"a reference to '{reference.TypeName}{(reference.IsRequired ? string.Empty : "?")}' ('{keyType.Name}')";
+
+    private static string Returned(CommandModel command) =>
+        command.Take is not null
+            ? "a list of rows"
+            : command.Returning?.Kind switch
+            {
+                ReturningKind.Entity => "a whole entity",
+                ReturningKind.Projection => "a projection",
+                _ => "a new row without a primary key",
+            };
 }

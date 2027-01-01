@@ -49,7 +49,7 @@ internal sealed class AssignedValueValidator(
 
             // A collection of values is typed by the translator, with what is done to it.
             if (
-                TypeOf(assignment.Column, root, entities) is not { } assigned
+                TypeOf(assignment.Column, root) is not { } assigned
                 || ValueCollectionType.Of(assigned) is not null
             )
             {
@@ -374,7 +374,7 @@ internal sealed class AssignedValueValidator(
     ) => new(descriptor, location, new EquatableArray<string>(args));
 
     /// <summary>The DSL type of a scalar property of <paramref name="root"/>, or null for non-properties.</summary>
-    public static string? TypeOf(string name, CatalogEntity root, EntityCatalog entities) =>
+    public static string? TypeOf(string name, CatalogEntity root) =>
         root.Model.Properties.FirstOrDefault(x => x.Name == name)?.DslType;
 
     /// <summary>The DSL type of a scalar property or a dotted key part of a to-one reference, or null.</summary>
@@ -387,7 +387,7 @@ internal sealed class AssignedValueValidator(
     {
         if (partPath.Count == 0)
         {
-            return TypeOf(name, root, entities);
+            return TypeOf(name, root);
         }
 
         var current = root;

@@ -3375,16 +3375,12 @@ internal sealed partial class UnitParser
 
     private QueryParameter? ParseParameterType(string name)
     {
-        if (ParseTypeOfParameter(name) is not { } parameter)
+        if (ParseTypeOfParameter(name) is not { } typed)
         {
             return null;
         }
 
-        if (Current.Kind == TokenKind.Question)
-        {
-            _pos++;
-            parameter = parameter with { MayBeMissing = true };
-        }
+        var parameter = ParseMayBeMissing(typed);
 
         if (
             IsAtCursor
@@ -3397,6 +3393,22 @@ internal sealed partial class UnitParser
         }
 
         return IsKeyword("by") ? ParseParameterByClause(name, parameter) : parameter;
+    }
+
+    // The '?' after the type.
+    private QueryParameter ParseMayBeMissing(QueryParameter parameter)
+    {
+        if (Current.Kind != TokenKind.Question)
+        {
+            return parameter;
+        }
+
+        _pos++;
+
+        return parameter with
+        {
+            MayBeMissing = true,
+        };
     }
 
     // Reads `by (part1, part2, …)` on a unit parameter (086). Refuses `shared`, missing parens, empty lists,
@@ -5728,7 +5740,7 @@ internal sealed partial class UnitParser
     )
     {
         var segments = new List<string>();
-        var locations = new List<LocationInfo>();
+        var firstLocation = default(LocationInfo);
         var isWhole = true;
 
         while (Current.Kind == TokenKind.Dot)
@@ -5773,12 +5785,10 @@ internal sealed partial class UnitParser
                 _said?.Assigns(Current);
             }
 
-            locations.Add(LocationOf(Current));
+            firstLocation ??= LocationOf(Current);
             segments.Add(Current.Text);
             _pos++;
         }
-
-        var firstLocation = locations.Count > 0 ? locations[0] : null;
 
         return (true, new EquatableArray<string>([.. segments]), firstLocation, isWhole);
     }
