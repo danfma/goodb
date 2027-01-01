@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Provider of PostgreSQL — a session over your own connection makes no round trip of its own (067, #433)
+
+- `GoodbPostgres.CreateSession(connection, transaction, values)` asked the server whether your transaction has the values of the
+  session before **each** statement, and whether the policies hold the role before the first one over **each** table, one round trip
+  each. Both questions now travel in front of the statement, in its batch, so a statement costs the round trip that it costs by hand.
+- The exceptions and their texts are the same, no statement runs when an answer is no, and your transaction goes on as before. A new text
+  says that a policy was repaired by somebody else while the call was refused: run the statement again.
+- A server that logs the parameters of its statements now logs the values of the session with the comparison, where it logged only the names of
+  the settings. It logs them with your own `set_config` too. A refusal is an error in that log now, with the marker `goodb:setting:` or
+  `goodb:held:` and a position, and with the parameters where `log_parameter_max_length_on_error` is not `0`.
+- In a transaction that the session itself began on your connection, a role that is not let through no longer fails the transaction in
+  the database. Goodb still does not commit it.
+
 ### Sessions — a transaction with an isolation level, and for reading alone (119, #424)
 
 - `session.BeginTransactionAsync(new SessionTransactionOptions { Isolation = IsolationLevel.RepeatableRead, IsReadOnly = true })`

@@ -28,7 +28,7 @@
     "code": "b22ced0fcd74a3f3d9de00abefb6183ff1b1871dc7be8b6c20e5bb1e5ea7fc49"
   },
   "guides/multi-tenancy.md": {
-    "source": "a882284c880131cc8c3a87d5194158c6483517912b7028a0b8d00ada260ec59c",
+    "source": "48a82f847e7d0cd6469d082a041c4f2aa9f299fb73cf42b0ba082daffa2c88e4",
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
@@ -56,7 +56,7 @@
     "code": "ea7c1fe6ebb15482f91e1d4b226a4dd408588a9924f5afe37a4102c45f70326b"
   },
   "guides/sessions-and-transactions.md": {
-    "source": "5bf4500d09cbf9b97f9eb04130a651ef77829101ea46cace5c7cee2955a7593f",
+    "source": "5ff13876a0c8a34c17f90b8467dc58a3071327b16f7bf23be8e4c2d301714621",
     "code": "b7afbfded49d3235aeade2ab21babb60a49a2a4de306aaadc291765f9d4ad795"
   },
   "guides/shapes-joins-and-subqueries.md": {
@@ -64,7 +64,7 @@
     "code": "d5e6c0290e0974418de400cdc009c4d40f97fa826748b170346f392834076b1a"
   },
   "guides/testing.md": {
-    "source": "4e75b3e452e2b4cb7c87af853d706ed8935c4f172f97dda0001308e6afe2e1f6",
+    "source": "7f11e2cecf489f5a489384b2ef2fb7f36268a25c43f230da483f329eaa060ad1",
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {

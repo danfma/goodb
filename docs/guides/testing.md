@@ -643,8 +643,8 @@ A schema without policies and `session.` values needs neither the `set_config` n
 - **time matters**: `now()` is the time at which the transaction began, the same for the whole test;
 - **keys matter**: a `@generated` key that was rolled back is not given again.
 
-With session values, each statement that depends on them also costs one round trip more
-([why](multi-tenancy.md#over-a-connection-that-sets-the-values-itself)).
+With session values, Goodb compares them with each statement that depends on them, at no round trip more
+([how](multi-tenancy.md#over-a-connection-that-sets-the-values-itself)).
 
 ## CI
 

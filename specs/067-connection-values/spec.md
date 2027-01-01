@@ -51,16 +51,20 @@ compares.
   compares it, ordinally, with the text that `SessionSetting` writes for the value given. Nothing is cached: the application
   may change a setting, or roll back a savepoint that restores the former one, between two calls. Statements that go in
   one batch ([053](../053-batched-commands/spec.md)) are one call: the values are compared once, before the first of them,
-  when any depends on them, and none is sent when they are refused.
-- **FR-007** A setting that is missing, empty or different is an `InvalidOperationException` before the statement is sent. The
+  when any depends on them, and none runs when they are refused.
+- **FR-007** A setting that is missing, empty or different is an `InvalidOperationException` before the statement runs. The
   message names the setting and says whether it is missing or different. It **never holds either value**. The transaction of
   the application stays usable.
 - **FR-008** Goodb never calls `set_config` on such a session, and leaves every setting as the application had it, after a
   failed call too.
-- **FR-009** The comparison costs **one round trip** for each statement, or batch of them, that depends on the values. It was not put in the batch
-  of the statement: a refusal there has to fail the statement without failing the transaction, which takes a savepoint around
-  every such statement, and each savepoint that writes takes a subtransaction id of the transaction of the application, of
-  which PostgreSQL slows down past 64.
+- **FR-009** The comparison costs **no round trip** (#433; it was one for each statement or batch that depends on the values).
+  It goes in the batch of the statement, in front of it, as does the question of FR-012: a condition that does not hold fails
+  a cast, whose text is a marker with a position and no value, and the server runs nothing after it. A savepoint stands around
+  the questions, and is **released before the statement**. Around the statement too, each that writes would take a
+  subtransaction id of the transaction of the application, of which PostgreSQL slows down past 64; that is why it was not
+  done before. After a refusal the savepoint is rolled back to and the whole question is asked again, alone, for the message. If that
+  answer is yes, as when another connection repaired the policy between the two, the call is refused all the same, with a
+  text that says so.
 - **FR-010** A value set for the session (`set_config(…, false)`, `SET`) is what `current_setting` gives, and what a policy
   reads: it is accepted when it is equal. Goodb does not ask how it was set.
 - **FR-011** SQL that a program sends itself through the session carries no mark, and is not compared. A statement that touches
@@ -95,7 +99,7 @@ database.
 ### The rest of a session
 
 - **FR-012** The check that the role is one that policies hold is that of any session, with
-  `DangerouslyAllowRoleThatBypassesPolicies`. It is asked once for each table of the **session**, as a session over a
+  `DangerouslyAllowRoleThatBypassesPolicies`. It is asked once for each table of the **session**, in the batch of the first statement that needs it, as a session over a
   connection has no data source: a `SET ROLE` after that is not seen by it. It asks for the policy of the schema by name and
   comment, so a database whose policies were written by hand has to be given those of Goodb; this feature changes nothing
   of that.
@@ -112,7 +116,9 @@ database.
 
 ### Logging
 
-- **FR-016** The comparison is made inside the provider, as the check of the policies is, and so is not logged (050). No value of
+- **FR-016** The values are parameters of the comparison, so a server that logs the parameters of its statements
+  (`log_statement`, `log_min_duration_statement`) logs them with it, as with the `set_config` of the application. A refusal is also an error of the server, which logs the
+  parameters of that comparison where `log_parameter_max_length_on_error` asks for it. Before #433 the names alone were sent. The comparison is made inside the provider, as the check of the policies is, and so is not logged (050). No value of
   a setting is in a message of Goodb, so none reaches a log through a refusal. A parameter that binds `session::x` is logged as
   any parameter is, only with `LogParameterValues`.
 

@@ -21,9 +21,13 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 
 - The values go in front of each statement, in the same round trip (`StatementEnvelope`), and are never left on the
   connection, which goes back to a pool ([041](../specs/041-policies/spec.md)).
-- On the connection of the caller Goodb writes no setting. `AppliedSettings` compares what is there before every
+- On the connection of the caller Goodb writes no setting. `AppliedSettings` compares what is there in front of every
   statement that depends on it, and is never cached, because the caller may change it between two statements
   ([067](../specs/067-connection-values/spec.md)).
+- What the database is asked there (`SessionQuestions`) travels in the batch of the statement, and an answer that is no fails
+  a cast. The savepoint around the questions is released **before** the statement: one that writes inside a savepoint takes a
+  subtransaction id of the transaction of the caller, and PostgreSQL slows down past 64. The message comes from asking again
+  alone, after the savepoint was undone. `ConnectionRoundTripConformanceTests` counts the trips.
 - What depends on it is a statement over a table with a policy, and any statement of a unit that binds `session.x`
   (`AdmittedStatement.DependsOnSessionValues`).
 
@@ -31,7 +35,9 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 
 - A role that no policy holds (a superuser, `BYPASSRLS`, the owner without `force: true`) is refused, and so is a table
   that has another permissive policy for the role. `PolicyCheck` asks once for each table of a data source, and keeps
-  only the answer that the role is held.
+  only the answer that the role is held. Over a transaction of the caller's connection it asks in the batch of the statement,
+  once for each table of the session. Without a transaction that Goodb knows of it asks alone: the connection may be in one
+  that a question that fails would end.
 - `RoleGate` asks for the role in the batch of each statement, never cached, so that it follows `SET ROLE`
   ([065](../specs/065-role-policies/spec.md)).
 - `to:` policies add rows to the others, since PostgreSQL joins them with `OR`. `RoleAdmission` is the one rule of who

@@ -92,11 +92,11 @@ Each statement of a batch is held by the policies of its tables (041, 065) as it
 - PostgreSQL sends the session values once, and asks the role once, about every table that any statement leaves to it, in
   front of the first statement. A role that is not let through fails the question, and no statement of the batch runs.
   The message is that of the first such table in the order of the statements;
-- in a transaction of the application (051) the savepoint of the question stands around the whole batch, so that the
-  refusal leaves the transaction usable;
+- in a transaction of the application (051) a savepoint stands around the questions, in front of the first statement, so
+  that the refusal leaves the transaction usable;
 - over a connection of the application with session values (067), nothing is written: the values are compared once, when
-  any statement of the batch depends on them, in one round trip of its own before the batch. One that is missing or
-  different refuses the batch, and no statement of it is sent, one that does not depend on them included;
+  any statement of the batch depends on them, in front of the first one (#433). One that is missing or
+  different refuses the batch, and no statement of it is run, one that does not depend on them included;
 - a failure of a statement is never taken for a refusal.
 
 ## Limits

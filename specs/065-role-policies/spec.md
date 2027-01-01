@@ -84,8 +84,8 @@ The role is known only in the database, and can change on a connection (`SET ROL
 statement that such a session sends, **in the same batch**, in front of the statement: a role that is not let through
 fails it, and the statement is not run. A held table costs the round trips it costs today. The refusal has the message of
 041. A refusal is a call that failed: a transaction of Goodb is not committed after it. In a transaction of the
-application (051) a savepoint stands around the statement, in the same batch, so that the refusal leaves that
-transaction usable; rolling back to it is one more round trip, of a refusal alone.
+application (051) a savepoint stands around the question, in the same batch, and is released before the statement (#433), so that the
+refusal leaves that transaction usable; rolling back to it is one more round trip, of a refusal alone.
 A transaction that the session was not given, as one the connection is in by itself, is ended by the refusal as by any
 other statement that fails.
 

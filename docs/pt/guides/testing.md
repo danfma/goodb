@@ -607,7 +607,7 @@ Um schema sem policies nem valores `session.` não precisa do `set_config` nem d
 - **o tempo importa**: `now()` é o instante em que a transação começou, o mesmo durante o teste inteiro;
 - **as chaves importam**: uma chave `@generated` que sofreu rollback não é entregue de novo.
 
-Com valores de sessão, cada instrução que depende deles também custa uma ida ao banco a mais ([por quê](multi-tenancy.md#sobre-uma-conexão-que-define-os-valores-por-conta-própria)).
+Com valores de sessão, o Goodb os compara em cada instrução que depende deles, sem nenhuma ida ao banco a mais ([como](multi-tenancy.md#sobre-uma-conexão-que-define-os-valores-por-conta-própria)).
 
 ## CI
 

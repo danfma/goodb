@@ -147,15 +147,20 @@ await using var session = GoodbPostgres.CreateSession(
 
 Goodb **writes none of them**. Before each statement that depends on them, one over a policed table or of a unit that reads
 `session.`, it reads `current_setting(name, true)` of **every** value of the session and compares it with the one that you
-gave. One that is missing, empty or different throws `InvalidOperationException` before the statement is sent. The message
+gave. One that is missing, empty or different throws `InvalidOperationException` before the statement runs. The message
 names the setting and shows no value, and your transaction goes on.
 
-- **Each such statement costs one round trip more.** Nothing is remembered between calls: you may change a setting, or roll
-  back a savepoint that restores the former one, at any moment. Statements of a mutation that travel together are
-  compared once, before the first of them, and none is sent when the values are refused.
+- **It costs no round trip.** The comparison travels in front of the statement, in the same batch and inside a savepoint
+  that is released before the statement runs. Only a refusal takes more, to undo the savepoint and to say what is wrong.
+- Nothing is remembered between calls: you may change a setting, or roll back a savepoint that restores the former one, at
+  any moment. Statements of a mutation that travel together are compared once, before the first of them, and none runs when
+  the values are refused.
+- The values are parameters of that comparison, so a server that logs the parameters of every statement logs them there, as
+  it does for your own `set_config`. A refusal is an error in the log of the server, which has them too where
+  `log_parameter_max_length_on_error` is not `0`.
 - A transaction is required (`ArgumentException` without one), since a value set for it is gone outside it. A value set for
   the whole connection (`set_config(…, false)`) is accepted when it is equal, as your policy reads it.
-- The role is checked as on any session. A session over a connection asks it once for each table, so a `SET ROLE` afterwards
+- The role is checked as on any session. A session over a connection asks it once for each table, with the first statement that reads it, so a `SET ROLE` afterwards
   is not seen by that session: open another.
 - SQL of your own that you send through the session is not compared, nor is a statement that touches no policed table in a
   unit that reads no session value.
