@@ -714,13 +714,33 @@ entity Subscriber {
   id: Int
   email: String
   email_key: String
+  alias: String?
 
   rules {
     index(tenant_id, lower(email), name: "subscriber_by_call")
+    index(tenant_id, known_as, name: "subscriber_by_fallback")
     index(tenant_id, email_key, name: "subscriber_by_member")
     primary(tenant_id, id)
     postgres::policy(tenant_id == session.tenant_id)
   }
+}
+
+# The fallback is in the case of a call, though it does not read as one (#409).
+extension Subscriber {
+  known_as { this.alias ?? this.email }
+}
+
+query isolated_subscribers_by_fallback(names: List<String>) {
+  from s in Subscriber
+  where s.known_as in names
+  select { s.id; s.email }
+}
+
+query isolated_subscribers_in_order() {
+  from s in Subscriber
+  order by s.known_as
+  take 2
+  select { s.id; s.email }
 }
 
 mutation isolated_add_subscriber(id: Int, email: String) {

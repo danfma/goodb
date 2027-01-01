@@ -356,6 +356,8 @@ O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa so
 
 Para uma role que uma policy restringe, o PostgreSQL avalia a policy antes de qualquer função que não seja `LEAKPROOF`, e `lower`, `upper`, `trim`, `length` e a maioria das funções não são. Por isso [um índice sobre uma chamada](types-and-constraints.md#um-índice-sobre-uma-função), como `index(tenant_id, lower(email))`, não é pesquisado pela chamada: `where lower(a.email) == lower(email)` lê todas as linhas do tenant e as filtra. O resultado está certo, e um `unique` com a chamada continua recusando o segundo valor. O build não avisa sobre isso.
 
+`??` não parece uma chamada e está no mesmo caso: com `index(tenant_id, moment)` sobre um [membro calculado](types-and-constraints.md#um-índice-sobre-um-membro-calculado) `moment { this.sent_at ?? this.created_at }`, nem `where p.moment in moments` nem `where p.moment >= day` é pesquisado por `moment` para essa role. Os dois leem todas as linhas do tenant. O índice continua dando `order by p.moment`: com um `take`, só as primeiras linhas são lidas.
+
 Guarde o valor já normalizado em um membro próprio, e crie o índice sobre ele:
 
 <!-- example:uses tenant_owned -->
@@ -382,7 +384,7 @@ query account_by_email(email: String) {
 }
 ```
 
-Toda mutation que escreve `email` precisa escrever também `email_key`.
+Toda mutation que escreve `email` precisa escrever também `email_key`. Um fallback vai para um membro próprio do mesmo modo.
 
 ## Migrations
 

@@ -27,7 +27,8 @@ public sealed class IndexCallPolicyConformanceTests
         var plan = await PlanAsync(
             school,
             school.ApplicationConnection,
-            async x => await x.IsolatedSubscribersByCall("ADA@x.org")
+            async x => await x.IsolatedSubscribersByCall("ADA@x.org"),
+            "ADA@x.org"
         );
 
         await Assert.That(ConditionOfIndex(plan)).DoesNotContain("lower").Because(plan);
@@ -42,7 +43,8 @@ public sealed class IndexCallPolicyConformanceTests
         var plan = await PlanAsync(
             school,
             school.OwnerConnection,
-            async x => await x.IsolatedSubscribersByCall("ADA@x.org")
+            async x => await x.IsolatedSubscribersByCall("ADA@x.org"),
+            "ADA@x.org"
         );
 
         await Assert.That(ConditionOfIndex(plan)).Contains("lower(").Because(plan);
@@ -56,11 +58,50 @@ public sealed class IndexCallPolicyConformanceTests
         var plan = await PlanAsync(
             school,
             school.ApplicationConnection,
-            async x => await x.IsolatedSubscribersByMember("ADA@x.org")
+            async x => await x.IsolatedSubscribersByMember("ADA@x.org"),
+            "ADA@x.org"
         );
 
         await Assert.That(plan).Contains("subscriber_by_member");
         await Assert.That(ConditionOfIndex(plan)).Contains("email_key").Because(plan);
+    }
+
+    // A '??' does not read as a call, and is in the same case (#409).
+    [Test]
+    public async Task A_role_that_the_policy_holds_does_not_seek_by_a_fallback()
+    {
+        await using var school = await SeededAsync();
+        string[] names = ["Ada@x.org"];
+
+        async Task<string> PlanOfAsync(string connectionString) =>
+            await PlanAsync(
+                school,
+                connectionString,
+                async x => await x.IsolatedSubscribersByFallback(names),
+                (object)names
+            );
+
+        var held = await PlanOfAsync(school.ApplicationConnection);
+        var owned = await PlanOfAsync(school.OwnerConnection);
+
+        await Assert.That(ConditionOfIndex(held)).DoesNotContain("COALESCE").Because(held);
+        await Assert.That(held).Contains("Filter: (COALESCE(");
+        await Assert.That(ConditionOfIndex(owned)).Contains("COALESCE(").Because(owned);
+    }
+
+    [Test]
+    public async Task A_role_that_the_policy_holds_reads_the_order_of_a_fallback_from_its_index()
+    {
+        await using var school = await SeededAsync();
+
+        var plan = await PlanAsync(
+            school,
+            school.ApplicationConnection,
+            async x => await x.IsolatedSubscribersInOrder()
+        );
+
+        await Assert.That(plan).Contains("subscriber_by_fallback").Because(plan);
+        await Assert.That(plan).DoesNotContain("Sort").Because(plan);
     }
 
     [Test]
@@ -94,7 +135,8 @@ public sealed class IndexCallPolicyConformanceTests
     private static async Task<string> PlanAsync(
         IsolatedSchool school,
         string connectionString,
-        Func<ISession, Task> unit
+        Func<ISession, Task> unit,
+        params object[] values
     )
     {
         using var log = new RecordedLog();
@@ -124,7 +166,11 @@ public sealed class IndexCallPolicyConformanceTests
 
         await using var command = connection.CreateCommand();
         command.CommandText = "EXPLAIN (COSTS OFF) " + sql;
-        command.Parameters.Add(new NpgsqlParameter { Value = "ADA@x.org" });
+
+        foreach (var value in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+        }
 
         await using var reader = await command.ExecuteReaderAsync();
         var lines = new List<string>();

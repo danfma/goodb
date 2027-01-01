@@ -452,6 +452,11 @@ For a role that a policy holds, PostgreSQL evaluates the policy before any funct
 the tenant and filters them. The result is right, and a `unique` with the call still refuses the second value. The build
 does not warn about it.
 
+`??` does not read as a call and is in the same case: with `index(tenant_id, moment)` over a
+[computed member](types-and-constraints.md#an-index-over-a-computed-member) `moment { this.sent_at ?? this.created_at }`, neither `where p.moment in moments` nor
+`where p.moment >= day` is searched by `moment` for such a role. Both read all the rows of the tenant. The index still gives
+`order by p.moment`: with a `take`, only the first rows are read.
+
 Keep the value already normalized in a member of its own, and index that one:
 
 <!-- example:uses tenant_owned -->
@@ -478,7 +483,7 @@ query account_by_email(email: String) {
 }
 ```
 
-Every mutation that writes `email` has to write `email_key` too.
+Every mutation that writes `email` has to write `email_key` too. A fallback goes into a member of its own in the same way.
 
 ## Migrations
 
