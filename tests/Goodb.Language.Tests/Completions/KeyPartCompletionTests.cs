@@ -64,6 +64,29 @@ public sealed class KeyPartCompletionTests
         await Assert.That(Asked.Labels(SheetWithRule(rule))).DoesNotContain("enrollment.id");
     }
 
+    // A reference that shares brings 'tenant_id' too, and an index takes no column twice (063).
+    [Test]
+    [Arguments("postgres::index(enrollment, include: (|));")]
+    [Arguments("postgres::index(enrollment, include: (|sheet_date));")]
+    [Arguments("postgres::index(sheet_date, include: (enrollment, |));")]
+    [Arguments("index(enrollment, |);")]
+    public async Task An_index_is_not_offered_a_member_whose_column_it_has(string rule)
+    {
+        var labels = Asked.Labels(SheetWithRule(rule));
+
+        await Assert.That(labels).Contains("id");
+        await Assert.That(labels).DoesNotContain("tenant_id");
+    }
+
+    [Test]
+    [Arguments("postgres::index(tenant_id, include: (|));", "enrollment")]
+    [Arguments("index(tenant_id, |);", "enrollment")]
+    [Arguments("index(|, enrollment);", "tenant_id")]
+    public async Task An_index_is_offered_a_member_that_adds_a_column(string rule, string expected)
+    {
+        await Assert.That(Asked.Labels(SheetWithRule(rule))).Contains(expected);
+    }
+
     [Test]
     public async Task A_conflict_is_offered_the_part_that_a_partial_unique_names()
     {

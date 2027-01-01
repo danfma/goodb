@@ -241,6 +241,8 @@ internal static class SchemaItems
             ? MemberItems.SingleColumnReferences(entity, subject)
             : MemberItems.ToOneReferences(entity, subject);
 
+        var brought = MembersWithoutANewColumn(expected, entity, subject);
+
         return properties
             .Concat(references)
             .Concat(
@@ -249,7 +251,7 @@ internal static class SchemaItems
                 : expected.ReadsParts ? PartItems.OfReferences(entity, subject)
                 : []
             )
-            .Where(x => !IsWritten(x.Label, expected))
+            .Where(x => !IsWritten(x.Label, expected) && !brought.Contains(x.Label))
             .Concat(
                 expected.TakesCall
                     ? FunctionItems
@@ -265,6 +267,37 @@ internal static class SchemaItems
         expected.Written.Contains(member)
         || PartName.PartOf(member) is not null
             && expected.WrittenBefore.Contains(PartName.MemberOf(member));
+
+    // As IndexRules judges them: a reference that shares brings the column of another member too (040, 063).
+    private static HashSet<string> MembersWithoutANewColumn(
+        ExpectedMemberName expected,
+        CatalogEntity entity,
+        CompletionSubject subject
+    )
+    {
+        if (expected.Brought.Count == 0)
+        {
+            return [];
+        }
+
+        var naming = subject.Catalog.Naming;
+
+        var columns = EntityColumns.ColumnsByMember(
+            entity.Model,
+            x => subject.Catalog.ColumnsOf(entity, x, naming),
+            naming
+        );
+
+        var held = new HashSet<string>(
+            expected.Brought.SelectMany(x => columns.TryGetValue(x, out var found) ? found : []),
+            System.StringComparer.Ordinal
+        );
+
+        return new HashSet<string>(
+            columns.Where(x => x.Value.Count > 0 && x.Value.All(held.Contains)).Select(x => x.Key),
+            System.StringComparer.Ordinal
+        );
+    }
 
     private static IEnumerable<Completion> DefaultValues(
         ExpectedMemberName expected,

@@ -135,6 +135,9 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// </summary>
     public IReadOnlyList<string> WrittenBefore { get; init; } = [];
 
+    /// <summary>The members of an index whose columns it has already, so that one of them alone adds nothing (063).</summary>
+    public IReadOnlyList<string> Brought { get; init; } = [];
+
     /// <summary>Whether only a named argument may follow what is written.</summary>
     public bool IsNamed { get; init; }
 

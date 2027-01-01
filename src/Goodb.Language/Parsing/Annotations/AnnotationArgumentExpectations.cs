@@ -187,6 +187,13 @@ internal static class AnnotationArgumentExpectations
             && target is not null
             && AnnotationPlacement.TakesMembers(definition, target);
 
+        var isOfIndex = !isInCondition && definition?.Name == AnnotationCatalog.Index;
+
+        var before = annotation
+            .Arguments.Where(x => x is { Name: null, Kind: not TokenKind.Cursor })
+            .Select(x => x.Value)
+            .ToList();
+
         return new ExpectedMemberName(entity)
         {
             // The condition stands before them, and so do required positional arguments.
@@ -204,12 +211,8 @@ internal static class AnnotationArgumentExpectations
             IsNamed =
                 !isInCondition && (!takesMembers || written.Count > 0 || annotation.IsConditional),
             Written = annotation.OtherMembers,
-            WrittenBefore =
-            [
-                .. annotation
-                    .Arguments.Where(x => x is { Name: null, Kind: not TokenKind.Cursor })
-                    .Select(x => x.Value),
-            ],
+            WrittenBefore = before,
+            Brought = isOfIndex ? before : [],
             IsDefaultValue = isDefault,
             DefaultValueType = isDefault ? target?.ValueType : null,
             IsDefaultNullable = isDefault && target?.IsNullable == true,
@@ -218,7 +221,7 @@ internal static class AnnotationArgumentExpectations
                 !isInCondition
                 && !annotation.IsConditional
                 && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
-            IsOfIndex = !isInCondition && definition?.Name == AnnotationCatalog.Index,
+            IsOfIndex = isOfIndex,
             TakesCall =
                 !isInCondition
                 && target is { IsEntity: true, IsOfAView: false }
@@ -306,7 +309,14 @@ internal static class AnnotationArgumentExpectations
             {
                 AnnotationArguments.Include
                 or AnnotationArguments.Per when AllowsEntityIndexOptions(annotation, target) =>
-                    new ExpectedMemberName(entity) { Written = annotation.OtherMembers },
+                    new ExpectedMemberName(entity)
+                    {
+                        Written = annotation.OtherMembers,
+                        Brought =
+                            argumentName == AnnotationArguments.Include
+                                ? annotation.OtherMembers
+                                : [],
+                    },
                 AnnotationArguments.Using when definition.Name != AnnotationCatalog.NoOverlap =>
                     new ExpectedIndexAccessMethod(),
                 _ => new ExpectedWords([]),
