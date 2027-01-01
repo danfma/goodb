@@ -50,10 +50,11 @@ internal static class EntityStatements
         if (
             migration.RefuseForEach(
                 SessionRules.ProblemsOf(
+                    module.Name,
                     model,
                     targets,
                     database.Convention,
-                    module.SessionValues,
+                    database.SessionsSeenBy(module),
                     database.Target
                 ),
                 statement.Entity.Location

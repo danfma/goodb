@@ -113,14 +113,14 @@ internal static class FilledMemberRules
             yield break;
         }
 
-        if (value.Session is { } name && sessions.All(x => x.Name != name))
+        var session = value.Session is { } name ? sessions.Named(name) : null;
+
+        if (value.Session is { } unknown && session is null)
         {
-            yield return UnknownSessionValue.Of(entity, name, value.Location);
+            yield return sessions.Unknown(unknown, entity, value.Location);
 
             yield break;
         }
-
-        var session = sessions.FirstOrDefault(x => x.Name == value.Session);
 
         var problem =
             member.IsGenerated ? "the database fills it"
@@ -130,7 +130,7 @@ internal static class FilledMemberRules
             : value.IsNow && !TakesTheClock(member.DslType)
                 ? $"'{MemberDefault.Clock}' is a '{LanguageFunctions.Now.Result.Name}', and this is a '{member.TypeName}'"
             : session is { IsDisputed: false } && !ValueFit.Holds(member.DslType, session.DslType)
-                ? $"'{SessionExpression.Prefix}{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"
+                ? $"'{value.Session!.Value.Written}' is a '{session.DslType}', and this is a '{member.TypeName}'"
             : null;
 
         if (problem is not null)

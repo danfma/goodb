@@ -1,0 +1,98 @@
+# Feature 123: a value of this module with the name of that of 'common_ground', which is another value.
+module common_billing
+
+session tenant_id: Uuid
+
+entity Invoice extending common_ground.Tenanted {
+  id: Int @primary
+}
+
+entity Payout {
+  id: Int @primary
+  account: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(account == session.tenant_id)
+  }
+}
+
+# The policies of two modules over one table.
+entity Statement extending common_ground.Tenanted {
+  id: Int @primary
+  account: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(account == session.tenant_id)
+  }
+}
+
+# The tenant of one module for every role, and the value of the other for a role of its own.
+entity Notice extending common_ground.Tenanted {
+  id: Int @primary
+  account: Uuid
+
+  rules {
+    postgres::policy(account == session.tenant_id, to: "outbox_relay", for: "select")
+  }
+}
+
+entity Open {
+  id: Int @primary
+  of_common: Uuid
+  of_billing: Uuid
+}
+
+stream query common_invoices() {
+  from i in Invoice
+  order by i.id
+  select i { id }
+}
+
+stream query common_payouts() {
+  from p in Payout
+  order by p.id
+  select p { id }
+}
+
+stream query common_notices() {
+  from n in Notice
+  order by n.id
+  select n { id }
+}
+
+mutation common_add_notice(id: Int, account: Uuid) {
+  insert Notice n { n.id = id; n.account = account }
+}
+
+stream query common_statements() {
+  from s in Statement
+  order by s.id
+  select s { id }
+}
+
+stream query common_both_values() {
+  from o in Open
+  where o.of_common == common_ground.session.tenant_id && o.of_billing == session.tenant_id
+  order by o.id
+  select o { id }
+}
+
+mutation common_add_invoice(id: Int) {
+  insert Invoice i { i.id = id }
+}
+
+mutation common_add_payout(id: Int) {
+  insert Payout p { p.id = id }
+}
+
+mutation common_add_statement(id: Int) {
+  insert Statement s { s.id = id }
+}
+
+mutation common_add_open(id: Int) {
+  insert Open o {
+    o.id = id
+    o.of_common = common_ground.session.tenant_id
+    o.of_billing = session.tenant_id
+  }
+}

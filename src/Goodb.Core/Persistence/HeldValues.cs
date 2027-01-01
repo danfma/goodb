@@ -157,7 +157,11 @@ internal sealed class HeldValues
         }
     }
 
-    private bool IsHeld(PolicedTable table) => _records.Any(x => x.GetType() == table.Values);
+    // Of every module whose values the policies read: the setting of one that is not held would be read as none.
+    private bool IsHeld(PolicedTable table) =>
+        IsHeld(table.Values) && table.OtherValues.All(IsHeld);
+
+    private bool IsHeld(Type values) => _records.Any(x => x.GetType() == values);
 
     // Nothing for a table whose values the session holds.
     private IEnumerable<TableLeftToRole> LeftToRoleOf(
@@ -189,13 +193,19 @@ internal sealed class HeldValues
             holdsPolicies
         );
 
-    private string RefusalOf(PolicedTable table, PolicyCommands command) =>
-        $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}"
-        + $"{RoleAdmission.Needing(command)}: {HowToGive(table.Values)}";
-
-    private string HowToGive(Type values)
+    private string RefusalOf(PolicedTable table, PolicyCommands command)
     {
-        var record = $"new {values.Name} {{ … }}";
+        var needed = ValuesOf(table);
+        var missing = string.Join(" and no ", needed.Where(x => !IsHeld(x)).Select(x => x.Name));
+
+        return $"'{table.Entity}' has a policy, and the session holds no {missing}"
+            + $"{RoleAdmission.Needing(command)}: {HowToGive(needed)}";
+    }
+
+    private string HowToGive(params Type[] values)
+    {
+        var records = string.Join(", ", values.Select(x => $"new {x.Name} {{ … }}"));
+        var record = values.Length == 1 ? records : $"[{records}]";
         var opening = $"OpenSessionAsync({record}).";
 
         if (!_overCallersConnection)
@@ -208,4 +218,6 @@ internal sealed class HeldValues
         return $"a session over your own connection {held}. Give them to "
             + $"CreateSession(connection, transaction, {record}), or use one of the factory, opened with {opening}";
     }
+
+    private static Type[] ValuesOf(PolicedTable table) => [table.Values, .. table.OtherValues];
 }

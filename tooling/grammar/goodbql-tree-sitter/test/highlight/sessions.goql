@@ -1,0 +1,9 @@
+query mine() {
+  from o in Order
+  where o.tenant_id == common.session.tenant_id
+#                             ^ constant.builtin
+#                                     ^ variable.special
+  select { at = o.at in zone common.session.tz }
+#                                   ^ constant.builtin
+#                                           ^ variable.special
+}

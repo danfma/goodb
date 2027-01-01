@@ -161,3 +161,52 @@ entity Venue { id: Int @primary; }
         (primitive_type))
       (annotation
         (identifier)))))
+
+==================
+The value of another module (123)
+==================
+
+query mine() { from o in Order where o.at in zone common.session.tz == common.session.tenant_id select o }
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (zone_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (member_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (identifier)))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

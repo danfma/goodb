@@ -259,7 +259,8 @@ internal sealed partial class UnitParser
 
     private static bool IsCursor(Token token) => token.Kind == TokenKind.Cursor;
 
-    private CursorScope ScopeHere() => new(NamesHere(), _parameters, [.. _bindingNames]);
+    private CursorScope ScopeHere() =>
+        new(NamesHere(), _parameters, [.. _bindingNames]) { HasSession = _viewName is null };
 
     private IReadOnlyList<ScopedName> NamesHere() =>
         (_listRow, _commandRow) switch

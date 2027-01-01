@@ -92,6 +92,12 @@ internal sealed record SchemaModel(
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
     /// <summary>
+    /// The session values that the module may read (123): <see cref="Sessions"/>, and those of every other module, which
+    /// name theirs.
+    /// </summary>
+    public EquatableArray<SessionValueModel> SeenSessions { get; init; } = new([]);
+
+    /// <summary>
     /// The entities of other files that the references of this one reach (049), and those they are read through; without
     /// the places where they are written, so that a build reads nothing again when they move.
     /// </summary>
@@ -274,9 +280,6 @@ internal sealed record EntityModel(
 
     /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
-
-    /// <summary>What it reads of the session by extending the bases of other modules (041).</summary>
-    public EquatableArray<InheritedSessionReads> InheritedSessionReads { get; init; } = new([]);
 
     /// <summary>The module that declares it (049); null where the entities of one module stand alone.</summary>
     public string? Module { get; init; }
@@ -471,8 +474,8 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
     /// <summary>The clock of the language, as it is written.</summary>
     public const string Clock = "now()";
 
-    /// <summary>The name of the session value of <c>@default(session.name)</c> (041), or null.</summary>
-    public string? Session { get; init; }
+    /// <summary>The session value of <c>@default(session.name)</c> (041), or null.</summary>
+    public SessionName? Session { get; init; }
 
     /// <summary>
     /// Whether the module declares a function <c>now</c> of its own, so that the clock is written <c>std.now()</c> (105).
@@ -490,6 +493,14 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
 
     /// <summary>The module of the function of <see cref="Call"/>, in an entity of <paramref name="module"/> (072).</summary>
     public string FunctionModule(string module) => Call?.Library ?? module;
+
+    /// <summary>This default with another name for the session value that it reads (123).</summary>
+    public MemberDefault Reading(SessionName session) =>
+        this with
+        {
+            Session = session,
+            Text = session.Written,
+        };
 
     /// <summary>This value as an entity of <paramref name="module"/> writes it: its own module is not named.</summary>
     public MemberDefault SeenFrom(string module) =>

@@ -24,7 +24,7 @@ internal static class EntityShapes
     /// <param name="moduleSchema">The database schema of the module.</param>
     /// <param name="targets">The entities that its references reach.</param>
     /// <param name="convention">The naming convention.</param>
-    /// <param name="sessions">The session values of the module.</param>
+    /// <param name="sessions">The session values that the entity may read.</param>
     /// <param name="functions">The functions of the module.</param>
     /// <param name="target">The databases that the schema runs on (077).</param>
     public static EntityShape Of(
@@ -339,7 +339,7 @@ internal static class EntityShapes
             property?.IsConcurrency ?? false
         )
         {
-            SessionDefault = property?.Default?.Session,
+            SessionDefault = property?.Default?.Session?.Written,
             CallDefault = property?.Default is { Call: not null }
                 ? property.Default.SeenFrom(module).Text
                 : null,

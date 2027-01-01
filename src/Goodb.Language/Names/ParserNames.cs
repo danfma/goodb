@@ -35,6 +35,13 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void SessionValue(Token name) =>
         index.SessionValue(TokenLocation.Of(filePath, name), name.Text, module);
 
+    /// <summary>A use of a session value of another module, as <c>module.session.name</c> (123).</summary>
+    public void SessionValue(Token writtenModule, Token name)
+    {
+        index.Qualifier(TokenLocation.Of(filePath, writtenModule), writtenModule.Text);
+        index.SessionValue(TokenLocation.Of(filePath, name), name.Text, writtenModule.Text);
+    }
+
     /// <summary>A name that later uses in the same unit mean, as that of a parameter.</summary>
     public void Introduce(Token name, NameKind kind)
     {

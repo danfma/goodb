@@ -11,6 +11,7 @@ using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -42,7 +43,12 @@ internal sealed class ReplayedDatabase
     private readonly HashSet<ReplayedModule> _placedModules = [];
     private readonly HashSet<ReplayedEntity> _placedEntities = [];
 
-    // Whether any default or index ever named the module of its function (072).
+    // The session values as each module reads them, until one of them or the name of a module changes.
+    private readonly Dictionary<ReplayedModule, IReadOnlyList<SessionValueModel>> _seenSessions =
+    [];
+
+    // Whether any default or index ever named the module of its function (072), or a policy or default that of a value of the
+    // session (123).
     private bool _hasCallsAcross;
 
     private int _order;
@@ -106,9 +112,78 @@ internal sealed class ReplayedDatabase
         _placedModules.Add(module);
     }
 
+    /// <summary>The session values that an entity of the module may read (123), those of kept modules included.</summary>
+    public IReadOnlyList<SessionValueModel> SessionsSeenBy(ReplayedModule module)
+    {
+        if (_seenSessions.TryGetValue(module, out var seen))
+        {
+            return seen;
+        }
+
+        var found = SeenSessions.From(
+            module.Name,
+            _modules.Select(x => (x.Name, x.SessionValues.AsEnumerable()))
+        );
+
+        _seenSessions.Add(module, found);
+
+        return found;
+    }
+
+    public void PutSession(ReplayedModule module, ReplayedSession session)
+    {
+        module.Put(session);
+        SeeSessionsAnew();
+    }
+
+    public void ForgetSession(ReplayedModule module, string session)
+    {
+        module.Forget(session);
+        SeeSessionsAnew();
+    }
+
+    /// <summary>The first entity, live or kept and of any module, that reads the session value of that one.</summary>
+    public ReplayedEntity? ReaderOf(ReplayedModule module, string session)
+    {
+        var value = SessionName.InModule(module.Name, session);
+
+        return _modules
+            .SelectMany(x => x.Entities.Values)
+            .OrderBy(x => x.Id)
+            .FirstOrDefault(x => SessionsReadBy(x).Contains(value));
+    }
+
+    /// <summary>
+    /// The first entity of another module, among those asked about, that reads a session value of that one, with the value.
+    /// </summary>
+    public (ReplayedEntity Entity, SessionName Value)? ReaderOfAny(
+        ReplayedModule module,
+        Func<ReplayedEntity, bool> isAsked
+    ) =>
+        _modules
+            .Where(x => x != module)
+            .SelectMany(x => x.Entities.Values)
+            .Where(isAsked)
+            .OrderBy(x => x.Id)
+            .SelectMany(x => SessionsReadBy(x), (x, value) => (Entity: x, Value: value))
+            .Where(x => x.Value.Module == module.Name)
+            .Select(x => ((ReplayedEntity, SessionName)?)x)
+            .FirstOrDefault();
+
+    private void SeeSessionsAnew()
+    {
+        _seenSessions.Clear();
+
+        foreach (var module in _modules)
+        {
+            module.SeeOtherSessions();
+        }
+    }
+
     public void DropModule(ReplayedModule module)
     {
         _modules.Remove(module);
+        SeeSessionsAnew();
         _modulesByName.Remove(module.Name);
         _kept.RemoveModule(module.Order);
     }
@@ -154,6 +229,7 @@ internal sealed class ReplayedDatabase
                 _modulesByName.Remove(old);
                 _modulesByName.Add(name, module);
                 module.Become(name, module.Schema, module.KeptSince);
+                SeeSessionsAnew();
             }
         );
 
@@ -302,6 +378,7 @@ internal sealed class ReplayedDatabase
                 !entity.Model.Properties.Any(x =>
                     Calls(x.Default, old) || x.Kept?.Calls.Any(y => y.Library == old) == true
                 )
+                && !SessionReads.Of(entity.Model).Any(x => x.Module == old)
                 && !entity
                     .Model.Indexes.SelectMany(x => x.Members)
                     .SelectMany(x => x.Calls)
@@ -311,10 +388,15 @@ internal sealed class ReplayedDatabase
                 continue;
             }
 
-            entity.Model = entity.Model with
+            var model = SessionsOfEntity.Renamed(
+                entity.Model,
+                x => Renamed(x, old, module.Name, entity.Module.Name)
+            );
+
+            entity.Model = model with
             {
                 Properties = new EquatableArray<PropertyModel>([
-                    .. entity.Model.Properties.Select(x =>
+                    .. model.Properties.Select(x =>
                         Calls(x.Default, old)
                             ? x with
                             {
@@ -431,7 +513,15 @@ internal sealed class ReplayedDatabase
         }
 
         entity.Module = module;
-        entity.Model = entity.Model with { Name = name };
+        entity.Model = SessionsInModule.Of(
+            entity.Model with
+            {
+                Name = name,
+            },
+            oldModule.Name,
+            module.Name,
+            SessionsSeenBy(module)
+        );
 
         // Its own references are written for the module that it is in now.
         foreach (var reference in entity.Model.References.Select(x => x.Name).ToList())
@@ -664,7 +754,11 @@ internal sealed class ReplayedDatabase
     {
         NameKeyParts();
 
-        var modules = _modules.Where(x => x.KeptSince is null).Select(x => x.Version()).ToArray();
+        var modules = _modules
+            .Where(x => x.KeptSince is null)
+            .Select(x => x.Version(SessionsSeenBy))
+            .ToArray();
+
         var columns = _kept.Columns;
         var entities = _kept.Entities;
         var keptModules = _kept.Modules;
@@ -740,6 +834,7 @@ internal sealed class ReplayedDatabase
                 x.Default?.Call?.Library is not null
                 || x.Kept?.Calls.Any(y => y.Library is not null) == true
             )
+            || SessionReads.Of(entity.Model).Any(x => x.Module is not null)
             || entity
                 .Model.Indexes.SelectMany(x => x.Members)
                 .SelectMany(x => x.Calls)
@@ -800,4 +895,11 @@ internal sealed class ReplayedDatabase
 
     private static bool Calls(MemberDefault? value, string module) =>
         value?.Call?.Library == module;
+
+    // Each with its module. A column that stays of a member that left has no default of the session.
+    private static IEnumerable<SessionName> SessionsReadBy(ReplayedEntity entity) =>
+        SessionReads.Of(entity.Model).Select(x => x.Of(entity.Module.Name));
+
+    private static SessionName Renamed(SessionName value, string from, string to, string reader) =>
+        value.Module == from ? SessionName.InModule(to, value.Name).SeenFrom(reader) : value;
 }

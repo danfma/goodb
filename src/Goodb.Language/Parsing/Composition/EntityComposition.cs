@@ -39,20 +39,19 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
         string entity,
         EntityKind kind,
         Token nameToken,
-        IReadOnlyList<ExtendedBase> extends,
+        IReadOnlyList<string> extends,
         EntityMembers own,
-        string module,
         string extender = "a trait",
         bool ofThisFileAlone = false
     )
     {
-        var extendsRefused = extends.Any(x => _refusedTraits.Contains(x.Name));
+        var extendsRefused = extends.Any(_refusedTraits.Contains);
         ExtendsRefusedTrait |= extendsRefused;
 
         var composed = new EntityMembers
         {
             LacksInheritedMembers =
-                extendsRefused || extends.Any(x => Find(x.Name) is { LacksMembers: true }),
+                extendsRefused || extends.Any(x => Find(x) is { LacksMembers: true }),
         };
 
         var claimed = new Dictionary<string, string?>(System.StringComparer.Ordinal);
@@ -113,10 +112,8 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
             return false;
         }
 
-        foreach (var extended in extends)
+        foreach (var baseName in extends)
         {
-            var baseName = extended.Name;
-
             // What holds the name of a refused trait is not what was meant to be extended.
             if (_refusedTraits.Contains(baseName) && names.RefusedTraits.Contains(baseName))
             {
@@ -158,11 +155,8 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
 
             var inherited = EntityMembers.Of(baseEntity);
             SchemaCallModules.Name(inherited, baseEntity.Module!);
+            SessionsOfEntity.Name(inherited, baseEntity.Module!);
             Add(inherited, isInherited: true);
-
-            composed.InheritedSessionReads.AddRange(
-                InheritedSessionReads.Of(baseEntity, extended.Location, module)
-            );
         }
 
         Add(own, isInherited: false);

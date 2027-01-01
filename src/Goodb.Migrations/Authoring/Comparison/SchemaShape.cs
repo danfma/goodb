@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.Migrations.Authoring.Comparison;
 
@@ -41,6 +42,14 @@ internal sealed record SchemaShape(
                     .Select(x => (x!.Library ?? module.Name, x.Name))
             )
             .Concat(Views.SelectMany(x => x.Calls).Select(x => (x.Module, x.Function)))
+            .ToHashSet();
+
+    /// <summary>The modules whose session values an entity of another module reads (123).</summary>
+    public IReadOnlyCollection<string> ModulesReadByOthers =>
+        Modules
+            .SelectMany(x => x.Entities.SelectMany(y => SessionReads.Of(y.Model)))
+            .Select(x => x.Module)
+            .OfType<string>()
             .ToHashSet();
 
     /// <summary>The entity of a name as it is written in <paramref name="module"/>.</summary>
@@ -113,6 +122,9 @@ internal sealed record ModuleShape(
     /// <summary>Its session values (041).</summary>
     public IReadOnlyList<SessionValueModel> Sessions { get; init; } = [];
 
+    /// <summary>Those that its entities may read (123): its own, and those of the other modules, which name theirs.</summary>
+    public IReadOnlyList<SessionValueModel> SeenSessions { get; init; } = [];
+
     /// <summary>Its functions of the database (066).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
 
@@ -155,7 +167,7 @@ internal sealed record ModuleShape(
                     schema,
                     targets,
                     convention,
-                    module.Sessions,
+                    module.SeenSessions,
                     DeclaredFunctions.Of(module),
                     target
                 )
@@ -165,6 +177,7 @@ internal sealed record ModuleShape(
         return new ModuleShape(module.ModuleName, schema, module.ModuleSchema, [.. shapes[false]])
         {
             Sessions = module.Sessions,
+            SeenSessions = module.SeenSessions,
             HasViews = module.Views.Count > 0 || shapes[true].Any(),
             ExternalViews = [.. shapes[true]],
             Functions = module.ModuleFunctions,

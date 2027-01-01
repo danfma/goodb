@@ -221,7 +221,8 @@ internal static class CheckDefinition
             || ArithmeticTranslator.ComputesAlike(type);
 
         public override Operand? Session(SessionExpression value) =>
-            HasMemberNamedSession ? RefuseMemberNamedSession(value)
+            Alias is not null && value.Value.Module == Alias ? Name(value.AsPath())
+            : value.Value.Module is null && HasMemberNamedSession ? RefuseMemberNamedSession(value)
             : sessions is null ? base.Session(value)
             : sessions(value);
 
@@ -232,7 +233,7 @@ internal static class CheckDefinition
         // Members have no row before them here, so the name would be of both (105).
         private Operand? RefuseMemberNamedSession(SessionExpression value)
         {
-            Invalid(value.Location, SessionMember.Problem(entity, value.Name));
+            Invalid(value.Location, SessionMember.Problem(entity, value.Value.Name));
 
             return null;
         }

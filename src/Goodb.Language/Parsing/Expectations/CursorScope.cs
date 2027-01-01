@@ -12,5 +12,8 @@ internal sealed record CursorScope(
     IReadOnlyList<string> Bindings
 )
 {
+    /// <summary>Whether a value of the session may be read, as it may not in a view (099).</summary>
+    public bool HasSession { get; init; } = true;
+
     public static CursorScope Empty { get; } = new([], [], []);
 }

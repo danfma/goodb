@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -152,9 +151,9 @@ public sealed class ModuleReferenceFeatureTests
         await Assert.That(Generated(files)).Contains("\"platform\".\"label\"");
     }
 
-    // 041: a template of another module reads the session of the module of the entity that extends it.
+    // 123: a template reads the session of the module that wrote it, whatever the module of the entity declares.
     [Test]
-    public async Task An_inherited_policy_reads_the_session_of_the_module_that_extends()
+    public async Task An_inherited_policy_reads_the_session_of_the_module_that_wrote_it()
     {
         const string template = """
             module platform
@@ -170,14 +169,14 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[] { template, "module app\nsession tenant_id: Uuid\n" + extends };
 
         await Assert.That(Problems(files)).IsEmpty();
-        await Assert.That(Generated(files)).Contains("record AppSessionValues");
+        await Assert.That(Generated(files)).Contains("current_setting('platform.tenant_id'");
+        await Assert.That(Generated(files)).DoesNotContain("current_setting('app.tenant_id'");
+        await Assert.That(Generated(files)).Contains("PlatformSessionValues), ");
 
-        await Assert
-            .That(Problems(template, "module app\n" + extends).Select(x => x.Id).Distinct())
-            .IsEquivalentTo(["ORM356"]);
+        await Assert.That(Problems(template, "module app\n" + extends)).IsEmpty();
     }
 
-    // #417: the base is right, so the module that lacks the value is named, and the place is where the base is extended.
+    // 123: the base reads the session of its own module, so the one that extends it lacks nothing (#417).
     [Test]
     [Arguments(
         "trait Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }"
@@ -187,47 +186,18 @@ public sealed class ModuleReferenceFeatureTests
     [Arguments(
         "trait Held { tenant_id: Uuid @default(session.tenant_id) }\ntrait Isolated extending Held { }"
     )]
-    public async Task A_session_value_that_a_module_lacks_is_told_where_it_extends_the_base(
+    public async Task A_module_without_the_session_value_extends_a_base_that_reads_it(
         string isolated
     )
     {
         var told = Problems(
             "module platform\nsession tenant_id: Uuid\n" + isolated,
-            "module app\nentity Plain { id: Int @primary }\n"
-                + "entity Note extending platform.Isolated { id: Int @primary }\n"
-                + "entity Task extending\n  platform.Isolated { id: Int @primary }"
-        );
-
-        await Assert
-            .That(told.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).Distinct())
-            .IsEquivalentTo(["'session.tenant_id' is not a session value of module 'app'"]);
-
-        await Assert
-            .That(
-                told.Select(x => x.Location.GetLineSpan())
-                    .Select(x => (x.Path, x.StartLinePosition))
-            )
-            .IsEquivalentTo([
-                ("schema/app1.goql", new LinePosition(2, 22)),
-                ("schema/app1.goql", new LinePosition(4, 2)),
-            ]);
-    }
-
-    // A template of the module itself that extends the other one is what lacks the value, and is told once.
-    [Test]
-    public async Task A_template_between_the_two_modules_is_what_lacks_the_session_value()
-    {
-        var told = Problems(
-            "module platform\nsession tenant_id: Uuid\ntrait Isolated { tenant_id: Uuid @default(session.tenant_id) }",
             "module app\nabstract entity Held extending platform.Isolated { id: Int @primary }\n"
-                + "entity Note extending Held { }\nentity Task extending Held { }"
+                + "entity Note extending platform.Isolated { id: Int @primary }\n"
+                + "entity Task extending Held { }"
         );
 
-        await Assert.That(told.Select(x => x.Id)).IsEquivalentTo(["ORM356"]);
-
-        await Assert
-            .That(told.Single().Location.GetLineSpan().StartLinePosition)
-            .IsEqualTo(new LinePosition(1, 31));
+        await Assert.That(told).IsEmpty();
     }
 
     // The module of the base lacks it too, so the base is wrong where it is written.

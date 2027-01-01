@@ -1703,12 +1703,12 @@ create entity Page {
 }
 
 create entity Note {
-  branch_id: Int @default(session.branch)
+  branch_id: Int @default(upstream.session.branch)
   id: Int @primary
   title: String
 
   rules {
-    postgres::policy(branch_id == session.branch)
+    postgres::policy(branch_id == upstream.session.branch)
   }
 }
 
@@ -3463,3 +3463,74 @@ create entity Rental {
 }
 
 create view LeaseEnd { from l in Lease select { l.id; ends = l.until + seconds(l.length); closes = l.closed - hours(1) } }
+
+create module common_ground
+create session tenant_id: Uuid
+
+create module common_orders
+
+create entity Order {
+  tenant_id: Uuid @default(common_ground.session.tenant_id)
+  id: Int @primary
+  title: String
+  tags: Set<String>(table: "order_tags")
+
+  rules {
+    postgres::policy(tenant_id == common_ground.session.tenant_id)
+  }
+}
+
+create entity Parcel {
+  id: Int @primary
+  owner: Uuid @default(common_ground.session.tenant_id)
+  label: String
+
+  rules {
+    postgres::policy(owner == common_ground.session.tenant_id)
+  }
+}
+
+create module common_billing
+create session tenant_id: Uuid
+
+create entity Invoice {
+  tenant_id: Uuid @default(common_ground.session.tenant_id)
+  id: Int @primary
+
+  rules {
+    postgres::policy(tenant_id == common_ground.session.tenant_id)
+  }
+}
+
+create entity Payout {
+  id: Int @primary
+  account: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(account == session.tenant_id)
+  }
+}
+
+create entity Statement {
+  tenant_id: Uuid @default(common_ground.session.tenant_id)
+  id: Int @primary
+  account: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(tenant_id == common_ground.session.tenant_id)
+    postgres::policy(account == session.tenant_id)
+  }
+}
+
+create entity Notice {
+  tenant_id: Uuid @default(common_ground.session.tenant_id)
+  id: Int @primary
+  account: Uuid
+
+  rules {
+    postgres::policy(tenant_id == common_ground.session.tenant_id)
+    postgres::policy(account == session.tenant_id, to: "outbox_relay", for: "select")
+  }
+}
+
+create entity Open { id: Int @primary; of_common: Uuid; of_billing: Uuid }

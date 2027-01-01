@@ -120,3 +120,37 @@ alter entity Venue {
           (argument
             (identifier)
             (boolean_literal)))))))
+
+==================
+A policy with the value of another module (123)
+==================
+
+alter entity Order {
+  add postgres::policy(tenant_id == common.session.tenant_id);
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (rule_statement
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (member_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (identifier)))))))))))

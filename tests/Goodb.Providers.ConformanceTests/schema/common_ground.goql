@@ -1,0 +1,22 @@
+# Feature 123: the tenant of every module, declared once. This module has no table.
+module common_ground
+
+session tenant_id: Uuid
+
+trait Tenanted {
+  tenant_id: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+# What another module extends, with its key.
+abstract entity Owned {
+  id: Int @primary
+  owner: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(owner == session.tenant_id)
+  }
+}

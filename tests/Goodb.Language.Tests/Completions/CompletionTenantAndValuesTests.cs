@@ -122,6 +122,45 @@ public sealed class CompletionTenantAndValuesTests
             .And.DoesNotContain("session.tenant_id");
     }
 
+    // A time zone is a text (093), of whichever module its value is.
+    [Test]
+    public async Task Only_a_text_of_the_session_is_offered_as_a_time_zone()
+    {
+        var labels = Asked.Labels(
+            Tenant
+                + "session zone: String\nentity Visit { id: Int @primary; at: DateTime }\n"
+                + "query q() { from v in Visit select { v.id; day = (v.at in zone |) } }",
+            "module common\nsession shared_id: Uuid\nsession shared_zone: String"
+        );
+
+        await Assert
+            .That(labels.Where(x => x.Contains("session.", StringComparison.Ordinal)))
+            .IsEquivalentTo(["session.zone", "common.session.shared_zone"]);
+    }
+
+    // 099: a view takes no value of a session, of its module or of another.
+    [Test]
+    [Arguments("v.id == |", "where")]
+    [Arguments("v.id == common.|", "where")]
+    [Arguments("(v.at in zone |)", "day")]
+    public async Task No_session_value_is_offered_in_a_view(string value, string place)
+    {
+        var body =
+            place == "where"
+                ? $"where {value} select {{ v.id }}"
+                : $"select {{ v.id; day = {value} }}";
+
+        var labels = Asked.Labels(
+            "module shop\nsession zone: String\nentity Visit { id: Int @primary; at: DateTime }\n"
+                + $"view Visited {{ from v in Visit {body} }}",
+            "module common\nsession shared_zone: String\nsession shared_id: Int"
+        );
+
+        await Assert
+            .That(labels.Where(x => x.Contains("session.", StringComparison.Ordinal)))
+            .IsEmpty();
+    }
+
     // '@check' reads no value of the session (041).
     [Test]
     public async Task No_session_value_is_offered_in_a_check()
@@ -135,6 +174,48 @@ public sealed class CompletionTenantAndValuesTests
 
         await Assert.That(whole).DoesNotContain("session.tenant_id");
         await Assert.That(prefixed).DoesNotContain("tenant_id");
+    }
+
+    // 123: after the module and the word, the values of that module and not those of the one that is written.
+    [Test]
+    [Arguments("entity Product { id: Int @primary; tenant: Uuid @default(common.session.|) }")]
+    [Arguments(
+        "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == common.session.sha|) } }"
+    )]
+    [Arguments(
+        "entity Product { id: Int @primary; tenant: Uuid }\nquery q() { from p in Product where p.tenant == common.session.| select p }"
+    )]
+    public async Task The_values_of_another_module_are_offered_after_its_name(string asked)
+    {
+        await Assert
+            .That(Asked.Labels(Tenant + asked, "module common\nsession shared_id: Uuid"))
+            .IsEquivalentTo(["shared_id"]);
+    }
+
+    [Test]
+    public async Task The_word_session_is_offered_after_a_module_that_has_values()
+    {
+        const string asked =
+            "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == common.|) } }";
+
+        var with = Asked.Labels(Tenant + asked, "module common\nsession shared_id: Uuid");
+        var without = Asked.Labels(Tenant + asked, "module common\nscalar Code extending String");
+
+        await Assert.That(with).Contains("session.shared_id");
+        await Assert.That(without).DoesNotContain("session.shared_id");
+    }
+
+    // '@check' reads none of another module either.
+    [Test]
+    public async Task No_value_of_another_module_is_offered_in_a_check()
+    {
+        var labels = Asked.Labels(
+            Tenant
+                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == common.session.|) }",
+            "module common\nsession shared_id: Uuid"
+        );
+
+        await Assert.That(labels).DoesNotContain("shared_id");
     }
 
     [Test]

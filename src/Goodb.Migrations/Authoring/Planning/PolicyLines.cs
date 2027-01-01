@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -17,10 +20,16 @@ internal sealed class PolicyLines
     private readonly EntityModel _source;
     private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _forced;
     private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _unforced;
+    private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _renamed;
+    private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _replaced;
     private readonly IReadOnlyList<PolicyModel> _added;
     private readonly IReadOnlyList<PolicyModel> _gone;
 
-    private PolicyLines(EntityModel source, EntityModel target)
+    private PolicyLines(
+        EntityModel source,
+        EntityModel target,
+        System.Func<PolicyModel, PolicyModel, bool> isOneInTheDatabase
+    )
     {
         _source = source;
 
@@ -35,10 +44,32 @@ internal sealed class PolicyLines
         var forced = new List<(PolicyModel Old, PolicyModel Now)>();
         var unforced = new List<(PolicyModel Old, PolicyModel Now)>();
         var gone = new List<PolicyModel>();
+        var renamed = new List<(PolicyModel Old, PolicyModel Now)>();
+        var replaced = new List<(PolicyModel Old, PolicyModel Now)>();
 
         foreach (var old in unmatchedOld)
         {
+            if (unmatchedNew.FirstOrDefault(now => isOneInTheDatabase(old, now)) is { } same)
+            {
+                unmatchedNew.Remove(same);
+                renamed.Add((old, same));
+
+                continue;
+            }
+
             var match = unmatchedNew.FirstOrDefault(now => old.IsSameWithoutForce(now));
+
+            if (
+                match is null
+                && unmatchedNew.FirstOrDefault(now => SettingsOfPolicy.ReadsAnotherModule(old, now))
+                    is { } other
+            )
+            {
+                unmatchedNew.Remove(other);
+                replaced.Add((old, other));
+
+                continue;
+            }
 
             if (match is null)
             {
@@ -61,17 +92,42 @@ internal sealed class PolicyLines
 
         _forced = forced;
         _unforced = unforced;
+        _renamed = renamed;
+        _replaced = replaced;
         _added = unmatchedNew;
         _gone = gone;
     }
 
     public static PolicyLines Between(EntityModel source, EntityModel target) =>
-        new(source, target);
+        new(source, target, static (_, _) => false);
+
+    /// <summary>The changes of an entity that the migrations have, whose session values are those of its module (123).</summary>
+    public static PolicyLines Between(EntityPair pair, ReplayedSchema replayed, SchemaShape project)
+    {
+        var target = pair.Target;
+        var before = replayed.SessionsSeenBy(target.Module);
+        var after = project.Module(target.Module)?.SeenSessions ?? [];
+
+        return new(
+            pair.Source.Model,
+            target.Model,
+            (old, now) => SettingsOfPolicy.AreOne(old, before, now, after)
+        );
+    }
+
+    /// <summary>Whether a policy that stays in the database reads a session value of that module (123).</summary>
+    public bool ReadsSessionOf(string module) =>
+        _gone
+            .Concat(_unforced.Select(x => x.Old))
+            .Concat(_replaced.Select(x => x.Old))
+            .SelectMany(SessionReads.Of)
+            .Any(x => x.Module == module);
 
     /// <summary>Whether a policy that stays in the database reads the member, which then cannot leave.</summary>
     public bool Holds(string member) =>
         _gone
             .Concat(_unforced.Select(x => x.Old))
+            .Concat(_replaced.Select(x => x.Old))
             .Any(x =>
                 x.Condition.DescendantsAndSelf()
                     .OfType<NameExpression>()
@@ -109,6 +165,32 @@ internal sealed class PolicyLines
                     $"add {DeclarationText.OfPolicy(now)}",
                 ]
             );
+        }
+
+        foreach (var (old, now) in _replaced)
+        {
+            yield return new ChangeLine(
+                string.Empty,
+                [
+                    "This policy now reads the session value of another module, and is another one in the database. With",
+                    "both, a session needs the two values to reach a row, so the one that is there stays alone. Until it",
+                    "is changed, a session that gives the new value alone reaches no row. To change it, write:",
+                    $"remove {DeclarationText.OfPolicy(old)}",
+                    $"add {DeclarationText.OfPolicy(now)}",
+                ]
+            );
+        }
+
+        foreach (var (old, now) in _renamed)
+        {
+            yield return new ChangeLine(
+                $"remove {DeclarationText.OfPolicy(old)}",
+                [
+                    "Both read the same setting: the policy of the database stays as it is, and this runs no SQL.",
+                ]
+            );
+
+            yield return new ChangeLine($"add {DeclarationText.OfPolicy(now)}");
         }
 
         foreach (var (old, now) in _forced)

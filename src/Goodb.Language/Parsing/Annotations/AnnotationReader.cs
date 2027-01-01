@@ -2,6 +2,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -686,7 +687,17 @@ internal static class AnnotationReader
         && tokens.Previous.Kind == TokenKind.Dot;
 
     private static string? ModuleWrittenAt(TokenStream tokens, AnnotationCursor cursor) =>
-        cursor == AnnotationCursor.ModuleFunction ? tokens.Tokens[tokens.Position - 2].Text : null;
+        cursor switch
+        {
+            AnnotationCursor.ModuleFunction => tokens.Tokens[tokens.Position - 2].Text,
+            AnnotationCursor.SessionValue
+                when tokens.Position >= 4
+                    && tokens.Tokens[tokens.Position - 3].Kind == TokenKind.Dot
+                    && tokens.Tokens[tokens.Position - 4].Kind == TokenKind.Identifier => tokens
+                .Tokens[tokens.Position - 4]
+                .Text,
+            _ => null,
+        };
 
     // Of an annotation with a condition, only the condition reads the session, and it is read before.
     private static bool TakesSession(string annotation) =>
@@ -1049,14 +1060,26 @@ internal static class AnnotationReader
     // 'session.' with the name of the value still to be written.
     private static bool AsksSessionValue(TokenStream tokens, bool takesMembers) =>
         !takesMembers
-        && tokens.IsKeyword(SessionExpression.Library)
+        && (
+            tokens.IsKeyword(SessionExpression.Library)
+                && tokens.Peek.Kind == TokenKind.Dot
+                && tokens.PeekAt(2).Kind == TokenKind.Cursor
+            || StartsSessionOfModule(tokens) && tokens.PeekAt(4).Kind == TokenKind.Cursor
+        );
+
+    // 'module.session.' (123).
+    private static bool StartsSessionOfModule(TokenStream tokens) =>
+        tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind == TokenKind.Dot
-        && tokens.PeekAt(2).Kind == TokenKind.Cursor;
+        && tokens.PeekAt(2) is { Kind: TokenKind.Identifier, Text: SessionExpression.Library }
+        && tokens.PeekAt(3).Kind == TokenKind.Dot;
 
     private static AnnotationArgument? AskSessionValue(TokenStream tokens, string annotation)
     {
-        tokens.Advance();
-        tokens.Advance();
+        while (!tokens.IsAtCursor)
+        {
+            tokens.Advance();
+        }
 
         if (!TakesSession(annotation))
         {
@@ -1068,9 +1091,25 @@ internal static class AnnotationReader
         return null;
     }
 
-    // 'session.name' (041, 105), which has no parentheses.
+    // 'session.name' (041, 105) or 'module.session.name' (123), which have no parentheses.
     private static AnnotationArgument ReadSessionValue(TokenStream tokens, string? name)
     {
+        if (StartsSessionOfModule(tokens))
+        {
+            var module = tokens.Advance();
+            tokens.Advance();
+            tokens.Advance();
+            tokens.Advance();
+            var valueOfModule = tokens.Advance();
+            tokens.Said?.SessionValue(module, valueOfModule);
+
+            return new AnnotationArgument(
+                name,
+                SessionName.InModule(module.Text, valueOfModule.Text).Written,
+                TokenKind.DoubleColon
+            );
+        }
+
         var session = tokens.Advance();
         var usesColons = tokens.Advance().Kind == TokenKind.DoubleColon;
         var value = tokens.Advance();
@@ -1139,13 +1178,17 @@ internal static class AnnotationReader
     // Without a '(' it is a value of the session, and 'session.name()' is a call of no library. Where members are named,
     // 'session.name' is a part of a member.
     private static bool StartsSessionValue(TokenStream tokens, bool takesMembers) =>
-        tokens.IsKeyword(SessionExpression.Library)
-        && (
-            tokens.Peek.Kind == TokenKind.DoubleColon
-            || (tokens.Peek.Kind == TokenKind.Dot && !takesMembers)
-        )
-        && tokens.PeekAt(2).Kind == TokenKind.Identifier
-        && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
+        !takesMembers
+            && StartsSessionOfModule(tokens)
+            && tokens.PeekAt(4).Kind == TokenKind.Identifier
+            && tokens.PeekAt(5).Kind != TokenKind.LeftParen
+        || tokens.IsKeyword(SessionExpression.Library)
+            && (
+                tokens.Peek.Kind == TokenKind.DoubleColon
+                || (tokens.Peek.Kind == TokenKind.Dot && !takesMembers)
+            )
+            && tokens.PeekAt(2).Kind == TokenKind.Identifier
+            && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
 
     /// <summary>
     /// Reads <c>now()</c>, and <c>std::name()</c>, which was removed (105), an argument of <paramref name="annotation"/>;

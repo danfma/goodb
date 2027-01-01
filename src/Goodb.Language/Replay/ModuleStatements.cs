@@ -104,7 +104,10 @@ internal static class ModuleStatements
         }
 
         // What is kept goes on calling the functions that are kept with the module.
-        if (RefuseCalled(migration, module, statement.Name.Location, x => !x.IsKept))
+        if (
+            RefuseCalled(migration, module, statement.Name.Location, x => !x.IsKept)
+            || RefuseRead(migration, module, statement.Name.Location, x => !x.IsKept)
+        )
         {
             return false;
         }
@@ -157,6 +160,7 @@ internal static class ModuleStatements
         if (
             RefuseViewsOf(migration, module, statement.Name.Location)
             || RefuseCalled(migration, module, statement.Name.Location, _ => true)
+            || RefuseRead(migration, module, statement.Name.Location, _ => true)
         )
         {
             return false;
@@ -210,6 +214,27 @@ internal static class ModuleStatements
         migration.Refuse(
             location,
             $"'{called.Owner}' still calls '{module.Name}.{called.Function}' in {called.Place}."
+        );
+
+        return true;
+    }
+
+    // An entity of another module, among those asked about, reads a session value of this one (123).
+    private static bool RefuseRead(
+        ReplayedMigration migration,
+        ReplayedModule module,
+        LocationInfo location,
+        System.Func<ReplayedEntity, bool> isAsked
+    )
+    {
+        if (migration.Database.ReaderOfAny(module, isAsked) is not var (reader, value))
+        {
+            return false;
+        }
+
+        migration.Refuse(
+            location,
+            $"'{reader.NameFrom(module)}' still reads '{value.Written}' in a policy or a default."
         );
 
         return true;

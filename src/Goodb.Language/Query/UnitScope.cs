@@ -9,7 +9,9 @@ using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -583,14 +585,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public override Operand? Session(SessionExpression value)
     {
-        if (unit.Entities.SessionValue(unit.Module, value.Name) is not { } access)
+        // A name of the unit comes before that of a module (123).
+        if (value.Value.Module is { } first && IsNameOfTheUnit(first))
         {
-            Report(
-                DiagnosticDescriptors.UnknownSessionValue,
-                value.Location,
-                value.Name,
-                unit.Module
-            );
+            return Name(value.AsPath());
+        }
+
+        if (unit.Entities.SessionValue(value.Value.Of(unit.Module)) is not { } access)
+        {
+            ReportUnknownSession(value.Value.SeenFrom(unit.Module), value.Location);
 
             return null;
         }
@@ -600,7 +603,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             Report(
                 DiagnosticDescriptors.SessionValueNotAllowed,
                 value.Location,
-                $"a migration has no session, so it has no value of '{SessionExpression.Prefix}{value.Name}'"
+                $"a migration has no session, so it has no value of '{value.Written}'"
             );
 
             return null;
@@ -612,14 +615,32 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         };
     }
 
+    private bool IsNameOfTheUnit(string name) =>
+        Row(name) is not null
+        || RecordNamed(name) is not null
+        || Group(name) is not null
+        || GroupShape(name) is not null
+        || _names.Lets.ContainsKey(name);
+
+    // The name that the unit wrote is told of by its module, and where the value is declared.
+    private void ReportUnknownSession(SessionName name, LocationInfo location) =>
+        Report(
+            SeenSessions.Unknown(
+                name,
+                unit.Module,
+                location,
+                unit.Entities.ModulesWithSession(name.Name)
+            )
+        );
+
     /// <summary>
-    /// The session value that a member of an entity of <paramref name="module"/> takes by default, held to the
+    /// The session value that a member takes by default, with the module that declares it, held to the
     /// <paramref name="limit"/> of its column (079). Null without a declaration of the value, which is said of the schema,
     /// and the unit is then left out.
     /// </summary>
-    public ParamValue? SessionDefault(string module, string name, DecimalLimit? limit)
+    public ParamValue? SessionDefault(SessionName name, DecimalLimit? limit)
     {
-        if (unit.Entities.SessionValue(module, name) is not { } access)
+        if (unit.Entities.SessionValue(name) is not { } access)
         {
             unit.Called.AddRefused();
 

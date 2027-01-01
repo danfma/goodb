@@ -124,15 +124,18 @@ internal sealed class SchemaLinker
 
             foreach (var diagnostic in file.Diagnostics)
             {
-                // What the parser said gives way to the schema, and what the schema said is told in one file.
+                // What the parser said gives way to the schema, and what the schema said is told in one file. A session value
+                // that a trait of another file reads is of that file (123).
                 var isKept =
-                    diagnostic.Descriptor != DiagnosticDescriptors.InvalidReferenceKeyClause
-                    || (
-                        files[i].Diagnostics.Contains(diagnostic)
-                            ? diagnostic.Location is not { } location
-                                || !saidByTheSchema.Contains(location)
-                            : told.Add(diagnostic)
-                    );
+                    diagnostic.Descriptor == DiagnosticDescriptors.UnknownSessionValue
+                        ? diagnostic.Location?.FilePath == file.FilePath
+                        : diagnostic.Descriptor != DiagnosticDescriptors.InvalidReferenceKeyClause
+                            || (
+                                files[i].Diagnostics.Contains(diagnostic)
+                                    ? diagnostic.Location is not { } location
+                                        || !saidByTheSchema.Contains(location)
+                                    : told.Add(diagnostic)
+                            );
 
                 if (isKept)
                 {
@@ -257,7 +260,7 @@ internal sealed class SchemaLinker
                     file.Reached,
                     convention,
                     pending.Traits,
-                    [.. file.Sessions],
+                    file.SeenSessions,
                     database,
                     isEntity,
                     isRecord,
@@ -496,7 +499,6 @@ internal sealed class SchemaLinker
             // The table of a collection is of its owner's file alone.
             Collections = new([]),
             NameLocation = null,
-            InheritedSessionReads = new([]),
             Properties = new EquatableArray<PropertyModel>([
                 .. entity.Properties.Select(x =>
                     x with

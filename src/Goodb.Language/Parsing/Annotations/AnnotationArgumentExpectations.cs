@@ -100,6 +100,7 @@ internal static class AnnotationArgumentExpectations
             return annotation.Arguments.Count == 0
                 ? new ExpectedSessionValue(IsAfterPrefix: true)
                 {
+                    Module = annotation.ModuleWritten,
                     TargetType = target?.ValueType,
                     DefaultReferenceType = target?.ReferenceType,
                 }

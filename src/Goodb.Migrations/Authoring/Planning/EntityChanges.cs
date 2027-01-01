@@ -39,6 +39,7 @@ internal sealed class EntityChanges
         DeclaredMembers declared,
         RemovalPlaces places,
         SchemaShape project,
+        ReplayedSchema replayed,
         NamingConvention convention
     )
     {
@@ -47,7 +48,7 @@ internal sealed class EntityChanges
         _declared = declared;
         _places = places;
         _project = project;
-        _policies = PolicyLines.Between(pair.Source.Model, pair.Target.Model);
+        _policies = PolicyLines.Between(pair, replayed, project);
     }
 
     private EntityShape Source => _pair.Source;
@@ -59,10 +60,11 @@ internal sealed class EntityChanges
         DeclaredMembers declared,
         RemovalPlaces places,
         SchemaShape project,
+        ReplayedSchema replayed,
         NamingConvention convention
     )
     {
-        var whole = new EntityChanges(pair, declared, places, project, convention);
+        var whole = new EntityChanges(pair, declared, places, project, replayed, convention);
         var computed = ComputedMembers.Of(pair, whole.ChangesEarly, whole.IsFilledLater);
 
         var changes = new EntityChanges(
@@ -70,6 +72,7 @@ internal sealed class EntityChanges
             declared,
             places,
             project,
+            replayed,
             convention
         );
 

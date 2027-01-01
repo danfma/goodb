@@ -31,6 +31,13 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 - What depends on it is a statement over a table with a policy, and any statement of a unit that binds `session.x`
   (`AdmittedStatement.DependsOnSessionValues`).
 
+- A value is its module **and** its name (`SessionName`), and another module may have the same name for another value. In the model of an
+  entity no module means its own, and its own is never written (`SeenFrom`): who looks for a value by the name alone mixes two tenants.
+  An entity that takes a trait of another module has it named at the composition (`SessionsOfEntity`), since the text says it nowhere.
+- A table asks for the record of **every** module that its policies read (`PolicedTable.Values` and `OtherValues`). The setting of one that
+  is missing reads as no value, which a policy with `||` may let through
+  ([123](../specs/123-session-of-another-module/spec.md)).
+
 ## Policies and roles
 
 - A role that no policy holds (a superuser, `BYPASSRLS`, the owner without `force: true`) is refused, and so is a table

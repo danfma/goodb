@@ -67,7 +67,7 @@ internal static class DeclarationRules
                     placed[0],
                     targets,
                     database.Convention,
-                    entity.Module.SessionValues,
+                    database.SessionsSeenBy(entity.Module),
                     database.Target
                 )
                 .Where(x => !IsOfSharedParts(x.Descriptor)),

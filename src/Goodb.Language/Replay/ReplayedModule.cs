@@ -132,9 +132,22 @@ internal sealed class ReplayedModule
         _version = null;
     }
 
+    /// <summary>A value of the session of another module changed, which this one may read (123).</summary>
+    public void SeeOtherSessions() => _version = null;
+
     /// <summary>The module as it is now, which later changes leave as it is.</summary>
-    public ModuleVersion Version() =>
-        _version ??= new ModuleVersion(Name, Path, Schema, Live, Views, SessionValues, Functions);
+    /// <param name="seenBy">The session values of the database as a module reads them (123).</param>
+    public ModuleVersion Version(Func<ReplayedModule, IReadOnlyList<SessionValueModel>> seenBy) =>
+        _version ??= new ModuleVersion(
+            Name,
+            Path,
+            Schema,
+            Live,
+            Views,
+            SessionValues,
+            seenBy(this),
+            Functions
+        );
 }
 
 /// <summary>A module at one point, whose <see cref="SchemaModel"/> is built once it is asked for.</summary>
@@ -151,6 +164,7 @@ internal sealed class ModuleVersion
         ImmutableSortedDictionary<int, EntityModel> entities,
         IReadOnlyList<EntityModel> views,
         IReadOnlyList<SessionValueModel> sessions,
+        IReadOnlyList<SessionValueModel> seenSessions,
         IReadOnlyList<DatabaseFunction> functions
     )
     {
@@ -167,6 +181,7 @@ internal sealed class ModuleVersion
             {
                 Views = new EquatableArray<EntityModel>([.. views]),
                 Sessions = new EquatableArray<SessionValueModel>([.. sessions]),
+                SeenSessions = new EquatableArray<SessionValueModel>([.. seenSessions]),
                 ModuleFunctions = new EquatableArray<DatabaseFunction>([.. functions]),
             }
         );

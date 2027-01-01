@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -567,7 +568,12 @@ internal sealed class ExpressionParser(
         Current.Kind is TokenKind.Cursor or TokenKind.LeftParen
         || (
             Current.Kind == TokenKind.Identifier
-            && (Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen || AsksSessionValue())
+            && (
+                Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+                || AsksSessionValue()
+                || StartsSessionOfModule(TokenKind.Cursor)
+                || StartsSessionOfModule(TokenKind.Identifier)
+            )
         );
 
     // Whether the cursor is in the list that holds the token at `from`. A list that is not closed stops at what ends the
@@ -2340,10 +2346,52 @@ internal sealed class ExpressionParser(
 
     private bool AsksSessionValue() => IsWord(SessionExpression.Library) && AsksAfterPoint();
 
-    private bool AsksAfterPoint() =>
-        Next.Kind == TokenKind.Dot
-        && Position + 2 < tokens.Count
-        && tokens[Position + 2].Kind == TokenKind.Cursor;
+    private bool AsksAfterPoint() => IsAt(1, TokenKind.Dot) && IsAt(2, TokenKind.Cursor);
+
+    private bool IsAt(int offset, TokenKind kind) =>
+        Position + offset < tokens.Count && tokens[Position + offset].Kind == kind;
+
+    // 'module.session.' (123), with the name of the value or where it is asked for. In a unit the module is no name of the
+    // unit, as in the call of a function; in a condition of the schema no path has three names.
+    private bool StartsSessionOfModule(TokenKind last) =>
+        Current.Kind == TokenKind.Identifier
+        && IsAt(1, TokenKind.Dot)
+        && IsAt(2, TokenKind.Identifier)
+        && tokens[Position + 2].Text == SessionExpression.Library
+        && IsAt(3, TokenKind.Dot)
+        && IsAt(4, last)
+        && !IsAt(5, TokenKind.LeftParen)
+        && (inCheck || names?.Find(Current.Text) is null && !parameterNames.Contains(Current.Text));
+
+    private SessionExpression ParseSessionOfModule()
+    {
+        var module = Current;
+        var name = tokens[Position + 4];
+        Position += 5;
+
+        if (qualifications?.IsModule(module.Text) is true)
+        {
+            qualifications.Qualifies(module.Text);
+        }
+
+        said?.SessionValue(module, name);
+
+        return new SessionExpression(
+            SessionName.InModule(module.Text, name.Text),
+            TokenLocation.Between(filePath, module, name)
+        );
+    }
+
+    private Expression? AskSessionValue(string? module)
+    {
+        cursor?.Takes(
+            ReadsSession
+                ? new ExpectedSessionValue(IsAfterPrefix: true) { Module = module }
+                : new ExpectedWords([])
+        );
+
+        return Fail(Current, "expected the name of a session value");
+    }
 
     // Without a '(' it is a value of the session, and no call.
     private bool StartsSessionValue() =>
@@ -2406,11 +2454,19 @@ internal sealed class ExpressionParser(
         {
             Position += 2; // 'session' and '.'
 
-            cursor?.Takes(
-                ReadsSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
-            );
+            return AskSessionValue(module: null);
+        }
 
-            return Fail(Current, "expected the name of a session value");
+        if (StartsSessionOfModule(TokenKind.Cursor))
+        {
+            Position += 4; // the module, 'session' and two '.'
+
+            return AskSessionValue(first.Text);
+        }
+
+        if (StartsSessionOfModule(TokenKind.Identifier))
+        {
+            return ParseSessionOfModule();
         }
 
         if (StartsSessionValue())
@@ -2436,7 +2492,7 @@ internal sealed class ExpressionParser(
                 );
             }
 
-            return new SessionExpression(name.Text, location);
+            return new SessionExpression(SessionName.Own(name.Text), location);
         }
 
         if (inCheck && StartsLanguageCallOfCheck())
@@ -2631,6 +2687,24 @@ internal sealed class ExpressionParser(
 
     private Expression? ExpectMember(Expression receiver, AggregateKind? argumentOf = null)
     {
+        // A policy may go on with a value of the session of that module (123).
+        if (
+            inCheck
+            && ReadsSession
+            && receiver is NameExpression { Segments: { Count: 1 } segments }
+        )
+        {
+            cursor?.Takes(
+                new ExpectedSessionValue(IsAfterPrefix: false)
+                {
+                    Module = segments[0].Text,
+                    IsAfterModule = true,
+                }
+            );
+
+            return Fail(Current, "expected a member name after '.'");
+        }
+
         cursor?.Takes(
             inCheck
                 ? new ExpectedWords([])

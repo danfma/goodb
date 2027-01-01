@@ -1509,7 +1509,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             NameExpression name => name.Path,
             ParameterExpression parameter => parameter.Name,
-            SessionExpression session => $"{SessionExpression.Prefix}{session.Name}",
+            SessionExpression session => session.Written,
             _ => null,
         };
 }

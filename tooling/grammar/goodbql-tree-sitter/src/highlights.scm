@@ -301,3 +301,9 @@
   (#eq? @constant.builtin "session"))
 ((zone_expression zone: (qualified_identifier . (identifier) @constant.builtin . (identifier) @variable.parameter @variable.special .))
   (#eq? @constant.builtin "session"))
+; That of another module (123): `module.session.name`. A member called `session` of a row reads as the same.
+((member_expression . (expression (member_expression . (expression (identifier) @variable) "." (identifier) @constant.builtin .)) "." (identifier) @variable.parameter @variable.special .)
+  (#eq? @constant.builtin "session"))
+; The tree of a zone holds two names, and the third is a member of it.
+((member_expression . (expression (zone_expression zone: (qualified_identifier . (identifier) . (identifier) @constant.builtin .))) "." (identifier) @variable.parameter @variable.special .)
+  (#eq? @constant.builtin "session"))

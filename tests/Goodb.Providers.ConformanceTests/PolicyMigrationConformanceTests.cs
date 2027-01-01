@@ -606,6 +606,111 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(said).Contains("--from 2 --to 2");
     }
 
+    // 123: one value in place of one for each module, with the setting that both read.
+    [Test]
+    public async Task A_policy_that_comes_to_read_the_same_setting_of_another_module_stays_as_it_is()
+    {
+        var texts = new[]
+        {
+            """
+                create module app
+                create session tenant_id: Uuid @setting("app.tenant_id")
+                create entity Note { id: Int @primary; tenant_id: Uuid @default(session.tenant_id); level: Int; rules { postgres::policy(tenant_id == session.tenant_id) } }
+                """,
+            Rows,
+            """
+                create module common
+                create session tenant_id: Uuid @setting("app.tenant_id")
+                module app
+                alter entity Note {
+                  alter tenant_id: Uuid @default(common.session.tenant_id)
+                  remove postgres::policy(tenant_id == session.tenant_id)
+                  add postgres::policy(tenant_id == common.session.tenant_id)
+                }
+                drop session tenant_id
+                """,
+        };
+
+        await using var database = await AppliedAsync(allowDestructive: false, texts[..2]);
+        var before = await PolicyIdsAsync(database);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var status = await new MigrationStatusReader(
+            Directory(texts).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(before).IsNotEmpty();
+        await Assert.That(await PolicyIdsAsync(database)).IsEquivalentTo(before);
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
+        await Assert.That(await SeenAsync(database, "app.note", "app", tenant: null)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_policy_that_comes_to_read_another_setting_is_removed_with_leave_alone()
+    {
+        var texts = new[]
+        {
+            Created,
+            """
+                create module common
+                create session tenant_id: Uuid
+                module app
+                alter entity Note {
+                  remove postgres::policy(tenant_id == session.tenant_id)
+                  add postgres::policy(tenant_id == common.session.tenant_id)
+                }
+                """,
+        };
+
+        await using var database = await AppliedAsync(allowDestructive: false, Created);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).Contains("a policy of entity app.Note");
+    }
+
+    [Test]
+    public async Task Two_modules_are_kept_apart_by_the_value_of_a_third()
+    {
+        const string common =
+            "create module common; create session tenant_id: Uuid; "
+            + "create module app; create entity Note { id: Int @primary; tenant_id: Uuid @default(common.session.tenant_id); level: Int; "
+            + "rules { postgres::policy(tenant_id == common.session.tenant_id) } }; "
+            + "create module shop; create entity Item { id: Int @primary; tenant_id: Uuid; "
+            + "rules { postgres::policy(tenant_id == common.session.tenant_id) } }";
+
+        await using var database = await AppliedAsync(
+            allowDestructive: false,
+            common,
+            Rows,
+            "sql { INSERT INTO shop.item (id, tenant_id) SELECT id, tenant_id FROM app.note; }",
+            "rename module common to platform"
+        );
+
+        foreach (var table in new[] { "app.note", "shop.item" })
+        {
+            await Assert.That(await SeenAsync(database, table, "platform", North)).IsEqualTo("1,2");
+
+            await Assert.That(await SeenAsync(database, table, "platform", South)).IsEqualTo("3");
+            await Assert.That(await SeenAsync(database, table, "common", North)).IsEmpty();
+            await Assert.That(await SeenAsync(database, table, "platform", null)).IsEmpty();
+        }
+    }
+
+    private static Task<List<string>> PolicyIdsAsync(AppliedDatabase database) =>
+        database.RowsAsync("SELECT oid || ' ' || polname FROM pg_policy ORDER BY oid");
+
     private static string[] Lines(params string[] values) => values;
 
     private static async Task<AppliedDatabase> AppliedAsync(

@@ -107,6 +107,7 @@ internal sealed record DeclaredSchema(
             {
                 // Every file of a module has all of its session values (041).
                 Sessions = x.First().Sessions,
+                SeenSessions = x.First().SeenSessions,
                 Views = new EquatableArray<EntityModel>([.. x.SelectMany(f => f.Views)]),
                 ModuleFunctions = x.First().ModuleFunctions,
             })

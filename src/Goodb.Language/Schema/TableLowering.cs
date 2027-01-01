@@ -546,7 +546,7 @@ internal static class TableLowering
             return null;
         }
 
-        var value = sessions.First(x => x.Name == name);
+        var value = sessions.Named(name)!;
 
         return new SessionExpr(value.Setting, GoodbType.From(value.DslType));
     }

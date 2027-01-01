@@ -28,7 +28,7 @@ internal static class EntityBindingEmitter
         CreateTableStatement createTable,
         ReferenceTargets targets,
         NamingConvention convention,
-        string? policed,
+        IReadOnlyList<string> policed,
         SqlTexts texts,
         TypeAccessibility accessibility,
         string moduleName,
@@ -79,7 +79,7 @@ internal static class EntityBindingEmitter
         }
         else
         {
-            if (policed is not null)
+            if (policed.Count > 0)
             {
                 EmitPoliced(writer, createTable, policed);
             }
@@ -160,23 +160,34 @@ internal static class EntityBindingEmitter
     internal static void EmitPoliced(
         SourceWriter writer,
         CreateTableStatement createTable,
-        string values
+        IReadOnlyList<string> values
     )
     {
         var general = createTable.Policies[0];
         var ofRoles = createTable.Policies.Skip(1).ToList();
         var table = PostgreSqlRenderer.Instance.QualifyTable(createTable.Table);
 
-        var initializer =
-            ofRoles.Count == 0
-                ? ""
-                : $" {{ RolePolicies = [{string.Join(", ", ofRoles.Select(RolePolicy))}] }}";
+        var members = new List<string>();
+
+        if (values.Count > 1)
+        {
+            members.Add(
+                $"OtherValues = [{string.Join(", ", values.Skip(1).Select(x => $"typeof({x})"))}]"
+            );
+        }
+
+        if (ofRoles.Count > 0)
+        {
+            members.Add($"RolePolicies = [{string.Join(", ", ofRoles.Select(RolePolicy))}]");
+        }
+
+        var initializer = members.Count == 0 ? "" : $" {{ {string.Join(", ", members)} }}";
 
         writer
             .Line(
                 $"internal static readonly {Abs}.Querying.PolicedTable Policed = new("
                     + $"{Quote(table)}, {Quote(createTable.Entity!)}, {Quote(general.Name)}, "
-                    + $"{(general.HoldsEverywhere ? "true" : "false")}, typeof({values}), "
+                    + $"{(general.HoldsEverywhere ? "true" : "false")}, typeof({values[0]}), "
                     + $"{Quote(PostgreSqlRenderer.PolicyComment(general))}){initializer};"
             )
             .Line();

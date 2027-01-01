@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -44,6 +45,15 @@ internal sealed record SchemaState(
     /// The databases that the migrations were replayed for (077), which say what a check can be in the middle of a file.
     /// </summary>
     public TargetDatabase Database { get; init; } = TargetDatabase.Every;
+
+    /// <summary>The session values that an entity of the module may read (123), those of kept modules included.</summary>
+    public IReadOnlyList<SessionValueModel> SessionsSeenBy(string module) =>
+        SeenSessions.From(
+            module,
+            Modules
+                .Select(x => (x.ModuleName, x.Sessions.AsEnumerable()))
+                .Concat(KeptModules.Select(x => (x.Name, x.Sessions.AsEnumerable())))
+        );
 
     /// <summary>The function that a module, live or kept, has by that name at this state, if any.</summary>
     public DatabaseFunction? Function(string module, string name) =>

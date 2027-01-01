@@ -252,10 +252,16 @@ internal sealed record ExpectedReadSource : Expectation;
 /// <param name="Type">The value type that the member has to have.</param>
 internal sealed record ExpectedReadValue(string Entity, string Type) : Expectation;
 
-/// <summary>A value of the session (041), of the module of the file.</summary>
+/// <summary>A value of the session (041), of the module of the file or of one that is written before it (123).</summary>
 /// <param name="IsAfterPrefix">Whether <c>session.</c> is already written.</param>
 internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
 {
+    /// <summary>The module that is written before <c>session.</c>, or null.</summary>
+    public string? Module { get; init; }
+
+    /// <summary>Whether <see cref="Module"/> and its point are written, and not yet the word <c>session</c>.</summary>
+    public bool IsAfterModule { get; init; }
+
     /// <summary>The value type that the session value has to fit, or null when every session value is offered.</summary>
     public string? TargetType { get; init; }
 

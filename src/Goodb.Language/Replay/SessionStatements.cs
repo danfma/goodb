@@ -28,7 +28,7 @@ internal static class SessionStatements
             return false;
         }
 
-        module.Put(new ReplayedSession(declared));
+        migration.Database.PutSession(module, new ReplayedSession(declared));
 
         if (
             !migration.RefuseForEach(
@@ -40,7 +40,7 @@ internal static class SessionStatements
             return true;
         }
 
-        module.Forget(declared.Name);
+        migration.Database.ForgetSession(module, declared.Name);
 
         return false;
     }
@@ -57,21 +57,20 @@ internal static class SessionStatements
             return false;
         }
 
-        var readers = module.Entities.Values.Where(x => x.Model.Reads(declared.Name)).ToList();
         var isRetyped = before.Declaration.Type != declared.Type;
 
-        if (isRetyped && readers.FirstOrDefault() is { } reader)
+        if (isRetyped && migration.Database.ReaderOf(module, declared.Name) is { } reader)
         {
             migration.Refuse(
                 declared.Location,
-                $"'{reader.Name}' reads 'session.{declared.Name}', so its type cannot change; remove what reads it "
+                $"'{reader.NameFrom(module)}' reads 'session.{declared.Name}', so its type cannot change; remove what reads it "
                     + "first, and add it again."
             );
 
             return false;
         }
 
-        module.Put(new ReplayedSession(declared));
+        migration.Database.PutSession(module, new ReplayedSession(declared));
 
         if (
             !migration.RefuseForEach(
@@ -83,7 +82,7 @@ internal static class SessionStatements
             return true;
         }
 
-        module.Put(before);
+        migration.Database.PutSession(module, before);
 
         return false;
     }
@@ -98,22 +97,17 @@ internal static class SessionStatements
             return false;
         }
 
-        if (
-            module
-                .Entities.Values.OrderBy(x => x.Id)
-                .FirstOrDefault(x => x.Model.Reads(statement.Name)) is
-            { } reader
-        )
+        if (migration.Database.ReaderOf(module, statement.Name) is { } reader)
         {
             migration.Refuse(
                 statement.Location,
-                $"'{reader.Name}' still reads 'session.{statement.Name}' in a policy or a default."
+                $"'{reader.NameFrom(module)}' still reads 'session.{statement.Name}' in a policy or a default."
             );
 
             return false;
         }
 
-        module.Forget(statement.Name);
+        migration.Database.ForgetSession(module, statement.Name);
 
         return true;
     }

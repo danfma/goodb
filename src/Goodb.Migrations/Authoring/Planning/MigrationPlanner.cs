@@ -12,6 +12,7 @@ using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -269,7 +270,9 @@ internal sealed class MigrationPlanner
                 _convention
             );
 
-            _changed.Add((pair, EntityChanges.Of(pair, members, places, _project, _convention)));
+            _changed.Add(
+                (pair, EntityChanges.Of(pair, members, places, _project, _replayed, _convention))
+            );
         }
     }
 
@@ -361,16 +364,19 @@ internal sealed class MigrationPlanner
     private void WriteModules()
     {
         var called = _project.CalledFunctions;
+        var readByOthers = _project.ModulesReadByOthers;
 
         var restored = ModulesToRestore();
 
-        // A module that declares nothing but functions that others call has its statements too (072).
+        // A module that declares nothing but functions that others call has its statements too (072), and so has one whose
+        // session values others read (123).
         var written = _project
             .Modules.Where(x =>
                 x.Entities.Count > 0
                 || x.HasViews
                 || restored.Contains(x.Name)
                 || called.Any(y => y.Module == x.Name)
+                || readByOthers.Contains(x.Name)
             )
             .ToList();
 
@@ -388,7 +394,7 @@ internal sealed class MigrationPlanner
             _migration.Add(Restoring(name));
         }
 
-        WriteSessions();
+        WriteSessions(readByOthers);
         WriteFunctions(called, [.. _project.Modules.Where(x => written.Contains(x) || IsLive(x))]);
 
         var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
@@ -410,9 +416,16 @@ internal sealed class MigrationPlanner
         ];
 
     // Before the entities, whose policies and defaults read them.
-    private void WriteSessions()
+    private void WriteSessions(IReadOnlyCollection<string> readByOthers)
     {
-        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        // One that the migrations gave values is kept as the schema says, though nothing reads them any more.
+        var written = _project.Modules.Where(x =>
+            x.Entities.Count > 0
+            || readByOthers.Contains(x.Name)
+            || (IsLive(x) && _replayed.SessionsOf(x.Name).Count > 0)
+        );
+
+        foreach (var module in written)
         {
             var lines = new SessionLines(
                 module.Name,
@@ -928,8 +941,10 @@ internal sealed class MigrationPlanner
         {
             _migration.Add(
                 StayingCallerOf(module) is { } caller
-                    ? KeepingLater(module, caller)
-                    : new ChangeLine($"keep module {module}", Aside: $"drop module {module}")
+                    ? KeepingLater(module, $"{caller.SaidFirst} that stays calls a function")
+                : StayingReaderOf(module) is { } reader
+                    ? KeepingLater(module, $"'{reader}' still reads a session value")
+                : new ChangeLine($"keep module {module}", Aside: $"drop module {module}")
             );
         }
     }
@@ -981,11 +996,48 @@ internal sealed class MigrationPlanner
     private static ChangeLine Restoring(string module) =>
         new($"restore module {module}", ["The database schema that was kept comes back."]);
 
-    private static ChangeLine KeepingLater(string module, FunctionCaller caller) =>
+    // A policy that waits for a person stays, with the member that it reads and the default of it. A default of a member that the
+    // schema has is written anew (123).
+    private QualifiedEntityName? StayingReaderOf(string module)
+    {
+        var readers = _replayed
+            .Live.Modules.Where(x => x.Name != module)
+            .SelectMany(x => x.Entities)
+            .Where(x => !_leaving.Contains(x) || _succession.IsLeft(x.QualifiedName))
+            .Concat(Writable.Where(x => x.IsRestored).Select(x => x.Source))
+            .Where(x => IsReadByWhatStays(module, x));
+
+        return readers.FirstOrDefault()?.QualifiedName;
+    }
+
+    private bool IsReadByWhatStays(string module, EntityShape source)
+    {
+        if (SessionReads.Of(source.Model).All(x => x.Module != module))
+        {
+            return false;
+        }
+
+        // What nothing is written for yet stays as it is.
+        if (Writable.FirstOrDefault(x => x.Source == source) is not { } pair)
+        {
+            return true;
+        }
+
+        var policies = PolicyLines.Between(pair, _replayed, _project);
+
+        return policies.ReadsSessionOf(module)
+            || source.Model.Properties.Any(x =>
+                x.Default?.Session?.Module == module
+                && policies.Holds(x.Name)
+                && pair.Target.Model.Properties.All(y => y.Name != x.Name)
+            );
+    }
+
+    private static ChangeLine KeepingLater(string module, string reason) =>
         new(
             string.Empty,
             [
-                $"{caller.SaidFirst} that stays calls a function of this module.",
+                $"{reason} of this module.",
                 "After the change that ends that, write:",
                 $"keep module {module}",
             ]

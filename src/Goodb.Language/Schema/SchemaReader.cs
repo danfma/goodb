@@ -110,7 +110,8 @@ internal static class SchemaReader
                     PolicyWarnings.Problems(
                         [.. schema.Declared],
                         ReferenceTargets.Of(schema.Reachable),
-                        convention
+                        convention,
+                        schema.SeenSessions
                     )
                 )
                 .Concat(
@@ -177,6 +178,7 @@ internal static class SchemaReader
         )
         {
             Sessions = names.Module.Sessions,
+            SeenSessions = names.Module.SeenSessions,
             Unvalidated = new PendingValidation(
                 new EquatableArray<DiagnosticInfo>([]),
                 new EquatableArray<string>([.. names.Module.Traits]),

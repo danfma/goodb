@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Views;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -259,8 +260,9 @@ internal sealed class ReplayedSchemaRules
         var model = placed[0];
         var stubs = placed.Skip(1).Select(x => DeclarationRules.KeyOnly(x, placed)).ToList();
         RefuseCalls(migration, entity);
+        RefuseValuesOfKeptModules(migration, entity);
 
-        var sessions = entity.Module.SessionValues;
+        var sessions = _database.SessionsSeenBy(entity.Module);
 
         var problems = DeclarationRules.ProblemsOf(
             model,
@@ -443,6 +445,28 @@ internal sealed class ReplayedSchemaRules
         }
     }
 
+    // A value of the session is that of a live module for the same reason (123).
+    private void RefuseValuesOfKeptModules(ReplayedMigration migration, ReplayedEntity entity)
+    {
+        if (entity.IsKept)
+        {
+            return;
+        }
+
+        var refused = SessionReads
+            .Of(entity.Model)
+            .Where(x => x.Module is { } module && _database.Module(module)?.KeptSince is not null)
+            .Distinct();
+
+        foreach (var value in refused)
+        {
+            migration.Refuse(
+                Latest(entity, entity),
+                $"'{entity.Name}' reads '{value.Written}', and module '{value.Module}' is kept; restore it first."
+            );
+        }
+    }
+
     // What a live entity calls stays in the schema: a kept module serves kept tables alone (072).
     private string? KeptModuleProblem(FunctionCall call) =>
         call.Entity.IsKept || _database.Module(call.Module)?.KeptSince is null
@@ -458,7 +482,7 @@ internal sealed class ReplayedSchemaRules
             _database.SchemaOf(entity.Module),
             _database.Convention,
             targets,
-            entity.Module.SessionValues,
+            _database.SessionsSeenBy(entity.Module),
             _database.FunctionsSeenBy(entity.Module)
         );
     }

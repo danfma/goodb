@@ -34,7 +34,7 @@ internal static class ExpressionText
                 + "]",
             NameExpression x => x.Path,
             ParameterExpression x => x.Name,
-            SessionExpression x => SessionExpression.Prefix + x.Name,
+            SessionExpression x => x.Written,
             LiteralExpression { Kind: LiteralKind.Text } x => TextLiteral.QuoteSchema(x.Text),
             LiteralExpression x => x.Text,
             _ => OfComputed(expression),

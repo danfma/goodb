@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
@@ -765,12 +766,27 @@ internal sealed record LiteralExpression(LiteralKind Kind, string Text, Location
     protected override string Detail => Kind + ":" + Text;
 }
 
-/// <summary><c>session.name</c> (041, 105): a value that the session holds.</summary>
-internal sealed record SessionExpression(string Name, LocationInfo Location) : Expression(Location)
+/// <summary>
+/// <c>session.name</c> (041, 105), or <c>module.session.name</c> (123): a value that the session holds.
+/// </summary>
+internal sealed record SessionExpression(SessionName Value, LocationInfo Location)
+    : Expression(Location)
 {
     public const string Library = "session";
 
     public const string Prefix = Library + ".";
 
-    protected override string Detail => Name;
+    /// <summary>As it is written.</summary>
+    public string Written => Value.Written;
+
+    /// <summary>The same words as the path of a row, for where the first of them names one.</summary>
+    public NameExpression AsPath() =>
+        new(
+            new EquatableArray<NameSegment>([
+                .. Written.Split('.').Select(x => new NameSegment(x, Location)),
+            ]),
+            Location
+        );
+
+    protected override string Detail => Written;
 }

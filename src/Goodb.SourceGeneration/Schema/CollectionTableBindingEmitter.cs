@@ -15,13 +15,13 @@ internal static class CollectionTableBindingEmitter
     /// <param name="namespace">The namespace of the class.</param>
     /// <param name="table">The table of the collection.</param>
     /// <param name="createTable">What creates it.</param>
-    /// <param name="policed">The type of the session values, for a table with a policy.</param>
+    /// <param name="policed">The records of session values that its policies read, that of its own module first; none without a policy.</param>
     /// <param name="texts">Where the SQL of the class goes.</param>
     public static string Emit(
         string @namespace,
         EntityModel table,
         CreateTableStatement createTable,
-        string? policed,
+        IReadOnlyList<string> policed,
         SqlTexts texts
     )
     {
@@ -44,7 +44,7 @@ internal static class CollectionTableBindingEmitter
             )
             .Line();
 
-        if (policed is not null)
+        if (policed.Count > 0)
         {
             EntityBindingEmitter.EmitPoliced(writer, createTable, policed);
         }

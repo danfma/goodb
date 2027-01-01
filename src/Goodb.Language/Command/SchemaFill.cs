@@ -50,8 +50,7 @@ internal static class SchemaFill
         UnitScope scope
     ) =>
         scope.SessionDefault(
-            root.Module,
-            member.Default!.Session!,
+            member.Default!.Session!.Value.Of(root.Module),
             DecimalLimit.Of($"{root.Model.Name}.{member.Name}", member.Stored, member.Size)
         )
             is { } value

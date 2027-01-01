@@ -1,7 +1,10 @@
+using System;
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema.Policies;
 using MigrationAddPolicy = Goodb.SourceGeneration.Parsing.Migrations.AddPolicy;
 
 namespace Goodb.Migrations.Translation;
@@ -426,16 +429,23 @@ internal sealed class MigrationTranslation
 
     // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
     // Gaining 'force: true' alone (replacing an unforced policy with the same forced policy) narrows and is not
-    // destructive; losing 'force: true' widens and needs --allow-destructive (082).
+    // destructive; losing 'force: true' widens and needs --allow-destructive (082). One that reads the same setting by the value
+    // of another module is the same in the database (123).
     private static IEnumerable<DropStated> PoliciesRemovedBy(ReplayUnit unit) =>
         unit
-            .Steps.Select(x => x.Statement)
-            .Distinct(ReferenceEqualityComparer.Instance)
-            .OfType<AlterEntity>()
-            .Select(PolicyDropOf)
+            .Steps.GroupBy(x => x.Statement, ReferenceEqualityComparer.Instance)
+            .Select(x =>
+                x.Key is AlterEntity alter
+                    ? PolicyDropOf(alter, x.First().Before, x.Last().After)
+                    : null
+            )
             .OfType<DropStated>();
 
-    private static DropStated? PolicyDropOf(AlterEntity alter)
+    private static DropStated? PolicyDropOf(
+        AlterEntity alter,
+        SchemaState before,
+        SchemaState after
+    )
     {
         var removed = alter.Changes.OfType<RemovePolicy>().ToList();
 
@@ -445,7 +455,19 @@ internal sealed class MigrationTranslation
         }
 
         var remaining = alter.Changes.OfType<MigrationAddPolicy>().ToList();
-        var classifications = removed.Select(x => ClassifyRemoval(x, remaining)).ToList();
+        var seenBefore = before.SessionsSeenBy(alter.Entity.Module!);
+        var seenAfter = after.SessionsSeenBy(alter.Entity.Module!);
+
+        var classifications = removed
+            .Select(x =>
+                ClassifyRemoval(
+                    x,
+                    remaining,
+                    (old, now) => SettingsOfPolicy.AreOne(old, seenBefore, now, seenAfter)
+                )
+            )
+            .ToList();
+
         var entity = $"{alter.Entity.Module}.{alter.Entity.Name}";
 
         return classifications.Contains(PolicyRemovalKind.Policy)
@@ -457,12 +479,13 @@ internal sealed class MigrationTranslation
 
     private static PolicyRemovalKind ClassifyRemoval(
         RemovePolicy removal,
-        List<MigrationAddPolicy> remaining
+        List<MigrationAddPolicy> remaining,
+        Func<PolicyModel, PolicyModel, bool> readsTheSameSettings
     )
     {
-        var replacement = remaining.FirstOrDefault(x =>
-            removal.Policy.IsSameWithoutForce(x.Policy)
-        );
+        var replacement =
+            remaining.FirstOrDefault(x => removal.Policy.IsSameWithoutForce(x.Policy))
+            ?? remaining.FirstOrDefault(x => readsTheSameSettings(removal.Policy, x.Policy));
 
         if (replacement is null)
         {

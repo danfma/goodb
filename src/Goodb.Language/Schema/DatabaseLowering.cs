@@ -77,7 +77,7 @@ internal static class DatabaseLowering
                     schema,
                     convention,
                     targets,
-                    module.Sessions,
+                    module.SeenSessions,
                     DeclaredFunctions.Of(module)
                 ) with
                 {

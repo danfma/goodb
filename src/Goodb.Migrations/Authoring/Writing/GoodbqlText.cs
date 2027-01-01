@@ -15,7 +15,7 @@ internal static class GoodbqlText
     public static string Of(MemberDefault value) =>
         value switch
         {
-            { Session: { } session } => SessionExpression.Prefix + session,
+            { Session: { } session } => session.Written,
             { IsNow: true, IsClockHidden: true } => LanguageFunctions.Now.Qualified + "()",
             { IsNow: true } => MemberDefault.Clock,
             { Call: not null } => value.Text,

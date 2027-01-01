@@ -1264,9 +1264,15 @@ create entity Note {
 | --- | --- |
 | `create session x: T @setting("a.b")` | Declares the value; without `@setting`, the setting takes the name of the module and of the value |
 | `alter session x: T @setting("a.b")` | States the value again, whole; what reads it is written again |
-| `drop session x` | Removes it, once nothing reads it |
+| `drop session x` | Removes it, once nothing reads it, in any module |
 | `alter entity E { add postgres::policy(…) }` | Joins the condition to the policy of the table with `AND` |
 | `alter entity E { remove postgres::policy(…) }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
+
+An entity of another module reads the value as `module.session.x`, in a policy and in a `@default`. `rename module` changes
+that name with the module, and `keep module` and `drop module` are refused while an entity of another module reads one of its values.
+After `keep module`, an entity that reads one is not created or restored before `restore module`.
+An entity that `rename entity a.E to b.E` moves reads the value of `b` where `b` declares the name by then, and goes on with that of `a`
+where it does not.
 
 `create` writes by itself only what narrows — including gaining `force: true` on an existing policy (`remove` + `add`). A
 policy that leaves the schema, changes, or loses `force: true` is a comment in the file for you to decide, and applying

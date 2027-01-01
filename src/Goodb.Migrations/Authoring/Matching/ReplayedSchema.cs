@@ -52,6 +52,10 @@ internal sealed class ReplayedSchema(
         ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Sessions
         ?? (IReadOnlyList<SessionValueModel>)[];
 
+    /// <summary>The session values that an entity of the module may read, live or kept (123).</summary>
+    public IReadOnlyList<SessionValueModel> SessionsSeenBy(string module) =>
+        state.SessionsSeenBy(module);
+
     /// <summary>The functions of a module, live or kept (066).</summary>
     public IReadOnlyList<DatabaseFunction> FunctionsOf(string module) =>
         Live.Module(module)?.Functions
@@ -97,9 +101,11 @@ internal sealed class ReplayedSchema(
     public IEnumerable<FunctionCaller> CallersOf(string module, KeptEntity restored) =>
         CallersIn(restored).Where(x => x.Module == module);
 
-    /// <summary>The modules whose functions a kept entity calls, which its restoring needs.</summary>
+    /// <summary>The modules whose functions a kept entity calls or whose session values it reads, which its restoring needs.</summary>
     public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
-        CallersIn(kept).Select(x => x.Module);
+        CallersIn(kept)
+            .Select(x => x.Module)
+            .Concat(SessionReads.Of(kept.Entity).Select(x => x.Module).OfType<string>());
 
     // A kept entity has its members and indexes, and the columns that stayed of those that had left before.
     private IEnumerable<FunctionCaller> CallersIn(KeptEntity kept) =>
@@ -182,8 +188,16 @@ internal sealed class ReplayedSchema(
             ]
             : [];
 
-    /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
-    public bool Reads(string module, string session) => OwnOf(module).Any(x => x.Reads(session));
+    /// <summary>Whether a live entity or a kept one, of any module, reads the session value of that one.</summary>
+    public bool Reads(string module, string session)
+    {
+        var value = SessionName.InModule(module, session);
+
+        return state
+            .Modules.SelectMany(x => x.Entities.Select(y => (Module: x.ModuleName, Entity: y)))
+            .Concat(state.Entities.Select(x => (x.Module, x.Entity)))
+            .Any(x => x.Entity.Reads(x.Module, value));
+    }
 
     /// <summary>The columns of members that were kept, one by one, in an entity.</summary>
     public IReadOnlyList<KeptColumn> KeptColumnsOf(string module, string entity) =>
@@ -203,7 +217,7 @@ internal sealed class ReplayedSchema(
             moduleSchema,
             targets,
             convention,
-            SessionsOf(kept.Module),
+            state.SessionsSeenBy(kept.Module),
             new DeclaredFunctions(kept.Module, state.Function),
             target
         );

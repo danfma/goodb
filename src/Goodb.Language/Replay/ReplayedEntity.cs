@@ -40,6 +40,10 @@ internal sealed class ReplayedEntity
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module.Name, Name);
 
+    /// <summary>How a message about <paramref name="module"/> names it: with its module where that is another one.</summary>
+    public string NameFrom(ReplayedModule module) =>
+        Module == module ? Name : QualifiedName.ToString();
+
     /// <summary>What it has while it is kept, and none while it is live.</summary>
     public KeptState? Kept { get; set; }
 

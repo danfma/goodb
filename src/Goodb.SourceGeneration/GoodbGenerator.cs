@@ -381,12 +381,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                 )
                 {
-                    var policed =
-                        createTable.Policies.Count == 0
-                            ? null
-                            : SessionValueAccess
-                                .Of(generatorConfig, schema.ModuleName, schema.Sessions[0])
-                                .RecordType;
+                    var policed = RecordsOfPolicies(createTable, entity, schema, generatorConfig);
 
                     // The table of a collection has no type, only what creates it (048).
                     if (entity.CollectionOwner is not null)
@@ -939,6 +934,22 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )),
         ]);
     }
+
+    // None for a table without a policy.
+    private static IReadOnlyList<string> RecordsOfPolicies(
+        CreateTableStatement createTable,
+        EntityModel entity,
+        SchemaModel schema,
+        ProjectSettings settings
+    ) =>
+        createTable.Policies.Count == 0
+            ? []
+            : SessionValueAccess.RecordsOf(
+                settings,
+                entity,
+                schema.ModuleName,
+                schema.SeenSessions
+            );
 
     private static SchemaSourceFile SourceOf(DslFile file, ProjectSettings config) =>
         new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));

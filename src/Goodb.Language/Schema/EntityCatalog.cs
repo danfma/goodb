@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -187,9 +188,13 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>Whether the table that holds the member may lack the constraints that the member declares (049).</summary>
     public bool IsOfAnExternalEntity(PropertyModel member) => project.IsOfAnExternalEntity(member);
 
-    public SessionValueAccess? SessionValue(string module, string name)
+    /// <summary>The modules that declare a session value of that name (123).</summary>
+    public IEnumerable<string> ModulesWithSession(string name) => project.ModulesWithSession(name);
+
+    /// <param name="name">The value, with the module that declares it.</param>
+    public SessionValueAccess? SessionValue(SessionName name)
     {
-        var access = project.SessionValue(module, name);
+        var access = project.SessionValue(name);
 
         if (access is { Declared.IsDisputed: true })
         {

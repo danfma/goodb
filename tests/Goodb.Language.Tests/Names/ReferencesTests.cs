@@ -138,6 +138,41 @@ public sealed class ReferencesTests
             );
     }
 
+    // 123: the value is that of the module that is written, and one of the same name of another is not it.
+    [Test]
+    public async Task A_session_value_of_another_module_is_used_where_its_module_is_written()
+    {
+        var files = new List<ProjectFile>
+        {
+            new("/sample/common.goql", "module common\nsession tenant: Int\n"),
+            new(
+                "/sample/orders.goql",
+                "module orders\nsession tenant: Int\n"
+                    + "entity Order { id: Int @primary; a: Int @default(common.session.tenant)\n"
+                    + "  b: Int @default(session.tenant); }\n"
+            ),
+        };
+
+        var names = new NameIndex();
+        ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        var declared = files[0].Text.IndexOf("tenant", StringComparison.Ordinal);
+        var name = names.At(files[0].Path, declared)!;
+
+        var found = NameReferences
+            .Find(names, files.Select(x => x.Path), name, withDeclarations: true)
+            .Select(x => Line(files, x));
+
+        await Assert
+            .That(string.Join("\n", found))
+            .IsEqualTo(
+                """
+                common.goql: session [tenant]: Int
+                orders.goql: entity Order { id: Int @primary; a: Int @default(common.session.[tenant])
+                """
+            );
+    }
+
     [Test]
     public async Task A_parameter_is_of_its_unit_alone()
     {

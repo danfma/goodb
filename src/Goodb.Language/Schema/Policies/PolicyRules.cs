@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Sessions;
 
@@ -40,10 +41,15 @@ internal static class PolicyRules
         var problems = new List<DiagnosticInfo>();
 
         // A value of a scalar with two bases has no type to judge a condition by (131), and the scalar is refused.
-        var judged = sessions.Any(x => x.IsDisputed) ? [] : entity.Policies;
-
-        foreach (var policy in judged)
+        foreach (var policy in entity.Policies)
         {
+            if (sessions.AreDisputed(SessionReads.Of(policy)))
+            {
+                problems.AddRange(UnknownValues(policy, entity, sessions));
+
+                continue;
+            }
+
             PolicyDefinition.Condition(
                 policy,
                 entity,
@@ -168,4 +174,15 @@ internal static class PolicyRules
             );
         }
     }
+
+    private static IEnumerable<DiagnosticInfo> UnknownValues(
+        PolicyModel policy,
+        EntityModel entity,
+        IReadOnlyList<SessionValueModel> sessions
+    ) =>
+        policy
+            .Condition.DescendantsAndSelf()
+            .OfType<SessionExpression>()
+            .Where(x => sessions.Named(x.Value) is null)
+            .Select(x => sessions.Unknown(x.Value, entity, x.Location));
 }

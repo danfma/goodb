@@ -120,7 +120,7 @@ internal sealed record Annotation(
     /// </summary>
     public EquatableArray<string> OtherMembers { get; init; } = new([]);
 
-    /// <summary>The module whose function is asked for, as it is written.</summary>
+    /// <summary>The module whose function or session value is asked for, as it is written.</summary>
     public string? ModuleWritten { get; init; }
 
     /// <summary>Whether this was read as an unprefixed rule inside a <c>rules</c> block or <c>alter entity</c> (085).</summary>

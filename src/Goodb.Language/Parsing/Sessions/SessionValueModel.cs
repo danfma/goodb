@@ -14,6 +14,9 @@ internal sealed record SessionValueModel(
     string DeclaredIn
 )
 {
+    /// <summary>The module that declares it, where that is another one than the module that reads it (123); else null.</summary>
+    public string? Module { get; init; }
+
     /// <summary>The C# type of the user that the scalar it is declared with gives it (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 

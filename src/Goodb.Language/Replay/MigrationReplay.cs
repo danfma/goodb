@@ -229,7 +229,7 @@ internal static class MigrationReplay
             return null;
         }
 
-        var qualified = named.WithLanguageCalls(migration.Database);
+        var qualified = named.WithLanguageCalls(migration.Database).WithOwnSessions();
 
         var applied = qualified switch
         {

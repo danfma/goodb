@@ -39,7 +39,14 @@ internal static class UnitItems
     ) =>
         Values(new ExpectedValue(expected.Scope, OpensQuery: false) { IsNameOnly = true }, subject)
             .Where(x => x.Kind != CompletionKind.Parameter || x.ValueType == "String")
-            .Concat(SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject));
+            .Concat(
+                expected.Scope.HasSession
+                    ? SessionItems.Of(
+                        new ExpectedSessionValue(IsAfterPrefix: false) { TargetType = "String" },
+                        subject
+                    )
+                    : []
+            );
 
     public static IEnumerable<Completion> JsonValueTypes() =>
         Expressions.JsonValueTypes.All.Select(x => new Completion(x, CompletionKind.ValueType)
@@ -241,7 +248,7 @@ internal static class UnitItems
         ExpectedValue expected,
         CompletionSubject subject
     ) =>
-        expected.HasSession
+        expected is { HasSession: true, Scope.HasSession: true }
             ? SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
             : [];
 

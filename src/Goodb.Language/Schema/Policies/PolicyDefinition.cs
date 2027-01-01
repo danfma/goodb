@@ -185,14 +185,18 @@ internal static class PolicyDefinition
 
     // A value of a scalar with two bases has no type to judge a condition by (131). The build fails on the scalar, and
     // what is lowered meanwhile reaches no row.
-    private static LiteralExpr? NoRow(IReadOnlyList<SessionValueModel> sessions) =>
-        sessions.Any(x => x.IsDisputed) ? new LiteralExpr(LiteralKind.Boolean, "false") : null;
+    private static LiteralExpr? NoRow(
+        PolicyModel policy,
+        IReadOnlyList<SessionValueModel> sessions
+    ) =>
+        sessions.AreDisputed(SessionReads.Of(policy))
+            ? new LiteralExpr(LiteralKind.Boolean, "false")
+            : null;
 
     public static DiagnosticInfo Invalid(LocationInfo location, string message) =>
         new(DiagnosticDescriptors.InvalidPolicy, location, new EquatableArray<string>([message]));
 
-    private static bool Reads(PolicyModel policy) =>
-        policy.Condition.DescendantsAndSelf().OfType<SessionExpression>().Any();
+    private static bool Reads(PolicyModel policy) => SessionReads.Of(policy).Any();
 
     private static SqlExpr Built(
         PolicyModel policy,
@@ -202,7 +206,7 @@ internal static class PolicyDefinition
         IReadOnlyList<SessionValueModel> sessions
     ) =>
         Condition(policy, entity, members, convention, sessions, TargetDatabase.PostgreSql, [])
-        ?? (SqlExpr?)NoRow(sessions)
+        ?? (SqlExpr?)NoRow(policy, sessions)
         ?? throw new System.InvalidOperationException(
             $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
         );
@@ -214,9 +218,9 @@ internal static class PolicyDefinition
         List<DiagnosticInfo> diagnostics
     )
     {
-        if (sessions.FirstOrDefault(x => x.Name == value.Name) is not { } declared)
+        if (sessions.Named(value.Value) is not { } declared)
         {
-            diagnostics.Add(UnknownSessionValue.Of(entity, value.Name, value.Location));
+            diagnostics.Add(sessions.Unknown(value.Value, entity, value.Location));
 
             return null;
         }

@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Schema.Policies;
 
@@ -20,7 +21,8 @@ internal static class PolicyWarnings
     public static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<EntityModel> entities,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         var tables = entities.Where(x => !x.IsTemplate).ToList();
@@ -28,7 +30,8 @@ internal static class PolicyWarnings
         return tables
             .Where(x => x.Policies.Count > 0)
             .SelectMany(x =>
-                ReferencesOf(x, targets, convention).Concat(UniqueValuesOf(x, targets, convention))
+                ReferencesOf(x, targets, convention, sessions)
+                    .Concat(UniqueValuesOf(x, targets, convention))
             )
             // One word is an error once, however many entities inherit the rule that has it.
             .Concat(
@@ -64,7 +67,8 @@ internal static class PolicyWarnings
     private static IEnumerable<DiagnosticInfo> ReferencesOf(
         EntityModel entity,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         var own = ComparedBy(entity);
@@ -85,7 +89,7 @@ internal static class PolicyWarnings
             var shared = (
                 from mine in own
                 from other in theirs
-                where mine.Session == other.Session
+                where AreOne(mine.Session, entity, other.Session, target, sessions)
                 select (Mine: mine.Member, Other: other.Member)
             ).ToList();
 
@@ -121,6 +125,31 @@ internal static class PolicyWarnings
                 new EquatableArray<string>([reference.Name, entity.Name, message])
             );
         }
+    }
+
+    // Two that name no module are one by their name, whatever setting each has; with a module, they are one by the setting
+    // that holds them (123).
+    private static bool AreOne(
+        SessionName mine,
+        EntityModel entity,
+        SessionName other,
+        EntityModel target,
+        IReadOnlyList<SessionValueModel> sessions
+    )
+    {
+        if (mine.Module is null && other.Module is null)
+        {
+            return mine == other;
+        }
+
+        var module = entity.Module ?? string.Empty;
+        var ofTarget = target.Module is { } named ? other.Of(named) : other;
+        var seen = ofTarget.SeenFrom(module);
+
+        return mine == seen
+            || sessions.Named(mine) is { } one
+                && sessions.Named(seen) is { } two
+                && one.Setting == two.Setting;
     }
 
     private static IEnumerable<DiagnosticInfo> UniqueValuesOf(
@@ -276,10 +305,12 @@ internal static class PolicyWarnings
 
     // The members that a policy holds to a value of the session: 'member == session.name', alone or under '&&'. What
     // stands under '||' or '!' holds a row to nothing by itself.
-    private static List<(string Member, string Session)> ComparedBy(EntityModel entity) =>
+    private static List<(string Member, SessionName Session)> ComparedBy(EntityModel entity) =>
         [.. entity.Policies.Where(x => !x.IsOfRoles).SelectMany(x => Equalities(x.Condition))];
 
-    private static IEnumerable<(string Member, string Session)> Equalities(Expression condition) =>
+    private static IEnumerable<(string Member, SessionName Session)> Equalities(
+        Expression condition
+    ) =>
         condition switch
         {
             GroupedExpression x => Equalities(x.Inner),
@@ -293,12 +324,12 @@ internal static class PolicyWarnings
             _ => [],
         };
 
-    private static IEnumerable<(string Member, string Session)> Equality(
+    private static IEnumerable<(string Member, SessionName Session)> Equality(
         Expression member,
         Expression session
     ) =>
         member is NameExpression { Segments.Count: 1 } name && session is SessionExpression value
-            ? [(name.Segments[0].Text, value.Name)]
+            ? [(name.Segments[0].Text, value.Value)]
             : [];
 
     // A column tells what two members have in common, whichever of them declares it.

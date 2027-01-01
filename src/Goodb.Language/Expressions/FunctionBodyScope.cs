@@ -305,7 +305,7 @@ internal sealed class FunctionBodyScope(
     ) => new FunctionCallTranslator(this, translator, site).Translate(call);
 
     public override Operand? Session(SessionExpression value) =>
-        OnlyComputes(value, $"{function.Title} reads '{SessionExpression.Prefix}{value.Name}'");
+        OnlyComputes(value, $"{function.Title} reads '{value.Written}'");
 
     public override Operand? Aggregate(AggregateCallExpression call) =>
         OnlyComputes(call, $"{function.Title} calls '{call.Name}', which aggregates rows");

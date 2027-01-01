@@ -76,6 +76,7 @@ internal static class GoodbCompletions
         }
 
         var isWritten = expected.OfType<ExpectedSource>().Any(x => x.IsWritten);
+        var sessionType = expected.OfType<ExpectedTimeZone>().Any() ? "String" : null;
 
         return taken.Count == 0
             ? null
@@ -83,6 +84,11 @@ internal static class GoodbCompletions
                 [
                     .. ModuleItems
                         .Of(before.Module, taken, subject, typeExpected, isWritten)
+                        .Concat(
+                            taken.Contains(CompletionKind.SessionValue)
+                                ? SessionItems.AfterModule(before.Module, sessionType, subject)
+                                : []
+                        )
                         .OrderBy(x => x.Label, System.StringComparer.Ordinal),
                 ],
                 new TextSpan(before.Word, offset - before.Word)
@@ -268,7 +274,9 @@ internal static class GoodbCompletions
             ExpectedValue value => UnitItems.Values(value, subject),
             ExpectedAggregateArgument aggregate => UnitItems.AggregateArguments(aggregate, subject),
             ExpectedRecordList lists => UnitItems.RecordLists(lists),
-            ExpectedFunction function => FunctionItems.Functions(function, subject),
+            ExpectedFunction function => FunctionItems
+                .Functions(function, subject)
+                .Concat(SessionItems.AfterModuleOfDefault(function, subject)),
             ExpectedCommandCall => FunctionItems.Commands(subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),

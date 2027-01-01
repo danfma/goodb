@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Records;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Views;
@@ -349,8 +350,13 @@ internal sealed class ProjectEntities
     public bool WithholdsRecord(string typeName) =>
         _records.Values.Any(x => x.IsWithheld && x.TypeName == typeName);
 
-    public SessionValueAccess? SessionValue(string module, string name) =>
-        _sessions.TryGetValue((module, name), out var value) ? value : null;
+    /// <param name="name">The value, with the module that declares it.</param>
+    public SessionValueAccess? SessionValue(SessionName name) =>
+        _sessions.TryGetValue((name.Module!, name.Name), out var value) ? value : null;
+
+    /// <summary>The modules that declare a session value of that name (123).</summary>
+    public IEnumerable<string> ModulesWithSession(string name) =>
+        _sessions.Keys.Where(x => x.Name == name).Select(x => x.Module);
 
     /// <summary>The entities with a table that have the name, by their module; null when there is none.</summary>
     public IReadOnlyDictionary<string, ProjectEntity>? Named(string name) =>

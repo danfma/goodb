@@ -7,7 +7,10 @@ namespace Goodb.Abstractions.Querying;
 /// <param name="HoldsEverywhere">
 /// Whether a database without policies has to refuse the table: <c>@policy</c>, and not <c>@postgres::policy</c>.
 /// </param>
-/// <param name="Values">The record of the session values that its policy reads.</param>
+/// <param name="Values">
+/// The record of the session values that its policy reads. Where it reads those of several modules, the others are in
+/// <see cref="OtherValues"/>.
+/// </param>
 /// <param name="Comment">What Goodb writes on the policy of the database, which says its condition.</param>
 public sealed record PolicedTable(
     string Table,
@@ -26,6 +29,9 @@ public sealed record PolicedTable(
         PolicyCommands.Update,
         PolicyCommands.Delete,
     ];
+
+    /// <summary>The records of the other modules whose session values its policies read too; none for most tables.</summary>
+    public IReadOnlyList<Type> OtherValues { get; init; } = [];
 
     /// <summary>The policies of the table for some roles, beside that of every role (065).</summary>
     public IReadOnlyList<RolePolicy> RolePolicies { get; init; } = [];

@@ -906,21 +906,29 @@ internal sealed class EntityAlteration
         return true;
     }
 
-    private List<DiagnosticInfo> ProblemsOfKeeping(string name) =>
-        Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+    private List<DiagnosticInfo> ProblemsOfKeeping(string name)
+    {
+        // The model of a statement does not say its module, which an error of a session value names.
+        var model = Model with
+        {
+            Module = _entity.Module.Name,
+        };
+
+        return model.Properties.FirstOrDefault(x => x.Name == name) is { } property
             ? DeclarationRules.ProblemsOfKept(
-                Model,
+                model,
                 property,
                 Database.Convention,
-                _entity.Module.SessionValues,
+                Database.SessionsSeenBy(_entity.Module),
                 Database.Target
             )
             : DeclarationRules.ProblemsOfKept(
-                Model,
-                Model.References.First(x => x.Name == name),
+                model,
+                model.References.First(x => x.Name == name),
                 Database.Convention,
                 Database.Target
             );
+    }
 
     private bool Drop(DropMember change)
     {
@@ -1081,10 +1089,11 @@ internal sealed class EntityAlteration
     private bool RefuseSessionReads(EntityModel model, LocationInfo location) =>
         _migration.RefuseForEach(
             SessionRules.ProblemsOf(
+                _entity.Module.Name,
                 model,
                 Database.References.TargetsOf(_entity, model),
                 Database.Convention,
-                _entity.Module.SessionValues,
+                Database.SessionsSeenBy(_entity.Module),
                 Database.Target
             ),
             location

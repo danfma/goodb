@@ -1,0 +1,68 @@
+# Feature 123: a module without a session of its own.
+module common_orders
+
+entity Order extending common_ground.Tenanted {
+  id: Int @primary
+  title: String
+  tags: Set<String>(table: "order_tags")
+}
+
+entity Parcel extending common_ground.Owned {
+  label: String
+}
+
+stream query common_parcels() {
+  from p in Parcel
+  order by p.id
+  select p { id }
+}
+
+mutation common_add_parcel(id: Int, label: String) {
+  insert Parcel p { p.id = id; p.label = label }
+}
+
+mutation common_drop_parcels() {
+  delete Parcel p where p.id > 0
+}
+
+stream query common_order_tags() {
+  from o in Order
+  order by o.id
+  select o { id; tags }
+}
+
+mutation common_tag_orders(tag: String) {
+  update Order o
+  where o.id > 0
+  set { o.tags += tag }
+}
+
+mutation common_add_tagged(id: Int, title: String, tags: Set<String>) {
+  insert Order o { o.id = id; o.title = title; o.tags = tags }
+}
+
+stream query common_order_list() {
+  from o in Order
+  order by o.id
+  select o { id; title }
+}
+
+stream query common_orders_of_session() {
+  from o in Order
+  where o.tenant_id == common_ground.session.tenant_id
+  order by o.id
+  select o { id }
+}
+
+mutation common_add_order(id: Int, title: String) {
+  insert Order o {
+    o.id = id
+    o.title = title
+  }
+}
+
+mutation common_rename_orders(title: String) {
+  update Order o
+  where o.id > 0
+  set { o.title = title }
+}

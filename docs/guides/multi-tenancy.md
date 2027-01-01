@@ -28,7 +28,8 @@ entity Student extending TenantOwned {
 - `session tenant_id: Uuid` declares a value that a session holds. The setting of the database is `school.tenant_id`;
   `@setting("app.tenant_id")` after the type names another one, for a database that already has policies of this kind.
   The type is a value type, without `?`.
-- `session.tenant_id` reads it, in `policy`, `@default` and units.
+- `session.tenant_id` reads it, in `policy`, `@default` and units. It is the value of the module that wrote it;
+  `module.session.tenant_id` reads that of [another module](#one-tenant-for-several-modules).
 - `postgres::policy(condition)` holds on PostgreSQL only. `policy(condition)` has to hold on every database. The
   condition is what `check` takes, plus `session.name`, and reads at least one session value. `name:` pins the name of the
   policy.
@@ -85,9 +86,6 @@ Take the tenant from what you have authenticated, never from what the request sa
 life of the session; open another session for another tenant. A program with session values in several modules passes a
 list of records.
 
-Modules of one database may read one setting: declare `session tenant_id: Uuid @setting("app.tenant_id")` in each, with
-the same type. `OpenSessionAsync` then refuses two records that give it different values.
-
 A session without values **throws**, before anything is sent, on a unit that touches a policed entity or uses
 `session.`, and on `GetAsync` of such an entity. It does not give an empty result.
 
@@ -106,6 +104,63 @@ given to a reference that shares the tenant, throws `SharedPartMismatchException
 `update` whose `where` says the tenant (`where p.tenant_id == session.tenant_id && p.id == id`). A policy does not count:
 an `update` that does not say the tenant can only compare the key with the row, so the statement throws the same
 exception, and [its transaction is over](shapes-joins-and-subqueries.md#a-key-of-another-owner).
+
+### One Tenant For Several Modules
+
+Declare the value once, with the trait that reads it, and extend the trait from every module:
+
+```goql
+module common
+
+session tenant_id: Uuid
+
+trait Tenanted {
+  tenant_id: Uuid @default(session.tenant_id)
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+```
+
+<!-- example:goql schema/common.goql
+module common;
+
+session tenant_id: Uuid;
+
+trait Tenanted {
+  tenant_id: Uuid @default(session.tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id);
+  }
+}
+-->
+```goql
+module orders
+
+entity Order extending common.Tenanted {
+  id: Uuid @primary
+}
+
+query order_count() {
+  select count(from o in Order where o.tenant_id == common.session.tenant_id)
+}
+```
+
+- `session.name` in a trait or an abstract entity is the value of **its** module, whoever extends it. `common.session.tenant_id` reads
+  it by its name from any other module, wherever `session.name` may stand.
+- The setting is that of the module that declares it, here `common.tenant_id`. `orders` has no value of its own, and so no record:
+  a session is opened with `new CommonSessionValues { TenantId = tenant }`.
+- A name that the module does not declare is `ORM356`, which says which modules have it. Goodb never looks for it in another module by
+  itself.
+- `orders.session.tenant_id` and `common.session.tenant_id`, where both are declared, are two values with two settings. A table
+  whose policies read both needs both records, and is refused before anything is sent where one is missing.
+- In a unit, a row, a parameter or a `let` called `common` comes before the module: give it another name.
+
+Modules may also declare the value each, and read one setting: `session tenant_id: Uuid @setting("app.tenant_id")`, with the same
+type. `OpenSessionAsync` then refuses two records that give it different values. To go from there to one declaration, give it the
+same `@setting`: [the policies of the database stay as they are](#migrations).
 
 ### The Tenant In The Key
 
@@ -533,6 +588,12 @@ The `goodb migration` command writes and applies session values and policies:
   to decide.
 - `remove postgres::policy(…)` (other than purely gaining `force: true`) is destructive: `apply` needs
   `--allow-destructive`. Gaining or losing `force: true` emits only `FORCE` / `NO FORCE` without recreating the policy.
+- A policy that comes to read the value of another module **with the same setting** is the same policy in the database. `create`
+  writes its `remove` and its `add` to run, with a comment that says that they have no SQL. With another setting it is another policy,
+  and both lines are a comment for you to decide. Until they run, the table keeps the old policy, and a session that gives the new
+  value alone reads no row of it and writes none.
+- A value of another module is written with its module, `common.session.tenant_id`. `create` makes the module of it first, also where that
+  has no table: its schema in PostgreSQL is then empty.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
 - `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies and `relforcerowsecurity` of the tables
   that the applied migrations give. A table that lacks its policy or its declared `FORCE ROW LEVEL SECURITY` is a warning

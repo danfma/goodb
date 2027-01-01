@@ -68,6 +68,25 @@
   now where the rest of it is SQL. A piece that says no more, as `"select session::text, " + …`, cannot be told from GoodbQL and is still
   written anew: look at it by hand if a column of yours has the name `session`.
 
+### Language — one `session` for the modules of a schema (123, #421)
+
+- `common.session.tenant_id` reads the value that module `common` declares, in a policy, a `@default` and a unit of any module. So the
+  tenant is declared once, with a trait that every module extends, and a session is opened with one record. A module that
+  declares no value has no record. Editors offer the values after `common.session.`.
+- **Breaking**: `session.x` in a `trait` or an `abstract entity` is the value of the module that **wrote** it. It was that of the module of
+  the entity that extends it, and `ORM356` where that had none. Nothing changes for a trait that is extended in its own module.
+- **Look at your traits before you update.** Where a module extends a trait of another one and both declare the name, the policy and the
+  default now read the setting of the module of the trait, and the text is the same. `goodb migration create` shows the policy, as a comment for
+  you to decide. A session that holds only the record of the other module is refused before anything is sent, and shows no row of another tenant.
+  - If each module gave `session tenant_id: Uuid` the same value, delete those of the modules that extend, and open the session with
+    the record of the module of the trait. If all had one `@setting`, leave it there: the policies of the database stay as they
+    are, and `create` says so.
+  - If the two are two values, write the policy in the entity, as `postgres::policy(tenant_id == session.tenant_id)`, in place of the trait.
+- A `.goml` file writes the module of such a value, and `goodb migration create` makes the module, which in PostgreSQL is a schema with no
+  table where it has only a `session`. Files that you have mean what they meant.
+- `rename entity a.E to b.E` where `b` does not declare a value that `E` reads goes on with that of `a`. It was an error.
+- A table whose policies read values of two modules asks the session for both records. `PolicedTable` has `OtherValues` for it.
+
 ### Language — a computed member that the table keeps (116, #410)
 
 - `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:
@@ -271,9 +290,9 @@
 
 ### Fixed — `ORM356` names the module that lacks the session value (#417)
 
-- A policy or a `@default(session.x)` that comes from a `trait` or an `abstract entity` of another module is told where the entity
-  extends it, with the module that has to declare the `session`. Before, it stood at the base, which is right, and said "module 'the module
-  of the schema'". A replayed migration names the module too.
+- The message said "module 'the module of the schema'", and now names the module that has to declare the `session`. A replayed migration
+  names it too. A `trait` or an `abstract entity` of another module reads the session of its own module (#421), so the module that
+  extends it lacks nothing.
 
 ### Migrations — every command takes the options of a project (#417)
 

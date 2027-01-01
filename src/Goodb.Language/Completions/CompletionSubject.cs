@@ -67,9 +67,17 @@ internal sealed class CompletionSubject(
     /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>
     public IReadOnlyList<string> ScalarsOfUnits() => [.. names.Scalars.Select(x => x.Name)];
 
-    /// <summary>The session values of the module (041), as their files declare them.</summary>
-    public IEnumerable<SessionDeclaration> SessionValues =>
-        files.Where(x => x.ModuleName == module).SelectMany(x => x.Sessions);
+    /// <summary>The session values of a module (041), as their files declare them.</summary>
+    public IEnumerable<SessionDeclaration> SessionValuesOf(string declaring) =>
+        files.Where(x => x.ModuleName == declaring).SelectMany(x => x.Sessions);
+
+    /// <summary>The other modules that declare session values (123), by name.</summary>
+    public IEnumerable<string> OtherModulesWithSession =>
+        files
+            .Where(x => x.ModuleName != module && x.Sessions.Count > 0)
+            .Select(x => x.ModuleName)
+            .Distinct()
+            .OrderBy(x => x, System.StringComparer.Ordinal);
 
     /// <summary>Where a scalar or an alias of the module is declared.</summary>
     public LocationInfo? DeclarationOf(string name) =>

@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -955,10 +956,9 @@ internal static class DeclarationAnnotations
             Call = argument.Call,
         };
 
-    private static string? SessionNameOf(AnnotationArgument argument) =>
-        argument.Kind == TokenKind.DoubleColon
-        && argument.Value.StartsWith(SessionExpression.Prefix, System.StringComparison.Ordinal)
-            ? argument.Value.Substring(SessionExpression.Prefix.Length)
+    private static SessionName? SessionNameOf(AnnotationArgument argument) =>
+        argument is { Kind: TokenKind.DoubleColon, Call: null }
+            ? SessionName.Parse(argument.Value)
             : null;
 
     private static string? Named(Annotation annotation, string name) =>

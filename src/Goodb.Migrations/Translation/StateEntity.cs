@@ -29,7 +29,7 @@ internal sealed record StateEntity(
 
     public QualifiedEntityName Name => QualifiedEntityName.From(Module, Model.Name);
 
-    /// <summary>The session values of its module (041), which its policy and defaults read.</summary>
+    /// <summary>The session values that its policies and defaults may read (041, 123).</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
     /// <summary>The functions that its defaults call (066, 072).</summary>
@@ -58,7 +58,7 @@ internal sealed record StateEntity(
                     KeptReferences: null
                 )
                 {
-                    Sessions = module.Sessions,
+                    Sessions = module.SeenSessions,
                     Functions = functions,
                 };
 
@@ -90,10 +90,9 @@ internal sealed record StateEntity(
             yield return new StateEntity(kept.Id, kept.Module, schema, placed, kept.References)
             {
                 KeptShared = kept.Shared,
-                Sessions =
-                    state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
-                    ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
-                    ?? new([]),
+                Sessions = new EquatableArray<SessionValueModel>([
+                    .. state.SessionsSeenBy(kept.Module),
+                ]),
                 Functions = functions,
             };
 

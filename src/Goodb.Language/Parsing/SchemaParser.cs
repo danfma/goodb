@@ -649,7 +649,6 @@ internal sealed class SchemaParser
                     nameToken,
                     extends,
                     members,
-                    _moduleName,
                     "a record",
                     ofThisFileAlone: true
                 );
@@ -830,7 +829,6 @@ internal sealed class SchemaParser
         var afterName = AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration);
         ExpectAtCursor("extending");
         var extends = ParseExtends();
-        var bases = extends.Select(x => x.Name).ToList();
 
         afterName.AddRange(
             AnnotationReader.ReadAfterName(_tokens, written, OldRuleSite.Declaration)
@@ -879,7 +877,7 @@ internal sealed class SchemaParser
 
         if (isView)
         {
-            ExternalViewRules.RefuseBases(_tokens, nameToken, bases);
+            ExternalViewRules.RefuseBases(_tokens, nameToken, extends);
             ExternalViewRules.RefuseBody(_tokens, name, bodyAt, members.References);
         }
 
@@ -890,7 +888,8 @@ internal sealed class SchemaParser
 
         SchemaCallModules.NameOfLanguage(members, new LanguageCalls(_names.Functions.Contains));
         SchemaCallModules.Name(members, _moduleName);
-        var composed = _composition.Compose(name, kind, nameToken, extends, members, _moduleName);
+        var composed = _composition.Compose(name, kind, nameToken, extends, members);
+        SessionsOfEntity.SeeFrom(composed, _moduleName);
 
         var properties =
             kind != EntityKind.Concrete
@@ -908,15 +907,12 @@ internal sealed class SchemaParser
             new EquatableArray<ReferenceModel>([.. composed.References]),
             declared.Table ?? table,
             Kind: kind,
-            Extends: new EquatableArray<string>([.. bases]),
+            Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. composed.Constraints]),
             SchemaOverride: declared.Schema ?? schema,
             NameLocation: _tokens.LocationOf(nameToken)
         )
         {
-            InheritedSessionReads = new EquatableArray<InheritedSessionReads>([
-                .. composed.InheritedSessionReads,
-            ]),
             LacksMembers = _brokenTypes.Count > brokenBefore || composed.LacksInheritedMembers,
             Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
             Module = _moduleName,
@@ -937,9 +933,9 @@ internal sealed class SchemaParser
         _waiting.AddRange(members.Reports.Select(x => new WaitingReport(entity, x)));
 
     // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
-    private List<ExtendedBase> ParseExtends(IReadOnlyList<string>? offered = null)
+    private List<string> ParseExtends(IReadOnlyList<string>? offered = null)
     {
-        var extends = new List<ExtendedBase>();
+        var extends = new List<string>();
 
         if (!_tokens.IsKeyword("extending"))
         {
@@ -953,10 +949,7 @@ internal sealed class SchemaParser
             if (_tokens.IsAtCursor)
             {
                 _tokens.Asked?.Takes(
-                    new ExpectedBase(
-                        offered ?? _composition.Extensible,
-                        [.. extends.Select(x => x.Name)]
-                    )
+                    new ExpectedBase(offered ?? _composition.Extensible, [.. extends])
                 );
             }
             else if (
@@ -966,10 +959,7 @@ internal sealed class SchemaParser
             )
             {
                 _tokens.Asked?.Takes(
-                    new ExpectedBase([], [.. extends.Select(x => x.Name)])
-                    {
-                        Module = _tokens.Current.Text,
-                    }
+                    new ExpectedBase([], [.. extends]) { Module = _tokens.Current.Text }
                 );
             }
 
@@ -991,10 +981,10 @@ internal sealed class SchemaParser
             {
                 case AliasMeaning.None:
                 case AliasMeaning.OfCollection:
-                    extends.Add(new ExtendedBase(written, _tokens.LocationOf(named)));
+                    extends.Add(written);
                     break;
                 case AliasMeaning.OfType alias:
-                    extends.Add(new ExtendedBase(alias.Type, _tokens.LocationOf(named)));
+                    extends.Add(alias.Type);
                     break;
             }
         } while (_tokens.Accept(TokenKind.Comma));

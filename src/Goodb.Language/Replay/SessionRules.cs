@@ -36,20 +36,25 @@ internal static class SessionRules
             []
         );
 
-    /// <summary>What is wrong with what an entity of those values reads of the session.</summary>
+    /// <summary>What is wrong with what an entity of <paramref name="module"/> reads of the session.</summary>
     public static List<DiagnosticInfo> ProblemsOf(
-        EntityModel entity,
+        string module,
+        EntityModel model,
         ReferenceTargets targets,
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions,
         TargetDatabase database
     )
     {
+        // The model of a statement does not say its module.
+        var entity = model with
+        {
+            Module = module,
+        };
+
         var unknown = entity
-            .Properties.Where(x =>
-                x.Default?.Session is { } read && sessions.All(y => y.Name != read)
-            )
-            .Select(x => UnknownSessionValue.Of(entity, x.Default!.Session!, x.Default.Location));
+            .Properties.Where(x => x.Default?.Session is { } read && sessions.Named(read) is null)
+            .Select(x => sessions.Unknown(x.Default!.Session!.Value, entity, x.Default.Location));
 
         return
         [

@@ -84,7 +84,7 @@ internal static class ViewRules
             .Select(x =>
                 Problem(
                     x.Key,
-                    $"View '{view.Name}' reads '{SessionExpression.Prefix}{x.First().Name}', and a view takes no value of the session; a policy of what it reads holds through it, or compare it in the query that reads the view"
+                    $"View '{view.Name}' reads '{x.First().Written}', and a view takes no value of the session; a policy of what it reads holds through it, or compare it in the query that reads the view"
                 )
             );
 

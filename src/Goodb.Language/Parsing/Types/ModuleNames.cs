@@ -51,6 +51,9 @@ internal sealed record ModuleNames(
     /// <summary>The session values of the module (041).</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
+    /// <summary>Those and the values of every other module, which name theirs (123).</summary>
+    public EquatableArray<SessionValueModel> SeenSessions { get; init; } = new([]);
+
     /// <summary>
     /// The scalars of the module, in the order of their names (045). Without those whose files do not agree on a base and
     /// have no C# type, and those that are refused.

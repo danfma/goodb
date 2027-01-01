@@ -95,6 +95,17 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
             x => resolved[x].Module
         );
 
+        var seen = given
+            .Select(x => x.ModuleName)
+            .Distinct()
+            .ToDictionary(
+                x => x,
+                x => new EquatableArray<SessionValueModel>([
+                    .. SeenSessions.From(x, values.Select(y => (y.Key, y.AsEnumerable()))),
+                ]),
+                System.StringComparer.Ordinal
+            );
+
         return new ProjectNames(
             new EquatableArray<FileNames>([
                 .. resolved.Select(
@@ -107,6 +118,7 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                                 Sessions = new EquatableArray<SessionValueModel>([
                                     .. values[given[i].ModuleName],
                                 ]),
+                                SeenSessions = seen[given[i].ModuleName],
                             },
                             Problems = new EquatableArray<DiagnosticInfo>([
                                 .. x.Problems,

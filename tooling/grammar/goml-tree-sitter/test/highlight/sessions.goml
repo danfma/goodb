@@ -1,0 +1,5 @@
+alter entity Order {
+  add postgres::policy(tenant_id == common.session.tenant_id);
+#                                          ^ constant.builtin
+#                                                  ^ variable.special
+}

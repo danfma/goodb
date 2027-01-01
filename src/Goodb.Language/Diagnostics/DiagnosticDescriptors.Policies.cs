@@ -16,7 +16,7 @@ internal static partial class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownSessionValue = new(
         id: "ORM356",
         title: "Session value that no declaration gives",
-        messageFormat: "'session.{0}' is not a session value of module '{1}'",
+        messageFormat: "'{0}' is not a session value of module '{1}'{2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -112,7 +112,7 @@ public sealed class CrossingConformanceTests
     }
 
     private static ValueTask<ISession> OpenAsync(SessionFactory factory, int branch) =>
-        factory.OpenSessionAsync(new DownstreamSessionValues { Branch = branch });
+        factory.OpenSessionAsync(new UpstreamSessionValues { Branch = branch });
 
     private static async Task SeedAsync(ISession session)
     {
