@@ -149,7 +149,7 @@ Nulls that are the same (101)
 ==================
 
 alter entity Product {
-  add unique(shop, code, nulls: same)
+  add unique(shop, code, distinct_nulls: false)
 }
 
 ---
@@ -170,4 +170,4 @@ alter entity Product {
               (identifier)))
           (argument
             (identifier)
-            (identifier)))))))
+            (boolean_literal)))))))

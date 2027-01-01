@@ -269,7 +269,7 @@ Nulls that are the same (101)
 
 entity Product {
   rules {
-    unique(shop, code, nulls: same)
+    unique(shop, code, distinct_nulls: false)
   }
 }
 
@@ -290,4 +290,4 @@ entity Product {
               (identifier)))
           (argument
             (identifier)
-            (identifier)))))))
+            (boolean_literal)))))))
