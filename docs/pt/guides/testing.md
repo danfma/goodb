@@ -600,11 +600,11 @@ await session.AddNote(Guid.NewGuid(), "not kept");
 // Disposing the transaction without a commit rolls it back.
 ```
 
-Um schema sem policies nem `session::` não precisa do `set_config` nem dos valores. Não serve quando:
+Um schema sem policies nem valores `session.` não precisa do `set_config` nem dos valores. Não serve quando:
 
 - **o código sob teste faz commit** de uma transação própria, ou chama `BeginTransactionAsync`, que uma sessão dessas recusa (`JoinOrBeginTransactionAsync`, e uma mutation com `with`, definem um savepoint e funcionam);
 - **ele usa mais de uma conexão**, como sessões que abre a partir de uma factory, um worker em segundo plano ou duas transações que se encontram em um lock: outra conexão não vê as linhas da sua transação;
-- **o tempo importa**: `std::now()` é o instante em que a transação começou, o mesmo durante o teste inteiro;
+- **o tempo importa**: `now()` é o instante em que a transação começou, o mesmo durante o teste inteiro;
 - **as chaves importam**: uma chave `@generated` que sofreu rollback não é entregue de novo.
 
 Com valores de sessão, cada instrução que depende deles também custa uma ida ao banco a mais ([por quê](multi-tenancy.md#sobre-uma-conexão-que-define-os-valores-por-conta-própria)).

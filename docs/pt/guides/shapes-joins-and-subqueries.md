@@ -860,13 +860,13 @@ query order_count(customer: Uuid) {
   Uma query que outras leem como fonte nomeia os membros que dá (`select { o.id; o.total }`), e são esses os que
   o `m` tem; selecionar a linha (`select o`) é `ORM687`.
 - Cada valor selecionado pode ser uma query entre parênteses (uma coleção ou uma agregação), uma chamada de uma função declarada, um parâmetro,
-  um `let` definido antes do `select`, `session::name`, `std::now()` ou uma expressão sobre eles.
+  um `let` definido antes do `select`, `session.name`, `now()` ou uma expressão sobre eles.
 - Agregações sem linhas seguem as regras acima: `count` é `0`, `any` é `false`, `all` é `true`, `sum` é `0`, e
   `average`, `min` e `max` são `null`.
 - `into` funciona no `select { … }` de nível superior e em qualquer shape aninhado ou query entre parênteses; `into` em um
   `select` de um único valor é `ORM059`.
 - [Filtros opcionais](queries.md#filtros-opcionais) (`when` e `or where`) funcionam dentro das queries entre parênteses, como nas de qualquer
-  query, e `group`, `session::x` e `postgres::policy` também.
+  query, e `group`, `session.x` e `postgres::policy` também.
 - Cláusulas de linha no nível superior (`where`, `join`, `order by`, `skip`, `take`, locks de linha), `select distinct` e um
   `select { }` vazio são recusados (`ORM375`).
 

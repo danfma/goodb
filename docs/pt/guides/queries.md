@@ -103,13 +103,14 @@ query search(ids: List<Int>, page: Int, name: String? = null) {
 - **Nomes desconhecidos.** Um nome solto que não é nenhum desses é um erro de build que sugere o nome mais próximo no escopo (`ORM012`), ou
   `p.name` quando a entidade no escopo tem esse membro (`ORM024`).
 - **Palavras da linguagem** como `order`, `by`, `from`, `skip`, `take` ou `when` podem dar nome a um parâmetro: a posição decide, como em
-  `skip skip take take` ou `x.order = order`. `true`, `false`, `null` e `not` não podem (`ORM064`).
+  `skip skip take take` ou `x.order = order`. `true`, `false`, `null` e `not` não podem, nem `std`, `session` e `pg`
+  (`ORM064`).
 
 ### Um alias esquecido
 
 `where id == id` compararia um parâmetro com ele mesmo e, em um `delete`, removeria todas as linhas. O build falha:
 
-- uma comparação de uma expressão com ela mesma é um erro em qualquer lugar, inclusive `p.id == p.id` e `s.Contains(s)` (`ORM070`);
+- uma comparação de uma expressão com ela mesma é um erro em qualquer lugar, inclusive `p.id == p.id` e `contains(s, s)` (`ORM070`);
 - cada condição ligada por `&&` no topo de um `where` precisa ler um membro, então `id == 1` e `all` sozinhos são erros que sugerem o
   alias (`ORM071`). Dentro de `||`, uma condição sem membro é válida, como em `all || p.owner == owner`;
 - em um cálculo atribuído a um membro, um nome solto igual ao desse membro é um erro quando o cálculo não lê o próprio
@@ -184,8 +185,8 @@ Da ligação mais forte para a mais fraca: `.member`, `.Method()` e `in zone`; `
 O tamanho de uma expressão é limitado, para que o compilador e os dois bancos consigam executá-la, igualmente em `where`, `select`, atribuições,
 `order by` e `check` (`ORM001`):
 
-- parênteses, `!`, sinais, `??`, `?:` e os argumentos de um método se aninham em no máximo 128 níveis;
-- uma cadeia como `a && b && c`, `a + b + c` ou `a.Trim().Trim()` forma uma expressão com no máximo 512 níveis de profundidade, ou seja, cerca de 500
+- parênteses, `!`, sinais, `??`, `?:` e os argumentos de uma função se aninham em no máximo 128 níveis;
+- uma cadeia como `a && b && c`, `a + b + c` forma uma expressão com no máximo 512 níveis de profundidade, ou seja, cerca de 500
   operações em sequência. Uma lista de valores mais longa é escrita como `x in [...]` ou passada como um parâmetro de lista.
 
 Os limites são os de uma expressão. Cláusulas `where` repetidas são unidas por `AND` e não são contadas juntas, e o SQLite
@@ -200,7 +201,7 @@ recusa uma instrução cujas condições passem de 1000 níveis de profundidade.
 | `"text"`, `42`, `1.5`, `true` | Literais. Texto aceita `\"`, `\\`, `\n`, `\r` e `\t`. |
 | `at in zone "UTC"`, `at in zone tz` | [O que os relógios de um fuso horário mostram](#o-dia-de-um-instante) em um `DateTime`, um `LocalDateTime`. |
 | `datetime(day, "00:00", tz)` | [O instante de uma data e de uma hora de um lugar](#o-instante-de-uma-data-e-de-uma-hora), um `DateTime`. |
-| `std::now()` | [O instante pelo relógio do banco](#stdnow), um `DateTime`. |
+| `now()` | [O instante pelo relógio do banco](#now), um `DateTime`. |
 
 `where` pode ser repetido, e toda cláusula se aplica:
 
@@ -264,9 +265,9 @@ Um valor que um `insert` ou um `update` atribui diretamente, sem cálculo, é re
 [schema](schema-basics.md): `ORM046` para um `DateTime`, `ORM050` para um `LocalDateTime`, `ORM058` para os demais, inclusive um documento JSON. Dois literais
 comparados um com o outro são textos.
 
-### `std::now()`
+### `now()`
 
-`std::now()` é o instante pelo relógio do banco, comparado e calculado como um `DateTime`:
+`now()` é o instante pelo relógio do banco, comparado e calculado como um `DateTime`:
 
 <!-- example:goql
 entity Session {
@@ -289,23 +290,23 @@ mutation close_expired() {
 }
 ```
 
-Ele vai onde um `DateTime` vai: no `where`, em um valor calculado como `s.closed_at ?? std::now()` e em uma atribuição. Uma
-atribuição de `std::now()` sozinho também aceita um `String`, como diz [valores que o schema preenche](types-and-constraints.md#datetime). Ele
+Ele vai onde um `DateTime` vai: no `where`, em um valor calculado como `s.closed_at ?? now()` e em uma atribuição. Uma
+atribuição de `now()` sozinho também aceita um `String`, como diz [valores que o schema preenche](types-and-constraints.md#datetime). Ele
 não é um `LocalDateTime` (`ORM048`), `Date` nem `Time`, não aceita aritmética, e um `@check` não o lê: o SQLite não aceita
 relógio em uma constraint. Como qualquer condição, uma delas precisa ler um membro da linha (`ORM071`).
 
 Os dois bancos concordam dentro de uma instrução, e não dentro de uma transação:
 
-| Dois `std::now()` em | PostgreSQL | SQLite |
+| Dois `now()` em | PostgreSQL | SQLite |
 | --- | --- | --- |
 | Uma instrução, em todas as linhas | O mesmo instante | O mesmo instante |
 | Duas instruções de uma transação, como os comandos de um bloco [`atomic`](sessions-and-transactions.md#tudo-ou-nada-atomic) | O mesmo instante: aquele em que a transação começou | Cada instrução lê o relógio de novo |
 | Duas transações | Cada uma tem o seu | Cada uma tem o seu |
 
-Assim, no PostgreSQL, dentro de uma transação longa, `std::now()` fica para trás: uma linha gravada com um horário posterior da
+Assim, no PostgreSQL, dentro de uma transação longa, `now()` fica para trás: uma linha gravada com um horário posterior da
 aplicação, ou que outros confirmaram desde que a transação começou, pode estar depois dele. O relógio do SQLite para no milissegundo,
-enquanto um `DateTime` guarda microssegundos, então um valor gravado menos de um milissegundo antes também pode estar depois de `std::now()`.
-Não dependa de `==` com `std::now()`.
+enquanto um `DateTime` guarda microssegundos, então um valor gravado menos de um milissegundo antes também pode estar depois de `now()`.
+Não dependa de `==` com `now()`.
 
 O relógio é o do banco: a máquina do servidor no PostgreSQL, o próprio processo no SQLite. O fuso horário
 da sessão não muda nada, porque um `DateTime` é um instante.
@@ -346,7 +347,7 @@ query sales_by_month() {
 | `Date` | `year`, `month` e `day` (cada um um `Int`) |
 | `DateTime` | Nenhum: `s.sold_at.date` é `ORM678`. Nenhum fuso é presumido, nem UTC nem o do servidor. |
 
-- O fuso é um literal, um parâmetro, um membro (`s.shop.tz`) ou um valor da sessão (`session::tz`). É um nome da IANA,
+- O fuso é um literal, um parâmetro, um membro (`s.shop.tz`) ou um valor da sessão (`session.tz`). É um nome da IANA,
   como `America/Sao_Paulo` ou `UTC`, e não uma abreviação (`BRT`), um offset (`-03:00`) nem um arquivo sob
   `posix/` ou `right/`.
 - Uma constante que não nomeia fuso nenhum, escrita depois de `in zone` ou no `let` que é nomeado ali, é um erro de build (`ORM677`).
@@ -565,7 +566,7 @@ query part_rates() {
 }
 ```
 
-Ele se liga mais forte que qualquer operador, e o que vem depois dele pede parênteses: `(p.number as String).Length`.
+Ele se liga mais forte que qualquer operador, e não precisa de parênteses como argumento de uma função: `length(p.number as String)`.
 
 | De | Para | Resultado |
 | --- | --- | --- |
@@ -618,14 +619,39 @@ a coluna com um parâmetro do tipo dela.
 | Forma | Significado |
 | --- | --- |
 | `a + b` | Concatenação de `String` e `Char`, com pelo menos um `String`. |
-| `s.Contains(x)`, `s.StartsWith(x)`, `s.EndsWith(x)` | `x` tomado literalmente, sensível a maiúsculas. Um `x` vazio casa com todo texto que não esteja ausente. |
+| `contains(s, x)`, `starts_with(s, x)`, `ends_with(s, x)` | `x` tomado literalmente, sensível a maiúsculas. Um `x` vazio casa com todo texto que não esteja ausente. |
 | `s like "a%_"` | Um padrão **literal**, sensível a maiúsculas: `%` é qualquer sequência, `_` um caractere, `\\%`, `\\_`, `\\\\` são eles mesmos. Um parâmetro é um erro de build. |
-| `s.ToLower()`, `s.ToUpper()` | O SQLite muda só letras ASCII (warning `ORM066`); o PostgreSQL segue a collation do banco. |
-| `s.Trim()` | Remove o que o `char.IsWhiteSpace` do C# aceita. |
-| `s.Length` | Um `Int` que conta code points, e não as unidades UTF-16 do C#. |
+| `lower(s)`, `upper(s)` | O SQLite muda só letras ASCII (warning `ORM066`); o PostgreSQL segue a collation do banco. |
+| `trim(s)` | Remove o que o `char.IsWhiteSpace` do C# aceita. |
+| `length(s)` | Um `Int` que conta code points, e não as unidades UTF-16 do C#. De um `Bytes`, os bytes dele. |
+
+Onde o primeiro argumento está ausente, o resultado também está. Estas são [funções da linguagem](#as-funções-da-linguagem).
 
 A concatenação segue o SQL: se **qualquer um dos lados estiver ausente, o resultado está ausente**. O C# o trataria como texto vazio. Escreva
 `(u.nickname ?? "") + u.name` para ter isso.
+
+## As funções da linguagem
+
+`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now` e `datetime` são chamadas pelo
+nome, sem declaração, e um valor não tem métodos.
+
+| Função | Recebe | Dá |
+| --- | --- | --- |
+| `upper(text)`, `lower(text)`, `trim(text)` | um `String` | `String` |
+| `starts_with(text, sought)`, `ends_with(text, sought)`, `contains(text, sought)` | dois `String` | `Bool` |
+| `length(value)` | um `String` ou um `Bytes` | `Int` |
+| `has_key(map, key)` | um `Map` e uma chave dele | `Bool` |
+| `now()` | nada | `DateTime` |
+| `datetime(day, time, zone)` | um `Date`, um `Time` e um `String` | `DateTime`, [o instante de um lugar](#o-instante-de-uma-data-e-de-uma-hora) |
+
+- **A sua função vem primeiro.** Em um módulo que declara `function lower(value: String): String = "lower"`, `lower(x)` é
+  essa, e `std.lower(x)` é a da linguagem. `std.` pode ser escrito em qualquer lugar.
+- **Os nomes ficam livres** para tudo o que não é função: um parâmetro `now: DateTime` é `now`, e `now()` é o relógio.
+- `std`, `session` e `pg` não dão nome a módulo, linha, `let`, binding de `with`, lambda ou parâmetro (`ORM064`): um `.`
+  depois deles começa um nome da linguagem.
+- `upper`, `lower`, `trim` e `length` podem ser chave de um [índice](types-and-constraints.md#um-índice-sobre-uma-função). Um
+  `check` e uma policy não chamam nenhuma delas.
+- `contains` é de um texto. Em uma coleção de valores se procura com `x in p.tags`.
 
 ## Escolhas
 
@@ -967,7 +993,7 @@ mutation refresh_customer_totals() {
   uma entidade com policy é recusada, também através de outras views (`ORM688`), e o banco é perguntado sobre row level
   security que o schema não declara antes de a view ser criada, no fim de cada migration, e quando o `EnsureCreated`
   encontra a view lá (`ORM699`).
-- Ela não aceita `std::now()`, que seria o horário do último `refresh`.
+- Ela não aceita `now()`, que seria o horário do último `refresh`.
 - Um `let` antes do `from` dela que chama uma função do banco tem o valor do último `refresh`. No SQLite ele é outro em cada
   comando.
 - Ela é criada com as linhas, o que leva tanto tempo quanto a query dela.

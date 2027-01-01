@@ -124,7 +124,7 @@ query tagged(tag: String) {
 
 Um `insert` que omite o membro grava uma coleção vazia. Uma instrução atribui um membro uma vez.
 
-**Pesquisa.** `p.tags.Contains(x)` e `x in p.tags` são a mesma coisa, em um `Set`, um `List` e um `Bag`; `p.titles.ContainsKey(k)` consulta um `Map`; `count(p.tags)` conta itens ou entradas. Coleções não são comparadas com `==`, nem usadas para ordenar ou agrupar.
+**Pesquisa.** `x in p.tags` procura em um `Set`, um `List` e um `Bag`, e `has_key(p.titles, k)` consulta um `Map`; `count(p.tags)` conta itens ou entradas. Coleções não são comparadas com `==`, nem usadas para ordenar ou agrupar.
 
 No PostgreSQL, as pesquisas são `@>` e `?`, que um índice GIN atende ([índices](types-and-constraints.md#índices)):
 
@@ -193,7 +193,7 @@ query living_at(zip: String) {
 - O resultado de um `update` é o número de linhas do dono que ele encontrou.
 - A chave de um dono que tem itens não pode mudar: a chave estrangeira dos itens a recusa, como a de uma referência.
 - Um `insert` pode atribuir uma coleção inteira, e deixa vazio o que não atribui. `+=`, `-=`, `[key]` e `else update` com uma atribuição dessas falham no build.
-- `any`, `all`, `count`, `Contains`, `in` e `ContainsKey` leem as linhas do dono. Dentro de `from a in c.addresses`, `a` é o valor, ou o item de um `record` com os seus membros.
+- `any`, `all`, `count`, `in` e `has_key` leem as linhas do dono. Dentro de `from a in c.addresses`, `a` é o valor, ou o item de um `record` com os seus membros.
 
 ## Funções do banco de dados
 
@@ -271,7 +271,7 @@ query totals() {
 - Um corpo significa o mesmo em toda chamada: onde ele pode ser null por causa de um parâmetro com `?`, o resultado é opcional mesmo para um argumento que está sempre lá, e uma função cujo parâmetro não tem `?` dá um que não é.
 - Um parâmetro é um tipo de valor, com `?` onde aceita null. Coleções e `@postgres::column_type` são de funções do banco (`ORM370`). Um `scalar` não é de nenhuma das duas: escreva o tipo que ele estende, `at: DateTime` para um `scalar Instant extending DateTime`, que aceita os valores do scalar como eles são. Um resultado é então desse tipo, também no C#.
 - Ela é chamada onde uma função do banco é, em queries e mutations, como `module.name` a partir de outro módulo e a partir de outros corpos. O banco guarda o que está em um `check`, uma `policy`, uma `view`, um índice ou um `@default`, e nenhum deles chama uma (`ORM374`, `ORM508`, `ORM156`). Escreva a expressão na view, ou chame a função na query que a lê.
-- Um corpo só calcula: ele não lê nenhuma query, não agrega linhas e não lê nenhum valor `session::` (`ORM700`). Passe-os a ele como argumentos.
+- Um corpo só calcula: ele não lê nenhuma query, não agrega linhas e não lê nenhum valor `session.` (`ORM700`). Passe-os a ele como argumentos.
 - Uma função não chama a si mesma, diretamente ou através de outras (`ORM701`, com o caminho), e aquilo em que uma chamada se transforma tem um limite de tamanho (`ORM704`).
 
 Um argumento é um valor só, por mais vezes que o corpo o leia. Um que só chama funções [`@pure`](custom-types-and-database-features.md#uma-função-pura) é escrito em cada lugar em que o corpo o lê, como `a + b` é: onde o corpo o lê duas vezes, são duas chamadas para cada linha, e `let t = tax(s.amount)` faz delas uma só. Um que pode ser outro valor a cada vez que é calculado, como o que outra função do banco dá, é calculado uma vez para cada linha, antes da cláusula que faz a chamada. Onde não há lugar para isso, é `ORM703`: em uma mutation, em uma query entre parênteses, depois de um `group`, no `on` de um `join`, nas chaves de um `group` ou de um `pick`, onde ele lê a linha de um `join`, ou um `let` que é calculado uma vez, de antes de um `pick`, ou de antes de uma página (`skip`, `take`) seguida por outra cláusula, em uma cláusula com `when`, e em um lado de `? :`, `??`, `&&` ou `||` que não é sempre calculado. Dê um nome a ele com um `let` da query antes, ou passe-o como um parâmetro da unit. Um argumento que o corpo não lê segue as mesmas regras, e não está no SQL; tampouco está um `let` que só argumentos assim citam.

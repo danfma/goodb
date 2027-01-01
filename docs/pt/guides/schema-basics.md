@@ -153,7 +153,7 @@ Um tamanho pode ser usado em um membro, de uma entidade ou de um `record`, na ba
 
 - um parâmetro, sozinho, em um ramo de `? :` ou em qualquer lado de `??` e `??=`;
 - um membro de um `record`, seja ele um parâmetro, um item de uma lista ou um item de uma coleção;
-- um valor de sessão (`session::x`), atribuído ou obtido por `@default(session::x)`;
+- um valor de sessão (`session.x`), atribuído ou obtido por `@default(session.x)`;
 - o valor de um binding `with`.
 
 Não importa qual ramo ou lado o banco de dados escolheria: um parâmetro pode ser recusado mesmo que não fosse usado. O que o chamador e a sessão fornecem é conferido antes de qualquer envio. O valor de um binding `with` só é conhecido depois que a instrução dele roda, e é conferido antes da instrução que o envia: nesse caso a transação da sessão não deve receber commit, e sem transação o que já rodou permanece. Um valor escrito em uma unit é apontado no build (`p.price = 1.239` é `ORM570`). O que o SQL calcula (`set { p.price = p.price * p.rate }`) é arredondado pelo PostgreSQL. Um filtro nunca é arredondado: `price == 1.239` sobre `numeric(18, 2)` não encontra nenhuma linha.
@@ -223,9 +223,9 @@ entity Order {
 
 `@generated` vai em um membro `Short`, `Int` ou `Long` que seja sozinho a chave primária. A coluna é `GENERATED ALWAYS AS IDENTITY` no PostgreSQL e `INTEGER PRIMARY KEY AUTOINCREMENT` no SQLite. Sobre uma tabela que já existe, uma coluna `serial` e os dois tipos de identity funcionam, inclusive com `overwrite`. Uma migration cria uma coluna dessas junto com uma tabela nova; para um membro que ganha ou perde `@generated` em uma tabela existente, o `create` escreve um `declare` com um `todo`, e você escreve o SQL. Uma chave `Uuid`, uma coluna computada e um valor vindo de um trigger não são suportados.
 
-`@default(value)` recebe um literal do tipo do membro, verificado como os valores de `@min` e `@one_of`, `std::now()` para um `DateTime`, ou uma [função do banco de dados](#um-default-dado-por-uma-função). O membro do [`index`](references-and-collections.md#list-com-um-index) de uma `List` também é preenchido, com a próxima posição. O insert grava o valor, então ele vale mesmo sobre uma tabela sem o default; o DDL e as migrations também o colocam na coluna, de modo que um membro obrigatório com default pode ser adicionado a uma tabela que já tem linhas. Em um default JSON, cada aspa é escrita como `\"`: `@default("{\"a\": \"b\"}")`.
+`@default(value)` recebe um literal do tipo do membro, verificado como os valores de `@min` e `@one_of`, `now()` para um `DateTime`, ou uma [função do banco de dados](#um-default-dado-por-uma-função). O membro do [`index`](references-and-collections.md#list-com-um-index) de uma `List` também é preenchido, com a próxima posição. O insert grava o valor, então ele vale mesmo sobre uma tabela sem o default; o DDL e as migrations também o colocam na coluna, de modo que um membro obrigatório com default pode ser adicionado a uma tabela que já tem linhas. Em um default JSON, cada aspa é escrita como `\"`: `@default("{\"a\": \"b\"}")`.
 
-Uma chave não tem default, com duas exceções. Um membro de uma chave de **vários** membros pode receber um [valor de sessão](multi-tenancy.md#o-tenant-na-chave), `@default(session::tenant_id)`, e o único membro de uma chave pode receber uma [função](#um-default-dado-por-uma-função), já que cada linha ganha outro valor. Um literal ou `std::now()` em uma chave, um valor de sessão em uma chave de um membro só e uma função em uma parte de uma chave de vários são `ORM156`. Uma referência não aceita `@default`.
+Uma chave não tem default, com duas exceções. Um membro de uma chave de **vários** membros pode receber um [valor de sessão](multi-tenancy.md#o-tenant-na-chave), `@default(session.tenant_id)`, e o único membro de uma chave pode receber uma [função](#um-default-dado-por-uma-função), já que cada linha ganha outro valor. Um literal ou `now()` em uma chave, um valor de sessão em uma chave de um membro só e uma função em uma parte de uma chave de vários são `ORM156`. Uma referência não aceita `@default`.
 
 ### Um default dado por uma função
 
@@ -309,7 +309,7 @@ A chave primária e cada constraint unique são as chaves que um [upsert](mutati
 
 ## Valores de sessão e policies
 
-`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `policy(tenant_id == session::tenant_id)` no bloco `rules` de uma entidade ou de um trait restringe cada sessão às próprias linhas (`postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `policy`, `ORM696`). Veja [multi-tenancy](multi-tenancy.md), com o que uma policy não protege.
+`session tenant_id: Uuid` declara um valor que uma sessão guarda, e `policy(tenant_id == session.tenant_id)` no bloco `rules` de uma entidade ou de um trait restringe cada sessão às próprias linhas (`postgres::policy` somente no PostgreSQL, sem isolamento no SQLite; um projeto só com SQLite não faz build com `policy`, `ORM696`). Veja [multi-tenancy](multi-tenancy.md), com o que uma policy não protege.
 
 ## Exemplo atual
 

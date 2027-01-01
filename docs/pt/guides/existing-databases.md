@@ -257,7 +257,7 @@ schema, e o `status` também.
 
 Quando a tabela **já tem a policy do Goodb**, como uma que outro projeto do Goodb criou, o `alter` falha, porque o
 nome está em uso, e nada é aplicado. Tire o `alter` e escreva a policy no bloco `rules` do `adopt`:
-`adopt @table("brand") entity Brand { … rules { primary(tenant_id, id); postgres::policy(tenant_id == session::tenant_id) } }` diz que ela está lá.
+`adopt @table("brand") entity Brand { … rules { primary(tenant_id, id); postgres::policy(tenant_id == session.tenant_id) } }` diz que ela está lá.
 
 Uma `policy`, que é para todos os bancos, não é sustentada pelo SQLite: o `alter` é recusado ali (`ORM243`), como qualquer migration que
 traz uma. `postgres::policy` roda ali sem o isolamento.

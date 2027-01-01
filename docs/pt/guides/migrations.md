@@ -242,7 +242,7 @@ external entity platform.Operator {
   `create` de novo para a chave. As referências a essa entidade que são novas, ou que ficam, vêm com a chave dela. Onde nem
   isso é possível, o `create` recusa: primeiro tire do schema o que sai, rode o `create`, e depois mude a chave.
 - Uma entidade **mantida** que volta **sem uma referência** cujo alvo, a essa altura, tem outras colunas de chave não pode
-  ser restaurada sobre elas. O `create` diz isso em um `todo`: escreva `alter entity X { drop referencia }`, que apaga a
+  ser restaurada sobre elas. O `create` diz isso em um `todo`: escreva `alter entity X { drop reference }`, que apaga a
   coluna mantida, ou traga a entidade de volta com a referência. Uma que está na chave primária da entidade sai em um
   `declare`, cujo SQL remove a chave junto.
 - Uma entidade que **vira externa** é escrita do mesmo jeito. A tabela fica, e as migrations deixam de gerenciá-la.
@@ -1151,15 +1151,22 @@ Uma que só views chamam é escrita, com as views que mudam.
 
 `select distinct (…)` em uma view é a chamada de uma `function distinct` onde o módulo tem uma naquele comando, como no
 build, e valores distintos nos outros lugares. Assim, um schema que passa a declará-la recebe um `alter view`, mesmo que o
-texto da view seja o mesmo. Para um que não a declara mais enquanto as migrations ainda a têm, o `create` não grava nenhum
-arquivo e diz isso sobre a view (`ORM688`): escreva `select distinct x`, sem os parênteses, e execute o `create` de novo.
-Uma view que as migrations criaram recebe um `alter view`, que mantém o dono, os privilégios e os comentários dela, e o
-`drop function distinct` pode vir em seguida.
+texto da view seja o mesmo. Um arquivo em que a função não pode ser chamada assim, por receber outro tipo, tem ali valores
+distintos, como tinha antes de as views poderem chamar funções. Só uma view acima do que ela nomeia no mesmo arquivo é
+sempre a chamada: onde a função não aceita o valor dela, o arquivo é recusado, e a view vai para baixo.
 
-O mesmo vale para um nome da linguagem: `lower(s.name)` em uma view é a chamada de uma `function lower` onde o módulo tem
-uma, e a da linguagem nos outros lugares. Onde o schema abre mão da própria `function lower`, escreva `std.lower(s.name)` na
-view e execute o `create` de novo. Um índice, um `unique` e um `@default` ficam como estão no schema: o `create` escreve
-`std.lower(name)` e `std.now()` na migration enquanto a função existir ali.
+Para um schema que não declara mais a função enquanto as migrations ainda a têm, o `create` não grava nenhum arquivo e diz
+isso sobre a view (`ORM688`), e o `status` diz isso no lugar do drift. Dê um nome ao valor, como em
+`let value = (s.amount + 1) * 2 select distinct value`, e execute o `create` de novo. Onde os parênteses contêm o valor
+inteiro e ele começa com um nome, `select distinct s.amount` sem eles é o mesmo; nos outros casos seria outro valor. Uma
+view que as migrations criaram recebe um `alter view`, que mantém o dono, os privilégios e os comentários dela, e o
+`drop function distinct` pode vir em seguida. Para manter o schema como está, escreva um arquivo à mão (`create --empty`)
+com `drop view`, `drop function distinct` e `create view`, nesta ordem, e conceda de novo os privilégios da view.
+
+O mesmo vale para um nome [da linguagem](queries.md#as-funções-da-linguagem): `lower(s.name)` em uma view é a chamada de uma
+`function lower` onde o módulo tem uma, e a da linguagem nos outros lugares. Onde o schema abre mão da própria
+`function lower`, escreva `std.lower(s.name)` na view e execute o `create` de novo. Um índice, um `unique` e um `@default`
+ficam como estão no schema: o `create` escreve `std.lower(name)` e `std.now()` na migration enquanto a função existir ali.
 
 A própria função precisa estar no banco antes da coluna: coloque o bloco `sql` que a cria acima do comando que a usa, no
 mesmo arquivo ou em um anterior. Um membro obrigatório com um default assim é acrescentado a uma tabela com linhas sem
@@ -1214,7 +1221,7 @@ caminho sem arquivo é recusado, e também um banco em memória, que perderia o 
 
 Um `;` no fim de uma linha continua aceito, então arquivos `.goml` aplicados que terminam os comandos com `;` mantêm o
 hash e não precisam de mudança. Se um arquivo `.goml` aplicado usa uma forma que uma versão mais nova removeu (como
-vírgulas dentro de `{ … }`, annotations de entidade fora de `rules`, `Target(a: b)`, ou uma instrução de dados que grava
+vírgulas dentro de `{ … }`, annotations de entidade fora de `rules`, `Target(a: b)`, `std::now()`, ou uma instrução de dados que grava
 ou compara uma referência diretamente, como `t.boss = 1` ou `t.boss == 1`), converta-o com `tooling/convert-annotations` e
 atualize `migrations.lock` com `goodb migration lock`. Onde o conversor não consegue saber a parte da chave de uma
 referência (por exemplo, uma chave composta com várias partes próprias, ou uma entidade alvo declarada fora da pasta), ele
@@ -1225,6 +1232,10 @@ Depois, em cada banco que aplicou um arquivo convertido, registre-o de novo:
 ```sh
 goodb migration mark --converted --connection "…"
 ```
+
+Execute-o antes de qualquer `apply`: até lá, o `apply` para com `ORM240` e não executa nada, nem uma migration nova. Um
+deploy que executa só o `apply` precisa deste comando antes dele uma vez, em cada banco que tem um histórico; em um banco
+novo não há o que registrar, e ele é recusado.
 
 Ele pega toda migration aplicada cujo arquivo tem outro hash (`ORM240`) e grava o hash novo no registro dela. Nada é
 executado no banco, a ordem e as datas do histórico ficam, e nenhuma migration fica pendente em momento algum. Todos são

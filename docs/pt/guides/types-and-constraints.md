@@ -317,9 +317,10 @@ condição do índice.
 
 ### Um índice sobre uma função
 
-Um membro de `index(…)`, `postgres::index(…)` e `unique(…)` pode ser a chamada de uma [função que o schema
-declara](custom-types-and-database-features.md#funções-do-banco-de-dados), de modo que o banco encontre ou recuse linhas
-pelo resultado dela:
+Um membro de `index(…)`, `postgres::index(…)` e `unique(…)` pode ser a chamada de `upper`, `lower`, `trim` ou `length`,
+que não precisam de declaração, ou de uma
+[função que o schema declara](custom-types-and-database-features.md#funções-do-banco-de-dados), de modo que o banco encontre
+ou recuse linhas pelo resultado dela:
 
 ```goql
 entity Account {
@@ -345,8 +346,8 @@ veja [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sob
   também é uma operação dessas: crie uma função `IMMUTABLE` que faça isso e declare-a como
   `function first_of(a: DateTime?, b: DateTime): DateTime = postgres::"public.first_of", sqlite::"coalesce"`. Uma
   referência, uma coleção de entidades, um tipo errado e uma chamada que não lê nenhum membro são `ORM508`.
-- Um membro que pode ser nulo precisa de um parâmetro com `?`, como
-  `function lower_of(value: String?): String? = "lower"`. Dois nulos são dois valores, a menos que o índice diga
+- Um membro que pode ser nulo precisa de um parâmetro com `?` onde a função é declarada, como em
+  `function initials_of(name: String?): String? = "initials"`. As da linguagem o aceitam como ele é. Dois nulos são dois valores, a menos que o índice diga
   [`distinct_nulls: false`](#nulos-que-são-iguais).
 - Um `unique` sobre uma chamada é um índice, e **não uma constraint**, como um com `where:`: nenhuma referência, chave
   de `Map` ou `GetAsync` se apoia nele, e `matched by` não o cita. Só `else discard` o encontra.
@@ -357,7 +358,8 @@ veja [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sob
   é recusada quando o índice é criado: dê ao `EnsureCreatedAsync` um data source que a registre. O `migration apply` não
   tem nenhuma função da sua aplicação, então nele um índice só pode ser sobre as que o SQLite tem.
 - **O `lower` do SQLite muda apenas as letras ASCII**: `É` e `é` continuam sendo dois valores ali e são um só no
-  PostgreSQL, que segue a collation da coluna. Registre uma função sua onde isso importa.
+  PostgreSQL, que segue a collation da coluna. Registre uma função sua, e
+  declare-a, onde isso importa.
 - O SQLite compara como texto um `Decimal` que uma função dá, então um `unique` sobre um deles é recusado onde o projeto
   tem SQLite (`ORM508`).
 - A função precisa de um nome para cada banco que tem o índice: escreva `postgres::index(…)` para uma que só o
@@ -887,7 +889,7 @@ maiúsculas), que é como um parâmetro `Guid` é vinculado. Uma constraint que 
 No SQLite, uma chave que outra ferramenta gravou em minúsculas continua sendo outro texto.
 
 `now()` é um instante: ele vai para um `DateTime` ou, atribuído sozinho, para um `String`, como o texto que cada
-banco escreve. As units também [o comparam e calculam com ele](queries.md#stdnow). Em qualquer outro membro, `Date` e
+banco escreve. As units também [o comparam e calculam com ele](queries.md#now). Em qualquer outro membro, `Date` e
 `Time` incluídos, é um erro de build (`ORM058`; `ORM049` para um `LocalDateTime`).
 
 Uma referência aceita os literais da chave para a qual aponta, e um scalar próprio os do tipo base dele.

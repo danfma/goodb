@@ -244,7 +244,7 @@ Os dois ramos `null` são recusados, e um membro obrigatório recusa um valor de
 
 `null` é escrito em `insert`, `set`, `overwrite`, `else update` e em uma instrução de dados de uma migration. Ele vai, assim como um parâmetro `Type?`, para um membro opcional ou uma referência opcional, em todas as colunas próprias no caso de uma composta; um membro que uma referência compartilha não é gravado. Atribuir qualquer um dos dois a um membro obrigatório é um erro de build (`ORM065`); uma coleção de valores é sempre obrigatória, e não guarda nada como uma coleção vazia. Um membro `@default` é gravado como ausente, e não com o default: só omiti-lo dá o default.
 
-Um parâmetro `Type?` é usado como um membro opcional: à esquerda de `??`, em aritmética e texto, em um valor selecionado, como argumento de uma [função](advanced-units.md#funções-do-banco-de-dados) que aceita um valor ausente e em `is null` e `is not null`. Enquanto ele puder estar ausente, não é comparado nem pesquisado (`==`, `<`, `in`, `like`, `Contains`, a chave de `map[key]`), não é uma condição por si só, e `skip` e `take` não o aceitam (`ORM065`). Um filtro de uma query é deixado de fora quando não há valor com [`when`](queries.md#filtros-opcionais).
+Um parâmetro `Type?` é usado como um membro opcional: à esquerda de `??`, em aritmética e texto, em um valor selecionado, como argumento de uma [função](advanced-units.md#funções-do-banco-de-dados) que aceita um valor ausente e em `is null` e `is not null`. Enquanto ele puder estar ausente, não é comparado nem pesquisado (`==`, `<`, `in`, `like`, `contains`, a chave de `map[key]`), não é uma condição por si só, e `skip` e `take` não o aceitam (`ORM065`). Um filtro de uma query é deixado de fora quando não há valor com [`when`](queries.md#filtros-opcionais).
 
 ## Valores que o schema preenche
 
@@ -280,7 +280,7 @@ mutation place_order(total: Decimal) {
 
 - Um `insert` atribui pelo menos um membro, mesmo quando o schema poderia preencher todos (`ORM059`).
 - Um default vale para um membro que é **omitido**. Um membro opcional que recebe um [valor ausente](#gravando-um-valor-ausente), `null` ou um parâmetro `Type?` sem valor, é armazenado como ausente.
-- Todo [`now()`](queries.md#stdnow) de uma instrução é o mesmo instante.
+- Todo [`now()`](queries.md#now) de uma instrução é o mesmo instante.
 - Uma atribuição simples a um membro `@generated` ou `@concurrency` é `ORM158`.
 
 ### Sobrescrevendo um valor preenchido
