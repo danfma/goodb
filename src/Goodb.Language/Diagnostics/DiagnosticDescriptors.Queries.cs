@@ -42,6 +42,26 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A comparison says the same on both sides.</summary>
+    public static readonly DiagnosticDescriptor ComparedWithItself = new(
+        id: "ORM070",
+        title: "Comparison of a value with itself",
+        messageFormat: "{0} is compared with itself, which is the same for every row{1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A condition joined by <c>&amp;&amp;</c> at the top of a <c>where</c> reads no member of the row.</summary>
+    public static readonly DiagnosticDescriptor ConditionWithoutMember = new(
+        id: "ORM071",
+        title: "Condition that reads no member",
+        messageFormat: "In '{0}', a condition of 'where {2}' reads no member of '{1}', so it keeps or drops every row alike; a member is read through its alias, as in '{3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A parameter of a mutation has a default (016 FR-013, 100).</summary>
     public static readonly DiagnosticDescriptor DefaultInMutation = new(
         id: "ORM062",
@@ -117,6 +137,26 @@ internal static partial class DiagnosticDescriptors
         id: "ORM068",
         title: "Negative page bound",
         messageFormat: "'{0}' does not take a negative number",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>into</c> follows the one member that stands for the elements of a collection (046).</summary>
+    public static readonly DiagnosticDescriptor IntoAfterOneMember = new(
+        id: "ORM400",
+        title: "'into' after one member",
+        messageFormat: "Query '{0}': 'into' names the type of an object, and one member of the elements of '{1}' is a value; write '{1}: {{ … }} into Type'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>into</c> in a query in parentheses whose rows are no member of the result (046).</summary>
+    public static readonly DiagnosticDescriptor IntoThatBuildsNothing = new(
+        id: "ORM401",
+        title: "'into' that builds nothing",
+        messageFormat: "Query '{0}' has 'into' in a query in parentheses whose rows are no member of the result; remove it",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -217,6 +257,16 @@ internal static partial class DiagnosticDescriptors
         id: "ORM494",
         title: "Row lock on SQLite",
         messageFormat: "Query '{0}' locks rows, and this project runs on SQLite alone, which has no row lock",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM434 — Alias with the name of a module.</summary>
+    public static readonly DiagnosticDescriptor AliasNamedAsModule = new(
+        id: "ORM434",
+        title: "Alias with the name of a module",
+        messageFormat: "'{0}' is an alias, and the unit writes the module '{0}' in front of a name; rename the alias",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

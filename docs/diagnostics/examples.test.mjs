@@ -104,7 +104,7 @@ test('passes when every descriptor has either an example or a missing entry', ()
   }
 });
 
-test('reads a descriptor of a partial file that uses a constant of the first file', () => {
+test('reads a descriptor of a partial file that uses a constant of the main file', () => {
   const fixture = makeFixtureRepo(SAMPLE_DESCRIPTORS, {}, '');
   try {
     writeFileSync(

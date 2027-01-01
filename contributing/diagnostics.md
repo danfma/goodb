@@ -16,7 +16,7 @@ its title from the first of them.
 | `Relations` | Links, references, keys of several columns, `@when_deleted` |
 | `Collections` | `Set`, `List`, `Bag`, `Map`, records and collection tables |
 | `Indexes` | Indexes and their conditions, and the conflict target that they answer |
-| `Queries` | Names and clauses of queries, groups and aggregates, row locks, `pick`, sources |
+| `Queries` | Names, aliases, clauses and conditions of queries, `into`, groups and aggregates, row locks, `pick`, sources |
 | `Mutations` | Inserts, updates, upserts, `atomic` blocks, `stream` |
 | `Functions` | Functions and their calls |
 | `Views` | Views and materialized views |

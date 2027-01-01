@@ -52,36 +52,6 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A comparison says the same on both sides.</summary>
-    public static readonly DiagnosticDescriptor ComparedWithItself = new(
-        id: "ORM070",
-        title: "Comparison of a value with itself",
-        messageFormat: "{0} is compared with itself, which is the same for every row{1}",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>A condition joined by <c>&amp;&amp;</c> at the top of a <c>where</c> reads no member of the row.</summary>
-    public static readonly DiagnosticDescriptor ConditionWithoutMember = new(
-        id: "ORM071",
-        title: "Condition that reads no member",
-        messageFormat: "In '{0}', a condition of 'where {2}' reads no member of '{1}', so it keeps or drops every row alike; a member is read through its alias, as in '{3}'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>A calculation assigned to a member uses a parameter or a binding of its name, and not the member.</summary>
-    public static readonly DiagnosticDescriptor NameTakenForMember = new(
-        id: "ORM072",
-        title: "Calculation that does not read the member it is named after",
-        messageFormat: "'{0}' is the {1} here, not the member; {2}",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>An insert or update assigns a member twice.</summary>
     public static readonly DiagnosticDescriptor DuplicateAssignment = new(
         id: "ORM028",
@@ -262,16 +232,6 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM434 — Alias with the name of a module.</summary>
-    public static readonly DiagnosticDescriptor AliasNamedAsModule = new(
-        id: "ORM434",
-        title: "Alias with the name of a module",
-        messageFormat: "'{0}' is an alias, and the unit writes the module '{0}' in front of a name; rename the alias",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>ORM435 — Extending that leads back to itself.</summary>
     public static readonly DiagnosticDescriptor CircularExtending = new(
         id: "ORM435",
@@ -337,26 +297,6 @@ internal static partial class DiagnosticDescriptors
         id: "ORM624",
         title: "Annotation option belongs in 'rules'",
         messageFormat: "'{0}' on '{1}.{2}' uses '{3}:'; write '{4}' in the 'rules' block of '{1}' instead",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>ORM684 — invalid <c>@checked_at</c> argument or target (097).</summary>
-    public static readonly DiagnosticDescriptor InvalidCheckedAt = new(
-        id: "ORM684",
-        title: "Invalid '@checked_at'",
-        messageFormat: "'@checked_at' on '{0}': {1}",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>ORM685 — <c>@checked_at(commit)</c> beside <c>@when_deleted(restrict)</c> (097).</summary>
-    public static readonly DiagnosticDescriptor CheckedAtCommitWithRestrict = new(
-        id: "ORM685",
-        title: "'@checked_at(commit)' with '@when_deleted(restrict)'",
-        messageFormat: "'{0}.{1}' has '@checked_at(commit)' and '@when_deleted(restrict)', and 'restrict' always refuses the delete at once; leave '@when_deleted' out to have the delete checked at the commit too, or leave '@checked_at(commit)' out",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

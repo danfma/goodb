@@ -14,6 +14,16 @@ internal static partial class DiagnosticDescriptors
 
     // ORM027 retired — do not reuse.
 
+    /// <summary>A calculation assigned to a member uses a parameter or a binding of its name, and not the member.</summary>
+    public static readonly DiagnosticDescriptor NameTakenForMember = new(
+        id: "ORM072",
+        title: "Calculation that does not read the member it is named after",
+        messageFormat: "'{0}' is the {1} here, not the member; {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A <c>with</c> binding is assigned to a member of another type.</summary>
     public static readonly DiagnosticDescriptor WithBindingTypeMismatch = new(
         id: "ORM044",
@@ -39,26 +49,6 @@ internal static partial class DiagnosticDescriptors
         id: "ORM059",
         title: "Clause the unit cannot use",
         messageFormat: "Query '{0}' has 'into', which only a shape or a composition can use: write 'select alias {{ member, … }} into Type' or 'select {{ name = alias.member, … }} into Type'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary><c>into</c> follows the one member that stands for the elements of a collection (046).</summary>
-    public static readonly DiagnosticDescriptor IntoAfterOneMember = new(
-        id: "ORM400",
-        title: "'into' after one member",
-        messageFormat: "Query '{0}': 'into' names the type of an object, and one member of the elements of '{1}' is a value; write '{1}: {{ … }} into Type'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary><c>into</c> in a query in parentheses whose rows are no member of the result (046).</summary>
-    public static readonly DiagnosticDescriptor IntoThatBuildsNothing = new(
-        id: "ORM401",
-        title: "'into' that builds nothing",
-        messageFormat: "Query '{0}' has 'into' in a query in parentheses whose rows are no member of the result; remove it",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
