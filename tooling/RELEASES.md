@@ -12,7 +12,8 @@
 - **Migrations that were applied are converted too**, in the order that the entry of 105 gives: convert, `goodb migration lock`, and then
   `goodb migration mark --converted` on each database, before `apply`. Nothing runs, and `create` finds no change.
 - The converter no longer moves a `unique` over one member to the member when it has this argument, which stands in `rules` alone.
-- Completion offers `distinct_nulls:` with `true` and `false`. The Tree-sitter grammars no longer read a name after `name:`.
+- Completion offers `distinct_nulls:` with `true` and `false`. The Tree-sitter grammars no longer read a name
+  as the value of a named argument, which `nulls: same` alone had.
 
 ### Language — `matched by` takes a `unique` with `distinct_nulls: false` (101, #339)
 

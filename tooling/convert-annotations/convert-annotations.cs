@@ -19497,9 +19497,14 @@ internal static class DistinctNullsFile
             {
                 closed++;
             }
-            else if (code.Is(i, "(") && closed-- == 0)
+            else if (code.Is(i, "("))
             {
-                return code.Is(i - 1, "unique");
+                if (closed == 0)
+                {
+                    return code.Is(i - 1, "unique");
+                }
+
+                closed--;
             }
         }
 
