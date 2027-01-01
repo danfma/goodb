@@ -1,12 +1,16 @@
 # Feature 110: functions that give nothing, which the tests create on PostgreSQL and register on SQLite.
 module command_calls
 
+session clerk: String
+
 function lock_key(key: Long) = postgres::"pg_catalog.pg_advisory_xact_lock", sqlite::"lock_key"
 function lock_shared(key: Long) = postgres::"pg_advisory_xact_lock_shared", sqlite::"lock_key"
 # A 'void', a value and rows: what each gives is not read.
 function note(text: String) = "goodb_note"
 function answer(text: String) = "goodb_answer"
 function note_key(key: Int) = "goodb_note_key"
+function note_balance(balance: Int?) = "goodb_note_key"
+function note_time(moment: DateTime) = "goodb_note_time"
 function refuse(text: String) = "goodb_refuse"
 function postgres_only(text: String) = postgres::"goodb_note"
 
@@ -63,6 +67,19 @@ mutation note_once(text: String) { note(text) }
 mutation add_noted(text: String) {
   with id = (insert Entry e { e.note = text } returning e.id)
   note_key(id)
+}
+
+mutation note_of_block(id: Long) {
+  with balance = atomic {
+    delete Account a where a.id == id returning a.balance
+    note("inside")
+  }
+  note_balance(balance)
+}
+
+mutation note_who_and_when() {
+  note(session.clerk)
+  note_time(now())
 }
 
 mutation refused(id: Long, text: String) {

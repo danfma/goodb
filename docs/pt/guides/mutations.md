@@ -777,6 +777,7 @@ já teria sumido antes do próximo comando. Por isso, uma mutation que chama uma
 qualquer coisa**, a menos que a chamada esteja em um `atomic` ou que a sessão tenha uma transação: a de `BeginTransactionAsync` ou a que veio com a
 conexão.
 
+- O bloco também precisa conter o que o lock protege: o que vem depois de um `atomic` roda quando o lock já sumiu, e nada avisa.
 - **Uma chave nula não pega lock nenhum, e não é um erro.** Declare a chave como `Long`, e não `Long?`.
 - O Goodb reconhece as duas pelo nome na declaração. Ele não enxerga uma função sua que pega o lock por dentro: chame essa em um `atomic`
   por conta própria.

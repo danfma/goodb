@@ -21,6 +21,7 @@ public sealed class FunctionWithoutResultConformanceTests
         "CREATE TABLE goodb_notes (position serial, body text NOT NULL)",
         "CREATE FUNCTION goodb_note(body text) RETURNS void LANGUAGE sql AS 'INSERT INTO goodb_notes (body) VALUES (body)'",
         "CREATE FUNCTION goodb_note_key(key integer) RETURNS void LANGUAGE sql AS 'INSERT INTO goodb_notes (body) VALUES (key::text)'",
+        "CREATE FUNCTION goodb_note_time(moment timestamptz) RETURNS void LANGUAGE sql AS 'INSERT INTO goodb_notes (body) VALUES ((moment IS NOT NULL)::text)'",
         "CREATE FUNCTION goodb_answer(body text) RETURNS SETOF integer LANGUAGE sql AS 'INSERT INTO goodb_notes (body) VALUES (body); SELECT generate_series(1, 3)'",
         "CREATE FUNCTION goodb_refuse(body text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '%', body; END $$",
     ];
@@ -104,6 +105,37 @@ public sealed class FunctionWithoutResultConformanceTests
 
         var entry = (await session.Entries().ToListAsync()).Single();
         await Assert.That(await database.NotesAsync()).IsEquivalentTo([$"{entry.Id}"]);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_call_takes_what_a_block_gave_that_ended_in_a_call(string provider)
+    {
+        await using var database = await CallDatabase.CreateAsync(provider);
+        await using var session = await database.Factory.OpenSessionAsync();
+        await session.OpenAccount(1, 42);
+
+        await session.NoteOfBlock(1);
+
+        await Assert.That(await database.NotesAsync()).IsEquivalentTo(["inside", "42"]);
+        await Assert.That(await BalancesAsync(session)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_call_takes_a_value_of_the_session_and_the_time(string provider)
+    {
+        await using var database = await CallDatabase.CreateAsync(provider);
+
+        await using var session = await database.Factory.OpenSessionAsync(
+            new CommandCallsSessionValues { Clerk = "ada" }
+        );
+
+        await session.NoteWhoAndWhen();
+
+        await Assert.That(await database.NotesAsync()).IsEquivalentTo(["ada", "true"]);
     }
 
     // The driver counts -1 rows for it.
@@ -375,6 +407,7 @@ public sealed class FunctionWithoutResultConformanceTests
             connection.CreateFunction("goodb_note", (string text) => Noted(text));
             connection.CreateFunction("goodb_answer", (string text) => Noted(text));
             connection.CreateFunction("goodb_note_key", (long key) => Noted($"{key}"));
+            connection.CreateFunction("goodb_note_time", (string moment) => Noted("true"));
 
             connection.CreateFunction(
                 "goodb_refuse",

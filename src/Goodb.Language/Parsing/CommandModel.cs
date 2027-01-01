@@ -204,7 +204,14 @@ internal sealed record PrecedingCommand(
     string? Binding,
     CommandModel Command,
     LocationInfo? NameLocation = null
-);
+)
+{
+    /// <summary>
+    /// Whether the name holds what the block around the command gives (070), so that it is known after the block alone: a call
+    /// may follow the command inside of it (110).
+    /// </summary>
+    public bool NamesItsBlock { get; init; }
+}
 
 /// <summary>The shape of an explicit <c>returning</c> clause (003 FR-017) — mirrors <c>select</c>.</summary>
 internal enum ReturningKind

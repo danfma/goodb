@@ -916,6 +916,7 @@ mutation tell(text: String) {
 before the next statement, so a mutation that calls one of them **throws `InvalidOperationException` before it sends anything**, unless the call is in an `atomic`
 or the session has a transaction: one of `BeginTransactionAsync`, or the one that came with the connection.
 
+- The block has to hold what the lock protects too: what comes after an `atomic` runs when the lock is gone, and nothing tells it.
 - **A null key takes no lock, and is no error.** Declare the key `Long`, not `Long?`.
 - Goodb knows the two by the name in the declaration. It does not see a function of yours that takes the lock inside: call that one
   in an `atomic` yourself.

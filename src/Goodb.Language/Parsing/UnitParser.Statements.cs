@@ -221,6 +221,7 @@ internal sealed partial class UnitParser
         {
             Binding = binding,
             NameLocation = location,
+            NamesItsBlock = true,
         };
 
         return true;

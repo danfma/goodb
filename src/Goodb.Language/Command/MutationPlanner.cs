@@ -184,13 +184,13 @@ internal static class MutationPlanner
 
         for (var i = 0; i < steps.Count; i++)
         {
-            var (name, command) = steps[i];
+            var (name, command, _) = steps[i];
             var root = CommandRoots.Of(command, module, entities)!;
 
             if (command.Kind == CommandKind.Refresh)
             {
                 statements.Add(command, TranslatedCommand.OfNoValues);
-                ForgetNamesOfEndedBlock(bindings, steps, i);
+                EndBlock(bindings, steps, i, module, entities);
 
                 continue;
             }
@@ -231,7 +231,7 @@ internal static class MutationPlanner
                     }
                 );
 
-                ForgetNamesOfEndedBlock(bindings, steps, i);
+                EndBlock(bindings, steps, i, module, entities);
 
                 continue;
             }
@@ -349,7 +349,10 @@ internal static class MutationPlanner
 
             if (name is not null)
             {
-                bindings[name] = BindingType(command, root);
+                if (!steps[i].NamesItsBlock)
+                {
+                    bindings[name] = BindingType(command, root);
+                }
 
                 if (bindingLocations is not null)
                 {
@@ -357,7 +360,7 @@ internal static class MutationPlanner
                 }
             }
 
-            ForgetNamesOfEndedBlock(bindings, steps, i);
+            EndBlock(bindings, steps, i, module, entities);
         }
 
         return isFiltered && ErrorCount(diagnostics) == errorsBefore ? statements : null;
@@ -567,11 +570,13 @@ internal static class MutationPlanner
         return take is null ? null : new TranslatedUpdateSelection(orderBy, orderJoins, take);
     }
 
-    // A name bound inside of a block is not seen after it, save that of its last command, which names the block (070).
-    private static void ForgetNamesOfEndedBlock(
+    // A name of inside a block is not known after it, and the one that binds the block is known from there on.
+    private static void EndBlock(
         Dictionary<string, BindingValue?> bindings,
-        List<(string? Name, CommandModel Command)> steps,
-        int last
+        List<PrecedingCommand> steps,
+        int last,
+        string module,
+        EntityCatalog entities
     )
     {
         var block = steps[last].Command.Block;
@@ -581,9 +586,21 @@ internal static class MutationPlanner
             return;
         }
 
-        foreach (var (name, _) in steps.Take(last).Where(x => x.Command.Block == block))
+        foreach (var step in steps.Take(last + 1).Where(x => x.Command.Block == block))
         {
-            if (name is not null)
+            if (step.Binding is not { } name)
+            {
+                continue;
+            }
+
+            if (step.NamesItsBlock)
+            {
+                bindings[name] = BindingType(
+                    step.Command,
+                    CommandRoots.Of(step.Command, module, entities)!
+                );
+            }
+            else
             {
                 bindings.Remove(name);
             }
@@ -801,11 +818,10 @@ internal static class MutationPlanner
     private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
-    private static IEnumerable<(string? Name, CommandModel Command)> Steps(CommandModel terminal) =>
+    private static IEnumerable<PrecedingCommand> Steps(CommandModel terminal) =>
         terminal
-            .Preceding.Select(x => (x.Binding, x.Command))
-            .Append((null, terminal))
-            .Concat(terminal.Following.Select(x => (x.Binding, x.Command)));
+            .Preceding.Append(new PrecedingCommand(Binding: null, terminal))
+            .Concat(terminal.Following);
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
     private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>

@@ -190,18 +190,27 @@ public sealed class FunctionWithoutResultTests
     }
 
     [Test]
-    public async Task What_a_block_gives_is_not_known_inside_of_it()
+    [Arguments("notify(\"a\", label); " + Delete + " returning t.label")]
+    [Arguments(Delete + " returning t.label; notify(\"a\", label)")]
+    public async Task What_a_block_gives_is_not_known_inside_of_it(string block)
     {
-        var said = Errors(
-            Mutation(
-                "with label = atomic { notify(\"a\", label); "
-                    + Delete
-                    + " returning t.label }; notify(\"b\", label)"
-            )
+        var said = Errors(Mutation($"with label = atomic {{ {block} }}; notify(\"b\", label)"));
+
+        await Assert.That(said).HasSingleItem();
+        await Assert.That(said[0]).StartsWith("ORM012 'label'");
+    }
+
+    [Test]
+    [Arguments("notify(\"b\", label)")]
+    [Arguments("delete Tag t where t.label == label")]
+    public async Task What_a_block_that_ends_in_a_call_gives_is_known_after_it(string after)
+    {
+        var units = Mutation(
+            $"with label = atomic {{ {Delete} returning t.label; notify(\"a\", text) }}; {after}"
         );
 
-        await Assert.That(said).IsNotEmpty();
-        await Assert.That(said[0]).Contains("label");
+        await Assert.That(Errors(units)).IsEmpty();
+        await Assert.That(UnitRun.CompileErrors(units).Select(x => x.ToString())).IsEmpty();
     }
 
     // Alone it is read as the block.
