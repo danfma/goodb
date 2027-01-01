@@ -24,6 +24,8 @@
   refused the longer rows, and PostgreSQL kept them under a member that says 5. It is `ORM255` now, as without the relation: write it with `declare`.
 - The size is held to the key of the entity that the member refers to, where that is there. A relation to an entity that comes later says no size,
   so such a file is taken as before.
+- A file that a database already ran is refused too if it does this. Write in it the size that the key has, record it again with
+  `goodb migration mark`, and make the member smaller in a new migration, whose `declare` says what becomes of the longer values.
 
 ### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
 

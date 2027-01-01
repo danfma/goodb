@@ -696,6 +696,66 @@ public class CreateReferenceOutOfKeyTests
         await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
     }
 
+    // #299: the type is that of the key under the new name too, which the column or its table takes in the same file.
+    [Test]
+    [Arguments(
+        "entity Stay { id: Int @primary; to: Room @column(\"place\") } ",
+        "\"stay\".\"place\" bigint (was \"to_id\")"
+    )]
+    [Arguments(
+        "@table(\"stays\") entity Stay { id: Int @primary; to: Room } ",
+        "\"stays\".\"to_id\" bigint"
+    )]
+    public async Task A_column_that_takes_another_name_is_left_to_a_person_too(
+        string later,
+        string column
+    )
+    {
+        var first = Schemas.Created([], Module("external " + OneKey + Stay("Room")));
+        var schema = Module(Widening + later);
+
+        var second = Schemas.Created([first], schema);
+
+        await Assert
+            .That(second)
+            .Contains("alter to: Room")
+            .And.Contains($"postgres: \"m\".{column}")
+            .And.Contains("  todo");
+
+        await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
+    }
+
+    // #299: who keeps what the policy held leaves its column as it is, so the SQL of the 'declare' does not ask for it.
+    [Test]
+    public async Task What_a_person_may_keep_is_told_apart_from_what_the_declare_widens()
+    {
+        const string session = "session at: Int; ";
+        const string held = "// postgres: \"m\".\"ticket\".\"room_id\" bigint";
+
+        var first = Schemas.Created(
+            [],
+            Module(
+                session
+                    + "external "
+                    + OneKey
+                    + Stay("Room")
+                    + "entity Ticket { id: Int @primary; room: Room; rules { postgres::policy(room == session.at) } }"
+            )
+        );
+
+        var second = Schemas.Created(
+            [first],
+            Module(session + Widening + Stay("Room") + "entity Ticket { id: Int @primary }")
+        );
+
+        var said = second.IndexOf("no statement gives it", StringComparison.Ordinal);
+
+        await Assert.That(said).IsGreaterThan(second.IndexOf("  todo", StringComparison.Ordinal));
+        await Assert.That(second[said..]).Contains(held).And.DoesNotContain("\"stay\"");
+        await Assert.That(second[..said]).Contains("\"stay\".\"to_id\" bigint");
+        await Assert.That(second[..said]).DoesNotContain("\"ticket\"");
+    }
+
     // #299: a new entity refers to the key that the SQL of the 'declare' gives 'Seat', so it comes after that.
     [Test]
     public async Task A_new_entity_waits_for_the_key_that_does_not_follow()

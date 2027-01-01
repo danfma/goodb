@@ -14,6 +14,43 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// <param name="Pair">The column in each.</param>
 internal sealed record RetypedColumn(PhysicalTable Was, PhysicalTable Table, ColumnPair Pair)
 {
+    /// <summary>Whether the type is another one in that database.</summary>
+    public bool IsAnotherIn(ISqlDialectRenderer renderer)
+    {
+        var (before, after) = (Pair.Before.Definition, Pair.After.Definition);
+
+        return renderer.ColumnTypeName(before) != renderer.ColumnTypeName(after)
+            || renderer is SqliteRenderer && HasAnotherSizeCheck();
+    }
+
+    /// <summary>It in that database, as <c>postgres: "app"."visit"."room_code" varchar(8)</c>.</summary>
+    /// <remarks>
+    /// The names are written as SQL writes them, and the one that a column still has beside the one that it gets.
+    /// </remarks>
+    public string LineFor(ISqlDialectRenderer renderer)
+    {
+        var (before, after) = (Pair.Before.Definition.Name, Pair.After.Definition.Name);
+        var was = before == after ? string.Empty : $" (was {renderer.Quote(before)})";
+
+        return $"{renderer.Database.Value}: {renderer.QualifyTable(Table.Table)}.{renderer.Quote(after)} {TypeFor(renderer)}{was}";
+    }
+
+    /// <summary>
+    /// It as a later table has it, which may give it another name: the type that it had, and the column that it is. Null
+    /// where it has gone.
+    /// </summary>
+    /// <param name="tables">The later tables.</param>
+    /// <param name="origins">What the members are of which the columns of <see cref="Table"/> were.</param>
+    public RetypedColumn? In(IReadOnlyList<PhysicalTable> tables, MemberOrigins origins) =>
+        tables.FirstOrDefault(x => x.Id == Table.Id) is { } later
+        && PairsOf(Table, later, origins).FirstOrDefault(x => x.Before == Pair.After) is { } pair
+            ? this with
+            {
+                Table = later,
+                Pair = new ColumnPair(Pair.Before, pair.After),
+            }
+            : null;
+
     /// <summary>The columns to which the step gives another type in a database of the project.</summary>
     /// <param name="migration">The steps of the migration, in order.</param>
     /// <param name="at">The place of the step among them.</param>
@@ -38,28 +75,6 @@ internal sealed record RetypedColumn(PhysicalTable Was, PhysicalTable Table, Col
             where DialectRenderers.Of(target).Any(column.IsAnotherIn)
             select column,
         ];
-    }
-
-    /// <summary>Whether the type is another one in that database.</summary>
-    public bool IsAnotherIn(ISqlDialectRenderer renderer)
-    {
-        var (before, after) = (Pair.Before.Definition, Pair.After.Definition);
-
-        return renderer.ColumnTypeName(before) != renderer.ColumnTypeName(after)
-            || renderer is SqliteRenderer && HasAnotherSizeCheck();
-    }
-
-    /// <summary>It in that database, as <c>postgres: "app"."visit"."room_code" varchar(8)</c>.</summary>
-    /// <remarks>
-    /// The names are written as SQL writes them, and the one that a column still has beside the one that it gets.
-    /// </remarks>
-    public string LineFor(ISqlDialectRenderer renderer)
-    {
-        var (before, after) = (Pair.Before.Definition.Name, Pair.After.Definition.Name);
-        var was = before == after ? string.Empty : $" (was {renderer.Quote(before)})";
-        var database = renderer is SqliteRenderer ? "sqlite" : "postgres";
-
-        return $"{database}: {renderer.QualifyTable(Table.Table)}.{renderer.Quote(after)} {TypeFor(renderer)}{was}";
     }
 
     // A reference that goes between a key of one column and of several has no pair by the part that it holds, though a

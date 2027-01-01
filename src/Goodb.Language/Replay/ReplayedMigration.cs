@@ -127,8 +127,8 @@ internal sealed class ReplayedMigration
         }
     }
 
-    // Whether a part of 'by (…)' is not in the target yet, or is there and cannot be of a key, as an optional one.
-    private bool LacksPart(ReplayedEntity owner, string member) =>
+    /// <summary>Whether a part of 'by (…)' is not in the target yet, or is there and cannot be of a key, as an optional one.</summary>
+    public bool LacksPart(ReplayedEntity owner, string member) =>
         Database
             .References.TargetsOf(owner, owner.Model)
             .SharedProblemOf(

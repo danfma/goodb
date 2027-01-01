@@ -394,6 +394,7 @@ public sealed class MemberConversionReplayTests
             + run;
 
         await Assert.That(Replayed.Said(before, change)).IsEqualTo("");
+
         await Assert
             .That(Replayed.State(before, change).Modules[0].Entities.SelectMany(x => x.Indexes))
             .IsEmpty();

@@ -198,13 +198,9 @@ internal sealed class ClosedPlan
 
     private MigrationPlan PlanOf(WrittenStatements opening, SchemaState state, PlanOrder order)
     {
-        var plan = Following(opening, state, order);
-        var unfollowed = UnfollowedBy(plan);
-
-        if (!unfollowed.IsEmpty)
-        {
-            plan = Following(opening, state, order, unfollowed);
-        }
+        var first = Following(opening, state, order);
+        var unfollowed = UnfollowedBy(first);
+        var plan = unfollowed.IsEmpty ? first : Following(opening, state, order, unfollowed);
 
         return plan.Refused.Count == 0 && plan.HasDeclare
             ? WithRetypedColumns(plan, opening, state, order, unfollowed)
@@ -271,9 +267,6 @@ internal sealed class ClosedPlan
             unfollowed
         );
 
-    private static IReadOnlyList<ReplayStep> StepsOf(ReplayResult replay) =>
-        [.. replay.Steps.Where(x => x.File.Path == Planned)];
-
     private ReplayResult ReplayOf(string text) =>
         MigrationReplay.Run(
             [.. _history, MigrationParser.Parse(Planned, text)],
@@ -282,6 +275,9 @@ internal sealed class ClosedPlan
         );
 
     private bool Replays(MigrationPlan plan) => Replays(ReplayOf(plan.Text));
+
+    private static IReadOnlyList<ReplayStep> StepsOf(ReplayResult replay) =>
+        [.. replay.Steps.Where(x => x.File.Path == Planned)];
 
     private static bool Replays(ReplayResult replay) =>
         !replay.Diagnostics.Any(x => x.IsErrorBesidesTodo);

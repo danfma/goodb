@@ -311,16 +311,13 @@ internal sealed class EntityAlteration
             return ColumnOf(name);
         }
 
-        return Database.References.TargetOf(_entity, name) is not { } target ? null
-            : Database
-                .References.TargetsOf(_entity, Model)
-                .SharedProblemOf(
-                    Model,
-                    Model.References.First(x => x.Name == name),
-                    Database.Convention
-                )
-                is { HoldsColumns: false }
-                ? PartOfNoKeyYet(name, target)
+        if (Database.References.TargetOf(_entity, name) is not { } target)
+        {
+            return null;
+        }
+
+        return _migration.LacksPart(_entity, name)
+            ? PartOfNoKeyYet(name, target)
             : ColumnOfReference(Model, name, target);
     }
 

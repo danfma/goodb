@@ -36,14 +36,17 @@ internal static class RetypedColumns
         }
 
         var declared = RetypedColumn.AtStep(ofPlan, at, convention, target);
+        var restated = EntitiesIn((Declare)ofPlan[at].Statement);
 
-        // What an external key gave another type before the 'declare' is for its SQL to change too.
+        // What an external key gave another type before the 'declare' is for its SQL to change too. What no 'declare'
+        // restates is told apart (UnfollowedMembers), as a person may still keep or drop it.
         var stated = UnfollowedColumns
             .Of(ofPlan, convention, target)
+            .Where(x => IsRestated(x, ofPlan[at].After, restated))
             .Where(x =>
                 declared.All(y =>
                     y.Table.Id != x.Table.Id
-                    || y.Pair.Before.Definition.Name != x.Pair.After.Definition.Name
+                    || y.Pair.After.Definition.Name != x.Pair.After.Definition.Name
                 )
             );
 
@@ -64,4 +67,25 @@ internal static class RetypedColumns
                     columns.Where(x => x.IsAnotherIn(renderer)).Select(x => x.LineFor(renderer))
                 ),
         ];
+
+    private static ILookup<(string? Module, string Name), string> EntitiesIn(Declare declare) =>
+        declare
+            .Changes.OfType<AlterEntity>()
+            .SelectMany(x => x.Changes.OfType<AlterMember>(), (x, y) => (x.Entity, y.Member))
+            .ToLookup(x => (x.Entity.Module, x.Entity.Name), x => x.Member.Name);
+
+    // The table of a collection has the key of its entity, and goes with it.
+    private static bool IsRestated(
+        RetypedColumn column,
+        SchemaState state,
+        ILookup<(string? Module, string Name), string> restated
+    )
+    {
+        var entity = state.Identities.First(x => x.Id == column.Table.EntityId);
+        var members = restated[(entity.Module, entity.Entity)];
+
+        return column.Table.Id == column.Table.EntityId
+            ? members.Contains(column.Pair.After.Member)
+            : members.Any();
+    }
 }

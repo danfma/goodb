@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
@@ -25,7 +26,9 @@ internal static class UnfollowedColumns
         TargetDatabase target
     )
     {
-        var stated = AtStatements(migration, convention, target);
+        var stated = ByStatement(migration, convention, target)
+            .Where(x => x.Columns.Count > 0)
+            .ToList();
 
         if (stated.Count == 0)
         {
@@ -37,18 +40,13 @@ internal static class UnfollowedColumns
 
         return
         [
-            .. stated.Where(x =>
-                live.Contains(x.Table.EntityId)
-                && last.FirstOrDefault(y => y.Id == x.Table.Id)
-                    ?.Columns.FirstOrDefault(y => y.Definition.Name == x.Pair.After.Definition.Name)
-                    is { } now
-                && DialectRenderers
-                    .Of(target)
-                    .All(y =>
-                        y.ColumnTypeName(now.Definition)
-                        == y.ColumnTypeName(x.Pair.After.Definition)
-                    )
-            ),
+            .. from statement in stated
+            let origins = MemberOrigins.Of(migration.Skip(statement.At + 1))
+            from column in statement.Columns
+            where live.Contains(column.Table.EntityId)
+            let now = column.In(last, origins)
+            where now is not null && DialectRenderers.Of(target).All(x => HasTypeOf(x, column, now))
+            select now,
         ];
     }
 
@@ -58,11 +56,23 @@ internal static class UnfollowedColumns
         IReadOnlyList<ReplayStep> migration,
         NamingConvention convention,
         TargetDatabase target
+    ) => [.. ByStatement(migration, convention, target).SelectMany(x => x.Columns)];
+
+    private static IEnumerable<(int At, IReadOnlyList<RetypedColumn> Columns)> ByStatement(
+        IReadOnlyList<ReplayStep> migration,
+        NamingConvention convention,
+        TargetDatabase target
     ) =>
-        [
-            .. migration
-                .Index()
-                .Where(x => x.Item.Statement is CreateEntity { MakesTheTable: false })
-                .SelectMany(x => RetypedColumn.AtStep(migration, x.Index, convention, target)),
-        ];
+        migration
+            .Index()
+            .Where(x => x.Item.Statement is CreateEntity { MakesTheTable: false })
+            .Select(x => (x.Index, RetypedColumn.AtStep(migration, x.Index, convention, target)));
+
+    private static bool HasTypeOf(
+        ISqlDialectRenderer renderer,
+        RetypedColumn stated,
+        RetypedColumn now
+    ) =>
+        renderer.ColumnTypeName(stated.Pair.After.Definition)
+        == renderer.ColumnTypeName(now.Pair.After.Definition);
 }

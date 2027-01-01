@@ -491,6 +491,39 @@ public sealed class ReferenceOutOfKeyMigrationTests
         await story.HasAsync($"SELECT id, {column} FROM {{m.stay}}", "5|1");
     }
 
+    // #299: the file gives the column another name as the key becomes wider, and its type is still for a person.
+    [Test]
+    public async Task A_reference_that_takes_another_column_has_the_type_of_the_wider_key()
+    {
+        await using var story = await Story.BeginAsync(RoomOfAnother, SqliteRoomOfAnother);
+        await story.CreateAsync(
+            "external " + OneKey + "entity Stay { id: Int @primary; room: Room }"
+        );
+        await FillStayAsync(story, hasSeats: false);
+        await story.WidenRoomAsync("Long");
+
+        var project =
+            "external "
+            + OneKey.Replace("id: Int", "id: Long")
+            + "entity Stay { id: Int @primary; room: Room @column(\"place\") }";
+
+        await story.AppliesAsync(
+            story
+                .Written(project)
+                .Replace(
+                    "  todo",
+                    """
+                      postgres::sql { ALTER TABLE m.stay RENAME COLUMN room_id TO place; ALTER TABLE m.stay ALTER COLUMN place TYPE bigint; }
+                      sqlite::sql { ALTER TABLE "m.stay" RENAME COLUMN room_id TO place; }
+                    """
+                )
+        );
+
+        await story.IsDoneAsync(project);
+        await story.HasColumnAsync("stay", "place", "bigint", "INTEGER");
+        await story.HasAsync("SELECT id, place FROM {m.stay}", "5|1");
+    }
+
     // #299: the key of the external entity holds one of the project, and 'alter' widens the column of what leaves.
     [Test]
     public async Task What_leaves_has_the_type_of_a_key_of_the_project_through_an_external_one()
