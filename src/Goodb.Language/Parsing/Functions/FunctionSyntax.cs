@@ -540,7 +540,9 @@ internal sealed class FunctionSyntax
             {
                 Refuse(
                     location,
-                    $"{what} is not of a value type; the value types are {TypeMap.ValueTypes}"
+                    _names.ScalarNamed(written.Name) is { } scalar
+                        ? $"{what} is of the scalar '{scalar.Name}', and a function takes and gives value types alone; write '{scalar.Base}', which '{scalar.Name}' extends: a value of the scalar is one, and needs no 'as'"
+                        : $"{what} is not of a value type; the value types are {TypeMap.ValueTypes}"
                 );
             }
 

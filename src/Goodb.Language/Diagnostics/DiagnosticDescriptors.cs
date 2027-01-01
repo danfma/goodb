@@ -3731,9 +3731,15 @@ internal sealed record DiagnosticInfo(
         || Descriptor == DiagnosticDescriptors.MissingItemSeparator
         || Descriptor == DiagnosticDescriptors.CommaBetweenItems;
 
-    /// <summary>Whether a project of these databases is told it.</summary>
+    /// <summary>
+    /// Whether a project of these databases is told it: neither a limit of PostgreSQL where SQLite runs alone (095), nor
+    /// a warning about SQLite where PostgreSQL does (077).
+    /// </summary>
     public bool IsToldFor(TargetDatabase database) =>
-        !(IsLimitOfPostgreSql && database.IsSqliteAlone());
+        !(IsLimitOfPostgreSql && database.IsSqliteAlone())
+        && !(IsWarningOfSqlite && database.IsPostgreSqlAlone());
+
+    private bool IsWarningOfSqlite => Descriptor == DiagnosticDescriptors.AsciiOnlyCase;
 
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 

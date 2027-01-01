@@ -125,7 +125,7 @@ internal sealed class ProjectEntities
     {
         Settings = settings;
         Withheld = withheld ?? WithheldDeclarations.None;
-        Functions = new ProjectFunctions(files);
+        Functions = new ProjectFunctions(files, settings.Database);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
         Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
         var homonyms = HomonymsOf(files);
@@ -536,7 +536,7 @@ internal sealed class ProjectEntities
 
         if (viewsAloneCall)
         {
-            entities.Functions = new ProjectFunctions([]);
+            entities.Functions = new ProjectFunctions([], settings.Database);
         }
 
         // After the views, which are planned as those of the application are.

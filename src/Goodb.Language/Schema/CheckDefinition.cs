@@ -232,6 +232,8 @@ internal static class CheckDefinition
 
         protected override string Subject => entity;
 
+        protected override TargetDatabase Database => database;
+
         public override Operand? Name(NameExpression written)
         {
             var name = written;

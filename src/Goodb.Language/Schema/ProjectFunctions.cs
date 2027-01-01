@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -16,8 +17,12 @@ internal sealed class ProjectFunctions
     // A dictionary promises no order, and what is made of 'OfModule' is compared by its order.
     private readonly List<(string Module, DatabaseFunction Function)> _inOrder = new();
 
-    public ProjectFunctions(IEnumerable<SchemaModel> schemas)
+    /// <param name="schemas">The files that declare them.</param>
+    /// <param name="database">The databases of the project, which decide what is told of the bodies.</param>
+    public ProjectFunctions(IEnumerable<SchemaModel> schemas, TargetDatabase database)
     {
+        Database = database;
+
         var names = new HashSet<(string Module, string Name)>();
         var written = new List<FunctionInModule>();
 
@@ -47,6 +52,9 @@ internal sealed class ProjectFunctions
 
         Written = new WrittenFunctions(written, this);
     }
+
+    /// <summary>The databases that the project says its schema runs on (077).</summary>
+    public TargetDatabase Database { get; }
 
     /// <summary>Those that are written in GoodbQL, which the database knows nothing of (103).</summary>
     public WrittenFunctions Written { get; }

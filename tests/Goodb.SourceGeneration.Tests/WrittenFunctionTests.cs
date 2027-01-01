@@ -743,6 +743,51 @@ public sealed class WrittenFunctionTests
         await Assert.That(Reported(function)).IsEquivalentTo([code]);
     }
 
+    // #368: a function takes value types, one of the database as much as one with a body.
+    [Test]
+    [Arguments("function f(a: Instant) { a }")]
+    [Arguments("function f(a: Instant?) { a }")]
+    [Arguments("function f(a: Moment) { a }")]
+    [Arguments("function f(a: DateTime): Instant { a }")]
+    [Arguments("function f(a: Instant): Bool = \"f\"")]
+    [Arguments("function f(a: DateTime): Instant = \"f\"")]
+    public async Task A_scalar_is_refused_with_the_type_to_write(string function)
+    {
+        var told = GeneratedOutput
+            .Run(Schema + "scalar Instant extending DateTime\nalias Moment = Instant\n" + function)
+            .Diagnostics;
+
+        await Assert.That(told.Select(x => x.Id)).IsEquivalentTo(["ORM370"]);
+
+        await Assert
+            .That(told[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture))
+            .Contains("the scalar 'Instant'")
+            .And.Contains("write 'DateTime'");
+    }
+
+    // What the message says to write takes the members and the parameters of the scalar as they are.
+    [Test]
+    [Arguments("scalar Instant extending DateTime")]
+    [Arguments(
+        "scalar Instant extending DateTime @csharp(\"App.Instant\", converter: \"App.InstantConverter\")"
+    )]
+    public async Task The_type_below_a_scalar_takes_its_values(string scalar)
+    {
+        var declarations = $$"""
+            {{scalar}}
+            entity Visit { id: Int @primary; at: Instant }
+            function local_day(at: DateTime) { (at in zone "America/Sao_Paulo").date }
+            function day_of(at: DateTime): Date = postgres::"app.day_of", sqlite::"day_of"
+            query q(since: Instant) {
+              from v in Visit
+              where local_day(v.at) > local_day(since) && day_of(v.at) > day_of(since)
+              select { day = local_day(v.at) }
+            }
+            """;
+
+        await Assert.That(Reported(declarations)).IsEmpty();
+    }
+
     [Test]
     [Arguments("function net(a: Int) { a }")]
     [Arguments("function lower(a: Int) { a }")]

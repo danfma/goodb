@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -32,6 +33,8 @@ internal sealed class FunctionBodyScope(
     private readonly Dictionary<string, Operand> _lets = new();
 
     protected override string Subject => function.Name;
+
+    protected override TargetDatabase Database => site.Functions.Database;
 
     public override string? JsonReadRefusal => caller.JsonReadRefusal;
 

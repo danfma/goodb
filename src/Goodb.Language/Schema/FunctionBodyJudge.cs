@@ -29,7 +29,7 @@ internal static class FunctionBodyJudge
         var called = new CalledFunctions();
 
         var scope = new FunctionBodyScope(
-            new JudgedBodyScope(function.Name, problems),
+            new JudgedBodyScope(function.Name, project.Database, problems),
             new CallSite(function.Name, declared.Module, project, called, judged),
             function,
             function.Parameters.ToDictionary(x => x.Name, ParameterValue),

@@ -23,7 +23,9 @@ internal static class ModuleFunctions
     public static IReadOnlyList<SchemaModel> Shared(IEnumerable<SchemaModel> files)
     {
         var given = files.ToList();
-        var project = new ProjectFunctions(given);
+
+        // The names alone are asked for here: no body is judged, so nothing is told of one.
+        var project = new ProjectFunctions(given, TargetDatabase.Every);
 
         return Called([
             .. given.Select(x =>

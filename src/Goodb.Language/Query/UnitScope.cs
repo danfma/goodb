@@ -159,6 +159,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     protected override string Subject => unit.Name;
 
+    protected override TargetDatabase Database => unit.Entities.Database;
+
     /// <summary>Whether parameter <paramref name="parameterIndex"/> (1-based) was bound under one or more <c>when</c> guards.</summary>
     public bool IsGuardedBind(int parameterIndex) =>
         parameterIndex > 0

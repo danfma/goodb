@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -177,6 +178,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     private int _skippableParts;
 
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
+
+    /// <summary>The databases of the project, which decide what it is told (<see cref="DiagnosticInfo.IsToldFor"/>).</summary>
+    protected abstract TargetDatabase Database { get; }
 
     /// <summary>
     /// Why reading a value inside a <c>Json</c> is refused in this scope (089), or <see langword="null"/> when allowed.
@@ -512,12 +516,15 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         DiagnosticDescriptor descriptor,
         LocationInfo location,
         params string[] arguments
-    ) =>
-        Diagnostics.Add(
-            new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
-        );
+    ) => Report(new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments)));
 
-    public void Report(DiagnosticInfo problem) => Diagnostics.Add(problem);
+    public void Report(DiagnosticInfo problem)
+    {
+        if (problem.IsToldFor(Database))
+        {
+            Diagnostics.Add(problem);
+        }
+    }
 
     /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
     protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)

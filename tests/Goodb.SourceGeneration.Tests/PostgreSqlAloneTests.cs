@@ -217,6 +217,52 @@ public sealed class PostgreSqlAloneTests
         await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
     }
 
+    // #368: wherever an expression is written, one rule says whether the project is told of SQLite.
+    [Test]
+    [Arguments("function f(s: String) { lower(s) }")]
+    [Arguments("function f(s: String) { let t = upper(s); t }")]
+    [Arguments(
+        "function f(s: String) { lower(s) }\nquery q() { from a in A where f(a.s) == f(a.t) select a }"
+    )]
+    [Arguments("view V { from a in A select { a.id; t = lower(a.s) } }")]
+    [Arguments("mutation m(id: Int) { update A a where a.id == id set { a.s = lower(a.t) } }")]
+    public async Task Changing_case_is_told_once_in_each_place_where_SQLite_may_run(
+        string declaration
+    )
+    {
+        var schema =
+            $"module app\nentity A {{ id: Int @primary; s: String; t: String }}\n{declaration}";
+
+        foreach (var databases in new[] { null, "Sqlite" })
+        {
+            await Assert
+                .That(Diagnostics(databases, schema).Select(x => x[..6]))
+                .IsEquivalentTo(["ORM066"])
+                .Because($"{databases}: {string.Join('|', Diagnostics(databases, schema))}");
+        }
+
+        await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");
+    }
+
+    // A rule calls no function of a text on any database, so there is no warning beside the error.
+    [Test]
+    [Arguments("check(lower(s) == s)")]
+    [Arguments("policy(lower(s) == s)")]
+    [Arguments("postgres::policy(lower(s) == s)")]
+    [Arguments("index(s, where: lower(s) == s)")]
+    [Arguments("unique(s, where: lower(s) == s)")]
+    public async Task Changing_case_in_a_rule_is_an_error_alone(string rule)
+    {
+        var schema = $"module app\nentity A {{ id: Int @primary; s: String; rules {{ {rule} }} }}";
+
+        foreach (var databases in new[] { null, "Sqlite", "PostgreSql" })
+        {
+            await Assert
+                .That(Diagnostics(databases, schema).Select(x => x[..6]))
+                .IsEquivalentTo(["ORM374"]);
+        }
+    }
+
     /// <summary>Whatever a schema of the repository declares, the generated code has no SQL of SQLite.</summary>
     [Test]
     public async Task No_project_of_the_repository_has_SQL_of_SQLite_with_the_property()

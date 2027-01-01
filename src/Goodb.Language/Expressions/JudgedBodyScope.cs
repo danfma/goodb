@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -10,12 +11,17 @@ namespace Goodb.SourceGeneration.Expressions;
 /// What is around the body of a function while it is judged by itself (103): no unit, so nothing to read, and any value
 /// may be computed once.
 /// </summary>
-internal sealed class JudgedBodyScope(string function, List<DiagnosticInfo> diagnostics)
-    : PredicateScope(diagnostics)
+internal sealed class JudgedBodyScope(
+    string function,
+    TargetDatabase database,
+    List<DiagnosticInfo> diagnostics
+) : PredicateScope(diagnostics)
 {
     public override bool JudgesBody => true;
 
     protected override string Subject => function;
+
+    protected override TargetDatabase Database => database;
 
     public override Operand? Name(NameExpression name) => null;
 
