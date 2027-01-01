@@ -1055,7 +1055,8 @@ One that views alone call is written, with the views that change.
 `select distinct (…)` in a view is the call of a `function distinct` where the module has one at that statement, as in the
 build, and distinct values elsewhere. So a schema that begins to declare it gets an `alter view`, though the text of the
 view is the same. A file where the function cannot be called so, as it takes another type, has distinct values there, as
-it had before views could call functions.
+it had before views could call functions. Only a view above what it names in the same file is always the call: where the
+function does not take its value, the file is refused, and the view goes below.
 
 For a schema that declares the function no more while the migrations still have it, `create` writes no file and says so of
 the view (`ORM688`), and `status` says it in place of the drift. Name the value, as

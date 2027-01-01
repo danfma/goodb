@@ -297,7 +297,7 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // A replay reads such a view with the function until that is dropped, so that no file says what the schema says.
+    // A replay may read such a view with the function until that is dropped, so that no file says what the schema says.
     private IEnumerable<DiagnosticInfo> ViewsThatWouldCall() =>
         _views
             .Declared.Select(x => x.View)
@@ -306,7 +306,7 @@ internal sealed class MigrationPlanner
                     .Select(x =>
                         ViewRules.Problem(
                             view.Model.NameLocation,
-                            $"View '{view.Name}' has '{x.Written}', which the migrations read as a call of 'function {x.Function}', since they still have it and the schema no longer does: write it in the schema {x.Instead}, and run 'goodb migration create' again"
+                            $"View '{view.Name}' has '{x.Written}', which the migrations may read as a call of 'function {x.Function}', since they still have it and the schema no longer does: write it in the schema {x.Instead}, and run 'goodb migration create' again"
                         )
                     )
             );

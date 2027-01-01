@@ -314,7 +314,7 @@ public sealed class CreateViewCallTests
 
     // The migrations have distinct values where the function takes no such value, and the schema says the same without it.
     [Test]
-    public async Task A_view_that_was_never_the_call_is_not_refused()
+    public async Task A_view_that_was_never_the_call_is_refused_only_when_it_changes()
     {
         const string ofText = "create function distinct(value: String): String = \"lower\"\n";
 
@@ -326,6 +326,13 @@ public sealed class CreateViewCallTests
             ) + $"create {Counted}";
 
         await Assert.That(Proposed(first, Sales(Counted)).Diagnostics).IsEmpty();
+
+        // One that changes is refused, since what it says now may be the call.
+        await Refused(
+            first,
+            Sales(Counted.Replace("count(", "1 + count(", StringComparison.Ordinal)),
+            "Counted"
+        );
 
         var second = Created([first], Sales(Counted));
         await Assert.That(second).DoesNotContain("view");
@@ -413,7 +420,7 @@ public sealed class CreateViewCallTests
             await Assert
                 .That(error.Message)
                 .IsEqualTo(
-                    $"View '{view}' has 'select distinct (…)', which the migrations read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema with a name that the value has before it, as 'let value = (…) select distinct value', or, where the parentheses hold all of it and it begins with a name, without them, as 'select distinct x', and run 'goodb migration create' again"
+                    $"View '{view}' has 'select distinct (…)', which the migrations may read as a call of 'function distinct', since they still have it and the schema no longer does: write it in the schema with a name that the value has before it, as 'let value = (…) select distinct value', or, where the parentheses hold all of it and it begins with a name, without them, as 'select distinct x', and run 'goodb migration create' again"
                 );
 
             await Assert.That(error.Location?.FilePath).IsEqualTo("schema/f0.goql");
@@ -507,7 +514,7 @@ public sealed class CreateViewCallTests
         await Assert
             .That(error.Message)
             .IsEqualTo(
-                "View 'Low' has 'lower(…)', which the migrations read as a call of 'function lower', since they still have it and the schema no longer does: write it in the schema as 'std.lower(…)', and run 'goodb migration create' again"
+                "View 'Low' has 'lower(…)', which the migrations may read as a call of 'function lower', since they still have it and the schema no longer does: write it in the schema as 'std.lower(…)', and run 'goodb migration create' again"
             );
 
         var changed = shop + low.Replace("lower(", "std.lower(", StringComparison.Ordinal);

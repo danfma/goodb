@@ -218,7 +218,8 @@ whole text to write. The converter writes them all: see the table of the entry a
   (`ORM688`): write `let value = (…) select distinct value`, or `select distinct x` where the parentheses hold the whole value and it
   begins with a name (#346).
 - A file that was applied before is still read. Where the function cannot be called so, as it takes another type, the view has the
-  distinct values that it had.
+  distinct values that it had. A file by hand with the view above what it names is refused there, since it is the call; and one where a later
+  `alter function distinct` makes the call fit has distinct values, where alpha.6 read the call: `create` writes none of the two.
 - **What to change**: where the function can be called so, the replay reads the call, and a database that applied the file before has
   distinct values. For the call, write `drop view` and `create view` with the same query in a file by hand (`create --empty`), and give the
   privileges of the view again: an `alter view` of the same query runs nothing. For the distinct values, name the value with a `let` in

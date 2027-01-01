@@ -11,7 +11,8 @@ namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
 /// What is asked of the views at the end of each migration (099): each reads what there is then, and no table and no
-/// other view has its name in the database. Between two statements of a file a view may name what is not there any more.
+/// other view has its name in the database. Between two statements of a file a view may name what is not there any more; only
+/// <see cref="IsRead"/> is asked there.
 /// </summary>
 internal static class ReplayedViewRules
 {
