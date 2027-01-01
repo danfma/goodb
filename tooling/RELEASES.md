@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed — a long chain of operators in a value ended the compiler (#392)
+
+- A chain near the limit of 512 links in a value that a mutation assigns, a `let` or the argument of a function (`a + b + …`) could
+  end the compiler or the editor with a stack overflow, where the generator runs with a stack of 1 MB. It builds now. The limit is the
+  same, and so are the SQL and the C# of what already built.
+
 ### Language, migrations — `@pure`, a function that gives the same for the same arguments (111, #334)
 
 - `@pure` before a `function` of the database says that in one statement two calls with the same arguments give the same result, and

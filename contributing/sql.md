@@ -14,7 +14,7 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   on a stack that may have 1 MiB. Before the JIT optimises a method, its frame has room for every arm of its `switch`,
   so the arms of a chain call methods of their own. A method that was called some thirty times is compiled again with
   counters first, and that frame is larger still. `ColdNestingLimitTests` holds both. `SqlInspect` has no frame for a
-  level: its walk keeps what is left to visit in a list.
+  level of an expression: its walk keeps what is left to visit in a list. A block right inside a block still has one.
 - The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
   constraints in databases that nobody migrated.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of

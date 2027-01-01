@@ -148,8 +148,8 @@ internal static class SqlInspect
         var pending = new List<(SqlExpr Expr, TState State)> { (expr, state) };
         var below = state;
 
-        // It stops at no child, so that all of them are added.
-        Func<SqlExpr, bool> add = child =>
+        // It stops at no child, so that all of them are added, each with what was said last of the node above, in 'below'.
+        var add = (SqlExpr child) =>
         {
             pending.Add((child, below));
 
