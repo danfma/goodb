@@ -448,7 +448,7 @@ do texto vazio.
 - Um [upsert](mutations.md#upsert-matched-by--else) cita um que não tenha a chamada de uma função: `matched by p.shop, p.code` encontra a linha sem código quando
   o código está ausente. O `==` de um `where` continua sem encontrar linha alguma com um valor ausente.
 - Ele garante tudo o que um `unique` sem o argumento garante sobre os mesmos membros, então um dos dois basta: os dois juntos são um
-  aviso (`ORM705`). Onde o SQLite precisa buscar pelos membros, acrescente um `index(…)`.
+  aviso naquele sem o argumento (`ORM705`). Onde o SQLite precisa buscar pelos membros, acrescente um `index(…)`.
 
 ### O que só o PostgreSQL tem
 

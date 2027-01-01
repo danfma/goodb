@@ -22,18 +22,14 @@ internal static class RepeatedUniqueWarnings
         // PostgreSQL meets the row by either of them.
         database.IsPostgreSqlAlone()
             ? []
-            : InheritedProblems.ToldOnce(
+            // Each entity of the file that inherits a pair finds it again, and it reads the same there.
+            : entities
                 // Nothing is written to a view, so no 'matched by' names a key of it.
-                entities.Where(x =>
-                    !x.IsView && x.UniqueIndexesOverMembers.Any(y => y.AreNullsSame)
-                ),
-                x => Of(x, DeclaredUnique.Of(x, targets, convention, database))
-            );
+                .Where(x => !x.IsView && x.UniqueIndexesOverMembers.Any(y => y.AreNullsSame))
+                .SelectMany(x => Of(DeclaredUnique.Of(x, targets, convention, database)))
+                .Distinct();
 
-    private static IEnumerable<DiagnosticInfo> Of(
-        EntityModel entity,
-        IReadOnlyList<DeclaredUnique> declared
-    ) =>
+    private static IEnumerable<DiagnosticInfo> Of(IReadOnlyList<DeclaredUnique> declared) =>
         declared
             .Where(x => x.AreNullsSame)
             .SelectMany(
@@ -41,39 +37,17 @@ internal static class RepeatedUniqueWarnings
                 (same, apart) => (Same: same, Apart: apart)
             )
             .Where(x => x.Same.HoldsWhatIsHeldBy(x.Apart))
-            .Select(x => Warning(entity, x.Apart, x.Same))
-            .Distinct();
+            .Select(x => Warning(x.Apart, x.Same));
 
-    private static DiagnosticInfo Warning(
-        EntityModel entity,
-        DeclaredUnique apart,
-        DeclaredUnique same
-    )
-    {
-        var second = IsSecond(apart, same) ? apart : same;
-
-        // What else inherits the one without the argument would be left with no key.
-        var correction =
-            apart.IsInherited && !same.IsInherited
-                ? "write 'distinct_nulls: false' in the one that is inherited, which others may inherit too, and leave this one out"
-                : "leave out the one without 'distinct_nulls: false', as the other holds what it does";
-
-        return new DiagnosticInfo(
+    // Of the two alone, and never of the entity that has them: another that inherits both has to be told the same.
+    private static DiagnosticInfo Warning(DeclaredUnique apart, DeclaredUnique same) =>
+        new(
             DiagnosticDescriptors.UniqueWithAndWithoutSameNulls,
-            second.Location,
+            apart.Location,
             new EquatableArray<string>([
-                RuleNaming.Quoted(second.IsNamedAsRule, "unique"),
-                entity.Name,
-                string.Join(", ", second.Names.Select(x => $"'{x}'")),
-                correction,
+                RuleNaming.Quoted(apart.IsNamedAsRule, "unique"),
+                string.Join(", ", apart.Names.Select(x => $"'{x}'")),
+                $"{same.Location.FilePath}({same.Location.LineSpan.Start.Line + 1})",
             ])
         );
-    }
-
-    // What the entity declares comes after what it inherits, and the rest is in the order of the text.
-    private static bool IsSecond(DeclaredUnique one, DeclaredUnique other) =>
-        one.IsInherited != other.IsInherited
-            ? other.IsInherited
-            : one.Location.FilePath == other.Location.FilePath
-                && one.Location.TextSpan.Start > other.Location.TextSpan.Start;
 }

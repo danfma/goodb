@@ -25,9 +25,6 @@ internal sealed record DeclaredUnique(
     /// <summary>The condition of the rows that it holds, in SQL, or null for every row.</summary>
     public string? Condition { get; private init; }
 
-    /// <summary>Whether a trait or an abstract entity declares it, and not the entity itself.</summary>
-    public bool IsInherited { get; private init; }
-
     /// <summary>Whether no row breaks <paramref name="other"/> without breaking it.</summary>
     public bool HoldsWhatIsHeldBy(DeclaredUnique other) =>
         Columns.SetEquals(other.Columns) && (Condition is null || Condition == other.Condition);
@@ -50,27 +47,22 @@ internal sealed record DeclaredUnique(
 
         var ofMembers = entity.Properties.SelectMany(
             x => x.Constraints.Where(y => y.Kind == ConstraintKind.Unique),
-            (member, x) => OfConstraint([member.Name], x, member.Trait)
+            (member, x) => OfConstraint([member.Name], x)
         );
 
         var ofRules = entity
             .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-            .Select(x => OfConstraint([.. x.Targets], x, x.Trait));
+            .Select(x => OfConstraint([.. x.Targets], x));
 
         var ofIndexes = entity.UniqueIndexesOverMembers.Select(OfIndex);
 
         return [.. ofMembers.Concat(ofRules).Concat(ofIndexes).OfType<DeclaredUnique>()];
 
-        DeclaredUnique? OfConstraint(
-            IReadOnlyList<string> names,
-            ConstraintModel constraint,
-            string? trait
-        ) =>
+        DeclaredUnique? OfConstraint(IReadOnlyList<string> names, ConstraintModel constraint) =>
             ColumnsOf(names) is { } columns
                 ? new DeclaredUnique(names, columns, constraint.Location)
                 {
                     IsNamedAsRule = constraint.IsNamedAsRule,
-                    IsInherited = trait is not null || IsOutside(entity, constraint.Location),
                 }
                 : null;
 
@@ -89,7 +81,6 @@ internal sealed record DeclaredUnique(
             return new DeclaredUnique(names, columns, index.Location)
             {
                 IsNamedAsRule = index.IsNamedAsRule,
-                IsInherited = index.Trait is not null || IsOutside(entity, index.Location),
                 AreNullsSame = index.AreNullsSame,
                 Condition = condition is null ? null : IndexConditions.Written(condition),
             };
@@ -101,9 +92,4 @@ internal sealed record DeclaredUnique(
                 x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
             );
     }
-
-    // Nothing marks what comes from an abstract entity, which stands in another file or before what extends it.
-    private static bool IsOutside(EntityModel entity, LocationInfo location) =>
-        entity.NameLocation is { } name
-        && (name.FilePath != location.FilePath || location.TextSpan.Start < name.TextSpan.Start);
 }

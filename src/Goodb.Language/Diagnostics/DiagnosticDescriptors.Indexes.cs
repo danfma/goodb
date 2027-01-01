@@ -91,8 +91,9 @@ internal static partial class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UniqueWithAndWithoutSameNulls = new(
         id: "ORM705",
         title: "'unique' with and without 'distinct_nulls: false' over the same members",
-        messageFormat: "{0} of '{1}' over {2} is declared with and without 'distinct_nulls: false', so a missing value in "
-            + "'matched by' updates the row on PostgreSQL and is refused on SQLite; one of the two is enough: {3}",
+        messageFormat: "{0} over {1} is needless beside the one with 'distinct_nulls: false' at {2}, which holds all that this one "
+            + "does; with both, a missing value in 'matched by' updates the row on PostgreSQL and is refused on SQLite: "
+            + "keep one of the two",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
