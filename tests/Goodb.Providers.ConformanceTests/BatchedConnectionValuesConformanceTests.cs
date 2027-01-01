@@ -109,13 +109,14 @@ public sealed class BatchedConnectionValuesConformanceTests
             .Select(x => x.Message)
             .ToList();
 
+        // The comparison and the statements in one batch, and the release of the savepoint of the block.
         await Assert.That(sent.Count(x => x.Contains(Comparison))).IsEqualTo(1);
         await Assert.That(sent.Count(x => x.Contains("INSERT INTO"))).IsEqualTo(1);
         await Assert.That(sent.Any(x => x.Contains("set_config("))).IsFalse();
 
         await Assert
-            .That(sent.FindIndex(x => x.Contains(Comparison)))
-            .IsLessThan(sent.FindIndex(x => x.Contains("INSERT INTO")));
+            .That(sent[0].IndexOf(Comparison, StringComparison.Ordinal))
+            .IsLessThan(sent[0].IndexOf("INSERT INTO", StringComparison.Ordinal));
     }
 
     [Test]

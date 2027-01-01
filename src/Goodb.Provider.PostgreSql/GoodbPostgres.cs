@@ -56,9 +56,9 @@ public static class GoodbPostgres
     /// <summary>
     /// A session over a connection of the application that was given session values (067), as those that
     /// <see cref="ISessionFactory.OpenSessionAsync(ISessionValues, CancellationToken)"/> takes. Goodb writes none of them:
-    /// the application sets each in its transaction, and before every statement that depends on them Goodb reads the
-    /// settings and refuses one that is missing or different, with <see cref="InvalidOperationException"/>. That costs a
-    /// round trip for each such statement.
+    /// the application sets each in its transaction, and in front of every statement that depends on them Goodb
+    /// compares the settings and refuses one that is missing or different, with <see cref="InvalidOperationException"/>. It
+    /// does so in the round trip of the statement.
     /// </summary>
     /// <param name="connection">The open connection.</param>
     /// <param name="transaction">The transaction in which the application sets the values.</param>
