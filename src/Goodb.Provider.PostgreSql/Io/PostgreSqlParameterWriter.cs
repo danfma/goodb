@@ -10,14 +10,14 @@ using NpgsqlTypes;
 namespace Goodb.Provider.PostgreSql.Io;
 
 /// <summary>
-/// No-boxing <see cref="IParameterWriter"/> that appends generic <see cref="NpgsqlParameter{T}"/>
-/// values (via <c>TypedValue</c>) to a command's collection. Positional placeholders (<c>$1</c>, <c>$2</c>,
-/// …) bind by add order, so callers write parameters in ascending index order (research §2).
+/// No-boxing <see cref="IParameterWriter"/> that puts generic <see cref="NpgsqlParameter{T}"/>
+/// values (via <c>TypedValue</c>) in a command's collection. Npgsql binds positional placeholders (<c>$1</c>,
+/// <c>$2</c>, …) by their place in it, so each value goes to the place of its number (#429).
 /// </summary>
 internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parameters)
     : IParameterWriter
 {
-    public void Write<T>(int index, T value) => parameters.Add(ParameterOf(value));
+    public void Write<T>(int index, T value) => Put(index, ParameterOf(value));
 
     public void WriteList<T>(int index, IReadOnlyList<T> values)
     {
@@ -46,6 +46,25 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
     public void WriteMapValue<TValue>(int index, TValue value) =>
         Write(index, ValueCollectionJson.Value(value));
 
+    // Generated code writes in order, so the first branch is its only one. A place that is never written keeps a parameter
+    // without a value, which Npgsql refuses before it sends anything.
+    private void Put(int index, NpgsqlParameter parameter)
+    {
+        if (index == parameters.Count + 1)
+        {
+            parameters.Add(parameter);
+
+            return;
+        }
+
+        while (parameters.Count < index)
+        {
+            parameters.Add(new NpgsqlParameter());
+        }
+
+        parameters[index - 1] = parameter;
+    }
+
     // A null among the values of a list equals no row; only a stored collection refuses it.
     private void AddArray<T>(int index, IReadOnlyCollection<T> values)
     {
@@ -60,7 +79,8 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
                 break;
             // Npgsql types an array by its first item, and one that holds nothing says nothing: the instants are named.
             case IReadOnlyCollection<DateTime> instants:
-                parameters.Add(
+                Put(
+                    index,
                     new NpgsqlParameter<DateTime[]>
                     {
                         NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz,
@@ -70,7 +90,8 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 
                 break;
             case IReadOnlyCollection<DateTime?> instants:
-                parameters.Add(
+                Put(
+                    index,
                     new NpgsqlParameter<DateTime?[]>
                     {
                         NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz,
@@ -85,7 +106,8 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 
                 break;
             case IReadOnlyCollection<WallClockDateTime?> wallClocks:
-                parameters.Add(
+                Put(
+                    index,
                     new NpgsqlParameter<DateTime?[]>
                     {
                         NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Timestamp,
@@ -95,7 +117,8 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 
                 break;
             case IReadOnlyCollection<WallClockDateTime> wallClocks:
-                parameters.Add(
+                Put(
+                    index,
                     new NpgsqlParameter<DateTime[]>
                     {
                         NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Timestamp,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed — SQL of your own on PostgreSQL binds each parameter by its number (#429)
+
+- `parameters.Write(2, …)` before `parameters.Write(1, …)` exchanged the two values on PostgreSQL, and nothing said so: the number was not read,
+  and the order of the calls was. It is the number that says now, as on SQLite and as the guide has it. What Goodb generates always wrote in
+  order. Look at your calls of `SqlStatement` with two parameters or more: one whose numbers are not in order, and that gave what you
+  wanted, has its numbers wrong.
+
 ### Language — one row at most, by `select one` and `returning one` (114, #403)
 
 - **Breaking**: `returning` of an `update … where` and of a `delete` gives every row that changed, as `IReadOnlyList<T>`. It gave the first

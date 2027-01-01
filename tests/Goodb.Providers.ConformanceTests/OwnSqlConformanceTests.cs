@@ -109,6 +109,77 @@ public sealed class OwnSqlConformanceTests
         await Assert.That(free).IsEqualTo(new Job(2, null));
     }
 
+    [Test]
+    [Arguments("postgres", "$1", "$2")]
+    [Arguments("sqlite", "@p1", "@p2")]
+    public async Task A_parameter_is_the_one_of_its_number_in_any_order(
+        string provider,
+        string first,
+        string second
+    )
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
+        await harness.ExecuteAsync(Create);
+        await harness.ExecuteAsync(Fill);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var written = await session.ExecuteWriteAsync(
+            new SqlStatement(
+                $"UPDATE jobs SET id = {second} WHERE id = {first}",
+                parameters =>
+                {
+                    parameters.Write(2, 9);
+                    parameters.Write(1, 1);
+                }
+            )
+        );
+
+        await Assert.That(written).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Each_list_is_the_one_of_its_number_in_any_order()
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
+        await harness.ExecuteAsync(Create);
+        await harness.ExecuteAsync(Fill);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var written = await session.ExecuteWriteAsync(
+            new SqlStatement(
+                "UPDATE jobs SET taken_by = $3 WHERE id = ANY($1) AND NOT id = ANY($2)",
+                parameters =>
+                {
+                    parameters.Write(3, "worker");
+                    parameters.WriteList<int>(2, [3]);
+                    parameters.WriteArray<int>(1, [1, 3]);
+                }
+            )
+        );
+
+        await Assert.That(written).IsEqualTo(1);
+        await Assert.That((await TakeAsync(session, 5)).Select(x => x.Id)).IsEquivalentTo([2, 3]);
+    }
+
+    [Test]
+    public async Task A_number_that_is_left_out_is_an_error_and_not_the_value_of_another()
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
+        await harness.ExecuteAsync(Create);
+        await harness.ExecuteAsync(Fill);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert
+            .That(async () =>
+                await session.ExecuteWriteAsync(
+                    new SqlStatement(Mark, parameters => parameters.Write(2, "worker"))
+                )
+            )
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(await TakeAsync(session, 5)).Count().IsEqualTo(3);
+    }
+
     private static Task<List<Job>> TakeAsync(ISession session, int count) =>
         session
             .QueryAsync(
