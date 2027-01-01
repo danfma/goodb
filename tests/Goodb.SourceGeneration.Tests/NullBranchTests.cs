@@ -143,6 +143,7 @@ public sealed class NullBranchTests
     [Arguments("lower(keep ? text : null)")]
     [Arguments("other ?? (keep ? text : null)")]
     [Arguments("kept(keep, text)")]
+    [Arguments("(keep ? doc : null)[\"k\"] as String")]
     [Arguments("optional(kept(keep, text)) + \"x\"")]
     [Arguments("((keep ? text : null) == text ? text : (other ?? kept(keep, text)))")]
     public async Task The_key_of_a_matched_by_refuses_it_under_an_operator_too(string key)
@@ -150,11 +151,14 @@ public sealed class NullBranchTests
         var diagnostics = UnitRun.Diagnostics(
             Functions
                 + "entity Label { id: Int @primary @generated; name: String? @unique; hits: Int }\n"
-                + "mutation m(keep: Bool, text: String, other: String?) { "
+                + "mutation m(keep: Bool, text: String, other: String?, doc: Json) { "
                 + $"update Label l matched by l.name == {key} {{ l.hits = 1 }} else insert {{ l.hits = 1 }} }}"
         );
 
-        await Assert.That(diagnostics.Single()).Contains("a missing value meets no row");
+        // 'lower' also warns of what it does on SQLite.
+        var refused = diagnostics.Where(x => !x.StartsWith("ORM066"));
+
+        await Assert.That(refused.Single()).Contains("a missing value meets no row");
     }
 
     [Test]
