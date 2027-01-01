@@ -2008,10 +2008,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             };
     }
 
+    /// <summary>What computes a value once for each row of the loop that is read, where what is read has a place for it (107).</summary>
+    public ComputedValues? ValuesOfTheLoop =>
+        IsSkippable || Guards.Count > 0 || IsInsideGroupAggregate ? null : Loop?.Values;
+
     private Operand? HeldInLoop(LetClause let, Operand value, IReadOnlyList<SqlJoin> joins)
     {
-        var values =
-            IsSkippable || Guards.Count > 0 || IsInsideGroupAggregate ? null : Loop?.Values;
+        var values = ValuesOfTheLoop;
 
         var held = IsReadApart
             ? values?.HoldApart(let.Name, value, joins)

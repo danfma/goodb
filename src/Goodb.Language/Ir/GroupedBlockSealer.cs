@@ -510,6 +510,7 @@ internal static class GroupedBlockSealer
             BlockSource block => block.Name,
             CombinedSource combined => combined.Name,
             HeldSource held => held.Name,
+            PackedSource packed => packed.Name,
             _ => null,
         };
 }

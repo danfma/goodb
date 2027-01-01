@@ -145,6 +145,7 @@ public sealed class LetBeforeFromTests
         await Assert
             .That(statements.Any(x => x.StartsWith(TaggedRows, System.StringComparison.Ordinal)))
             .IsEqualTo(isHeld);
+
         await Assert.That(statements.Any(x => x.Contains("MATERIALIZED"))).IsEqualTo(isHeld);
     }
 
@@ -298,6 +299,7 @@ public sealed class LetBeforeFromTests
         await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(["ORM703"]);
         await Assert.That(said[0].At).StartsWith("let v").Or.StartsWith("v");
         await Assert.That(said[0].Message).Contains(Held);
+
         await Assert
             .That(said[0].Message)
             .Contains("Name it with a 'let' after the 'from' around, or pass it as a parameter");
@@ -321,6 +323,7 @@ public sealed class LetBeforeFromTests
     public async Task A_key_takes_no_query(string body, string id) =>
         await Assert.That(Said($"query q() {{ {body} }}").Select(x => x.Id)).Contains(id);
 
+    // One computed step of the loop around has the rows, and each place reads them from it.
     [Test]
     [Arguments(
         "from c in Customer let rows = (from o in c.sales select { o.id; tag = new_id() }) select { c.id; rows; n = count(rows) }"
@@ -328,15 +331,76 @@ public sealed class LetBeforeFromTests
     [Arguments(
         "from c in Customer let rows = (from o in Sale select { o.id; tag = new_id() }) select { c.id; rows; again = rows }"
     )]
-    public async Task Rows_of_a_call_that_a_loop_reads_twice_are_ORM703(string body)
+    [Arguments(
+        "from c in Customer let rows = (from o in Sale order by o.id take 2 select { o.id; tag = new_id() }) select { c.id; rows; again = rows }"
+    )]
+    public async Task Rows_of_a_call_that_a_loop_reads_twice_are_computed_once_for_each_row(
+        string body
+    )
     {
-        var said = Said($"query q() {{ {body} }}");
+        var unit = $"query q() {{ {body} }}";
+        await Assert.That(Said(unit)).IsEmpty();
+
+        var sql = Statements(unit).Single(x => x.Contains("array_agg(ROW("));
+        await Assert.That(sql.Split("gen_random_uuid").Length - 1).IsEqualTo(1);
+        await Assert.That(sql.Split("unnest(\"$rows\".\"rows\")").Length - 1).IsEqualTo(2);
+        await Assert.That(sql).Contains("num_nulls(\"c\".\"id\") >= 0");
+    }
+
+    [Test]
+    [Arguments(
+        "query q() { from c in Customer group c by n = c.id into g let rows = (from o in Sale select { o.id; tag = new_id() }) select { g.n; rows; again = rows } }"
+    )]
+    [Arguments(
+        "mutation m() { delete Sale s where any(let rows = (from o in Sale select { o.id; tag = new_id() }) from c in rows where c.id == s.id && count(rows) > 1) }"
+    )]
+    public async Task Rows_with_no_place_to_be_computed_once_are_ORM703(string unit)
+    {
+        var said = Said(unit);
 
         await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(["ORM703"]);
         await Assert.That(said[0].Message).Contains("'rows' calls 'new_id'");
         await Assert.That(said[0].Message).Contains("Name the query before the main 'from'");
         await Assert.That(said[0].Message).Contains("or read 'rows' once");
     }
+
+    // Nobody used the query as a source, so that is not what the message says, and it says it once.
+    [Test]
+    [Arguments("s.id; s.customer", "'customer'")]
+    [Arguments("s.id; who = s.customer", "'who'")]
+    public async Task Rows_that_are_not_of_values_alone_are_ORM703_where_they_are_held(
+        string selected,
+        string member
+    )
+    {
+        var rows = $"let rows = (from s in Sale select {{ {selected}; tag = new_id() }})";
+
+        var said = Said(
+            $"query q() {{ {rows}; from c in Customer select {{ c.id; rows; again = rows }} }}"
+        );
+
+        await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(["ORM703"]);
+        await Assert.That(said[0].Message).Contains("'rows' calls 'new_id'");
+        await Assert.That(said[0].Message).Contains(member);
+        await Assert.That(said[0].Message).Contains("or read 'rows' once");
+
+        // Read once, it is written where it is read.
+        await Assert
+            .That(Said($"query q() {{ from c in Customer {rows} select {{ c.id; rows }} }}"))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task What_is_wrong_in_rows_that_are_held_is_all_that_is_said() =>
+        await Assert
+            .That(
+                Said(
+                        "query q() { let rows = (from s in Sale where s.nothing == 1 select { s.id; tag = new_id() }); from c in Customer select { c.id; rows; again = rows; n = count(rows) } }"
+                    )
+                    .Select(x => (x.Id, x.At))
+                    .Distinct()
+            )
+            .IsEquivalentTo([("ORM011", "nothing")]);
 
     [Test]
     [Arguments("view", "let t = session.tenant", "ORM688")]

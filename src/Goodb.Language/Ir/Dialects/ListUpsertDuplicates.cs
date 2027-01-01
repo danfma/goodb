@@ -188,6 +188,8 @@ internal static class ListUpsertDuplicates
             WithinFirstExpr w => HasCallOrScalar(w.Place),
             ColumnExpr
             or HeldValueExpr
+            or PackedRowsExpr
+            or ReadsRowExpr
             or RowValueExpr
             or CheckConditionExpr
             or ParamExpr

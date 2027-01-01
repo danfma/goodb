@@ -173,6 +173,8 @@ internal sealed class SqlRewriter(
                         : [.. a.DistinctParts.Select(x => x with { Expr = Next(x.Expr) })],
             },
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
+            PackedRowsExpr p => new PackedRowsExpr([.. p.Columns.Select(x => (ColumnExpr)Next(x))]),
+            ReadsRowExpr r => new ReadsRowExpr((ColumnExpr)Next(r.Column)),
             RowNumberExpr r => r with
             {
                 OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))],
@@ -243,6 +245,10 @@ internal sealed class SqlRewriter(
             From = block.From switch
             {
                 BlockSource source => source with { Block = Rewrite(source.Block, own) },
+                PackedSource packed => packed with
+                {
+                    Value = (ColumnExpr)Rewrite(packed.Value, own),
+                },
                 CombinedSource combined => combined with
                 {
                     Blocks = [.. combined.Blocks.Select(x => Rewrite(x, own))],

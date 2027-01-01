@@ -973,6 +973,28 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return Lower(stepped);
     }
 
+    protected override string RenderPackedRows(PackedRowsExpr rows) =>
+        "json_group_array(json_array("
+        + string.Join(", ", rows.Columns.Select(x => RenderExpr(x, numbered: true)))
+        + "))";
+
+    protected override string RenderPackedSource(PackedSource source) =>
+        "(SELECT "
+        + string.Join(
+            ", ",
+            source.Columns.Select(
+                (x, i) => $"json_extract(value, '$[{Invariant(i)}]') AS {Quote(x.Name)}"
+            )
+        )
+        + $" FROM json_each({RenderExpr(source.Value, numbered: true)})) {Quote(source.Name)}";
+
+    // 'IS NULL' would not do, as below.
+    protected override string RenderReadOfRow(string column) =>
+        $"({column} <> {column}) IS NOT TRUE";
+
+    private static string Invariant(int value) =>
+        value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     // Always true. A step that reads the rows around is made again for each of them. 'IS NULL' would not do: SQLite takes
     // it away, with what it reads, where the column is NOT NULL. Any type does, since only the reading counts.
     private static IEnumerable<SqlExpr> ReadsOfTheRowsAround(IEnumerable<SqlJoinClause> joins) =>

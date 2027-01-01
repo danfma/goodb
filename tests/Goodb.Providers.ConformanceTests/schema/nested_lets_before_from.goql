@@ -215,3 +215,138 @@ query portions_of_owners() {
   order by o.id
   select { o.id; p.total; p.rest }
 }
+
+# In a loop a named query has its rows once for each row around it, whether it reads that row or not.
+
+query tagged_for_each_owner() {
+  from o in Owner
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  order by o.id
+  select { o.id; rows; again = rows; n = count(rows) }
+}
+
+query tagged_of_each_owner() {
+  from o in Owner
+  let rows = (from i in o.items select { i.id; tag = next_after(o.id) })
+  order by o.id
+  select { o.id; rows; again = (from r in rows order by r.tag descending select r); most = max(from r in rows select r.tag) }
+}
+
+query tagged_page_of_each_owner() {
+  from o in Owner
+  let rows = (from i in Item order by i.id descending take 2 select { i.id; tag = next_number() })
+  order by o.id
+  select { o.id; rows; again = rows }
+}
+
+query tagged_after_a_page() {
+  from o in Owner
+  order by o.id
+  take 3
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  select { o.id; rows; again = rows }
+}
+
+query tagged_groups_of_each_owner() {
+  from o in Owner
+  let rows = (from i in Item group i by owner = i.owner.id into g select { g.owner; tag = next_number() })
+  order by o.id
+  select { o.id; rows; again = rows }
+}
+
+query tagged_sources_of_each_owner() {
+  from o in Owner
+  let rows = (from e in (from i in Item select { i.id }) also (from s in Spot select { id = s.line }) select { e.id; tag = next_number() })
+  order by o.id
+  select { o.id; rows; again = rows }
+}
+
+query tagged_before_from_in_parentheses() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(let rows = (from i in Item select { i.id; tag = next_number() }) from e in rows also rows select e) }
+}
+
+query tagged_for_each_row_of_two_loops() {
+  from o in Owner
+  select {
+    o.id
+    spots = (
+      from s in Spot
+      let rows = (from i in Item select { i.id; tag = next_number() })
+      select { s.line; least = min(from r in rows select r.tag); again = min(from r in rows select r.tag); n = count(rows) }
+    )
+  }
+}
+
+query kept_by_tags() {
+  from o in Owner
+  let rows = (from i in Item select { i.id; tag = next_number() })
+  where max(from r in rows select r.tag) > o.id - o.id + 5
+  select { o.id; n = count(rows); most = max(from r in rows select r.tag) }
+}
+
+# What the rows hold is read as it was: each type, and nothing.
+entity Kept {
+  id: Int @primary
+  amount: Decimal
+  exact: Double
+  at: DateTime
+  day: Date
+  key: Uuid
+  note: String?
+  is_open: Bool
+  far: Long
+}
+
+mutation add_kept(id: Int, amount: Decimal, exact: Double, at: DateTime, day: Date, key: Uuid, note: String?, is_open: Bool, far: Long) {
+  insert Kept k {
+    k.id = id
+    k.amount = amount
+    k.exact = exact
+    k.at = at
+    k.day = day
+    k.key = key
+    k.note = note
+    k.is_open = is_open
+    k.far = far
+  }
+}
+
+query kept() { from k in Kept order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far } }
+
+query kept_of_each_owner() {
+  from o in Owner
+  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far })
+  order by o.id
+  select { o.id; rows; n = count(rows) }
+}
+
+query kept_for_the_query() {
+  let rows = (from k in Kept where next_after(k.id) > 0 order by k.id select { k.id; k.amount; k.exact; k.at; k.day; k.key; k.note; k.is_open; k.far })
+  from o in Owner
+  order by o.id
+  select { o.id; rows; n = count(rows) }
+}
+
+# 9.5 is before 10, as a number and not as a text.
+query shares() {
+  let total = sum(from k in Kept select k.amount)
+  let most = max(from k in Kept select k.amount)
+  from k in Kept
+  where k.amount <= total && k.amount >= 9.5
+  order by k.amount
+  select { k.id; share = k.amount / total; is_most = k.amount == most; is_under = k.amount < most; total; most }
+}
+
+query amounts_in_order() {
+  from o in Owner
+  let rows = (from k in Kept select { k.amount; tag = next_number() })
+  order by o.id
+  select {
+    o.id
+    amounts = (from r in rows order by r.amount select r.amount)
+    under = count(from r in rows where r.amount < 10.0)
+    most = max(from r in rows select r.amount)
+  }
+}

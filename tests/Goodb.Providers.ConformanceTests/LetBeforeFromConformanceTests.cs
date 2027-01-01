@@ -196,6 +196,7 @@ public sealed class LetBeforeFromConformanceTests
         await AssertCallsAsync(database, session, 5);
 
         var single = await session.RowsWithoutFrom();
+
         await Assert
             .That(
                 single
@@ -204,6 +205,7 @@ public sealed class LetBeforeFromConformanceTests
                     .SetEquals(single.Again.Select(x => (x.Id, x.Tag)))
             )
             .IsTrue();
+
         await Assert.That((single.Most, single.N)).IsEqualTo((5L, 5));
         await AssertCallsAsync(database, session, 5);
     }
@@ -220,6 +222,7 @@ public sealed class LetBeforeFromConformanceTests
         foreach (var row in await session.RowsOfAPage())
         {
             await Assert.That(row.Rows.Select(x => x.Id).SequenceEqual([5, 4, 3])).IsTrue();
+
             await Assert
                 .That(row.Values.Reverse().SequenceEqual(row.Rows.Select(x => x.Tag)))
                 .IsTrue();
@@ -228,6 +231,7 @@ public sealed class LetBeforeFromConformanceTests
         await database.RestartAsync();
         var values = await session.RowsOfOneValue();
         await Assert.That(values.All(x => x.N == 5)).IsTrue();
+
         await Assert
             .That(values.SelectMany(x => x.Tags).Distinct())
             .IsEquivalentTo([1L, 2, 3, 4, 5]);
@@ -237,6 +241,161 @@ public sealed class LetBeforeFromConformanceTests
         await Assert.That(late.Select(x => (x.N, x.Ids)).Distinct().Count()).IsEqualTo(1);
         await Assert.That(late[0].N).IsEqualTo(2);
         await AssertCallsAsync(database, session, 5);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task In_a_loop_each_row_around_has_rows_of_its_own_the_same_in_both_places(
+        string provider
+    )
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        var apart = await session.TaggedForEachOwner();
+        await Assert.That(apart.All(x => x.N == 5)).IsTrue();
+
+        await AssertSameAsync(
+            apart.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await AssertDistinctAsync(apart.SelectMany(x => x.Rows).Select(x => x.Tag), 20);
+        await AssertCallsAsync(database, session, 20);
+
+        var read = await session.TaggedOfEachOwner();
+        await Assert.That(read.Select(x => x.Rows.Count)).IsEquivalentTo([2, 1, 1, 1]);
+
+        await AssertSameAsync(
+            read.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await Assert.That(read.All(x => x.Most == x.Again[0].Tag)).IsTrue();
+        await AssertDistinctAsync(read.SelectMany(x => x.Rows).Select(x => x.Tag), 5);
+        await AssertCallsAsync(database, session, 5);
+
+        var paged = await session.TaggedPageOfEachOwner();
+        await Assert.That(paged.All(x => x.Rows.Select(y => y.Id).SequenceEqual([5, 4]))).IsTrue();
+        await Assert.That(paged.All(x => x.Again.Select(y => y.Id).SequenceEqual([5, 4]))).IsTrue();
+
+        await AssertSameAsync(
+            paged.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await AssertDistinctAsync(paged.SelectMany(x => x.Rows).Select(x => x.Tag), 8);
+        await database.RestartAsync();
+
+        var after = await session.TaggedAfterAPage();
+
+        await AssertSameAsync(
+            after.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await AssertDistinctAsync(after.SelectMany(x => x.Rows).Select(x => x.Tag), 15);
+        await AssertCallsAsync(database, session, 15);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task In_a_loop_rows_of_groups_and_of_several_queries_are_held_too(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+
+        var groups = await session.TaggedGroupsOfEachOwner();
+
+        await AssertSameAsync(
+            groups.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await AssertDistinctAsync(groups.SelectMany(x => x.Rows).Select(x => x.Tag), 16);
+        await AssertCallsAsync(database, session, 16);
+
+        var sources = await session.TaggedSourcesOfEachOwner();
+
+        await AssertSameAsync(
+            sources.Select(x => (x.Rows.Select(y => y.Tag), x.Again.Select(y => y.Tag)))
+        );
+
+        await AssertDistinctAsync(sources.SelectMany(x => x.Rows).Select(x => x.Tag), 32);
+        await AssertCallsAsync(database, session, 32);
+
+        var counted = await session.TaggedBeforeFromInParentheses();
+        await Assert.That(counted.All(x => x.N == 10)).IsTrue();
+        await AssertCallsAsync(database, session, 20);
+
+        var loops = (await session.TaggedForEachRowOfTwoLoops()).SelectMany(x => x.Spots).ToList();
+
+        await Assert.That(loops.All(x => x.N == 5 && x.Least == x.Again)).IsTrue();
+        await AssertDistinctAsync(loops.Select(x => x.Least!.Value), 12);
+        await AssertCallsAsync(database, session, 60);
+
+        // The rows of one owner are dropped, and no number that is left out comes back.
+        var kept = await session.KeptByTags();
+        await Assert.That(kept.Count).IsEqualTo(3);
+        await Assert.That(kept.All(x => x.N == 5 && x.Most > 5)).IsTrue();
+        await AssertCallsAsync(database, session, 20);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_is_held_is_read_as_it_was(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+        await AddKeptAsync(session);
+
+        var kept = await session.Kept();
+        await Assert.That(kept.Count).IsEqualTo(3);
+
+        foreach (var row in await session.KeptOfEachOwner())
+        {
+            await Assert.That(row.N).IsEqualTo(3);
+            await Assert.That(row.Rows.Select(Text).SequenceEqual(kept.Select(Text))).IsTrue();
+        }
+
+        foreach (var row in await session.KeptForTheQuery())
+        {
+            await Assert.That(row.N).IsEqualTo(3);
+            await Assert.That(row.Rows.Select(Text).SequenceEqual(kept.Select(Text))).IsTrue();
+        }
+
+        static string Text<T>(T row) => row!.ToString()![row.ToString()!.IndexOf('{')..];
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_decimal_that_is_held_is_compared_and_divided_as_a_number(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+        using var all = Assert.Multiple();
+        await AddKeptAsync(session);
+
+        var shares = await session.Shares();
+        await Assert.That(shares.Select(x => x.Id).SequenceEqual([1, 2, 3])).IsTrue();
+        await Assert.That(shares.All(x => x.Total == 120m && x.Most == 100.5m)).IsTrue();
+        await Assert.That(Math.Round(shares[2].Share, 6)).IsEqualTo(0.8375m);
+
+        await Assert
+            .That(shares.Select(x => x.IsMost).SequenceEqual([false, false, true]))
+            .IsTrue();
+
+        await Assert
+            .That(shares.Select(x => x.IsUnder).SequenceEqual([true, true, false]))
+            .IsTrue();
+
+        foreach (var row in await session.AmountsInOrder())
+        {
+            await Assert.That(row.Amounts.SequenceEqual([9.5m, 10m, 100.5m])).IsTrue();
+            await Assert.That((row.Under, row.Most)).IsEqualTo((1, (decimal?)100.5m));
+        }
     }
 
     [Test]
@@ -308,6 +467,7 @@ public sealed class LetBeforeFromConformanceTests
         await Assert
             .That(rows.Select(x => (x.Id, x.Last, x.Again)))
             .IsEquivalentTo([(4, (int?)4, (int?)4)]);
+
         await Assert.That(plan).Contains(index);
         await Assert.That(plan.Split(computed).Length - 1).IsEqualTo(1);
     }
@@ -378,6 +538,35 @@ public sealed class LetBeforeFromConformanceTests
 
         return (rows, string.Join('\n', await harness.RowsAsync(explain + sent)));
     }
+
+    private static async Task AddKeptAsync(ISession session)
+    {
+        var at = new DateTime(2026, 3, 1, 10, 20, 30, 123, DateTimeKind.Utc).AddTicks(4560);
+        var day = new DateOnly(2026, 3, 1);
+        var key = Guid.Parse("0191f0a0-0000-7000-8000-00000000abcd");
+
+        await session.AddKept(1, 9.5m, 0.1 + 0.2, at, day, key, null, true, long.MaxValue);
+        await session.AddKept(
+            2,
+            10m,
+            1.0 / 3,
+            at,
+            day,
+            key,
+            "a \"b\" \\ é\n",
+            false,
+            long.MinValue
+        );
+        await session.AddKept(3, 100.5m, double.MaxValue, at, day, key, "", true, 0);
+    }
+
+    // Each row has the same tags in both places, in whatever order.
+    private static async Task AssertSameAsync(
+        IEnumerable<(IEnumerable<long> First, IEnumerable<long> Second)> places
+    ) =>
+        await Assert
+            .That(places.All(x => x.First.Order().SequenceEqual(x.Second.Order())))
+            .IsTrue();
 
     private static async Task AssertDistinctAsync(IEnumerable<long> numbers, int count)
     {

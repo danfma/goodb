@@ -156,6 +156,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var around = scope.Capture();
         var errorsBefore = context.Errors;
         scope.Use(named ?? around);
+
         new LetsBeforePlanner(scope, context, this).Declare(
             written.Query,
             context.UsesIn(written.Query)
@@ -189,6 +190,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (!scope.IsReadApart)
         {
             var item = new ExpressionItem(PredicateTranslator.Output(value), HeldValueExpr.Column);
+
             context.Held.Add(
                 new HeldBlock(rows, new SelectBlock(SingleRowSource.Instance, [item]))
             );
@@ -201,8 +203,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     /// <summary>Computes the rows of a query once for the statement (107), and gives the query that reads them.</summary>
-    public SubqueryExpression? Hold(string name, SubqueryExpression query) =>
-        new HeldQueryPlanner(scope, context, this).Hold(name, query);
+    public SubqueryExpression? Hold(
+        string name,
+        SubqueryExpression query,
+        FunctionExpression call
+    ) => new HeldQueryPlanner(scope, context, this).Hold(name, query, call);
 
     private CollectionRows OpenHeld(
         QueryBlockModel query,
@@ -226,7 +231,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             site,
             query,
             stages,
-            new HeldSource(held.Name, alias),
+            held.Source(alias),
             held.Row,
             query.Alias,
             alias

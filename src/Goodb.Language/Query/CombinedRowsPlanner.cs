@@ -24,6 +24,12 @@ internal sealed class CombinedRowsPlanner(
     CollectionPlanner collections
 )
 {
+    /// <summary>Why the rows of one query by itself are computed once (107), which the refusals begin with.</summary>
+    public string? HeldFor { get; init; }
+
+    /// <summary>The name of that query.</summary>
+    public string? Named { get; init; }
+
     /// <summary>Returns the rows, or <see langword="null"/> after reporting why the queries do not give one list.</summary>
     /// <param name="queries">The queries, which are planned among the names that are in scope.</param>
     /// <param name="alias">The name that the row has in the query around them.</param>
@@ -215,7 +221,7 @@ internal sealed class CombinedRowsPlanner(
         {
             Refuse(
                 member.Location,
-                $"'{member.Name}' is a collection or an item of one, and a query of a source selects values"
+                $"'{member.Name}' is a collection or an item of one; select values alone"
             );
 
             return null;
@@ -247,8 +253,21 @@ internal sealed class CombinedRowsPlanner(
             ? scope.ExampleKeyPart(path) ?? path.Path + ".id"
             : "…";
 
-    private void Refuse(LocationInfo location, string problem) =>
-        context.Report(DiagnosticDescriptors.InvalidSourceQuery, location, problem);
+    private void Refuse(LocationInfo location, string problem)
+    {
+        if (HeldFor is null)
+        {
+            context.Report(DiagnosticDescriptors.InvalidSourceQuery, location, problem);
+
+            return;
+        }
+
+        scope.Report(
+            DiagnosticDescriptors.ArgumentNotHeld,
+            location,
+            $"{HeldFor}, which only values can be: {problem}, or read '{Named}' once"
+        );
+    }
 }
 
 /// <summary>A value that one of the queries selects.</summary>

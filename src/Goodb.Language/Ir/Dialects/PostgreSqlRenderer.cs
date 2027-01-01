@@ -1134,6 +1134,31 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
     }
 
+    // An array of records. What it is read as has to be of the very types, so each value is converted.
+    protected override string RenderPackedRows(PackedRowsExpr rows) =>
+        "array_agg(ROW("
+        + string.Join(
+            ", ",
+            rows.Columns.Select(x =>
+                $"CAST({RenderExpr(x, numbered: true)} AS {TypeOfColumn(x.Stored)})"
+            )
+        )
+        + "))";
+
+    protected override string RenderPackedSource(PackedSource source) =>
+        $"unnest({RenderExpr(source.Value, numbered: true)}) AS {Quote(source.Name)}("
+        + string.Join(
+            ", ",
+            source.Columns.Select(x => Quote(x.Name) + " " + TypeOfColumn(x.Stored))
+        )
+        + ")";
+
+    // By a function: the plan takes away 'IS NULL OR TRUE' before it looks for what a query reads of the rows around it.
+    protected override string RenderReadOfRow(string column) => "num_nulls(" + column + ") >= 0";
+
+    private string TypeOfColumn(StoredType stored) =>
+        ColumnCast.Of(stored)?.Sql ?? TypeName(stored.Value.Name);
+
     // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows. One of
     // which the wider type is asked stays as it is.
     protected override string RenderAggregate(

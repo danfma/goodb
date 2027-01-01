@@ -495,8 +495,14 @@ or an expression of these. It reads no row of the `from` below it. Every clause 
 `let` of a query in parentheses names its rows. They are read where the name is used, with the SQL that the query would
 have there. A query that calls a function of the database and is read more than once has its rows once, so a
 `tag = new_id()` of it is the same in every place. This has a cost: a filter outside of the named query reads all its rows,
-with no index. Write the filter inside the parentheses. One that stands in a loop, as after the outer `from`, cannot be held
-so: it is `ORM703` when it is read more than once. Name it before the main `from`, or read it once.
+with no index. Write the filter inside the parentheses.
+
+- In a loop, as after the outer `from`, it has its rows once for each row around it, whether it reads that row or not. Every
+  row of the query is kept in one value of the row around, so a long query costs memory for each.
+- It is `ORM703` where a call has no place in the loop, and where the query selects a `Bytes`. Name it before the main
+  `from`, or read it once.
+- It selects values, or the whole row of an entity. One that selects a reference, as `o.customer`, is `ORM703` when it is
+  read more than once. Select each value as a member, or read it once.
 
 On SQLite, a `now()` inside of a named query or an aggregate that is computed once may be some milliseconds later than
 another `now()` of the statement. `let at = now()` is the same everywhere.

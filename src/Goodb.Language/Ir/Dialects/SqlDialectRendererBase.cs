@@ -1691,7 +1691,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             block is { Take: null, Skip: null, Distinct: false }
             && block.GroupBy.Count == 0
             && (block.OrderBy.Count == 0 || block.IsOrderTotal)
-            && block.From is TableSource or HeldSource
+            && block.From is TableSource or HeldSource or PackedSource
             && block.Joins.All(x => x is SqlJoin)
             && collection.Columns.All(x =>
                 x is ColumnExpr { Alias: { } alias } && own.Contains(alias)
@@ -1877,9 +1877,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             : render(logical.Left) + " OR " + render(logical.Right);
 
     private string RenderNamedSource(RowSource source) =>
-        source is HeldSource held
-            ? Quote(held.Rows) + " " + Quote(held.Name)
-            : RenderTableSource((TableSource)source);
+        source is PackedSource packed ? RenderPackedSource(packed)
+        : source is HeldSource held ? Quote(held.Rows) + " " + Quote(held.Name)
+        : RenderTableSource((TableSource)source);
+
+    /// <summary>Writes all the rows of a block as one value (107).</summary>
+    protected abstract string RenderPackedRows(PackedRowsExpr rows);
+
+    /// <summary>Writes the rows of such a value as a source of them.</summary>
+    protected abstract string RenderPackedSource(PackedSource source);
+
+    /// <summary>Writes a condition that is always true, and that the database takes for a use of the column.</summary>
+    protected abstract string RenderReadOfRow(string column);
 
     private string RenderTableSource(TableSource source) =>
         source.Alias is null
@@ -2104,6 +2113,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             TimeExpr t => WrittenLiteral(new TimeConstant(t.Ticks), "Time"),
             UtcMidnightExpr m => RenderUtcMidnight(RenderExpr(m.Day, numbered), m.Days),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
+            PackedRowsExpr p => RenderPackedRows(p),
+            ReadsRowExpr r => RenderReadOfRow(RenderExpr(r.Column, numbered)),
             RowNumberExpr r => "row_number() OVER ("
                 + PartitionClause(r.PartitionBy, numbered)
                 + OrderByClause(r.OrderBy, numbered).TrimStart()

@@ -3117,3 +3117,4 @@ create @materialized view MarkedOnce {
   select { i.id; mark }
   rules { primary(id) }
 }
+create entity Kept { id: Int @primary; amount: Decimal; exact: Double; at: DateTime; day: Date; key: Uuid; note: String?; is_open: Bool; far: Long }

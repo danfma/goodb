@@ -142,6 +142,8 @@ internal static class SqlInspect
                 || (a.Filter is not null && visit(a.Filter))
                 || AnyInDistinctParts(a.DistinctParts, visit),
             NotTrueExpr n => visit(n.Condition),
+            PackedRowsExpr p => p.Columns.Any(visit),
+            ReadsRowExpr r => visit(r.Column),
             RowNumberExpr r => AnyInOrder(r.OrderBy, visit) || AnyInKeys(r.PartitionBy, visit),
             WithinFirstExpr w => visit(w.Place),
             ColumnExpr
@@ -171,6 +173,11 @@ internal static class SqlInspect
         }
 
         if (block.From is BlockSource source && AnyInBlock(source.Block, visit))
+        {
+            return true;
+        }
+
+        if (block.From is PackedSource packed && visit(packed.Value))
         {
             return true;
         }

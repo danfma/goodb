@@ -168,7 +168,7 @@ internal static class StatementTables
 
                 break;
             // What is held is visited with the statement that holds it.
-            case SingleRowSource or HeldSource:
+            case SingleRowSource or HeldSource or PackedSource:
                 break;
             default:
                 throw new NotSupportedException(
@@ -521,6 +521,8 @@ internal static class StatementTables
 
             case ColumnExpr
             or HeldValueExpr
+            or PackedRowsExpr
+            or ReadsRowExpr
             or RowValueExpr
             or ParamExpr
             or LiteralExpr

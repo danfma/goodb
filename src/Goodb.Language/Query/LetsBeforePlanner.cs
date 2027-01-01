@@ -65,19 +65,8 @@ internal sealed class LetsBeforePlanner(
             return named;
         }
 
-        if (scope.IsInLoop)
-        {
-            scope.Report(
-                DiagnosticDescriptors.ArgumentNotHeld,
-                let.Location,
-                $"'{let.Name}' calls '{call.Written}', which may give another value each time, and its rows are read more than once; they cannot be computed once for each row around it. Name the query before the main 'from', where it reads nothing of the row, or read '{let.Name}' once"
-            );
-
-            return named;
-        }
-
-        // What is only checked holds nothing.
-        return !scope.IsReadApart && collections.Hold(let.Name, query) is { } held
+        // What is only checked holds nothing. What could not be held is an error already, and stays a collection.
+        return !scope.IsReadApart && collections.Hold(let.Name, query, call) is { } held
             ? named with
             {
                 Collection = held,

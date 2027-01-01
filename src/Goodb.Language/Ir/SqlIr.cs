@@ -612,6 +612,18 @@ internal sealed record CombinedSource(
 /// <param name="Name">The name that the rows have.</param>
 internal sealed record HeldSource(string Rows, string Name) : RowSource(Name);
 
+/// <summary>
+/// The rows that a row of a loop holds in one value (107), a <see cref="PackedRowsExpr"/>, read by the name that they have here.
+/// </summary>
+/// <param name="Value">The column that has the value.</param>
+/// <param name="Name">The name that the rows have.</param>
+/// <param name="Columns">Their columns, in the order of the value.</param>
+internal sealed record PackedSource(
+    ColumnExpr Value,
+    string Name,
+    EquatableArray<CombinedColumn> Columns
+) : RowSource(Name);
+
 /// <summary>A column of the rows of several blocks (098), and what its values are kept as.</summary>
 internal sealed record CombinedColumn(string Name, StoredType Stored);
 
@@ -639,6 +651,15 @@ internal sealed record ColumnExpr(string? Alias, string Column, StoredType Store
     /// <summary>What it is in the key of its table, whose index a comparison keeps (044).</summary>
     public KeyStanding Key { get; init; }
 }
+
+/// <summary>All the rows of a block in one value (107), which a <see cref="PackedSource"/> reads.</summary>
+/// <param name="Columns">The columns of a row, in order.</param>
+internal sealed record PackedRowsExpr(EquatableArray<ColumnExpr> Columns) : SqlExpr;
+
+/// <summary>
+/// Always true. It reads a column of a row around, so that a query which reads nothing else of it is made again for each (107).
+/// </summary>
+internal sealed record ReadsRowExpr(ColumnExpr Column) : SqlExpr;
 
 /// <summary>The one value that the statement holds under <paramref name="Rows"/> (107), the same wherever it is read.</summary>
 internal sealed record HeldValueExpr(string Rows, StoredType Stored) : SqlExpr

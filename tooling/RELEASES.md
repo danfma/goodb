@@ -84,7 +84,9 @@
 - **Break**: a named query that calls a function of the database and is read more than once has its rows once.
   `let rows = (from s in Sale select { s.id; tag = new_id() })` gave other tags at each place. A filter outside of its
   parentheses now reads all its rows: write it inside. The SQL of any other query is the same.
-- **Break**: such a query after the outer `from`, read more than once, is `ORM703`. Name it before the main `from`, or read it once.
+  After the outer `from` it has them once for each row around.
+- **Break**: such a query, read more than once, is `ORM703` where it selects a reference, and where a
+  loop has no place for it, as after a `group`, or it selects a `Bytes` there. Select each value as a member, name it before the main `from`, or read it once.
 
 ### Language — functions that give nothing, called alone in a mutation (110, #295)
 

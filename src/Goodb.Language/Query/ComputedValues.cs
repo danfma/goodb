@@ -76,6 +76,77 @@ internal sealed class ComputedValues(
         return value.AsColumn(alias, name);
     }
 
+    /// <summary>
+    /// The rows of a query in a column of the current stage, which they are computed for once for each of its rows and of
+    /// those around (107); or null where the stage has no place for them.
+    /// </summary>
+    /// <param name="name">What names the rows.</param>
+    /// <param name="rows">The query, which selects <paramref name="columns"/>.</param>
+    /// <param name="columns">The columns of a row.</param>
+    /// <param name="joins">What it reads of the rows around through their references.</param>
+    public ColumnExpr? Pack(
+        string name,
+        SelectBlock rows,
+        EquatableArray<CombinedColumn> columns,
+        IReadOnlyList<SqlJoin> joins
+    )
+    {
+        EquatableArray<ColumnExpr> key = root is null ? [] : KeyOfTheRows();
+        EquatableArray<ColumnExpr> around =
+        [
+            .. scope.LoopsAround.SelectMany(x => x.Key).Distinct(),
+        ];
+
+        // A plan keeps what a query gave for as long as nothing that it reads changes, wherever in it a function is called.
+        var tied = TiedTo(
+            rows,
+            [.. key.Concat(around).Distinct().Select(x => new ReadsRowExpr(x))]
+        );
+
+        var packed = new ExpressionItem(
+            new PackedRowsExpr([
+                .. columns.Select(x => new ColumnExpr(tied.From.Alias, x.Name, x.Stored)),
+            ])
+        );
+
+        var value = new Operand(new ScalarExpr(tied with { Items = [packed] }), GoodbType.String);
+
+        if (!HasPlaceFor(value, joins, unjoined: []))
+        {
+            return null;
+        }
+
+        stages.Current.Steps.AddRange(joins);
+        var alias = context.ComputedAlias(name);
+        scope.DeclareAlias(alias);
+
+        stages.Current.Steps.Add(
+            new ComputeJoin(alias, name, value.Sql)
+            {
+                After = [.. stages.Current.Where],
+                PerRowOf = key,
+                PerRowAround = around,
+            }
+        );
+
+        return (ColumnExpr)value.AsColumn(alias, name).Sql;
+    }
+
+    // The condition goes to the rows that all the others are made of.
+    private static SelectBlock TiedTo(SelectBlock block, IReadOnlyList<SqlExpr> ties) =>
+        block.From switch
+        {
+            BlockSource source => block with
+            {
+                From = source with { Block = TiedTo(source.Block, ties) },
+            },
+            CombinedSource combined => block with
+            {
+                From = combined with { Blocks = [.. combined.Blocks.Select(x => TiedTo(x, ties))] },
+            },
+            _ => block with { Where = [.. block.Where, .. ties] },
+        };
+
     // Whose rows a value reads: a computed value and a row that a reference leads to are of the rows they are made from,
     // which may be those of a query around alone, or none.
     private HashSet<string> RowsReadBy(Operand value)

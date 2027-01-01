@@ -55,8 +55,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - A `let` before `from` ([107](../specs/107-let-before-from/spec.md)) is planned by `LetsBeforePlanner`, in the names of the place
   around its query and never in those of its rows. What has to be one value is a `HeldBlock` of the statement (`PlanningContext.Held`), a
   materialized `WITH`, and is read as a `HeldValueExpr`; the rows of a named query are read from a `HeldSource` (`HeldQueryPlanner`).
-  Their names begin with `$`, since a `WITH` with the name of a table would hide it. In a loop nothing is held: PostgreSQL gives
-  one value for all the outer rows there, and SQLite several inside one. The value is a `ComputeJoin` of the loop around.
+  Their names begin with `$`, since a `WITH` with the name of a table would hide it. In a loop nothing is held in a `WITH`:
+  PostgreSQL gives one value for all the outer rows there, and SQLite several inside one. The value is a `ComputeJoin` of the
+  loop around, and so are the rows of a named query, packed in one value (`PackedRowsExpr`, read by a `PackedSource`): an
+  array of records on PostgreSQL, a JSON text on SQLite, which holds no bytes. Their innermost block has a `ReadsRowExpr` for
+  each key of the rows around, or a plan would keep the rows of one outer row for the next.
 - `LetUses` counts the places that read a name, once for each place of the SQL. A place inside a loop which the `let` is outside of
   counts as two.
 
