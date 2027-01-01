@@ -23,8 +23,6 @@ public sealed class PageAfterRowConformanceTests
 
     private static readonly decimal[] Prices = [10m, 9.5m, -3m, 100.25m, 0m, 9.50001m, 2m];
 
-    public static IEnumerable<string> Orders() => Walks.Keys;
-
     // Each asks for the page after a row, or for the first one.
     private static readonly Dictionary<
         string,
@@ -57,6 +55,8 @@ public sealed class PageAfterRowConformanceTests
         ["first of writers"] = 6,
         ["among oldest"] = 30,
     };
+
+    public static IEnumerable<string> Orders() => Walks.Keys;
 
     [Test]
     [MethodDataSource(nameof(Orders))]
@@ -197,6 +197,12 @@ public sealed class PageAfterRowConformanceTests
                 .That(first.Concat(rest).Select(x => $"{x.Id} {x.Posts.Count}"))
                 .IsEquivalentTo(["1 20", "3 20", "2 20"], CollectionOrdering.Matching);
         });
+
+    [Test]
+    public async Task Rows_after_a_position_are_counted_through_a_join() =>
+        await OnBothAsync(async session =>
+            await Assert.That(await session.PostsAfterWriter(1)).IsEqualTo(40)
+        );
 
     [Test]
     public async Task Without_a_take_it_is_every_row_after_it() =>

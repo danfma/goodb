@@ -227,3 +227,10 @@ query writers_page(name: String?, last: Int?, count: Int) {
   take count
   select w { id; name; posts: { id } }
 }
+
+# What is counted is every pair of the writers after the position, and no page is cut of them.
+query posts_after_writer(last: Int) {
+  let writers = (from w in Writer order by w.id after last select w)
+  let posts = count(from w in writers join p in Post on p.author.id == w.id)
+  select posts
+}

@@ -1669,24 +1669,10 @@ internal sealed partial class UnitParser
     private bool ParseOrder(BlockBody body)
     {
         StartClause("order by", body);
-        var first = _pos;
-        _pos++;
-        var terms = new List<OrderTerm>();
-        ParseOrderBy(terms, takesPosition: true);
 
-        var clause = new OrderClause(new EquatableArray<OrderTerm>([.. terms]))
+        if (ParseOrderClause() is not { } clause)
         {
-            Text = TextBetween(first, _pos - 1),
-        };
-
-        if (clause.HasPosition && ParseWhenOfPosition(first) is var guards)
-        {
-            if (guards is null)
-            {
-                return false;
-            }
-
-            clause = clause with { When = new EquatableArray<ParameterExpression>([.. guards]) };
+            return false;
         }
 
         body.Clauses.Add(clause);
@@ -3074,7 +3060,7 @@ internal sealed partial class UnitParser
 
         var terms = new List<OrderTerm>();
         var errorsBefore = _diagnostics.Count;
-        ParseOrderBy(terms);
+        ParseOrderBy(terms, RefuseAfter);
 
         if (terms.Count == 0 || _diagnostics.Count > errorsBefore)
         {
@@ -4646,7 +4632,8 @@ internal sealed partial class UnitParser
     }
 
     // order by := 'order' 'by' term (',' term)* ; term := member ('ascending'|'descending')? ('after' value)?
-    private void ParseOrderBy(List<OrderTerm> terms, bool takesPosition = false)
+    // What may follow the direction of a key is read by 'readRest', which gives null after reporting what is wrong.
+    private void ParseOrderBy(List<OrderTerm> terms, Func<OrderTerm, OrderTerm?> readRest)
     {
         if (!ExpectKeyword("by"))
         {
@@ -4675,24 +4662,12 @@ internal sealed partial class UnitParser
                 _pos++;
             }
 
-            if (takesPosition)
-            {
-                ExpectAtCursor(AfterWord);
-            }
-
-            var after = (Expression?)null;
-
-            if (IsKeyword(AfterWord) && !ParseAfter(takesPosition, out after))
+            if (readRest(new OrderTerm(key, descending)) is not { } term)
             {
                 break;
             }
 
-            terms.Add(new OrderTerm(key, descending) { After = after });
-
-            if (after is not null && IsKeyword("when") && RefuseWhenBeforeAnotherKey())
-            {
-                break;
-            }
+            terms.Add(term);
 
             if (Current.Kind == TokenKind.Comma)
             {

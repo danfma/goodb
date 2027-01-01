@@ -188,11 +188,7 @@ internal sealed record QueryBlockModel(
         LetsBefore
             .Select(x => x.Value)
             .Concat(SourceQueries)
-            .Concat(
-                Clauses
-                    .Where(x => x is not WhereClause)
-                    .SelectMany(x => x is OrderClause order ? order.Keys : x.Expressions)
-            )
+            .Concat(Clauses.SelectMany(x => x.ExpressionsWithoutWhen))
             .Concat(Select.Expressions);
 
     /// <summary>Those expressions and every part of them.</summary>
@@ -204,6 +200,9 @@ internal abstract record QueryClause
 {
     /// <summary>The expressions the clause is made of.</summary>
     public abstract IEnumerable<Expression> Expressions { get; }
+
+    /// <summary>Those that no <c>when</c> of the clause may leave out.</summary>
+    public virtual IEnumerable<Expression> ExpressionsWithoutWhen => Expressions;
 }
 
 /// <summary><c>let name = value</c>.</summary>
@@ -277,8 +276,10 @@ internal sealed record OrderClause(EquatableArray<OrderTerm> Terms) : QueryClaus
     public override IEnumerable<Expression> Expressions =>
         Keys.Concat(Terms.Select(x => x.After).OfType<Expression>());
 
+    public override IEnumerable<Expression> ExpressionsWithoutWhen => Keys;
+
     /// <summary>What the rows are sorted by, which no <c>when</c> leaves out.</summary>
-    public IEnumerable<Expression> Keys => Terms.Select(x => x.Key);
+    private IEnumerable<Expression> Keys => Terms.Select(x => x.Key);
 }
 
 /// <summary><c>skip</c>.</summary>

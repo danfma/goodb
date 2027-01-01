@@ -18,9 +18,6 @@ internal sealed record PagePosition(
     IReadOnlyList<string> Guards
 )
 {
-    /// <summary>Whether its conditions are among those of the stage.</summary>
-    public bool IsJudged { get; set; }
-
     /// <summary>What a row after the position meets, all of it.</summary>
     public IEnumerable<SqlExpr> Conditions =>
         Guards.Count == 0
@@ -39,7 +36,13 @@ internal sealed record PagePosition(
             // An index finds the place of a whole row where its columns go one way.
             if (Sides.All(x => x.Operator == Sides[0].Operator))
             {
-                return [new RowComparisonExpr([.. Sides], Sides[0].Operator)];
+                return
+                [
+                    new RowComparisonExpr(
+                        [.. Sides.Select(x => new ComparedPair(x.Left, x.Right, x.Type))],
+                        Sides[0].Operator
+                    ),
+                ];
             }
 
             var (bound, rest) = Among(firstKey: 0);
@@ -63,10 +66,7 @@ internal sealed record PagePosition(
         return (
             side with
             {
-                Operator =
-                    side.Operator == ComparisonOperator.Less
-                        ? ComparisonOperator.LessOrEqual
-                        : ComparisonOperator.GreaterOrEqual,
+                Operator = side.Operator.OrEqual(),
             },
             new GroupExpr(new LogicalExpr(LogicalOperator.Or, side, later))
         );
@@ -159,12 +159,12 @@ internal sealed class PagePositions(
             before.Add(stage);
 
             // What was refused says nothing of which members are there, or of how many rows there are.
-            if (stage.Position is not { IsJudged: false } position || scope.Errors > 0)
+            if (stage.Position is not { } position || stage.IsPositionJudged || scope.Errors > 0)
             {
                 continue;
             }
 
-            position.IsJudged = true;
+            stage.IsPositionJudged = true;
 
             if (CheckPresence(stage, position) && CheckPlaces(before, position))
             {
@@ -301,15 +301,20 @@ internal sealed class PagePositions(
 
     private bool CheckPresence(Stage stage, PagePosition position)
     {
-        // A key of a position is one value, so the two lists go together.
-        var missing = stage.Keys.ToList().FindIndex(x => x.CanBeNull);
+        var conditions = stage.Where.Concat(stage.Having).ToList();
 
-        if (missing < 0)
+        var missing = position.Keys.FirstOrDefault(x =>
+            PresentKeys
+                .Judged(RowSelectionClauses.Ordered([x]), conditions)
+                .Any(key => key.CanBeNull)
+        );
+
+        if (missing is null)
         {
             return true;
         }
 
-        var key = position.Keys[missing].Term.Key;
+        var key = missing.Term.Key;
 
         Refuse(
             key.Location,
