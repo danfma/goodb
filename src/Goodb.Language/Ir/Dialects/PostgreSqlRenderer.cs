@@ -819,14 +819,21 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " ORDER BY \"__n\")";
 
     // A timestamptz is written in the time zone of the session, so the instants are first made the time of UTC.
-    protected override string RenderCollectionText(string sql, GoodbType type) =>
-        ValueCollectionType.Of(type.Name) is { IsMap: false, Element: "DateTime" }
-            ? "to_jsonb(CASE WHEN "
-                + sql
-                + " IS NOT NULL THEN ARRAY(SELECT \"e\" AT TIME ZONE 'UTC' FROM unnest("
-                + sql
-                + ") WITH ORDINALITY AS \"u\"(\"e\", \"n\") ORDER BY \"n\") END)"
-            : "to_jsonb(" + sql + ")";
+    protected override string RenderCollectionText(CollectionTextExpr collection, string sql) =>
+        "to_jsonb("
+        + (
+            ValueCollectionType.Of(collection.Type.Name) is { IsMap: false, Element: "DateTime" }
+                ? ReadOnce(collection.Operand, sql, InstantsInUtc)
+                : sql
+        )
+        + ")";
+
+    private static string InstantsInUtc(string instants) =>
+        "CASE WHEN "
+        + instants
+        + " IS NOT NULL THEN ARRAY(SELECT \"e\" AT TIME ZONE 'UTC' FROM unnest("
+        + instants
+        + ") WITH ORDINALITY AS \"u\"(\"e\", \"n\") ORDER BY \"n\") END";
 
     // PostgreSQL would compute two smallint as one and a real with an integer in double precision, so the operands
     // are first made of the type C# gives the result.
@@ -852,12 +859,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
             : base.RenderArithmetic(arithmetic, left, right);
 
-    // PostgreSQL wraps FitExpr, JsonValueExpr, Map count, and DateTime array-text conversion inside nested subqueries,
-    // so group aggregates inside them must be hoisted to the grouped block first (087).
+    // PostgreSQL wraps FitExpr, JsonValueExpr, Map count, DateTime array-text conversion and a zone that a query gives
+    // inside nested subqueries, so group aggregates inside them must be hoisted to the grouped block first (087).
     protected override bool WrapsAggregateInSubquery(SqlExpr node) =>
         node switch
         {
             FitExpr or JsonValueExpr or TextCastExpr { ReadsText: true } => true,
+            InZoneExpr z => !z.IsZoneJudged && SqlInspect.ContainsSubquery(z.Zone),
             CollectionQuestionExpr q => q.Question == CollectionQuestion.Count
                 && ValueCollectionType.Of(q.Type.Name)?.IsMap == true,
             CollectionTextExpr c => ValueCollectionType.Of(c.Type.Name)
@@ -882,6 +890,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " AS "
         + name
         + (SqlInspect.ContainsSubquery(value) ? " OFFSET 0)" : ")");
+
+    // What 'write' makes of a value that it writes more than once: of its name where a query stands in it, so that the query
+    // runs once (#369), and of the value itself elsewhere.
+    private static string ReadOnce(SqlExpr value, string sql, System.Func<string, string> write) =>
+        SqlInspect.ContainsSubquery(value)
+            ? "(SELECT "
+                + write("\"__r\"")
+                + " FROM "
+                + Named(value, sql, "\"__r\"")
+                + " AS \"__once\")"
+            : write(sql);
 
     // A Byte is a smallint. Moved to be around zero and multiplied by 256, only a number from 0 to 255 is still a
     // smallint; the others raise "smallint out of range".
@@ -926,8 +945,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private static string Extracted(string field, string moment) =>
         "CAST(extract(" + field + " FROM " + moment + ") AS integer)";
 
-    protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
-        "(" + instant + " AT TIME ZONE " + (isZoneJudged ? zone : NameOrRefused(zone)) + ")";
+    protected override string RenderInZone(InZoneExpr inZone, string instant, string zone) =>
+        "("
+        + instant
+        + " AT TIME ZONE "
+        + (inZone.IsZoneJudged ? zone : ReadOnce(inZone.Zone, zone, NameOrRefused))
+        + ")";
 
     // A date and a whole number of days are a date, and 'infinity' stays what it is.
     protected override string RenderUtcMidnight(string day, int days)

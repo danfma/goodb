@@ -714,7 +714,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         AsWhole($"substr({moment}, {start}, {length})");
 
     // SQLite knows no zones, so the provider has the function, which takes a name of IANA alone.
-    protected override string RenderInZone(string instant, string zone, bool isZoneJudged) =>
+    protected override string RenderInZone(InZoneExpr inZone, string instant, string zone) =>
         "goodb_in_zone(" + instant + ", " + zone + ")";
 
     // A day is the start of the texts of its instants, so it comes before all of them. SQLite counts no day after the

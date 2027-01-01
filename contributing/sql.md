@@ -33,7 +33,8 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   clauses are on. There is one text for each clause, not one for each combination.
 - PostgreSQL pulls up a subquery that only names a value (`(SELECT … AS "v")`), and copies the value to each place that reads the
   name. A query in the value then runs for each. Name a value that is read more than once with `Named` of `PostgreSqlRenderer`, which
-  ends the subquery with `OFFSET 0` where a query stands in it (#369). SQLite keeps a subquery that has no `FROM`.
+  ends the subquery with `OFFSET 0` where a query stands in it, and one that is written more than once with `ReadOnce` (#369). Neither
+  sees a query behind a column: of a view, or of a query in `from`. SQLite keeps a subquery that has no `FROM`.
 - What a piece binds asks for nothing that the piece does not: a value is numbered where its placeholder is appended, so a
   guard on the value alone would shift every number after it.
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte

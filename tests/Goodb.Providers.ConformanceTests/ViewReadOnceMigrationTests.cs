@@ -96,6 +96,7 @@ public sealed class ViewReadOnceMigrationTests : IDisposable
         var before = query.Replace("OFFSET 0", string.Empty, StringComparison.Ordinal);
 
         await Assert.That(before).IsNotEqualTo(query);
+
         await database.ExecuteAsync(
             $"CREATE OR REPLACE VIEW app.due WITH (security_invoker = true) AS {before}"
         );

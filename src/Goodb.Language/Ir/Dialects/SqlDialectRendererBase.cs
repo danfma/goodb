@@ -1962,7 +1962,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             TextCastExpr c => RenderTextCast(c, RenderExpr(c.Operand, numbered)),
-            CollectionTextExpr c => RenderCollectionText(RenderExpr(c.Operand, numbered), c.Type),
+            CollectionTextExpr c => RenderCollectionText(c, RenderExpr(c.Operand, numbered)),
             MapItemExpr c => RenderMapItem(
                 c,
                 RenderExpr(c.Map, numbered),
@@ -2046,9 +2046,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
             MomentPartExpr m => RenderMomentPart(RenderExpr(m.Moment, numbered), m.Part),
             InZoneExpr z => RenderInZone(
+                z,
                 RenderExpr(z.Instant, numbered),
-                RenderExpr(z.Zone, numbered),
-                z.IsZoneJudged
+                RenderExpr(z.Zone, numbered)
             ),
             UtcMidnightExpr m => RenderUtcMidnight(RenderExpr(m.Day, numbered), m.Days),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
@@ -2125,7 +2125,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         "- " + (AsWritten(negation.Operand) is ArithmeticExpr ? "(" + operand + ")" : operand);
 
     /// <summary>Writes a collection of values as one JSON text. SQLite stores it as one, so it is the column itself.</summary>
-    protected virtual string RenderCollectionText(string sql, GoodbType type) => sql;
+    protected virtual string RenderCollectionText(CollectionTextExpr collection, string sql) => sql;
 
     /// <summary>Writes the value of one key of a map, over operands already written.</summary>
     protected abstract string RenderMapItem(MapItemExpr item, string map, string key);
@@ -2171,10 +2171,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string RenderMomentPart(string moment, MomentPart part);
 
     /// <summary>Writes the time on the wall of a zone at an instant, both already written (093).</summary>
+    /// <param name="inZone">What is written, which says whether the name was judged before the statement is sent.</param>
     /// <param name="instant">The instant.</param>
     /// <param name="zone">The name of the zone.</param>
-    /// <param name="isZoneJudged">Whether the name was judged before the statement is sent.</param>
-    protected abstract string RenderInZone(string instant, string zone, bool isZoneJudged);
+    protected abstract string RenderInZone(InZoneExpr inZone, string instant, string zone);
 
     /// <summary>Writes the instant at which a day begins in UTC, as a column of instants holds it (093).</summary>
     /// <param name="day">The day that it is counted from, already written.</param>

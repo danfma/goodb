@@ -149,3 +149,11 @@ query years_of_refunds() {
   order by r.id
   select { r.id; own = r.sale.at.date.year; named = at.date.month }
 }
+
+# The zone is what a query gives, which the SQL reads more than once (#369).
+query times_in_zone_of_a_query() {
+  from s in Sale
+  let tz = max(from o in Sale where o.id <= s.id select o.zone) ?? s.zone
+  order by s.id
+  select { s.id; value = s.sold_at in zone tz }
+}

@@ -285,3 +285,18 @@ stream query crates_with_many(minimum: Int) {
 }
 
 mutation drop_tagged(tag: String) { delete Crate c where tag in c.tags }
+
+# A query chooses the instants, which the SQL reads more than once (#369).
+query shelves_with_chosen_instants() {
+  from s in Shelf
+  order by s.id
+  select {
+    s.id
+    crates = (
+      from c in Crate
+      where c.shelf.id == s.id
+      order by c.id
+      select { c.id; value = any(from o in Note where o.crate.id == c.id) ? c.instants : c.instants }
+    )
+  }
+}

@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Goodb.Providers.ConformanceTests.Schema.DayBook;
 using Goodb.Providers.ConformanceTests.Schema.JsonValues;
+using Goodb.Providers.ConformanceTests.Schema.Stash;
 using Goodb.Providers.ConformanceTests.Schema.Store;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -17,6 +21,7 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public sealed class QueryReadOnceConformanceTests
 {
+    // The query in each value reads its rows as 'o'.
     private static readonly Dictionary<string, Func<ISession, Task>> Queries = new()
     {
         ["sum"] = async x => await x.CustomersWithSum(),
@@ -29,6 +34,8 @@ public sealed class QueryReadOnceConformanceTests
         ["date"] = async x => await x.CustomersWithDateRead(),
         ["suffix"] = async x => await x.CustomersWithSuffix(),
         ["let"] = async x => await x.CustomersWithSumReadTwice(),
+        ["zone"] = async x => await x.TimesInZoneOfAQuery(),
+        ["instants"] = async x => await x.ShelvesWithChosenInstants(),
         ["document"] = async x => await x.ChosenDocument(),
     };
 
@@ -42,6 +49,8 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("decimal")]
     [Arguments("date")]
     [Arguments("let")]
+    [Arguments("zone")]
+    [Arguments("instants")]
     [Arguments("suffix")]
     [Arguments("document")]
     public async Task PostgreSql_plans_the_query_once(string value)
@@ -67,7 +76,7 @@ public sealed class QueryReadOnceConformanceTests
         );
 
         await Assert
-            .That(Regex.Count(plan, @"Scan[^\n]* on (""order""|json_child) "))
+            .That(Regex.Count(plan, @"Scan[^\n]* on \S+ o(_\d+)?(\n|$)"))
             .IsEqualTo(1)
             .Because(plan);
     }
@@ -76,6 +85,8 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("sum")]
     [Arguments("suffix")]
     [Arguments("whole")]
+    [Arguments("zone")]
+    [Arguments("instants")]
     [Arguments("document")]
     public async Task Sqlite_plans_the_query_once(string value)
     {
@@ -94,6 +105,7 @@ public sealed class QueryReadOnceConformanceTests
         await Queries[value](session);
 
         await using var command = opened[^1].CreateCommand();
+
         command.CommandText =
             "EXPLAIN QUERY PLAN " + log.Entries.Single(x => x.Properties.ContainsKey("Sql")).Sql;
 
@@ -106,8 +118,8 @@ public sealed class QueryReadOnceConformanceTests
         }
 
         await Assert
-            .That(plan.Count(x => Regex.IsMatch(x, "^(SCAN|SEARCH) (o|c)( |$)")))
-            .IsEqualTo(value == "document" ? 1 : 2)
+            .That(plan.Count(x => Regex.IsMatch(x, "^(SCAN|SEARCH) o( |$)")))
+            .IsEqualTo(1)
             .Because(string.Join('\n', plan));
     }
 
@@ -138,13 +150,17 @@ public sealed class QueryReadOnceConformanceTests
         await Assert
             .That(sums.Select(x => x.Value).SequenceEqual([510.15m, 10000m, 2.25m, 4m]))
             .IsTrue();
+
         await Assert
             .That(averages.Select(x => x.Value).SequenceEqual([7.675m, 100m, 1.5m, 2m]))
             .IsTrue();
+
         await Assert
             .That(rests.Select(x => x.Value).SequenceEqual([69.8m, -90m, -1.5m, -1m]))
             .IsTrue();
+
         await Assert.That(choices.Select(x => x.Value).SequenceEqual([201m, 20m, 0m, 2m])).IsTrue();
+
         await Assert
             .That(
                 twice
@@ -157,21 +173,26 @@ public sealed class QueryReadOnceConformanceTests
                     ])
             )
             .IsTrue();
+
         await Assert
             .That(wholes.Select(x => x.Value).SequenceEqual([null, null, 7, null]))
             .IsTrue();
+
         await Assert
             .That(reals.Select(x => x.Value).SequenceEqual([null, null, 7d, null]))
             .IsTrue();
+
         await Assert
             .That(decimals.Select(x => x.Value).SequenceEqual([null, null, 7m, null]))
             .IsTrue();
+
         await Assert
             .That(
                 days.Select(x => x.Value)
                     .SequenceEqual([null, null, null, new DateOnly(2026, 2, 3)])
             )
             .IsTrue();
+
         await Assert
             .That(suffixes.Select(x => x.Value).SequenceEqual([false, false, false, false]))
             .IsTrue();
@@ -191,5 +212,51 @@ public sealed class QueryReadOnceConformanceTests
         var rows = await session.ChosenDocument();
 
         await Assert.That(rows.Select(x => x.Value).SequenceEqual([5, null])).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_time_is_in_the_zone_that_a_query_gives(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var noon = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var wall = new DateTime(2000, 1, 1);
+        var day = new DateOnly(2026, 1, 15);
+        await session.AddSale(1, noon, null, wall, null, day, null, 1m);
+        await session.AddSale(2, noon, "Asia/Kolkata", wall, null, day, null, 1m);
+        await session.AddSale(3, noon, null, wall, null, day, null, 1m);
+
+        var rows = await session.TimesInZoneOfAQuery();
+
+        await Assert
+            .That(rows.Select(x => x.Value?.ToString("HH:mm", CultureInfo.InvariantCulture)))
+            .IsEquivalentTo([null, "17:30", "17:30"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Instants_that_a_query_chooses_are_read(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddShelf(1);
+        await session.AddCrate(1, 1);
+        var table = provider == "postgres" ? "stash.crate" : "\"stash.crate\"";
+
+        var instants =
+            provider == "postgres"
+                ? "ARRAY['2026-01-02T03:04:05Z'::timestamptz, '2025-01-01T00:00:00Z'::timestamptz]"
+                : "'[\"2026-01-02 03:04:05.000000\",\"2025-01-01 00:00:00.000000\"]'";
+
+        await harness.ExecuteAsync($"UPDATE {table} SET instants = {instants}");
+
+        var shelves = await session.ShelvesWithChosenInstants();
+        var read = shelves.Single().Crates.Single().Value;
+
+        await Assert.That(read.Select(x => x.Year).SequenceEqual([2026, 2025])).IsTrue();
+        await Assert.That(read[0].Hour).IsEqualTo(3);
     }
 }

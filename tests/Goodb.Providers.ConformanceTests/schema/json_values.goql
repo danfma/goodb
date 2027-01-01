@@ -252,5 +252,5 @@ mutation upsert_if_newer(id: Int, label: String, doc: Json, next_version: Int) {
 query chosen_document() {
   from e in JsonEvent
   order by e.id
-  select { e.id; value = (any(from c in JsonChild where c.ev.id == e.id) ? e.payload : e.payload)["v"] as Int }
+  select { e.id; value = (any(from o in JsonChild where o.ev.id == e.id) ? e.payload : e.payload)["v"] as Int }
 }
