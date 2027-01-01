@@ -1082,7 +1082,8 @@ alter entity Booking {
   [com `includes_end: true`](types-and-constraints.md#um-período-que-tem-o-seu-último-dia); uma sobre
   `daterange(first_day, last_day + 1)` é outro texto, e fica no seu bloco. A regra com a opção e sem ela são duas: o `create`
   escreve um `remove` e um `add`. Ele
-  trata só da regra: onde o banco não tem um check assim, o `create` escreve `add check(starts < ends)` ao lado dele.
+  trata só da regra: onde o banco não tem um check assim, o `create` escreve ao lado dele o
+  `add check(…)` do schema.
 
 ## Valores de sessão e policies
 

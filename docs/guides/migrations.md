@@ -1046,8 +1046,8 @@ alter entity Booking {
   in its `sql` block. One over `daterange(first_day, last_day, '[]')` is adopted
   [with `includes_end: true`](types-and-constraints.md#a-period-that-has-its-last-day); one over
   `daterange(first_day, last_day + 1)` is another text, and stays in its block. The rule with the option and without it are two: `create`
-  writes a `remove` and an `add`. It is of the rule alone: where the database has no such check, `create` writes `add check(starts < ends)`
-  beside it.
+  writes a `remove` and an `add`. It is of the rule alone: where the database has no such check, `create` writes the `add check(…)` of
+  the schema beside it.
 
 ## Session Values And Policies
 
