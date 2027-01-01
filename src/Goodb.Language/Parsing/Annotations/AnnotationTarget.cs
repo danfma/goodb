@@ -31,6 +31,9 @@ internal enum DeclarationKind
     /// <summary>A function of the database (111).</summary>
     Function,
 
+    /// <summary>A function of the database without a type, which gives nothing (110).</summary>
+    FunctionWithoutResult,
+
     /// <summary>A function that is written in GoodbQL (103).</summary>
     WrittenFunction,
 }

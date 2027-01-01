@@ -29,6 +29,8 @@ internal static class AnnotationPlacement
         target.Kind switch
         {
             DeclarationKind.Function => null,
+            DeclarationKind.FunctionWithoutResult =>
+                $"'{target.Name}' gives nothing, so it is called for its effect: remove '@pure', or write its type",
             DeclarationKind.WrittenFunction =>
                 $"'{target.Name}' is as pure as what it calls: write '@pure' on the functions of the database that it calls",
             _ => OfFunctionsAlone,
@@ -54,7 +56,12 @@ internal static class AnnotationPlacement
             return OfPure(target);
         }
 
-        if (target.Kind is DeclarationKind.Function or DeclarationKind.WrittenFunction)
+        if (
+            target.Kind
+            is DeclarationKind.Function
+                or DeclarationKind.FunctionWithoutResult
+                or DeclarationKind.WrittenFunction
+        )
         {
             return $"'@{definition.Name}' does not go before a function, which takes '@pure'";
         }

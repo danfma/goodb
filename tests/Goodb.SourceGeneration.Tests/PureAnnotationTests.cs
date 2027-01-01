@@ -52,6 +52,18 @@ public sealed class PureAnnotationTests
     }
 
     [Test]
+    public async Task One_without_a_type_is_called_for_its_effect()
+    {
+        var said = Said($"@pure function touch(a: Int) = \"touch\"\n{Entity}\n{Query}");
+
+        await Assert
+            .That(string.Join("\n", said))
+            .IsEqualTo(
+                "(ORM036, 'touch' gives nothing, so it is called for its effect: remove '@pure', or write its type)"
+            );
+    }
+
+    [Test]
     [Arguments("function tax(amount: Int): Int @pure = \"tax\"")]
     [Arguments("function tax(amount: Int @pure): Int = \"tax\"")]
     [Arguments("@pure entity Other { id: Int @primary }")]

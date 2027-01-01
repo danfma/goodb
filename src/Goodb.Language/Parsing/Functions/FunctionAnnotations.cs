@@ -14,9 +14,12 @@ internal static class FunctionAnnotations
         FunctionDeclaration declaration
     )
     {
-        var kind = declaration.OfTheDatabase is null
-            ? DeclarationKind.WrittenFunction
-            : DeclarationKind.Function;
+        var kind = declaration.OfTheDatabase switch
+        {
+            null => DeclarationKind.WrittenFunction,
+            { GivesNothing: true } => DeclarationKind.FunctionWithoutResult,
+            _ => DeclarationKind.Function,
+        };
 
         var declared = DeclarationAnnotations.Read(
             tokens,
