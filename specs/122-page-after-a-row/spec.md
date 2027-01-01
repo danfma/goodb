@@ -30,7 +30,8 @@ query page(at: DateTime?, last: Uuid?) {
 - **FR-004**: One `when` at the end of the `order by` holds for the whole position and leaves the order. Without an `after` there is no
   `when`.
 - **FR-005**: A key that may be missing is refused, unless the `where` shows that it is there, which `PresentKeys` (#441) says.
-- **FR-006**: The value is a parameter, or a `let` before the `from`. It is computed once. Where a `let` gives no value the page is empty.
+- **FR-006**: The value is a parameter, or a `let` before the `from`. It is computed once. One that may be missing would
+  give an empty page and say nothing, so a `Type?` parameter needs the `when`, and a `let` such as `max(…)` of a query needs a `??`.
 - **FR-007**: `after` is a word only there. A member, a parameter and a row may have that name.
 
 ## The SQL
@@ -66,7 +67,7 @@ query page(at: DateTime?, last: Uuid?) {
 
 `before` (#457). A `let` that is a whole row, as `after c.created_at`: the language has none
 ([107](../107-let-before-from/spec.md), [114](../114-one-row/spec.md)). Write `let at = max(from m in Member where m.id == last select
-m.created_at)`, and the key itself is the parameter.
+m.created_at) ?? now()`, and the key itself is the parameter.
 
 ## What proves it
 

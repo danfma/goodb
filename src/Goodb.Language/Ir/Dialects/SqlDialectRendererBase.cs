@@ -169,6 +169,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return left + " " + SqlOperator.Of(comparison.Operator) + " " + right;
     }
 
+    private string RenderRows(RowComparisonExpr rows, bool numbered)
+    {
+        var sides = rows
+            .Pairs.Select(x => RenderSides(x.Left, x.Right, x.Type, numbered))
+            .ToList();
+
+        return "("
+            + string.Join(", ", sides.Select(x => x.Left))
+            + ") "
+            + SqlOperator.Of(rows.Operator)
+            + " ("
+            + string.Join(", ", sides.Select(x => x.Right))
+            + ")";
+    }
+
     /// <summary>
     /// Writes two operands that meet in a comparison made as <paramref name="type"/>, each as the database has to be
     /// given it for the other.
@@ -2061,6 +2076,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             WrittenValueExpr w => RenderWritten(w),
             RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),
             ComparisonExpr c => RenderComparison(c, numbered),
+            RowComparisonExpr r => RenderRows(r, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
             NotExpr n => "NOT " + Denied(n.Operand, RenderExpr(n.Operand, numbered)),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",

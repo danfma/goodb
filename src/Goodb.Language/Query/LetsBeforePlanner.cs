@@ -83,6 +83,7 @@ internal sealed class LetsBeforePlanner(
 
         return new LetSymbol(use.Reads == 0 ? null : value, null, scope.ReadsAnyRow(let.Value))
         {
+            IsBeforeLoop = true,
             Declaration = let.Location,
             Type = value?.TypeDescription,
             Checked =

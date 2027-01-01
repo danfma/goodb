@@ -8,6 +8,9 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
+/// <summary>A key of an <c>order by</c>, as it is written and as it was read.</summary>
+internal sealed record OrderKey(OrderTerm Term, Operand Value);
+
 /// <summary>
 /// Shared translation and validation of <c>order by</c> and <c>skip</c>/<c>take</c> bounds for queries and bounded
 /// <c>update</c> mutations.
@@ -19,10 +22,31 @@ internal static class RowSelectionClauses
         IEnumerable<OrderTerm> terms,
         UnitScope scope,
         List<DiagnosticInfo> diagnostics
+    ) => Ordered(ReadKeys(unitName, terms, scope, diagnostics));
+
+    /// <summary>The keys as the SQL has them: a composite key orders by each of its columns, in the order of the key.</summary>
+    public static List<SqlOrderExpr> Ordered(IEnumerable<OrderKey> keys) =>
+        [
+            .. keys.SelectMany(key =>
+                (key.Value.Key?.Parts ?? [key.Value]).Select(x => new SqlOrderExpr(
+                    x.Sql,
+                    key.Term.Descending,
+                    x.Type,
+                    x.CanBeNull
+                ))
+            ),
+        ];
+
+    /// <summary>Reads the keys of an <c>order by</c> and reports those that order nothing.</summary>
+    public static List<OrderKey> ReadKeys(
+        string unitName,
+        IEnumerable<OrderTerm> terms,
+        UnitScope scope,
+        List<DiagnosticInfo> diagnostics
     )
     {
         var translator = new PredicateTranslator(scope);
-        var ordered = new List<SqlOrderExpr>();
+        var keys = new List<OrderKey>();
 
         foreach (var term in terms)
         {
@@ -50,18 +74,10 @@ internal static class RowSelectionClauses
                 );
             }
 
-            // A composite key orders by each of its columns, in the order of the key.
-            ordered.AddRange(
-                (key.Key?.Parts ?? [key]).Select(x => new SqlOrderExpr(
-                    x.Sql,
-                    term.Descending,
-                    x.Type,
-                    x.CanBeNull
-                ))
-            );
+            keys.Add(new OrderKey(term, key));
         }
 
-        return ordered;
+        return keys;
     }
 
     public static SqlLimit? TranslateBound(

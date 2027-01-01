@@ -442,6 +442,16 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM712 — an <c>order by</c> whose <c>after</c> is no position of one row (122).</summary>
+    public static readonly DiagnosticDescriptor InvalidPosition = new(
+        id: "ORM712",
+        title: "Invalid 'after' in an 'order by'",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM686 — queries of one source whose members do not match (098).</summary>
     public static readonly DiagnosticDescriptor UnmatchedQueryMembers = new(
         id: "ORM686",

@@ -3060,6 +3060,9 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
     /// <summary>Where the name is declared.</summary>
     public LocationInfo? Declaration { get; init; }
 
+    /// <summary>Whether it stands before the <c>from</c>, here or in a query around, and so is one value for the rows.</summary>
+    public bool IsBeforeLoop { get; init; }
+
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }
 

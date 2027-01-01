@@ -99,14 +99,49 @@ internal sealed class OneRowProof(
             unheld.AddRange(stage.JoinedRows);
         }
 
-        var steps = all.Skip(page + 1)
-            .SelectMany(x => x.Steps.Concat(x.FilterJoins).Concat(x.OrderJoins))
-            .OfType<SqlJoin>()
-            .Where(x => unheld.All(row => row.Alias != x.Target.Alias))
-            .ToList();
+        var steps = References(all.Skip(page + 1), unheld);
 
         return FirstUnheld(unheld, steps) is { } several ? Said(several, source, true) : null;
     }
+
+    /// <summary>
+    /// The first row that rows equal in every one of <paramref name="keys"/> may differ in (122), or null where they are one
+    /// row at most, so that the keys leave no two rows in one place.
+    /// </summary>
+    /// <param name="stages">The clauses up to the order, none of which makes groups.</param>
+    /// <param name="source">The row of the source.</param>
+    /// <param name="keys">What the rows are ordered by, each with a value.</param>
+    public ReadRow? ToldApartByNone(
+        IReadOnlyList<Stage> stages,
+        ReadRow source,
+        IEnumerable<SqlExpr> keys
+    )
+    {
+        _root = source.Alias;
+
+        foreach (var stage in stages)
+        {
+            Read(stage);
+        }
+
+        // Rows in one place have the same value there, whichever it is.
+        foreach (var key in keys)
+        {
+            _equalities.Add(new Equality(Bare(Compared(key)), new OneExpr(GoodbType.Int), null));
+        }
+
+        var rows = stages.SelectMany(x => x.JoinedRows).Prepend(source).ToList();
+
+        return FirstUnheld(rows, References(stages, rows));
+    }
+
+    private static List<SqlJoin> References(IEnumerable<Stage> stages, List<ReadRow> rows) =>
+        [
+            .. stages
+                .SelectMany(x => x.Steps.Concat(x.FilterJoins).Concat(x.OrderJoins))
+                .OfType<SqlJoin>()
+                .Where(x => rows.All(row => row.Alias != x.Target.Alias)),
+        ];
 
     /// <summary>Why an <c>update</c> or a <c>delete</c> may change several rows, or null where it changes one at most.</summary>
     /// <param name="row">The row that is changed.</param>
