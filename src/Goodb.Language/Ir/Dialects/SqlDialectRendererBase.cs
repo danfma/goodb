@@ -865,6 +865,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     + Quote(StepName(block))
                     + " AS MATERIALIZED ("
             );
+
             ComposeBlock(composer, materialized.Block, numbered);
             composer.Append(") ");
         }

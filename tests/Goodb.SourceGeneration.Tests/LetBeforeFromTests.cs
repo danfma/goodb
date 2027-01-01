@@ -390,6 +390,18 @@ public sealed class LetBeforeFromTests
             .IsEmpty();
     }
 
+    // The keys of the order leave rows equal, which two readings of the same rows could then give in two orders.
+    [Test]
+    public async Task Distinct_rows_that_are_held_have_an_order_of_every_column()
+    {
+        var sql = Statements(
+                "query q() { let rows = (from s in Sale order by s.day select distinct { s.day; tag = new_id() }); from c in Customer select { c.id; rows; again = rows } }"
+            )
+            .First(x => x.Contains("array_agg("));
+
+        await Assert.That(sql).Contains("\"day\" ASC, \"s\".\"tag\" ASC");
+    }
+
     [Test]
     public async Task An_aggregate_before_from_is_none_of_the_rows_that_are_locked()
     {
@@ -397,6 +409,7 @@ public sealed class LetBeforeFromTests
             "query q() { let most = max(from s in Sale select s.id); from s in Sale where s.id < most for update select { s.id; most } }";
 
         await Assert.That(string.Join("\n", Said(unit))).IsEmpty();
+
         await Assert
             .That(Statements(unit))
             .Contains(x => x.EndsWith("FOR UPDATE OF \"s\"", System.StringComparison.Ordinal));

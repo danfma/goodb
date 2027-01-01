@@ -245,23 +245,7 @@ internal sealed class HeldQueryPlanner(
 
         if (block.Distinct)
         {
-            var items = block.Items.Cast<ExpressionItem>().ToList();
-
-            return (
-                block,
-                columns,
-                [
-                    .. block.OrderBy.Select(x =>
-                    {
-                        var column = columns[items.FindIndex(item => Equals(item.Expr, x.Expr))];
-
-                        return x with
-                        {
-                            Expr = new ColumnExpr(null, column.Name, column.Stored),
-                        };
-                    }),
-                ]
-            );
+            return (block, columns, OrderOfDistinct(block, columns));
         }
 
         var place = new ExpressionItem(new RowNumberExpr(block.OrderBy), PlaceColumn)
@@ -281,6 +265,43 @@ internal sealed class HeldQueryPlanner(
                 ),
             ]
         );
+    }
+
+    // The keys may leave some of the rows equal, and every column makes the order one of the rows, which are all different.
+    private static List<SqlOrderExpr> OrderOfDistinct(
+        SelectBlock block,
+        List<CombinedColumn> columns
+    )
+    {
+        var items = block.Items.Cast<ExpressionItem>().ToList();
+        var ordered = new HashSet<int>();
+        var order = new List<SqlOrderExpr>();
+
+        foreach (var key in block.OrderBy)
+        {
+            var index = items.FindIndex(x => Equals(x.Expr, key.Expr));
+
+            if (ordered.Add(index))
+            {
+                order.Add(key with { Expr = Column(index) });
+            }
+        }
+
+        order.AddRange(
+            Enumerable
+                .Range(0, columns.Count)
+                .Where(x => !ordered.Contains(x))
+                .Select(x => new SqlOrderExpr(
+                    Column(x),
+                    Descending: false,
+                    columns[x].Stored.Value,
+                    CanBeNull: true
+                ))
+        );
+
+        return order;
+
+        ColumnExpr Column(int index) => new(null, columns[index].Name, columns[index].Stored);
     }
 
     // Each column is kept as the type that it is read as.

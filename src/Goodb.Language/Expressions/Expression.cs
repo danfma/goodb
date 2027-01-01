@@ -592,17 +592,17 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
                 .Concat(Query.SourceQueries)
                 .Concat(SourcePath is { } path ? [path] : []);
 
+    private NameExpression? SourcePath =>
+        Query.SourceSegments.Count > 1 || Query.IsLetSource
+            ? new NameExpression(Query.SourceSegments, Location)
+            : null;
+
     /// <summary>The query that is read once its <c>let</c>s before the <c>from</c> are in scope (107).</summary>
     public SubqueryExpression WithoutLetsBefore() =>
         this with
         {
             Query = Query with { LetsBefore = new EquatableArray<LetClause>([]) },
         };
-
-    private NameExpression? SourcePath =>
-        Query.SourceSegments.Count > 1 || Query.IsLetSource
-            ? new NameExpression(Query.SourceSegments, Location)
-            : null;
 
     /// <summary>
     /// What it is made of but for its <c>where</c>, <c>skip</c> and <c>take</c>, which have a <c>when</c> of their own (102):

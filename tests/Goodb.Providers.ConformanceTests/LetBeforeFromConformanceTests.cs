@@ -451,6 +451,31 @@ public sealed class LetBeforeFromConformanceTests
         await Assert.That(third[0].Mark).IsNotEqualTo(second[0].Mark);
     }
 
+    // Two items have one owner, so the key of the order leaves them equal.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Distinct_rows_that_are_held_are_whole_in_every_place(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+
+        var rows = await session.DistinctRowsTwice();
+        var first = rows[0].Rows.Select(x => (x.Owner, x.Tag)).ToList();
+
+        await Assert.That(first.Select(x => x.Owner).SequenceEqual([1, 1, 2, 3, 4])).IsTrue();
+
+        await Assert
+            .That(rows.All(x => x.Rows.Select(y => (y.Owner, y.Tag)).SequenceEqual(first)))
+            .IsTrue();
+
+        await Assert
+            .That(rows.All(x => x.Again.Select(y => (y.Owner, y.Tag)).SequenceEqual(first)))
+            .IsTrue();
+
+        await AssertCallsAsync(database, session, 5);
+    }
+
     // What is before the 'from' has none of the rows that are locked.
     [Test]
     public async Task The_rows_are_locked_when_an_aggregate_is_before_them()

@@ -371,3 +371,10 @@ query amounts_in_order() {
     most = max(from r in rows select r.amount)
   }
 }
+
+query distinct_rows_twice() {
+  let rows = (from i in Item order by i.owner.id select distinct { owner = i.owner.id; tag = next_number() })
+  from o in Owner
+  order by o.id
+  select { o.id; rows; again = rows }
+}
