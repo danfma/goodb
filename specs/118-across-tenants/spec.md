@@ -44,7 +44,8 @@ CONSTRAINT "shop_subdomain_key" UNIQUE ("subdomain")
   the word.
 - **FR-011**: No `.goml` has it. A migration is written from what the database holds: `create` writes each rule anew from
   its members and options, so the word never reaches the file, and adding it to the schema or taking it away is no change. No policy is held
-  against a `unique` in a replay, so there is nothing to silence there, and a file that has the word is refused with `ORM706`.
+  against a `unique` in a replay, so there is nothing to silence there, and a
+  rule with the word is refused with `ORM706` in `create`, `add` and `adopt`. `remove` takes the members and a `name:` alone, as before.
 
 ## The editors
 
