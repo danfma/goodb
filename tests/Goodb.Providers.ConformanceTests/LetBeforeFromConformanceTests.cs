@@ -1,4 +1,6 @@
 using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.NestedLets;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -286,6 +288,95 @@ public sealed class LetBeforeFromConformanceTests
         await Assert.That(first.Select(x => x.Mark).Distinct().Count()).IsEqualTo(1);
         await Assert.That(second[0].Mark == first[0].Mark).IsEqualTo(isKept);
         await Assert.That(third[0].Mark).IsNotEqualTo(second[0].Mark);
+    }
+
+    // Twenty thousand items, of which only those that are asked for are read.
+    [Test]
+    [Arguments("postgres", "item_pkey", "Aggregate")]
+    [Arguments("sqlite", "SEARCH i USING", "MATERIALIZE $last")]
+    public async Task A_value_is_computed_once_and_searched_in_an_index(
+        string provider,
+        string index,
+        string computed
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await FillAsync(harness, provider);
+
+        var (rows, plan) = await PlanAsync(harness, provider, x => x.ItemOfTheLastOwner());
+
+        await Assert
+            .That(rows.Select(x => (x.Id, x.Last, x.Again)))
+            .IsEquivalentTo([(4, (int?)4, (int?)4)]);
+        await Assert.That(plan).Contains(index);
+        await Assert.That(plan.Split(computed).Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_view_with_a_value_that_reads_rows_is_merged_into_what_reads_it()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await FillAsync(harness, "postgres");
+
+        var (rows, plan) = await PlanAsync(harness, "postgres", x => x.PortionsOfOwners());
+
+        await Assert
+            .That(rows.Select(x => (x.Total, x.Rest)))
+            .IsEquivalentTo([
+                (200010000, 200009999),
+                (200010000, 200009998),
+                (200010000, 200009997),
+                (200010000, 200009996),
+            ]);
+
+        await Assert.That(plan).Contains("item_pkey");
+        await Assert.That(plan).DoesNotContain("CTE Scan");
+    }
+
+    private static async Task FillAsync(ProviderHarness harness, string provider)
+    {
+        var (owner, item, numbers) =
+            provider == "postgres"
+                ? ("nested_lets.owner", "nested_lets.item", "generate_series(1, 20000) AS n(i)")
+                : (
+                    "\"nested_lets.owner\"",
+                    "\"nested_lets.item\"",
+                    "(WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) SELECT i FROM n)"
+                );
+
+        await harness.ExecuteAsync(
+            $"INSERT INTO {owner} (id, name) SELECT i, 'a' FROM {numbers} WHERE i <= 4"
+        );
+
+        await harness.ExecuteAsync($"INSERT INTO {item} (id, owner_id) SELECT i, 1 FROM {numbers}");
+
+        // SQLite searches by the key without it, and a connection of no session has no collation of a decimal.
+        if (provider == "postgres")
+        {
+            await harness.ExecuteAsync("ANALYZE");
+        }
+    }
+
+    // The plan of the very statement that the session sent, which binds nothing.
+    private static async Task<(IReadOnlyList<T> Rows, string Plan)> PlanAsync<T>(
+        ProviderHarness harness,
+        string provider,
+        Func<ISession, ValueTask<IReadOnlyList<T>>> read
+    )
+    {
+        var log = new RecordedLog();
+
+        await using var factory =
+            provider == "postgres"
+                ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
+                : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
+
+        await using var session = await factory.OpenSessionAsync();
+        var rows = await read(session);
+        var sent = log.Entries.Last(x => x.Properties.ContainsKey("Sql")).Sql;
+        var explain = provider == "postgres" ? "EXPLAIN " : "EXPLAIN QUERY PLAN ";
+
+        return (rows, string.Join('\n', await harness.RowsAsync(explain + sent)));
     }
 
     private static async Task AssertDistinctAsync(IEnumerable<long> numbers, int count)

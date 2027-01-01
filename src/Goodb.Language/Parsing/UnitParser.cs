@@ -1225,7 +1225,7 @@ internal sealed partial class UnitParser
 
     private bool ParseRowlessBeforeSelect(string name, BlockBody body)
     {
-        ExpectAtCursor("let", "select");
+        ExpectAtCursor(["from", "let", "select"]);
 
         if (IsKeyword("let"))
         {

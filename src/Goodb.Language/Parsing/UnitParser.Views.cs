@@ -85,10 +85,10 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        ExpectAtCursor("from");
+        ExpectAtCursor("from", "let");
         var start = Current.Start;
 
-        if (!IsKeyword("from") && !StartsLetsBefore())
+        if (!IsKeyword("from") && !IsKeyword("let"))
         {
             Error($"a view starts with 'from', not with '{Describe(Current)}'");
 

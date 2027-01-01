@@ -71,6 +71,14 @@ query of_no_rows() {
   select { o.id; count_of; sum_of; most; kept = count(from i in Item where i.id > most) }
 }
 
+# One value reads the index of what it is compared with, and is computed once however often it is read.
+query item_of_the_last_owner() {
+  let last = max(from o in Owner select o.id)
+  from i in Item
+  where i.id == last
+  select { i.id; last; again = last }
+}
+
 # In parentheses: one for each row around them.
 
 query for_each_owner() {
@@ -200,3 +208,10 @@ query marked_twice() { from m in MarkedTwice order by m.id select m }
 query marked_within() { from m in MarkedWithin order by m.id select m }
 query marked_once() { from m in MarkedOnce order by m.id select m }
 mutation read_marked_once_again() { refresh MarkedOnce }
+
+query portions_of_owners() {
+  from o in Owner
+  join p in Portion on p.id == o.id
+  order by o.id
+  select { o.id; p.total; p.rest }
+}

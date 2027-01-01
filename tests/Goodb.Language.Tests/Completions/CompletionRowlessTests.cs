@@ -23,11 +23,11 @@ public sealed class CompletionRowlessTests
     }
 
     [Test]
-    public async Task After_a_let_before_select_the_query_offers_let_and_select()
+    public async Task After_a_let_before_select_the_query_offers_from_let_and_select()
     {
         var labels = Asked.Labels(Schema + "query q() { let all = (from o in Order select o) | }");
 
-        await Assert.That(labels).IsEquivalentTo(["let", "select"]);
+        await Assert.That(labels).IsEquivalentTo(["from", "let", "select"]);
     }
 
     [Test]

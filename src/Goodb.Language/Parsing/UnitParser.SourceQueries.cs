@@ -37,6 +37,8 @@ internal sealed partial class UnitParser
             {
                 return null;
             }
+
+            ExpectAtCursor("from", "let");
         }
 
         return [.. body.Clauses.Cast<LetClause>()];
