@@ -293,8 +293,8 @@ public sealed class ModuleReferenceFeatureTests
             "module platform\n"
                 + "external entity Op { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"op_name\") } }",
             "module app\nentity Task { id: Int @primary; op: platform.Op? }\n"
-                + "query held() { from o in platform.Op for update of o skip locked select o }\n"
-                + "query joined() { from t in Task join o in platform.Op on o.id == t.op.id for share of t, o select t }\n"
+                + "query held() { from o in platform.Op lock o to delete skip locked select o }\n"
+                + "query joined() { from t in Task join o in platform.Op on o.id == t.op.id lock t to read lock o to read select t }\n"
                 + "mutation let_go(id: Int) { update Task t where t.id == id set { t.op = null } }",
         };
 

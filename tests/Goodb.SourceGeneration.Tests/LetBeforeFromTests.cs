@@ -471,7 +471,7 @@ public sealed class LetBeforeFromTests
     public async Task An_aggregate_before_from_is_none_of_the_rows_that_are_locked()
     {
         var unit =
-            "query q() { let most = max(from s in Sale select s.id); from s in Sale where s.id < most for update select { s.id; most } }";
+            "query q() { let most = max(from s in Sale select s.id); from s in Sale where s.id < most lock s to delete select { s.id; most } }";
 
         await Assert.That(string.Join("\n", Said(unit))).IsEmpty();
 

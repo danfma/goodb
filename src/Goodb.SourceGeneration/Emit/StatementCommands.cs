@@ -57,7 +57,7 @@ internal static class StatementCommands
     // locked and not found among its tables is taken to be of any of them.
     private static bool IsLocked(SelectBlock block, string table)
     {
-        if (block.Lock is not { } rowLock)
+        if (block.Locks.Count == 0)
         {
             return block.From is BlockSource inner && IsLocked(inner.Block, table);
         }
@@ -69,10 +69,12 @@ internal static class StatementCommands
             .OfType<TableSource>()
             .ToList();
 
-        return rowLock.Aliases.Any(alias =>
-            tables.FirstOrDefault(x => (x.Alias ?? x.Table.Name) == alias) is not { } source
-            || Names(source.Table, table)
-        );
+        return block
+            .Locks.SelectMany(x => x.Aliases)
+            .Any(alias =>
+                tables.FirstOrDefault(x => (x.Alias ?? x.Table.Name) == alias) is not { } source
+                || Names(source.Table, table)
+            );
     }
 
     private static bool Names(TableRef table, string written) =>

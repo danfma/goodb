@@ -278,7 +278,7 @@ public sealed class SeveralResultsTests
     [Arguments("query q() { let x = 1; where true select x }", "ORM375")]
     [Arguments("query q() { let x = 1; order by x select x }", "ORM375")]
     [Arguments("query q() { let x = 1; take 1 select x }", "ORM375")]
-    [Arguments("query q() { let x = 1; for update select x }", "ORM375")]
+    [Arguments("query q() { let x = 1; lock x to delete select x }", "ORM375")]
     [Arguments("query q() { select count(from a in Article) into App.Box }", "ORM059")]
     [Arguments(
         "query q() { select count(from a in Article select a { id } into App.Row) }",

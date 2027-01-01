@@ -600,7 +600,7 @@ is to lock the row of the parent first, in the same transaction:
 query lock_room(id: Uuid) {
   from r in Room
   where r.id == id
-  for update
+  lock r to delete
   select one r
 }
 ```

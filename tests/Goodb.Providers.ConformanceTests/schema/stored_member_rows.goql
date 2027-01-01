@@ -195,7 +195,7 @@ query locked_lines() {
   where l.net > 1
   order by l.net, l.id
   take 2
-  for update skip locked
+  lock l to delete skip locked
   select l
 }
 
@@ -458,7 +458,7 @@ query locked_plain_lines() {
   where l.net > 1
   order by l.net, l.id
   take 2
-  for update skip locked
+  lock l to delete skip locked
   select l
 }
 

@@ -928,15 +928,19 @@ After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each a
   without a primary key (`ORM653`). Inside a `with` binding, a bounded `update` without `returning` binds its `Int` count; with
   `returning` it returns a list and cannot be bound (`ORM045`), and with `take 1` and `returning one` it binds that value.
 
-### Row locks in a query (`for update`)
+### Row locks in a query (`lock`)
 
 When your code needs to inspect or work on the locked rows **between** reading and writing them inside one transaction, lock the
 rows in a query instead. PostgreSQL only.
 
 <!-- example:goql
+entity Owner {
+  id: Long @primary;
+}
 entity Job {
   id: Long @primary;
   taken_on: DateTime?;
+  owner: Owner;
 }
 -->
 ```goql
@@ -945,25 +949,38 @@ query take_jobs(count: Int) {
   where j.taken_on is null
   order by j.id
   take count
-  for update skip locked
+  lock j to update skip locked
+  lock j.owner to keep skip locked
   select j
 }
 ```
 
-The clause stands after `take` and before `select`, once in a query. It is `for update`, `for no key update`, `for share` or
-`for key share`, followed by nothing, `skip locked` or `nowait`. Its words are not reserved: a member or a parameter may be
-called `share` or `of`.
+Each line locks one row and says what the row is for. The lines stand after `take` and before `select`, and each ends with
+nothing, `skip locked` or `nowait`. Their words are not reserved: a row, a member or a parameter may be called `lock` or `keep`.
 
-| Strength | For |
-| --- | --- |
-| `for update` | A row that will be deleted, or whose key will change. It also makes an insert of a row that refers to it wait. |
-| `for no key update` | A row that will be updated. Others can still insert rows that refer to it. |
-| `for share` | A row that must not change while it is read. Others can read it with `for share` too. |
-| `for key share` | A row that must stay and keep its key. Others can update its other columns. |
+| You will | Write | Meanwhile another transaction | In PostgreSQL |
+| --- | --- | --- | --- |
+| Delete the row, or change its key | `to delete` | Cannot lock or write it, nor insert a row that refers to it. | `FOR UPDATE` |
+| Update the row | `to update` | Cannot write it, but inserts rows that refer to it. | `FOR NO KEY UPDATE` |
+| Read it, and have it stay as it is | `to read` | Reads it with `to read` or `to keep` too, and cannot write it. | `FOR SHARE` |
+| Have it stay there, with its key | `to keep` | Updates its other columns, and cannot delete it. | `FOR KEY SHARE` |
 
-**Which rows.** Only those of the entity of `from`. What navigations and joins read, and the collections read beside a row, are
-not locked. `for update of a` locks the row of a `join` instead, and `of c, w` those of both. The row of a `left join` cannot
-be locked (`ORM493`). With `take` and collections, the rows of the page are locked.
+Take the weakest that does the work. `to delete` on a queue makes every insert that refers to a job wait, and on a row that many
+others refer to, as an owner, it lets one worker run at a time. A plain read takes no lock and waits for none of them.
+
+**Which rows.** The alias of `from` or of a `join`, or a path of references from one of them, as `j.owner` or `j.owner.team`.
+The row of a path is joined once, also where the query reads it. What no line names is not locked: neither what
+navigations, joins and collections read, nor the row of `from`. These are refused (`ORM493`):
+
+- The row of a `left join`, and an optional reference, which may be missing. Lock that row in a query of its own.
+- A row that is locked twice, also where one line names it by its alias and the other by a path.
+
+With `take` and collections, the rows of the page are locked.
+
+**Several locks are more ways to a deadlock.** Two transactions that lock the same rows in another order wait for each other, and
+PostgreSQL ends one of them (`40P01`). Lock in the same order everywhere, with the same `order by`, or write `skip locked` or
+`nowait`, which do not wait. For each row of the result the lines lock in the order that they are written: where a later line passes
+over the row with `skip locked`, what the earlier lines locked stays locked until the transaction ends.
 
 **A transaction is needed.** Outside one the lock would end with the statement, so the method throws
 `InvalidOperationException` before anything is sent. So does a stream that is read after its transaction ended. A
@@ -990,7 +1007,7 @@ await transaction.CommitAsync();
   and reads the row as it is by then.
 - A collection read beside a locked row is read as of the start of the statement.
 - The role needs the `UPDATE` privilege, and with row level security the rows must also pass the policies of `update`; the
-  others are not returned. `for share` and `for key share` ask the same.
+  others are not returned. `to read` and `to keep` ask the same.
 
 **SQLite** has no row lock: the method throws `NotSupportedException` there. A project whose `GoodbDatabases` is
 `Sqlite` alone does not build (`ORM494`). The packages that it references do not count.

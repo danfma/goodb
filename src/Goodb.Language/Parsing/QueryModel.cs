@@ -114,7 +114,7 @@ internal sealed record QueryModel(
         IsShaped
         || IsComposed
         || Body.Select.Distinct
-        || Body.Lock is not null
+        || Body.Locks.Count > 0
         || Body.Clauses.Any(x => x is LetClause or JoinClause or GroupClause or PickClause)
         || IsFilteredAfterPage
         || Body.WrittenInLoop.Any(x => x.Navigates || x.ReadsCollection);
@@ -143,8 +143,8 @@ internal sealed record QueryBlockModel(
     LocationInfo Location
 )
 {
-    /// <summary>The row lock of the query (059), or null. It filters nothing, so it is apart from the clauses.</summary>
-    public LockClause? Lock { get; init; }
+    /// <summary>The row locks of the query (059, 121). They filter nothing, so they are apart from the clauses.</summary>
+    public EquatableArray<LockClause> Locks { get; init; }
 
     /// <summary>Whether the query wrote a <c>select</c> clause (087: optional inside <c>count</c> and <c>any</c>).</summary>
     public bool HasSelect { get; init; } = true;

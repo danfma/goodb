@@ -1073,11 +1073,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     // 'OF' is always written, so that the rows that joins read beside are not locked (059).
     protected override string RenderRowLock(SqlRowLock rowLock) =>
-        rowLock.Strength switch
+        rowLock.Purpose switch
         {
-            RowLockStrength.Update => " FOR UPDATE",
-            RowLockStrength.NoKeyUpdate => " FOR NO KEY UPDATE",
-            RowLockStrength.Share => " FOR SHARE",
+            RowLockPurpose.Delete => " FOR UPDATE",
+            RowLockPurpose.Update => " FOR NO KEY UPDATE",
+            RowLockPurpose.Read => " FOR SHARE",
             _ => " FOR KEY SHARE",
         }
         + " OF "

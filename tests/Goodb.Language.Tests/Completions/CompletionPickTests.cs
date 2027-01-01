@@ -29,7 +29,7 @@ public sealed class CompletionPickTests
 
         await Assert.That(before).DoesNotContain("pick");
         await Assert.That(after).Contains("skip").And.Contains("take").And.Contains("descending");
-        await Assert.That(after).Contains("where").And.Contains("for update");
+        await Assert.That(after).Contains("where").And.Contains("lock");
 
         await Assert.That(after.IndexOf("pick")).IsEqualTo(after.Count - 1);
     }
@@ -69,6 +69,6 @@ public sealed class CompletionPickTests
             .And.Contains("take")
             .And.Contains("pick")
             .And.DoesNotContain("group")
-            .And.DoesNotContain("for update");
+            .And.DoesNotContain("lock");
     }
 }

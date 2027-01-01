@@ -68,7 +68,7 @@ stream query hold_people() {
   from p in Page
   join o in upstream.Person on o.id == p.owner.id
   order by o.id
-  for update of o skip locked
+  lock o to delete skip locked
   select { o.email }
 }
 

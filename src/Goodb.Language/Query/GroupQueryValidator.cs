@@ -15,11 +15,11 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
     /// <summary>Checks structural clause restrictions on <paramref name="query"/> before entering the element scope.</summary>
     public bool CheckClauses(AggregateCallExpression call, QueryBlockModel query, GroupSymbol group)
     {
-        if (query.Lock is not null)
+        if (query.Locks.Count > 0)
         {
             scope.Report(
                 DiagnosticDescriptors.UnsupportedGroupQueryClause,
-                query.Lock.Location,
+                query.Locks[0].Location,
                 $"a row lock is not supported inside a query over group '{group.Name}'"
             );
 

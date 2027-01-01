@@ -260,7 +260,7 @@ query locked_under_the_most() {
   from i in Item
   where i.id < most
   order by i.id
-  for update
+  lock i to delete
   select { i.id; n }
 }
 

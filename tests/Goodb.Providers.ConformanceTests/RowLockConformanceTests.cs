@@ -244,6 +244,120 @@ public sealed class RowLockConformanceTests
     }
 
     [Test]
+    public async Task Two_workers_take_two_jobs_of_one_owner_at_the_same_time()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var mine = await ListAsync(first.TakeChoresOfWorkers(1));
+        var theirs = await ListAsync(second.TakeChoresOfWorkers(1));
+
+        await Assert.That(mine.Select(x => x.Id)).IsEquivalentTo(Ids(1));
+        await Assert.That(theirs.Select(x => x.Id)).IsEquivalentTo(Ids(2));
+    }
+
+    [Test]
+    public async Task The_jobs_of_an_owner_that_is_locked_to_be_deleted_are_passed_over()
+    {
+        await using var harness = await SeededAsync();
+        await using var seeding = await harness.Factory.OpenSessionAsync();
+        await seeding.AddWorker(2, "Bob");
+        await seeding.AddChore(5, 50, 2);
+
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var plain = await ListAsync(second.TakeChoresOfWorkers(1));
+        var shaped = await ListAsync(second.TakeChoresWithSteps(1));
+
+        await Assert.That(plain.Select(x => x.Id)).IsEquivalentTo(Ids(5));
+        await Assert.That(shaped.Select(x => x.Id)).IsEquivalentTo(Ids(5));
+        await Assert.That(shaped[0].Worker.Name).IsEqualTo("Bob");
+    }
+
+    // Which the guide says: the lines lock in their order, and what is locked stays so.
+    [Test]
+    public async Task A_row_that_a_later_lock_passes_over_stays_locked_by_the_earlier_one()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        await Assert.That(await ListAsync(second.TakeChoresOfWorkers(1))).IsEmpty();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task A_row_that_refers_to_a_job_locked_to_update_is_written_without_waiting()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.TakeChoresOfWorkers(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await second.AddStep(10, 1, "iron").AsTask().WaitAsync(Patience);
+        await second.AddChore(10, 1, 1).AsTask().WaitAsync(Patience);
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task A_path_of_two_references_locks_its_last_row_alone()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        var read = await ListAsync(first.WorkerOfStepKept(1));
+
+        await Assert.That(read.Single().Name).IsEqualTo("Ada");
+        await Assert.That(await RefusalAsync(harness, x => x.StepForUpdate(1))).IsNull();
+        await Assert.That(await RefusalAsync(harness, x => x.ChoreForUpdate(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WorkerForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    // What is read of a row that a path locks is that of the locked row, and not of the start of the statement.
+    [Test]
+    public async Task What_is_read_of_a_row_that_a_path_locks_is_as_it_was_committed()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreKeptWithWorkerWaiting(1));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.RenameWorker(1, "Grace");
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.Name).IsEqualTo("Grace");
+    }
+
+    [Test]
     public async Task The_rows_that_joins_and_navigations_read_are_not_locked()
     {
         await using var harness = await SeededAsync();

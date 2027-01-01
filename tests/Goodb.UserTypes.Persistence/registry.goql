@@ -81,7 +81,7 @@ stream query entries_to_file(account: AccountId) {
   from e in Entry
   where e.account.id == account
   order by e.id
-  for update nowait
+  lock e to delete nowait
   select e
 }
 

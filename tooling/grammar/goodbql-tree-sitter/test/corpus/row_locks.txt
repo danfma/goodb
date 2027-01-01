@@ -1,0 +1,160 @@
+==================
+A row lock for each row, which a path may name (121)
+==================
+
+query take_jobs() {
+  from j in Job
+  take 2
+  lock j to update skip locked
+  lock j.owner.team to keep nowait;
+  lock k to delete lock l to read
+  select j
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (take_clause
+        (page_bound
+          (number_literal))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier)
+          (identifier)
+          (identifier))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+The words of a row lock are names elsewhere (121)
+==================
+
+query q(lock: Int, to: Int) {
+  from lock in Work
+  where lock.to == lock && to > lock.read
+  lock lock to delete
+  lock to to update
+  select { lock.keep; lock.delete }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (binary_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (binary_operator)
+                (expression
+                  (identifier))))
+            (binary_operator)
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (lock_clause
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))
+
+==================
+A row lock takes one row (121)
+:error
+==================
+
+query q() {
+  from j in Job
+  lock j, k to update
+  select j
+}
+
+---
+
+
+
+==================
+The lock of before is refused (121)
+:error
+==================
+
+query q() {
+  from j in Job
+  for update of j
+  select j
+}
+
+---
+
+

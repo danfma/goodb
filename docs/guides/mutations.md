@@ -120,8 +120,8 @@ It is one statement, with an `EXISTS` for each query, and gives the number of ro
 **Another transaction may add an item meanwhile.** On PostgreSQL, one that commits between what `any` reads and the end of your
 transaction is not seen, and a batch with an item is cancelled. Where that matters, do one of these:
 
-- Lock the parent first. In a transaction, read the batches with `for update`, and then run the mutation. An insert of an
-  item that refers to a locked batch waits for the end of your transaction. The lock has to be `for update`: the weaker ones
+- Lock the parent first. In a transaction, read the batches with `lock b to delete`, and then run the mutation. An insert of an
+  item that refers to a locked batch waits for the end of your transaction. The lock has to be `to delete`: the weaker ones
   let that insert pass.
 - Let a constraint decide. For a `delete`, the foreign key of the item refuses to leave it without its batch, unless it has
   `@when_deleted(delete)`, which deletes the new item too.
@@ -165,8 +165,8 @@ mutation count_entries(owner_id: Uuid) {
 - **What the query sees** is what one in the `where` [sees](#rows-with-others-and-without): the policies hold, and the rows are those from
   before the statement, on both databases, also where it reads the table that is written.
 - **Another transaction may change an entry meanwhile**, and the value that is written does not count it. In a transaction, read the case
-  with `for update` first, which holds back new entries that refer to it. Where entries also change, or are deleted, read them with
-  `for update` too. No foreign key helps here. SQLite has one writer at a time.
+  with `lock c to delete` first, which holds back new entries that refer to it. Where entries also change, or are deleted, read them with
+  `lock e to update` too. No foreign key helps here. SQLite has one writer at a time.
 - `+=`, `-=` and `??=` take one too, and so does an `update` with `order by` and `take`, for the rows that it chose.
 - **Only in `set`, and only over a query.** `update … matched by`, `else update` and `insert` take none, nor is there a
   collection by its name (`count(c.entries)`; write `count(from e in c.entries)`) or a `when` inside the query: all are `ORM612`.

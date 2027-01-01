@@ -6,7 +6,8 @@
 // shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
 // to aggregate functions (087); writes `name: optional Type` of a query as `name: Type? = null` (100); and writes the
 // methods of a text, `std::` and `session::` as functions of the language and `session.` (105); and writes `nulls: same` of
-// a `unique` as `distinct_nulls: false` (101). The body of a `sql` block is never touched.
+// a `unique` as `distinct_nulls: false` (101); and writes the row lock `for update of a, b` as `lock a to delete` and
+// `lock b to delete`, the same lock in SQL (121). The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -94,6 +95,7 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
     {
         converted = OneSyntaxFile.Convert(path, extension, converted, notes);
         converted = DistinctNullsFile.Convert(extension, converted, notes);
+        converted = RowLocksFile.Convert(extension, converted, notes);
     }
 
     // An applied migration is known by its hash, and one with its ';' still reads.
@@ -12855,7 +12857,7 @@ internal sealed class LineEndsRewriter
                 continue;
             }
 
-            if (_code.Is(i, "for") && StartsRowLock(i, end))
+            if (StartsRowLock(i, end))
             {
                 i = SkipRowLock(i, end);
 
@@ -14846,7 +14848,7 @@ internal sealed class LineEndsRewriter
             return true;
         }
 
-        if (token.Value == "for" && StartsRowLock(index, limit))
+        if (StartsRowLock(index, limit))
         {
             return true;
         }
@@ -14911,47 +14913,13 @@ internal sealed class LineEndsRewriter
     }
 
     private bool StartsRowLock(int index, int limit) =>
-        index + 1 < limit
-        && (
-            _code.Is(index + 1, "update")
-            || _code.Is(index + 1, "share")
-            || (_code.Is(index + 1, "no") && _code.Is(index + 2, "key"))
-            || (_code.Is(index + 1, "key") && _code.Is(index + 2, "share"))
-        );
+        EndOfRowLock(index) is { } end && end <= limit;
 
-    private int SkipRowLock(int start, int limit)
-    {
-        var cursor = start + 1;
+    private int SkipRowLock(int start, int limit) => Math.Min(EndOfRowLock(start) ?? limit, limit);
 
-        if (_code.Is(cursor, "no") && _code.Is(cursor + 1, "key") && _code.Is(cursor + 2, "update"))
-        {
-            cursor += 3;
-        }
-        else if (_code.Is(cursor, "key") && _code.Is(cursor + 1, "share"))
-        {
-            cursor += 2;
-        }
-        else if (_code.Is(cursor, "update") || _code.Is(cursor, "share"))
-        {
-            cursor++;
-        }
-
-        if (cursor < limit && _code.Is(cursor, "of"))
-        {
-            cursor = SkipCommaSeparatedPaths(cursor + 1, limit);
-        }
-
-        if (cursor + 1 < limit && _code.Is(cursor, "skip") && _code.Is(cursor + 1, "locked"))
-        {
-            cursor += 2;
-        }
-        else if (cursor < limit && _code.Is(cursor, "nowait"))
-        {
-            cursor++;
-        }
-
-        return cursor;
-    }
+    // Of the form of before too, which is written anew once everything else is (121).
+    private int? EndOfRowLock(int start) =>
+        RowLock.At(_code, start)?.End ?? OldRowLock.At(_code, start)?.End;
 
     private int SkipWhenClause(int start, int limit)
     {
@@ -18399,22 +18367,23 @@ internal sealed class ExpressionShapes
 
     private bool StartsClause(int i) =>
         !_code.Is(i - 1, ".")
-        && _code.Word(i)
-        && _code[i].Value
-            is "where"
-                or "let"
-                or "join"
-                or "left"
-                or "order"
-                or "skip"
-                or "take"
-                or "select"
-                or "group"
-                or "for"
-                or "from"
-                or "insert"
-                or "update"
-                or "delete";
+            && _code.Word(i)
+            && _code[i].Value
+                is "where"
+                    or "let"
+                    or "join"
+                    or "left"
+                    or "order"
+                    or "skip"
+                    or "take"
+                    or "select"
+                    or "group"
+                    or "for"
+                    or "from"
+                    or "insert"
+                    or "update"
+                    or "delete"
+        || RowLock.At(_code, i) is not null;
 
     // What a write in parentheses gives: what it returns, or the key of the row that it made.
     private ValueShape? WrittenBy(int start, int end)
@@ -19817,4 +19786,221 @@ internal static class OneRowFile
     // 'one' before what is returned, and not a row of that name.
     private static bool SaysOne(GoqlCode code, int i) =>
         code.Is(i, One) && (code.Word(i + 1) || code.Is(i + 1, "{"));
+}
+
+/// <summary>A row lock, <c>lock j.owner to keep skip locked</c> (121).</summary>
+/// <param name="End">The token after it.</param>
+internal sealed record RowLock(int End)
+{
+    public static RowLock? At(GoqlCode code, int start)
+    {
+        if (!code.Is(start, "lock") || code.Is(start - 1, ".") || !code.Word(start + 1))
+        {
+            return null;
+        }
+
+        var to = start + 2;
+
+        while (code.Is(to, ".") && code.Word(to + 1))
+        {
+            to += 2;
+        }
+
+        var hasPurpose =
+            code.Is(to, "to")
+            && code.Word(to + 1)
+            && code[to + 1].Value is "delete" or "update" or "read" or "keep";
+
+        return hasPurpose ? new RowLock(EndOfWait(code, to + 2)) : null;
+    }
+
+    /// <summary>The token after <c>skip locked</c> or <c>nowait</c>, where one of them is written.</summary>
+    public static int EndOfWait(GoqlCode code, int start) =>
+        code.Is(start, "skip") && code.Is(start + 1, "locked") ? start + 2
+        : code.Is(start, "nowait") ? start + 1
+        : start;
+}
+
+/// <summary>A row lock as it was written before 121: <c>for update of a, b skip locked</c>.</summary>
+/// <param name="Purpose">The word that takes the place of its strength.</param>
+/// <param name="Names">The rows after <c>of</c>; none where it is that of <c>from</c>.</param>
+/// <param name="Wait">What is written of its wait, with a space before it.</param>
+/// <param name="End">The token after it.</param>
+internal sealed record OldRowLock(string Purpose, List<string> Names, string Wait, int End)
+{
+    private static readonly (string[] Words, string Purpose)[] Strengths =
+    [
+        (["update"], "delete"),
+        (["no", "key", "update"], "update"),
+        (["share"], "read"),
+        (["key", "share"], "keep"),
+    ];
+
+    public static OldRowLock? At(GoqlCode code, int start)
+    {
+        if (!code.Is(start, "for") || code.Is(start - 1, "."))
+        {
+            return null;
+        }
+
+        var (words, purpose) = Strengths.FirstOrDefault(x =>
+            x.Words.Select((word, i) => code.Is(start + 1 + i, word)).All(y => y)
+        );
+
+        if (words is null)
+        {
+            return null;
+        }
+
+        var at = start + 1 + words.Length;
+        var names = new List<string>();
+
+        if (code.Is(at, "of") && code.Word(at + 1))
+        {
+            do
+            {
+                names.Add(code[at + 1].Value);
+                at += 2;
+            } while (code.Is(at, ",") && code.Word(at + 1));
+        }
+
+        var end = RowLock.EndOfWait(code, at);
+        var wait = string.Concat(Enumerable.Range(at, end - at).Select(x => " " + code[x].Value));
+
+        return new OldRowLock(purpose, names, wait, end);
+    }
+}
+
+/// <summary>Writes the row lock of before as the one with the same lock in SQL (121).</summary>
+internal static class RowLocksFile
+{
+    private static readonly ConversionMode OfMarkdown = new(
+        IncludesMigrations: true,
+        (x, notes, _, _) => Written(x, notes),
+        (x, notes, _, _) => Written(x, notes),
+        Written,
+        Written,
+        (x, notes, _) => WrittenInCSharp(x, notes)
+    )
+    {
+        ReadsProse = true,
+    };
+
+    public static string Convert(string extension, string text, List<Note> notes)
+    {
+        if (!text.Contains("for", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        return extension switch
+        {
+            ".cs" => WrittenInCSharp(text, notes),
+            ".md" or ".txt" => MarkdownFile.Convert(text, notes, OfMarkdown),
+            _ => Written(text, notes),
+        };
+    }
+
+    private static string Written(string text, List<Note> notes) =>
+        Edit.Apply(text, Edits(text, notes, ownLines: true));
+
+    // A line break in a text of C# may have to be written as an escape, and two locks may stand on one line.
+    private static string WrittenInCSharp(string text, List<Note> notes) =>
+        CSharpFile.ConvertCalls(text, notes, (x, found) => Edits(x, found, ownLines: false));
+
+    private static List<Edit> Edits(string text, List<Note> notes, bool ownLines)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var edits = new List<Edit>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            // Without a query around it, it may be a sentence, or SQL.
+            if (OldRowLock.At(code, i) is not { } old || RowOfFrom(code, i) is not { } row)
+            {
+                continue;
+            }
+
+            var start = code[i].Start;
+            var end = code[old.End - 1].End;
+
+            if (HoldsComment(text, code, i, old.End))
+            {
+                notes.Add(
+                    new Note(
+                        Lines.NumberOf(text, start),
+                        "left as it was: a comment stands inside the row lock; write 'lock … to …' by hand"
+                    )
+                );
+
+                continue;
+            }
+
+            var names = old.Names.Count > 0 ? old.Names : [row];
+            var locks = names.Select(x => $"lock {x} to {old.Purpose}{old.Wait}");
+            var separator = ownLines ? SeparatorAt(text, start) : " ";
+            edits.Add(new Edit(start, end, string.Join(separator, locks)));
+            i = old.End - 1;
+        }
+
+        return edits;
+    }
+
+    // Each on a line of its own where the clause starts one.
+    private static string SeparatorAt(string text, int start)
+    {
+        var line = Lines.StartOf(text, start);
+        var indent = text[line..start];
+
+        if (line == 0 || !string.IsNullOrWhiteSpace(indent))
+        {
+            return " ";
+        }
+
+        var lineEnd = text[..line].EndsWith("\r\n", StringComparison.Ordinal)
+            ? "\r\n"
+            : text[line - 1].ToString();
+
+        return lineEnd + indent;
+    }
+
+    private static bool HoldsComment(string text, GoqlCode code, int start, int end) =>
+        Enumerable
+            .Range(start, end - start - 1)
+            .Any(i => !string.IsNullOrWhiteSpace(text[code[i].End..code[i + 1].Start]));
+
+    // The name of the rows of the query that the clause at the token is of, or null where it is of none.
+    private static string? RowOfFrom(GoqlCode code, int clause)
+    {
+        var closed = 0;
+
+        for (var i = clause - 1; i >= 0; i--)
+        {
+            if (code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]"))
+            {
+                closed++;
+            }
+            else if (code.Is(i, "(") || code.Is(i, "{") || code.Is(i, "["))
+            {
+                if (closed == 0)
+                {
+                    return null;
+                }
+
+                closed--;
+            }
+            else if (
+                closed == 0
+                && code.Is(i, "from")
+                && !code.Is(i - 1, ".")
+                && code.Word(i + 1)
+                && code.Is(i + 2, "in")
+            )
+            {
+                return code[i + 1].Value;
+            }
+        }
+
+        return null;
+    }
 }

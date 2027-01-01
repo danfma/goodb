@@ -958,9 +958,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         // Where the database locks no row, a unit that asks for a lock is refused before it sends anything, and the
         // one writer that it lets in needs none for what a mutation locks by itself (048).
-        if (LocksRows && block.Lock is { } rowLock)
+        if (LocksRows)
         {
-            composer.Append(RenderRowLock(rowLock));
+            foreach (var rowLock in block.Locks)
+            {
+                composer.Append(RenderRowLock(rowLock));
+            }
         }
     }
 

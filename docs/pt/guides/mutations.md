@@ -119,8 +119,8 @@ verdadeiro, então `all(from item in BatchItem where item.batch.id == b.id selec
 **Outra transação pode acrescentar um item nesse meio tempo.** No PostgreSQL, uma que faz commit entre o que o `any` lê e
 o fim da sua transação não é vista, e um batch com um item é cancelado. Onde isso importa, faça uma destas coisas:
 
-- Bloqueie o pai primeiro. Em uma transação, leia os batches com `for update`, e então execute a mutation. Um insert de um
-  item que se refere a um batch bloqueado espera o fim da sua transação. O lock precisa ser `for update`: os mais fracos
+- Bloqueie o pai primeiro. Em uma transação, leia os batches com `lock b to delete`, e então execute a mutation. Um insert de um
+  item que se refere a um batch bloqueado espera o fim da sua transação. O lock precisa ser `to delete`: os mais fracos
   deixam esse insert passar.
 - Deixe uma constraint decidir. Para um `delete`, a chave estrangeira do item se recusa a deixá-lo sem o batch, a menos que
   ela tenha `@when_deleted(delete)`, que apaga o item novo também.
@@ -164,8 +164,8 @@ mutation count_entries(owner_id: Uuid) {
 - **O que a query enxerga** é o que [enxerga](#linhas-com-outras-e-sem-outras) uma no `where`: as policies valem, e as linhas
   são as de antes da instrução, nos dois bancos, também onde ela lê a tabela que é gravada.
 - **Outra transação pode alterar uma entrada nesse meio tempo**, e o valor gravado não a considera. Em uma transação, leia antes
-  o caso com `for update`, o que segura entradas novas que se referem a ele. Onde as entradas também mudam, ou são apagadas,
-  leia-as com `for update` também. Nenhuma chave estrangeira ajuda aqui. O SQLite tem um escritor por vez.
+  o caso com `lock c to delete`, o que segura entradas novas que se referem a ele. Onde as entradas também mudam, ou são apagadas,
+  leia-as com `lock e to update` também. Nenhuma chave estrangeira ajuda aqui. O SQLite tem um escritor por vez.
 - `+=`, `-=` e `??=` também aceitam uma, assim como um `update` com `order by` e `take`, para as linhas que ele escolheu.
 - **Só em `set`, e só sobre uma query.** `update … matched by`, `else update` e `insert` não aceitam nenhuma. Também não há coleção
   pelo nome (`count(c.entries)`; escreva `count(from e in c.entries)`) nem `when` dentro da query: tudo isso é `ORM612`.

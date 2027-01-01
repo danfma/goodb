@@ -201,14 +201,14 @@ public sealed class ErrorsThatLeadTests
 
     [Test]
     [Arguments(
-        "where any(from l in Loan where l.member.id == m.id) for update select m",
+        "where any(from l in Loan where l.member.id == m.id) lock m to delete select m",
         "it has a query in its 'where' ('any')"
     )]
     [Arguments(
-        "where m.done && count(m.loans) > 1 for update select m",
+        "where m.done && count(m.loans) > 1 lock m to delete select m",
         "it has a query in its 'where' ('count')"
     )]
-    [Arguments("for update select { n = count(m.loans) }", "it has the aggregate 'count'")]
+    [Arguments("lock m to delete select { n = count(m.loans) }", "it has the aggregate 'count'")]
     public async Task A_query_that_locks_says_where_the_other_query_is(string rest, string why)
     {
         await Assert

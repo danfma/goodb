@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -9,13 +10,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class RowLockEmitTests
 {
     [Test]
-    [Arguments("for update", "FOR UPDATE OF \"a\"")]
-    [Arguments("for no key update", "FOR NO KEY UPDATE OF \"a\"")]
-    [Arguments("for share", "FOR SHARE OF \"a\"")]
-    [Arguments("for key share", "FOR KEY SHARE OF \"a\"")]
-    [Arguments("for update skip locked", "FOR UPDATE OF \"a\" SKIP LOCKED")]
-    [Arguments("for share nowait", "FOR SHARE OF \"a\" NOWAIT")]
-    public async Task The_clause_locks_the_row_of_from(string clause, string sql)
+    [Arguments("lock a to delete", "FOR UPDATE OF \"a\"")]
+    [Arguments("lock a to update", "FOR NO KEY UPDATE OF \"a\"")]
+    [Arguments("lock a to read", "FOR SHARE OF \"a\"")]
+    [Arguments("lock a to keep", "FOR KEY SHARE OF \"a\"")]
+    [Arguments("lock a to delete skip locked", "FOR UPDATE OF \"a\" SKIP LOCKED")]
+    [Arguments("lock a to read nowait", "FOR SHARE OF \"a\" NOWAIT")]
+    public async Task Each_purpose_is_a_lock_of_PostgreSQL(string clause, string sql)
     {
         var generated = Generated($"from a in Article {clause} select a");
 
@@ -23,20 +24,54 @@ public sealed class RowLockEmitTests
     }
 
     [Test]
-    public async Task The_lock_follows_the_page_and_names_what_of_names()
+    public async Task Locks_that_differ_in_the_row_alone_are_one_clause_after_the_page()
     {
         var generated = Generated(
-            "from a in Article join w in Author on w.id == a.writer.id order by a.title take 2 for update of w, a select a"
+            "from a in Article join w in Author on w.id == a.writer.id order by a.title take 2 lock w to delete lock a to delete select a"
         );
 
         await Assert.That(generated).Contains("LIMIT 2 FOR UPDATE OF \"w\", \"a\"\n");
     }
 
     [Test]
+    [Arguments(
+        "lock a to update skip locked lock a.writer to keep skip locked",
+        "FOR NO KEY UPDATE OF \"a\" SKIP LOCKED FOR KEY SHARE OF \"writer\" SKIP LOCKED"
+    )]
+    [Arguments(
+        "lock a to update nowait lock a.writer to update",
+        "FOR NO KEY UPDATE OF \"a\" NOWAIT FOR NO KEY UPDATE OF \"writer\""
+    )]
+    [Arguments("lock a.writer to keep", "FOR KEY SHARE OF \"writer\"")]
+    public async Task A_row_is_named_by_the_references_that_lead_to_it(string locks, string sql)
+    {
+        var generated = Generated($"from a in Article order by a.title take 1 {locks} select a");
+
+        await Assert.That(generated).Contains($"LIMIT 1 {sql}\n");
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("where a.writer.name == \"x\" lock a.writer to keep select a")]
+    [Arguments("order by a.writer.name lock a.writer to keep select a")]
+    [Arguments("lock a.writer to keep select { a.id; writer = a.writer.name }")]
+    [Arguments("lock a.writer to keep select a { id; writer: { name } }")]
+    [Arguments(
+        "where a.writer.name == \"x\" order by a.writer.name take 1 lock a.writer to keep select a { id; writer: { name }; tags: { id } }"
+    )]
+    public async Task What_a_path_locks_is_joined_once(string body)
+    {
+        var generated = Generated("from a in Article " + body);
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR KEY SHARE OF \"writer\"");
+    }
+
+    [Test]
     public async Task The_page_of_a_shape_with_a_collection_is_locked_in_its_own_block()
     {
         var generated = Generated(
-            "from a in Article order by a.title take 2 for update skip locked select a { id; tags: { id } }"
+            "from a in Article order by a.title take 2 lock a to delete skip locked select a { id; tags: { id } }"
         );
 
         await Assert.That(generated).Contains("LIMIT 2 FOR UPDATE OF \"a\" SKIP LOCKED) \"a\"");
@@ -46,7 +81,7 @@ public sealed class RowLockEmitTests
     [Test]
     public async Task The_method_asks_for_a_transaction_and_refuses_SQLite()
     {
-        var generated = Generated("from a in Article for update select a");
+        var generated = Generated("from a in Article lock a to delete select a");
 
         await Assert.That(generated).Contains("{ LocksRows = true };");
 
@@ -69,7 +104,7 @@ public sealed class RowLockEmitTests
             entity Article { id: Uuid @primary; title: String }
 
             query first(take: Int) {
-              from a in Article order by a.title take take for update skip locked select a
+              from a in Article order by a.title take take lock a to delete skip locked select a
             }
             """,
             "class UserCode;"

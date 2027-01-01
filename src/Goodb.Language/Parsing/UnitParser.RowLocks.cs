@@ -7,16 +7,18 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
-/// The row lock of a query (059). Its words are words only where they stand in it, so none of them is reserved.
+/// The row locks of a query (059, 121). Their words are words only where they stand in one, so none of them is reserved.
 /// </summary>
 internal sealed partial class UnitParser
 {
-    private static readonly LockPhrase<RowLockStrength>[] LockStrengths =
+    private const string LockWord = "lock";
+
+    private static readonly LockPhrase<RowLockPurpose>[] LockPurposes =
     [
-        new("update", RowLockStrength.Update),
-        new("no key update", RowLockStrength.NoKeyUpdate),
-        new("share", RowLockStrength.Share),
-        new("key share", RowLockStrength.KeyShare),
+        new("delete", RowLockPurpose.Delete),
+        new("update", RowLockPurpose.Update),
+        new("read", RowLockPurpose.Read),
+        new("keep", RowLockPurpose.Keep),
     ];
 
     private static readonly LockPhrase<RowLockWait>[] LockWaits =
@@ -25,117 +27,149 @@ internal sealed partial class UnitParser
         new("nowait", RowLockWait.NoWait),
     ];
 
-    // lock := 'for' strength ('of' name (',' name)*)? ('skip' 'locked' | 'nowait')?
+    // lock := 'lock' name ('.' name)* 'to' ('delete' | 'update' | 'read' | 'keep') ('skip' 'locked' | 'nowait')?
     private bool ParseRowLock(BlockBody body, bool isNested)
     {
         var keyword = Current;
 
-        if (body.Select is not null)
-        {
-            InvalidRowLock("a row lock stands before 'select'");
-
-            return false;
-        }
-
-        if (body.Lock is not null)
-        {
-            InvalidRowLock("a query has one row lock");
-
-            return false;
-        }
-
-        _pos++; // 'for'
-        var asked = _cursor is not null && TakesRowLock(body, isNested) ? body : null;
-        ExpectRestOfLock(asked, LockStrengths);
-
-        if (ParseRowLockStrength() is not var (strength, written))
+        if (IsAfterSelect(body))
         {
             return false;
         }
 
-        if (ParseLockedNames(asked) is not { } names || ParseRowLockWait(asked) is not { } wait)
+        _pos++; // 'lock'
+        var asked = AskedForLock(body, isNested);
+
+        if (
+            ParseLockedRow(asked) is not { } row
+            || ParseLockPurpose(asked) is not { } purpose
+            || ParseRowLockWait(asked) is not { } wait
+        )
         {
             return false;
         }
 
         if (isNested)
         {
-            _diagnostics.Add(
-                Located(
-                    DiagnosticDescriptors.MisplacedRowLock,
-                    keyword,
-                    "A query in parentheses locks no row; write the lock in the query around it"
-                )
-            );
+            RefuseLockInParentheses(keyword);
         }
 
-        body.Lock = new LockClause(
-            strength,
-            new EquatableArray<NameSegment>([.. names]),
-            wait,
-            written,
-            LocationOf(keyword)
-        );
+        body.Locks.Add(LockOf(row, purpose, wait, keyword));
 
         return true;
     }
 
-    private (RowLockStrength Strength, string Written)? ParseRowLockStrength()
+    private bool IsAfterSelect(BlockBody body)
     {
-        foreach (var phrase in LockStrengths)
+        if (body.Select is null)
         {
-            if (TakeWords(phrase.Words))
-            {
-                return (phrase.Meaning, "for " + phrase.Text);
-            }
+            return false;
         }
 
-        var accepted = LockStrengths.Select(x => $"'{x.Text}'").ToList();
-        var last = accepted[accepted.Count - 1];
+        InvalidRowLock("a row lock stands before 'select'");
 
-        InvalidRowLock(
-            $"'for' takes {string.Join(", ", accepted.Take(accepted.Count - 1))} or {last}, but found '{Describe(Current)}'"
-        );
-
-        return null;
+        return true;
     }
 
-    // Null after reporting a name that is missing.
-    private List<NameSegment>? ParseLockedNames(BlockBody? asked)
+    private void RefuseLockInParentheses(Token keyword) =>
+        _diagnostics.Add(
+            Located(
+                DiagnosticDescriptors.MisplacedRowLock,
+                keyword,
+                "A query in parentheses locks no row; write the lock in the query around it"
+            )
+        );
+
+    private LockClause LockOf(
+        List<NameSegment> row,
+        LockPhrase<RowLockPurpose> purpose,
+        RowLockWait wait,
+        Token keyword
+    ) =>
+        new(
+            new EquatableArray<NameSegment>([.. row]),
+            purpose.Meaning,
+            wait,
+            $"{LockWord} {string.Join(".", row.Select(x => x.Text))} to {purpose.Text}",
+            LocationOf(keyword)
+        );
+
+    // Null after reporting what stands where the row does.
+    private List<NameSegment>? ParseLockedRow(BlockBody? asked)
     {
-        var names = new List<NameSegment>();
-
-        if (asked is not null && IsAtCursor)
-        {
-            ExpectOfLock(asked, ["of"]);
-        }
-
-        if (!TakeWords("of"))
-        {
-            return names;
-        }
+        var row = new List<NameSegment>();
+        var isConditional = false;
 
         do
         {
             if (asked is not null)
             {
                 CursorHere?.Takes(
-                    new ExpectedLockedRow(_cursor!.CurrentScope, [.. names.Select(x => x.Text)])
+                    new ExpectedLockedRow(
+                        _cursor!.CurrentScope,
+                        [.. row],
+                        [.. asked.Locks.Select(x => x.Path)],
+                        [.. asked.Clauses]
+                    )
                 );
             }
 
             if (Current.Kind != TokenKind.Identifier)
             {
-                InvalidRowLock($"'of' takes the names of rows, but found '{Describe(Current)}'");
+                InvalidRowLock(
+                    $"'lock' names a row and says what it is for, as 'lock a to update', but found '{Describe(Current)}'"
+                );
 
                 return null;
             }
 
-            names.Add(new NameSegment(Current.Text, LocationOf(Current)));
+            row.Add(new NameSegment(Current.Text, LocationOf(Current), isConditional));
             _pos++;
-        } while (ConsumeToken(TokenKind.Comma));
+            isConditional = Current.Kind == TokenKind.QuestionDot;
+        } while (ConsumeToken(TokenKind.Dot) || ConsumeToken(TokenKind.QuestionDot));
 
-        return names;
+        if (row.Count - 1 <= ExpressionParser.MaxPathMembers)
+        {
+            return row;
+        }
+
+        InvalidRowLock(
+            $"a path has at most {ExpressionParser.MaxPathMembers} references after the alias"
+        );
+
+        return null;
+    }
+
+    private LockPhrase<RowLockPurpose>? ParseLockPurpose(BlockBody? asked)
+    {
+        if (asked is not null && IsAtCursor)
+        {
+            ExpectOfLock(asked, ["to"]);
+        }
+
+        if (!TakeWords("to"))
+        {
+            InvalidRowLock(
+                Current.Kind == TokenKind.Comma
+                    ? "'lock' takes one row; write another 'lock' for the next one, on a line of its own"
+                    : $"a lock says what the row is for, as 'lock a to update', but found '{Describe(Current)}'"
+            );
+
+            return null;
+        }
+
+        ExpectRestOfLock(asked, LockPurposes);
+
+        if (LockPurposes.FirstOrDefault(x => TakeWords(x.Words)) is { } purpose)
+        {
+            return purpose;
+        }
+
+        InvalidRowLock(
+            $"a row is locked 'to delete', 'to update', 'to read' or 'to keep', but found '{Describe(Current)}'"
+        );
+
+        return null;
     }
 
     private RowLockWait? ParseRowLockWait(BlockBody? asked)
@@ -160,16 +194,20 @@ internal sealed partial class UnitParser
         return null;
     }
 
-    // A lock is the last thing before 'select', so it is offered where nothing else follows.
+    private BlockBody? AskedForLock(BlockBody body, bool isNested) =>
+        _cursor is not null && TakesRowLock(body, isNested) ? body : null;
+
+    // The locks are the last thing before 'select', so one is offered where nothing else follows.
     private void ExpectRowLock(BlockBody body, bool isNested)
     {
         var isLast =
             Peek().Kind is TokenKind.RightBrace or TokenKind.EndOfFile
+            || Peek().Text == LockWord
             || (Peek().Text == "select" && PeekAt(2).Text != "distinct");
 
-        if (isLast && body.Select is null && body.Lock is null && TakesRowLock(body, isNested))
+        if (isLast && body.Select is null && TakesRowLock(body, isNested))
         {
-            ExpectOfLock(body, [.. LockStrengths.Select(x => "for " + x.Text)]);
+            ExpectOfLock(body, [LockWord]);
         }
     }
 
@@ -218,12 +256,18 @@ internal sealed partial class UnitParser
         PeekAt(offset) is { Kind: TokenKind.Identifier, Text: var text } && text == word;
 
     private bool MayFollowRowLock() =>
-        IsKeyword("select") || IsKeyword("for") || Current.Kind == TokenKind.Semicolon;
+        IsKeyword("select")
+        || IsKeyword(LockWord)
+        || IsKeyword(RemovedLockWord)
+        || Current.Kind == TokenKind.Semicolon;
 
     // A command locks what it writes by itself, so a lock written after one is a mistake of its own.
     private bool RefuseRowLockOfCommand()
     {
-        if (!IsKeyword("for") || LockStrengths.All(x => x.Words[0] != Peek().Text))
+        var isLock =
+            (IsKeyword(LockWord) && Peek().Kind == TokenKind.Identifier) || StartsRemovedRowLock();
+
+        if (!isLock)
         {
             return false;
         }

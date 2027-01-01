@@ -159,7 +159,7 @@ public sealed class CompletionGroupByTests
             .And.DoesNotContain("group")
             .And.DoesNotContain("join")
             .And.DoesNotContain("left join")
-            .And.DoesNotContain("for update");
+            .And.DoesNotContain("lock");
 
         await Assert.That(insideGroupQuery).IsEquivalentTo(["select", "where"]);
     }

@@ -20,7 +20,7 @@ public sealed class RowLockFeatureEmitTests
             entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session.tenant) } }
 
             query take_jobs() {
-              from j in Job where j.tenant == session.tenant order by j.id for update skip locked select j
+              from j in Job where j.tenant == session.tenant order by j.id lock j to delete skip locked select j
             }
             """;
 
@@ -46,7 +46,7 @@ public sealed class RowLockFeatureEmitTests
             entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); email: Email }
 
             query locked(mail: String, id: Uuid) {
-              from a in Account where a.email == mail && a.id == id for update select a
+              from a in Account where a.email == mail && a.id == id lock a to delete select a
             }
             """;
 
@@ -80,7 +80,7 @@ public sealed class RowLockFeatureEmitTests
               from w in Ware
               order by w.titles[locale]?.text, w.id
               take count
-              for update skip locked
+              lock w to delete skip locked
               select w { id; label = w.labels[locale]; heading = w.titles[locale] { text }; texts; maker: { id; emails } }
             }
             """;
@@ -104,7 +104,7 @@ public sealed class RowLockFeatureEmitTests
             entity Job { id: Key @primary }
 
             query locked(id: Key) {
-              from j in Job where j.id == id for no key update nowait select j
+              from j in Job where j.id == id lock j to update nowait select j
             }
             """;
 

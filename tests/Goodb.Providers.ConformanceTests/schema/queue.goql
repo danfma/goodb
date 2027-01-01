@@ -55,42 +55,42 @@ stream query take_chores(count: Int) {
   where c.taken_by is null
   order by c.id
   take count
-  for update skip locked
+  lock c to delete skip locked
   select c
 }
 
 stream query chore_waiting(id: Int) {
   from c in Chore
   where c.id == id
-  for update
+  lock c to delete
   select c
 }
 
 stream query chore_for_update(id: Int) {
   from c in Chore
   where c.id == id
-  for update nowait
+  lock c to delete nowait
   select c
 }
 
 stream query chore_for_no_key_update(id: Int) {
   from c in Chore
   where c.id == id
-  for no key update nowait
+  lock c to update nowait
   select c
 }
 
 stream query chore_for_share(id: Int) {
   from c in Chore
   where c.id == id
-  for share nowait
+  lock c to read nowait
   select c
 }
 
 stream query chore_for_key_share(id: Int) {
   from c in Chore
   where c.id == id
-  for key share nowait
+  lock c to keep nowait
   select c
 }
 
@@ -98,14 +98,14 @@ stream query chore_page_with_steps(count: Int) {
   from c in Chore
   order by c.id
   take count
-  for update skip locked
+  lock c to delete skip locked
   select c { id; steps: { id; note } }
 }
 
 stream query chore_with_steps_waiting(id: Int) {
   from c in Chore
   where c.id == id
-  for update
+  lock c to delete
   select c { id; taken_by; steps: { id; note } }
 }
 
@@ -113,14 +113,14 @@ stream query chores_heavier(more_than: Int? = null) {
   from c in Chore
   where c.weight > more_than when more_than
   order by c.id
-  for update skip locked
+  lock c to delete skip locked
   select c
 }
 
 stream query worker_of_chore(id: Int) {
   from c in Chore
   where c.id == id
-  for update nowait
+  lock c to delete nowait
   select { chore = c.id; name = c.worker.name }
 }
 
@@ -128,7 +128,8 @@ stream query chore_and_worker_locked(id: Int) {
   from c in Chore
   join w in Worker on w.id == c.worker.id
   where c.id == id
-  for update of c, w nowait
+  lock c to delete nowait
+  lock w to delete nowait
   select { chore = c.id; name = w.name }
 }
 
@@ -136,20 +137,59 @@ stream query worker_of_chore_locked(id: Int) {
   from c in Chore
   join w in Worker on w.id == c.worker.id
   where c.id == id
-  for update of w nowait
+  lock w to delete nowait
   select { chore = c.id; name = w.name }
 }
 
 stream query worker_for_update(id: Int) {
   from w in Worker
   where w.id == id
-  for update nowait
+  lock w to delete nowait
   select w
 }
 
 stream query step_for_update(id: Int) {
   from s in Step
   where s.id == id
-  for update nowait
+  lock s to delete nowait
   select s
+}
+
+# 121: a job is taken to be changed, and its worker is kept for as long.
+stream query take_chores_of_workers(count: Int) {
+  from c in Chore
+  where c.taken_by is null
+  order by c.id
+  take count
+  lock c to update skip locked
+  lock c.worker to keep skip locked
+  select c
+}
+
+stream query take_chores_with_steps(count: Int) {
+  from c in Chore
+  where c.worker.name != ""
+  order by c.worker.name, c.id
+  take count
+  lock c to update skip locked
+  lock c.worker to keep skip locked
+  select c { id; worker: { id; name }; steps: { id } }
+}
+
+stream query worker_of_step_kept(id: Int) {
+  from s in Step
+  where s.id == id
+  lock s.chore.worker to keep
+  select { step = s.id; name = s.chore.worker.name }
+}
+
+stream query chore_kept_with_worker_waiting(id: Int) {
+  from c in Chore
+  where c.id == id
+  lock c.worker to read
+  select { chore = c.id; name = c.worker.name }
+}
+
+mutation rename_worker(id: Int, name: String) {
+  update Worker w where w.id == id set { w.name = name }
 }

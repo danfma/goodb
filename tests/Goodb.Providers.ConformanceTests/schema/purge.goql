@@ -44,14 +44,14 @@ stream query purge_notes() {
 stream query purge_locked_notes() {
   from n in Note
   order by n.id
-  for update
+  lock n to delete
   select n
 }
 
 stream query purge_shared_notes() {
   from n in Note
   order by n.id
-  for share
+  lock n to read
   select n
 }
 
@@ -67,7 +67,7 @@ stream query purge_locked_filed_notes() {
   from n in Note
   join f in Folder on f.id == n.folder.id
   order by n.id
-  for update of n
+  lock n to delete
   select { id = n.id; title = f.title }
 }
 

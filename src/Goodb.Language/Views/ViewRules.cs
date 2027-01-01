@@ -108,11 +108,11 @@ internal static class ViewRules
     }
 
     private static IEnumerable<DiagnosticInfo> Lock(QueryModel view) =>
-        view.Body.Lock is { } rowLock
+        view.Body.Locks is { Count: > 0 } locks
             ?
             [
                 Problem(
-                    rowLock.Location,
+                    locks[0].Location,
                     $"View '{view.Name}' locks rows, which only a query does: lock the rows of the entities in the query that needs them"
                 ),
             ]

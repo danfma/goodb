@@ -4,4 +4,4 @@ entity Job {
   id: Int @primary;
 }
 
-mutation remove_jobs() { delete Job j where j.id == 1 for update }
+mutation remove_jobs() { delete Job j where j.id == 1 lock j to delete }

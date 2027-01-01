@@ -442,7 +442,7 @@ public sealed class GroupByTests
               from o in Order
               group o by o.shop into g
               order by g.shop
-              for update
+              lock o to delete
               select { g.shop; n = count(g) }
             }
             """

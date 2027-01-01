@@ -534,14 +534,14 @@ mutation reach_drop(tenant: Uuid, id: Int) {
 stream query isolated_pupils_locked() {
   from p in Pupil
   order by p.id
-  for update
+  lock p to delete
   select p
 }
 
 stream query isolated_pupils_shared() {
   from p in Pupil
   order by p.id
-  for share
+  lock p to read
   select p
 }
 
@@ -550,7 +550,7 @@ stream query isolated_pupils_taken(count: Int) {
   where p.tenant_id == session.tenant_id
   order by p.id
   take count
-  for update skip locked
+  lock p to delete skip locked
   select p
 }
 

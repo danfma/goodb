@@ -221,25 +221,32 @@ query take_jobs(count: Int) {
 # ^ keyword
   take count
 # ^ keyword
-  for no key update of j skip locked
+  lock j to update skip locked
 # ^ keyword
-#     ^ keyword
+#      ^ variable
 #        ^ keyword
-#            ^ keyword
-#                   ^ keyword
-#                      ^ variable
-#                        ^ keyword
-#                             ^ keyword
+#           ^ keyword
+#                  ^ keyword
+#                       ^ keyword
+  lock j.owner to keep skip locked
+# ^ keyword
+#      ^ variable
+#        ^ property
+#              ^ keyword
+#                 ^ keyword
+#                      ^ keyword
+#                           ^ keyword
   select j
 }
 
 query shared_job() {
   from j in Job
-  for key share nowait
+  lock j to read nowait
 # ^ keyword
-#     ^ keyword
-#         ^ keyword
-#               ^ keyword
+#      ^ variable
+#        ^ keyword
+#           ^ keyword
+#                ^ keyword
   select j
 }
 

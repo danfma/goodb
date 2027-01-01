@@ -1225,7 +1225,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (IsKeyword("for") || ClauseHere() is not null)
+        if (IsKeyword(LockWord) || IsKeyword(RemovedLockWord) || ClauseHere() is not null)
         {
             RefuseRowless(
                 name,
@@ -1427,7 +1427,7 @@ internal sealed partial class UnitParser
             location
         )
         {
-            Lock = body.Lock,
+            Locks = new EquatableArray<LockClause>([.. body.Locks]),
             HasSelect = body.Select is not null,
             IsLetSource = isLetSource,
             IsGroupSource = isGroupSource,
@@ -1515,9 +1515,11 @@ internal sealed partial class UnitParser
     // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
     private bool ParseQueryClause(string alias, BlockBody body, bool isNested, int blockMark)
     {
-        if (body.Lock is not null && body.Select is null && !MayFollowRowLock())
+        if (body.Locks.Count > 0 && body.Select is null && !MayFollowRowLock())
         {
-            InvalidRowLock($"'{Describe(Current)}' cannot follow a row lock; only 'select' does");
+            InvalidRowLock(
+                $"'{Describe(Current)}' cannot follow a row lock; only 'select' or another 'lock' does"
+            );
 
             return false;
         }
@@ -1527,9 +1529,14 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (IsKeyword("for"))
+        if (IsKeyword(LockWord))
         {
             return ParseRowLock(body, isNested);
+        }
+
+        if (IsKeyword(RemovedLockWord))
+        {
+            return RefuseRemovedRowLock(alias, body, isNested);
         }
 
         switch (ClauseHere())
@@ -1713,7 +1720,7 @@ internal sealed partial class UnitParser
             return select.Into is null && TakesInto(select, isNested) ? ["into"] : [];
         }
 
-        if (body.Lock is not null)
+        if (body.Locks.Count > 0)
         {
             return ["select"];
         }
@@ -1974,7 +1981,7 @@ internal sealed partial class UnitParser
     // select := 'distinct'? 'one'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
     private SelectModel? ParseSelectClause(string alias, bool isNested, BlockBody body)
     {
-        var isLocked = body.Lock is not null;
+        var isLocked = body.Locks.Count > 0;
         var group = body.Group;
         _pos++;
 
@@ -6268,7 +6275,7 @@ internal sealed partial class UnitParser
 
         public bool SelectsOneValue { get; set; }
 
-        public LockClause? Lock { get; set; }
+        public List<LockClause> Locks { get; } = [];
 
         public GroupClause? Group { get; set; }
 

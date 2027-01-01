@@ -45,7 +45,18 @@ public sealed class CommandPolicyEmitTests
 
         query locked_students() {
             from s in Student
-            for update
+            lock s to delete
+            select s
+        }
+
+        entity Seat {
+            id: Uuid @primary
+            student: Student
+        }
+
+        query locked_by_a_path() {
+            from s in Seat
+            lock s.student to keep
             select s
         }
 
@@ -112,6 +123,7 @@ public sealed class CommandPolicyEmitTests
     [Test]
     [Arguments("Students", "Select")]
     [Arguments("LockedStudents", "Select|Update")]
+    [Arguments("LockedByAPath", "Select|Update")]
     [Arguments("Enroll", "Insert")]
     [Arguments("EnrollReturning", "Select|Insert")]
     [Arguments("EnrollAgain", "Select|Insert|Update")]

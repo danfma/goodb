@@ -546,13 +546,13 @@ public sealed class HoverTests
                 from o in Order
                 join c in Customer on c.id == o.buyer.id
                 order by o.id
-                for update of c, o skip locked
+                lock c to delete skip locked lock o to delete skip locked
                 select o
             }
             """;
 
-        await Assert.That(HoverOn(units, "c, o skip").Type).IsEqualTo("Customer");
-        await Assert.That(HoverOn(units, "o skip").Declaration).IsEqualTo("o in Order");
+        await Assert.That(HoverOn(units, "c to delete").Type).IsEqualTo("Customer");
+        await Assert.That(HoverOn(units, "o to delete").Declaration).IsEqualTo("o in Order");
     }
 
     [Test]

@@ -1174,8 +1174,8 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
     /// <summary>Whether equal rows are returned once.</summary>
     public bool Distinct { get; init; }
 
-    /// <summary>The lock on the rows that the block reads, until the transaction ends (059), or null.</summary>
-    public SqlRowLock? Lock { get; init; }
+    /// <summary>The locks on the rows that the block reads, until the transaction ends (059, 121), in their order.</summary>
+    public EquatableArray<SqlRowLock> Locks { get; init; }
 
     /// <summary>
     /// What the statement computes once, before anything reads it (107), each after those that it reads. Only the block of a

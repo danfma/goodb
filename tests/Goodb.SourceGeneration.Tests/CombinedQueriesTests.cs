@@ -170,11 +170,11 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task Rows_of_several_queries_are_not_locked()
     {
         var around = DiagnosticIds(
-            $"query q() {{ from e in {Payments} also {Refunds} for update select e }}"
+            $"query q() {{ from e in {Payments} also {Refunds} lock e to delete select e }}"
         );
 
         var inside = DiagnosticIds(
-            "query q() { from e in (from p in Payment for update select { p.id }) select e }"
+            "query q() { from e in (from p in Payment lock p to delete select { p.id }) select e }"
         );
 
         await Assert.That(around).IsEquivalentTo(["ORM491"]);

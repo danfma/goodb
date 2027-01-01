@@ -118,7 +118,7 @@ mutation move_booking(id: Int, starts: DateTime, ends: DateTime) {
 query lock_room(id: Int) {
   from r in Room
   where r.id == id
-  for update
+  lock r to delete
   select r
 }
 

@@ -39,13 +39,7 @@ public sealed class CompletionNewerSyntaxTests
 
         """;
 
-    private static readonly string[] Locks =
-    [
-        "for update",
-        "for no key update",
-        "for share",
-        "for key share",
-    ];
+    private static readonly string[] Locks = ["lock"];
 
     private const string Times = """
         module app
@@ -68,12 +62,12 @@ public sealed class CompletionNewerSyntaxTests
     {
         var afterSource = Query("from b in Book |");
         var afterPage = Query("from b in Book order by b.id take 1 | select b");
-        var written = Query("from b in Book for update | select b");
+        var written = Query("from b in Book lock b to delete | select b");
 
         await Assert.That(afterSource.Intersect(Locks)).IsEquivalentTo(Locks);
         await Assert.That(afterPage.Intersect(Locks)).IsEquivalentTo(Locks);
 
-        await Assert.That(written).IsEquivalentTo(["of", "skip locked", "nowait", "select"]);
+        await Assert.That(written).IsEquivalentTo(["skip locked", "nowait", "lock", "select"]);
     }
 
     [Test]
@@ -91,23 +85,27 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    [Arguments("for |", "update,no key update,share,key share")]
-    [Arguments("for no | select b", "key update")]
-    [Arguments("for no key | select b", "update")]
-    [Arguments("for update skip | select b", "locked")]
-    [Arguments("for update of b | select b", "skip locked,nowait,select")]
-    [Arguments("for update nowait | select b", "select")]
+    [Arguments("lock |", "b")]
+    [Arguments("lock b.|", "writer")]
+    [Arguments("lock b |", "to")]
+    [Arguments("lock b to |", "delete,update,read,keep")]
+    [Arguments("lock b to update skip | select b", "locked")]
+    [Arguments("lock b to update nowait | select b", "select,lock")]
+    [Arguments("lock b to update lock |", "b")]
+    [Arguments("lock b.writer to keep lock b.|", "")]
     public async Task What_is_left_of_a_row_lock_is_offered(string written, string expected)
     {
-        await Assert.That(Query("from b in Book " + written)).IsEquivalentTo(expected.Split(','));
+        await Assert
+            .That(Query("from b in Book " + written))
+            .IsEquivalentTo(expected.Split(',', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Test]
-    [Arguments("from b in Book skip 1 for |")]
-    [Arguments("from b in Book skip 1 for update |")]
-    [Arguments("from b in Book skip 1 for update of |")]
-    [Arguments("from b in Book let w = (from x in Writer for |); select b")]
-    [Arguments("from w in Writer where any(w.books) for |")]
+    [Arguments("from b in Book skip 1 lock |")]
+    [Arguments("from b in Book skip 1 lock b to delete |")]
+    [Arguments("from b in Book skip 1 lock b.|")]
+    [Arguments("from b in Book let w = (from x in Writer lock |); select b")]
+    [Arguments("from w in Writer where any(w.books) lock |")]
     public async Task Nothing_of_a_row_lock_is_offered_in_one_that_is_refused(string body)
     {
         await Assert.That(Query(body).Except(["select"])).IsEmpty();
@@ -118,7 +116,7 @@ public sealed class CompletionNewerSyntaxTests
     {
         var labels = Query("from b in Book where count(b.tags) > 1 | select b");
 
-        await Assert.That(labels).Contains("for update");
+        await Assert.That(labels).Contains("lock");
     }
 
     [Test]
@@ -152,24 +150,29 @@ public sealed class CompletionNewerSyntaxTests
     public async Task Distinct_is_not_offered_to_a_query_that_locks()
     {
         await Assert.That(Query("from b in Book select |")).Contains("distinct");
-        await Assert.That(Query("from b in Book for update select |")).DoesNotContain("distinct");
+        await Assert
+            .That(Query("from b in Book lock b to delete select |"))
+            .DoesNotContain("distinct");
     }
 
     // What is offered of a lock, put in its place, is not refused.
     [Test]
-    [Arguments("from b in Book | select b")]
-    [Arguments("from b in Book order by b.id take 1 | select b")]
-    [Arguments("from b in Book where count(b.tags) > 1 | select b")]
-    [Arguments("from b in Book for update | select b")]
-    [Arguments("from b in Book join w in Writer on w.id == b.writer.id for share of | select b")]
+    [Arguments("from b in Book lock | to read select b")]
+    [Arguments("from b in Book order by b.id take 1 lock | to read select b")]
+    [Arguments("from b in Book where count(b.tags) > 1 lock | to read select b")]
+    [Arguments("from b in Book lock b to | select b")]
+    [Arguments("from b in Book lock b to delete | select b")]
+    [Arguments("from b in Book lock b.| to delete select b")]
+    [Arguments("from b in Book join w in Writer on w.id == b.writer.id lock | to keep select b")]
     public async Task What_is_offered_of_a_row_lock_is_accepted(string body)
     {
         var offered = Asked
             .At(Shop + "query q() { " + body + " }")
             .Items.Where(x =>
                 x.Label is "skip locked" or "nowait"
-                || x.Label.StartsWith("for ", StringComparison.Ordinal)
-                || body.Contains("of |", StringComparison.Ordinal)
+                || body.Contains("lock |", StringComparison.Ordinal)
+                || body.Contains(".|", StringComparison.Ordinal)
+                || body.Contains("to |", StringComparison.Ordinal)
             )
             .ToList();
 
@@ -188,11 +191,11 @@ public sealed class CompletionNewerSyntaxTests
             "from b in Book join w in Writer on w.id == b.writer.id "
             + "left join o in Writer on o.id == b.id ";
 
-        var first = Query(Joined + "for update of | select b");
-        var second = Query(Joined + "for update of b, | select b");
+        var first = Query(Joined + "lock | select b");
+        var second = Query(Joined + "lock w to update lock | select b");
 
         await Assert.That(first).IsEquivalentTo(["b", "w"]);
-        await Assert.That(second).IsEquivalentTo(["w"]);
+        await Assert.That(second).IsEquivalentTo(["b"]);
     }
 
     [Test]

@@ -2,12 +2,12 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Ir;
 
-/// <summary>The row lock that ends a SELECT (059).</summary>
-/// <param name="Strength">How strongly the rows are locked.</param>
+/// <summary>One of the row locks that end a SELECT (059, 121).</summary>
+/// <param name="Purpose">What the rows are locked for.</param>
 /// <param name="Aliases">The aliases of the sources whose rows are locked; no others are.</param>
 /// <param name="Wait">What happens with a row that is held.</param>
 internal sealed record SqlRowLock(
-    RowLockStrength Strength,
+    RowLockPurpose Purpose,
     EquatableArray<string> Aliases,
     RowLockWait Wait
 );

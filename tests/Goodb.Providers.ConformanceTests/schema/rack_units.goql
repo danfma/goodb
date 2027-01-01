@@ -283,7 +283,7 @@ stream query customers_with_another_zip(zip: String) {
 stream query product_values_locked(id: Int) {
   from p in Product
   where p.id == id
-  for update
+  lock p to delete
   select p { id; version; titles; tags; steps }
 }
 
@@ -291,7 +291,7 @@ stream query products_tagged_locked(tag: String) {
   from p in Product
   where tag in p.tags
   order by p.id
-  for update nowait
+  lock p to delete nowait
   select p { id; tags }
 }
 

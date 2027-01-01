@@ -28,11 +28,11 @@
     "code": "94ce63ab63396049c2b49c3cf04cc8c731073c4db634e2c0978980838c0d563e"
   },
   "guides/multi-tenancy.md": {
-    "source": "df74c16536ed17bf49f81ee6b139c026910857bd678c2c724a2b9b5b44183d7c",
-    "code": "7094e7c535da2e7273013a1ba3e6533f93930709e9b4599d92ec8fe3fab0e850"
+    "source": "e616b692f8e06433d40c64f45bd4616e221738a2cbc013eb1eec63e887cdfd53",
+    "code": "360b9a282a40b6dab26c0090ebb96d6a47e6b5bc8a787064143c7a4fc0410217"
   },
   "guides/mutations.md": {
-    "source": "0d89e3139268d9ca68313f9a95998144b7a24a75a5c339b6973e061b3ef630e7",
+    "source": "5907587b69595ec84b91a2673f2a402fbebf6988dff92d78805ea10d69c99fdb",
     "code": "7abc34ac78d706532225c92a06f6f0472c566e7e0f67b5b16ece871b4ff24628"
   },
   "guides/naming-and-generated-code.md": {
@@ -52,7 +52,7 @@
     "code": "e2f15aa2566eb6c8e89f08aadd441d271480e9df7fe4531906b2bb24f84a27d8"
   },
   "guides/schema-basics.md": {
-    "source": "de3cc0568afbb9e50e322e2ae43587a65b58e03ae699e496a3449ba176bfa29d",
+    "source": "f090788c6bf7b3f68f30c6be603f90e39dd877d02390874be23c040b3ee6f611",
     "code": "ea7c1fe6ebb15482f91e1d4b226a4dd408588a9924f5afe37a4102c45f70326b"
   },
   "guides/sessions-and-transactions.md": {
@@ -60,16 +60,16 @@
     "code": "b7afbfded49d3235aeade2ab21babb60a49a2a4de306aaadc291765f9d4ad795"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "f1211e9c985a64742e8723bb039490bfd8d2310918367099f4c874aa9d960127",
-    "code": "d5e6c0290e0974418de400cdc009c4d40f97fa826748b170346f392834076b1a"
+    "source": "64188f3a91634ffdbe87e0265867c70d5e464387a1e0e745222bcd896b0aa682",
+    "code": "27f7072f0449df11d06f53f3b1ef542b6c02cb316838aaf6f9ef094d1c3bf841"
   },
   "guides/testing.md": {
-    "source": "7f11e2cecf489f5a489384b2ef2fb7f36268a25c43f230da483f329eaa060ad1",
+    "source": "47ad7757857b3a5243d369d83d643515d4b8b1ffce246ab791a9c44f8f0ddc8d",
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "6af301b8ea7684a1d3aa3c0bdadecc29cbd1270e81b2a81a6705e7232463bcca",
-    "code": "5a1e772a324d3aac3e243d18cb26c9158d0e7647836b1a2f3148e44cd2785f83"
+    "source": "0b0660ceaf108e3e6e54d24fe73e3f6d3556c8d969fa1f1f81c51cdf7d4e26c5",
+    "code": "cdc731802b8f9e6d6f1e44e172ad3f5b3ad05a6986b373a56627c3f7b2193a60"
   },
   "index.md": {
     "source": "f98a7379c32713a8a7ce9851071239e988e4354d5547419cf1eb48b2a52001fb",

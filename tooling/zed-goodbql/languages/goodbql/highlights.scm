@@ -69,12 +69,10 @@
   "take"
   "pick"
   "per"
-  ; 059: row locks
-  "for"
-  "no"
-  "key"
-  "share"
-  "of"
+  ; 121: row locks
+  "lock"
+  "to"
+  "read"
   "locked"
   "nowait"
   "when"

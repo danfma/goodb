@@ -1160,7 +1160,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             held.Path
         );
 
-    private string? AddNavigationJoins(
+    /// <summary>
+    /// Joins what <paramref name="hops"/> lead to from <paramref name="row"/>, each once, and returns the alias of the
+    /// last; null after reporting why it cannot.
+    /// </summary>
+    public string? AddNavigationJoins(
         IReadOnlyList<NavigationHop> hops,
         RowSymbol row,
         LocationInfo location

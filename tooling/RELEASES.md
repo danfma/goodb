@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Language — **Breaking**: a lock says what the row is for (121, #426)
+
+- `for update` and the other three are written as `lock <row> to delete`, `to update`, `to read` or `to keep`, a line for each row. The old
+  form is `ORM105`, which has the new lines filled in. The SQL is the same:
+
+  | Before | Now |
+  | --- | --- |
+  | `for update` | `lock j to delete` |
+  | `for no key update` | `lock j to update` |
+  | `for share` | `lock j to read` |
+  | `for key share` | `lock j to keep` |
+  | `for update of j, o skip locked` | `lock j to delete skip locked` and `lock o to delete skip locked` |
+
+- **Each row has its own lock**, and may be named by a path: `lock j to update skip locked` with `lock j.owner to keep skip locked` takes a job and
+  keeps its owner, so two workers take two jobs of one owner at the same time.
+- A row that is locked twice and an optional reference are `ORM493`. Two rows of `join` that are held to one key are one row too, which `of`
+  did not tell: delete one of the lines that the converter writes.
+- The converter keeps each lock as it was. Most queues that say `for update` only update the row, and do better with `to update`, which
+  does not make an insert that refers to the row wait. Change those by hand.
+- `update … take … skip locked` stays as it is.
+- Both grammars, the Zed extension and the Orca plugin (0.2.7) read the new form.
+
 ### Language — a computed member that the table keeps (116, #410)
 
 - `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:

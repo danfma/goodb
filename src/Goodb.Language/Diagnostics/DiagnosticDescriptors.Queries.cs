@@ -242,7 +242,7 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM493 — a name after 'of' that cannot be locked (059).</summary>
+    /// <summary>ORM493 — a row that a lock names and that cannot be locked (059, 121).</summary>
     public static readonly DiagnosticDescriptor UnlockableName = new(
         id: "ORM493",
         title: "Row that cannot be locked",

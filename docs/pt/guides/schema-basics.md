@@ -99,7 +99,7 @@ Um membro é obrigatório, a menos que o tipo venha seguido de `?`. Um valor obr
 Uma **quebra de linha** encerra cada item nos arquivos `.goql` e `.goml`: declarações de nível superior, membros de entidade e de record, regras dentro de `rules { … }`, cláusulas `let`, atribuições em `insert`/`set`/`else update`, campos em `select`/`returning`/shapes e instruções de migration.
 
 - Escreva `;` apenas entre dois itens na mesma linha (`entity E { id: Int @primary; name: String }`). Dois itens em uma linha sem `;` são recusados (`ORM655`). As cláusulas de uma query não precisam de `;` entre si (`from e in Item let n = e.id where n > 0 select e`), a não ser dois `let` na mesma linha. Um `;` no fim da linha continua sendo aceito, para que migrations já aplicadas mantenham o hash, mas código novo o omite.
-- Escreva `,` apenas em listas — dentro de `( … )`, `[ … ]`, `order by a, b`, `matched by a, b`, `for update of a, b` ou `extending A, B`. Uma vírgula entre itens dentro de `{ … }` é recusada (`ORM656`).
+- Escreva `,` apenas em listas — dentro de `( … )`, `[ … ]`, `order by a, b`, `matched by a, b` ou `extending A, B`. Uma vírgula entre itens dentro de `{ … }` é recusada (`ORM656`).
 - Dentro de `( … )` e `[ … ]`, uma quebra de linha não encerra o item. Fora deles, um item continua na linha seguinte quando a linha termina com um operador (`=`, `+`, `&&`, `??`, `?`, `:`, `.`, `?.`, …) ou quando a linha seguinte começa com um operador binário, `.`/`?.`, `?`, `:`, `by (` ou (para membros de entidade) `@`.
 - Em declarações de nível superior sem corpo (`module`, `scalar`, `session`, `function`, `postgres::extension`), as annotations vão na mesma linha; um `@` na linha seguinte pertence à declaração de baixo (`@table("…")` antes de `entity`).
 

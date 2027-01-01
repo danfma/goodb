@@ -105,7 +105,7 @@ public sealed class ViewTests
         "'rules', which only a materialized view takes"
     )]
     [Arguments("from a in Article select { a.title } into Mine", "'into'")]
-    [Arguments("from a in Article for update select { a.title }", "locks rows")]
+    [Arguments("from a in Article lock a to delete select { a.title }", "locks rows")]
     public async Task What_a_view_cannot_be_is_an_error(string body, string expected)
     {
         var said = UnitRun.Diagnostics($"session tenant: Uuid\nview Read {{ {body} }}");
@@ -167,7 +167,7 @@ public sealed class ViewTests
     public async Task Its_rows_are_not_locked()
     {
         var said = UnitRun.Diagnostics(
-            $"{Titles}\nquery q() {{ from t in Titles for update select t }}"
+            $"{Titles}\nquery q() {{ from t in Titles lock t to delete select t }}"
         );
 
         await Assert.That(said).HasSingleItem();

@@ -455,11 +455,17 @@ internal sealed record ExpectedRowLock(
     IReadOnlyList<QueryClause> Clauses
 ) : Expectation;
 
-/// <summary>A row that a row lock names after <c>of</c>.</summary>
+/// <summary>The row that a row lock names, or a reference on the way to it (121).</summary>
 /// <param name="Scope">The names in scope.</param>
-/// <param name="Written">The rows that it already names.</param>
-internal sealed record ExpectedLockedRow(CursorScope Scope, IReadOnlyList<string> Written)
-    : Expectation;
+/// <param name="Path">What is written of it so far; empty where the row itself is asked for.</param>
+/// <param name="Locked">The rows that the locks before it name.</param>
+/// <param name="Clauses">The clauses before it, whose aggregates leave no row to lock.</param>
+internal sealed record ExpectedLockedRow(
+    CursorScope Scope,
+    IReadOnlyList<NameSegment> Path,
+    IReadOnlyList<string> Locked,
+    IReadOnlyList<QueryClause> Clauses
+) : Expectation;
 
 /// <summary>The name of a function after <c>module.</c> or <c>module::</c>.</summary>
 /// <param name="Module">The module, as it is written.</param>

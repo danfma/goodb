@@ -146,7 +146,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - SQLite has no function of its own for part of the language. The provider registers `goodb_*` on each connection
   (`ConnectionFunctions.Register`), and SQL that uses a new one works only after it is registered there.
 - A row lock belongs to the block that chooses the page, and `skip` is refused with it, since PostgreSQL locks the rows
-  that `OFFSET` passes over (`RowLockRefusals`, [059](../specs/059-row-locks/spec.md)).
+  that `OFFSET` passes over (`RowLockRefusals`, [059](../specs/059-row-locks/spec.md)). The row of a path that is locked is joined in that block, and
+  what is read of it comes from there: a join of the outer block would read it as it was before the lock waited
+  ([121](../specs/121-lock-for/spec.md)).
 - An `update` with `take` chooses its rows in a materialized CTE (`UpdateSelection`), and never in an
   `IN (SELECT … LIMIT …)`, which PostgreSQL may run again and then changes more rows than `take` says. The CTE stands
   first, so its parameters are numbered before those of `set` ([088](../specs/088-bounded-update/spec.md)).

@@ -240,11 +240,14 @@ internal static class CommandStatements
         return new SelectBlock(new TableSource(table, alias), [.. items])
         {
             Where = [.. where],
-            Lock = new SqlRowLock(
-                RowLockStrength.NoKeyUpdate,
-                new EquatableArray<string>([alias]),
-                RowLockWait.Waits
-            ),
+            Locks =
+            [
+                new SqlRowLock(
+                    RowLockPurpose.Update,
+                    new EquatableArray<string>([alias]),
+                    RowLockWait.Waits
+                ),
+            ],
         };
     }
 

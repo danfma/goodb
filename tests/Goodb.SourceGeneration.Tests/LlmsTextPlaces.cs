@@ -256,6 +256,9 @@ internal static class LlmsTextPlaces
             [
                 CSharp("Guid id", "_ = $ await Task.CompletedTask;"),
             ],
+            [
+                "`query q() { from b in Book order by b.id take 5 for update of b skip locked select b }`"
+            ] = [Declaration],
         };
 
     private static LlmsTextPlace GoodbQl(string around) =>

@@ -654,4 +654,4 @@ Um banco em memória não custa nada para criar e não precisa de Docker, e é u
 
 - **Ele não tem policies.** `postgres::policy` roda no SQLite **sem o isolamento**: toda sessão lê e grava as linhas de todos os tenants, e um teste de isolamento não prova nada.
 - **Ele tem outros tipos.** Um `Uuid`, um `Decimal` e um `DateTime` são guardados como texto, e o que os dois bancos fazem com eles difere ([queries](queries.md), [bancos existentes](existing-databases.md)).
-- **Ele tem outro comportamento**: um escritor por vez, sem row locks (`for update`), sem extensões.
+- **Ele tem outro comportamento**: um escritor por vez, sem row locks (`lock`), sem extensões.

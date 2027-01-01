@@ -632,7 +632,7 @@ stream query lockers_locked(tenant: Int) {
   where l.tenant == tenant
   order by l.number
   take 5
-  for no key update skip locked
+  lock l to update skip locked
   select l
 }
 

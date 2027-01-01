@@ -274,7 +274,7 @@ stream query mails_of(mail: Email) {
 stream query member_locked(id: MemberId) {
   from m in Member
   where m.id == id
-  for update nowait
+  lock m to delete nowait
   select m
 }
 
@@ -283,7 +283,7 @@ stream query tickets_locked(code: Code, count: Int) {
   where t.code == code
   order by t.number
   take count
-  for update skip locked
+  lock t to delete skip locked
   select t { number; state; owner: { id; email } }
 }
 

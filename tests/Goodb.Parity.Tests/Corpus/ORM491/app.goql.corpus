@@ -4,4 +4,4 @@ entity Job {
   id: Int @primary;
 }
 
-query take_jobs() { from j in Job for update select distinct { j.id } }
+query take_jobs() { from j in Job lock j to delete select distinct { j.id } }

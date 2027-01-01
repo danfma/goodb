@@ -570,13 +570,15 @@ module.exports = grammar({
     ),
     page_bound: $ => choice($.number_literal, $.identifier),
 
-    // `for update [of a, b] [skip locked | nowait]` and the other strengths (059).
+    // `lock j.owner to keep [skip locked | nowait]`: one row, and what it is locked for (121).
     lock_clause: $ => prec.right(seq(
-      'for',
-      choice('update', seq('no', 'key', 'update'), 'share', seq('key', 'share')),
-      optional(seq('of', $.identifier, repeat(seq(',', $.identifier)))),
+      'lock',
+      alias($.locked_row, $.qualified_identifier),
+      'to',
+      choice('delete', 'update', 'read', 'keep'),
       optional(choice(seq('skip', 'locked'), 'nowait')),
     )),
+    locked_row: $ => seq($.identifier, repeat(seq('.', $.identifier))),
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).

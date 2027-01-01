@@ -1468,11 +1468,11 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": true,
-      "required": false,
+      "multiple": false,
+      "required": true,
       "types": [
         {
-          "type": "identifier",
+          "type": "qualified_identifier",
           "named": true
         }
       ]
@@ -3096,10 +3096,6 @@
     "named": false
   },
   {
-    "type": "for",
-    "named": false
-  },
-  {
     "type": "from",
     "named": false
   },
@@ -3148,15 +3144,15 @@
     "named": false
   },
   {
-    "type": "key",
-    "named": false
-  },
-  {
     "type": "left",
     "named": false
   },
   {
     "type": "let",
+    "named": false
+  },
+  {
+    "type": "lock",
     "named": false
   },
   {
@@ -3169,10 +3165,6 @@
   },
   {
     "type": "module",
-    "named": false
-  },
-  {
-    "type": "no",
     "named": false
   },
   {
@@ -3196,10 +3188,6 @@
     "named": true
   },
   {
-    "type": "of",
-    "named": false
-  },
-  {
     "type": "on",
     "named": false
   },
@@ -3221,6 +3209,10 @@
   },
   {
     "type": "pick",
+    "named": false
+  },
+  {
+    "type": "read",
     "named": false
   },
   {
@@ -3265,10 +3257,6 @@
   },
   {
     "type": "set",
-    "named": false
-  },
-  {
-    "type": "share",
     "named": false
   },
   {

@@ -337,7 +337,7 @@ public sealed class AggregateFunctionTests
 
         var inRowLock = Filled.Diagnostics(
             Schema,
-            "query q() { from c in Customer for update select { n = count(c.orders) } }"
+            "query q() { from c in Customer lock c to delete select { n = count(c.orders) } }"
         );
 
         var valueCollectionInMutation = Filled.Diagnostics(
@@ -347,7 +347,7 @@ public sealed class AggregateFunctionTests
 
         var valueCollectionInRowLock = Filled.Diagnostics(
             Schema,
-            "query q() { from p in Product where count(p.tags) > 0 for update select p }"
+            "query q() { from p in Product where count(p.tags) > 0 lock p to delete select p }"
         );
 
         await Assert.That(inCheck[0]).StartsWith("ORM612");

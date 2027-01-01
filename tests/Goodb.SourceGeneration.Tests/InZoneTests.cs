@@ -464,7 +464,7 @@ public sealed class InZoneTests
     // 'pick' and 'for' open a clause, so a list called 'zone' is read before them.
     [Test]
     [Arguments("order by s.id in zone pick 1 per s.tz select s")]
-    [Arguments("where s.id in zone for update select s")]
+    [Arguments("where s.id in zone lock s to delete select s")]
     public async Task A_list_called_zone_is_read_before_the_next_clause(string clauses)
     {
         var result = Run($"query read(zone: List<Int>) {{ from s in Sale {clauses} }}");

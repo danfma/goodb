@@ -57,6 +57,9 @@ public sealed partial class CompletionAcceptanceTests
         // What follows a '.' is offered whatever the argument takes. It was so before #423, whose schema only moved the
         // draw to this place.
         "ORM065 [Property time] tests/Goodb.Providers.ConformanceTests/schema/passes.goql 'datetime' takes a Date as its first argument, not a Time",
+        // A view calls no function with a body (103), and its query is offered them. It was so before 121, whose schemas
+        // only moved the draw to this place.
+        "ORM374 [Function store.midnight] tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql 'store.midnight' is not called in view 'Portion': its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view",
     ];
 
     private static readonly string[] AboutHowItIsUsed =
@@ -99,6 +102,11 @@ public sealed partial class CompletionAcceptanceTests
             "tests/Goodb.Providers.ConformanceTests/schema/passes.goql",
             "again = datetime((p.near in zone tz).date, (p.near in zone tz).time, tz)",
             "time"
+        ),
+        new(
+            "tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql",
+            "select { i.id; total; rest = total - i.id }",
+            "store.midnight"
         ),
     ];
 

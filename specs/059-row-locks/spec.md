@@ -2,6 +2,9 @@
 
 A query locks the rows that it reads, until its transaction ends. PostgreSQL only.
 
+> [121](../121-lock-for/spec.md) changed how a lock is written and which rows it may name. What is said here of sessions, pages
+> and SQLite holds.
+
 ```goql
 query take_jobs(count: Int) {
   from j in Job

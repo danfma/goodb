@@ -49,7 +49,7 @@ public sealed class PickTests
     [Arguments("order by a.title pick 1 per n", "ORM679")]
     [Arguments("order by a.title pick -1 per a.writer", "ORM068")]
     [Arguments("order by a.title pick t per a.writer", "ORM065")]
-    [Arguments("order by a.title pick 1 per a.writer for update", "ORM491")]
+    [Arguments("order by a.title pick 1 per a.writer lock a to delete", "ORM491")]
     public async Task What_it_cannot_honor_is_an_error(string clauses, string id)
     {
         var diagnostics = Diagnose(clauses);

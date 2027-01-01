@@ -391,7 +391,7 @@ public sealed class LineEndRulesTests
     [Arguments("query q() { from e in Item order by e.id let a = 1| take 5 select e }")]
     [Arguments("query q() { from e in Item let a = 1| join o in Item on o.id == a select e }")]
     [Arguments("query q() { from e in Item let a = 1| left join o in Item on o.id == a select e }")]
-    [Arguments("query q() { from e in Item let a = 1| for update select e }")]
+    [Arguments("query q() { from e in Item let a = 1| lock e to delete select e }")]
     [Arguments("query q() { from e in Item let a = 1| select { e.id; a } }")]
     [Arguments("query q() { let n = count(from e in Item let a = e.id| where a > 0)| select n }")]
     [Arguments("query q() { from e in Item let a = e.order| order by a select e }")]

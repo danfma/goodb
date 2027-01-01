@@ -243,7 +243,7 @@ internal static class GoodbCompletions
             ExpectedAtomicMode => UnitItems.AtomicModes(),
             ExpectedNull missing => RowMemberItems.Null(missing, subject),
             ExpectedRowLock words => RowLockItems.Words(words, subject),
-            ExpectedLockedRow row => RowLockItems.Rows(row),
+            ExpectedLockedRow row => RowLockItems.Rows(row, subject),
             ExpectedType type => TypeItems.At(type, subject),
             ExpectedBase bases => SchemaItems.Bases(bases, subject),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),

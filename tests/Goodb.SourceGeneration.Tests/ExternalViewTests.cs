@@ -97,7 +97,7 @@ public sealed class ExternalViewTests
     public async Task Its_rows_are_not_locked()
     {
         var said = UnitRun.Diagnostics(
-            $"{Revenue}\nquery q() {{ from r in Revenue for update select r }}"
+            $"{Revenue}\nquery q() {{ from r in Revenue lock r to delete select r }}"
         );
 
         await Assert.That(said.Single()).StartsWith("ORM491").And.Contains("'Revenue' is a view");

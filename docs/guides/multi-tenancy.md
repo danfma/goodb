@@ -295,7 +295,7 @@ query pending_messages(count: Int) {
   where m.sent == false
   order by m.id
   take count
-  for update skip locked
+  lock m to delete skip locked
   select m
 }
 ```
@@ -376,7 +376,7 @@ mutation forget_message(id: Uuid) {
 | The unit | The role needs |
 | --- | --- |
 | a query, `GetAsync` | `select` |
-| `for update`, `for share` and the other locks, on the tables that are locked | `select`, `update` |
+| `lock … to …`, on the tables that are locked | `select`, `update` |
 | `insert`, also with `else discard` or `else keep` | `insert`, `select` (the row is returned) |
 | `insert … else update` and `update … matched by … else insert` | `insert`, `select`, `update`, also when no row conflicts |
 | `update` | `update`, `select` (its `where` reads) |

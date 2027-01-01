@@ -143,8 +143,8 @@ internal sealed record Selection(
     /// <summary>Whether it reads collections or queries, which are read for the rows of the page only.</summary>
     public bool ReadsChildren { get; init; }
 
-    /// <summary>The lock on the rows (059), which goes to the block that chooses them.</summary>
-    public SqlRowLock? Lock { get; init; }
+    /// <summary>The locks on the rows (059, 121), which go to the block that chooses them.</summary>
+    public EquatableArray<SqlRowLock> Locks { get; init; }
 }
 
 /// <summary>Puts the stages of a query together as blocks, each the source of the next one (026).</summary>
@@ -302,7 +302,7 @@ internal sealed class QueryStages
             Take = Current.Take,
             Skip = Current.Skip,
             Distinct = selection.Distinct,
-            Lock = selection.Lock,
+            Locks = selection.Locks,
             // A row that a join gives twice has one place in the order of the source and two among the rows.
             IsOrderTotal = SourceOrder.Count > 0 && !InOrder.Any(x => x.MayRepeatRows),
         };
@@ -508,13 +508,21 @@ internal sealed class QueryStages
             Take = Current.Take,
             Skip = Current.Skip,
             // Here, so that the rows of the page are locked and no other.
-            Lock = selection.Lock,
+            Locks = selection.Locks,
         };
+
+        // What is read of a row that is locked comes from the page, as the lock found it: a join of its own would read it
+        // as it was when the statement started.
+        var locked = new HashSet<string>(selection.Locks.SelectMany(x => x.Aliases));
 
         var outer = new SelectBlock(from, [.. selection.Items])
         {
             // Last, as a late value can read the joins before it.
-            Joins = [.. Join(selection.Joins, Current.OrderJoins, late)],
+            Joins =
+            [
+                .. Join(selection.Joins, Current.OrderJoins, late)
+                    .Where(x => !locked.Contains(AliasOf(x))),
+            ],
             OrderBy = [.. order],
         };
 

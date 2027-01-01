@@ -931,15 +931,19 @@ Depois de `where`, um `update` aceita `order by`, `take` e `skip locked`, cada u
   sem chave primária (`ORM653`). Dentro de um binding de `with`, um `update` limitado sem `returning` liga a sua contagem `Int`; com
   `returning`, ele retorna uma lista e não pode ser ligado (`ORM045`), e com `take 1` e `returning one` liga esse valor.
 
-### Locks de linha em uma query (`for update`)
+### Locks de linha em uma query (`lock`)
 
 Quando o seu código precisa inspecionar ou trabalhar nas linhas bloqueadas **entre** lê-las e gravá-las dentro de uma transação, bloqueie as
 linhas em uma query. Só no PostgreSQL.
 
 <!-- example:goql
+entity Owner {
+  id: Long @primary;
+}
 entity Job {
   id: Long @primary;
   taken_on: DateTime?;
+  owner: Owner;
 }
 -->
 ```goql
@@ -948,25 +952,39 @@ query take_jobs(count: Int) {
   where j.taken_on is null
   order by j.id
   take count
-  for update skip locked
+  lock j to update skip locked
+  lock j.owner to keep skip locked
   select j
 }
 ```
 
-A cláusula fica depois de `take` e antes de `select`, uma vez em uma query. Ela é `for update`, `for no key update`, `for share` ou
-`for key share`, seguida de nada, `skip locked` ou `nowait`. As palavras dela não são reservadas: um membro ou um parâmetro pode se
-chamar `share` ou `of`.
+Cada linha `lock` bloqueia uma linha da tabela e diz para que ela serve. Elas ficam depois de `take` e antes de `select`, e cada uma
+termina com nada, `skip locked` ou `nowait`. As palavras delas não são reservadas: uma linha, um membro ou um parâmetro pode se chamar
+`lock` ou `keep`.
 
-| Força | Para |
-| --- | --- |
-| `for update` | Uma linha que será excluída, ou cuja chave vai mudar. Também faz esperar um insert de uma linha que a referencia. |
-| `for no key update` | Uma linha que será atualizada. Outros ainda podem inserir linhas que a referenciam. |
-| `for share` | Uma linha que não pode mudar enquanto é lida. Outros também podem lê-la com `for share`. |
-| `for key share` | Uma linha que precisa permanecer e manter a chave. Outros podem atualizar as demais colunas dela. |
+| Você vai | Escreva | Enquanto isso, outra transação | No PostgreSQL |
+| --- | --- | --- | --- |
+| Excluir a linha, ou mudar a chave dela | `to delete` | Não pode bloqueá-la nem gravá-la, nem inserir uma linha que a referencia. | `FOR UPDATE` |
+| Atualizar a linha | `to update` | Não pode gravá-la, mas insere linhas que a referenciam. | `FOR NO KEY UPDATE` |
+| Lê-la, e que ela fique como está | `to read` | Também a lê com `to read` ou `to keep`, e não pode gravá-la. | `FOR SHARE` |
+| Fazer com que ela permaneça, com a chave | `to keep` | Atualiza as demais colunas dela, e não pode excluí-la. | `FOR KEY SHARE` |
 
-**Quais linhas.** Só as da entidade do `from`. O que navegações e joins leem, e as coleções lidas ao lado de uma linha,
-não é bloqueado. `for update of a` bloqueia, em vez disso, a linha de um `join`, e `of c, w`, as de ambos. A linha de um `left join` não pode
-ser bloqueada (`ORM493`). Com `take` e coleções, as linhas da página são bloqueadas.
+Use o mais fraco que faz o trabalho. `to delete` em uma fila faz esperar todo insert que referencia um job e, em uma linha que muitas
+outras referenciam, como um dono, deixa rodar um worker por vez. Uma leitura simples não bloqueia nada e não espera por nenhum deles.
+
+**Quais linhas.** O alias do `from` ou de um `join`, ou um caminho de referências a partir de um deles, como `j.owner` ou `j.owner.team`.
+A linha de um caminho entra em um join só, também onde a query a lê. O que nenhum `lock` nomeia não é bloqueado: nem o que
+navegações, joins e coleções leem, nem a linha do `from`. Estes são recusados (`ORM493`):
+
+- A linha de um `left join` e uma referência opcional, que podem faltar. Bloqueie essa linha em uma query própria.
+- Uma linha bloqueada duas vezes, também quando um `lock` a nomeia pelo alias e o outro por um caminho.
+
+Com `take` e coleções, as linhas da página são bloqueadas.
+
+**Vários locks são mais caminhos para um deadlock.** Duas transações que bloqueiam as mesmas linhas em outra ordem esperam uma pela outra, e
+o PostgreSQL encerra uma delas (`40P01`). Bloqueie na mesma ordem em todo lugar, com o mesmo `order by`, ou escreva `skip locked` ou
+`nowait`, que não esperam. Para cada linha do resultado, os locks são feitos na ordem em que estão escritos: quando um deles pula a
+linha com `skip locked`, o que os anteriores bloquearam continua bloqueado até o fim da transação.
 
 **É necessária uma transação.** Fora de uma, o lock acabaria junto com a instrução, então o método lança
 `InvalidOperationException` antes de qualquer coisa ser enviada. O mesmo faz uma stream lida depois que a transação dela terminou. Uma
@@ -993,7 +1011,7 @@ await transaction.CommitAsync();
   e lê a linha como ela está nesse momento.
 - Uma coleção lida ao lado de uma linha bloqueada é lida como estava no início da instrução.
 - A role precisa do privilégio `UPDATE` e, com row level security, as linhas também precisam passar pelas policies de `update`; as
-  demais não são retornadas. `for share` e `for key share` pedem o mesmo.
+  demais não são retornadas. `to read` e `to keep` pedem o mesmo.
 
 **O SQLite** não tem lock de linha: o método lança `NotSupportedException` ali. Um projeto cujo `GoodbDatabases` é apenas
 `Sqlite` não compila (`ORM494`). Os pacotes que ele referencia não contam.

@@ -3257,85 +3257,39 @@
         "members": [
           {
             "type": "STRING",
-            "value": "for"
+            "value": "lock"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "locked_row"
+            },
+            "named": true,
+            "value": "qualified_identifier"
+          },
+          {
+            "type": "STRING",
+            "value": "to"
           },
           {
             "type": "CHOICE",
             "members": [
+              {
+                "type": "STRING",
+                "value": "delete"
+              },
               {
                 "type": "STRING",
                 "value": "update"
               },
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "no"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "key"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "update"
-                  }
-                ]
+                "type": "STRING",
+                "value": "read"
               },
               {
                 "type": "STRING",
-                "value": "share"
-              },
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "key"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "share"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "of"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "identifier"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SEQ",
-                      "members": [
-                        {
-                          "type": "STRING",
-                          "value": ","
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "identifier"
-                        }
-                      ]
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "BLANK"
+                "value": "keep"
               }
             ]
           },
@@ -3371,6 +3325,31 @@
           }
         ]
       }
+    },
+    "locked_row": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "identifier"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "."
+              },
+              {
+                "type": "SYMBOL",
+                "name": "identifier"
+              }
+            ]
+          }
+        }
+      ]
     },
     "select_clause": {
       "type": "SEQ",

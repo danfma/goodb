@@ -617,7 +617,7 @@ não ter nenhum. Uma é `else discard`. A outra é bloquear antes a linha do pai
 query lock_room(id: Uuid) {
   from r in Room
   where r.id == id
-  for update
+  lock r to delete
   select one r
 }
 ```

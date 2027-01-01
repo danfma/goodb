@@ -44,8 +44,8 @@ wait    := 'skip' 'locked' | 'nowait'
   to is joined once, also where the query reads it. In a page that is chosen in a block of its own (016 FR-021), what the
   query reads of a row that a path locks comes from that block, so it is read as it was locked.
 - **FR-003**: No row is locked twice (`ORM493`), also where one is named by the alias of a `join` and by a path: a `join` on the
-  key that a reference holds is the row of that reference. Two rows that only the data makes one are not told apart; PostgreSQL
-  takes the stronger lock.
+  key that a reference holds is the row of that reference, and one on the key of another row of its table is that row. Two
+  rows that only the data makes one are not told apart; PostgreSQL takes the stronger lock.
 - **FR-004**: A row that may be missing is not locked (`ORM493`): that of a `left join`, and what an optional reference leads to, or
   a path through one.
 - **FR-005**: `lock`, `to`, `delete`, `update`, `read` and `keep` are words only in the clause. A member, a parameter and a row may

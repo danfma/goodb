@@ -1,15 +1,23 @@
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>How strongly a row is locked, as PostgreSQL has it (059).</summary>
-internal enum RowLockStrength
+/// <summary>What a row is locked for (121), from the strongest lock of PostgreSQL to the weakest.</summary>
+internal enum RowLockPurpose
 {
+    /// <summary><c>FOR UPDATE</c>: the lock that a <c>delete</c> takes.</summary>
+    Delete,
+
+    /// <summary><c>FOR NO KEY UPDATE</c>: the lock that an <c>update</c> takes.</summary>
     Update,
-    NoKeyUpdate,
-    Share,
-    KeyShare,
+
+    /// <summary><c>FOR SHARE</c>: what was read stays as it is.</summary>
+    Read,
+
+    /// <summary><c>FOR KEY SHARE</c>: the lock that the insert of a row that refers to it takes.</summary>
+    Keep,
 }
 
 /// <summary>What a lock does with a row that another transaction holds (059).</summary>
@@ -20,16 +28,20 @@ internal enum RowLockWait
     NoWait,
 }
 
-/// <summary><c>for update</c>, or another strength, with what follows it (059).</summary>
-/// <param name="Strength">How strongly the rows are locked.</param>
-/// <param name="Of">The rows that <c>of</c> names; empty for the row of <c>from</c>.</param>
+/// <summary><c>lock j.owner to keep skip locked</c>: one row, what it is locked for and how it waits (121).</summary>
+/// <param name="Row">The row of <c>from</c> or of a <c>join</c>, then the references that lead to the one that is locked.</param>
+/// <param name="Purpose">What it is locked for.</param>
 /// <param name="Wait">What happens with a row that is held.</param>
-/// <param name="Written">The words of the strength, as <c>for update</c>.</param>
-/// <param name="Location">Where <c>for</c> is written.</param>
+/// <param name="Written">The clause without its wait, as <c>lock j.owner to keep</c>.</param>
+/// <param name="Location">Where <c>lock</c> is written.</param>
 internal sealed record LockClause(
-    RowLockStrength Strength,
-    EquatableArray<NameSegment> Of,
+    EquatableArray<NameSegment> Row,
+    RowLockPurpose Purpose,
     RowLockWait Wait,
     string Written,
     LocationInfo Location
-);
+)
+{
+    /// <summary>The row as it is written, as <c>j.owner</c>.</summary>
+    public string Path => string.Join(".", Row.Select(x => x.Text));
+}
