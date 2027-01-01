@@ -186,7 +186,9 @@ internal sealed class OneRowProof(
             }
             else if (compared is IsNullExpr { Negated: false } missing)
             {
-                _equalities.Add(new Equality(Bare(missing.Operand), new NullExpr(), of));
+                // A part of an optional reference is also missing where its column has a value and the reference is not
+                // there, so this says nothing of the column.
+                _equalities.Add(new Equality(missing.Operand, new NullExpr(), of));
             }
         }
     }

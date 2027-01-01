@@ -68,6 +68,19 @@ public sealed class OneRowTests
 
         entity Visit { page: String; at: Long }
 
+        entity Seat { room: Int; id: Int; rules { primary(room, id) } }
+
+        entity Desk {
+            id: Long @primary
+            room: Int
+            seat: Seat? by (room shared, id)
+            label: String?
+
+            rules {
+                unique(room, label, distinct_nulls: false)
+            }
+        }
+
         entity Guest { id: Uuid @primary; mail: String @postgres::column_type("citext") }
 
         @pure function folded(text: String): String @postgres::column_type("citext") = "folded"
@@ -102,6 +115,8 @@ public sealed class OneRowTests
     [Arguments("from b in Book where lower(b.title) + \"#\" == text select one b")]
     // Nulls that are one value.
     [Arguments("from b in Book where b.slot is null && b.edition == year select one b")]
+    [Arguments("from d in Desk where d.room == year && d.label is null select one d")]
+    [Arguments("from d in Desk where d.seat.room == year && d.label is null select one d")]
     // A page of one.
     [Arguments("from a in Author order by a.born take 1 select one a")]
     [Arguments("from a in Author order by a.born skip 2 take 1 select one a")]
@@ -247,6 +262,11 @@ public sealed class OneRowTests
     [Arguments(
         "from b in Book where slug(b.title, \"_\") == text select one b",
         "rows of 'Book'",
+        "compare a key"
+    )]
+    [Arguments(
+        "from d in Desk where d.seat.room is null && d.label is null select one d",
+        "rows of 'Desk'",
         "compare a key"
     )]
     [Arguments(
