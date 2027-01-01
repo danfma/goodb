@@ -697,7 +697,7 @@ public sealed class MemberConversionReplayTests
         "an index with a call"
     )]
     [Arguments(
-        "postgres::policy(room_code == session::code)",
+        "postgres::policy(room_code == session.code)",
         "create session code: String; ",
         "a policy"
     )]
