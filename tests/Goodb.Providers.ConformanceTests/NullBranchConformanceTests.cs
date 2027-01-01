@@ -24,6 +24,7 @@ public sealed class NullBranchConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
+
         await session.AddSample(
             1,
             "t",
@@ -53,12 +54,15 @@ public sealed class NullBranchConformanceTests
                 (kept.Text, kept.Code, kept.Letter, kept.Tiny, kept.Small, kept.Whole, kept.Large)
             )
             .IsEqualTo(("t", "c", 'a', (byte)2, (short)3, 4, 5L));
+
         await Assert
             .That((kept.Single, kept.Real, kept.Price, kept.Flag, kept.Token))
             .IsEqualTo((1.5f, 2.5d, 9.5m, true, Token));
+
         await Assert
             .That((kept.Instant, kept.Wall, kept.Day, kept.Hour))
             .IsEqualTo((Instant, Wall, Day, Hour));
+
         await Assert.That(kept.Document!.Replace(" ", string.Empty)).IsEqualTo(Document);
         await Assert.That(kept.Exact).IsEqualTo("[2]");
 
@@ -105,12 +109,15 @@ public sealed class NullBranchConformanceTests
                 (kept.Text, kept.Code, kept.Letter, kept.Tiny, kept.Small, kept.Whole, kept.Large)
             )
             .IsEqualTo(("t", "c", 'a', (byte)2, (short)3, 4, 5L));
+
         await Assert
             .That((kept.Single, kept.Real, kept.Price, kept.Flag, kept.Token))
             .IsEqualTo((1.5f, 2.5d, 9.5m, true, Token));
+
         await Assert
             .That((kept.Instant, kept.Wall, kept.Day, kept.Hour))
             .IsEqualTo((Instant, Wall, Day, Hour));
+
         await Assert.That(kept.Document!.Replace(" ", string.Empty)).IsEqualTo(Document);
         await Assert.That(kept.Exact).IsEqualTo("[2]");
 
@@ -139,6 +146,7 @@ public sealed class NullBranchConformanceTests
         await Assert
             .That((kept.Word, kept.Whole, (double?)kept.Price, kept.Chained))
             .IsEqualTo(("x", 5, null, null));
+
         await Assert
             .That((other.Word, other.Whole, (double?)other.Price, other.Chained))
             .IsEqualTo((null, null, 1.5d, 7));
@@ -160,6 +168,7 @@ public sealed class NullBranchConformanceTests
                 new DateTime?[] { At(10), null, At(5) },
                 TUnit.Assertions.Enums.CollectionOrdering.Matching
             );
+
         await Assert.That(rows.Select(x => x.Price).SequenceEqual([1.5m, 2.5m, null])).IsTrue();
         await Assert.That(rows.Select(x => x.Next).SequenceEqual([6, 7, null])).IsTrue();
         await Assert.That(rows.Select(x => x.Given).SequenceEqual(["g", "g", "g"])).IsTrue();
@@ -184,9 +193,11 @@ public sealed class NullBranchConformanceTests
         await Assert.That(rows.Select(x => x.Large).SequenceEqual([50L, 60L, 7L])).IsTrue();
         await Assert.That(rows.Select(x => x.More).SequenceEqual([6, 7, null])).IsTrue();
         await Assert.That(rows.Select(x => x.OrZero).SequenceEqual([5, 6, 0])).IsTrue();
+
         await Assert
             .That(rows.Select(x => x.IsFive).SequenceEqual(new bool?[] { true, false, null }))
             .IsTrue();
+
         await Assert.That(rows.Select(x => x.Text).SequenceEqual(["note: n", null, null])).IsTrue();
         await Assert.That(rows.Select(x => x.Size).SequenceEqual([4, 6, null])).IsTrue();
     }
@@ -202,14 +213,19 @@ public sealed class NullBranchConformanceTests
         await Assert
             .That((await session.ByWeight(true, 6)).Select(x => x.Id).SequenceEqual([2]))
             .IsTrue();
+
         await Assert.That(await session.ByWeight(false, 6)).IsEmpty();
+
         await Assert
             .That((await session.ByState(true)).Select(x => x.Id).SequenceEqual([2]))
             .IsTrue();
+
         await Assert.That(await session.ByState(false)).IsEmpty();
+
         await Assert
             .That((await session.ByCondition()).Select(x => x.Id).SequenceEqual([1]))
             .IsTrue();
+
         await Assert
             .That((await session.ByNoCondition()).Select(x => x.Id).SequenceEqual([3]))
             .IsTrue();
@@ -226,6 +242,7 @@ public sealed class NullBranchConformanceTests
         await Assert
             .That((await session.ByDue()).Select(x => x.Id).SequenceEqual([2, 3, 1]))
             .IsTrue();
+
         await Assert
             .That((await session.ByDueDescending(3)).Select(x => x.Id).SequenceEqual([1, 3, 2]))
             .IsTrue();
@@ -246,11 +263,13 @@ public sealed class NullBranchConformanceTests
                 groups.Select(x => (x.State, x.Tickets)).SequenceEqual([("Closed", 1), ("Open", 2)])
             )
             .IsTrue();
+
         await Assert.That(groups.Select(x => (int)x.Total).SequenceEqual([6, 5])).IsTrue();
 
         var one = (await session.Grouped(false)).Single();
 
         await Assert.That((one.State, (int)one.Total, one.Tickets)).IsEqualTo((null, 11, 3));
+
         await Assert
             .That(
                 (await session.DistinctStates())
@@ -259,6 +278,7 @@ public sealed class NullBranchConformanceTests
                     .SetEquals(["Open", "Closed", null])
             )
             .IsTrue();
+
         await Assert
             .That((await session.FirstOfEach()).Select(x => x.Id).Order().SequenceEqual([1, 2, 3]))
             .IsTrue();
@@ -285,6 +305,7 @@ public sealed class NullBranchConformanceTests
                     .SequenceEqual([1.5m, 2.5m, null, 8m, 8m, 8m])
             )
             .IsTrue();
+
         await Assert
             .That((await session.Combined(false, 8m)).Skip(3).All(x => x.Price is null))
             .IsTrue();

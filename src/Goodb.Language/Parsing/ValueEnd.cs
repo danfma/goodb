@@ -30,6 +30,9 @@ internal static class ValueEnd
                     ItemEnd.IsNewLine(At(tokens, position), next)
                     && ItemEnd.IsNewLine(next, At(tokens, position + 2))
                 ),
+            // What starts a value, and goes on with none, is of the next item on a new line (090).
+            TokenKind.LeftParen or TokenKind.Bang or TokenKind.Number or TokenKind.String =>
+                ItemEnd.IsNewLine(At(tokens, position), next),
             _ => false,
         };
     }

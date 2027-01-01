@@ -89,11 +89,7 @@ internal sealed partial class ScopeTypes
     }
 
     private SelectedMemberType Selected(string name, Expression value) =>
-        new(
-            name,
-            ValueTypeOf(value) is { } type ? GoodbType.From(type) : null,
-            value is NullExpression || IsNullable(value)
-        );
+        new(name, ValueTypeOf(value) is { } type ? GoodbType.From(type) : null, IsNullable(value));
 
     private static NameExpression MemberOfRow(QueryBlockModel query, string member) =>
         new(

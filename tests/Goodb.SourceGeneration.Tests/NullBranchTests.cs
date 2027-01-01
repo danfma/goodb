@@ -118,6 +118,73 @@ public sealed class NullBranchTests
         await Assert.That(UnitRun.Diagnostics(Mutation(assignment))).IsEmpty();
     }
 
+    // A new line ends the 'let' (090), whatever the next one starts with.
+    [Test]
+    [Arguments("(k ?? 0) + 1")]
+    [Arguments("1 + (k ?? 0)")]
+    [Arguments("\"n\" + text")]
+    [Arguments("!(keep)")]
+    [Arguments("k")]
+    public async Task A_line_ends_after_it(string result)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "function f(keep: Bool, v: Int, text: String) {\n  let k = keep ? v : null\n  "
+                + result
+                + "\n}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    // A missing key meets no row, and each call would insert one more.
+    [Test]
+    [Arguments("(keep ? text : null)")]
+    [Arguments("(keep ? text : null) + \"x\"")]
+    [Arguments("lower(keep ? text : null)")]
+    [Arguments("other ?? (keep ? text : null)")]
+    public async Task The_key_of_a_matched_by_refuses_it_under_an_operator_too(string key)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Label { id: Int @primary @generated; text: String? @unique; hits: Int }\n"
+                + "mutation m(keep: Bool, text: String, other: String?) { "
+                + $"update Label l matched by l.text == {key} {{ l.hits = 1 }} else insert {{ l.hits = 1 }} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains("a missing value meets no row");
+    }
+
+    [Test]
+    [Arguments("(keep ? 1 : null) * 2")]
+    [Arguments("-(keep ? 1 : null)")]
+    public async Task An_addition_refuses_it_under_an_operator_too(string value)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "mutation m(id: Uuid, keep: Bool) { update Article a where a.id == id set { a.rating += "
+                + value
+                + " } }"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains("only assigned with '='");
+    }
+
+    [Test]
+    public async Task The_key_of_an_item_takes_it_where_it_is_read_and_not_where_it_is_written()
+    {
+        const string box = "entity Box { id: Int @primary; labels: Map<String, String> }\n";
+
+        var read = UnitRun.Diagnostics(
+            box
+                + "query q(keep: Bool) { from b in Box select { n = b.labels[keep ? \"a\" : null] } }"
+        );
+        var written = UnitRun.Diagnostics(
+            box
+                + "mutation m(id: Int, keep: Bool) { update Box b where b.id == id set { b.labels[keep ? \"a\" : null] = \"x\" } }"
+        );
+
+        await Assert.That(read).IsEmpty();
+        await Assert.That(written.Single()).StartsWith("ORM065");
+    }
+
     [Test]
     public async Task A_required_member_refuses_what_is_computed_from_it()
     {

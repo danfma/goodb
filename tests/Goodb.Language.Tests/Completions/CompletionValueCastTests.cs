@@ -40,6 +40,7 @@ public sealed class CompletionValueCastTests
     [Arguments("(p.other ?? p.amount)", "Int")]
     [Arguments("(p.other ?? 0)", "Int")]
     [Arguments("(p.number > 0 ? 0 : p.amount)", "Int")]
+    [Arguments("(p.number > 0 ? null : p.amount)", "Int")]
     [Arguments("(p.other ?? p.count)", "Amount,Count,Decimal,Double,Long,String")]
     [Arguments("(p.amount + 1)", "Amount,Count,Decimal,Double,Long,String")]
     public async Task Offers_the_types_that_the_value_may_be_cast_to(string value, string types)
