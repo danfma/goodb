@@ -5,10 +5,10 @@
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the
-  `null`. The `CHECK` of the table refused every row of such a statement when it ran. Give every own part a value, or write
-  `b.seat = null`.
+  `null`. The `CHECK` of the table refused each row that was to hold it. Give every own part a value, or write `b.seat = null`. A
+  mutation that has such a half in one of its branches alone, as in `else update`, does not build any more either.
 - It is told in `insert`, `set`, `else update` and `update … matched by`, also of what `same` copies. Parts that are all `null`, a shared
-  part, a parameter that may be missing and a value with `??` are as before.
+  part, a value that may be missing and one with `??` are as before.
 
 ### Migrations — what leaves while an external key becomes wider keeps the type of its column (#389)
 

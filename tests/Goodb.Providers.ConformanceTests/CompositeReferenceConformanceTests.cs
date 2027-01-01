@@ -399,12 +399,11 @@ public sealed class CompositeReferenceConformanceTests
             ];
         });
 
-        string[] expected =
-        [
-            .. Enumerable.Repeat("refused by the check", 6),
-            .. Enumerable.Repeat("accepted", 4),
-            "1,2,3",
-        ];
+        var expected = Enumerable
+            .Repeat("refused by the check", 6)
+            .Concat(Enumerable.Repeat("accepted", 4))
+            .Append("1,2,3")
+            .ToArray();
 
         await Assert.That(string.Join("|", postgres)).IsEqualTo(string.Join("|", expected));
         await Assert.That(string.Join("|", sqlite)).IsEqualTo(string.Join("|", expected));

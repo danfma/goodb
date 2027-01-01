@@ -47,11 +47,16 @@ internal sealed class WrittenReferenceParts(string alias, UnitScope scope)
                 continue;
             }
 
+            var part = $"{alias}.{missing.WrittenTarget}";
+
+            var advice = missing.IsCopied
+                ? $"'same' copies that null, so give '{part}' a value too in the block of 'same'"
+                : $"give every own part a value, or write '{alias}.{missing.Column} = null'";
+
             scope.Report(
                 DiagnosticDescriptors.InvalidReferencePartAssignment,
                 missing.Value.Location,
-                $"'{missing.Column}' is there whole or not at all, and '{alias}.{missing.WrittenTarget}' is null beside the value of '{alias}.{present.WrittenTarget}'; "
-                    + $"give every own part a value, or write '{alias}.{missing.Column} = null'"
+                $"'{missing.Column}' is there whole or not at all, and '{part}' is null beside the value of '{alias}.{present.WrittenTarget}'; {advice}"
             );
         }
     }

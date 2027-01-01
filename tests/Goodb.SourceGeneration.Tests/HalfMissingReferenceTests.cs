@@ -110,7 +110,6 @@ public sealed class HalfMissingReferenceTests
         var at = source.IndexOf("null", Schema.Length, StringComparison.Ordinal);
 
         await Assert.That(errors[0].Location.SourceSpan.Start).IsBetween(at - 1, at);
-        await Assert.That(errors[0].GetMessage(null)).Contains("= null'");
     }
 
     [Test]
@@ -126,6 +125,67 @@ public sealed class HalfMissingReferenceTests
                 "'seat' is there whole or not at all, and 'b.seat.row' is null beside the value of 'b.seat.col'; "
                     + "give every own part a value, or write 'b.seat = null'"
             );
+    }
+
+    // The 'null' is right where it is written, so what helps is a value beside the one that overrides the copy.
+    [Test]
+    public async Task A_null_that_same_copies_beside_a_value_says_where_to_write_the_other()
+    {
+        var errors = ErrorsOf(
+            Unit(
+                "insert Booking b matched by b.id { b.id = id; b.floor = 1; b.number = 1; b.seat.row = null; b.seat.col = null } else update same { b.seat.col = 2 }"
+            )
+        );
+
+        await Assert
+            .That(errors.Single().GetMessage(null))
+            .IsEqualTo(
+                "'seat' is there whole or not at all, and 'b.seat.row' is null beside the value of 'b.seat.col'; "
+                    + "'same' copies that null, so give 'b.seat.row' a value too in the block of 'same'"
+            );
+    }
+
+    [Test]
+    [Arguments("{ b.seat.row = 1; b.seat.col = 2 }")]
+    [Arguments("{ b.seat = null }")]
+    public async Task What_the_message_advises_builds(string block)
+    {
+        var errors = ErrorsOf(
+            Unit(
+                $"insert Booking b matched by b.id {{ b.id = id; b.floor = 1; b.number = 1; b.seat.row = null; b.seat.col = null }} else update same {block}"
+            )
+        );
+
+        await Assert.That(errors).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_null_in_parentheses_is_no_value_of_the_language()
+    {
+        var errors = ErrorsOf(
+            Unit("update Booking b where b.id == id set { b.seat.row = (null); b.seat.col = 1 }")
+        );
+
+        await Assert
+            .That(errors.Single().GetMessage(null))
+            .Contains("'null' is a value only where one is assigned");
+    }
+
+    // The reader of the record is the one that refuses it: nothing else is said of the record, nor of who reads it.
+    [Test]
+    public async Task A_shared_part_in_a_record_is_told_once()
+    {
+        const string Keyed = """
+            record Wish { id: Int; desk: Desk by (floor shared, row, col) }
+
+            mutation m(wishes: List<Wish>) {
+              insert Booking b from w in wishes {
+                b.id = w.id; b.floor = w.id; b.number = 1; b.desk = w.desk
+              }
+            }
+            """;
+
+        await Assert.That(ErrorsOf(Schema + Keyed).Select(x => x.Id)).IsEquivalentTo(["ORM633"]);
     }
 
     [Test]
