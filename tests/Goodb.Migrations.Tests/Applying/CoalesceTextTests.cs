@@ -69,6 +69,8 @@ public sealed class CoalesceTextTests
     [Arguments("COALESCE(a, COALESCE(b, c) + 1)")]
     [Arguments("COALESCE(a, lower(COALESCE(b, c)))")]
     [Arguments("COALESCE(a, NULLIF(COALESCE(b, c), d))")]
+    [Arguments("COALESCE(a, \"f\"('x'::text)::varchar)")]
+    [Arguments("COALESCE(a, f ('x'::text)::varchar)")]
     [Arguments("'COALESCE(a, COALESCE(b, c))'")]
     [Arguments("\"COALESCE(a, COALESCE(b, c))\"")]
     [Arguments("x -- COALESCE(a, COALESCE(b, c))")]

@@ -114,7 +114,7 @@ internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDataba
                 );
             }
 
-            // What a person wrote is in what ran as it is: what is left out of the comparison cannot hide a change of it.
+            // What a person wrote is in what ran, in the form in which both are compared: what is left out of the comparison cannot hide a change of it.
             var isOfAnother = WrittenByAPerson(migration)
                 .Any(x => !record.Sql.Contains(x, StringComparison.Ordinal));
 

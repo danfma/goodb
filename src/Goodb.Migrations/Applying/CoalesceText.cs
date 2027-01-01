@@ -57,7 +57,7 @@ internal static class CoalesceText
         {
             var isInParentheses =
                 pieces[at].Text == "("
-                && (at == 0 || pieces[at - 1].Kind != SqlPieceKind.Word)
+                && !IsAfterAName(pieces, at)
                 && IsTextLiteral(pieces, at + 1)
                 && at + 5 < pieces.Count
                 && pieces[at + 5].Text == ")";
@@ -84,6 +84,11 @@ internal static class CoalesceText
 
         return written.ToString();
     }
+
+    // The parenthesis is then that of a call.
+    private static bool IsAfterAName(List<WrittenPiece> pieces, int at) =>
+        PreviousOf(pieces, at) is var previous and >= 0
+        && pieces[previous].Kind is (SqlPieceKind.Word or SqlPieceKind.QuotedName);
 
     private static bool IsTextLiteral(List<WrittenPiece> pieces, int at) =>
         at + 3 < pieces.Count

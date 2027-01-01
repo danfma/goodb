@@ -101,12 +101,12 @@ internal sealed class CheckSqlWriter
         var values = _dialect.ValuesOf(chain);
 
         return _dialect.Coalesced(
-            "COALESCE( " + string.Join(" , ", Met(values)) + " )",
+            "COALESCE( " + string.Join(" , ", WrittenSides(values)) + " )",
             chain.Type
         );
     }
 
-    private IEnumerable<string> Met(IReadOnlyList<SqlExpr> values)
+    private IEnumerable<string> WrittenSides(IReadOnlyList<SqlExpr> values)
     {
         if (values is [var value, var fallback])
         {

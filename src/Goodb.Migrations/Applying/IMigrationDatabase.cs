@@ -40,7 +40,8 @@ internal interface IMigrationDatabase
     string WithoutWhatRowsSay(string sql) => sql;
 
     /// <summary>
-    /// The SQL of a record with one <c>COALESCE</c> for a chain of <c>??</c>, whichever version of Goodb wrote it.
+    /// The SQL of a record with one <c>COALESCE</c> for a chain of <c>??</c>, whichever version of Goodb wrote it,
+    /// and with a literal converted once: the form in which two records are compared.
     /// </summary>
     string WithJoinedCoalesce(string sql);
 
