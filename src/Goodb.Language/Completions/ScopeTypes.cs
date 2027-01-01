@@ -378,11 +378,7 @@ internal sealed partial class ScopeTypes(
 
     private ReceiverType? OfPath(NameExpression path)
     {
-        var root = path.Segments[0].Text;
-
-        var type = scope.Names.LastOrDefault(x => x.Text == root) is { Text: not null } name
-            ? OfName(name)
-            : OfParameter(root);
+        var type = OfRoot(path.Segments[0].Text);
 
         foreach (var segment in path.Segments.Skip(1))
         {
@@ -391,6 +387,23 @@ internal sealed partial class ScopeTypes(
 
         return type;
     }
+
+    private ReceiverType? OfRoot(string root) =>
+        scope.Names.LastOrDefault(x => x.Text == root) is { Text: not null } name
+            ? OfName(name)
+            : OfParameter(root);
+
+    /// <summary>
+    /// What a path is where only the row itself is read, which holds of a reference the key that it refers by; null where
+    /// the path leaves the row.
+    /// </summary>
+    public ReceiverType? HeldAt(NameExpression path) =>
+        path
+            .Segments.Skip(1)
+            .Aggregate(
+                OfRoot(path.Segments[0].Text),
+                (held, x) => KeyTypeOf(MemberOf(held, x.Text), exposesKeyParts: true)
+            );
 
     public ReceiverType? OfName(ScopedName name) =>
         name.Origin switch

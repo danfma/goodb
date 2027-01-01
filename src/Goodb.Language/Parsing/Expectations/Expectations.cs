@@ -298,6 +298,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 
     /// <summary>The names that the list has, where the member would give its own to an item of it.</summary>
     public IReadOnlyCollection<string> Taken { get; init; } = [];
+
+    /// <summary>Whether only what the row itself holds goes on: the parts of the key of a reference (#418).</summary>
+    public bool IsOfTheRowAlone { get; init; }
 }
 
 /// <summary>
@@ -406,6 +409,9 @@ internal sealed record ExpressionPlace
 
     /// <summary>The names that the list has, where it is an item of it without a name of its own.</summary>
     public IReadOnlyCollection<string> TakenNames { get; init; } = [];
+
+    /// <summary>Whether it reads the row of a write, which holds of a reference its key alone (#418).</summary>
+    public bool ReadsTheRowAlone { get; init; }
 }
 
 /// <summary>A member of the row of a command, which a value is assigned to.</summary>

@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -25,7 +26,10 @@ internal sealed partial class UnitParser
 
         var row = Current;
 
-        if (ParseExpression() is not NameExpression path)
+        if (
+            ParseExpression(place: new ExpressionPlace { ReadsTheRowAlone = true })
+            is not NameExpression path
+        )
         {
             return null;
         }

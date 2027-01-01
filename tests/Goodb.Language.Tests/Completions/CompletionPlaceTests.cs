@@ -197,9 +197,15 @@ public sealed class CompletionPlaceTests
         );
         yield return (
             "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id; o.buyer.~ } }",
-            "name",
             "id",
-            "total"
+            "id",
+            "name,total"
+        );
+        yield return (
+            "mutation m() { delete Order o where o.id == 1 returning one o.buyer.~ }",
+            "id",
+            "id",
+            "name,total"
         );
         yield return (
             "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one o.~ }",
@@ -252,6 +258,36 @@ public sealed class CompletionPlaceTests
                 }
             }
         }
+    }
+
+    // #418: the row of a write holds of a reference the key that it refers by, and nothing beyond it.
+    [Test]
+    [Arguments("spot.|", "hall,row")]
+    [Arguments("spot.hall.|", "id")]
+    [Arguments("named.|", "code")]
+    [Arguments("named.code.|", "")]
+    [Arguments("spot.label.|", "")]
+    [Arguments("spot.hall.place.|", "")]
+    public async Task A_returning_goes_through_a_reference_to_the_parts_of_its_key(
+        string path,
+        string offered
+    )
+    {
+        const string halls = """
+            module shop
+
+            entity Town { id: Int @primary }
+            entity Hall { id: Int @primary; code: String @unique; place: Town }
+            entity Spot { hall: Hall; row: Int; label: String; rules { primary(hall, row) } }
+            entity Visit { id: Int @primary; spot: Spot?; named: Hall by (code) }
+            """;
+
+        var labels = Asked.Labels(
+            $"module shop\nmutation m() {{ delete Visit v where v.id == 1 returning {{ v.{path} }} }}",
+            halls
+        );
+
+        await Assert.That(string.Join(",", labels.Order())).IsEqualTo(offered);
     }
 
     // Feature 070: a mode is written with its quotes.

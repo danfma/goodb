@@ -2590,6 +2590,7 @@ internal sealed class ExpressionParser(
                         receiver is NameExpression path && StartsAt(path, _start)
                             ? Place.TakenNames
                             : [],
+                    IsOfTheRowAlone = Place.ReadsTheRowAlone,
                 }
         );
 

@@ -696,7 +696,7 @@ internal static class MutationPlanner
         }
     }
 
-    // What a binding holds, as GoodbQL names it.
+    // What a binding holds, as GoodbQL names it. One that holds no value was refused before the plan (ORM045).
     private static string TypeOfResult(
         CommandModel command,
         CatalogEntity root,
@@ -705,27 +705,10 @@ internal static class MutationPlanner
         NamingConvention convention
     )
     {
-        if (BoundValue.Of(command, root, module, entities, convention) is { } value)
-        {
-            return Optional(value.TypeName, value.IsNullable);
-        }
+        var value = BoundValue.Of(command, root, module, entities, convention)!;
 
-        if (command.Returning is not { Kind: ReturningKind.Projection } returning)
-        {
-            return root.Model.Name;
-        }
-
-        var members = returning.Members.Select(x =>
-        {
-            var member = root.Model.Properties.First(p => p.Name == x.Name);
-
-            return $"{x.Name}: {Optional(member.TypeName, member.IsNullable)}";
-        });
-
-        return "{ " + string.Join(", ", members) + " }";
+        return value.IsNullable ? value.TypeName + "?" : value.TypeName;
     }
-
-    private static string Optional(string type, bool isNullable) => isNullable ? type + "?" : type;
 
     // Where each 'with' is declared, which only an index of names asks. A name declared twice (ORM130) is planned too.
     private static Dictionary<string, LocationInfo>? BindingLocationsOf(

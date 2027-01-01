@@ -293,6 +293,16 @@ internal static class GoodbCompletions
     )
     {
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (expected.IsOfTheRowAlone)
+        {
+            return
+                expected.Receiver is NameExpression held
+                && types.HeldAt(held) is ReceiverType.OfKey key
+                ? MemberItems.Of(key, subject)
+                : [];
+        }
+
         var receiver = types.Of(expected.Receiver);
 
         if (
