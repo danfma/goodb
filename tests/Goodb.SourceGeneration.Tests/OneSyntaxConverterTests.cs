@@ -651,6 +651,30 @@ public sealed class OneSyntaxConverterTests
     // An expression alone may be of C#, a message is no code, and another text may have the function.
     [Arguments("\"value.Trim() == other\"", "may be no GoodbQL")]
     [Arguments("\"'session::x' has no value\"", "may be no GoodbQL")]
+    // A message, a label, a key of a cache, a regular expression and the text of a log (#407).
+    [Arguments("$\"session:: no where, {n}\"", "may be no GoodbQL")]
+    [Arguments("\"session:: where\"", "may be no GoodbQL")]
+    [Arguments("\"where session:: first\"", "may be no GoodbQL")]
+    [Arguments("$\"session::{id}\"", "may be no GoodbQL")]
+    [Arguments("\"session::user\"", "may be no GoodbQL")]
+    [Arguments("\"session::user::42\"", "may be no GoodbQL")]
+    [Arguments("\"<b>session::user</b>\"", "may be no GoodbQL")]
+    [Arguments("\"std:: now() is late\"", "may be no GoodbQL")]
+    [Arguments("\"session::tenant is required\"", "may be no GoodbQL")]
+    [Arguments("\"Set session::tenant.\"", "may be no GoodbQL")]
+    [Arguments("\"No session::tenant for {Name}\"", "may be no GoodbQL")]
+    [Arguments("\"Removed from cart in session::store\"", "may be no GoodbQL")]
+    [Arguments("\"from cart in progress: session::store\"", "may be no GoodbQL")]
+    [Arguments("\"query failed (session::store)\"", "may be no GoodbQL")]
+    [Arguments("\"query failed {Reason} session::store\"", "may be no GoodbQL")]
+    [Arguments("@\"^session::tenant$\"", "may be no GoodbQL")]
+    [Arguments("@\"session::tenant == \\w+\"", "may be no GoodbQL")]
+    [Arguments("\"value.Trim() when empty\"", "may be no GoodbQL")]
+    [Arguments("\"value.Trim() is not set\"", "may be no GoodbQL")]
+    [Arguments("\"value.Trim() is null\"", "may be no GoodbQL")]
+    [Arguments("\"order value.Trim()\"", "may be no GoodbQL")]
+    [Arguments("\"set value.Trim() first\"", "may be no GoodbQL")]
+    [Arguments("\"where value.Trim() fails\"", "may be no GoodbQL")]
     [Arguments("\"where b.title.Contains(x)\"", "it is not known whether '.Contains'")]
     [Arguments(
         "\"function lower(value: String): String = \\\"f\\\"\", \"from b in Book where b.title.ToLower() == x select b\"",
@@ -670,6 +694,32 @@ public sealed class OneSyntaxConverterTests
         await Assert.That(output).Contains("Cases.cs:1: left as it was");
         await Assert.That(output).Contains(reason);
         await Assert.That(File.ReadAllText(file)).IsEqualTo(text);
+    }
+
+    [Test]
+    [Arguments("\"b.code == session::tenant\"")]
+    [Arguments("$\"b.code == session::{name}\"")]
+    [Arguments("\"b.code = session::tenant\"")]
+    [Arguments("\"b.code += session::tenant\"")]
+    [Arguments("\"b.at in zone session::zone\"")]
+    [Arguments("\"lower(session::tenant)\"")]
+    [Arguments("\"@default(session::tenant)\"")]
+    [Arguments("\"where session::tenant is not null\"")]
+    [Arguments("\"let t = session::tenant\"")]
+    [Arguments("\"from b in Book where b.code == session::tenant select b\"")]
+    [Arguments("\"query q { from b in Book where b.code == session::tenant select b }\"")]
+    public async Task Rewrites_a_session_value_where_a_text_of_CSharp_reads_as_GoodbQL(
+        string literal
+    )
+    {
+        using var folder = new Folder();
+        var file = folder.Write("Cases.cs", $"[Arguments({literal})]\n");
+
+        await Assert.That(folder.Convert().ExitCode).IsEqualTo(0);
+
+        await Assert
+            .That(File.ReadAllText(file))
+            .IsEqualTo($"[Arguments({literal.Replace("session::", "session.")})]\n");
     }
 
     [Test]

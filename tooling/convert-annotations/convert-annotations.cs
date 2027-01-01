@@ -16913,7 +16913,11 @@ internal static class OneSyntaxFile
     {
         var around = DeclaredSchema.OfTexts(CSharpFile.TextsOf(text));
 
-        return CSharpFile.ConvertCalls(text, notes, (x, found) => PieceEdits(x, found, around));
+        return CSharpFile.ConvertCalls(
+            text,
+            notes,
+            (x, found) => PieceEdits(x, found, around, PieceSource.CSharpString)
+        );
     }
 
     private static string ConvertMarkdown(string text, List<Note> notes)
@@ -16923,7 +16927,8 @@ internal static class OneSyntaxFile
         string Whole(string x, List<Note> found) =>
             Edit.Apply(x, OneSyntaxRewriter.Edits(x, found, DeclaredSchema.Of(x, around)));
 
-        string Piece(string x, List<Note> found) => Edit.Apply(x, PieceEdits(x, found, around));
+        string Piece(string x, List<Note> found) =>
+            Edit.Apply(x, PieceEdits(x, found, around, PieceSource.CodeSpan));
 
         var mode = new ConversionMode(
             IncludesMigrations: true,
@@ -16931,7 +16936,12 @@ internal static class OneSyntaxFile
             (x, found, _, _) => Whole(x, found),
             Piece,
             Piece,
-            (x, found, _) => CSharpFile.ConvertCalls(x, found, (y, z) => PieceEdits(y, z, around))
+            (x, found, _) =>
+                CSharpFile.ConvertCalls(
+                    x,
+                    found,
+                    (y, z) => PieceEdits(y, z, around, PieceSource.CSharpString)
+                )
         )
         {
             ReadsProse = true,
@@ -16975,7 +16985,12 @@ internal static class OneSyntaxFile
     }
 
     // A text that may be no GoodbQL at all: a message, or C# that has methods of the same names.
-    private static List<Edit> PieceEdits(string text, List<Note> notes, DeclaredSchema around)
+    private static List<Edit> PieceEdits(
+        string text,
+        List<Note> notes,
+        DeclaredSchema around,
+        PieceSource source
+    )
     {
         if (!MayHoldOldForms(text))
         {
@@ -16990,7 +17005,7 @@ internal static class OneSyntaxFile
             return [];
         }
 
-        var reading = PieceReading.Of(text);
+        var reading = PieceReading.Of(text, source);
 
         if (reading == PieceKind.Goodbql)
         {
@@ -16999,7 +17014,7 @@ internal static class OneSyntaxFile
             return edits;
         }
 
-        var hasOwnForms = PieceReading.HasFormsOfGoodbqlAlone(text);
+        var hasOwnForms = PieceReading.MentionsSessionValueOrClock(text);
 
         // What C# writes has the methods of C#, and nothing to say about them.
         if (reading == PieceKind.Doubtful || hasOwnForms)
@@ -17027,6 +17042,15 @@ internal enum PieceKind
 
     /// <summary>C#, or a sentence.</summary>
     Other,
+}
+
+/// <summary>Where a text that may be no GoodbQL stands.</summary>
+internal enum PieceSource
+{
+    CSharpString,
+
+    /// <summary>In a page, where <c>session::x</c> alone is GoodbQL.</summary>
+    CodeSpan,
 }
 
 /// <summary>What the text of a C# string or of a code span is.</summary>
@@ -17113,21 +17137,13 @@ internal static class PieceReading
         "zone",
     };
 
-    private static readonly HashSet<string> FirstWords = new(StringComparer.Ordinal)
+    /// <summary>What it is, where a form of GoodbQL alone does not settle it: a label or a message may have one too (#407).</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="source">Where it stands.</param>
+    public static PieceKind Of(string text, PieceSource source)
     {
-        "where",
-        "select",
-        "let",
-        "order",
-        "set",
-        "join",
-        "group",
-        "returning",
-    };
-
-    public static PieceKind Of(string text)
-    {
-        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var blanked = SqlBlocks.Blanked(text);
+        var code = new GoqlCode(blanked);
 
         if (IsCSharp(code))
         {
@@ -17139,13 +17155,23 @@ internal static class PieceReading
             return PieceKind.Goodbql;
         }
 
-        return IsProse(code) ? PieceKind.Other
-            : HasFormsOfGoodbqlAlone(text) || HasWordsOfAClause(code) ? PieceKind.Goodbql
+        if (IsProse(code))
+        {
+            return PieceKind.Other;
+        }
+
+        if (ReadsAsASentence(blanked, code) || HasLoosePrefix(code))
+        {
+            return PieceKind.Doubtful;
+        }
+
+        return HasWordsOfAClause(code) || HasFormInAnExpression(code, source)
+            ? PieceKind.Goodbql
             : PieceKind.Doubtful;
     }
 
-    /// <summary>Whether it has <c>session::x</c> or <c>std::now()</c>, which nothing but GoodbQL writes.</summary>
-    public static bool HasFormsOfGoodbqlAlone(string text)
+    /// <summary>Whether it has <c>session::x</c> or <c>std::now()</c>, which are worth a word also where the text is left.</summary>
+    public static bool MentionsSessionValueOrClock(string text)
     {
         var code = new GoqlCode(SqlBlocks.Blanked(text));
 
@@ -17153,6 +17179,71 @@ internal static class PieceReading
             .Range(0, code.Count)
             .Any(i => OldCalls.IsSessionValue(code, i) || OldCalls.IsClock(code, i));
     }
+
+    // Written in one piece. 'std::now()' is of GoodbQL alone; "session::user" and "session::{id}" are a label or the key of a
+    // cache as well, so in C# something has to make an expression of them.
+    private static bool HasFormInAnExpression(GoqlCode code, PieceSource source) =>
+        Enumerable
+            .Range(0, code.Count)
+            .Any(i =>
+                (OldCalls.IsClock(code, i) && IsTight(code, i, i + 2))
+                || (
+                    OldCalls.IsSessionValue(code, i)
+                    && IsTight(code, i, i + 2)
+                    && !code.Is(i + 3, "::")
+                    && (
+                        source == PieceSource.CodeSpan
+                        || HasOperator(code)
+                        || IsGivenToACall(code, i)
+                    )
+                )
+            );
+
+    private static bool IsTight(GoqlCode code, int first, int last) =>
+        Enumerable.Range(first, last - first).All(i => code[i].End == code[i + 1].Start);
+
+    // 'session:: first', whose name does not stand right after it, as in a message.
+    private static bool HasLoosePrefix(GoqlCode code) =>
+        Enumerable
+            .Range(0, code.Count)
+            .Any(i =>
+                (code.Is(i, "session") || code.Is(i, "std"))
+                && code.Is(i + 1, "::")
+                && !(code.Word(i + 2) && IsTight(code, i, i + 2))
+            );
+
+    // Each stands apart from what is before it, as the '<' of a tag does not.
+    private static bool HasOperator(GoqlCode code) =>
+        Enumerable
+            .Range(1, Math.Max(code.Count - 1, 0))
+            .Any(i =>
+                code[i - 1].End < code[i].Start
+                && (
+                    code.Is(i, "==")
+                    || code.Is(i, "!=")
+                    || code.Is(i, "<")
+                    || code.Is(i, ">")
+                    || code.Is(i, "<=")
+                    || code.Is(i, ">=")
+                    || code.Is(i, "&&")
+                    || code.Is(i, "||")
+                    || (code.Is(i, "?") && code.Is(i + 1, "?"))
+                    || ((code.Is(i, "+") || code.Is(i, "-")) && code.Is(i + 1, "="))
+                    || (code.Is(i - 1, "in") && code.Is(i, "zone"))
+                    || (code.Is(i, "=") && code.Word(i - 1) && code.Is(i - 2, "."))
+                )
+            );
+
+    // 'lower(session::x)' and '@default(session::x)', with the name right before the parenthesis.
+    private static bool IsGivenToACall(GoqlCode code, int form) =>
+        Enumerable
+            .Range(1, Math.Max(form - 1, 0))
+            .Any(i =>
+                code.Is(i, "(")
+                && code.Word(i - 1)
+                && code[i - 1].End == code[i].Start
+                && code.ClosingOf(i) > form
+            );
 
     private static bool IsCSharp(GoqlCode code) =>
         Enumerable
@@ -17184,16 +17275,14 @@ internal static class PieceReading
             var isUnit =
                 (code.Is(i, "query") || code.Is(i, "mutation"))
                 && code.Word(i + 1)
-                && (code.Is(i + 2, "(") || code.Is(i + 2, "{"));
-
-            var isRow =
-                (code.Is(i, "from") || code.Is(i, "join"))
-                && code.Word(i + 1)
-                && code.Is(i + 2, "in");
+                && (
+                    (code.Is(i + 2, "(") && code[i + 1].End == code[i + 2].Start)
+                    || (code.Is(i + 2, "{") && !IsPlaceholder(code, i + 2))
+                );
 
             if (
                 isUnit
-                || isRow
+                || IsRow(code, i)
                 || WrittenRow.At(code, i) is not null
                 || code.TryReadEntityHeader(i, string.Empty) is not null
                 || code.TryReadAlterEntityHeader(i, string.Empty) is not null
@@ -17206,17 +17295,82 @@ internal static class PieceReading
         return false;
     }
 
+    // The '{Name}' and the '{0}' of the text of a log.
+    private static bool IsPlaceholder(GoqlCode code, int open) =>
+        code.Is(open + 2, "}")
+        && code[open].End == code[open + 1].Start
+        && code[open + 1].End == code[open + 2].Start;
+
+    // 'from x in y', and not a sentence that has these words: no other name stands right before or right after it.
+    private static bool IsRow(GoqlCode code, int i)
+    {
+        if (
+            !(code.Is(i, "from") || code.Is(i, "join"))
+            || !code.Word(i + 1)
+            || !code.Is(i + 2, "in")
+            || IsNameOnLineOf(code, i - 1, i)
+        )
+        {
+            return false;
+        }
+
+        if (!code.Word(i + 3))
+        {
+            return true;
+        }
+
+        var (_, _, after) = code.ReadQualifiedName(i + 3, null);
+
+        return !IsNameOnLineOf(code, after, after) && !code.Is(after, ":");
+    }
+
+    // Whether the token is a word that the language does not have, and 'later' goes on with its line.
+    private static bool IsNameOnLineOf(GoqlCode code, int i, int later) =>
+        code.Word(i) && !Words.Contains(code[i].Value) && !code.StartsLine(later);
+
     private static bool HasWordsOfAClause(GoqlCode code) =>
         code.Count > 0
-        && (
-            (code.Word(0) && FirstWords.Contains(code[0].Value) && !code.Is(1, "."))
-            || Enumerable
-                .Range(1, code.Count - 1)
-                .Any(i =>
-                    (code.Is(i, "is") && (code.Is(i + 1, "null") || code.Is(i + 1, "not")))
-                    || (code.Is(i, "when") && code.Word(i + 1))
+        && code.Word(0)
+        && code[0].Value switch
+        {
+            "where" or "select" or "returning" => !code.Is(1, "."),
+            "order" => code.Is(1, "by"),
+            "set" => code.Is(1, "{"),
+            "let" => code.Is(2, "="),
+            "group" => code.Is(2, "by"),
+            _ => false,
+        };
+
+    // What no text of GoodbQL has: the end of a sentence, a word after a value, 'is' before anything but 'null', and
+    // what a regular expression or a path is made of.
+    private static bool ReadsAsASentence(string text, GoqlCode code)
+    {
+        if (text.TrimEnd() is [.., '.' or '!' or '?' or ':' or '\u2026'])
+        {
+            return true;
+        }
+
+        return Enumerable
+            .Range(0, code.Count)
+            .Any(i =>
+                code.Is(i, "\\")
+                || code.Is(i, "$")
+                || code.Is(i, "^")
+                || (
+                    code.Is(i, ".")
+                    && i + 1 < code.Count
+                    && code[i].End < code[i + 1].Start
+                    && !code.StartsLine(i + 1)
                 )
-        );
+                || (
+                    code.Is(i, "is")
+                    && !code.Is(i - 1, ".")
+                    && !code.Is(i + 1, "null")
+                    && !(code.Is(i + 1, "not") && code.Is(i + 2, "null"))
+                )
+                || (code.Is(i - 1, ")") && IsNameOnLineOf(code, i, i) && !code.Is(i + 1, ":"))
+            );
+    }
 
     // Two words in a row that the language does not have, or the quotes around a word that a message has.
     private static bool IsProse(GoqlCode code) =>

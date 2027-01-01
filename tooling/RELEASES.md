@@ -69,6 +69,14 @@
   again. Of a view that lacks a column it says both ways where the types were not compared, as in `apply`.
 - The advice of `ORM699` for a view that is materialized in the database alone says it of the grants too. SQLite has no grants, and its message is the same.
 
+### Converter — a text of C# is changed only where it reads as GoodbQL (#407)
+
+- `$"session:: no where, {n}"` became `$"session.no where, {n}"`. `session::` and `std::` count only right before a name now, and `session::x` in C# only with
+  something that makes an expression of it: an operator, a call, or a clause. `"session::user"` and `$"session::{id}"` alone may be a label or the key of a cache.
+- A sentence with `from … in …`, `query failed (…)`, `is required` or `when empty`, the text of a log with `{Name}` and a regular expression are no longer
+  taken for GoodbQL. A value alone with `is null` may be C#.
+- What is in doubt is listed with its line, and left. So a run may list more texts than before: write those that are GoodbQL by hand.
+
 ### Language — a computed value after `returning` is told as one (#407)
 
 - `returning lower(k.email)` said that the alias `lower` is not declared (`ORM022`), and `returning k.paid + 1` was a syntax error alone. A call, an
