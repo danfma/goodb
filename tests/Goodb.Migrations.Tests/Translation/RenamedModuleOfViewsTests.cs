@@ -19,7 +19,7 @@ public sealed class RenamedModuleOfViewsTests
     private const string Modules = """
         create module sales
         create entity Shop { id: Int @primary }
-        create module sales_archive
+        create module sales_archive @schema("archive")
         create entity Sale { id: Int @primary; amount: Int }
         create view Large {
           from s in Sale
@@ -39,13 +39,10 @@ public sealed class RenamedModuleOfViewsTests
     [Test]
     public async Task A_view_of_the_module_is_followed()
     {
-        var statements = StatementsOfTheLast(
-            Modules,
-            "rename module sales_archive to past",
-            "drop view past.Large"
-        );
+        // Its database schema stays, and with it the text of the view: one that was not followed would be made again.
+        var statements = StatementsOfTheLast(Modules, "rename module sales_archive to past");
 
-        await Assert.That(statements).Contains("DROP VIEW");
+        await Assert.That(statements).DoesNotContain("VIEW");
     }
 
     private static string StatementsOfTheLast(params string[] texts)

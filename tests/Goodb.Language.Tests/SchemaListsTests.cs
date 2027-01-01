@@ -50,6 +50,58 @@ public sealed class SchemaListsTests
         await Assert.That(Names(schema.Reachable)).IsEqualTo("Account Named User");
     }
 
+    [Test]
+    public async Task A_reference_finds_the_entity_and_not_the_view_of_its_name_in_another_module()
+    {
+        var said = Problems(
+            "module a\nexternal view Shop { total: Decimal }",
+            """
+            module b
+
+            entity Shop { id: Int @primary }
+
+            entity Sale { id: Int @primary; shop: Shop }
+
+            query of_shop(shop: Shop) { from s in Sale where s.shop == shop select s }
+            """
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_is_said_of_a_reference_to_an_external_view_is_the_same_whatever_reads_it()
+    {
+        var said = Problems(
+            "module a\nexternal view Revenue { total: Decimal }",
+            """
+            module b
+
+            entity Sale { id: Int @primary; revenue: a.Revenue }
+
+            query all() { from s in Sale select s }
+
+            view Kept {
+              from s in Sale
+              select { s.id; s.revenue }
+            }
+            """
+        );
+
+        await Assert.That(said).IsEqualTo("ORM689 ORM098");
+    }
+
+    private static string Problems(params string[] texts) =>
+        string.Join(
+            " ",
+            ProjectCheck
+                .Run(
+                    [.. texts.Select((x, i) => new ProjectFile($"schema/{i}.goql", x))],
+                    new ProjectSettings("", "", NamingConvention.SnakeCase, default)
+                )
+                .Diagnostics.Select(x => x.Descriptor.Id)
+        );
+
     private static SchemaModel Read() =>
         ProjectCheck
             .Run(

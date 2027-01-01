@@ -70,10 +70,10 @@ internal sealed class ExternalDeclarations
             .ToHashSet();
 
         // By the names that they have where the run stops, which a later file may change.
-        var made = ViewsLeftBy(steps).Select(x => x.ToString()).ToHashSet();
+        var made = ViewsLeftBy(steps);
 
         var madeHere = LeftBy(stop)
-            .Where(x => made.Contains(x.Table.Declared.Entity!))
+            .Where(x => made.Any(view => view.IsEntityOf(x.Table)))
             .Select(x => x.Table.Id)
             .ToHashSet();
 

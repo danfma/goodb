@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Views;
 
 /// <summary>
 /// The entities of a project with its views, each with the members that its query selects (099): what units are planned
-/// over. Apart from <see cref="ProjectEntities"/>, as a query is planned over the entities, which know nothing of queries.
+/// over. Apart from <see cref="ProjectEntities"/>, which keeps what was found of the views and plans no query itself.
 /// </summary>
 internal static class EntitiesWithViews
 {
@@ -39,7 +39,7 @@ internal static class EntitiesWithViews
         CancellationToken cancellationToken = default
     )
     {
-        List<SchemaModel> files = [.. schemas];
+        var files = schemas.ToList();
         var entities = ProjectEntities.Gathered(files, settings, defaultFunctions, names, withheld);
 
         var declared = files

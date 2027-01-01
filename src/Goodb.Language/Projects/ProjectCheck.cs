@@ -95,6 +95,7 @@ internal static class ProjectCheck
             settings.Naming,
             settings.Database
         );
+
         var entities = EntitiesWithViews.Of(
             declared,
             settings,

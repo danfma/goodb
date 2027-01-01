@@ -23,11 +23,19 @@ internal readonly record struct ViewName
     public ViewName After(RenameModule rename) =>
         Module == rename.From.Name ? new ViewName(rename.To.Name, Name) : this;
 
-    /// <summary>As <c>module.View</c>.</summary>
-    public override string ToString() => $"{Module}.{Name}";
+    /// <summary>Whether a table says that it is of this name (<c>CreateTableStatement.Entity</c>), as an external one does.</summary>
+    public bool IsEntityOf(PhysicalTable table) => table.Declared.Entity == $"{Module}.{Name}";
 
     /// <param name="view">The name in a statement of the replay, which has its module.</param>
-    public static ViewName Of(DeclarationName view) => new(view.Module!, view.Name);
+    public static ViewName Of(DeclarationName view) => From(view.Module, view.Name);
 
-    public static ViewName Of(ResolvedView view) => new(view.Module, view.Model.Name);
+    public static ViewName Of(ResolvedView view) => From(view.Module, view.Model.Name);
+
+    private static ViewName From(string? module, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(module);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        return new ViewName(module, name);
+    }
 }
