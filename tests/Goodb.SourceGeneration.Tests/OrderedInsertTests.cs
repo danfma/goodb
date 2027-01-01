@@ -232,9 +232,11 @@ public sealed class OrderedInsertTests
         "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } order by row returning s }"
     )]
     [Arguments(
-        "mutation put(id: Long, label: String) { update Step s where s.id == id set { s.label = label } returning s order by s }"
+        "mutation put(id: Long, label: String) { update Step s where s.id == id set { s.label = label } returning one s order by s }"
     )]
-    [Arguments("mutation drop(id: Long) { delete Step s where s.id == id returning s order by s }")]
+    [Arguments(
+        "mutation drop(id: Long) { delete Step s where s.id == id returning one s order by s }"
+    )]
     public async Task ORM579_refuses_order_by_without_list_insert_and_returning(string unit)
     {
         var ids = Filled.Diagnostics(Schema, unit).Select(CodeOf).ToList();

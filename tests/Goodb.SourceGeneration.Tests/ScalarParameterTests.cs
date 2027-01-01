@@ -43,7 +43,7 @@ public sealed class ScalarParameterTests
         stream query page(rank: Rank) { from a in Account order by a.id take rank select a }
 
         mutation retag(id: AccountId, tags: List<Name>) {
-          update Account a where a.id == id set { a.tags = tags } returning a
+          update Account a where a.id == id set { a.tags = tags } returning one a
         }
         """;
 

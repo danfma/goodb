@@ -101,7 +101,7 @@ public sealed class RefusedQueryTests
         $"update Holder h matched by h.id == {Query} {{ h.count = 1 }} else insert {{ h.name = \"a\"; h.count = 1 }}"
     )]
     [Arguments(
-        $"with x = ({Update}h.name = {Query} }} returning h.id); delete Holder k where k.id == x"
+        $"with x = ({Update}h.name = {Query} }} returning one h.id); delete Holder k where k.id == x"
     )]
     [Arguments($"atomic {{ {Update}h.name = {Query} }} }}")]
     [Arguments($"update Holder h where h.name == {Query} && h.id == 1 set {{ h.count = 1 }}")]

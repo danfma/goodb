@@ -47,8 +47,11 @@ public sealed class CollectionTableDiagnosticsTests
         "insert Product p matched by p.id { p.id = id; p.name = text; p.tags = set } else discard",
         "matched by"
     )]
-    [Arguments("update Product p where p.id == id set { p.name = text } returning p.tags", "tags")]
-    [Arguments("delete Product p where p.id == id returning p.tags", "tags")]
+    [Arguments(
+        "update Product p where p.id == id set { p.name = text } returning one p.tags",
+        "tags"
+    )]
+    [Arguments("delete Product p where p.id == id returning one p.tags", "tags")]
     public async Task A_write_that_cannot_be_is_refused(string statement, string said)
     {
         var diagnostics = Filled.Diagnostics(
@@ -374,11 +377,11 @@ public sealed class CollectionTableDiagnosticsTests
             }
             mutation replace(id: Long, titles: Map<String, String>, marks: Set<LocalDateTime>, steps: List<String>) {
               update Product p where p.id == id set { p.titles = titles; p.marks = marks; p.steps = steps }
-              returning p
+              returning one p
             }
             mutation push(id: Long, class: Set<String>) {
               update Product p where p.id == id set { p.tags += class; p.name = "n" }
-              returning p.name
+              returning one p.name
             }
             mutation copy(shop: Int, code: String, labels: Set<String>, id: Long, name: String) {
               with bay = (insert Bay b { b.shop = shop; b.code = code; b.labels = labels })

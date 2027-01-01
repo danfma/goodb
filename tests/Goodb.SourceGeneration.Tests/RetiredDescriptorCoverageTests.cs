@@ -112,8 +112,11 @@ public sealed class RetiredDescriptorCoverageTests
     [Arguments("query q() { from u in User select u { orders: missing } }", "ORM011")]
     [Arguments("query q() { from u in User select { u.missing } }", "ORM011")]
     [Arguments("query q() { from u in User select u.missing }", "ORM001")]
-    [Arguments("mutation m() { delete User u where u.id == 1 returning u.missing }", "ORM011")]
-    [Arguments("mutation m() { delete User u where u.id == 1 returning { u.missing } }", "ORM011")]
+    [Arguments("mutation m() { delete User u where u.id == 1 returning one u.missing }", "ORM011")]
+    [Arguments(
+        "mutation m() { delete User u where u.id == 1 returning one { u.missing } }",
+        "ORM011"
+    )]
     [Arguments("query q() { from u in User order by u.name select distinct { u.id } }", "ORM144")]
     public async Task Member_not_in_shape_is_reported_by_an_active_diagnostic(
         string unit,

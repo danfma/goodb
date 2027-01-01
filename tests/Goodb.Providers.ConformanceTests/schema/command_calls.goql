@@ -57,7 +57,7 @@ mutation changed_among_calls(id: Long, by: Int) {
 
 mutation returned_among_calls(id: Long) {
   note("before")
-  delete Account a where a.id == id returning a.balance
+  delete Account a where a.id == id returning one a.balance
   note("after")
 }
 
@@ -71,7 +71,7 @@ mutation add_noted(text: String) {
 
 mutation note_of_block(id: Long) {
   with balance = atomic {
-    delete Account a where a.id == id returning a.balance
+    delete Account a where a.id == id returning one a.balance
     note("inside")
   }
   note_balance(balance)

@@ -55,15 +55,21 @@ public sealed class FunctionWithoutResultTests
     [Test]
     [Arguments("own_lock(n); " + Delete, "ValueTask<int> M(")]
     [Arguments(Delete + "; own_lock(n)", "ValueTask<int> M(")]
-    [Arguments(Delete + " returning t.label; own_lock(n); refresh(id)", "ValueTask<string?> M(")]
     [Arguments(
-        Delete + " returning t.label\n with key = (" + Insert + " returning t.id)\n refresh(key)",
+        Delete + " returning one t.label; own_lock(n); refresh(id)",
+        "ValueTask<string?> M("
+    )]
+    [Arguments(
+        Delete
+            + " returning one t.label\n with key = ("
+            + Insert
+            + " returning t.id)\n refresh(key)",
         "ValueTask<string?> M("
     )]
     [Arguments(
         "with label = atomic { lock_key(n); "
             + Delete
-            + " returning t.label; own_lock(n) }\n insert Tag t { t.id = id; t.label = label; t.article.id = id }",
+            + " returning one t.label; own_lock(n) }\n insert Tag t { t.id = id; t.label = label; t.article.id = id }",
         "ValueTask<int> M("
     )]
     public async Task A_call_leaves_the_result_to_the_other_commands(string body, string signature)
@@ -190,8 +196,8 @@ public sealed class FunctionWithoutResultTests
     }
 
     [Test]
-    [Arguments("notify(\"a\", label); " + Delete + " returning t.label")]
-    [Arguments(Delete + " returning t.label; notify(\"a\", label)")]
+    [Arguments("notify(\"a\", label); " + Delete + " returning one t.label")]
+    [Arguments(Delete + " returning one t.label; notify(\"a\", label)")]
     public async Task What_a_block_gives_is_not_known_inside_of_it(string block)
     {
         var said = Errors(Mutation($"with label = atomic {{ {block} }}; notify(\"b\", label)"));
@@ -206,7 +212,7 @@ public sealed class FunctionWithoutResultTests
     public async Task What_a_block_that_ends_in_a_call_gives_is_known_after_it(string after)
     {
         var units = Mutation(
-            $"with label = atomic {{ {Delete} returning t.label; notify(\"a\", text) }}; {after}"
+            $"with label = atomic {{ {Delete} returning one t.label; notify(\"a\", text) }}; {after}"
         );
 
         await Assert.That(Errors(units)).IsEmpty();

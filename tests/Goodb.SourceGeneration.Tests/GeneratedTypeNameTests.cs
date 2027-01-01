@@ -36,7 +36,7 @@ public sealed class GeneratedTypeNameTests
         "GQResult"
     )]
     [Arguments(
-        "entity A { K } entity MResult { K } mutation m(x: Int) { delete A a where a.id == x returning { a.id } }",
+        "entity A { K } entity MResult { K } mutation m(x: Int) { delete A a where a.id == x returning one { a.id } }",
         "MResult"
     )]
     [Arguments(

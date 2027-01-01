@@ -203,7 +203,7 @@ mutation edit_document(id: Int, version: Int, body: String) {
   update Document d
   where d.id == id && d.version == version
   set { d.body = body }
-  returning d.version
+  returning one d.version
 }
 
 mutation touch_documents(body: String) {

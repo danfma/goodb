@@ -115,7 +115,7 @@ public sealed class CSharpTypeTests
           update User u
           where u.id == id
           set { u.email = email }
-          returning u.email
+          returning one u.email
         }
 
         mutation add_ticket(owner: UserId, code: Code) {
@@ -303,25 +303,25 @@ public sealed class CSharpTypeTests
         stream query maybe_notes(key: Ticket? = null) { from n in Note where n.ticket == key when key select n }
 
         mutation retag(id: UserId, emails: List<Email>) {
-          update User u where u.id == id set { u.tags = emails } returning u
+          update User u where u.id == id set { u.tags = emails } returning one u
         }
 
         mutation tag_more(id: UserId, emails: List<Email>) {
-          update User u where u.id == id set { u.tags += emails } returning u
+          update User u where u.id == id set { u.tags += emails } returning one u
         }
 
         mutation untag(id: UserId, email: Email) {
-          update User u where u.id == id set { u.tags -= email } returning u
+          update User u where u.id == id set { u.tags -= email } returning one u
         }
 
         mutation retouch(id: UserId, email: Email) {
-          with same = (update User u where u.id == id set { u.email = email } returning u.id)
+          with same = (update User u where u.id == id set { u.email = email } returning one u.id)
           delete User u where u.id == same
         }
 
         mutation move(from: UserId, to: UserId, email: Email) {
-          with old = (update User u where u.id == from set { u.email = email } returning u.email)
-          update User u where u.id == to set { u.tags += old } returning u
+          with old = (update User u where u.id == from set { u.email = email } returning one u.email)
+          update User u where u.id == to set { u.tags += old } returning one u
         }
         """;
 
@@ -766,10 +766,10 @@ public sealed class CSharpTypeTests
             + $$"""
 
                 mutation pass_on(from: UserId, to: UserId, email: Email) {
-                  with old = (update User u where u.id == from set { u.email = email } returning u.{{member}})
+                  with old = (update User u where u.id == from set { u.email = email } returning one u.{{member}})
                   update User u where u.id == to set { u.{{(
                     member == "id" ? "boss.id" : member
-                )}} = old } returning u
+                )}} = old } returning one u
                 }
                 """;
 
@@ -858,7 +858,7 @@ public sealed class CSharpTypeTests
             entity Booking { id: Int @primary; part: Part; room: Room? by (part shared, number); label: String? }
 
             mutation book(id: Int, room: Room) {
-              with old = (update Booking b where b.id == 0 set { b.label = "a" } returning b.part)
+              with old = (update Booking b where b.id == 0 set { b.label = "a" } returning one b.part)
               insert Booking b { b.id = id; b.part = old; b.room = room } returning b
             }
             """;
@@ -962,8 +962,8 @@ public sealed class CSharpTypeTests
             + $$"""
 
                 mutation note(from: UserId, to: UserId, code: Code) {
-                  with old = (update User u where u.id == from set { u.code = code } returning u.email)
-                  update User u where u.id == to set { {{assignment}} } returning u
+                  with old = (update User u where u.id == from set { u.code = code } returning one u.email)
+                  update User u where u.id == to set { {{assignment}} } returning one u
                 }
                 """;
 
@@ -1155,7 +1155,7 @@ public sealed class CSharpTypeTests
 
             mutation note(id: Int, at: {{type}}) {
               atomic {
-                with old = (update Record r where r.id == id set { r.label = "a" } returning r.id)
+                with old = (update Record r where r.id == id set { r.label = "a" } returning one r.id)
                 update Record r where r.id == old set { {{change}} }
               }
             }
@@ -1184,7 +1184,7 @@ public sealed class CSharpTypeTests
 
                 mutation relink(id: UserId, code: Code, {{parameter}}) {
                   atomic {
-                    with old = (update User u where u.id == id set { u.code = code } returning u.id)
+                    with old = (update User u where u.id == id set { u.code = code } returning one u.id)
                     update User u where {{condition}} set { u.boss.id = old }
                   }
                 }

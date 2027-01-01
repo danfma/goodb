@@ -34,7 +34,7 @@ public sealed class SessionNameTests
         "mutation add(session: Int, name: String) { insert Widget w { w.id = session; w.name = name } }";
 
     private const string Update =
-        "mutation rename(session: Int, name: String) { update Widget w where w.id == session set { w.name = name } returning w }";
+        "mutation rename(session: Int, name: String) { update Widget w where w.id == session set { w.name = name } returning one w }";
 
     private const string Delete =
         "mutation remove(session: Int) { delete Widget w where w.id == session }";

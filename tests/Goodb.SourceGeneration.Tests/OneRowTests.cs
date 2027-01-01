@@ -92,7 +92,9 @@ public sealed class OneRowTests
     [Arguments("from b in Book where slug(b.title, \"-\") == text select one b")]
     [Arguments("from b in Book where b.title == text && b.isArchived == false select one b")]
     [Arguments("from b in Book where b.short_code == text select one b")]
-    [Arguments("from b in Book let code = b.short_code where code == text && code != \"\" select one { b.id; code }")]
+    [Arguments(
+        "from b in Book let code = b.short_code where code == text && code != \"\" select one { b.id; code }"
+    )]
     [Arguments("from b in Book where lower(b.title) + \"#\" == text select one b")]
     // Nulls that are one value.
     [Arguments("from b in Book where b.slot is null && b.edition == year select one b")]
@@ -312,7 +314,9 @@ public sealed class OneRowTests
         var source = Query(body);
         var found = Found(Driver(source));
 
-        await Assert.That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}"))).StartsWith("ORM707");
+        await Assert
+            .That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}")))
+            .StartsWith("ORM707");
         await Assert.That(found.Count).IsEqualTo(1);
         await Assert.That(Written(source, found[0])).IsEqualTo("one");
 
@@ -375,7 +379,9 @@ public sealed class OneRowTests
     {
         var found = Found(Driver(unit));
 
-        await Assert.That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}"))).StartsWith("ORM708");
+        await Assert
+            .That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}")))
+            .StartsWith("ORM708");
         await Assert.That(found.Count).IsEqualTo(1);
         await Assert.That(Written(unit, found[0])).IsEqualTo("one");
         await Assert.That(Message(found[0])).StartsWith("'one' has no place here: ");
@@ -404,7 +410,9 @@ public sealed class OneRowTests
     {
         var found = Found(Driver(unit));
 
-        await Assert.That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}"))).StartsWith("ORM709");
+        await Assert
+            .That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}")))
+            .StartsWith("ORM709");
         await Assert.That(found.Count).IsEqualTo(1);
         await Assert.That(Written(unit, found[0])).IsEqualTo("one");
 
@@ -505,7 +513,9 @@ public sealed class OneRowTests
     {
         var found = Found(Driver(Query("from a in Author where a.id == id select one a.nickname")));
 
-        await Assert.That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}"))).StartsWith("ORM150");
+        await Assert
+            .That(string.Join("\n", found.Select(x => $"{x.Id} {Message(x)}")))
+            .StartsWith("ORM150");
 
         await Assert
             .That(Message(found[0]))
@@ -559,6 +569,98 @@ public sealed class OneRowTests
                 )
             )
             .IsEmpty();
+    }
+
+    [Test]
+    [Arguments(
+        "from b in a.books where b.year == year select one { b.id; b.title }",
+        "QResultLast?"
+    )]
+    [Arguments(
+        "from b in a.books order by b.year descending take 1 select one { b.id; b.title }",
+        "QResultLast?"
+    )]
+    [Arguments(
+        "from b in a.books order by b.year take 1 select one b { id; title }",
+        "QResultLast?"
+    )]
+    [Arguments("from b in Book where b.id == order select one { b.id; b.tags }", "QResultLast?")]
+    [Arguments(
+        "from b in Book where b.author.id == a.id && b.year == a.born select one b.id",
+        "long?"
+    )]
+    [Arguments("from b in a.books order by b.year take 1 select one b.title", "string?")]
+    [Arguments(
+        "from b in a.books order by b.year take 1 select one b.tags",
+        "IReadOnlySet<string>?"
+    )]
+    [Arguments("from b in a.books order by b.year take 1 select one b.author", "AuthorKey?")]
+    [Arguments("from b in a.books order by b.year take 1 select one b.year * 2", "int?")]
+    [Arguments(
+        "from n in Note where n.line.order == order && n.line.number == a.born select one n.id",
+        "long?"
+    )]
+    public async Task A_query_in_parentheses_gives_an_object_or_null(string query, string type)
+    {
+        var unit = (string body) => Query($"from a in Author select {{ a.id; last = ({body}) }}");
+        var run = Driver(unit(query));
+
+        await Assert.That(Messages(run)).IsEmpty();
+        await Assert.That(Code(run)).Contains(type + " Last)");
+
+        await Assert
+            .That(Sql(Code(run)))
+            .IsEquivalentTo(
+                Sql(Code(Driver(unit(query.Replace("one ", "", StringComparison.Ordinal)))))
+            );
+
+        await Assert
+            .That(
+                GeneratedCodeCompilation
+                    .Errors($"{Schema}\n{unit(query)}", "")
+                    .Select(x => x.ToString())
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("from b in a.books select one { b.id }", "rows of 'Book'")]
+    [Arguments("from b in a.books where b.title == text select one b.id", "rows of 'Book'")]
+    [Arguments("from b in a.books where b.year == b.edition select one b.id", "rows of 'Book'")]
+    [Arguments("from b in a.books group b by b.year into g select one { g.year }", "groups")]
+    [Arguments(
+        "from e in (from b in Book select { b.id }) where e.id == order select one { e.id }",
+        "rows"
+    )]
+    public async Task A_query_in_parentheses_that_may_give_several_is_refused(
+        string query,
+        string rows
+    )
+    {
+        var unit = Query($"from a in Author select {{ a.id; last = ({query}) }}");
+        var found = Found(Driver(unit));
+
+        await Assert.That(found.Select(x => x.Id)).IsEquivalentTo(["ORM707"]);
+        await Assert.That(Message(found[0])).StartsWith($"Query 'q' may give several {rows}, and");
+        await Assert.That(Written(unit, found[0])).IsEqualTo("one");
+    }
+
+    [Test]
+    public async Task An_optional_value_in_parentheses_cannot_say_whether_there_was_a_row()
+    {
+        var found = Found(
+            Driver(
+                Query(
+                    "from a in Author select { a.id; slot = (from b in a.books order by b.year take 1 select one b.slot) }"
+                )
+            )
+        );
+
+        await Assert
+            .That(found.Select(x => $"{x.Id} {Message(x)}"))
+            .IsEquivalentTo([
+                "ORM150 Query 'q': 'select one b.slot' of an optional member could not tell a missing value from a row that was not found; write 'select one { b.slot }'",
+            ]);
     }
 
     private static string Query(string body) =>

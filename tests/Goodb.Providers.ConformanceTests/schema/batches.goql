@@ -62,7 +62,7 @@ mutation add_family_of_names(id: Uuid, name: String, child: Uuid, toy: Uuid) {
 # An update in a binding may match nothing: nothing after it may run, and a toy of no child would fail otherwise.
 mutation take_stock(parent: Uuid, child: Uuid, label: String) {
   atomic {
-    with p = (update Parent x where x.id == parent set { x.stock -= 1 } returning x.id)
+    with p = (update Parent x where x.id == parent set { x.stock -= 1 } returning one x.id)
     insert Child c { c.id = child; c.label = label; c.parent.id = parent } returning c
   }
 }
@@ -70,7 +70,7 @@ mutation take_stock(parent: Uuid, child: Uuid, label: String) {
 mutation take_stock_between(first: Uuid, parent: Uuid, child: Uuid, toy: Uuid, label: String) {
   atomic {
     with a = (insert Child x { x.id = first; x.label = "first"; x.parent.id = parent })
-    with p = (update Parent x where x.id == parent && x.stock > 0 set { x.stock -= 1 } returning x.id)
+    with p = (update Parent x where x.id == parent && x.stock > 0 set { x.stock -= 1 } returning one x.id)
     with c = (insert Child x { x.id = child; x.label = label; x.parent.id = parent })
     insert Toy t { t.id = toy; t.label = label; t.owner = c } returning t
   }
@@ -78,7 +78,7 @@ mutation take_stock_between(first: Uuid, parent: Uuid, child: Uuid, toy: Uuid, l
 
 mutation restock_at_version(parent: Uuid, child: Uuid, version: Long) {
   atomic {
-    with p = (update Parent x where x.id == parent && x.version == version set { x.stock += 1 } returning x.id)
+    with p = (update Parent x where x.id == parent && x.version == version set { x.stock += 1 } returning one x.id)
     insert Child c { c.id = child; c.label = "at version"; c.parent.id = p } returning c
   }
 }

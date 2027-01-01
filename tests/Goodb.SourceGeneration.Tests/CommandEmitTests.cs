@@ -152,7 +152,7 @@ public sealed class CommandEmitTests
     public async Task Update_returning_entity_emits_update_returning()
     {
         var generated = RunWith(
-            "module catalog\nmutation bump_widget(id: Uuid, quantity: Int) { update Widget w where w.id == id set { w.quantity = quantity } returning w }"
+            "module catalog\nmutation bump_widget(id: Uuid, quantity: Int) { update Widget w where w.id == id set { w.quantity = quantity } returning one w }"
         );
 
         await Assert
@@ -170,7 +170,7 @@ public sealed class CommandEmitTests
     public async Task Delete_returning_scalar_emits_delete_returning()
     {
         var generated = RunWith(
-            "module catalog\nmutation drop_widget(id: Uuid) { delete Widget w where w.id == id returning w.id }"
+            "module catalog\nmutation drop_widget(id: Uuid) { delete Widget w where w.id == id returning one w.id }"
         );
 
         await Assert

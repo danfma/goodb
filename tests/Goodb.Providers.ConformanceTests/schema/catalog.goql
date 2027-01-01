@@ -1072,7 +1072,7 @@ mutation create_article_named_after_its_writer(aid: Uuid, aname: String, artid: 
     with n = (update Author y
     where y.id == aid
     set { y.name = aname }
-    returning y.name)
+    returning one y.name)
     insert Article r {
       r.id = artid
       r.title = n
@@ -1087,5 +1087,5 @@ mutation restock_widget(id: Uuid, quantity: Int) {
   update Widget w
   where w.id == id
   set { w.quantity = quantity }
-  returning w.quantity
+  returning one w.quantity
 }

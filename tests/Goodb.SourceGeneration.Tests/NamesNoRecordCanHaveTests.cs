@@ -248,7 +248,7 @@ public sealed class NamesNoRecordCanHaveTests
     [Arguments("query q() { from o in Named select { o.equals } }")]
     [Arguments("query q() { from o in Named select o { equals } }")]
     [Arguments("query q() { select (from o in Named select { o.equals }) }")]
-    [Arguments("mutation m() { delete Named o where o.id == 1 returning { o.equals; o.id } }")]
+    [Arguments("mutation m() { delete Named o where o.id == 1 returning one { o.equals; o.id } }")]
     public async Task Member_of_an_entity_is_refused_at_the_entity_alone(string unit)
     {
         var goql = $"{Schema}entity Named {{ id: Int @primary; equals: Int }}\n{unit}";

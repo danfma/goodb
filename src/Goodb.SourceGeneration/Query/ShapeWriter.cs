@@ -143,8 +143,6 @@ internal static class ShapeWriter
 
     private static string Reader(CollectionReaderPlan reader)
     {
-        var (create, length, store, result) = Filling(reader);
-
         var writer = new SourceWriter().Open(
             $"private static {Type(reader.Type)} {MethodScope.CollectionReaderPrefix + reader.Record}({CollectionReader} rows)"
         );
@@ -153,6 +151,21 @@ internal static class ShapeWriter
         {
             writer.Line($"var column{i} = rows.{ReadOf(reader.Columns[i])};");
         }
+
+        if (reader.Type is SingleResultType)
+        {
+            return writer
+                .Open("if (column0.Length == 0)")
+                .Line("return null;")
+                .Close()
+                .Line("var i = 0;")
+                .Line($"return {Value(reader.Value)};")
+                .Close()
+                .ToString()
+                .TrimEnd('\n');
+        }
+
+        var (create, length, store, result) = Filling(reader);
 
         writer
             .Line($"var elements = {create};")

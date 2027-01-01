@@ -35,26 +35,28 @@ public sealed class EmptyShapeAndValueTypeNameTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Article a where a.title == \"x\" returning { } }")]
+    [Arguments("mutation m() { delete Article a where a.title == \"x\" returning one { } }")]
     [Arguments(
         "mutation m(id: Uuid) { insert Author a { a.id = id; a.name = \"x\" } returning { } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { update Author a where a.id == id set { a.name = \"y\" } returning { } }"
+        "mutation m(id: Uuid) { update Author a where a.id == id set { a.name = \"y\" } returning one { } }"
     )]
     [Arguments(
         "mutation m(id: Uuid) { with x = (insert Author a { a.id = id; a.name = \"x\" } returning { }); delete Article b where b.title == \"x\" }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { with x = (update Author a where a.id == id set { a.name = \"y\" } returning { }); delete Article b where b.title == \"x\" }"
+        "mutation m(id: Uuid) { with x = (update Author a where a.id == id set { a.name = \"y\" } returning one { }); delete Article b where b.title == \"x\" }"
     )]
     [Arguments(
-        "mutation m() { with x = (delete Article a where a.title == \"x\" returning { }); delete Article b where b.title == \"x\" }"
+        "mutation m() { with x = (delete Article a where a.title == \"x\" returning one { }); delete Article b where b.title == \"x\" }"
     )]
     [Arguments(
         "mutation m(id: Uuid) { update Author a matched by a.id == id { a.name = \"y\" } else insert same returning { } }"
     )]
-    [Arguments("mutation m() { atomic { delete Article a where a.title == \"x\" returning { } } }")]
+    [Arguments(
+        "mutation m() { atomic { delete Article a where a.title == \"x\" returning one { } } }"
+    )]
     [Arguments(
         "record Row { id: Uuid; name: String } mutation m(rows: List<Row>) { insert Author a from row in rows { a.id = row.id; a.name = row.name } returning { } }"
     )]
@@ -72,7 +74,7 @@ public sealed class EmptyShapeAndValueTypeNameTests
     public async Task Returning_alias_before_empty_braces_stays_refused()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m() { delete Article a where a.title == \"x\" returning a { } }"
+            "mutation m() { delete Article a where a.title == \"x\" returning one a { } }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

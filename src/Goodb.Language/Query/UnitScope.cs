@@ -2844,6 +2844,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             _loopsAround = loopsAround;
         }
 
+        /// <summary>The aliases of the rows that are around what was entered.</summary>
+        internal IEnumerable<string> Aliases => _takenAliases;
+
         /// <summary>The same, with other names.</summary>
         internal ScopeFrame Among(VisibleNames names) =>
             new(

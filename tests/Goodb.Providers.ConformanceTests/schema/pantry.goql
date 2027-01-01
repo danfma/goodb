@@ -204,7 +204,7 @@ mutation pantry_serve_session(id: Int) {
   update Line l
   where l.buffet.id == session.buffet_id && l.id == id
   set { l.servings += 10 }
-  returning l
+  returning one l
 }
 
 mutation pantry_clear(spare: Int) {

@@ -253,7 +253,7 @@ mutation isolated_rename_returning(id: Int, name: String) {
   update Pupil p
   where p.id == id
   set { p.name = name }
-  returning p.name
+  returning one p.name
 }
 
 mutation isolated_give_away(id: Int, tenant: Uuid) {
@@ -433,7 +433,7 @@ mutation reach_shrink(tenant: Uuid, aisle: Int, level: Int, tag: String, name: S
   update Crate c
   where c.tenant_id == tenant && c.aisle == aisle && c.level == level
   set { c.tags -= tag; c.prices -= name }
-  returning c
+  returning one c
 }
 
 mutation reach_empty_labelled(label: String) {
@@ -446,7 +446,7 @@ mutation reach_move_parcel(id: Int, crate: Crate) {
   update Parcel p
   where p.id == id
   set { p.crate = crate }
-  returning p
+  returning one p
 }
 
 mutation reach_move_parcel_silently(id: Int, crate: Crate) {
@@ -513,11 +513,11 @@ mutation reach_add_both(tenant: Uuid, aisle: Int, level: Int, id: Int, tags: Set
 # 'with' over an update that returns what the next write takes.
 mutation reach_move_stock(tenant: Uuid, aisle: Int, from: Int, to: Int) {
   atomic {
-    with taken = (update Crate a where a.tenant_id == tenant && a.aisle == aisle && a.level == from set { a.stock -= 1 } returning a.stock)
+    with taken = (update Crate a where a.tenant_id == tenant && a.aisle == aisle && a.level == from set { a.stock -= 1 } returning one a.stock)
     update Crate b
     where b.tenant_id == tenant && b.aisle == aisle && b.level == to
     set { b.stock += taken }
-    returning b.stock
+    returning one b.stock
   }
 }
 

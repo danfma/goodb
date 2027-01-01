@@ -74,7 +74,7 @@ public sealed class MissingUserTypeTests
             s.email = email; s.handle = handle; s.member = member; s.token = token; s.visit = visit
             s.deadline = deadline; s.raw = raw
           }
-          returning s
+          returning one s
         }
 
         mutation clear_sheet(id: Int) {
@@ -83,7 +83,7 @@ public sealed class MissingUserTypeTests
             s.email = null; s.handle = null; s.member = null; s.token = null; s.visit = null; s.deadline = null
             s.raw = null
           }
-          returning s
+          returning one s
         }
 
         mutation upsert_sheet(
@@ -131,7 +131,7 @@ public sealed class MissingUserTypeTests
         }
 
         mutation set_booking(id: Int, slot: Slot?, seat: Seat?, spare: Slot?) {
-          update Booking b where b.id == id set { b.slot = slot; b.seat = seat; b.spare = spare } returning b
+          update Booking b where b.id == id set { b.slot = slot; b.seat = seat; b.spare = spare } returning one b
         }
 
         mutation clear_booking(id: Int) {
@@ -146,7 +146,7 @@ public sealed class MissingUserTypeTests
         }
 
         mutation move_booking(id: Int, next: Int, spare: Slot?, seat: Seat?) {
-          with moved = (update Booking b where b.id == id set { b.spare = spare } returning b.id)
+          with moved = (update Booking b where b.id == id set { b.spare = spare } returning one b.id)
           update Booking b where b.id == next set { b.seat = seat }
         }
 

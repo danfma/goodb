@@ -95,7 +95,7 @@ public sealed class MutationAggregateConformanceTests
         await using var session = await SeededAsync(harness);
         var told = await session.LevelAndTell(1);
 
-        await Assert.That(told!.Balance).IsEqualTo(60);
+        await Assert.That(told.Select(x => x.Balance)).IsEquivalentTo([60, 60, 60]);
         await Assert.That(await BalancesAsync(session)).IsEqualTo("60, 60, 60, 5");
     }
 

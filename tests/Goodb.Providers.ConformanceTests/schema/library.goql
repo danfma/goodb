@@ -294,11 +294,11 @@ stream query subtitles_without_length() {
 
 mutation take_pages(id: Int, from: Int) {
   atomic {
-    with taken = (update Book a where a.id == from set { a.pages -= 1 } returning a.pages)
+    with taken = (update Book a where a.id == from set { a.pages -= 1 } returning one a.pages)
     update Book b
     where b.id == id
     set { b.pages = b.pages + taken * 2 }
-    returning b.pages
+    returning one b.pages
   }
 }
 
@@ -343,7 +343,7 @@ mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
   update Book b
   where b.id == id
   set { b.author.id = writer; b.pages = pages + b.pages; b.subtitle = trim(title); b.extra = pages > 1 ? pages : 0; b.title = title }
-  returning b.pages
+  returning one b.pages
 }
 
 mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
@@ -363,15 +363,15 @@ mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
 
 # A name alone is the parameter; the member is read through its alias.
 mutation set_pages(id: Int, pages: Int) {
-  update Book b where b.id == id set { b.pages = pages } returning b.pages
+  update Book b where b.id == id set { b.pages = pages } returning one b.pages
 }
 
 mutation add_pages(id: Int, pages: Int) {
-  update Book b where b.id == id set { b.pages = b.pages + pages } returning b.pages
+  update Book b where b.id == id set { b.pages = b.pages + pages } returning one b.pages
 }
 
 mutation gain_pages(id: Int, pages: Int) {
-  update Book b where b.id == id set { b.pages += pages } returning b.pages
+  update Book b where b.id == id set { b.pages += pages } returning one b.pages
 }
 
 # Words of the language name parameters.
@@ -379,7 +379,7 @@ mutation reorder_book(order: Int, by: Int, from: Int) {
   update Book b
   where b.id == order
   set { b.extra = from; b.pages = b.pages + by }
-  returning b.pages
+  returning one b.pages
 }
 
 stream query books_from(from: Int, skip: Int, take: Int, order: Int? = null) {

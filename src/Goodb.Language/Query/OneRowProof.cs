@@ -84,7 +84,7 @@ internal sealed class OneRowProof(
         }
         else if (stages.HasGroup)
         {
-            return new SeveralRows("groups", WithoutKey("a group", takesPage: true));
+            return new SeveralRows("groups", WithoutKey("a group"));
         }
         else
         {
@@ -297,7 +297,7 @@ internal sealed class OneRowProof(
     {
         if (several.Entity is not { } entity)
         {
-            return new SeveralRows("rows", WithoutKey("what a query gives", takesPage));
+            return new SeveralRows("rows", WithoutKey("what a query gives"));
         }
 
         var name = entity.Model.Name;
@@ -305,7 +305,7 @@ internal sealed class OneRowProof(
 
         if (entity.Model.IsView)
         {
-            return new SeveralRows(rows, WithoutKey("a view", takesPage));
+            return new SeveralRows(rows, WithoutKey("a view"));
         }
 
         var row = ReferenceEquals(several, source) ? "" : $" in the 'on' of '{several.Alias}'";
@@ -320,8 +320,9 @@ internal sealed class OneRowProof(
         return new SeveralRows(rows, $"{advice}, {Otherwise(takesPage)}");
     }
 
-    private static string WithoutKey(string rows, bool takesPage) =>
-        $"{rows} has no key, so {Otherwise(takesPage)}";
+    // No write is of these.
+    private static string WithoutKey(string rows) =>
+        $"{rows} has no key, so {Otherwise(takesPage: true)}";
 
     private static string Otherwise(bool takesPage) =>
         takesPage ? "write 'order by … take 1', or leave 'one' out" : "or leave 'one' out";
@@ -341,21 +342,26 @@ internal sealed class OneRowProof(
                 )
         );
 
-        var held = model
-            .Properties.Where(x =>
-                _equalities.Any(y =>
-                    y.IsOf(row.Alias)
-                    && y.Part is ColumnExpr column
-                    && column.Alias == row.Alias
-                    && column.Column == EntityColumns.ValueColumn(x, convention)
-                    && y.Value is not NullExpr
-                    && IsValueFor(y.Part, y.Value)
-                )
-            )
-            .Select(x => x.Name)
+        var columns = _equalities
+            .Where(x => x.IsOf(row.Alias) && x.Value is not NullExpr && IsValueFor(x.Part, x.Value))
+            .Select(x => x.Part)
+            .OfType<ColumnExpr>()
+            .Where(x => x.Alias == row.Alias)
+            .Select(x => x.Column)
+            .Distinct()
             .ToList();
 
-        return held.Count == 1 && !ofKeys.Contains(held[0]) ? held[0] : null;
+        // Of several, which of them tell the rows apart is for the author to say.
+        if (columns is not [var column])
+        {
+            return null;
+        }
+
+        var member = model.Properties.FirstOrDefault(x =>
+            EntityColumns.ValueColumn(x, convention) == column
+        );
+
+        return member is not null && !ofKeys.Contains(member.Name) ? member.Name : null;
     }
 
     // What every row of the result meets; of a 'left join', only the row that it adds does.

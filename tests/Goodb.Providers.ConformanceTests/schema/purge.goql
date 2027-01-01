@@ -148,7 +148,7 @@ mutation purge_change_returning(id: Int) {
   update Note n
   where n.id == id
   set { n.body = "changed" }
-  returning n
+  returning one n
 }
 
 mutation purge_remove(id: Int) {
@@ -159,7 +159,7 @@ mutation purge_remove(id: Int) {
 mutation purge_remove_returning(id: Int) {
   delete Note n
   where n.id == id
-  returning n.id
+  returning one n.id
 }
 
 # No role may add a folder without the values, though the unit reads none.

@@ -128,7 +128,7 @@ mutation add_then_hold(owner: Int, id: Int, instant: DateTime?, wall: LocalDateT
 mutation reschedule(id: Int, day: Date?) {
   update Holder h where h.id == id
   set { h.day = day }
-  returning { h.day }
+  returning one { h.day }
 }
 
 mutation raise(id: Int, by: Int?) {
@@ -211,7 +211,7 @@ mutation pick_holder(
     h.document = keep ? new_document : null; h.day = keep ? "2026-01-02" : null
     h.hour = keep ? null : also ? null : "05:06:07"; h.owner.id = keep ? new_owner : null
   }
-  returning h
+  returning one h
 }
 
 mutation put_picked(id: Int, keep: Bool, new_token: Uuid, new_instant: DateTime) {

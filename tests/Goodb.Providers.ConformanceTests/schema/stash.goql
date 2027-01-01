@@ -113,7 +113,7 @@ mutation add_full_crate(
 
 mutation replace_tags(id: Long, tags: Set<String>) {
   update Crate c where c.id == id set { c.tags = tags }
-  returning c.tags
+  returning one c.tags
 }
 
 mutation tag_crate(id: Long, tag: String) { update Crate c where c.id == id set { c.tags += tag } }
@@ -126,7 +126,7 @@ mutation untag_crate_of(id: Long, tags: Set<String>) { update Crate c where c.id
 
 mutation pin_crate(id: Long) {
   update Crate c where c.id == id set { c.tags += "pinned" }
-  returning c
+  returning one c
 }
 
 mutation replace_images(id: Long, images: List<String>) {
@@ -177,7 +177,7 @@ mutation add_clock(id: Long, clock: LocalDateTime) {
 
 mutation title_crate(id: Long, language: String, title: String) {
   update Crate c where c.id == id set { c.titles[language] = title }
-  returning c.titles
+  returning one c.titles
 }
 
 mutation untitle_crate(id: Long, language: String) {
@@ -201,14 +201,14 @@ mutation log_crate(id: Long, at: DateTime, shown: LocalDateTime) {
 
 mutation tag_and_log(id: Long, tag: String, at: DateTime, shown: LocalDateTime) {
   atomic {
-    with tagged = (update Crate c where c.id == id set { c.tags += tag } returning c.id)
+    with tagged = (update Crate c where c.id == id set { c.tags += tag } returning one c.id)
     update Crate c where c.id == tagged set { c.log[at] = shown }
   }
 }
 
 mutation tag_and_time(id: Long, tag: String, instant: DateTime, clock: LocalDateTime) {
   atomic {
-    with tagged = (update Crate c where c.id == id set { c.tags += tag } returning c.id)
+    with tagged = (update Crate c where c.id == id set { c.tags += tag } returning one c.id)
     update Crate c where c.id == tagged set { c.instants += instant; c.clocks += clock }
   }
 }

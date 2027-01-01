@@ -390,7 +390,7 @@ mutation reprice(id: Uuid, version: Int, percent: Decimal, tag: String) {
     b.price += b.price * percent / 100
     b.tags += tag
   }
-  returning b.version
+  returning one b.version
 }
 
 mutation register(email: String, name: String) {
@@ -406,7 +406,7 @@ mutation remember_review(id: Uuid, book: Book, rating: Int) {
 
 mutation order_and_retire(id: Uuid, customer: Customer, book: Uuid, total: Decimal, placed: DateTime) {
   atomic {
-    with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
+    with retired = (update Book b where b.id == book set { b.status = "retired" } returning one b.id)
     insert Order o {
       o.id = id; o.customer = customer; o.book.id = retired; o.quantity = 1; o.total = total; o.placed_at = placed
     }
@@ -570,7 +570,7 @@ No code tells these: both sides build. The names are those of the examples above
 | `select { }`, `select b { id, title }` | `select b`, `select b { id; title }` | `ORM001`, `ORM656` |
 | `select a { books: { title } }` — a `Set` without the key | `select a { books: { id; title } }` | `ORM303` |
 | `select a { books: { id; chapters: { number } } }` — a collection in a collection | `select a { books: { id } }` — and another query for the rest | `ORM037` |
-| `returning { }`, `returning b.metadata` — optional | `returning b`, `returning { b.metadata }` | `ORM001`, `ORM150` |
+| `returning { }`, `returning one b.metadata` — optional | `returning b`, `returning { b.metadata }` | `ORM001`, `ORM150` |
 | `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` | `ORM105` |
 | `sum(c.orders.each.total * 2)`, `count(c.orders.each)` | `sum(from o in c.orders select o.total * 2)`, `count(c.orders)` | `ORM642`, `ORM640` |
 | `select { n = count(b) }` — of a row | `select { n = count(b.chapters) }` | `ORM619` |

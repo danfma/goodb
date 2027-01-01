@@ -207,7 +207,7 @@ public sealed class ReferencesTests
                   returning s.day
                 )
                 update Sheet s where s.day == first set { s.price ??= price }
-                returning s.day
+                returning one s.day
               }
               update Sheet s where s.day == saved set { s.price ??= price }
             }

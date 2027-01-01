@@ -165,7 +165,7 @@ public sealed class RepeatedSelectNameTests
     [Arguments(
         "query q() { from c in Customer select { c.id; list = (from o in c.orders select o { id; customer: { name;\n name } }) } }"
     )]
-    [Arguments("mutation m() { delete Order o where o.id == 1 returning { o.id;\n o.id } }")]
+    [Arguments("mutation m() { delete Order o where o.id == 1 returning one { o.id;\n o.id } }")]
     public async Task Repeated_member_of_a_shape_or_returning_is_refused(string unit)
     {
         var goql = $"{Schema}\n{unit}";
@@ -190,7 +190,7 @@ public sealed class RepeatedSelectNameTests
         "; select it once"
     )]
     [Arguments(
-        "mutation m() { delete Order o where o.id == 1 returning { o.id; o.id } }",
+        "mutation m() { delete Order o where o.id == 1 returning one { o.id; o.id } }",
         "; list it once"
     )]
     public async Task Repeated_name_says_what_can_be_written_there(string unit, string advice)
@@ -213,7 +213,7 @@ public sealed class RepeatedSelectNameTests
         "; write another name before '='"
     )]
     [Arguments(
-        "mutation m() { delete Named n where n.id == 1 returning { n.id; n.m_result } }",
+        "mutation m() { delete Named n where n.id == 1 returning one { n.id; n.m_result } }",
         "; rename the mutation"
     )]
     public async Task Name_of_the_record_says_what_can_be_written_there(string unit, string advice)

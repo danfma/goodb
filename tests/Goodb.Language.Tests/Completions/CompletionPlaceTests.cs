@@ -190,7 +190,7 @@ public sealed class CompletionPlaceTests
             "total"
         );
         yield return (
-            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id; o.~ } }",
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id; o.~ } }",
             "note",
             "note",
             "id"
@@ -323,7 +323,9 @@ public sealed class CompletionPlaceTests
     }
 
     [Test]
-    [Arguments("mutation m(wanted: Int) { delete Order o where o.total == wanted returning | }")]
+    [Arguments(
+        "mutation m(wanted: Int) { delete Order o where o.total == wanted returning one | }"
+    )]
     [Arguments("query q(wanted: Int) { from o in Order select { o.id; | } }")]
     public async Task Where_only_a_name_is_taken_no_value_that_needs_one_is_offered(string text)
     {

@@ -96,7 +96,7 @@ public sealed class SharedPartComparisonTests
         "__appSessionValues.Tenant"
     )]
     [Arguments(
-        "mutation m(p: Pair, t: Int) { update U u where u.id == 1 where u.tenant_id == t set { u.p = p } returning u }",
+        "mutation m(p: Pair, t: Int) { update U u where u.id == 1 where u.tenant_id == t set { u.p = p } returning one u }",
         "t"
     )]
     public async Task A_value_that_the_where_takes_from_the_caller_is_known(
@@ -147,7 +147,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "entity N { id: Int @primary; tenant: Int? }\n"
-                + "mutation m(p: Pair) { atomic { with held = (update N n where n.id == 1 set { n.tenant = n.tenant } returning n.tenant); "
+                + "mutation m(p: Pair) { atomic { with held = (update N n where n.id == 1 set { n.tenant = n.tenant } returning one n.tenant); "
                 + "update U u where u.tenant_id == held set { u.p = p } } }"
         );
 
@@ -314,7 +314,9 @@ public sealed class SharedPartComparisonTests
     [Arguments(
         "mutation m(p: Pair) { update U u where u.id == 1 set { u.tenant_id = 2; u.p = p } }"
     )]
-    [Arguments("mutation m(p: Pair) { update U u where u.id == 1 set { u.p = p } returning u }")]
+    [Arguments(
+        "mutation m(p: Pair) { update U u where u.id == 1 set { u.p = p } returning one u }"
+    )]
     public async Task What_compares_the_shared_parts_compiles(string unit)
     {
         var errors = GeneratedCodeCompilation.Errors(Schema + unit, string.Empty);

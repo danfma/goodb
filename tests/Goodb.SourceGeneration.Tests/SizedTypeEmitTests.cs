@@ -416,7 +416,7 @@ public sealed class SizedTypeEmitTests
     {
         var unit =
             "mutation copy(id: Int) { with read = (update Source s where s.id == id set { s.id = id } "
-            + "returning s.precise); "
+            + "returning one s.precise); "
             + "update Priced p where p.id == id set { p.amount = read } }";
 
         await Assert.That(Filled.CompileErrors(Guarded, unit)).IsEmpty();
@@ -474,7 +474,7 @@ public sealed class SizedTypeEmitTests
     )]
     [Arguments(
         "mutation write(rows: List<NewPriced>) { with read = (update Source s where s.id == 1 set { s.id = 1 } "
-            + "returning s.precise); insert Priced p from row in rows { p.id = row.id; p.amount = read } }",
+            + "returning one s.precise); insert Priced p from row in rows { p.id = row.id; p.amount = read } }",
         "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read,"
     )]
     public async Task Other_statements_hold_their_values_too(string unit, string held)

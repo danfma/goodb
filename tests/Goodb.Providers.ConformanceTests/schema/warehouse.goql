@@ -91,28 +91,28 @@ mutation multiply_price(id: Int, factor: Decimal) {
   update Bin b
   where b.id == id
   set { b.price = b.price * factor }
-  returning b.price
+  returning one b.price
 }
 
 mutation divide_price(id: Int, divisor: Decimal) {
   update Bin b
   where b.id == id
   set { b.price = b.price / divisor }
-  returning b.price
+  returning one b.price
 }
 
 mutation remainder_price(id: Int, divisor: Decimal) {
   update Bin b
   where b.id == id
   set { b.price = b.price % divisor }
-  returning b.price
+  returning one b.price
 }
 
 mutation combine_price(id: Int, n: Int) {
   update Bin b
   where b.id == id
   set { b.price = -b.price - b.price / n + n * b.price - (b.price + 1) * 2 }
-  returning b.price
+  returning one b.price
 }
 
 stream query bins_priced_above(price: Decimal) {

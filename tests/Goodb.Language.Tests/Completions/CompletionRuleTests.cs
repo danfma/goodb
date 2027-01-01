@@ -61,11 +61,11 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.| }")]
-    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i.| } }")]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no| }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning one i.| }")]
+    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning one i.| } }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning one i.no| }")]
     [Arguments(
-        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
+        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning one i.| }"
     )]
     [Arguments(
         "mutation m() { insert Item i matched by i.code { i.code = \"a\"; i.label = \"b\" } else discard returning i.| }"
@@ -81,19 +81,19 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i.| } }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning one { i.| } }")]
     [Arguments("mutation m() { insert Item i { i.code = \"a\"; i.label = \"b\" } returning i.| }")]
     [Arguments(
-        "mutation m() { with gone = (delete Item i where i.id == 1 returning i.|); insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { with gone = (delete Item i where i.id == 1 returning one i.|); insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning one i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { delete Item i where i.id == 1 returning i.| insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { delete Item i where i.id == 1 returning one i.| insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { atomic { delete Item i where i.id == 1 returning i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { atomic { delete Item i where i.id == 1 returning one i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     public async Task An_optional_member_is_offered_where_it_can_be_told_from_no_row(
         string mutation
@@ -105,7 +105,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task Empty_returning_braces_offer_row_members_at_cursor()
     {
-        var labels = Labels("mutation m() { delete Item i where i.id == 1 returning { | } }");
+        var labels = Labels("mutation m() { delete Item i where i.id == 1 returning one { | } }");
 
         await Assert.That(labels).Contains("i.label").And.Contains("i.note");
     }

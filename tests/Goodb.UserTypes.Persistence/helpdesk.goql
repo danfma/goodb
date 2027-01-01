@@ -73,7 +73,7 @@ mutation rename_member(id: MemberId, email: Email) {
   update Member m
   where m.id == id
   set { m.email = email }
-  returning m.email
+  returning one m.email
 }
 
 mutation add_ticket(code: Code, number: Number, owner: MemberId, state: State) {
@@ -193,34 +193,34 @@ stream query notes_of(key: Ticket) { from n in Note where n.ticket == key select
 stream query maybe_notes(key: Ticket? = null) { from n in Note where n.ticket == key when key select n }
 
 mutation set_aliases(id: MemberId, emails: List<Email>) {
-  update Member m where m.id == id set { m.aliases = emails } returning m.aliases
+  update Member m where m.id == id set { m.aliases = emails } returning one m.aliases
 }
 
 mutation add_aliases(id: MemberId, emails: List<Email>) {
-  update Member m where m.id == id set { m.aliases += emails } returning m.aliases
+  update Member m where m.id == id set { m.aliases += emails } returning one m.aliases
 }
 
 mutation drop_alias(id: MemberId, email: Email) {
-  update Member m where m.id == id set { m.aliases -= email } returning m.aliases
+  update Member m where m.id == id set { m.aliases -= email } returning one m.aliases
 }
 
 mutation pass_on(from: MemberId, to: MemberId, email: Email) {
   atomic {
-    with old = (update Member m where m.id == from set { m.email = email } returning m.email)
-    update Member m where m.id == to set { m.aliases += old } returning m.aliases
+    with old = (update Member m where m.id == from set { m.email = email } returning one m.email)
+    update Member m where m.id == to set { m.aliases += old } returning one m.aliases
   }
 }
 
 mutation report_to(boss: MemberId, email: Email, id: MemberId) {
   atomic {
-    with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
-    update Member m where m.id == id set { m.boss.id = renamed } returning m
+    with renamed = (update Member m where m.id == boss set { m.email = email } returning one m.id)
+    update Member m where m.id == id set { m.boss.id = renamed } returning one m
   }
 }
 
 mutation promote_all(boss: MemberId, email: Email, among: List<Email>, priority: Priority) {
   atomic {
-    with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
+    with renamed = (update Member m where m.id == boss set { m.email = email } returning one m.id)
     update Member m where m.email in among set { m.boss.id = renamed; m.priority = priority }
   }
 }

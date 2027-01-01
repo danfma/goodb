@@ -234,14 +234,14 @@ mutation move_booking_room(id: Int, room: Room by (tenant_id, code)) {
   update Booking b
   where b.id == id
   set { b.room = room }
-  returning b
+  returning one b
 }
 
 mutation clear_booking_optional_room(id: Int) {
   update Booking b
   where b.id == id
   set { b.optional_room = null }
-  returning b
+  returning one b
 }
 
 mutation add_bookings_batch(rows: List<BookingInput>) {

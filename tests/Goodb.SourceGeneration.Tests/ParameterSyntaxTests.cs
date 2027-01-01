@@ -116,7 +116,7 @@ public sealed class ParameterSyntaxTests
     )]
     [Arguments("mutation m(t: String) { delete Article a where title == t }")]
     [Arguments(
-        "mutation m(id: Uuid) { update Article a where a.id == id set { a.words += 1 } returning words }"
+        "mutation m(id: Uuid) { update Article a where a.id == id set { a.words += 1 } returning one words }"
     )]
     public async Task A_member_written_alone_shows_its_alias(string unit)
     {
@@ -264,7 +264,7 @@ public sealed class ParameterSyntaxTests
                 a.words = {{word}}
                 a.price = {{word}} + 1
               }
-              returning a.words
+              returning one a.words
             }
 
             mutation add(id: Uuid, {{word}}: Int) {

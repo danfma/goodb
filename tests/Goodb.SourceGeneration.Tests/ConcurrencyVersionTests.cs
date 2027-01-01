@@ -24,7 +24,7 @@ public sealed class ConcurrencyVersionTests
     public async Task A_number_takes_it(string type)
     {
         var schema = $"module d; entity E {{ id: Int @primary; n: Int; v: {type} @concurrency }}";
-        var units = "mutation m() { update E e where e.id == 1 set { e.n = 2 } returning e.v }";
+        var units = "mutation m() { update E e where e.id == 1 set { e.n = 2 } returning one e.v }";
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, units)).IsEmpty();
@@ -63,7 +63,7 @@ public sealed class ConcurrencyVersionTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation edit(body: String, version: Int) { update Page p where p.id == 1 && p.version == version set { p.body = body } returning p.version }"
+            "mutation edit(body: String, version: Int) { update Page p where p.id == 1 && p.version == version set { p.body = body } returning one p.version }"
         );
 
         await Assert

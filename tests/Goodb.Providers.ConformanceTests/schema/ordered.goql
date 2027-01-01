@@ -44,10 +44,10 @@ mutation retitle_piece(id: Int, title: String) {
   update Piece p
   where p.id == id
   set { p.title = title; p.note = "retitled" }
-  returning p
+  returning one p
 }
 
-mutation remove_piece(id: Int) { delete Piece p where p.id == id returning p }
+mutation remove_piece(id: Int) { delete Piece p where p.id == id returning one p }
 
 mutation put_piece(id: Int, title: String, code: String, pages: Int, maker: Int) {
   insert Piece p matched by p.code { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker.id = maker }

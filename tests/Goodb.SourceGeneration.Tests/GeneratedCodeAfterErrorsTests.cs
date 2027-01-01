@@ -54,7 +54,7 @@ public sealed class GeneratedCodeAfterErrorsTests
     [
         // The entity, whole.
         "query q() { from o in Order select o }",
-        "mutation m(id: Int) { delete Order o where o.id == id returning o }",
+        "mutation m(id: Int) { delete Order o where o.id == id returning one o }",
         // Its keys, as a parameter, in a result and from an insert.
         "query q(order: Order) { from c in Child where c.order == order select { c.name } }",
         "query q() { from c in Child select { c.order } }",

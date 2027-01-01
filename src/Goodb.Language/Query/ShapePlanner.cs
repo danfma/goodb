@@ -578,6 +578,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             context.CheckDistinct(block);
 
+            if (select.One is { } one)
+            {
+                CheckOne(one, select.Value, rows, planned.Type);
+            }
+
             // The lists of a result are sources beside the rows, and beside one another.
             var besides = scope.Aliases.Concat(_lists);
             var list = context.Alias(name, besides);
@@ -586,7 +591,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             var reader = new CollectionReaderPlan(
                 type,
-                new ListResultType(planned.Type),
+                select.One is null
+                    ? new ListResultType(planned.Type)
+                    : new SingleResultType(planned.Type),
                 planned.Type,
                 planned.Construct,
                 elements.Types
@@ -599,6 +606,39 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         finally
         {
             scope.Leave(rows.Outer);
+        }
+    }
+
+    // ORM707 where a 'select one' in parentheses may give several rows, and ORM150 where its null would say two things.
+    private void CheckOne(
+        LocationInfo one,
+        Expression? value,
+        CollectionRows rows,
+        ResultType element
+    )
+    {
+        var proof = new OneRowProof(Entities, Convention, scope.Binds, rows.Outer.Aliases);
+
+        var source = new ReadRow(rows.Alias, rows.Table is TableSource ? rows.Entity : null);
+
+        if (proof.OfQuery(rows.Stages, source) is { } several)
+        {
+            context.Diagnostics.Add(several.At(one, $"Query '{context.Query.Name}'"));
+        }
+
+        if (element.IsNullable)
+        {
+            context.Diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.ReturningCannotTellNoRow,
+                    one,
+                    new EquatableArray<string>([
+                        $"Query '{context.Query.Name}'",
+                        "select one",
+                        value?.Unwrapped is NameExpression written ? written.Path : "…",
+                    ])
+                )
+            );
         }
     }
 

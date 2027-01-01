@@ -42,7 +42,7 @@ public sealed class ClauseSpellingTests
     [Arguments("mutation m() { delete Article a orderby a.words }")]
     [Arguments("mutation m() { delete Article a where a.words == 1 orderby a.words }")]
     [Arguments(
-        "mutation m() { delete Article a where a.words == 1 returning a.title; orderby a.words }"
+        "mutation m() { delete Article a where a.words == 1 returning one a.title; orderby a.words }"
     )]
     [Arguments(
         "mutation m() { update Article a where a.words == 1 orderby a.words set { a.words = 2 } }"

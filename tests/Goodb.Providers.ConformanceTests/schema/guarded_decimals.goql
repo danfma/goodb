@@ -43,7 +43,7 @@ mutation add_source(id: Int, precise: Decimal) {
 }
 
 mutation copy_price(id: Int, source: Int) {
-  with precise = (update Source s where s.id == source set { s.taken = true } returning s.precise)
+  with precise = (update Source s where s.id == source set { s.taken = true } returning one s.precise)
   update Price p where p.id == id set { p.amount = precise }
 }
 

@@ -58,7 +58,7 @@ mutation set_typed(
     t.email = email; t.address = address; t.feeling = feeling; t.legacy = legacy; t.external = external
     t.nickname = nickname; t.account.id = account; t.membership = membership
   }
-  returning t
+  returning one t
 }
 
 mutation clear_typed(id: Int) {
@@ -67,7 +67,7 @@ mutation clear_typed(id: Int) {
     t.email = null; t.address = null; t.feeling = null; t.legacy = null; t.external = null; t.nickname = null
     t.account = null; t.membership = null
   }
-  returning t
+  returning one t
 }
 
 # What is computed of a missing value is cast to the column as any value written to it is.

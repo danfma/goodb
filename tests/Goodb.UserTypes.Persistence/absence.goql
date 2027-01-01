@@ -81,7 +81,7 @@ mutation set_sheet(
     s.email = email; s.handle = handle; s.member = member; s.token = token; s.visit = visit; s.deadline = deadline
     s.raw = raw; s.digest = digest
   }
-  returning s
+  returning one s
 }
 
 mutation clear_sheet(id: Int) {
@@ -90,7 +90,7 @@ mutation clear_sheet(id: Int) {
     s.email = null; s.handle = null; s.member = null; s.token = null; s.visit = null; s.deadline = null; s.raw = null
     s.digest = null
   }
-  returning s
+  returning one s
 }
 
 mutation add_empty_sheet(id: Int) {
@@ -130,7 +130,7 @@ mutation fill_sheet(
     s.token = token ?? s.token; s.visit = visit ?? s.visit; s.deadline = deadline ?? s.deadline
     s.raw = raw ?? s.raw; s.digest = digest ?? s.digest
   }
-  returning s
+  returning one s
 }
 
 # A literal stands for a missing value as one of the type of the user, and so does another parameter.
@@ -171,7 +171,7 @@ mutation add_person(id: TokenId) { insert Person p { p.id = id } returning p }
 mutation add_visitor(id: Int, person: TokenId?) { insert Visitor v { v.id = id; v.person.id = person } returning v }
 
 mutation set_visitor(id: Int, person: TokenId?) {
-  update Visitor v where v.id == id set { v.person.id = person } returning v
+  update Visitor v where v.id == id set { v.person.id = person } returning one v
 }
 
 mutation upsert_visitor(id: Int, person: TokenId?) {
@@ -200,12 +200,12 @@ mutation add_booking(
 mutation set_booking(id: Int, slot: Slot?, seat: Seat?, spare: Slot?, spare_seat: Seat?) {
   update Booking b where b.id == id
   set { b.slot = slot; b.seat = seat; b.spare = spare; b.spare_seat = spare_seat }
-  returning b
+  returning one b
 }
 
 mutation clear_booking(id: Int) {
   update Booking b where b.id == id set { b.slot = null; b.seat = null; b.spare = null; b.spare_seat = null }
-  returning b
+  returning one b
 }
 
 mutation upsert_booking(
@@ -218,7 +218,7 @@ mutation upsert_booking(
 # Two statements: the parts of the keys are checked before the first of them runs.
 mutation move_booking(id: Int, next: Int, spare: Slot?, spare_seat: Seat?) {
   atomic {
-    with moved = (update Booking b where b.id == id set { b.spare = spare } returning b.id)
+    with moved = (update Booking b where b.id == id set { b.spare = spare } returning one b.id)
     update Booking b where b.id == next set { b.spare_seat = spare_seat }
   }
 }
@@ -233,5 +233,5 @@ mutation pick_sheet(
     s.email = keep ? mail : null; s.member = keep ? who : null; s.visit = keep ? null : seen_at
     s.digest = keep ? blob : null
   }
-  returning s
+  returning one s
 }

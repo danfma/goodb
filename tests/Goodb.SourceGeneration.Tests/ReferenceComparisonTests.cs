@@ -34,10 +34,10 @@ public sealed class ReferenceComparisonTests
         "mutation m(id: Long) { atomic { with user = (insert User x { x.id = id }); delete Badge b where b.owner == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner.id == user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning one x.id); delete Badge b where b.owner.id == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner.id != user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning one x.id); delete Badge b where b.owner.id != user } }"
     )]
     public async Task A_key_is_compared_with_the_reference(string unit)
     {

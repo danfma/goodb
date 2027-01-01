@@ -289,7 +289,7 @@ public sealed class ReferencesAcrossFeaturesTests
               with outer = (insert Line l { l.code = code } returning l.id)
               with total = atomic(mode: "checkpoint") {
                 with inner = (insert Line l { l.code = code; l.amount = outer } returning l.id)
-                update Line l where l.id == inner set { l.amount = outer } returning l.amount
+                update Line l where l.id == inner set { l.amount = outer } returning one l.amount
               }
               update Line l where l.id == outer set { l.amount = total }
             }
@@ -326,7 +326,7 @@ public sealed class ReferencesAcrossFeaturesTests
                 """
                 units.goql: with [outer] = (insert Line l { l.code = code } returning l.id)
                 units.goql: with inner = (insert Line l { l.code = code; l.amount = [outer] } returning l.id)
-                units.goql: update Line l where l.id == inner set { l.amount = [outer] } returning l.amount
+                units.goql: update Line l where l.id == inner set { l.amount = [outer] } returning one l.amount
                 units.goql: update Line l where l.id == [outer] set { l.amount = total }
                 """
             );
@@ -336,7 +336,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .IsEqualTo(
                 """
                 units.goql: with [inner] = (insert Line l { l.code = code; l.amount = outer } returning l.id)
-                units.goql: update Line l where l.id == [inner] set { l.amount = outer } returning l.amount
+                units.goql: update Line l where l.id == [inner] set { l.amount = outer } returning one l.amount
                 """
             );
 

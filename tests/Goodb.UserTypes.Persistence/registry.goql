@@ -67,7 +67,7 @@ mutation add_entry(account: AccountId, mailbox: Address, locker: Slot, print: Pr
 mutation add_bare_entry(account: AccountId) { insert Entry e { e.account.id = account } returning e }
 
 mutation file_entry(id: FolderId, mailbox: Address) {
-  update Entry e where e.id == id set { e.mailbox.id = mailbox } returning e
+  update Entry e where e.id == id set { e.mailbox.id = mailbox } returning one e
 }
 
 stream query entries_of(account: AccountId) { from e in Entry where e.account.id == account order by e.id select e }
@@ -100,7 +100,7 @@ stream query entries_printed_in(prints: List<Print>) { from e in Entry where e.p
 
 mutation close_account(id: AccountId, label: String) {
   atomic {
-    with account = (update Account a where a.id == id set { a.label = label } returning a.id)
+    with account = (update Account a where a.id == id set { a.label = label } returning one a.id)
     delete Entry e where e.account.id == account
   }
 }
@@ -108,7 +108,7 @@ mutation close_account(id: AccountId, label: String) {
 mutation add_folder(name: String) { insert Folder f { f.name = name } returning f }
 
 mutation assign_folder(id: FolderId, account: AccountId) {
-  update Folder f where f.id == id set { f.account.id = account } returning f
+  update Folder f where f.id == id set { f.account.id = account } returning one f
 }
 
 stream query folders_of(account: AccountId) { from f in Folder where f.account.id == account order by f.id select f }

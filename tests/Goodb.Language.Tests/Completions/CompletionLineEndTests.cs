@@ -104,7 +104,7 @@ public sealed class CompletionLineEndTests
         );
 
         var inReturning = Asked.Labels(
-            "module shop\nmutation m() {\n  update Order o where o.id == 1 set { o.total = 1 } returning {\n    o.id\n    |\n  }\n}",
+            "module shop\nmutation m() {\n  update Order o where o.id == 1 set { o.total = 1 } returning one {\n    o.id\n    |\n  }\n}",
             Store
         );
 
@@ -139,7 +139,7 @@ public sealed class CompletionLineEndTests
     [Arguments("mutation m() { insert Order o { o.total = 1 | } }")]
     [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = 1 | } }")]
     [Arguments(
-        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id | } }"
+        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id | } }"
     )]
     public async Task No_item_is_offered_on_the_line_of_another_without_a_semicolon(string unit)
     {
@@ -153,7 +153,7 @@ public sealed class CompletionLineEndTests
     [Arguments("query q() { from o in Order select o { t = o.total; | } }", "note")]
     [Arguments("mutation m() { insert Order o { o.total = 1; | } }", "o.note")]
     [Arguments(
-        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id; | } }",
+        "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id; | } }",
         "o.note"
     )]
     public async Task An_item_is_offered_on_the_line_of_another_after_a_semicolon(

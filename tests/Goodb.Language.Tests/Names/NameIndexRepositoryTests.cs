@@ -58,6 +58,7 @@ public sealed class NameIndexRepositoryTests
         "concurrently",
         "set",
         "returning",
+        "one",
         "overwrite",
         "matched",
         "else",

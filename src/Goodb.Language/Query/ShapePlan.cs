@@ -47,6 +47,12 @@ internal sealed record ListResultType(ResultType Element) : ResultType(false)
         $"global::System.Collections.Generic.IReadOnlyList<{Element.ClrName}>";
 }
 
+/// <summary>The only element of a collection, or null without one (114).</summary>
+internal sealed record SingleResultType(ResultType Element) : ResultType(true)
+{
+    public override string ClrName => Element.ClrName + "?";
+}
+
 /// <summary>The elements of a <c>Set</c>.</summary>
 internal sealed record SetResultType(ResultType Element) : ResultType(false)
 {

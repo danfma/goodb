@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReturningValueTests
 {
     private const string Update =
-        "mutation m(id: Uuid) { update Article a where a.id == id set { a.words = 1 } returning ";
+        "mutation m(id: Uuid) { update Article a where a.id == id set { a.words = 1 } returning one ";
 
     [Test]
     [Arguments("{ a.id; n = a.words - 1 }")]

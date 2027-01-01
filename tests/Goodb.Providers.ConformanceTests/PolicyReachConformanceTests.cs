@@ -240,12 +240,12 @@ public sealed class PolicyReachConformanceTests
 
         var changed = await session.ReachChange(South, 1, 1, "taken", "taken", 1);
         var shrunk = await session.ReachShrink(South, 1, 1, "south", "south");
-        var first = await session.ReachChangeAll("all");
+        var all = await session.ReachChangeAll("all");
         var emptied = await session.ReachEmptyLabelled("south 1");
 
         await Assert.That(changed).IsEqualTo(0);
         await Assert.That(shrunk).IsNull();
-        await Assert.That(first!.TenantId).IsEqualTo(North);
+        await Assert.That(all.Select(x => x.TenantId)).IsEquivalentTo(ValuesOf(North, North));
 
         await Assert
             .That((await ListAsync(session.ReachCrates())).Select(x => x.Label))
@@ -264,10 +264,10 @@ public sealed class PolicyReachConformanceTests
         await using var session = await school.OpenAsync(North);
 
         var removed = await session.ReachRemoveParcels(CrateOf(South));
-        var first = await session.ReachRemoveAllParcels();
+        var all = await session.ReachRemoveAllParcels();
 
         await Assert.That(removed).IsEqualTo(0);
-        await Assert.That(first!.Id).IsEqualTo(1);
+        await Assert.That(all.Select(x => x.Id)).IsEquivalentTo(ValuesOf(1));
         await AssertSouthUntouchedAsync(school, before);
     }
 

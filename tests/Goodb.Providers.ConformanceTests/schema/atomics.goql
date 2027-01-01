@@ -102,7 +102,7 @@ mutation tally_removed(id: Uuid, one: Label, other: Label) {
 
 mutation rename(from: Label, to: Label) {
   atomic {
-    update Entry e where e.label == from set { e.label = to } returning e.label
+    update Entry e where e.label == from set { e.label = to } returning one e.label
   }
 }
 

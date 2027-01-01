@@ -87,11 +87,11 @@ mutation rewrite(id: Uuid, raw: String) {
     a.nickname = a.nickname ?? raw
     a.address = a.address
   }
-  returning a
+  returning one a
 }
 
 mutation forget(id: Uuid) {
-  delete Account a where a.id == id returning a.id
+  delete Account a where a.id == id returning one a.id
 }
 
 stream query account_by_id(id: Uuid) {
@@ -222,7 +222,7 @@ mutation copy_into_native(id: Uuid) {
   update Account a
   where a.id == id
   set { a.native = a.legacy; a.backup_email = a.feeling }
-  returning a
+  returning one a
 }
 
 stream query with_lowered_emails(email: String) {
@@ -518,7 +518,7 @@ mutation pick_account(
     a.external = keep ? null : new_external; a.nickname = keep ? new_nickname : null
     a.native = keep ? new_native : null
   }
-  returning a
+  returning one a
 }
 
 # Rows of a list (055): each value of an array is cast to the type of its column.

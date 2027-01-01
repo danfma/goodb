@@ -99,7 +99,7 @@ public sealed class CompletionViewTests
                 Asked.Labels(
                     Sales
                         + Lines
-                        + "mutation m() { delete Line l where l.id == 1 returning { l.id; l.| } }"
+                        + "mutation m() { delete Line l where l.id == 1 returning one { l.id; l.| } }"
                 )
             )
             .Contains("note")

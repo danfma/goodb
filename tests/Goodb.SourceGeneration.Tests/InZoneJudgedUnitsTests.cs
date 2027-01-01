@@ -62,7 +62,7 @@ public sealed class InZoneJudgedUnitsTests
         ["update"] =
             "mutation run({P}, moment: DateTime) { update Log l where l.at == moment in zone {Z} set { l.tz = null } }",
         ["update returning"] =
-            "mutation run({P}, moment: DateTime) { update Log l where l.id == 1 set { l.at = moment in zone {Z} } returning l }",
+            "mutation run({P}, moment: DateTime) { update Log l where l.id == 1 set { l.at = moment in zone {Z} } returning one l }",
         ["update with take"] =
             "mutation run({P}, moment: DateTime) { update Log l where l.at < moment in zone {Z} order by l.id take 1 set { l.tz = null } }",
         ["delete"] =
@@ -137,7 +137,7 @@ public sealed class InZoneJudgedUnitsTests
         "mutation run(rows: List<Row>) { insert Log l from row in rows { l.id = row.id; l.at = row.moment in zone row.zone } }"
     )]
     [Arguments(
-        "mutation run(moment: DateTime) { with found = (update Log l where l.id == 1 set { l.tz = \"UTC\" } returning l.tz); delete Log l where l.at == moment in zone found }"
+        "mutation run(moment: DateTime) { with found = (update Log l where l.id == 1 set { l.tz = \"UTC\" } returning one l.tz); delete Log l where l.at == moment in zone found }"
     )]
     public async Task A_zone_that_the_method_does_not_judge_is_guarded_in_the_SQL(string unit)
     {

@@ -66,7 +66,7 @@ public sealed class NameIndexTests
         var names = Index(
             """
             mutation add(title: Title, who: Uuid, key: Uuid, code: String) {
-              with found = (update User u where u.id == who set { u.name = title } returning u.id)
+              with found = (update User u where u.id == who set { u.name = title } returning one u.id)
               insert Book b { b.id = key; b.code = code; b.title = title; b.owner.id = found } returning b
             }
             """

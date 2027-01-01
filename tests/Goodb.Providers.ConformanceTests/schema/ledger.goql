@@ -27,7 +27,7 @@ mutation swap_sides(id: Int) {
     a.credit = a.debit
     a.memo = "swapped"
   }
-  returning a
+  returning one a
 }
 
 mutation add_to_sides(id: Int, amount: Int) {
@@ -37,7 +37,7 @@ mutation add_to_sides(id: Int, amount: Int) {
     a.debit = a.credit
     a.credit += a.debit + amount
   }
-  returning { a.debit; a.credit }
+  returning one { a.debit; a.credit }
 }
 
 # A missing 'code' never conflicts.

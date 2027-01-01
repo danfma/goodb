@@ -221,7 +221,7 @@ public sealed class CompletionRefusedNameTests
     )]
     [Arguments("query q(n: Int?) { from s in Sale where | is null || s.id > 1 select s }", "n")]
     [Arguments(
-        "mutation m() { with gone = (delete Sale s where s.id == 1 returning s.note); update Sale u where | is null || u.id == 2 set { u.code = \"a\" } }",
+        "mutation m() { with gone = (delete Sale s where s.id == 1 returning one s.note); update Sale u where | is null || u.id == 2 set { u.code = \"a\" } }",
         "gone"
     )]
     [Arguments("query q() { from s in Sale select { s.id; w = s.hours[|] } }", "s.sold_at")]

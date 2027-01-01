@@ -178,7 +178,7 @@ public class RowMemberTests
             entity Sale extending Named { id: Int @primary; total: Decimal }
             view Dear { from s in Sale where s.total > 1 select { s.id; s.total } }
             query q() { from s in Sale select s }
-            mutation m(id: Int) { update Sale s where s.id == id set { s.total = 1 } returning s }
+            mutation m(id: Int) { update Sale s where s.id == id set { s.total = 1 } returning one s }
 
             """;
 
@@ -370,8 +370,8 @@ public class RowMemberTests
     [Test]
     [Arguments("update Sale s where s.id == id set { s.net = 1 }")]
     [Arguments("update Sale s where s.id == id set { s.net += 1 }")]
-    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning s.net")]
-    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning { s.id; s.net }")]
+    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning one s.net")]
+    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning one { s.id; s.net }")]
     [Arguments("insert Line l { l.id = id; l.price = 2; l.amount = 1; l.sale.id = 3; l.cost = 2 }")]
     [Arguments(
         "insert Line l matched by l.id { l.id = id; l.price = 2; l.amount = 1; l.sale.id = 3 } else update { l.cost = 1 }"

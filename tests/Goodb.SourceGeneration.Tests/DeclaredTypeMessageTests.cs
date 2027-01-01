@@ -43,11 +43,11 @@ public sealed class DeclaredTypeMessageTests
     [Arguments("query q() { # e.account == e.town # }", "Town")]
     [Arguments("query q(code: String) { # e.account == code # }", "String")]
     [Arguments(
-        "mutation m(id: Uuid) { with c = (update Account a where a.id == id set { a.branch = 1 } returning a.code); delete Entry e where e.account == c }",
+        "mutation m(id: Uuid) { with c = (update Account a where a.id == id set { a.branch = 1 } returning one a.code); delete Entry e where e.account == c }",
         "AccountCode"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { with c = (update Account a where a.id == id set { a.branch = 1 } returning a.branch); delete Entry e where e.account == c }",
+        "mutation m(id: Uuid) { with c = (update Account a where a.id == id set { a.branch = 1 } returning one a.branch); delete Entry e where e.account == c }",
         "Branch"
     )]
     public async Task A_comparison_with_a_key_names_the_declared_type(string unit, string declared)
@@ -105,7 +105,7 @@ public sealed class DeclaredTypeMessageTests
     {
         var unit = $$"""
             mutation m(id: Uuid) {
-              with c = (update Account a where a.id == id set { a.branch = 1 } returning a.{{member}})
+              with c = (update Account a where a.id == id set { a.branch = 1 } returning one a.{{member}})
               update Entry e where e.id == id set { e.account = c }
             }
             """;

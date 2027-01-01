@@ -53,7 +53,7 @@ public sealed class ReturningNoRowConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task Several_rows_all_change_and_one_of_them_comes_back(string provider)
+    public async Task Several_rows_all_change_and_all_of_them_come_back(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
@@ -63,7 +63,7 @@ public sealed class ReturningNoRowConformanceTests
 
         var returned = await session.BumpFrom(2);
 
-        await Assert.That(returned is 2 or 3).IsTrue();
+        await Assert.That(returned).IsEquivalentTo([2, 3]);
         await Assert.That(await Stored(session)).IsEquivalentTo(["1 1", "2 102", "3 103"]);
     }
 

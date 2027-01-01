@@ -48,7 +48,9 @@ public sealed class OneWrittenRowTests
 
         await Assert.That(string.Join("\n", run.Diagnostics.Select(Text))).IsEqualTo("");
 
-        await Assert.That(code).Contains("ValueTask<global::System.Collections.Generic.IReadOnlyList<Item>> Whole(");
+        await Assert
+            .That(code)
+            .Contains("ValueTask<global::System.Collections.Generic.IReadOnlyList<Item>> Whole(");
         await Assert.That(code).Contains("IReadOnlyList<int>> Key(");
         await Assert.That(code).Contains("IReadOnlyList<string?>> Note(");
         await Assert.That(code).Contains("IReadOnlyList<PartResult>> Part(");
@@ -83,11 +85,20 @@ public sealed class OneWrittenRowTests
     }
 
     [Test]
-    [Arguments("update Item i where i.name == name set { i.note = name } returning one i", "write 'order by … take 1'")]
+    [Arguments(
+        "update Item i where i.name == name set { i.note = name } returning one i",
+        "write 'order by … take 1'"
+    )]
     [Arguments("update Item i where i.id > 3 set { i.note = name } returning one i", "take 1")]
-    [Arguments("update Item i where i.name == name order by i.id take 2 set { i.note = name } returning one i", "take 1")]
+    [Arguments(
+        "update Item i where i.name == name order by i.id take 2 set { i.note = name } returning one i",
+        "take 1"
+    )]
     [Arguments("delete Item i where i.name == name returning one i", "or leave 'one' out")]
-    [Arguments("delete Item i where i.id == id || i.code == name returning one i", "or leave 'one' out")]
+    [Arguments(
+        "delete Item i where i.id == id || i.code == name returning one i",
+        "or leave 'one' out"
+    )]
     public async Task A_write_that_may_change_several_is_refused_at_the_word(
         string write,
         string advice
@@ -96,7 +107,11 @@ public sealed class OneWrittenRowTests
         var units = $"mutation m(id: Int, name: String) {{ {write} }}";
         var found = Driver(units).Diagnostics;
 
-        await Assert.That(string.Join("\n", found.Select(Text))).StartsWith("ORM707 Mutation 'm' may give several rows of 'Item', and 'one' takes one at most; ");
+        await Assert
+            .That(string.Join("\n", found.Select(Text)))
+            .StartsWith(
+                "ORM707 Mutation 'm' may give several rows of 'Item', and 'one' takes one at most; "
+            );
         await Assert.That(found.Length).IsEqualTo(1);
         await Assert.That(Text(found[0])).Contains(advice);
         await Assert.That(Written(units, found[0])).IsEqualTo("one");
@@ -136,13 +151,13 @@ public sealed class OneWrittenRowTests
     {
         var units = (string word) =>
             $$"""
-            mutation m(id: Int, name: String) {
-                atomic {
-                    with a = ({{write}} returning {{word}}{{member}})
-                    insert Log l { l.id = id; l.text = a }
+                mutation m(id: Int, name: String) {
+                    atomic {
+                        with a = ({{write}} returning {{word}}{{member}})
+                        insert Log l { l.id = id; l.text = a }
+                    }
                 }
-            }
-            """;
+                """;
 
         var found = Driver(units("")).Diagnostics;
 

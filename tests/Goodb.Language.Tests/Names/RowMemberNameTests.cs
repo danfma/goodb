@@ -128,7 +128,7 @@ public sealed class RowMemberNameTests
 
     [Test]
     [Arguments("mutation m() { update Order o set { o.| } }")]
-    [Arguments("mutation m(id: Int) { update Order o set { o.total = 1 } returning { o.| } }")]
+    [Arguments("mutation m(id: Int) { update Order o set { o.total = 1 } returning one { o.| } }")]
     public async Task It_is_not_offered_where_none_is_taken(string text)
     {
         await Assert.That(Asked.Labels(Units + text, Extensions)).DoesNotContain("net");

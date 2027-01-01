@@ -105,7 +105,7 @@ public sealed class LocalDateTimeTests
             Run(
                 Schema
                     + "mutation m(id: Int, place: Int) { "
-                    + "with a = (update Event e where e.id == id set { e.id = id } returning e.instant); "
+                    + "with a = (update Event e where e.id == id set { e.id = id } returning one e.instant); "
                     + "insert Place p { p.id = place; p.opens = a } }"
             ),
             "ORM044"

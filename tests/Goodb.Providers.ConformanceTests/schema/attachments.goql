@@ -82,12 +82,12 @@ mutation set_tag(id: Int, tag: Bytes) { update Attachment a where a.id == id set
 
 mutation replace_preview(id: Int, preview: Bytes) {
   update Attachment a where a.id == id set { a.preview = preview }
-  returning a
+  returning one a
 }
 
 mutation returned_preview(id: Int, preview: Bytes) {
   update Attachment a where a.id == id set { a.preview = preview }
-  returning { a.preview }
+  returning one { a.preview }
 }
 
 mutation put_attachment(id: Int, folder: Int, content: Bytes, digest: Bytes) {

@@ -237,7 +237,7 @@ mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
   update Account a
   where a.id == id && a.version == version
   set { a.balance = balance }
-  returning a.version
+  returning one a.version
 }
 ```
 

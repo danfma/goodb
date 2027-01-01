@@ -74,7 +74,7 @@ public sealed class RefreshTests
     public async Task What_the_command_before_it_returns_is_returned()
     {
         var units =
-            $"{Views}mutation m(id: Uuid) {{ delete Tag t where t.id == id returning t.label\n refresh Read }}";
+            $"{Views}mutation m(id: Uuid) {{ delete Tag t where t.id == id returning one t.label\n refresh Read }}";
 
         await Assert.That(UnitRun.Diagnostics(units)).IsEmpty();
         await Assert.That(UnitRun.Generated(units)).Contains("ValueTask<string?> M(");
@@ -113,7 +113,7 @@ public sealed class RefreshTests
         "ORM697 'Read': 'refresh Read' gives nothing that 'n' could hold"
     )]
     [Arguments(
-        "with n = (delete Tag t where t.label == \"a\" returning t.label)\n refresh Read",
+        "with n = (delete Tag t where t.label == \"a\" returning one t.label)\n refresh Read",
         "ORM697 'Read': nothing uses 'n'"
     )]
     [Arguments("insert Read r { r.words = 1 }", "ORM689 'Read'")]
@@ -137,7 +137,7 @@ public sealed class RefreshTests
             $$"""
             {{Views}}mutation m(id: Uuid, article: Uuid) {
               with label = atomic {
-                delete Tag t where t.id == id returning t.label
+                delete Tag t where t.id == id returning one t.label
                 refresh Read
               }
               insert Tag t { t.id = id; t.label = label; t.article.id = article }
@@ -180,9 +180,9 @@ public sealed class RefreshTests
             "atomic { refresh Kept }",
             "atomic { refresh Kept; delete Job j where j.id == id }; refresh Kept",
             "delete Job j where j.id == id; refresh Kept",
-            "delete Job j where j.id == id returning j; refresh Kept; refresh Kept concurrently",
+            "delete Job j where j.id == id returning one j; refresh Kept; refresh Kept concurrently",
             "refresh Kept; delete Job j where j.id == id",
-            "with n = (delete Job j where j.id == id returning j.words); refresh Kept; update Job j where j.id == 1 set { j.words = n }; refresh Kept",
+            "with n = (delete Job j where j.id == id returning one j.words); refresh Kept; update Job j where j.id == 1 set { j.words = n }; refresh Kept",
             "insert Job j from x in rows { j.id = x.id; j.words = x.words } returning j.id; refresh Kept"
         )]
             string body

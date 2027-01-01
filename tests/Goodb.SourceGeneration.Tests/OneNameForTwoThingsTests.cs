@@ -182,7 +182,7 @@ public sealed class OneNameForTwoThingsTests
                 """
                 entity User { id: Int @primary; name: String }
                 query q() { from u in User select { u.name } }
-                mutation q() { delete User u where u.id == 1 returning { u.name } }
+                mutation q() { delete User u where u.id == 1 returning one { u.name } }
                 """,
             ],
             """
@@ -225,7 +225,7 @@ public sealed class OneNameForTwoThingsTests
                 group g { query q() { from u in User select { u.name } } }
                 """,
                 """
-                group g { mutation q() { delete User u where u.id == 1 returning { u.name } } query q() { from u in User select { u.name } } }
+                group g { mutation q() { delete User u where u.id == 1 returning one { u.name } } query q() { from u in User select { u.name } } }
                 """,
             ],
             """
@@ -457,7 +457,7 @@ public sealed class OneNameForTwoThingsTests
                 """
                 entity User { id: Int @primary; name: String }
                 record DelResult { n: Int }
-                mutation del() { delete User u where u.id == 1 returning { u.name } }
+                mutation del() { delete User u where u.id == 1 returning one { u.name } }
                 """,
             ],
             """

@@ -81,7 +81,7 @@ mutation set_steps(id: Int, steps: List<String>) {
 
 mutation add_step(id: Int, step: String) {
   update Product p where p.id == id set { p.steps += step }
-  returning p.version
+  returning one p.version
 }
 
 mutation add_steps(id: Int, steps: List<String>) {

@@ -17,17 +17,17 @@ mutation add_tally(id: Int, n: Int) {
   } returning t
 }
 
-mutation bump_row(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t }
+mutation bump_row(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning one t }
 
-mutation bump_count(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.n }
+mutation bump_count(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning one t.n }
 
-mutation bump_label(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.label }
+mutation bump_label(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning one t.label }
 
-mutation bump_shape(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning { t.n; t.note } }
+mutation bump_shape(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning one { t.n; t.note } }
 
-mutation drop_row(id: Int) { delete Tally t where t.id == id returning t }
+mutation drop_row(id: Int) { delete Tally t where t.id == id returning one t }
 
-mutation drop_count(id: Int) { delete Tally t where t.id == id returning t.n }
+mutation drop_count(id: Int) { delete Tally t where t.id == id returning one t.n }
 
 mutation bump_from(min: Int) { update Tally t where t.n >= min set { t.n += 100 } returning t.id }
 
@@ -39,7 +39,7 @@ mutation copy_bumped(created: Int, source: Int, copy: Int) {
       t.n = 0
       t.label = "first"
     } returning t.id)
-    with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
+    with bumped = (update Tally t where t.id == source set { t.n += 1 } returning one t.n)
     insert Tally t {
       t.id = copy
       t.n = bumped
@@ -60,7 +60,7 @@ mutation add_and_bump(created: Int, target: Int) {
     update Tally t
     where t.id == target
     set { t.n += 1 }
-    returning t.n
+    returning one t.n
   }
 }
 
@@ -79,9 +79,9 @@ mutation add_and_stamp(created: Int, at: LocalDateTime) {
 }
 
 group tallies {
-  mutation bump(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.n }
+  mutation bump(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning one t.n }
 
-  mutation drop(id: Int) { delete Tally t where t.id == id returning { t.id; t.n } }
+  mutation drop(id: Int) { delete Tally t where t.id == id returning one { t.id; t.n } }
 }
 
 stream query page_of_tallies(size: Int) {
@@ -99,7 +99,7 @@ stream query tallies_in_order() {
 
 # Feature 070: a binding that finds no row, sent by itself and outside of a block.
 mutation bump_and_copy(source: Int, copy: Int) {
-  with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
+  with bumped = (update Tally t where t.id == source set { t.n += 1 } returning one t.n)
   insert Tally t { t.id = copy; t.n = bumped; t.label = "copy" }
   returning t.n
 }

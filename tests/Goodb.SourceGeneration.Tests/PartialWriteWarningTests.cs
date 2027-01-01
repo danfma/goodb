@@ -170,7 +170,7 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation rename_and_log(id: Uuid, name: String, entry_id: Uuid) {
-              with updated = (update CallerParent p where p.id == id set { p.name = name } returning p.name)
+              with updated = (update CallerParent p where p.id == id set { p.name = name } returning one p.name)
               insert Entry e { e.id = entry_id; e.parent_id = 1; e.note = updated }
             }
             """;

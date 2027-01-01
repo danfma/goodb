@@ -451,7 +451,7 @@ mutation move_returning(id: Int, student: Student) {
   update Enrollment e
   where e.id == id
   set { e.student = student }
-  returning e.id
+  returning one e.id
 }
 
 # The conflict writes the reference over the tenant of the stored row, which the insert does not give it.

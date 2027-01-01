@@ -96,7 +96,7 @@ mutation save(id: Int, room: Int?, week: Int, price: Decimal?, meals: String) {
 
 # The key that a binding holds may be missing too.
 mutation save_like(id: Int, like: Int, week: Int, meals: String) {
-  with price = (update HouseMenu l where l.id == like set { l.version += 1 } returning l.price)
+  with price = (update HouseMenu l where l.id == like set { l.version += 1 } returning one l.price)
   update HouseMenu m matched by m.room == null, m.week == week, m.price == price { m.meals = meals }
   else insert same { m.id = id; m.version = 1 }
   returning m

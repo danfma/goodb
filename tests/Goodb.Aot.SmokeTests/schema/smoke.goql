@@ -351,7 +351,7 @@ mutation close_ticket(id: Int) {
   update Ticket t
   where t.id == id
   set { t.status = "closed" }
-  returning t.version
+  returning one t.version
 }
 
 # An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.

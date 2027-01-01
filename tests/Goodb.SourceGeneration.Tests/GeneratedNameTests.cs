@@ -23,7 +23,7 @@ public sealed class GeneratedNameTests
     [Arguments("query q() { from a in A select {\n a.name; a.name } }", "ORM028", "'name'")]
     [Arguments("query q() { from a in A select a {\n name; name } }", "ORM028", "'name'")]
     [Arguments(
-        "mutation u() { delete A a where a.id == id returning {\n a.name; a.name } }",
+        "mutation u() { delete A a where a.id == id returning one {\n a.name; a.name } }",
         "ORM028",
         "'name'"
     )]

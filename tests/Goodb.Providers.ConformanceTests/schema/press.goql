@@ -39,7 +39,7 @@ mutation assign_post(id: Int, by: Int, desk: Int) {
   update Post p
   where p.id == id
   set { p.writer.id = by; p.desk.id = desk }
-  returning p
+  returning one p
 }
 
 mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {

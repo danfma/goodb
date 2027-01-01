@@ -33,7 +33,7 @@ mutation follow(id: Int, previous: Digest) {
 # What the update returns is bound, and goes back as a parameter.
 mutation succeed(id: Int, next: Int, digest: Digest) {
   atomic {
-    with written = (update Upload u where u.id == id set { u.digest = digest } returning u.digest)
+    with written = (update Upload u where u.id == id set { u.digest = digest } returning one u.digest)
     update Upload u where u.id == next set { u.previous = written }
   }
 }

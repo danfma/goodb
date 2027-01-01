@@ -5,7 +5,7 @@ group products {
     update Product p
     where p.id == id
     set { p.stock = stock }
-    returning { p.name; p.stock }
+    returning one { p.name; p.stock }
   }
 
   mutation remove(id: Int) {

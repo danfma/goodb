@@ -267,7 +267,7 @@ public sealed class ValueCastTests
             $$"""
                 mutation m(id: Uuid) {
                   atomic {
-                    with held = (update Part p where p.id == id set { p.whole = 1 } returning p.quantity)
+                    with held = (update Part p where p.id == id set { p.whole = 1 } returning one p.quantity)
                     update Part p where p.id == id set { p.whole = held as {{type}} }
                   }
                 }

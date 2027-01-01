@@ -110,13 +110,13 @@ public sealed class LocalDateTimeConformanceTests
             {
                 var copied = await session.CopyOpening(1, Nine, 1);
                 await session.AddVisitLiteral(2, 1);
-                var dropped = await session.DropVisitsAt(Nine);
+                var dropped = (await session.DropVisitsAt(Nine)).Single();
 
                 return
                 [
                     Text(copied.At),
                     await Describe(session.VisitsInOrder()),
-                    $"{dropped!.Id}@{Text(dropped.At)}",
+                    $"{dropped.Id}@{Text(dropped.At)}",
                 ];
             },
             "2024-01-01T09:00:00.0000000",

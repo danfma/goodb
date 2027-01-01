@@ -49,7 +49,7 @@ mutation join_returning(name: String) {
 
 mutation leave(id: UserId) {
   atomic {
-    with user = (update User u where u.id == id set { u.name = "gone" } returning u.id)
+    with user = (update User u where u.id == id set { u.name = "gone" } returning one u.id)
     delete Badge b where b.owner.id == user
   }
 }

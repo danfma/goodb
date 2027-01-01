@@ -58,7 +58,7 @@ public sealed class UserNameCollisionTests
             }
 
             mutation drop({{name}}: Int) {
-              delete A a where a.id == {{name}}
+              delete A a where a.id == {{name}} returning one a.id
             }
 
             mutation both({{name}}: String, at: DateTime, key: Uuid) {
