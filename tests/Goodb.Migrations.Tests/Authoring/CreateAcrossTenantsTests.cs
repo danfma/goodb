@@ -81,6 +81,11 @@ public sealed class CreateAcrossTenantsTests
     [Arguments(
         "create entity Other { id: Int @primary; code: String; rules { unique(code, across_tenants: true) } }"
     )]
+    [Arguments(
+        "create entity Other { id: Int @primary; code: String @unique(across_tenants: true) }"
+    )]
+    [Arguments("alter entity Shop { add slug: String? @unique(across_tenants: true) }")]
+    [Arguments("alter entity Shop { alter code: String @unique(across_tenants: true) }")]
     public async Task A_migration_that_has_it_is_refused(string statement)
     {
         var diagnostics = MigrationReplay

@@ -436,6 +436,23 @@ internal static class DeclarationAnnotations
             return null;
         }
 
+        // Before its place is judged: on a member, ORM624 would show a rule that a migration refuses too (118).
+        if (
+            tokens.IsMigration
+            && annotation is { IsAcrossTenants: true, IsMalformed: false }
+            && definition.Name is AnnotationCatalog.Unique or AnnotationCatalog.NoOverlap
+        )
+        {
+            tokens.Report(
+                DiagnosticDescriptors.NeedlessAcrossTenants,
+                annotation.Location,
+                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
+                "a migration, which holds no rule against a policy"
+            );
+
+            return null;
+        }
+
         if (EntityRulePlacement.RefuseMemberOptionsInRules(tokens, definition, annotation, target))
         {
             return null;
@@ -516,18 +533,6 @@ internal static class DeclarationAnnotations
                 annotation.Location,
                 RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
                 fault
-            );
-
-            return null;
-        }
-
-        if (annotation.IsAcrossTenants && tokens.IsMigration)
-        {
-            tokens.Report(
-                DiagnosticDescriptors.NeedlessAcrossTenants,
-                annotation.Location,
-                RuleNaming.Quoted(annotation.IsNamedAsRule, definition.Name),
-                "a migration, which holds no rule against a policy"
             );
 
             return null;

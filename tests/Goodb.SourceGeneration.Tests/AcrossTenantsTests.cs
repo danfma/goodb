@@ -178,6 +178,7 @@ public sealed class AcrossTenantsTests
     [Arguments("index(code, room{0})")]
     [Arguments("postgres::index(code, room{0})")]
     [Arguments("check(room > 0{0})")]
+    [Arguments("primary(tenant_id, id{0})")]
     public async Task No_other_rule_takes_it(string rule)
     {
         var found = Run(Shop($"{Policy}; {string.Format(Invariant, rule, Word)}")).Diagnostics;
@@ -199,6 +200,31 @@ public sealed class AcrossTenantsTests
 
         await Assert.That(found.Id).IsEqualTo("ORM109");
         await Assert.That(found.GetMessage(Invariant)).Contains("in the 'rules' of an entity");
+    }
+
+    // ORM624 and the error of a scalar would show a rule that is refused for its value.
+    [Test]
+    [Arguments("false")]
+    [Arguments("\"true\"")]
+    public async Task Another_value_is_refused_before_the_place_is(string value)
+    {
+        var unique = $"@unique(across_tenants: {value})";
+
+        var onMember = Shop(Policy)
+            .Replace("slug: String", $"slug: String {unique}", System.StringComparison.Ordinal);
+
+        var onScalar = Shop(Policy) + $"\nscalar Email extending String {unique}";
+
+        foreach (var schema in new[] { onMember, onScalar })
+        {
+            var found = Run(schema).Diagnostics.Single();
+
+            await Assert.That(found.Id).IsEqualTo("ORM109");
+
+            await Assert
+                .That(found.GetMessage(Invariant))
+                .Contains("'across_tenants:' takes true alone; leave it out");
+        }
     }
 
     [Test]
@@ -242,6 +268,41 @@ public sealed class AcrossTenantsTests
             : Shop($"{Policy}; {rule}");
 
         await Assert.That(Run(schema).Diagnostics.Single().GetMessage(Invariant)).EndsWith(said);
+    }
+
+    // A member has the unique of its scalar, whatever the entity has in its rules.
+    [Test]
+    public async Task The_unique_of_a_scalar_is_told_to_come_off_it()
+    {
+        const string unique = "@unique";
+        const string rule = $"; unique(note{Word})";
+
+        foreach (var schema in new[] { Noted(unique, ""), Noted(unique, rule) })
+        {
+            await Assert.That(Told(schema)).IsEquivalentTo(["ORM361 unique"]);
+
+            await Assert
+                .That(Run(schema).Diagnostics.Single().GetMessage(Invariant))
+                .EndsWith(
+                    "take '@unique' off the scalar 'Note'; then, in each entity, add 'tenant_id' to a 'unique(note, …)' in "
+                        + "'rules', or 'across_tenants: true' if it is meant for all tenants"
+                );
+        }
+
+        await Assert.That(Told(Noted("", rule))).IsEmpty();
+    }
+
+    [Test]
+    public async Task The_unique_that_a_member_of_a_scalar_has_itself_is_not_of_the_scalar()
+    {
+        var schema = Noted("", "")
+            .Replace("note: Note?", "note: Note? @unique", System.StringComparison.Ordinal);
+
+        await Assert.That(Told(schema)).IsEquivalentTo(["ORM361 unique"]);
+
+        await Assert
+            .That(Run(schema).Diagnostics.Single().GetMessage(Invariant))
+            .DoesNotContain("off the scalar");
     }
 
     // The rule, the policy or both are of a trait or of an abstract entity, in the same file or in another one.
@@ -296,6 +357,25 @@ public sealed class AcrossTenantsTests
     }
 
     [Test]
+    public async Task Entities_that_inherit_it_are_told_once_for_each_reason()
+    {
+        const string rule = $"unique(tenant_id, code{Word})";
+
+        var schema =
+            $"{Session}trait Coded {{ tenant_id: Uuid; code: String; rules {{ {rule} }} }}\n"
+            + "entity A extending Coded { id: Int @primary }\n"
+            + "entity B extending Coded { id: Int @primary }\n"
+            + $"entity C extending Coded {{ id: Int @primary; rules {{ {Policy} }} }}\n"
+            + $"entity D extending Coded {{ id: Int @primary; rules {{ {Policy} }} }}";
+
+        var messages = Run(schema).Diagnostics.Select(x => x.GetMessage(Invariant)).ToArray();
+
+        await Assert.That(Told(schema)).IsEquivalentTo([$"ORM706 {rule}", $"ORM706 {rule}"]);
+        await Assert.That(messages.Count(x => x.Contains("'A', which has no policy"))).IsEqualTo(1);
+        await Assert.That(messages.Count(x => x.Contains("'C', as the rule has"))).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task What_nobody_inherits_is_not_judged()
     {
         await Assert
@@ -311,9 +391,14 @@ public sealed class AcrossTenantsTests
     [Test]
     public async Task A_policy_of_a_role_alone_leaves_it_something_to_say()
     {
-        var ids = Run(Shop($"{RoleAlone}; unique(code{Word})")).Diagnostics.Select(x => x.Id);
+        const string policies =
+            $"postgres::policy(room <= 1 && session.tenant_id == session.tenant_id); {RoleAlone}";
 
-        await Assert.That(ids).DoesNotContain("ORM706").And.DoesNotContain("ORM361");
+        await Assert
+            .That(Told(Shop($"{policies}; unique(tenant_id, code)")))
+            .IsEquivalentTo(["ORM361 unique(tenant_id, code)"]);
+
+        await Assert.That(Told(Shop($"{policies}; unique(tenant_id, code{Word})"))).IsEmpty();
     }
 
     // Each diagnostic with the text of the rule that it stands at.
@@ -344,6 +429,15 @@ public sealed class AcrossTenantsTests
             )
             .RunGenerators(CSharpCompilation.Create("AcrossTenants"))
             .GetRunResult();
+
+    private static string Noted(string ofTheScalar, string rules) =>
+        Shop($"{Policy}{rules}")
+            .Replace("note: String?", "note: Note?", System.StringComparison.Ordinal)
+            .Replace(
+                Session,
+                $"{Session}scalar Note extending String {ofTheScalar};\n",
+                System.StringComparison.Ordinal
+            );
 
     private static string Shop(string rules) =>
         Session

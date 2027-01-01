@@ -21,15 +21,23 @@ internal static class PolicyWarnings
         IReadOnlyList<EntityModel> entities,
         ReferenceTargets targets,
         NamingConvention convention
-    ) =>
-        entities
-            .Where(x => !x.IsTemplate)
+    )
+    {
+        var tables = entities.Where(x => !x.IsTemplate).ToList();
+
+        return tables
+            .Where(x => x.Policies.Count > 0)
             .SelectMany(x =>
-                x.Policies.Count > 0
-                    ? ReferencesOf(x, targets, convention)
-                        .Concat(UniqueValuesOf(x, targets, convention))
-                    : WithoutAPolicy(x)
+                ReferencesOf(x, targets, convention).Concat(UniqueValuesOf(x, targets, convention))
+            )
+            // One word is an error once, however many entities inherit the rule that has it.
+            .Concat(
+                InheritedProblems.ToldOnce(
+                    tables.Where(x => UniqueRulesOf(x).Any(y => y.IsAcrossTenants)),
+                    x => NeedlessWordsOf(x, targets, convention)
+                )
             );
+    }
 
     /// <summary>What a warning reads of a condition, as a condition that stands in no file.</summary>
     public static Expression ComparedAlone(Expression condition, LocationInfo nowhere) =>
@@ -119,6 +127,45 @@ internal static class PolicyWarnings
         EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention
+    ) =>
+        HeldAgainstThePolicies(entity, targets, convention)
+            .Where(x => !x.IsWithinATenant && !x.Rule.IsAcrossTenants)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.UniqueOutsidePolicy,
+                x.Rule.Location,
+                new EquatableArray<string>([
+                    x.Rule.Said,
+                    entity.Name,
+                    Listed(x.Rule.Members),
+                    x.Compared.Count == 0
+                        ? "every member that would tell tenants apart"
+                        : Listed(x.Lacking),
+                    Advice(x.Rule, x.Lacking),
+                ])
+            ));
+
+    private static IEnumerable<DiagnosticInfo> NeedlessWordsOf(
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention
+    ) =>
+        entity.Policies.Count == 0
+            ? UniqueRulesOf(entity)
+                .Where(x => x.IsAcrossTenants)
+                .Select(x => Needless(x, $"'{entity.Name}', which has no policy"))
+            : HeldAgainstThePolicies(entity, targets, convention)
+                .Where(x => x.IsWithinATenant && x.Rule.IsAcrossTenants)
+                .Select(x =>
+                    Needless(
+                        x.Rule,
+                        $"'{entity.Name}', as the rule has {Listed(x.Compared)}, which its policy compares"
+                    )
+                );
+
+    private static IEnumerable<HeldRule> HeldAgainstThePolicies(
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention
     )
     {
         var columnsOf = ColumnsOf(entity, targets, convention);
@@ -133,41 +180,10 @@ internal static class PolicyWarnings
                 .ToList();
 
             var lacking = compared.Where(x => columnsOf[x].Except(columns).Any()).ToList();
-            var isWithinATenant = compared.Count > 0 && lacking.Count == 0;
 
-            if (isWithinATenant && rule.IsAcrossTenants)
-            {
-                yield return Needless(
-                    rule,
-                    $"'{entity.Name}', as the rule has {Listed(compared)}, which its policy compares"
-                );
-            }
-
-            if (isWithinATenant || rule.IsAcrossTenants)
-            {
-                continue;
-            }
-
-            yield return new DiagnosticInfo(
-                DiagnosticDescriptors.UniqueOutsidePolicy,
-                rule.Location,
-                new EquatableArray<string>([
-                    rule.Said,
-                    entity.Name,
-                    Listed(rule.Members),
-                    compared.Count == 0
-                        ? "every member that would tell tenants apart"
-                        : Listed(lacking),
-                    Advice(rule, lacking),
-                ])
-            );
+            yield return new HeldRule(rule, compared, lacking);
         }
     }
-
-    private static IEnumerable<DiagnosticInfo> WithoutAPolicy(EntityModel entity) =>
-        UniqueRulesOf(entity)
-            .Where(x => x.IsAcrossTenants)
-            .Select(x => Needless(x, $"'{entity.Name}', which has no policy"));
 
     private static DiagnosticInfo Needless(UniqueRule rule, string place) =>
         new(
@@ -177,7 +193,7 @@ internal static class PolicyWarnings
         );
 
     // Both ways out: the member of the policy, where it compares one, or the word.
-    private static string Advice(UniqueRule rule, List<string> lacking)
+    private static string Advice(UniqueRule rule, IReadOnlyList<string> lacking)
     {
         const string word = $"'{AnnotationArguments.AcrossTenants}: true'";
 
@@ -191,9 +207,14 @@ internal static class PolicyWarnings
             return $"add {Listed(lacking)} to the 'per:' of the rule, or {word} to the rule if it is meant for all tenants";
         }
 
+        // A member has the unique of its scalar whatever the rules say, so a rule beside it is not enough.
+        var first = rule.Scalar is { } scalar
+            ? $"take '@{rule.Name}' off the scalar '{scalar}'; then, in each entity, "
+            : string.Empty;
+
         return lacking.Count == 0
-            ? $"if it is meant for all tenants, write {word} in {place}"
-            : $"add {Listed(lacking)} to {place}, or {word} if it is meant for all tenants";
+            ? $"{first}if it is meant for all tenants, write {word} in {place}"
+            : $"{first}add {Listed(lacking)} to {place}, or {word} if it is meant for all tenants";
     }
 
     // What refuses a row for the sake of another one, which may be of another tenant.
@@ -232,7 +253,10 @@ internal static class PolicyWarnings
             AnnotationCatalog.Unique,
             constraint.IsNamedAsRule,
             constraint.IsAcrossTenants
-        );
+        )
+        {
+            Scalar = constraint.Scalar,
+        };
 
     private static UniqueRule Index(
         IndexModel index,
@@ -298,8 +322,21 @@ internal static class PolicyWarnings
         bool IsAcrossTenants
     )
     {
+        /// <summary>The scalar that the member has it from, or null.</summary>
+        public string? Scalar { get; init; }
+
         public bool IsOfPeriods => Name == NoOverlap;
 
         public string Said => RuleNaming.Quoted(IsNamedAsRule, Name);
+    }
+
+    // A rule, the members that the policies compare, and those of them that the rule lacks.
+    private sealed record HeldRule(
+        UniqueRule Rule,
+        IReadOnlyList<string> Compared,
+        IReadOnlyList<string> Lacking
+    )
+    {
+        public bool IsWithinATenant => Compared.Count > 0 && Lacking.Count == 0;
     }
 }

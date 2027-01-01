@@ -182,7 +182,8 @@
 - `ORM706`, an error, is the word where it silences nothing: in an entity without a policy, in a materialized view, in a rule that has the member that
   the policy compares, and in a migration. `across_tenants: false` is `ORM109`.
 - The message of `ORM361` shows both ways: with the member of the policy, or with the word. A project that turned `ORM361` off can turn it on
-  again, and write the word where it is meant.
+  again, and write the word where it is meant. Where the `@unique` is of a `scalar`, whose members all keep it, the message says to take it off
+  the scalar first, and to write the rule in each entity.
 - The editors complete the word. The grammars read it as they were.
 
 ### Language, migrations — `includes_end: true` of a `postgres::no_overlap`, for a period whose last day belongs to it (115, #412)

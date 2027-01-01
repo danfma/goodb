@@ -30,13 +30,17 @@ CONSTRAINT "shop_subdomain_key" UNIQUE ("subdomain")
 - **FR-002**: It stands in `rules`, also over one member alone, where `unique(member)` by itself is `ORM623`. After a member,
   `@unique(across_tenants: true)` is `ORM624`, which writes the rule. A `scalar` does not take it
   (`ORM109`).
-- **FR-003**: `across_tenants: false` is `ORM109`: it is what a rule without the word says.
+- **FR-003**: `across_tenants: false` is `ORM109`: it is what a rule without the word says. `@unique(across_tenants: false)` is that too, on a
+  member and on a `scalar`.
 - **FR-004**: The word where it silences nothing is `ORM706`, an error that says to take it away: in an entity without a policy, in a
   materialized view, and over the members that the policy compares.
 - **FR-005**: The entity that has the table decides, as it does for `ORM361`, and the place is where the word was written. A trait or an abstract
   entity may declare the rule, the policy, or both. Where one entity that inherits the rule has a policy and another has none,
-  `ORM706` names the second: the rule is then written in each entity, with the word and without it. What nobody inherits is not judged.
-- **FR-006**: The message of `ORM361` shows both ways: with the member of the policy, or with the word.
+  `ORM706` names the second: the rule is then written in each entity, with the word and without it. What nobody inherits is not judged. Entities of
+  one file that fail for the same reason are told once.
+- **FR-006**: The message of `ORM361` shows both ways: with the member of the policy, or with the word. A member has the `@unique` of its
+  `scalar` whatever the `rules` say, and a rule beside it, with the word or without it, leaves the warning: the message says to take it off the
+  scalar first, and to write the rule in each entity.
 
 ## What does not change
 
@@ -45,7 +49,7 @@ CONSTRAINT "shop_subdomain_key" UNIQUE ("subdomain")
 - **FR-011**: No `.goml` has it. A migration is written from what the database holds: `create` writes each rule anew from
   its members and options, so the word never reaches the file, and adding it to the schema or taking it away is no change. No policy is held
   against a `unique` in a replay, so there is nothing to silence there, and a
-  rule with the word is refused with `ORM706` in `create`, `add` and `adopt`. `remove` takes the members and a `name:` alone, as before.
+  rule with the word is refused with `ORM706` in `create`, `add` and `adopt`, also after a member, where `ORM624` would show a rule that is refused too. `remove` takes the members and a `name:` alone, as before.
 
 ## The editors
 

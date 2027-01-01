@@ -173,13 +173,19 @@ internal sealed record ConstraintModel(
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 
+    /// <summary>The scalar that a member has it from, or null where it is written on the member or in the rules.</summary>
+    public string? Scalar { get; init; }
+
     /// <summary>The SQL of a <c>@check</c> with <c>language: "sql"</c> (061), which then has no <see cref="Check"/>.</summary>
     public CheckSql? Sql { get; init; }
 
     /// <summary>The one database that holds it, or <see langword="null"/> when every one does.</summary>
     public DatabaseName? Database { get; init; }
 
-    /// <summary>Whether it is meant for the rows of every tenant (118), which changes nothing but what the build warns of.</summary>
+    /// <summary>
+    /// Whether it is meant for the rows of every tenant (118). It turns off the warning that it crosses them, and is an
+    /// error where there is none to turn off; the SQL and the name are the same.
+    /// </summary>
     public bool IsAcrossTenants { get; init; }
 
     /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>

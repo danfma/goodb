@@ -313,7 +313,12 @@ internal sealed class MemberParser
             // A member of a custom scalar inherits its constraints, ahead of its own.
             ConstraintModel[] constraints =
             [
-                .. (IEnumerable<ConstraintModel>?)signature.Scalar?.Constraints ?? [],
+                .. signature.Scalar?.Constraints.Select(x =>
+                    x with
+                    {
+                        Scalar = signature.Scalar.Name,
+                    }
+                ) ?? [],
                 .. own,
             ];
 
