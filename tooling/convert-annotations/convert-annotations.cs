@@ -20103,6 +20103,14 @@ internal static class JoinPathsFile
                 rows.Clear();
             }
 
+            // The 'update' and the 'delete' of a lock are no command, whose row would take the place of one that is read.
+            if ((RowLock.At(code, i)?.End ?? OldRowLock.At(code, i)?.End) is { } afterLock)
+            {
+                i = afterLock - 1;
+
+                continue;
+            }
+
             if (code.Is(i - 1, ".") || !code.Word(i) || !code.Word(i + 1))
             {
                 continue;
@@ -20160,14 +20168,17 @@ internal static class JoinPathsFile
         }
 
         var end = EndOfCondition(code, join.On + 1);
-        var parts = PartsOf(code, join.On + 1, end);
+        var condition = WithoutParentheses(code, (join.On + 1, end));
+        var parts = PartsOf(code, condition.Start, condition.End);
 
         if (parts.Count == 0)
         {
             return [];
         }
 
-        var said = parts.Select(x => ComparedIn(code, x, join.Alias)).ToList();
+        var said = parts
+            .Select(x => ComparedIn(code, WithoutParentheses(code, x), join.Alias))
+            .ToList();
 
         if (RelationSaidBy(said, join.Entity, rows, relations) is not var (path, pairs))
         {
@@ -20190,7 +20201,7 @@ internal static class JoinPathsFile
 
         var kept = parts.Where((_, i) => said[i] is not { } pair || !pairs.Contains(pair)).ToList();
 
-        return EditsKeeping(code, parts, kept, join.On)
+        return EditsKeeping(code, parts, kept, (join.On, end))
             .Prepend(new Edit(first, code[join.On - 1].End, path));
     }
 
@@ -20213,21 +20224,23 @@ internal static class JoinPathsFile
         return found.Count == 1 ? found[0] : null;
     }
 
-    // Takes out the parts that do not stay, and the 'on' where none does.
+    // Takes out the parts that do not stay with the parentheses around them all, and the 'on' where none does.
     private static IEnumerable<Edit> EditsKeeping(
         GoqlCode code,
         List<(int Start, int End)> parts,
         List<(int Start, int End)> kept,
-        int on
+        (int On, int End) clause
     )
     {
-        var end = parts[^1].End;
-        var last = code[end - 1].End;
+        var last = code[clause.End - 1].End;
 
         if (kept.Count == 0)
         {
-            return [new Edit(code[on - 1].End, last, string.Empty)];
+            return [new Edit(code[clause.On - 1].End, last, string.Empty)];
         }
+
+        var start = parts[0].Start;
+        var opened = new Edit(code[clause.On].End, code[start].Start, " ");
 
         // What goes before a part that stays takes the '&&' after it. What goes at the end is one edit, with the one before.
         var lastKept = kept[^1];
@@ -20235,9 +20248,10 @@ internal static class JoinPathsFile
         var edits = parts
             .Except(kept)
             .Where(x => x.Start < lastKept.Start)
-            .Select(x => new Edit(code[x.Start].Start, code[x.End + 1].Start, string.Empty));
+            .Select(x => new Edit(code[x.Start].Start, code[x.End + 1].Start, string.Empty))
+            .Concat(start > clause.On + 1 ? [opened] : []);
 
-        return lastKept.End == end
+        return lastKept.End == clause.End
             ? edits
             : edits.Append(new Edit(code[lastKept.End - 1].End, last, string.Empty));
     }
@@ -20361,6 +20375,23 @@ internal static class JoinPathsFile
         }
 
         return (at, end);
+    }
+
+    // Parentheses around the whole say nothing, as in the parser.
+    private static (int Start, int End) WithoutParentheses(
+        GoqlCode code,
+        (int Start, int End) condition
+    )
+    {
+        var (start, end) = condition;
+
+        while (code.Is(start, "(") && After(code, start) == end)
+        {
+            start++;
+            end--;
+        }
+
+        return (start, end);
     }
 
     private static List<(int Start, int End)> PartsOf(GoqlCode code, int start, int end)

@@ -76,6 +76,37 @@ public sealed class JoinPathConverterTests
         "join o in Owner on o.id == j.owner.id join k in Job on k.owner.id == o.id",
         "join o in j.owner join k in o.jobs"
     )]
+    [Arguments(
+        "join o in Owner on o.id == j.owner.id\n  lock o to keep skip locked",
+        "join o in j.owner\n  lock o to keep skip locked"
+    )]
+    [Arguments(
+        "join o in Owner on o.name == \"a\" && o.id == j.owner.id lock j.owner.company to keep",
+        "join o in j.owner on o.name == \"a\" lock j.owner.company to keep"
+    )]
+    // Parentheses around the whole condition, or around a part of it, say nothing.
+    [Arguments("join o in Owner on (o.id == j.owner.id)", "join o in j.owner")]
+    [Arguments("join o in Owner on ((j.owner.id == o.id))", "join o in j.owner")]
+    [Arguments(
+        "join o in Owner on (o.id == j.owner.id && o.name == \"a\")",
+        "join o in j.owner on o.name == \"a\""
+    )]
+    [Arguments(
+        "join o in Owner on (o.name == \"a\" && (j.id > 1 || j.id < 0) && o.id == j.owner.id)",
+        "join o in j.owner on o.name == \"a\" && (j.id > 1 || j.id < 0)"
+    )]
+    [Arguments(
+        "join o in Owner on (o.id == j.owner.id) && o.name == \"a\"",
+        "join o in j.owner on o.name == \"a\""
+    )]
+    [Arguments(
+        "join o in Owner on (o.id == j.owner.id) join c in Company on (c.id == o.company.id)",
+        "join o in j.owner join c in o.company"
+    )]
+    [Arguments(
+        "join o in Owner on(o.name == \"a\" && o.id == j.owner.id)",
+        "join o in j.owner on o.name == \"a\""
+    )]
     public async Task A_relation_that_is_said_again_is_a_path(string joins, string expected)
     {
         var (exitCode, converted, _) = Run("schema.goql", Query(joins));
@@ -91,6 +122,9 @@ public sealed class JoinPathConverterTests
     [Test]
     [Arguments("join o in Owner on o.id == j.owner.id || j.id == 1")]
     [Arguments("join d in Desk on d.number == j.desk.number")]
+    [Arguments("join o in Owner on (o.id == j.owner.id || j.id == 1)")]
+    [Arguments("join o in Owner on (o.id == j.owner.id) || (j.id == 1)")]
+    [Arguments("join o in Owner on (o.id == j.id)")]
     [Arguments("join o in Owner on o.id == j.id")]
     [Arguments("join o in Owner on o.id > j.owner.id")]
     [Arguments("join o in Owner on o.id == j.owner.id + 1")]
@@ -161,6 +195,20 @@ public sealed class JoinPathConverterTests
 
         await Assert.That(csharp).Contains("join o in j.owner select");
         await Assert.That(page).Contains("join o in j.owner select");
+    }
+
+    // The 'update' of a lock changes nothing, and 'j' is still the row of 'from' after it.
+    [Test]
+    [Arguments("lock j to update")]
+    [Arguments("for no key update of j")]
+    public async Task What_the_result_joins_after_a_lock_is_converted(string clause)
+    {
+        string Unit(string join) =>
+            $"{Schema}query q() {{\n  from j in Job\n  {clause}\n  select j {{ id; n = (from d in Desk {join} select o.id) }}\n}}\n";
+
+        var (_, converted, _) = Run("schema.goql", Unit("join o in Owner on o.id == j.owner.id"));
+
+        await Assert.That(converted).IsEqualTo(Unit("join o in j.owner"));
     }
 
     private static string Query(string joins) =>
