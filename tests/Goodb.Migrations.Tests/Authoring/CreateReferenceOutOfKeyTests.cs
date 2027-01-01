@@ -17,6 +17,16 @@ public class CreateReferenceOutOfKeyTests
     private const string Plain = "entity Slot { id: Int @primary } ";
     private const string Referring = "entity Slot { id: Int @primary; room: Room } ";
 
+    private const string Widening = "external entity Room { id: Long @primary; b: Int } ";
+
+    private const string Visited =
+        "entity Slot { visit: Visit?; id: Int; day: Int; rules { primary(id, day) } } ";
+
+    private const string Visit = "entity Visit { id: Int @primary; room: Room } ";
+
+    private const string LastVisited =
+        "external entity Room { id: Int @primary; b: Int; last: Slot? } ";
+
     // The last one has a key that another reference is in, and two that are not.
     [Test]
     [Arguments(OneKey + InKey, OneKey + OutOfKey)]
@@ -343,16 +353,6 @@ public class CreateReferenceOutOfKeyTests
         await Assert.That(fourth).Contains("restore entity Slot").And.Contains("keep room");
         await Assert.That(Schemas.Created([first, kept, changed, fourth], schema)).IsEmpty();
     }
-
-    private const string Widening = "external entity Room { id: Long @primary; b: Int } ";
-
-    private const string Visited =
-        "entity Slot { visit: Visit?; id: Int; day: Int; rules { primary(id, day) } } ";
-
-    private const string Visit = "entity Visit { id: Int @primary; room: Room } ";
-
-    private const string LastVisited =
-        "external entity Room { id: Int @primary; b: Int; last: Slot? } ";
 
     // #345: a key that went and came back while the entity was kept is the one of its columns.
     [Test]

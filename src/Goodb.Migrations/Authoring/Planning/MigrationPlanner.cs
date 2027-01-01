@@ -252,6 +252,7 @@ internal sealed class MigrationPlanner
         foreach (var (pair, members) in pairs)
         {
             var before = declared.TakeWhile(x => x.QualifiedName != pair.QualifiedName).ToList();
+
             var places = new RemovalPlaces(
                 pair,
                 externals,
