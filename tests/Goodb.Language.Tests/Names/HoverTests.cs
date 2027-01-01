@@ -840,6 +840,34 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task An_instant_that_a_duration_moves_is_an_instant()
+    {
+        const string source = """
+            module shop
+
+            entity Lease { id: Int @primary; until: DateTime; shown: LocalDateTime?; some: Int? }
+
+            query ends_of() {
+                from l in Lease
+                let next = l.until + minutes(5)
+                let missing = l.until - seconds(l.some)
+                let wall = l.shown + hours(1)
+                select { l.id; next; missing; wall }
+            }
+            """;
+
+        await Assert.That(HoverOn(source, "let next", inside: "next").Type).IsEqualTo("DateTime");
+
+        await Assert
+            .That(HoverOn(source, "let missing", inside: "missing").Type)
+            .IsEqualTo("DateTime?");
+
+        await Assert
+            .That(HoverOn(source, "let wall", inside: "wall").Type)
+            .IsEqualTo("LocalDateTime?");
+    }
+
+    [Test]
     public async Task A_cast_tells_its_type_and_leads_to_its_scalar()
     {
         const string source = """

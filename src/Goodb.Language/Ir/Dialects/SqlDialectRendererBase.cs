@@ -2050,17 +2050,24 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ParameterCast(written.Type.Name);
 
     private string RenderTerms(ArithmeticExpr arithmetic, bool numbered) =>
-        arithmetic.IsOfDays
+        arithmetic.Unit is { } unit
+            ? RenderMoved(
+                arithmetic,
+                unit,
+                RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
+                RenderExpr(arithmetic.Right, numbered)
+            )
+        : arithmetic.IsOfDays
             ? RenderDays(
                 arithmetic,
                 RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
                 RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
             )
-            : RenderArithmetic(
-                arithmetic,
-                RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
-                RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
-            );
+        : RenderArithmetic(
+            arithmetic,
+            RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
+            RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
+        );
 
     private string RenderAnyOther(SqlExpr expr, bool numbered) =>
         expr switch
@@ -2088,6 +2095,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderExpr(c.Key, numbered)
             ),
             JsonValueExpr c => RenderJsonValue(c, RenderExpr(c.Document, numbered)),
+            KeyTextExpr { Value: ArithmeticExpr moved } c => RenderKeyText(
+                "(" + RenderExpr(moved, numbered) + ")",
+                c.Type
+            ),
             KeyTextExpr c => RenderKeyText(RenderExpr(c.Value, numbered), c.Type),
             CollectionQuestionExpr c => RenderCollectionQuestion(
                 c,
@@ -2258,6 +2269,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// the database does not have makes the statement fail, and is never a null.
     /// </summary>
     protected abstract string RenderDays(ArithmeticExpr arithmetic, string left, string right);
+
+    /// <summary>
+    /// Writes an instant with a duration, over sides already written (126). A result that the database does not have makes
+    /// the statement fail, and is never a null.
+    /// </summary>
+    protected abstract string RenderMoved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    );
 
     // The space keeps two minus signs from starting a comment.
     protected virtual string RenderNegation(NegateExpr negation, string operand) =>

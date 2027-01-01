@@ -58,7 +58,13 @@ internal static class CheckDefinition
             HeldBy = constraint.Database,
         };
 
-        return IsCalling(expression, scope, "a check: a row is checked only when it is written")
+        // A call of the module is refused by the scope, and one that a check takes (124) is translated.
+        var refused = Calls(expression)
+            .FirstOrDefault(x =>
+                !x.IsOfTheDatabase && LanguageFunctions.Find(x.Name) is not { IsTakenInCheck: true }
+            );
+
+        return IsCalling(refused, scope, "a check: a row is checked only when it is written")
             ? null
             : new PredicateTranslator(scope).Condition(expression);
     }
@@ -92,7 +98,7 @@ internal static class CheckDefinition
         };
 
         return IsCalling(
-            expression,
+            Calls(expression).FirstOrDefault(),
             scope,
             "an index: its rows would not stay the ones it was built of"
         )
@@ -122,12 +128,13 @@ internal static class CheckDefinition
         return new PredicateTranslator(scope).Condition(policy.Condition);
     }
 
+    private static IEnumerable<FunctionExpression> Calls(Expression expression) =>
+        expression.DescendantsAndSelf().OfType<FunctionExpression>();
+
     // 'now()' is taken by the translator of every definition, and neither a check nor an index has a time of its
     // own.
-    private static bool IsCalling(Expression expression, Scope scope, string where)
+    private static bool IsCalling(FunctionExpression? called, Scope scope, string where)
     {
-        var called = expression.DescendantsAndSelf().OfType<FunctionExpression>().FirstOrDefault();
-
         if (called is null)
         {
             return false;
@@ -420,6 +427,28 @@ internal static class CheckDefinition
 
         public override Operand? ListParameter(ParameterExpression parameter) =>
             Parameter(parameter);
+
+        // One of the module at the statement of a migration: that of a schema is refused where it is read (124).
+        public override Operand? DatabaseCall(
+            FunctionExpression call,
+            PredicateTranslator translator
+        )
+        {
+            if (IsOfAnIndex || IsPolicy)
+            {
+                return base.DatabaseCall(call, translator);
+            }
+
+            Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                call.Location,
+                call.Written,
+                RuleNaming.Quoted(IsNamedAsRule, "check"),
+                ReasonsOfNoCall.InCheck(call.Name)
+            );
+
+            return null;
+        }
 
         public override Operand Literal(LiteralExpression literal, GoodbType type) =>
             new(Definition(literal, type), type);

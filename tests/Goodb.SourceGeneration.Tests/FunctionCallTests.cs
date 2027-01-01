@@ -342,7 +342,7 @@ public sealed class FunctionCallTests
         var result = Run(entity);
 
         await Assert.That(Ids(result)).Contains("ORM374");
-        await Assert.That(Messages(result)).Contains("the same result every time");
+        await Assert.That(Messages(result)).Contains("and no other function");
     }
 
     // '@default' takes one (066), so the refusal names the annotation that does not.

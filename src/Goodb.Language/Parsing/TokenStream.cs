@@ -82,6 +82,13 @@ internal sealed class TokenStream
     /// <summary>Whether what is read is a migration, and no schema.</summary>
     public bool IsMigration { get; init; }
 
+    /// <summary>
+    /// Whether the module of a schema declares a function of the name, which then wins over that of the language (105).
+    /// Null where that is not known while the file is read, as in a migration: a call by the name alone then says no
+    /// library, and <see cref="Schema.LanguageCalls"/> tells later which one it is.
+    /// </summary>
+    public System.Func<string, bool>? DeclaresFunction { get; init; }
+
     /// <summary>What the annotations that are read stand for, when a rule of an entity is left outside 'rules'.</summary>
     public OldRuleSite OldRuleSite { get; set; }
 
@@ -390,7 +397,13 @@ internal sealed class TokenStream
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
     /// <param name="readsSession">Whether the condition may read a value of the session.</param>
     /// <param name="readsNow">Whether 'now()' is read, for what refuses it by saying why (061, 063).</param>
-    public Expression? ReadCheck(string checkedBy, bool readsSession = false, bool readsNow = false)
+    /// <param name="takesFunctions">Whether the functions of a text are called (124), as in a check alone.</param>
+    public Expression? ReadCheck(
+        string checkedBy,
+        bool readsSession = false,
+        bool readsNow = false,
+        bool takesFunctions = false
+    )
     {
         var parser = new ExpressionParser(
             _filePath,
@@ -405,7 +418,11 @@ internal sealed class TokenStream
             cursor: Asked,
             conditionReadsSession: readsSession,
             readsNow: readsNow
-        );
+        )
+        {
+            TakesFunctionsInCheck = takesFunctions,
+            DeclaresFunction = DeclaresFunction,
+        };
 
         var expression = parser.Parse();
         _pos = parser.Position;
@@ -543,7 +560,13 @@ internal sealed class TokenStream
     /// <param name="text">The text token.</param>
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
     /// <param name="note">What is added to each refusal of it.</param>
-    public Expression? ReadCheckInText(Token text, string checkedBy, string? note)
+    /// <param name="takesFunctions">Whether the functions of a text are called (124), as in a check alone.</param>
+    public Expression? ReadCheckInText(
+        Token text,
+        string checkedBy,
+        string? note,
+        bool takesFunctions
+    )
     {
         var found = _diagnostics.Count;
         var tokens = EmbeddedTokens.Of(text, out var unclosedComment);
@@ -560,7 +583,11 @@ internal sealed class TokenStream
             said: Said,
             checkedBy: checkedBy,
             readsNow: true
-        );
+        )
+        {
+            TakesFunctionsInCheck = takesFunctions,
+            DeclaresFunction = DeclaresFunction,
+        };
 
         var expression = parser.Parse();
         var rest = tokens[System.Math.Min(parser.Position, tokens.Count - 1)];

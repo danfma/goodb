@@ -628,13 +628,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 Input = call.Written + "()",
             },
             _ when function == LanguageFunctions.InstantOfPlace => Moments.InstantOfPlace(call),
+            { Duration: not null } => Numbers.DurationAlone(call),
             _ => throw new System.InvalidOperationException(
                 $"'{function.Name}' is a function of the language that is not translated."
             ),
         };
     }
 
-    private bool TakesAsMany(FunctionExpression call, LanguageFunction function)
+    /// <summary>Whether a call gives as many arguments as the function takes, or else reports that it does not.</summary>
+    internal bool TakesAsMany(FunctionExpression call, LanguageFunction function)
     {
         var count = function.Parameters.Count;
 

@@ -128,7 +128,7 @@
   (#eq? @constant.builtin "std"))
 (function_call function: (identifier) @function)
 ((function_call function: (identifier) @function.builtin)
-  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now|datetime)$"))
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max|upper|lower|trim|starts_with|ends_with|contains|length|has_key|now|datetime|seconds|minutes|hours)$"))
 (membership_expression (identifier) @variable.parameter @variable.special)
 ; 093: `instant in zone name`, where `zone` is no name
 (zone_expression zone: (identifier) @variable.parameter @variable.special)

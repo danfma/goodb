@@ -57,6 +57,8 @@ public sealed class CompletionInZoneTests
     [Arguments("local.|", "date day hour month time year")]
     [Arguments("local.date.|", "day month year")]
     [Arguments("s.sold_at.|", "")]
+    [Arguments("(s.sold_at + minutes(5)).|", "")]
+    [Arguments("(s.at + minutes(5)).|", "date day hour month time year")]
     [Arguments("(s.on + 1).|", "day month year")]
     [Arguments("(s.on - 1).|", "day month year")]
     [Arguments("(s.on - s.at.date).|", "")]

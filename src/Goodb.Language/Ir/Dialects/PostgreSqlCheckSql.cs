@@ -20,6 +20,13 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
     public virtual string Days(ArithmeticExpr arithmetic, string left, string right) =>
         left + " " + ArithmeticTranslator.Symbol(arithmetic.Operator) + " " + right;
 
+    public virtual string Moved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    ) => PostgreSqlDuration.Moved(arithmetic, unit, instant, count);
+
     public virtual string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         Converted(sql, whole.To);
 

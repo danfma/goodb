@@ -120,12 +120,13 @@ internal sealed record ModuleShape(
     /// <param name="replayed">The functions that the migrations give it.</param>
     public ModuleShape Beside(IReadOnlyList<DatabaseFunction> replayed)
     {
-        if (!replayed.Any(x => LanguageFunctions.Find(x.Name) is not null))
+        var names = Functions.Concat(replayed).Select(x => x.Name).ToHashSet();
+
+        if (!names.Any(x => LanguageFunctions.Find(x) is not null))
         {
             return this;
         }
 
-        var names = Functions.Concat(replayed).Select(x => x.Name).ToHashSet();
         var calls = new LanguageCalls(names.Contains);
 
         return this with

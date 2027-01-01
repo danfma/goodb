@@ -839,6 +839,25 @@ internal sealed record ArithmeticExpr(
     /// another date the <c>Int</c> of the days between.
     /// </summary>
     public bool IsOfDays { get; init; }
+
+    /// <summary>
+    /// What the right side counts where the left one is an instant (126), which the result is too; null for numbers and days.
+    /// </summary>
+    public DurationUnit? Unit { get; init; }
+
+    /// <summary>
+    /// Whether a schema may hold the sum of an instant, in a check or in an index, so that it has to be one that never
+    /// changes to the database.
+    /// </summary>
+    public bool IsHeldBySchema { get; init; }
+}
+
+/// <summary>A unit of a duration (126), as the seconds that one of it has.</summary>
+internal enum DurationUnit
+{
+    Second = 1,
+    Minute = 60,
+    Hour = 3600,
 }
 
 /// <summary>Unary minus.</summary>

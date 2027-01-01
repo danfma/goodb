@@ -163,7 +163,12 @@ internal sealed class SchemaParser
         FileImports imports
     )
     {
-        _tokens = new TokenStream(filePath, text, _diagnostics, cursor: cursor) { Said = said };
+        _tokens = new TokenStream(filePath, text, _diagnostics, cursor: cursor)
+        {
+            Said = said,
+            DeclaresFunction = names.Functions.Contains,
+        };
+
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names, judgesSizes: true);
         _composition = new EntityComposition(_tokens, names, imports);

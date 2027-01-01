@@ -21,7 +21,7 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexedMemberConformanceTests
 {
     private const string Table =
-        "create module shop; create entity Sale { id: Int @primary; total: Decimal; discount: Decimal?; day: Date; at: LocalDateTime?; rate: Double?; size: Long?; code: String; ";
+        "create module shop; create entity Sale { id: Int @primary; total: Decimal; discount: Decimal?; day: Date; at: LocalDateTime?; made: DateTime?; rate: Double?; size: Long?; code: String; ";
 
     private const string Net =
         Table + "rules { index((total - (discount ?? 0)), name: \"sale_net_idx\") } }";
@@ -173,6 +173,8 @@ public sealed class IndexedMemberConformanceTests
     [Arguments("(day)")]
     [Arguments("(day + 7 - id)")]
     [Arguments("(day - \"2026-01-01\")")]
+    [Arguments("(at - minutes(5) + std.seconds(id))")]
+    [Arguments("(made + hours(id))")]
     [Arguments("(length(code) > 3 && day >= \"2026-01-01\")")]
     public async Task A_right_index_is_no_drift_and_lasts_through_each_change(string expression)
     {

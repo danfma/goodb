@@ -10,6 +10,7 @@ namespace Goodb.SourceGeneration.Expressions;
 internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
     private readonly DateArithmetic _dates = new(scope);
+    private readonly DurationArithmetic _durations = new(scope, expressions);
 
     /// <summary>
     /// <paramref name="member"/> <c>+=</c> or <c>-=</c> <paramref name="value"/>. As in C#, the value has to convert
@@ -27,6 +28,11 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         if (target is null)
         {
             return null;
+        }
+
+        if (_durations.Find(value) is { } duration)
+        {
+            return _durations.Compound(target, member.Path, operation, duration, location);
         }
 
         var isDate = target.Type == GoodbType.Date;
@@ -65,6 +71,12 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
                     + (
                         target.Type.IsTemporal && right.Type.IsNumeric
                             ? DateArithmetic.UnknownUnit
+                                + DateArithmetic.AdviceOfUnit(
+                                    target.Type,
+                                    member.Path,
+                                    Symbol(operation),
+                                    DateArithmetic.TextOf(value)
+                                )
                             : string.Empty
                     )
             );
@@ -79,7 +91,15 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         return Combine(target, operation, amount, value, location);
     }
 
-    public Operand? Arithmetic(ArithmeticExpression arithmetic, GoodbType? expected)
+    /// <summary>A duration where nothing is moved by it, which is refused (126).</summary>
+    public Operand? DurationAlone(FunctionExpression call) => _durations.Alone(call);
+
+    public Operand? Arithmetic(ArithmeticExpression arithmetic, GoodbType? expected) =>
+        _durations.HasOne(arithmetic)
+            ? _durations.Combine(arithmetic, expected)
+            : OfValues(arithmetic, expected);
+
+    private Operand? OfValues(ArithmeticExpression arithmetic, GoodbType? expected)
     {
         // A number literal takes its type from the other side, so that side is translated first.
         var literalOnTheLeft =

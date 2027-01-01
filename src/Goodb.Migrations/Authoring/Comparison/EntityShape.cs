@@ -93,7 +93,19 @@ internal sealed record EntityShape(
                     .. Model.Properties.Select(calls.Of),
                 ]),
                 Indexes = new EquatableArray<IndexModel>([.. Model.Indexes.Select(calls.Of)]),
+                Constraints = calls.Of(Model.Constraints),
             },
+            Constraints =
+            [
+                .. Constraints.Select(x =>
+                    x.Declaration is { } declaration
+                        ? x with
+                        {
+                            Declaration = calls.Of(declaration),
+                        }
+                        : x
+                ),
+            ],
             Indexes = [.. Indexes.Select(x => x with { Declaration = calls.Of(x.Declaration) })],
         };
 

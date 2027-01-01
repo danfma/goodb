@@ -46,6 +46,7 @@ internal sealed class RowExpression(
                 x.Right,
                 (left, right) => new ComparisonExpression(left, x.Operator, right, location)
             ),
+            ArithmeticExpr { Unit: { } unit } x => Moved(x, unit),
             ArithmeticExpr x => Pair(
                 x.Left,
                 x.Right,
@@ -211,6 +212,17 @@ internal sealed class RowExpression(
             name,
             function.Argument is { } sought ? [function.Text, sought] : [function.Text]
         );
+    }
+
+    private ArithmeticExpression? Moved(ArithmeticExpr moved, DurationUnit unit)
+    {
+        var name = LanguageFunctions.All.First(x => x.Duration == unit).Name;
+        var instant = Of(moved.Left);
+        var duration = Call(LanguageFunctions.Library, name, [moved.Right]);
+
+        return instant is null || duration is null
+            ? null
+            : new ArithmeticExpression(instant, moved.Operator, duration, location);
     }
 
     private FunctionExpression? Call(string? library, string name, IReadOnlyList<SqlExpr> values)

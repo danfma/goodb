@@ -74,6 +74,9 @@ internal sealed class ExpressionParser(
     // What the function of the language takes where the cursor stands, for the one who asks there.
     private string? _argumentType;
 
+    // What stands before the '+' or the '-' that the next value follows, and where that one starts.
+    private (int Start, Expression? Left) _moved;
+
     // What stands before the 'in' that the cursor follows.
     private Expression? _soughtBefore;
 
@@ -94,6 +97,12 @@ internal sealed class ExpressionParser(
 
     /// <summary>What the names of types mean in the module, for the type after <c>as</c> (092).</summary>
     public ModuleNames TypeNames { get; init; } = ModuleNames.None;
+
+    /// <summary>Whether a condition of a schema calls the functions of a text (124), as a check does.</summary>
+    public bool TakesFunctionsInCheck { get; init; }
+
+    /// <summary>What <see cref="TokenStream.DeclaresFunction"/> says, for the functions of a check.</summary>
+    public System.Func<string, bool>? DeclaresFunction { get; init; }
 
     /// <summary>
     /// Whether a name that is none of the query may be a module where the call of a function follows it: the modules of the
@@ -145,6 +154,9 @@ internal sealed class ExpressionParser(
     private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
 
     private bool InDelimiters => inCheck || _delimiterDepth > 0;
+
+    private string ReasonOfDatabaseCall =>
+        TakesFunctionsInCheck ? ReasonsOfNoCall.NotTakenInCheck : ReasonsOfNoCall.MayChange;
 
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? Parse() => Bounded(ParseWhole);
@@ -731,6 +743,7 @@ internal sealed class ExpressionParser(
         while (left is not null && AdditiveAt(Current) is { } operation)
         {
             var location = Take();
+            _moved = (Position, left);
             var right = ParseMultiplicative();
 
             left = right is null
@@ -2213,6 +2226,11 @@ internal sealed class ExpressionParser(
             return Fail(first, ReasonsOfNoCall.RulesOfZonesChange(name.Text));
         }
 
+        if (TakesFunctionsInCheck && LanguageFunctions.Find(name.Text) is { IsTakenInCheck: true })
+        {
+            return ParseFunctionOfCheck(first, isAlone);
+        }
+
         if (!readsNow || name.Text != LanguageFunctions.Now.Name)
         {
             return Report(
@@ -2220,7 +2238,9 @@ internal sealed class ExpressionParser(
                 first,
                 isAlone ? name.Text : $"{LanguageFunctions.Library}.{name.Text}",
                 checkedBy,
-                ReasonsOfNoCall.ReadsMembersAsTheyAre
+                TakesFunctionsInCheck
+                    ? ReasonsOfNoCall.NotTakenInCheck
+                    : ReasonsOfNoCall.ReadsMembersAsTheyAre
             );
         }
 
@@ -2232,6 +2252,36 @@ internal sealed class ExpressionParser(
         return ParseLanguageCall(first);
     }
 
+    // One of a text (124), unless the module has a function of its own by the name.
+    private Expression? ParseFunctionOfCheck(Token first, bool isAlone)
+    {
+        if (isAlone && DeclaresFunction?.Invoke(first.Text) == true)
+        {
+            return Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                first,
+                first.Text,
+                checkedBy,
+                ReasonsOfNoCall.InCheck(first.Text)
+            );
+        }
+
+        if (!isAlone)
+        {
+            Position += 2; // 'std' and '.'
+        }
+
+        var call = ParseLanguageCall(first);
+
+        return isAlone && DeclaresFunction is null && call is not null
+            ? call with
+            {
+                Library = null,
+                IsNamedAlone = false,
+            }
+            : call;
+    }
+
     // A check writes no call of a function of the database.
     private Expression? RefuseCall() =>
         Report(
@@ -2239,7 +2289,7 @@ internal sealed class ExpressionParser(
             Current,
             Current.Text,
             checkedBy,
-            ReasonsOfNoCall.MayChange
+            ReasonOfDatabaseCall
         );
 
     // Without the parenthesis it is no call, as in the 'a::int' of PostgreSQL.
@@ -2267,7 +2317,7 @@ internal sealed class ExpressionParser(
                 Current,
                 Current.Text + "::" + name.Text,
                 checkedBy,
-                ReasonsOfNoCall.MayChange
+                ReasonOfDatabaseCall
             );
         }
 
@@ -2561,6 +2611,7 @@ internal sealed class ExpressionParser(
                 SoughtBefore = followsIn ? _soughtBefore : null,
                 SoughtIn = _searched ?? CollectionAfterIn(),
                 ArgumentType = _argumentType,
+                AddedTo = _moved.Start == Position ? _moved.Left : null,
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,

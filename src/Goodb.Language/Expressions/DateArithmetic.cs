@@ -110,7 +110,8 @@ internal sealed class DateArithmetic(PredicateScope scope)
             var number = left.HasTime ? right : left;
 
             var advice = IsNumberOfDays(number.Type)
-                ? Advice(moment, symbol, number)
+                ? AdviceOfUnit(moment.Type, moment.Text, symbol, number.Text)
+                    + OrOfDays(moment, symbol, number)
                 : ", as an Int or a Short";
 
             return $"'{symbol}' does not take a {moment.Type}{UnknownUnit}{advice}";
@@ -162,13 +163,30 @@ internal sealed class DateArithmetic(PredicateScope scope)
 
     private static bool IsNumberOfDays(GoodbType type) => type.Name is "Int" or "Short";
 
+    /// <summary>How a number beside an instant says what it counts (126); a Time takes no duration.</summary>
+    public static string AdviceOfUnit(
+        GoodbType moment,
+        string text,
+        string symbol,
+        string number
+    ) =>
+        moment.Name == "Time"
+            ? "; compute it in C#, and give it as a parameter"
+            : $"; write '{text} {symbol} minutes({number})', or 'hours' or 'seconds'";
+
+    private static string OrOfDays(WrittenSide moment, string symbol, WrittenSide number) =>
+        moment.Type.Name == "Time"
+            ? string.Empty
+            : $", or '{moment.Day} {symbol} {number.Text}' for days";
+
     // A Time has no day, and what the number is of has to be said in C#.
     private static string Advice(WrittenSide left, string symbol, WrittenSide right) =>
         left.Type.Name == "Time" || right.Type.Name == "Time"
             ? "; compute it in C#, and give it as a parameter"
             : $"; write '{left.Day} {symbol} {right.Day}'";
 
-    private static string TextOf(Expression written) =>
+    /// <summary>How a side is written, as a message shows it.</summary>
+    public static string TextOf(Expression written) =>
         written switch
         {
             ParameterExpression parameter => parameter.Name,

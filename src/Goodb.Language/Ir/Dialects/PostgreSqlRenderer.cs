@@ -891,6 +891,23 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             )
         );
 
+    protected override string RenderMoved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    )
+    {
+        var number = Ungrouped(arithmetic.Right);
+
+        return PostgreSqlDuration.Moved(
+            arithmetic,
+            unit,
+            OfKnownType(instant, Ungrouped(arithmetic.Left), TypeName(arithmetic.Type.Name)),
+            number is ParamExpr ? count : OfKnownType(count, number, "integer")
+        );
+    }
+
     private static SqlExpr Ungrouped(SqlExpr expression) =>
         expression is GroupExpr group ? Ungrouped(group.Inner) : expression;
 
@@ -980,10 +997,14 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderInZone(InZoneExpr inZone, string instant, string zone) =>
         "("
-        + instant
+        + Whole(instant, inZone.Instant)
         + " AT TIME ZONE "
         + (inZone.IsZoneJudged ? zone : ReadOnce(inZone.Zone, zone, NameOrRefused))
         + ")";
+
+    // 'AT TIME ZONE' binds before the '+' of an instant that is moved (126), which comes without parentheses from a 'let'.
+    private static string Whole(string sql, SqlExpr instant) =>
+        instant is ArithmeticExpr ? "(" + sql + ")" : sql;
 
     // PostgreSQL takes the later of the two instants where the clocks skip the time or show it twice, and keeps 'infinity'.
     protected override string RenderInstantOfPlace(
@@ -1008,7 +1029,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 or TimeExpr
                 or MomentPartExpr
                 or WrittenValueExpr
+                or NowExpr
+                or InZoneExpr
+                or InstantOfPlaceExpr
                 or ArithmeticExpr { IsOfDays: true }
+                or ArithmeticExpr { Unit: not null }
             ? sql
             : "CAST(" + sql + " AS " + type + ")";
 

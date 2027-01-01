@@ -1,0 +1,111 @@
+module leases
+
+# An instant with a duration (126).
+function later(at: DateTime, n: Int?): DateTime? { at + minutes(n) }
+
+extension Lease {
+  ends { this.starts + minutes(this.length) }
+  wall_ends { this.wall + hours(1) }
+}
+
+entity Lease {
+  id: Int @primary
+  starts: DateTime
+  until: DateTime @index
+  closed: DateTime?
+  wall: LocalDateTime
+  length: Int
+  few: Short
+  some: Int?
+
+  rules {
+    index(ends)
+    index(wall_ends)
+  }
+}
+
+# What a rule refuses is refused by both.
+entity Token {
+  id: Int @primary
+  made: DateTime
+  until: DateTime
+  wall: LocalDateTime @check(wall + minutes(1) > "2026-01-01T00:00:00", name: "token_wall")
+  length: Int
+
+  rules {
+    check(until >= made + seconds(length))
+    check(until - hours(1) <= made, name: "token_short")
+  }
+}
+
+view LeaseEnd { from l in Lease select { l.id; ends = l.until + seconds(l.length); closes = l.closed - hours(1) } }
+
+query lease_ends() { from e in LeaseEnd order by e.id select e }
+
+mutation add_lease(id: Int, starts: DateTime, until: DateTime, closed: DateTime?, shown: LocalDateTime, length: Int, few: Short, some: Int?) {
+  insert Lease l {
+    l.id = id; l.starts = starts; l.until = until; l.closed = closed; l.wall = shown; l.length = length; l.few = few; l.some = some
+  }
+}
+
+mutation add_moved(id: Int, at: DateTime, shown: LocalDateTime, n: Int) {
+  insert Lease l { l.id = id; l.starts = at; l.until = at + seconds(n); l.wall = shown + seconds(n); l.length = 0; l.few = 0 }
+}
+
+mutation add_token(id: Int, made: DateTime, until: DateTime, shown: LocalDateTime, length: Int) {
+  insert Token t { t.id = id; t.made = made; t.until = until; t.wall = shown; t.length = length }
+}
+
+query moved(at: DateTime?, shown: LocalDateTime?, n: Int?) {
+  from l in Lease
+  where l.id == 1
+  select {
+    s = at + seconds(n); m = at + minutes(n); h = at - hours(n); wall_s = shown - seconds(n); wall_h = shown + hours(n)
+  }
+}
+
+query of_rows(n: Int, tz: String) {
+  let soon = seconds_of(n)
+  from l in Lease
+  let ends = l.until + minutes(n)
+  order by l.until - hours(n), l.id
+  select {
+    l.id; ends; back = l.until - seconds(l.few); maybe = l.until + seconds(l.some); closes = l.closed + hours(1)
+    chained = l.until + hours(1) - minutes(n) + seconds(1); own = l.ends; own_wall = l.wall_ends
+    shown = (ends in zone tz).time; called = later(l.until, l.some); counted = soon
+  }
+}
+
+function seconds_of(n: Int): Int { n * 60 }
+
+query by_end() {
+  from l in Lease
+  group l by ends = l.until + hours(1) into g
+  order by g.ends
+  select { g.ends; many = count(g); last = max(from x in g select x.starts + seconds(x.length)) }
+}
+
+query ending_at(at: DateTime, n: Int) { from l in Lease where l.until + seconds(n) == at order by l.id select { l.id } }
+
+query ending_before(at: DateTime, n: Int) { from l in Lease where l.until + seconds(n) < at order by l.until + seconds(n), l.id select { l.id } }
+
+query within_day(day: Date, tz: String) {
+  from l in Lease
+  where l.until >= datetime(day, "00:00", tz) + hours(9) && l.until < datetime(day + 1, "00:00", tz) - hours(6)
+  order by l.id
+  select { l.id }
+}
+
+query expired(n: Int) { from l in Lease where l.until < now() - seconds(n) select { l.id } }
+
+query expired_slowly(n: Int) { from l in Lease where l.until + seconds(n) < now() select { l.id } }
+
+query of_ends(before: DateTime) { from l in Lease where l.ends < before select { l.id } }
+
+query of_wall_ends(before: LocalDateTime) { from l in Lease where l.wall_ends < before select { l.id } }
+
+mutation extend(id: Int, by: Int) { update Lease l where l.id == id set { l.until = l.until + minutes(by); l.wall += minutes(by) } }
+
+mutation shorten(id: Int, by: Int) { update Lease l where l.id == id set { l.until -= seconds(by - 1); l.closed += hours(1) } }
+
+mutation delete_lease(id: Int) { delete Lease l where l.id == id }

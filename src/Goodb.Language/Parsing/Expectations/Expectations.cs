@@ -343,6 +343,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>The type that the function of the language takes there (105), where it is an argument of one.</summary>
     public string? ArgumentType { get; init; }
 
+    /// <summary>What the value is added to or taken from, as far as it is written: a duration is, where it is an instant (126).</summary>
+    public Expression? AddedTo { get; init; }
+
     /// <summary>The member of the row of a command that the value is assigned to, whole or as an item of it.</summary>
     public AssignedMember? AssignedTo { get; init; }
 

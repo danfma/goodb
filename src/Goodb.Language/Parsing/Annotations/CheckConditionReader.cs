@@ -143,7 +143,8 @@ internal static class CheckConditionReader
         var expression = tokens.ReadCheckInText(
             text,
             RuleNaming.Quoted(tokens, annotation.Name, annotation.IsRule),
-            condition.IsLanguageWritten ? null : CheckLanguage.SqlNote
+            condition.IsLanguageWritten ? null : CheckLanguage.SqlNote,
+            takesFunctions: annotation.Name == Check
         );
 
         return annotation with
@@ -272,7 +273,8 @@ internal static class CheckConditionReader
         var check = tokens.ReadCheck(
             RuleNaming.Quoted(tokens, name, isRule),
             readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true,
-            readsNow: name == Check
+            readsNow: name == Check,
+            takesFunctions: name == Check
         );
 
         if (check is null)

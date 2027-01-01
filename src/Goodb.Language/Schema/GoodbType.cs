@@ -92,6 +92,11 @@ internal readonly record struct GoodbType
 
     public static GoodbType Date { get; } = new("Date");
 
+    public static GoodbType LocalDateTime { get; } = new("LocalDateTime");
+
+    /// <summary>What a duration is told to be (126). No value is of it, and no declaration names it.</summary>
+    public static GoodbType Duration { get; } = new("Duration");
+
     public static GoodbType Json { get; } = new("Json");
 
     public static GoodbType JsonText { get; } = new("JsonText");

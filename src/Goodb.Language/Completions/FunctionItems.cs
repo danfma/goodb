@@ -89,7 +89,7 @@ internal static class FunctionItems
     /// </summary>
     public static IEnumerable<Completion> FunctionsThatVaryByRow(CompletionSubject subject) =>
         FunctionsOfAValue(subject)
-            .Concat(OfTheLanguage(subject, x => x.Parameters.Count > 0))
+            .Concat(OfTheLanguage(subject, x => x.Parameters.Count > 0 && x.Duration is null))
             .Concat(
                 subject
                     .Entities.Functions.Written.Functions.Where(x =>

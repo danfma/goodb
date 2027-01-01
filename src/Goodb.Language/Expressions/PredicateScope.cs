@@ -255,6 +255,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool IsOfAnIndexKey => false;
 
+    /// <summary>
+    /// Whether a schema may hold the expression: a definition, the expression of an index, and the body of a computed member,
+    /// which has one SQL in the index over it and in the queries that it serves (106, 126).
+    /// </summary>
+    public virtual bool IsHeldBySchema => IsDefinition || IsOfAnIndexKey;
+
     /// <summary>Whether a definition is written for PostgreSQL alone, so that SQLite says nothing of it (077).</summary>
     public virtual bool IsForPostgreSqlAlone => false;
 

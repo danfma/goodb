@@ -137,3 +137,7 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | priced | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/index_calls.goql | lower | function | function.builtin
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | lower | function | function.builtin
 tests/Goodb.Providers.ConformanceTests/schema/written_functions.goql | lower | function | function.builtin
+
+# A computed member in a list of an index, and the group that an aggregate of it reads (126).
+tests/Goodb.Providers.ConformanceTests/schema/leases.goql | ends | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/leases.goql | g | variable | variable.special

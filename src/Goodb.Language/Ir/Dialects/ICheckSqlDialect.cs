@@ -15,6 +15,9 @@ internal interface ICheckSqlDialect
     /// <summary>A date with a number of days, or the days between two dates, over sides already written (117).</summary>
     string Days(ArithmeticExpr arithmetic, string left, string right);
 
+    /// <summary>An instant with a duration, over sides already written (126).</summary>
+    string Moved(ArithmeticExpr arithmetic, DurationUnit unit, string instant, string count);
+
     /// <summary>A whole number compared as another type, over an operand already written.</summary>
     string ComparedWhole(string sql, ComparedWholeExpr whole);
 

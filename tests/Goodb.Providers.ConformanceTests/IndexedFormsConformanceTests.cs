@@ -62,6 +62,9 @@ public sealed class IndexedFormsConformanceTests
         ["has_key"] = ("has_key(this.sizes, \"a\")", false),
         ["now"] = ("this.date_time < now()", false),
         ["datetime"] = ("this.date_time < datetime(this.date, this.time, \"UTC\")", false),
+        ["seconds"] = ("this.date_time + seconds(this.int)", true),
+        ["minutes"] = ("this.local_date_time - minutes(this.short)", true),
+        ["hours"] = ("this.date_time - hours(2)", true),
     };
 
     [Test]

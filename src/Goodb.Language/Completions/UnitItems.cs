@@ -105,6 +105,12 @@ internal static class UnitItems
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;
+
+        if (IsAddedToAnInstant(expected, subject))
+        {
+            return FunctionItems.OfTheLanguage(subject, x => x.Duration is not null);
+        }
+
         var names = NamesOf(expected, subject);
 
         // A side of a comparison is not itself what is assigned.
@@ -179,7 +185,9 @@ internal static class UnitItems
                     .Concat(
                         FunctionItems.OfTheLanguage(
                             subject,
-                            x => !expected.IsTestedForNull || x == LanguageFunctions.Length
+                            x =>
+                                x.Duration is null
+                                && (!expected.IsTestedForNull || x == LanguageFunctions.Length)
                         )
                     )
                     .Concat(expected.IsTestedForNull ? [] : SessionValues(expected, subject)),
@@ -197,6 +205,12 @@ internal static class UnitItems
             : expected.ArgumentType is { } taken ? values.Where(x => IsTakenAs(taken, x.ValueType))
             : values;
     }
+
+    // Nothing else is taken there (126), and a duration is taken nowhere else.
+    private static bool IsAddedToAnInstant(ExpectedValue expected, CompletionSubject subject) =>
+        expected.AddedTo is { } instant
+        && new ScopeTypes(expected.Scope, subject.Catalog, subject.Module).Of(instant)
+            is ReceiverType.OfValue { Type: "DateTime" or "LocalDateTime" };
 
     // A value whose type is not known, as a row whose member may be meant, is left to the build. What is true or false may
     // be the condition of a '? :' that gives the type.

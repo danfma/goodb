@@ -41,6 +41,13 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     public override string Days(ArithmeticExpr arithmetic, string left, string right) =>
         SqliteRenderer.Days(arithmetic, left, right);
 
+    public override string Moved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    ) => SqliteRenderer.Moved(arithmetic, unit, instant, count);
+
     public override string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         _convertsComputed
             ? SqliteRenderer.Instance.DefinedWhole(sql, whole)

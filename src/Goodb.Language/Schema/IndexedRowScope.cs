@@ -26,6 +26,8 @@ internal sealed class IndexedRowScope(
 
     public override bool IsOwnText => false;
 
+    public override bool IsHeldBySchema => true;
+
     protected override string Subject => member;
 
     protected override TargetDatabase Database => database;

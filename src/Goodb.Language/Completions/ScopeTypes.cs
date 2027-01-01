@@ -164,6 +164,7 @@ internal sealed partial class ScopeTypes(
                 : null,
             AggregateCallExpression call => OfAggregate(call),
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
+            FunctionExpression call => OfTheLanguage(call),
             ItemExpression item => OfItem(item),
             InZoneExpression => new ReceiverType.OfValue("LocalDateTime"),
             JsonValueExpression { Keys.Count: 0 } cast => cast.Target is { } target
@@ -188,6 +189,11 @@ internal sealed partial class ScopeTypes(
             ChoiceExpression choice => OfEither(choice.Then, choice.Otherwise),
             _ => null,
         };
+
+    private static ReceiverType.OfValue? OfTheLanguage(FunctionExpression call) =>
+        LanguageFunctions.Find(call.Name) is { Duration: null } function
+            ? new ReceiverType.OfValue(function.Result.Name)
+            : null;
 
     // The days between two dates are a number of them, and a text beside a date is one (117).
     private ReceiverType? OfArithmetic(ArithmeticExpression arithmetic)

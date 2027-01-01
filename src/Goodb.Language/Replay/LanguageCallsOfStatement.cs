@@ -32,6 +32,7 @@ internal static class LanguageCallsOfStatement
                 .. statement.Members.Select(x => Of(x, calls)),
             ]),
             Indexes = new EquatableArray<IndexModel>([.. statement.Indexes.Select(calls.Of)]),
+            Constraints = calls.Of(statement.Constraints),
         };
 
     private static AlterEntity Of(AlterEntity statement, LanguageCalls calls) =>
@@ -46,6 +47,10 @@ internal static class LanguageCallsOfStatement
                         RestoreMember restore => restore with
                         {
                             Member = Of(restore.Member, calls),
+                        },
+                        AddEntityAnnotation added => added with
+                        {
+                            Constraint = calls.Of(added.Constraint),
                         },
                         AddIndex index => index with { Index = calls.Of(index.Index) },
                         _ => x,

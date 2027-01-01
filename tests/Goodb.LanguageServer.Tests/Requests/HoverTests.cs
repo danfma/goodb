@@ -325,6 +325,7 @@ public sealed class HoverTests
     [Test]
     [Arguments("lower(", "lower(text: String): String")]
     [Arguments("has_key(", "has_key(map: Map, key): Bool")]
+    [Arguments("minutes(", "minutes(count: Int | Short): Duration")]
     [Arguments("now()", "now(): DateTime")]
     public async Task A_function_of_the_language_shows_what_it_takes_and_gives(
         string marker,
@@ -342,7 +343,7 @@ public sealed class HoverTests
 
             query stays(name: String) {
               from s in Stay
-              where lower(s.name) == name && has_key(s.words, "a")
+              where lower(s.name) == name && has_key(s.words, "a") && s.at + minutes(5) < now()
               select s
             }
             """

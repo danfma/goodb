@@ -31,6 +31,12 @@ internal sealed record LanguageFunction(
     /// <summary>Whether an index may have it as a key without a declaration of it.</summary>
     public bool MayBeIndexKey { get; init; }
 
+    /// <summary>Whether a <c>check</c> takes it (124, 126): it gives the same for the same values, always.</summary>
+    public bool IsTakenInCheck { get; init; }
+
+    /// <summary>What a duration counts (126), or null for a function that gives a value.</summary>
+    public DurationUnit? Duration { get; init; }
+
     /// <summary>
     /// Whether what it gives changes with the rules of the time zones (109), so that no rule of a schema and no default
     /// takes it.
@@ -141,6 +147,9 @@ internal static class LanguageFunctions
         HasKey,
         Now,
         InstantOfPlace,
+        OfDuration("seconds", DurationUnit.Second),
+        OfDuration("minutes", DurationUnit.Minute),
+        OfDuration("hours", DurationUnit.Hour),
     ];
 
     /// <summary>The function that took the place of a method, or null; that of <c>Contains</c> depends on the type.</summary>
@@ -171,6 +180,22 @@ internal static class LanguageFunctions
 
     /// <summary>All of them, as a message lists them.</summary>
     public static string Names => string.Join(", ", All.Select(x => $"'{x.Name}'"));
+
+    /// <summary>Those that a <c>check</c> takes, as a message lists them.</summary>
+    public static string NamesTakenInCheck =>
+        string.Join(", ", All.Where(x => x.IsTakenInCheck).Select(x => $"'{x.Name}'"));
+
+    private static LanguageFunction OfDuration(string name, DurationUnit unit) =>
+        new(
+            name,
+            [new("count", "Int | Short")],
+            GoodbType.Duration,
+            $"A number of {name}, which is added to a DateTime or a LocalDateTime, or taken from one. It is no value by itself."
+        )
+        {
+            Duration = unit,
+            IsTakenInCheck = true,
+        };
 
     private static LanguageFunction OfText(string name, TextFunction function, string summary) =>
         new(name, [new("text", "String")], GoodbType.String, summary)

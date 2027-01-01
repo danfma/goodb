@@ -40,6 +40,8 @@ internal sealed class FunctionBodyScope(
 
     public override CallSite? Site => site;
 
+    public override bool IsHeldBySchema => function.Extends is not null || caller.IsHeldBySchema;
+
     public override bool IsOwnText => caller.JudgesBody;
 
     /// <summary>The row that the body reads as <c>this</c>; null for a value, and where the body is judged.</summary>
@@ -292,6 +294,10 @@ internal sealed class FunctionBodyScope(
 
         return type is { IsJson: true } ? type : null;
     }
+
+    public override bool DeclaresFunction(string name) =>
+        site.Functions.Find(site.Module, name) is not null
+        || site.Functions.Written.Find(site.Module, name) is not null;
 
     public override Operand? DatabaseCall(
         FunctionExpression call,

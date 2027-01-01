@@ -718,6 +718,34 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "goodb_add_days(" + left + ", " + right + ")"
         : "goodb_add_days(" + left + ", - (" + right + "))";
 
+    protected override string RenderMoved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    ) => Moved(arithmetic, unit, instant, count);
+
+    /// <summary>
+    /// An instant with a duration, by a function that the provider registers on every connection: <c>strftime()</c> keeps
+    /// three digits after the second, and gives NULL for an instant after the last one.
+    /// </summary>
+    public static string Moved(
+        ArithmeticExpr arithmetic,
+        DurationUnit unit,
+        string instant,
+        string count
+    )
+    {
+        var sign = arithmetic.Operator == ArithmeticOperator.Add ? string.Empty : "-";
+
+        var seconds =
+            unit != DurationUnit.Second ? $"{sign}{(int)unit} * ({count})"
+            : sign.Length == 0 ? count
+            : $"- ({count})";
+
+        return $"goodb_add_seconds({instant}, {seconds})";
+    }
+
     protected override string RenderNegation(NegateExpr negation, string operand) =>
         negation.Type == GoodbType.Decimal
             ? "goodb_decimal_neg(" + operand + ")"

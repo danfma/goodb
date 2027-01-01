@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Expressions;
+
 namespace Goodb.SourceGeneration.Diagnostics;
 
 /// <summary>Why a function is not called in a place (<c>ORM374</c>).</summary>
@@ -58,6 +60,23 @@ internal static class ReasonsOfNoCall
     /// <summary>Of a view, for a function that is written in GoodbQL (103).</summary>
     public const string ViewKeepsNoBody =
         "its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view";
+
+    /// <summary>Of any function in a <c>check</c> but those that it takes (124, 126).</summary>
+    public static string NotTakenInCheck { get; } =
+        $"a check takes {LanguageFunctions.NamesTakenInCheck} of the language, and no other function";
+
+    /// <summary>
+    /// Of a function that a <c>check</c> does not take (124). One with the name of a function of the language that a check
+    /// takes is that of the module, which hides it.
+    /// </summary>
+    /// <param name="name">The name that is called.</param>
+    public static string InCheck(string name) =>
+        LanguageFunctions.Find(name) is { IsTakenInCheck: true }
+            ? HidesOneOfCheck(name)
+            : NotTakenInCheck;
+
+    private static string HidesOneOfCheck(string name) =>
+        $"it is the function that the module declares, and a check calls none of those; that of the language is '{LanguageFunctions.Library}.{name}(…)'";
 
     /// <summary>
     /// Of a function in a rule of the schema, where its result would change with the rules of the time zones (109).
