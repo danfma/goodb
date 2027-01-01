@@ -31,6 +31,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>Whether <c>@materialized</c> says that the view keeps its rows (099).</summary>
     public bool IsMaterialized { get; init; }
 
+    /// <summary>Whether <c>@pure</c> says that a function gives the same for the same arguments (111).</summary>
+    public bool IsPure { get; init; }
+
     /// <summary>What <c>@csharp</c> says of a scalar (045), or null.</summary>
     public DeclaredCSharpType? CSharp { get; init; }
 

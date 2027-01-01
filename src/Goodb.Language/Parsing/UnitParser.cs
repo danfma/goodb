@@ -429,13 +429,15 @@ internal sealed partial class UnitParser
         foreach (var annotation in annotations)
         {
             _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    annotation.Location,
-                    new EquatableArray<string>([
-                        $"no annotation exists for a {kind} yet, '@{annotation.Name}' included",
-                    ])
-                )
+                annotation.Name == AnnotationCatalog.Pure
+                    ? AnnotationPlacement.Dangling(annotation)
+                    : new DiagnosticInfo(
+                        DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                        annotation.Location,
+                        new EquatableArray<string>([
+                            $"no annotation exists for a {kind} yet, '@{annotation.Name}' included",
+                        ])
+                    )
             );
         }
     }
@@ -655,15 +657,7 @@ internal sealed partial class UnitParser
     {
         foreach (var annotation in annotations)
         {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.AnnotationWithoutDeclaration,
-                    annotation.Location,
-                    new EquatableArray<string>([
-                        RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name),
-                    ])
-                )
-            );
+            _diagnostics.Add(AnnotationPlacement.Dangling(annotation));
         }
     }
 

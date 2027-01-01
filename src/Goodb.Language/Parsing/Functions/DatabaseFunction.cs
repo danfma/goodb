@@ -51,6 +51,11 @@ internal sealed record DatabaseFunction(
         NameIn(DatabaseName.PostgreSql) is { Schema: null or "pg_catalog", Name: var name }
         && name is ("pg_advisory_xact_lock" or "pg_advisory_xact_lock_shared");
 
+    /// <summary>
+    /// Whether <c>@pure</c> says that in one statement it gives the same for the same arguments, and changes nothing (111).
+    /// </summary>
+    public bool IsPure { get; init; }
+
     /// <summary>The PostgreSQL type that <c>@postgres::column_type</c> gives the result (062), or null.</summary>
     public DatabaseColumnType? ResultColumnType { get; init; }
 

@@ -33,6 +33,12 @@ internal static class AnnotationTelling
                     + "'refresh', and 'rules' gives it a key and indexes. It has no row security, so it is refused over "
                     + "a table with a policy. On SQLite it is a view as any other, whose rows are the present ones."
             ),
+            AnnotationCatalog.Pure => (
+                "@pure",
+                "In one statement, two calls of the function with the same arguments give the same result, and a call "
+                    + "changes nothing: STABLE or IMMUTABLE on PostgreSQL, where a function that says nothing is VOLATILE. "
+                    + "The build believes it, and writes the call where its value is read."
+            ),
             _ => null,
         };
 

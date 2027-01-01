@@ -66,6 +66,7 @@ internal static class AnnotationCatalog
     public const string ForeignKey = "foreign_key";
     public const string CheckedAt = "checked_at";
     public const string Materialized = "materialized";
+    public const string Pure = "pure";
 
     /// <summary>The argument of a policy that names the roles it is for (065).</summary>
     public const string Roles = "to";
@@ -151,6 +152,7 @@ internal static class AnnotationCatalog
         new(ForeignKey, null),
         new(CheckedAt, null, IsArgumentRequired: true),
         new(Materialized, null),
+        new(Pure, null),
     ];
 
     public static IReadOnlyList<AnnotationDefinition> Definitions => All;

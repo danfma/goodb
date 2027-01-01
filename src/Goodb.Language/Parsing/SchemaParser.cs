@@ -684,14 +684,18 @@ internal sealed class SchemaParser
 
     private void ParseFunction(IReadOnlyList<Annotation> annotations)
     {
-        RefuseDangling(annotations, allowsArguments: false);
+        RefuseDangling(
+            annotations,
+            new AnnotationTarget(DeclarationKind.Function, "function"),
+            allowsArguments: false
+        );
 
         if (FunctionSyntax.Read(_tokens, _names) is not { } declaration)
         {
             return;
         }
 
-        if (declaration.OfTheDatabase is { } function)
+        if (FunctionAnnotations.Apply(_tokens, annotations, declaration) is { } function)
         {
             _functions.Add(function);
         }
@@ -762,7 +766,9 @@ internal sealed class SchemaParser
             _tokens.Report(
                 DiagnosticDescriptors.InvalidAnnotationOrTarget,
                 annotation.Location,
-                $"'@{annotation.Name}' goes after the type of the session value"
+                FunctionAnnotations.IsOfAFunction(annotation)
+                    ? AnnotationPlacement.OfFunctionsAlone
+                    : $"'@{annotation.Name}' goes after the type of the session value"
             );
         }
 
@@ -1770,11 +1776,13 @@ internal sealed class SchemaParser
 
         foreach (var annotation in annotations)
         {
-            _tokens.Report(
-                DiagnosticDescriptors.AnnotationWithoutDeclaration,
-                annotation.Location,
-                RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name)
-            );
+            if (
+                target?.Kind != DeclarationKind.Function
+                || !FunctionAnnotations.IsOfAFunction(annotation)
+            )
+            {
+                _tokens.Report(AnnotationPlacement.Dangling(annotation));
+            }
         }
     }
 

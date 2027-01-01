@@ -283,16 +283,18 @@ internal sealed partial class MigrationParser
             return ReadView(annotations, location, isNew: true);
         }
 
+        if (_tokens.IsKeyword("function"))
+        {
+            return ReadFunction(annotations) is { } function
+                ? new CreateFunction(function, location)
+                : null;
+        }
+
         RefuseDangling(annotations);
 
         if (_tokens.IsKeyword("session"))
         {
             return ReadSession() is { } session ? new CreateSession(session, location) : null;
-        }
-
-        if (_tokens.IsKeyword("function"))
-        {
-            return ReadFunction() is { } function ? new CreateFunction(function, location) : null;
         }
 
         Expected("'module', 'entity', 'view', 'session' or 'function' after 'create'");
@@ -426,9 +428,10 @@ internal sealed partial class MigrationParser
         return SessionDeclaration.Of(session, _tokens);
     }
 
-    // "function" name "(" parameters ")" ":" Type "=" targets ";", as a schema writes it. A migration has no 'alias'.
-    private DatabaseFunction? ReadFunction()
+    // [ "@pure" ] "function" name "(" parameters ")" ":" Type "=" targets ";", as a schema writes it. A migration has no 'alias'.
+    private DatabaseFunction? ReadFunction(IReadOnlyList<Annotation> annotations)
     {
+        RefuseDangling([.. annotations.Where(x => !FunctionAnnotations.IsOfAFunction(x))]);
         var names = new ModuleNames(new([]), new([]), new([]));
 
         var declaration = FunctionSyntax.Read(
@@ -439,7 +442,11 @@ internal sealed partial class MigrationParser
             bodyRefusal: "a migration declares functions of the database alone; one with a body is written where it is called, so no migration knows of it"
         );
 
-        return declaration?.OfTheDatabase is { IsBroken: false } function ? function : null;
+        return
+            declaration is { OfTheDatabase.IsBroken: false }
+            && FunctionAnnotations.Apply(_tokens, annotations, declaration) is { } function
+            ? function
+            : null;
     }
 
     private (List<MigrationMember> Members, List<Annotation> Rules) ReadCreatedMembers(
@@ -533,16 +540,18 @@ internal sealed partial class MigrationParser
             return ReadView(annotations, location, isNew: false);
         }
 
+        if (_tokens.IsKeyword("function"))
+        {
+            return ReadFunction(annotations) is { } function
+                ? new AlterFunction(function, location)
+                : null;
+        }
+
         RefuseDangling(annotations);
 
         if (_tokens.IsKeyword("session"))
         {
             return ReadSession() is { } session ? new AlterSession(session, location) : null;
-        }
-
-        if (_tokens.IsKeyword("function"))
-        {
-            return ReadFunction() is { } function ? new AlterFunction(function, location) : null;
         }
 
         Expected("'module', 'entity', 'view', 'session' or 'function' after 'alter'");
@@ -1096,11 +1105,7 @@ internal sealed partial class MigrationParser
     {
         foreach (var annotation in annotations)
         {
-            _tokens.Report(
-                DiagnosticDescriptors.AnnotationWithoutDeclaration,
-                annotation.Location,
-                RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name)
-            );
+            _tokens.Report(AnnotationPlacement.Dangling(annotation));
         }
     }
 

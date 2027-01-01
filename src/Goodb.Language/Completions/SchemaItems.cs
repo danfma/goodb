@@ -20,6 +20,7 @@ internal static class SchemaItems
             {
                 new AnnotationTarget(DeclarationKind.Entity, "entity"),
                 new AnnotationTarget(DeclarationKind.View, "view"),
+                new AnnotationTarget(DeclarationKind.Function, "function"),
                 new AnnotationTarget(DeclarationKind.Member, "member"),
             };
 

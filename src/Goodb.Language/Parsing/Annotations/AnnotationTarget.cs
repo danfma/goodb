@@ -27,6 +27,12 @@ internal enum DeclarationKind
 
     /// <summary>A parameter or the result of a function of the database (062).</summary>
     FunctionValue,
+
+    /// <summary>A function of the database (111).</summary>
+    Function,
+
+    /// <summary>A function that is written in GoodbQL (103).</summary>
+    WrittenFunction,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

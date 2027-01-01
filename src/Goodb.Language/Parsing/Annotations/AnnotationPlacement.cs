@@ -1,10 +1,39 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>Why an annotation has no meaning where it stands.</summary>
 internal static class AnnotationPlacement
 {
+    /// <summary>What is said of <c>@pure</c> on anything but a function (111).</summary>
+    public const string OfFunctionsAlone = "'@pure' goes before a 'function' of the database";
+
+    /// <summary>What is said of an annotation before what takes none.</summary>
+    public static DiagnosticInfo Dangling(Annotation annotation) =>
+        annotation.Name == AnnotationCatalog.Pure
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                new EquatableArray<string>([OfFunctionsAlone])
+            )
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.AnnotationWithoutDeclaration,
+                annotation.Location,
+                new EquatableArray<string>([
+                    RuleNaming.Quoted(annotation.IsNamedAsRule, annotation.Name),
+                ])
+            );
+
+    private static string? OfPure(AnnotationTarget target) =>
+        target.Kind switch
+        {
+            DeclarationKind.Function => null,
+            DeclarationKind.WrittenFunction =>
+                $"'{target.Name}' is as pure as what it calls: write '@pure' on the functions of the database that it calls",
+            _ => OfFunctionsAlone,
+        };
+
     // What another makes is kept or not by who makes it.
     private static string? OfView(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Name == AnnotationCatalog.Table ? null
@@ -20,6 +49,16 @@ internal static class AnnotationPlacement
         AnnotationTarget target
     )
     {
+        if (definition.Name == AnnotationCatalog.Pure)
+        {
+            return OfPure(target);
+        }
+
+        if (target.Kind is DeclarationKind.Function or DeclarationKind.WrittenFunction)
+        {
+            return $"'@{definition.Name}' does not go before a function, which takes '@pure'";
+        }
+
         if (target.Kind == DeclarationKind.Alias)
         {
             return $"'@{definition.Name}' does not go on an alias, which is another name for a type; a type "

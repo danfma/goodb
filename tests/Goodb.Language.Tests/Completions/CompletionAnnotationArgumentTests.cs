@@ -277,15 +277,16 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    [Arguments("@|\nfunction f(): Int = \"f\";")]
-    [Arguments("@|\npostgres::extension pg_trgm;")]
+    [Arguments("@|\nfunction f(): Int = \"f\";", "pure")]
+    [Arguments("@|\npostgres::extension pg_trgm;", "table")]
     public async Task Annotation_name_completion_still_works_above_function_and_extension(
-        string declaration
+        string declaration,
+        string offered
     )
     {
         var labels = Asked.Labels(Preamble + declaration);
 
-        await Assert.That(labels).Contains("table");
+        await Assert.That(labels).Contains(offered);
     }
 
     [Test]
@@ -631,6 +632,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@column(|)", ""),
             ("@table(|)", ""),
             ("@materialized(|)", ""),
+            ("@pure(|)", ""),
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),
@@ -666,6 +668,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@column(|)", ""),
             ("@table(|)", ""),
             ("@materialized(|)", ""),
+            ("@pure(|)", ""),
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),
@@ -701,6 +704,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@column(|)", ""),
             ("@table(|)", "schema"),
             ("@materialized(|)", ""),
+            ("@pure(|)", ""),
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),
@@ -736,6 +740,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@column(|)", ""),
             ("@table(|)", ""),
             ("@materialized(|)", ""),
+            ("@pure(|)", ""),
             ("@schema(|)", ""),
             ("@generated(|)", ""),
             ("@default(|)", ""),

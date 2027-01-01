@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Records;
@@ -96,6 +97,13 @@ internal sealed class RecordReader(TokenStream tokens)
     {
         foreach (var annotation in annotations)
         {
+            if (FunctionAnnotations.IsOfAFunction(annotation))
+            {
+                tokens.Report(AnnotationPlacement.Dangling(annotation));
+
+                continue;
+            }
+
             Invalid(
                 annotation.Location,
                 $"'{name}' is a record, which takes no annotation of its own"

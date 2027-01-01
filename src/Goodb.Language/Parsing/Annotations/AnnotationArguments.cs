@@ -285,7 +285,12 @@ internal static class AnnotationArguments
             return null;
         }
 
-        if (definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Materialized)
+        if (
+            definition.Name
+            is AnnotationCatalog.Generated
+                or AnnotationCatalog.Materialized
+                or AnnotationCatalog.Pure
+        )
         {
             return annotation.Arguments.Count == 0 ? null : "it takes no argument";
         }
