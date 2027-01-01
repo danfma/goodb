@@ -188,6 +188,9 @@ internal sealed class SchemaParser
         _takesOverEntity = takesOverEntity;
     }
 
+    /// <summary>The words that this parser reads a declaration by, which <see cref="DeclarationWords"/> has too.</summary>
+    internal static IEnumerable<string> DeclarationsBeginWith => Declarations.Select(x => x.First);
+
     private ParseResult ParseSchema()
     {
         var (moduleName, annotations) = ParseModuleClause();
@@ -652,9 +655,6 @@ internal sealed class SchemaParser
             }
         );
     }
-
-    /// <summary>The words that this parser reads a declaration by, which <see cref="DeclarationWords"/> has too.</summary>
-    internal static IEnumerable<string> DeclarationsBeginWith => Declarations.Select(x => x.First);
 
     /// <summary>
     /// Skips a foreign top-level unit declaration (<c>query</c>/<c>mutation</c>/<c>command</c>) that lives in
