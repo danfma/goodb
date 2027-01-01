@@ -23,8 +23,8 @@ function net_with_tax(total: Decimal, discount: Decimal?, rate: Decimal): Decima
 - **FR-002**: The type of the result may be left out before `{ }`, and is then that of the expression. When it is written,
   the expression has to be of that type, and may lack a value only where the type has `?` (`ORM702`). It stays required
   before `=`.
-- **FR-003**: A body reads its parameters, its `let`s, literals, `std::now()` and other functions, of the database or
-  written. It has no `from`, no aggregate and no `session::` (`ORM700`).
+- **FR-003**: A body reads its parameters, its `let`s, literals, `now()` and other functions, of the database or
+  written. It has no `from`, no aggregate and no value of `session.` (`ORM700`).
 - **FR-004**: A parameter is one value. A collection, and `@postgres::column_type` on a parameter or on the result, are of
   functions of the database alone (`ORM370`): nothing is sent to one that is written here.
 - **FR-005**: A function that calls itself, directly or through others, is `ORM701`, with the path. It is told once for a

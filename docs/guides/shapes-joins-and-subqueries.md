@@ -444,10 +444,10 @@ fail, as the square root of a number that may be negative, belongs inside the br
 with no `skip`, `take` or `pick` between it and the `let`, a `let` is written where it is read, so `new_id()` would be
 another one at each place.
 
-This has a cost where the value calls a function of the database and names no row, as `let t = lower(text)` does for a
-parameter `text`. `where o.name == t || o.note == t` cannot search the index of `name`. And a query in parentheses that
-reads nothing of the outer row runs again for each outer row, and not once. Write `lower(text)` in the condition itself,
-or pass the value ready as a parameter.
+This has a cost where the value calls a function of the database and names no row, as `let t = unaccent(text)` does for
+a parameter `text` and a declared `function unaccent`. `where o.name == t || o.note == t` cannot search the index of
+`name`. And a query in parentheses that reads nothing of the outer row runs again for each outer row, and not once.
+Write `unaccent(text)` in the condition itself, or pass the value ready as a parameter.
 
 In a query in parentheses, a `let` that is read twice or more, calls a function of the database and names no row is
 another one for each of its rows and for each row of the queries around it: ten customers with five rows each have

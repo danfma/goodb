@@ -467,9 +467,9 @@ Alguns nomes que parecem funções são só sintaxe do PostgreSQL, e um nome ent
 | `coalesce` | `a ?? b` |
 | `greatest`, `least` | `a > b ? a : b`, `a < b ? a : b`. Diferem quando um deles falta: o PostgreSQL dá o outro. |
 | `nullif` | `a == b ? null : a`, só como valor atribuído |
-| `trim` | A função `postgres::"btrim"`, que tira espaços, ou `a.Trim()`, que tira todo espaço em branco |
+| `trim` | A função `postgres::"btrim"`, que tira espaços, ou `trim(a)`, que tira todo espaço em branco |
 | `cast` | `a as Type` |
-| `current_timestamp`, `localtimestamp`, `current_date` | `std::now()`, `std::now() in zone tz`, `(std::now() in zone tz).date` |
+| `current_timestamp`, `localtimestamp`, `current_date` | `now()`, `now() in zone tz`, `(now() in zone tz).date` |
 | `current_role`, `user`, `current_catalog` | as funções `postgres::"current_user"` e `postgres::"current_database"` |
 | `current_time`, `localtime`, `grouping`, `merge_action`, `treat`, e as formas `xml…` e `json_…` | nada |
 
