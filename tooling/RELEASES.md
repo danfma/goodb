@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Language — half of an optional reference is refused by the build (086, #116)
+
+- A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the
+  `null`. The `CHECK` of the table refused every row of such a statement when it ran. Give every own part a value, or write
+  `b.seat = null`.
+- It is told in `insert`, `set`, `else update` and `update … matched by`, also of what `same` copies. Parts that are all `null`, a shared
+  part, a parameter that may be missing and a value with `??` are as before.
+
 ### Migrations — what leaves while an external key becomes wider keeps the type of its column (#389)
 
 - `create` could record a kept reference as a `bigint` whose column is still an `integer`, and said nothing. A later `restore` did not

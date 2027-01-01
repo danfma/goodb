@@ -25,9 +25,16 @@ internal sealed class AssignmentTranslator(
 )
 {
     private readonly List<SharedPartClaim> _claims = [];
+    private readonly WrittenReferenceParts _parts = new(alias, scope);
 
     /// <summary>What the keys that were assigned say of the shared members of the row (040).</summary>
     public IReadOnlyList<SharedPartClaim> Claims => _claims;
+
+    /// <summary>
+    /// Says which optional references the assignments translated so far leave half missing (#116). Asked once, after the last
+    /// of a block.
+    /// </summary>
+    public void ReportHalfMissingReferences() => _parts.ReportHalfMissing();
 
     /// <summary>
     /// Returns the columns that the assignment writes, with their values: one, or those of a composite reference. Empty
@@ -124,6 +131,8 @@ internal sealed class AssignmentTranslator(
 
         if (assignment.Value.Kind == CommandValueKind.Null)
         {
+            _parts.AddMissing(assignment);
+
             return [new SqlAssignment(column.Column, new ComputedValue(new NullExpr()))];
         }
 
@@ -345,6 +354,17 @@ internal sealed class AssignmentTranslator(
 
     private bool MayBeMissing(CommandValue value) =>
         value.Kind == CommandValueKind.Parameter && scope.Unit.MayBeMissing(value.Text);
+
+    // Of a value that is bound as it is: a literal, a parameter or a binding.
+    private bool IsNeverMissing(CommandValue value) =>
+        !MayBeMissing(value)
+        && (
+            value.Kind != CommandValueKind.WithRef
+            || (
+                scope.Unit.Bindings.TryGetValue(value.Text, out var binding)
+                && binding is { IsNullable: false }
+            )
+        );
 
     // NULL in every column of its own. A shared member of a reference is a member of the row, and stays (040).
     private IReadOnlyList<SqlAssignment> Missing(Assignment assignment)
@@ -658,11 +678,20 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        return
+        if (
             assignment.Value.Kind == CommandValueKind.Computed
             || assignment.Operator != AssignmentOperator.Replace
-            ? Computed(assignment, target)
-            : new SqlAssignment(target.Column, Bound(assignment.Value, target));
+        )
+        {
+            return Computed(assignment, target);
+        }
+
+        if (assignment.IsPartAssignment && IsNeverMissing(assignment.Value))
+        {
+            _parts.AddPresent(assignment);
+        }
+
+        return new SqlAssignment(target.Column, Bound(assignment.Value, target));
     }
 
     // 'p.total = total + amount' would silently take a parameter or a binding named as the member for it.
@@ -804,6 +833,11 @@ internal sealed class AssignmentTranslator(
             );
 
             return null;
+        }
+
+        if (assignment.IsPartAssignment && !operand.CanBeNull)
+        {
+            _parts.AddPresent(assignment);
         }
 
         var assigned =

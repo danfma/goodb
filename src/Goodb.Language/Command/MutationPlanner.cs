@@ -278,6 +278,8 @@ internal static class MutationPlanner
                 diagnostics
             );
 
+            translator.ReportHalfMissingReferences();
+
             // A write whose values or filter are not whole is never planned, whether or not something was reported here.
             isWhole &= values is not null && filter is not null;
             var assignments = values ?? [];
@@ -724,6 +726,7 @@ internal static class MutationPlanner
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
         var assignments = conflict.Assignments.SelectMany(translator.Translate).ToList();
+        translator.ReportHalfMissingReferences();
 
         var condition = conflict.UpdateCondition is { } updateCondition
             ? TranslateConflictCondition(command, conflict, updateCondition, scope)

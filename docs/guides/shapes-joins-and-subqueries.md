@@ -352,7 +352,9 @@ mutation move(id: Uuid, tenant: Uuid, student: Student) {
   reference set to `null` is not compared.
 - **Writing by parts:** `b.room.code = code` writes the reference's own column(s) directly from plain values. Every own
   part must be assigned; assigning a shared part (`b.room.tenant_id = …`), omitting an own part, mixing whole and part
-  assignment, or assigning directly to an all-shared reference (`b.room = …`) is `ORM636`.
+  assignment, or assigning directly to an all-shared reference (`b.room = …`) is `ORM636`. So is a `null` beside a value in
+  the parts of one optional reference (`b.seat.row = null; b.seat.col = 1`), which is there whole or not at all: write
+  `b.seat = null`. Of a parameter that may be missing only the database knows, and its `CHECK` refuses the half.
 - **`with` bindings:** a `with` binding of an `insert` without `returning` holds the entity's primary key (`<Entity>Key`).
   Assigning that binding to a reference that points by another key (`by (code)`) is `ORM637`: take the referenced part
   from the `insert` (`returning r.code`) and assign by parts (`b.room.code = code`).

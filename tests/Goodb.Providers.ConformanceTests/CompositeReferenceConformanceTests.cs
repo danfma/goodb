@@ -1,6 +1,8 @@
 using Goodb.Abstractions.Entities;
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Seating;
+using Microsoft.Data.Sqlite;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -13,6 +15,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public sealed class CompositeReferenceConformanceTests
 {
+    // SQLITE_CONSTRAINT_CHECK.
+    private const int CheckConstraintFailed = 275;
+
     private static readonly SeatKey A1 = new(1, 1);
     private static readonly SeatKey A2 = new(1, 2);
     private static readonly SeatKey B1 = new(2, 1);
@@ -369,6 +374,42 @@ public sealed class CompositeReferenceConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(expected);
     }
 
+    // What the build refuses of a literal 'null' (ORM636) is what the CHECK of the table refuses of a value that is missing.
+    [Test]
+    public async Task The_check_refuses_a_missing_part_beside_a_value_in_every_way_to_write_it()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            await Seed(session);
+
+            return
+            [
+                await CheckOutcome(async () => await session.UpgradeByParts(1, null, 1)),
+                await CheckOutcome(async () => await session.UpgradeByParts(1, 1, null)),
+                await CheckOutcome(async () => await session.AddUpgradedTicket(8, A1, null, 1)),
+                await CheckOutcome(async () => await session.AddOrUpgradeTicket(1, A1, null, 1)),
+                await CheckOutcome(async () => await session.UpgradeOrAddTicket(1, A1, null, 1)),
+                await CheckOutcome(async () => await session.UpgradeOrAddTicket(9, A1, null, 1)),
+                await CheckOutcome(async () => await session.UpgradeByParts(1, 1, 1)),
+                await CheckOutcome(async () => await session.UpgradeByParts(1, null, null)),
+                await CheckOutcome(async () => await session.UpgradeByParts(2, 1, 1)),
+                await CheckOutcome(async () => await session.UpgradeToLiterals(2)),
+                Listed((await session.TicketsWithoutUpgrade().ToListAsync()).Select(x => x.Id)),
+            ];
+        });
+
+        string[] expected =
+        [
+            .. Enumerable.Repeat("refused by the check", 6),
+            .. Enumerable.Repeat("accepted", 4),
+            "1,2,3",
+        ];
+
+        await Assert.That(string.Join("|", postgres)).IsEqualTo(string.Join("|", expected));
+        await Assert.That(string.Join("|", sqlite)).IsEqualTo(string.Join("|", expected));
+    }
+
     private static string Table(ProviderHarness harness) =>
         harness.ConnectionString.StartsWith("Data Source", StringComparison.Ordinal)
             ? "seating_ticket"
@@ -431,6 +472,26 @@ public sealed class CompositeReferenceConformanceTests
         catch (System.Data.Common.DbException)
         {
             return "refused";
+        }
+    }
+
+    private static async Task<string> CheckOutcome(Func<Task> write)
+    {
+        try
+        {
+            await write();
+
+            return "accepted";
+        }
+        catch (PostgresException exception)
+            when (exception.SqlState == PostgresErrorCodes.CheckViolation)
+        {
+            return "refused by the check";
+        }
+        catch (SqliteException exception)
+            when (exception.SqliteExtendedErrorCode == CheckConstraintFailed)
+        {
+            return "refused by the check";
         }
     }
 

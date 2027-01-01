@@ -352,7 +352,9 @@ mutation move(id: Uuid, tenant: Uuid, student: Student) {
   opcional definida como `null` não é comparada.
 - **Gravação por partes:** `b.room.code = code` grava as colunas próprias da referência diretamente a partir de valores simples. Todas as partes
   próprias precisam ser atribuídas; atribuir uma parte compartilhada (`b.room.tenant_id = …`), omitir uma parte própria, misturar atribuição
-  inteira e por partes, ou atribuir diretamente a uma referência toda compartilhada (`b.room = …`) é `ORM636`.
+  inteira e por partes, ou atribuir diretamente a uma referência toda compartilhada (`b.room = …`) é `ORM636`. Também é
+  `ORM636` um `null` ao lado de um valor nas partes de uma mesma referência opcional (`b.seat.row = null; b.seat.col = 1`), que existe inteira ou
+  não existe: escreva `b.seat = null`. De um parâmetro que pode faltar só o banco sabe, e o `CHECK` dele recusa a metade.
 - **Bindings de `with`:** um binding de `with` de um `insert` sem `returning` contém a chave primária da entidade (`<Entity>Key`).
   Atribuir esse binding a uma referência que aponta por outra chave (`by (code)`) é `ORM637`: pegue a parte referenciada
   do `insert` (`returning r.code`) e atribua por partes (`b.room.code = code`).

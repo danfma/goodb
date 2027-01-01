@@ -308,7 +308,7 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM636 — invalid assignment to an all-shared reference, shared reference part, incomplete parts, or mixed whole and part assignment (086).</summary>
+    /// <summary>ORM636 — invalid assignment to an all-shared reference, shared reference part, incomplete parts, mixed whole and part assignment, or a null beside a value in the parts of one reference (086).</summary>
     public static readonly DiagnosticDescriptor InvalidReferencePartAssignment = new(
         id: "ORM636",
         title: "Invalid reference or reference-part assignment",

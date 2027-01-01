@@ -223,7 +223,8 @@ This specification covers the whole of `#59`, split into four sequential parts d
   - `b.student = student` writes the reference's own columns and checks shared parts (`SharedPartMismatchException`).
   - Writing by parts (`b.room.code = code`) requires every own part to be assigned; assigning a shared part directly,
     omitting an own part, mixing whole and part assignment, or assigning directly to an all-shared reference (`b.room = r`)
-    is `ORM636`.
+    is `ORM636`. So is a literal `null` beside a part that has a value (#116): an optional reference is there whole or not at
+    all. A parameter that may be missing and a value with `??` stay with the `CHECK` of the table.
   - `with` bindings of `insert` hold `<Entity>Key` (primary key); assigning that binding to a reference by another key
     is `ORM637` (tells the author to take the part from `returning`).
 

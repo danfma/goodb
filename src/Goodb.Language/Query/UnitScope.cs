@@ -91,9 +91,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// Whether what is written there was refused: a collection with a name is read wherever its name is, and is wrong once.
     /// </summary>
     public bool IsInvalid(LocationInfo written) =>
-        Diagnostics.Any(x =>
-            x.Location == written && x.Descriptor == DiagnosticDescriptors.InvalidOperand
-        );
+        IsReported(DiagnosticDescriptors.InvalidOperand, written);
+
+    /// <summary>Whether <paramref name="descriptor"/> was reported at that place already.</summary>
+    public bool IsReported(DiagnosticDescriptor descriptor, LocationInfo written) =>
+        Diagnostics.Any(x => x.Location == written && x.Descriptor == descriptor);
 
     /// <summary>The <c>when</c> parameters of the clause being translated.</summary>
     public IReadOnlyList<string> Guards { get; private set; } = [];

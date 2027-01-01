@@ -174,6 +174,33 @@ mutation upgrade_ticket(id: Int, seat: Seat) {
   set { t.upgrade = seat }
 }
 
+# Half of an optional reference, which only the call knows: a literal 'null' beside a value is refused by the build (#116).
+mutation upgrade_by_parts(id: Int, row: Int?, column: Int?) {
+  update Ticket t
+  where t.id == id
+  set { t.upgrade.row = row; t.upgrade.column = column }
+}
+
+mutation add_upgraded_ticket(id: Int, seat: Seat, row: Int?, column: Int?) {
+  insert Ticket t { t.id = id; t.seat = seat; t.upgrade.row = row; t.upgrade.column = column }
+}
+
+mutation add_or_upgrade_ticket(id: Int, seat: Seat, row: Int?, column: Int?) {
+  insert Ticket t matched by t.id { t.id = id; t.seat = seat }
+  else update { t.upgrade.row = row; t.upgrade.column = column }
+}
+
+mutation upgrade_or_add_ticket(id: Int, seat: Seat, row: Int?, column: Int?) {
+  update Ticket t matched by t.id == id { t.upgrade.row = row; t.upgrade.column = column }
+  else insert same { t.seat = seat }
+}
+
+mutation upgrade_to_literals(id: Int) {
+  update Ticket t
+  where t.id == id
+  set { t.upgrade.row = null; t.upgrade.column = null }
+}
+
 mutation remove_tickets_of(seat: Seat) { delete Ticket t where t.seat == seat }
 
 # The binding holds every part of the key of the new seat.
