@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
@@ -31,19 +32,13 @@ public sealed class SqliteConvertedMigrationTests
     private static string[] Converted(params string[] texts) =>
         [.. texts.Select(x => "// converted\n" + x)];
 
-    private static MigrationRecorder Recorder(
+    private static ConvertedMigrationRecorder Recorder(
         SqliteAppliedDatabase database,
         params string[] texts
-    ) =>
-        new(
-            SqliteDirectory(texts),
-            database.DataSource,
-            "2",
-            emptyDatabase: () =>
-                GoodbSqlite.CreateDataSource(
-                    $"Data Source=empty_{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
-                )
-        );
+    ) => Recorder(database.DataSource, texts);
+
+    private static ConvertedMigrationRecorder Recorder(IDataSource source, params string[] texts) =>
+        new(SqliteDirectory(texts), source, emptyDatabase: SqliteAppliedDatabase.EmptyInMemory);
 
     private static async Task<SqliteAppliedDatabase> AppliedAsync()
     {
@@ -394,5 +389,74 @@ public sealed class SqliteConvertedMigrationTests
             .Throws<SqliteException>();
 
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    // What is compared is what the history has, and not what the file would have written by then.
+    [Test]
+    [Arguments("m2", "(''a'')", "(''z'')")]
+    [Arguments("m3", "DROP TABLE", "DROP TABLE IF EXISTS")]
+    [Arguments("m4", "note", "memo")]
+    public async Task A_record_of_other_sql_than_the_file_runs_is_refused(
+        string name,
+        string ran,
+        string recorded
+    )
+    {
+        await using var database = await AppliedAsync();
+
+        await database.ExecuteAsync(
+            $"UPDATE goodb_migration_history SET sql = replace(sql, '{ran}', '{recorded}') WHERE name = '{name}'"
+        );
+
+        var before = await database.RowsAsync(History);
+
+        var report = await Recorder(database, Converted(Applied)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains($"_{name} does not run what it ran");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_migration_without_a_transaction_before_a_rebuild_is_recorded_again()
+    {
+        string[] applied =
+        [
+            First,
+            "without transaction;\nsqlite::sql { CREATE INDEX by_hand ON \"app.item\" (name) }",
+            Third,
+        ];
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(applied);
+
+        var report = await Recorder(database, Converted(applied)).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).Count().IsEqualTo(3);
+    }
+
+    // All databases in memory share one lock, which the one of the history holds by then.
+    [Test]
+    public async Task A_history_in_memory_does_not_wait_for_itself()
+    {
+        await using var source = GoodbSqlite.CreateDataSource(
+            $"Data Source=history_{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
+        );
+
+        var applied = await new MigrationApplier(source, "1").ApplyAsync(
+            SqliteDirectory(Applied),
+            allowDestructive: true
+        );
+
+        await Assert.That(applied.Refusal?.Message).IsNull();
+
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        var report = await Recorder(source, Converted(Applied))
+            .MarkConvertedAsync([], patience.Token);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).Count().IsEqualTo(4);
     }
 }

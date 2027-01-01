@@ -71,6 +71,20 @@ internal sealed class PreparedDirectory : IMigrationSource
             : Prepared(order, replay);
     }
 
+    /// <summary>
+    /// Why these migrations of the directory are not recorded: what <c>apply</c> refuses for what the files say; or null.
+    /// </summary>
+    public MigrationRefusal? RefusalOfRecording(
+        IReadOnlyList<ReadMigration> recorded,
+        HistorySchema historySchema
+    )
+    {
+        var names = recorded.Select(x => x.FileName.Name).ToHashSet();
+
+        return Undecided
+            ?? historySchema.RefusalOf(Sequence.Migrations.Where(x => names.Contains(x.File.Name)));
+    }
+
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
         DatabaseOrder.Of(this, records);
 

@@ -124,10 +124,7 @@ internal sealed class MigrationRun(
 
     private async ValueTask<RunOutcome> RunInTransactionAsync(CancellationToken cancellationToken)
     {
-        var running = default(ChangeSql);
-        var ran = new List<string>();
-        var rows = new List<AffectedRows>();
-        var isRewritten = false;
+        var run = new MigrationStatements(Session, statements);
         await Session.BeginAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -141,40 +138,15 @@ internal sealed class MigrationRun(
 
             foreach (var statement in migration.Statements)
             {
-                running = statement;
-
-                var execution = await statements
-                    .ExecuteAsync(Session, statement, cancellationToken)
-                    .ConfigureAwait(false);
-
-                var said = execution.Rewritten;
-                isRewritten |= said is not null;
-
-                // Nothing ran for a constraint that is removed if it is there, and is not.
-                if (said != string.Empty)
-                {
-                    ran.Add(said is null ? statement.Terminated : said + ";");
-                }
-
-                if (execution.Rows is { } count)
-                {
-                    rows.Add(new AffectedRows(statement.Source, count));
-                }
+                await run.RunAsync(statement, cancellationToken).ConfigureAwait(false);
             }
-
-            running = null;
 
             await statements.BeforeCommitAsync(Session, cancellationToken).ConfigureAwait(false);
 
-            if (isRewritten)
+            if (run.IsRewritten)
             {
                 await history
-                    .RewriteSqlAsync(
-                        Session,
-                        migration.File.Name.Value,
-                        string.Join('\n', ran),
-                        cancellationToken
-                    )
+                    .RewriteSqlAsync(Session, migration.File.Name.Value, run.Sql, cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -185,14 +157,14 @@ internal sealed class MigrationRun(
             await UndoAsync().ConfigureAwait(false);
 
             return RunOutcome.Refused(
-                MigrationRefusal.Refused(migration, running, refused, applied)
+                MigrationRefusal.Refused(migration, run.Running, refused, applied)
             );
         }
         catch (DbException failure)
         {
             await UndoAsync().ConfigureAwait(false);
 
-            return RunOutcome.Refused(Failed(running, failure, []));
+            return RunOutcome.Refused(Failed(run.Running, failure, []));
         }
         catch
         {
@@ -200,7 +172,7 @@ internal sealed class MigrationRun(
             throw;
         }
 
-        return await CommitAsync(rows).ConfigureAwait(false);
+        return await CommitAsync(run.Rows).ConfigureAwait(false);
     }
 
     // A commit that has begun is not cancelled: nobody could say what became of it.
@@ -227,7 +199,7 @@ internal sealed class MigrationRun(
     private async ValueTask<RunOutcome> RunOneByOneAsync(CancellationToken cancellationToken)
     {
         var ran = new List<ChangeSql>();
-        var running = default(ChangeSql);
+        var run = new MigrationStatements(Session, statements);
 
         try
         {
@@ -248,14 +220,8 @@ internal sealed class MigrationRun(
             foreach (var statement in migration.Statements)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                running = statement;
-
-                await statements
-                    .ExecuteAsync(Session, statement, cancellationToken)
-                    .ConfigureAwait(false);
-
+                await run.RunAsync(statement, cancellationToken).ConfigureAwait(false);
                 ran.Add(statement);
-                running = null;
 
                 // Without the lock another run may be at this file, and nothing of a transaction would stop it.
                 if (!await held.IsHeldAsync(cancellationToken).ConfigureAwait(false))
@@ -273,11 +239,11 @@ internal sealed class MigrationRun(
         }
         catch (DbException failure)
         {
-            return RunOutcome.Refused(Failed(running, failure, ran));
+            return RunOutcome.Refused(Failed(run.Running, failure, ran));
         }
         catch (OperationCanceledException cancellation)
         {
-            throw new MigrationCanceledException(migration, ran, running, cancellation);
+            throw new MigrationCanceledException(migration, ran, run.Running, cancellation);
         }
 
         return await RecordAfterAsync(ran).ConfigureAwait(false);

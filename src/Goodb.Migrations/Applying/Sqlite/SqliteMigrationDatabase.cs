@@ -26,6 +26,13 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
         CancellationToken cancellationToken
     ) => await SqliteRunLock.TakeAsync(dataSource, cancellationToken).ConfigureAwait(false);
 
+    public async ValueTask<IRunLock> HoldEmptyAsync(
+        IDataSource dataSource,
+        CancellationToken cancellationToken
+    ) => await SqliteRunLock.OfEmptyAsync(dataSource, cancellationToken).ConfigureAwait(false);
+
+    public string WithoutWhatRowsSay(string sql) => SqliteRebuild.WithoutKeptNumbers(sql);
+
     public IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema) =>
         SqliteHistoryTable.Of(session, schema);
 

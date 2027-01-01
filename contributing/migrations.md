@@ -75,7 +75,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 
 ## Applying
 
-- `mark --converted` holds the SQL of the history against that of the file (`ConvertedSqlProof`). A new statement
+- `mark --converted` holds the SQL of the history against that of the file (`ConvertedSqlProof`), which holds only while
+  both are written by the same code: `apply` and the proof run each statement by `MigrationStatements`. A new statement
   whose run does what its text does not say has to tell the proof, as `ChangeSql.RemovedByName` does, or a changed file
   is taken for a converted one.
 - `apply` and `script` say the same steps in two ways. What is added to one is added to the other (`IScriptText`).

@@ -133,10 +133,9 @@ public sealed class OneSyntaxHistoryTests
         }
 
         var directory = LanguageMigrations.Directory(Converted);
-        var report = await new MigrationRecorder(
+        var report = await new ConvertedMigrationRecorder(
             directory,
-            database.DataSource,
-            "2"
+            database.DataSource
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Message).IsNull();
@@ -166,14 +165,10 @@ public sealed class OneSyntaxHistoryTests
         }
 
         var directory = LanguageMigrations.SqliteDirectory(Converted);
-        var report = await new MigrationRecorder(
+        var report = await new ConvertedMigrationRecorder(
             directory,
             database.DataSource,
-            "2",
-            emptyDatabase: () =>
-                GoodbSqlite.CreateDataSource(
-                    $"Data Source=empty_{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
-                )
+            emptyDatabase: SqliteAppliedDatabase.EmptyInMemory
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Message).IsNull();

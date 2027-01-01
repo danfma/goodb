@@ -16,10 +16,10 @@ internal sealed class SqliteRunLock : IRunLock
     // The databases in memory share one: they cannot be told apart by a name.
     private static readonly SemaphoreSlim InMemory = new(1, 1);
 
-    private readonly IDisposable _held;
+    private readonly IDisposable? _held;
     private bool _isGivenUp;
 
-    private SqliteRunLock(IDbSession session, IDisposable held)
+    private SqliteRunLock(IDbSession session, IDisposable? held)
     {
         Session = session;
         _held = held;
@@ -62,6 +62,15 @@ internal sealed class SqliteRunLock : IRunLock
             throw;
         }
     }
+
+    /// <summary>
+    /// The same for a database that nobody else has: it holds nothing, as the lock of the databases in memory may be
+    /// that of the history whose run asks.
+    /// </summary>
+    public static async ValueTask<SqliteRunLock> OfEmptyAsync(
+        IDataSource dataSource,
+        CancellationToken cancellationToken
+    ) => new(await dataSource.OpenAsync(cancellationToken).ConfigureAwait(false), held: null);
 
     // While the file is open no other run opens it. One that is deleted meanwhile is not noticed, since the system does not
     // say so everywhere: the next run then makes a new one. The history and the lock of SQLite itself still let one of two
@@ -106,7 +115,7 @@ internal sealed class SqliteRunLock : IRunLock
         }
         finally
         {
-            _held.Dispose();
+            _held?.Dispose();
         }
     }
 

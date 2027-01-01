@@ -28,6 +28,19 @@ internal interface IMigrationDatabase
     /// <summary>Waits for the lock of the database, on a session of its own.</summary>
     ValueTask<IRunLock> LockAsync(IDataSource dataSource, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Opens a database that nobody else has, as a run holds one. It waits for no lock, which the run that asks may hold.
+    /// </summary>
+    ValueTask<IRunLock> HoldEmptyAsync(
+        IDataSource dataSource,
+        CancellationToken cancellationToken
+    ) => LockAsync(dataSource, cancellationToken);
+
+    /// <summary>
+    /// The SQL of a record without what a run wrote into it of the rows that were there, which no file says.
+    /// </summary>
+    string WithoutWhatRowsSay(string sql) => sql;
+
     /// <exception cref="InvalidOperationException">The session is not of this kind of database.</exception>
     IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema);
 

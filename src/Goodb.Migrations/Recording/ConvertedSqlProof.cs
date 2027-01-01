@@ -16,20 +16,8 @@ namespace Goodb.Migrations.Recording;
 /// <param name="emptyDatabase">
 /// Where the files are run to be compared, when what runs depends on what the database holds; null when it does not.
 /// </param>
-internal sealed class ConvertedSqlProof(
-    IMigrationDatabase database,
-    Func<IDataSource>? emptyDatabase
-)
+internal sealed class ConvertedSqlProof(IMigrationDatabase database, EmptyDatabase? emptyDatabase)
 {
-    // The highest number that a table gave, which a rebuild keeps: it is of the rows, and no file says it.
-    private static readonly Regex KeptNumber = new(
-        @";\n(?:UPDATE main\.sqlite_sequence SET seq = max\(seq, \d+\) WHERE name = '(?:[^']|'')*' COLLATE NOCASE"
-            + @"|INSERT INTO main\.sqlite_sequence \(name, seq\) SELECT '(?:[^']|'')*', \d+ WHERE NOT EXISTS "
-            + @"\(SELECT 1 FROM main\.sqlite_sequence WHERE name = '(?:[^']|'')*' COLLATE NOCASE\))(?=;)",
-        RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1)
-    );
-
     /// <summary>Why the hashes are not written, or null.</summary>
     /// <param name="records">The history, in order.</param>
     /// <param name="ordered">The migrations of the files, replayed in the order of the history.</param>
@@ -134,7 +122,10 @@ internal sealed class ConvertedSqlProof(
 
             var ran = LineEnds.AsLineFeeds(sql);
 
-            if (isOfAnother || Comparable(ran) != Comparable(record.Sql))
+            if (
+                isOfAnother
+                || database.WithoutWhatRowsSay(ran) != database.WithoutWhatRowsSay(record.Sql)
+            )
             {
                 return Differs(migration, record.Sql, ran);
             }
@@ -142,8 +133,6 @@ internal sealed class ConvertedSqlProof(
 
         return null;
     }
-
-    private static string Comparable(string sql) => KeptNumber.Replace(sql, string.Empty);
 
     // What a run of each records, up to the last that is asked for; and why the rest could not be run.
     private async ValueTask<
@@ -167,7 +156,7 @@ internal sealed class ConvertedSqlProof(
         await using var source = emptyDatabase!();
 
         await using var held = await database
-            .LockAsync(source, cancellationToken)
+            .HoldEmptyAsync(source, cancellationToken)
             .ConfigureAwait(false);
 
         var failure = default(string);
@@ -175,7 +164,7 @@ internal sealed class ConvertedSqlProof(
 
         foreach (var migration in recorded)
         {
-            var ran = new List<string>();
+            var sql = default(string);
 
             if (failure is null)
             {
@@ -184,7 +173,7 @@ internal sealed class ConvertedSqlProof(
                     // As 'apply' does, so that nothing that one left in the session is there for the next.
                     await held.ResetAsync(cancellationToken).ConfigureAwait(false);
 
-                    await RunAsync(held.Session, migration, ran, cancellationToken)
+                    sql = await RunAsync(held.Session, migration, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (Exception exception)
@@ -202,11 +191,7 @@ internal sealed class ConvertedSqlProof(
                 }
             }
 
-            written[migration.File.Name] = (
-                failure is null ? string.Join('\n', ran) : null,
-                failure,
-                cited
-            );
+            written[migration.File.Name] = (sql, failure, cited);
 
             left.Remove(migration.File.Name);
 
@@ -219,10 +204,10 @@ internal sealed class ConvertedSqlProof(
         return written;
     }
 
-    private async ValueTask RunAsync(
+    // The SQL that a record of this run would have.
+    private async ValueTask<string> RunAsync(
         IDbSession session,
         PreparedMigration migration,
-        List<string> ran,
         CancellationToken cancellationToken
     )
     {
@@ -242,17 +227,11 @@ internal sealed class ConvertedSqlProof(
             .PrepareSessionAsync(session, migration.RunsInTransaction, cancellationToken)
             .ConfigureAwait(false);
 
+        var run = new MigrationStatements(session, statements);
+
         foreach (var statement in migration.Statements)
         {
-            var execution = await statements
-                .ExecuteAsync(session, statement, cancellationToken)
-                .ConfigureAwait(false);
-
-            // As the record of a run has it.
-            if (execution.Rewritten != string.Empty)
-            {
-                ran.Add(execution.Rewritten is { } said ? said + ";" : statement.Terminated);
-            }
+            await run.RunAsync(statement, cancellationToken).ConfigureAwait(false);
         }
 
         if (migration.RunsInTransaction)
@@ -260,6 +239,8 @@ internal sealed class ConvertedSqlProof(
             await session.CommitAsync(cancellationToken).ConfigureAwait(false);
             await statements.AfterTransactionAsync(session).ConfigureAwait(false);
         }
+
+        return run.Sql;
     }
 
     // A removal by name that the record does not have was skipped, is of a rebuild, or was written into the file later.
@@ -292,14 +273,10 @@ internal sealed class ConvertedSqlProof(
             .Statements.Where(x => x.IsAsWritten || x is DataSql)
             .Select(x => LineEnds.AsLineFeeds(x.Terminated));
 
-    private static MigrationRefusal Differs(
-        PreparedMigration migration,
-        string applied,
-        string converted
-    )
+    private MigrationRefusal Differs(PreparedMigration migration, string applied, string converted)
     {
-        var before = Comparable(applied).Split(";\n");
-        var after = Comparable(converted).Split(";\n");
+        var before = database.WithoutWhatRowsSay(applied).Split(";\n");
+        var after = database.WithoutWhatRowsSay(converted).Split(";\n");
         var at = 0;
 
         while (at < before.Length && at < after.Length && before[at] == after[at])

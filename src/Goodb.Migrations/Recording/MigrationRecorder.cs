@@ -1,4 +1,3 @@
-using System.Globalization;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Files;
@@ -17,28 +16,28 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
 {
     /// <summary>What who asked has to know.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>The history was not touched, for what a baseline or a mark is refused (<c>ORM250</c>).</summary>
+    public static RecordingReport Refused(string why) =>
+        new([], MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why));
 }
 
 /// <summary>
-/// Writes to the history of a database what no run of a migration does: <c>baseline</c> and <c>mark</c> (031). Each
-/// holds the lock of the database, and writes in one transaction.
+/// Writes to the history of a database what no run of a migration does: <c>baseline</c> and <c>mark</c> (031), but for
+/// <c>mark --converted</c>, which is <see cref="ConvertedMigrationRecorder"/>. Each holds the lock of the database, and
+/// writes in one transaction.
 /// </summary>
 /// <param name="prepared">The migrations, prepared for the database that records them.</param>
 /// <param name="dataSource">The way to it.</param>
 /// <param name="toolVersion">What the history says that recorded.</param>
 /// <param name="historySchema">The schema of the history; the default one when not given.</param>
 /// <param name="migrationsDirectory">The directory as it was named by who asked, or null for the default one.</param>
-/// <param name="emptyDatabase">
-/// Makes a database that has nothing and goes with its data source, for a kind of database whose statements run as what
-/// it holds asks (SQLite); null for one that runs what is written.
-/// </param>
 internal sealed class MigrationRecorder(
     PreparedDirectory prepared,
     IDataSource dataSource,
     string toolVersion,
     HistorySchema? historySchema = null,
-    string? migrationsDirectory = null,
-    Func<IDataSource>? emptyDatabase = null
+    string? migrationsDirectory = null
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
@@ -66,14 +65,14 @@ internal sealed class MigrationRecorder(
 
         if (last is null || _directory.Files.All(x => x.FileName.Number != last))
         {
-            return Refused(
+            return RecordingReport.Refused(
                 last is null ? "There is no migration." : $"There is no migration {last}."
             );
         }
 
         var recorded = _directory.Files.Where(x => x.FileName.Number <= last).ToList();
 
-        if (BarredFrom(recorded) is { } barred)
+        if (prepared.RefusalOfRecording(recorded, _historySchema) is { } barred)
         {
             return new RecordingReport([], barred);
         }
@@ -95,7 +94,7 @@ internal sealed class MigrationRecorder(
 
         if (reading.Records.Count > 0)
         {
-            return Refused(
+            return RecordingReport.Refused(
                 $"{reading.Records[0].Name.Value} is already recorded: a baseline is for a database without history."
             );
         }
@@ -124,7 +123,7 @@ internal sealed class MigrationRecorder(
 
         if (findings.Missing.Count > 0)
         {
-            return Refused(
+            return RecordingReport.Refused(
                 "Nothing was recorded, because the database does not have:\n  "
                     + string.Join("\n  ", findings.Missing)
             );
@@ -167,14 +166,14 @@ internal sealed class MigrationRecorder(
         CancellationToken cancellationToken = default
     )
     {
-        var found = FileOf(migration);
+        var found = _directory.FileOf(migration);
 
         if (found is null)
         {
-            return Refused($"There is no migration '{migration}'.");
+            return RecordingReport.Refused($"There is no migration '{migration}'.");
         }
 
-        if (BarredFrom([found]) is { } barred)
+        if (prepared.RefusalOfRecording([found], _historySchema) is { } barred)
         {
             return new RecordingReport([], barred);
         }
@@ -196,12 +195,12 @@ internal sealed class MigrationRecorder(
 
         if (reading.Records.Any(x => x.Name == found.FileName.Name))
         {
-            return Refused($"{found.FileName.Name.Value} is already recorded.");
+            return RecordingReport.Refused($"{found.FileName.Name.Value} is already recorded.");
         }
 
         if (ProblemOfRecording(found, reading.Records) is { } problem)
         {
-            return Refused(
+            return RecordingReport.Refused(
                 $"{found.FileName.Label} cannot come next in this history: {problem}. {Remedy(found, reading.Records)}"
             );
         }
@@ -226,7 +225,7 @@ internal sealed class MigrationRecorder(
         CancellationToken cancellationToken = default
     )
     {
-        var file = FileOf(migration);
+        var file = _directory.FileOf(migration);
         var name = file?.FileName.Name.Value ?? migration;
 
         await using var held = await _database
@@ -250,7 +249,7 @@ internal sealed class MigrationRecorder(
             && ProblemOfForgetting(file.FileName.Name, reading.Records) is { } problem
         )
         {
-            return Refused(problem);
+            return RecordingReport.Refused(problem);
         }
 
         var isForgotten =
@@ -264,135 +263,8 @@ internal sealed class MigrationRecorder(
             {
                 Notes = ["Nothing of the database was changed but its history."],
             }
-            : Refused($"{name} is not recorded.");
+            : RecordingReport.Refused($"{name} is not recorded.");
     }
-
-    /// <summary>
-    /// Writes the new hash of every applied migration whose file has another one, when the SQL that its history keeps
-    /// is the SQL of the file: all of them in one transaction, or none.
-    /// </summary>
-    /// <param name="accepted">
-    /// The numbers, names or labels of the migrations recorded without SQL, which is nothing to compare, that are taken
-    /// as they are.
-    /// </param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    public async ValueTask<RecordingReport> MarkConvertedAsync(
-        IReadOnlyList<string> accepted,
-        CancellationToken cancellationToken = default
-    )
-    {
-        await using var held = await _database
-            .LockAsync(dataSource, cancellationToken)
-            .ConfigureAwait(false);
-
-        var history = _database.HistoryOf(held.Session, _historySchema);
-
-        var reading = await history
-            .ReadAsync(held.Session, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (reading.Refusal is not null)
-        {
-            return new RecordingReport([], reading.Refusal);
-        }
-
-        var records = reading.Records;
-
-        // Without this, a wrong schema or connection would read as a database that has nothing left to convert.
-        if (records.Count == 0)
-        {
-            var found = reading.IsThere
-                ? "the history there has no migration"
-                : "there is no migration history there";
-
-            return Refused(
-                $"Nothing was recorded: {found}. Look at the connection and at '--history-schema'."
-            );
-        }
-
-        var withoutFile = WithoutFile(records);
-
-        if (withoutFile is not null)
-        {
-            return new RecordingReport([], withoutFile);
-        }
-
-        var files = _directory.Files.ToDictionary(x => x.FileName.Name);
-        var recorded = records.Select(x => files[x.Name]).ToList();
-
-        if (BarredFrom(recorded) is { } barred)
-        {
-            return new RecordingReport([], barred);
-        }
-
-        var changed = records.Where(x => files[x.Name].Hash != x.Hash).ToList();
-        var taken = accepted.Select(x => (Said: x, FileOf(x)?.FileName.Name)).ToList();
-
-        var needless = taken.FirstOrDefault(x =>
-            !changed.Any(y => y.Name == x.Name && y.IsWithoutSql)
-        );
-
-        if (needless.Said is not null)
-        {
-            return Refused(
-                $"'{needless.Said}' is not an applied migration that was changed and is recorded without SQL, which "
-                    + "is what --accept takes. Nothing was recorded."
-            );
-        }
-
-        if (changed.Count == 0)
-        {
-            return new RecordingReport([], null)
-            {
-                Notes = ["Every applied migration has the content it was applied with."],
-            };
-        }
-
-        var plan = prepared.PendingAfter(records);
-
-        if (plan.Refusal is not null)
-        {
-            return new RecordingReport([], plan.Refusal);
-        }
-
-        var ordered = prepared.Replay([.. recorded, .. _directory.Files.Except(recorded)]);
-
-        var refusal = await new ConvertedSqlProof(_database, emptyDatabase)
-            .RefusalAsync(
-                records,
-                ordered.Migrations,
-                changed,
-                taken.Select(x => x.Name).ToHashSet(),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        if (refusal is not null)
-        {
-            return new RecordingReport([], refusal);
-        }
-
-        var kept = await RehashAsync(held.Session, history, changed, files, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (kept is not null)
-        {
-            return Refused(
-                $"Nothing was recorded: the database did not write the record of {kept}. Look for a trigger or a policy "
-                    + "on the history."
-            );
-        }
-
-        return new RecordingReport([.. changed.Select(x => files[x.Name].FileName.Label)], null)
-        {
-            Notes = ["Nothing ran, and nothing of the database was changed but the hashes."],
-        };
-    }
-
-    private MigrationRefusal? WithoutFile(IReadOnlyList<HistoryRecord> records) =>
-        HistoryAgreement
-            .Disagreements(prepared.Sequence, records)
-            .FirstOrDefault(x => x.Code == DiagnosticDescriptors.AppliedMigrationWithoutFile.Id);
 
     // An order that 'apply' would refuse is not recorded. A history with a name that no file has is for 'apply' to refuse.
     private string? ProblemOfRecording(
@@ -503,16 +375,6 @@ internal sealed class MigrationRecorder(
         return $"'{_script.For(run[0].FileName.Number, run[^1].FileName.Number, drops)}'";
     }
 
-    // What 'apply' refuses for what the files say is not recorded either.
-    private MigrationRefusal? BarredFrom(IReadOnlyList<ReadMigration> recorded)
-    {
-        var names = recorded.Select(x => x.FileName.Name).ToHashSet();
-
-        var migrations = prepared.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
-
-        return prepared.Undecided ?? _historySchema.RefusalOf(migrations);
-    }
-
     // What a baseline leaves to 'apply'.
     private List<PreparedMigration> LackedBeyond(IReadOnlyList<ReadMigration> recorded)
     {
@@ -520,21 +382,6 @@ internal sealed class MigrationRecorder(
 
         return [.. prepared.Sequence.Migrations.Where(x => !names.Contains(x.File.Name))];
     }
-
-    private ReadMigration? FileOf(string migration) =>
-        _directory.Files.FirstOrDefault(x =>
-            x.FileName.Name.Value == migration
-            || x.FileName.Label == migration
-            || (
-                int.TryParse(
-                    migration,
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var number
-                )
-                && x.FileName.Number == number
-            )
-        );
 
     // The tables of the schema that the migrations up to the last of them give.
     private async ValueTask<TableFindings> LookForAsync(
@@ -587,37 +434,6 @@ internal sealed class MigrationRecorder(
         return new TableFindings(missing, notes);
     }
 
-    // The name of the record that was not written, for which none of them is; or null.
-    private static async ValueTask<string?> RehashAsync(
-        IDbSession session,
-        IHistoryRecords history,
-        IReadOnlyList<HistoryRecord> changed,
-        Dictionary<MigrationName, ReadMigration> files,
-        CancellationToken cancellationToken
-    )
-    {
-        await session.BeginAsync(cancellationToken).ConfigureAwait(false);
-
-        foreach (var record in changed)
-        {
-            var isWritten = await history
-                .RehashAsync(session, record.Name.Value, files[record.Name].Hash, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!isWritten)
-            {
-                await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-
-                return record.Name.Value;
-            }
-        }
-
-        // A commit that has begun is not cancelled.
-        await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-
-        return null;
-    }
-
     private async ValueTask RecordAsync(
         IDbSession session,
         IHistoryRecords history,
@@ -647,7 +463,4 @@ internal sealed class MigrationRecorder(
         // A commit that has begun is not cancelled.
         await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
-
-    private static RecordingReport Refused(string why) =>
-        new([], MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why));
 }

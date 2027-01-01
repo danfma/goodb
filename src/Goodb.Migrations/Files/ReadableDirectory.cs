@@ -1,3 +1,4 @@
+using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
@@ -58,6 +59,22 @@ internal sealed class ReadableDirectory
     /// <summary>Replays these migrations of the directory in this order.</summary>
     public ReplayResult Replay(IReadOnlyList<ReadMigration> order) =>
         MigrationReplay.Run([.. order.Select(x => x.File)], Convention, Target);
+
+    /// <summary>The migration that a person names by its number, its name or its label; null when there is none.</summary>
+    public ReadMigration? FileOf(string migration) =>
+        Files.FirstOrDefault(x =>
+            x.FileName.Name.Value == migration
+            || x.FileName.Label == migration
+            || (
+                int.TryParse(
+                    migration,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var number
+                )
+                && x.FileName.Number == number
+            )
+        );
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
     public static DirectoryReading Read(

@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using static Goodb.Providers.ConformanceTests.LanguageMigrations;
@@ -34,6 +35,17 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
 
     public static SqliteAppliedDatabase Create() =>
         new(System.IO.Directory.CreateTempSubdirectory("goodb-migrations-"));
+
+    /// <summary>A database that has nothing and that no statement can leave, as <c>mark --converted</c> asks for.</summary>
+    public static IDataSource EmptyInMemory() =>
+        GoodbSqlite.CreateDataSource(
+            $"Data Source=empty_{Guid.NewGuid():N};Mode=Memory;Cache=Shared",
+            new SqliteOptions
+            {
+                ConfigureConnection = x =>
+                    raw.sqlite3_limit(x.Handle, raw.SQLITE_LIMIT_ATTACHED, 0),
+            }
+        );
 
     public Task<ApplyReport> ApplyAsync(params string[] texts) =>
         ApplyAsync(SqliteDirectory(texts));

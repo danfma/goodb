@@ -78,10 +78,9 @@ public sealed class ViewReadOnceMigrationTests : IDisposable
             "UPDATE goodb.migration_history SET sql = replace(sql, ' OFFSET 0)', ')')"
         );
 
-        var report = await new MigrationRecorder(
+        var report = await new ConvertedMigrationRecorder(
             Directory(made + "\n"),
-            database.DataSource,
-            "1"
+            database.DataSource
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");

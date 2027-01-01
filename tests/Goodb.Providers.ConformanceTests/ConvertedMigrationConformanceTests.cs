@@ -21,8 +21,10 @@ public sealed class ConvertedMigrationConformanceTests
 
     private static string Converted(string text) => "// converted\n" + text;
 
-    private static MigrationRecorder Recorder(AppliedDatabase database, params string[] texts) =>
-        new(LanguageMigrations.Directory(texts), database.DataSource, "2");
+    private static ConvertedMigrationRecorder Recorder(
+        AppliedDatabase database,
+        params string[] texts
+    ) => new(LanguageMigrations.Directory(texts), database.DataSource);
 
     private static async Task<List<string>> HistoryAsync(AppliedDatabase database)
     {
@@ -119,10 +121,9 @@ public sealed class ConvertedMigrationConformanceTests
         await using var database = await AppliedAsync();
         var before = await HistoryAsync(database);
 
-        var recorder = new MigrationRecorder(
+        var recorder = new ConvertedMigrationRecorder(
             LanguageMigrations.Directory(Converted(First), Converted(Second)),
             database.DataSource,
-            "2",
             HistorySchema.From("elsewhere")
         );
 
@@ -174,6 +175,52 @@ public sealed class ConvertedMigrationConformanceTests
             )
             .Throws<PostgresException>();
 
+        await Assert.That(await HistoryAsync(database)).IsEquivalentTo(before);
+    }
+
+    // What is compared is what the history has, and not what the file would have written by then.
+    [Test]
+    public async Task A_record_of_other_sql_than_the_file_runs_is_refused()
+    {
+        await using var database = await AppliedAsync();
+
+        await ExecuteAsync(
+            database,
+            "UPDATE goodb.migration_history SET sql = replace(sql, '''n''', '''m''') WHERE name = 'm2'"
+        );
+
+        var before = await HistoryAsync(database);
+
+        var report = await Recorder(database, Converted(First), Converted(Second))
+            .MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("0002_m2 does not run what it ran");
+        await Assert.That(await HistoryAsync(database)).IsEquivalentTo(before);
+    }
+
+    // The number that a rebuild of SQLite keeps is no text of PostgreSQL, where only a person can have written it.
+    [Test]
+    public async Task A_number_that_sqlite_alone_keeps_is_compared_and_shown()
+    {
+        const string Block =
+            "sql { SELECT $$;\nUPDATE main.sqlite_sequence SET seq = max(seq, 1) WHERE name = 'a' COLLATE NOCASE;$$ }";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var applied = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(First, Block)
+        );
+
+        await Assert.That(applied.Refusal?.Message).IsNull();
+        var before = await HistoryAsync(database);
+
+        var report = await Recorder(database, Converted(First), Block.Replace("seq, 1", "seq, 2"))
+            .MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("max(seq, 1)");
+        await Assert.That(report.Refusal.Message).Contains("max(seq, 2)");
         await Assert.That(await HistoryAsync(database)).IsEquivalentTo(before);
     }
 }

@@ -194,20 +194,27 @@ internal static class HistoryCommands
 
         await using var target = DatabaseTarget.Existing(connection);
 
+        if (converted)
+        {
+            var ofConverted = new ConvertedMigrationRecorder(
+                await PreparedForAsync(target, migrationsDir, cancellationToken),
+                target.DataSource,
+                HistoryLocation.Of(historySchema),
+                target.Database == SqliteMigrationDatabase.Instance ? EmptyDatabases.Sqlite : null
+            );
+
+            return Tell(
+                await ofConverted.MarkConvertedAsync(accept ?? [], cancellationToken),
+                "Recorded with the new hash"
+            );
+        }
+
         var recorder = await RecorderOfAsync(
             target,
             migrationsDir,
             historySchema,
             cancellationToken
         );
-
-        if (converted)
-        {
-            return Tell(
-                await recorder.MarkConvertedAsync(accept ?? [], cancellationToken),
-                "Recorded with the new hash"
-            );
-        }
 
         return applied
             ? Tell(
@@ -222,6 +229,19 @@ internal static class HistoryCommands
         string? migrationsDir,
         string? historySchema,
         CancellationToken cancellationToken
+    ) =>
+        new(
+            await PreparedForAsync(target, migrationsDir, cancellationToken),
+            target.DataSource,
+            ToolRelease.Version,
+            HistoryLocation.Of(historySchema),
+            migrationsDir
+        );
+
+    private static async Task<PreparedDirectory> PreparedForAsync(
+        DatabaseTarget target,
+        string? migrationsDir,
+        CancellationToken cancellationToken
     )
     {
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
@@ -233,14 +253,7 @@ internal static class HistoryCommands
             cancellationToken
         );
 
-        return new MigrationRecorder(
-            PreparedDirectory.Of(directory, target.Database),
-            target.DataSource,
-            ToolRelease.Version,
-            HistoryLocation.Of(historySchema),
-            migrationsDir,
-            target.Database == SqliteMigrationDatabase.Instance ? EmptyDatabases.Sqlite : null
-        );
+        return PreparedDirectory.Of(directory, target.Database);
     }
 
     private static async Task<StatusReading> ReadStatusAsync(

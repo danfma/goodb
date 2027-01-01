@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Diagnostics;
@@ -20,6 +21,15 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
 
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
 
+    // What KeepSequenceAsync writes. The number is of the rows, and no file says it.
+    private static readonly Regex KeptNumber = new(
+        @";\n(?:UPDATE main\.sqlite_sequence SET seq = max\(seq, \d+\) WHERE name = '(?:[^']|'')*' COLLATE NOCASE"
+            + @"|INSERT INTO main\.sqlite_sequence \(name, seq\) SELECT '(?:[^']|'')*', \d+ WHERE NOT EXISTS "
+            + @"\(SELECT 1 FROM main\.sqlite_sequence WHERE name = '(?:[^']|'')*' COLLATE NOCASE\))(?=;)",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1)
+    );
+
     // The names by which SQLite gives the number of a row, where no column has them.
     private static readonly string[] RowNames = ["rowid", "_rowid_", "oid"];
 
@@ -30,6 +40,9 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     private string Old => Renderer.Quote(_name);
 
     private string New => Renderer.Quote(NewTable + _name);
+
+    /// <summary>The SQL of a record without the numbers that its rebuilds kept (<see cref="KeepSequenceAsync"/>).</summary>
+    public static string WithoutKeptNumbers(string sql) => KeptNumber.Replace(sql, string.Empty);
 
     /// <returns>The SQL that ran.</returns>
     public async ValueTask<string> RunAsync(
@@ -256,7 +269,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         return given.Count == 0 ? null : given.Max();
     }
 
-    // In 'main': a temporary table that counts up has a sequence of its own, which stands before this one.
+    // KeptNumber reads this text. In 'main': a temporary table that counts up has a sequence of its own, which stands before this one.
     private async ValueTask KeepSequenceAsync(long highest, CancellationToken cancellationToken)
     {
         var isNumbered = _change.After.Columns.Any(x => x.IsGenerated);
