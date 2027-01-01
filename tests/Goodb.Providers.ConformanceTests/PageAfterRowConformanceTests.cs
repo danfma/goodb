@@ -201,7 +201,7 @@ public sealed class PageAfterRowConformanceTests
     [Test]
     public async Task Rows_after_a_position_are_counted_through_a_join() =>
         await OnBothAsync(async session =>
-            await Assert.That(await session.PostsAfterWriter(1)).IsEqualTo(40)
+            await Assert.That((await session.PostsAfterWriter(1)).Posts).IsEqualTo(40)
         );
 
     [Test]

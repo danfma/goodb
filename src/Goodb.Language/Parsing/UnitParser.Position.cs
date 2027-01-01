@@ -64,19 +64,15 @@ internal sealed partial class UnitParser
 
         _pos++;
 
-        CursorHere?.Takes(
-            new ExpectedValue(
-                new CursorScope(
-                    [],
-                    [.. _cursor!.CurrentScope.Parameters.Where(x => !x.IsList)],
-                    []
-                ),
-                OpensQuery: false
-            )
-            {
-                IsParameterOnly = true,
-            }
-        );
+        if (CursorHere is { } cursor)
+        {
+            cursor.Takes(
+                new ExpectedValue(ScopeOfPosition(cursor.CurrentScope), OpensQuery: false)
+                {
+                    IsParameterOnly = true,
+                }
+            );
+        }
 
         if (ParseExpression() is not { } value)
         {
@@ -147,4 +143,12 @@ internal sealed partial class UnitParser
 
         return true;
     }
+
+    // What is one value for the whole query: a 'let' that no row comes before, and a parameter.
+    private static CursorScope ScopeOfPosition(CursorScope scope) =>
+        new(
+            [.. scope.Names.TakeWhile(x => x.Origin == NameOrigin.Let).Where(x => x.Query is null)],
+            [.. scope.Parameters.Where(x => !x.IsList)],
+            []
+        );
 }

@@ -37,6 +37,16 @@ public sealed class CompletionAfterTests
     }
 
     [Test]
+    public async Task Its_value_is_a_let_before_the_from_too()
+    {
+        var labels = Asked.Labels(
+            $"{Schema}query q(last: Int) {{ let top = last + 1 from p in Price let own = p.since order by p.id after | select p }}"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["top", "last"]);
+    }
+
+    [Test]
     public async Task The_when_comes_after_a_value_and_takes_the_parameters()
     {
         await Assert.That(Labels("order by p.id after last | select p")).Contains("when");
