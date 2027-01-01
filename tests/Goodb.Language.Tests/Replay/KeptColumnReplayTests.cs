@@ -95,6 +95,7 @@ public sealed class KeptColumnReplayTests
     [Arguments("add x: DateTime @stored(paid_at)", "ORM710", "the member is a 'DateTime?'")]
     [Arguments("add x: Int @stored(total + 1)", "ORM710", "it computes a Decimal")]
     [Arguments("add x: Decimal(9, 2) @stored(total + 1)", "ORM710", "no size")]
+    [Arguments("add x: Int @concurrency @stored(id + 1)", "ORM710", "no size")]
     [Arguments("add x: DateTime @stored(missing)", "ORM710", "'missing'")]
     [Arguments("add x: DateTime @stored(paid_at ?? created_at) = now()", "ORM230", "no '= …'")]
     [Arguments("add x: DateTime @stored", "ORM", "@stored(paid_at ?? created_at)")]

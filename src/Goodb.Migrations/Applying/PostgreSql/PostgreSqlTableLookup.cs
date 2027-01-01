@@ -64,12 +64,12 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND p.polpermissive";
 
-    private readonly PostgreSqlComputedColumnLookup _computed = new(session);
-
     private static readonly string Policy = PolicyNamed(PolicyCatalog.EveryCommand);
 
     private static readonly string RolePolicy =
         $"{PolicyNamed("$6::text")} AND {PolicyCatalog.IsFor("$5")}";
+
+    private readonly PostgreSqlComputedColumnLookup _computed = new(session);
 
     /// <inheritdoc/>
     public async ValueTask<TableFindings> LookForAsync(

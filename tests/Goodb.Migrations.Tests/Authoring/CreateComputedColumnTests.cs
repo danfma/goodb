@@ -58,6 +58,7 @@ public sealed class CreateComputedColumnTests
     public async Task Another_body_is_an_alteration_that_says_what_it_does_to_the_table()
     {
         var first = Created([], Schema(Members, Kept, "index(top)"));
+
         var second = Created(
             [first],
             Schema(Members, "top @stored { this.low + 1 }", "index(top)")
@@ -219,6 +220,7 @@ public sealed class CreateComputedColumnTests
             "alter entity Payment",
             "add top: Int @stored(low + 1)"
         );
+
         await InOrder(adopted, "add top: Int", "add index(top)");
 
         var had = Created([], Of("external ", "top: Int; ", ""));

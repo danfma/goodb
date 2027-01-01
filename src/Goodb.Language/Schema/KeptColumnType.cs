@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -16,26 +18,35 @@ internal static class KeptColumnType
             return null;
         }
 
-        string? problem = null;
+        var read = ColumnsOf(sql).FirstOrDefault(IsOfAnotherType);
+
+        return read is null
+            ? null
+            : $"it reads the column '{read.Column}', which is {read.Stored!.Column!.Value.Sql}, and the kept column would be text and compare otherwise; leave '@stored' out";
+    }
+
+    private static bool IsOfAnotherType(ColumnExpr column) =>
+        column.Stored is { Value: var value, Column: { } type }
+        && value == GoodbType.String
+        && type.Name is not ("text" or "varchar");
+
+    private static List<ColumnExpr> ColumnsOf(SqlExpr sql)
+    {
+        var columns = new List<ColumnExpr>();
 
         SqlInspect.Any(
             sql,
             x =>
             {
-                if (
-                    x is ColumnExpr { Stored: { Value: var value, Column: { } column } } read
-                    && value == GoodbType.String
-                    && column.Name is not ("text" or "varchar")
-                )
+                if (x is ColumnExpr column)
                 {
-                    problem ??=
-                        $"it reads the column '{read.Column}', which is {column.Sql}, and the kept column would be text and compare otherwise; leave '@stored' out";
+                    columns.Add(column);
                 }
 
-                return problem is not null;
+                return false;
             }
         );
 
-        return problem;
+        return columns;
     }
 }

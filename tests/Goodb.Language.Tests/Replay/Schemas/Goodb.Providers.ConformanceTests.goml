@@ -3312,6 +3312,10 @@ create entity Receipt {
   id: Int @primary; code: String @unique; created_at: LocalDateTime; paid_at: LocalDateTime?; total: Decimal
   discount: Decimal?; amount: Int; note: String?
 }
+create entity Shift {
+  id: Int @primary; planned_at: LocalDateTime; moved_to: LocalDateTime?
+  starts_at: LocalDateTime @stored(moved_to ?? planned_at) @unique
+}
 create module row_members
 create entity Client { first: String; last: String; id: Int @primary; city: String? }
 create entity Agent { first: String; last: String; id: Int @primary; city: String?; manager: Agent? }

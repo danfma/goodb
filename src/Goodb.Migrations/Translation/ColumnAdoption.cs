@@ -27,6 +27,7 @@ internal sealed record ColumnAdoption(
     )
     {
         var adopted = new List<AdoptedColumn>();
+        var run = changes;
 
         foreach (var alter in unit.Alterations)
         {
@@ -43,16 +44,16 @@ internal sealed record ColumnAdoption(
 
                 if (table is not null && column is not null)
                 {
-                    changes =
+                    run =
                     [
-                        .. database.Having(column, table.Table, changes),
+                        .. database.Having(column, table.Table, run),
                         new StatedColumn(table.Table, column),
                     ];
                 }
             }
         }
 
-        return new ColumnAdoption(changes, adopted);
+        return new ColumnAdoption(run, adopted);
     }
 }
 

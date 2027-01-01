@@ -233,6 +233,7 @@ public sealed class KeptColumnMigrationConformanceTests
         var report = await database.ApplyAsync(allowDestructive: false, Table, Adopted);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM575");
+
         await Assert
             .That(report.Refusal?.Message)
             .Contains("it is no column that the database computes and keeps");
@@ -247,6 +248,7 @@ public sealed class KeptColumnMigrationConformanceTests
     {
         await using var database = await KeptColumnDatabase.CreateAsync(provider);
         await database.AppliesAsync(Table);
+
         await database.MakeAgainWithAsync(
             "GENERATED ALWAYS AS (coalesce(high, 0)) STORED NOT NULL"
         );
@@ -258,6 +260,7 @@ public sealed class KeptColumnMigrationConformanceTests
         var recorded = await database.BaselineAsync(created);
 
         await Assert.That(recorded.Refusal?.Message).IsNull();
+
         await Assert
             .That(string.Join('\n', recorded.Notes))
             .Contains("is not as the migrations have it");

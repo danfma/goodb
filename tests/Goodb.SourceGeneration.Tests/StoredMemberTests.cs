@@ -205,6 +205,31 @@ public sealed class StoredMemberTests
         await Assert.That(WithoutTheTable(kept)).IsEqualTo(WithoutTheTable(computed));
     }
 
+    // What tells one item of a list from another is what each 'unique' reads, and one over the column reads what it is computed from.
+    [Test]
+    public async Task A_list_that_is_written_past_a_unique_over_it_is_told_apart_as_without_the_column()
+    {
+        const string units = """
+            record NewMark { id: Int; tenant_id: Int; paid_at: DateTime?; created_at: DateTime }
+            entity Mark { id: Int @primary; tenant_id: Int; paid_at: DateTime?; created_at: DateTime; rules { unique(tenant_id, moment) } }
+            extension Mark { moment @stored { this.paid_at ?? this.created_at } }
+            mutation add(rows: List<NewMark>) {
+              insert Mark m from row in rows {
+                m.id = row.id; m.tenant_id = row.tenant_id; m.paid_at = row.paid_at; m.created_at = row.created_at
+              } else discard
+              returning m
+              order by row
+            }
+            """;
+
+        await Assert.That(Said(units)).IsEqualTo(string.Empty);
+
+        var written = Inserts(Generated(units));
+
+        await Assert.That(written).Contains("\"paid_at\"");
+        await Assert.That(written).IsEqualTo(Inserts(Generated(units.Replace(" @stored", ""))));
+    }
+
     [Test]
     public async Task Nobody_writes_it()
     {
@@ -212,10 +237,17 @@ public sealed class StoredMemberTests
             "mutation pay(id: Int, at: DateTime) { update p in Payment where p.id == id { p.moment = at } }";
 
         await Assert.That(Said(Moment + write)).IsNotEqualTo(string.Empty);
+
         await Assert
             .That(Said(Moment + write))
             .IsEqualTo(Said(Moment.Replace(" @stored", "") + write));
     }
+
+    private static string Inserts(string generated) =>
+        string.Join(
+            "\n",
+            generated.Split('\n').Where(x => x.Contains("INSERT INTO", StringComparison.Ordinal))
+        );
 
     private static string WithoutTheTable(string generated) =>
         string.Join(

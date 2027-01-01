@@ -186,3 +186,31 @@ query whole_receipt(id: Int) {
   where p.id == id
   select p
 }
+
+# What tells two items of a list apart is what the 'unique' over the column is computed from.
+entity Shift {
+  id: Int @primary
+  planned_at: LocalDateTime
+  moved_to: LocalDateTime?
+
+  rules {
+    unique(starts_at)
+  }
+}
+
+record NewShift {
+  id: Int
+  planned_at: LocalDateTime
+  moved_to: LocalDateTime?
+}
+
+extension Shift {
+  starts_at @stored { this.moved_to ?? this.planned_at }
+}
+
+mutation add_shifts(rows: List<NewShift>) {
+  insert Shift s from row in rows { s.id = row.id; s.planned_at = row.planned_at; s.moved_to = row.moved_to }
+  else discard
+  returning s
+  order by row
+}

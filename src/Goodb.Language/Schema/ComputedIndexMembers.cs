@@ -182,8 +182,8 @@ internal static class ComputedIndexMembers
             entity,
             (_, member) =>
                 member.Computed is null ? member
-                : entity.KeptMember(member.Name) is not null
-                    ? member.ComputedAs(IndexComputation.OfKeptMember)
+                : entity.KeptMember(member.Name) is { Kept: { } kept }
+                    ? member.ComputedAs(IndexComputation.OfKeptMember(kept))
                 : member.ComputedAs(
                     ComputationOf(entity, declared, member, members, project, RowValueHolder.Index)
                 )

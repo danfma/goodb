@@ -113,7 +113,9 @@ public sealed class StoredMemberConformanceTests
             .IsTrue();
 
         await Assert.That(whole.Code).IsEqualTo("aC");
-        await Assert.That((await session.GetAsync<Payment>(new PaymentKey(2)))!.Note).IsEqualTo("a note");
+        await Assert
+            .That((await session.GetAsync<Payment>(new PaymentKey(2)))!.Note)
+            .IsEqualTo("a note");
     }
 
     [Test]
@@ -187,6 +189,28 @@ public sealed class StoredMemberConformanceTests
         await Assert
             .That(async () => await session.AddPayment(3, "aB", Noon, null, 1m, null, 2, null))
             .Throws<DbException>();
+    }
+
+    // The first item has the key of the last one, and only what the column is computed from tells them apart.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_item_that_a_unique_over_it_discards_does_not_lend_its_place(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddShifts([new NewShift(1, Noon, null)]);
+
+        var added = await session.AddShifts([
+            new NewShift(5, Noon.AddDays(-1), Noon),
+            new NewShift(6, Noon.AddDays(1), null),
+            new NewShift(5, Noon.AddDays(2), null),
+        ]);
+
+        await Assert.That(added.Select(x => x.Id).SequenceEqual([6, 5])).IsTrue();
     }
 
     private static string Said(IEnumerable<object?> rows) =>

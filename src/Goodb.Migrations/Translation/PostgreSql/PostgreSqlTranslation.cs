@@ -46,9 +46,6 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
         IReadOnlyList<DatabaseChange> changes
     ) => [.. changes.Where(x => x is not AddColumn add || !IsOf(add, column, table))];
 
-    private static bool IsOf(AddColumn change, ColumnDef column, TableRef table) =>
-        change.Table == table && change.Column == column.Name;
-
     public IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table) =>
         IndexComparison.IndexesOf(table);
 
@@ -143,4 +140,7 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
 
         return declared.Count + onColumns > 1;
     }
+
+    private static bool IsOf(AddColumn change, ColumnDef column, TableRef table) =>
+        change.Table == table && change.Column == column.Name;
 }

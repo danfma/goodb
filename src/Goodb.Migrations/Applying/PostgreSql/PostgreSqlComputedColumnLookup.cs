@@ -180,14 +180,12 @@ internal sealed class PostgreSqlComputedColumnLookup(IDbSession session)
             cancellationToken
         );
 
-        ComputedColumn? first = null;
-
         await foreach (var row in rows.ConfigureAwait(false))
         {
-            first ??= row;
+            return row;
         }
 
-        return first;
+        return null;
     }
 
     /// <summary>A column as the catalog has it.</summary>

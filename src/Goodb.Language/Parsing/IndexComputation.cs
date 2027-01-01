@@ -21,20 +21,33 @@ internal sealed record IndexComputation(Expression? Expression, string? Problem)
     /// <summary>Whether the entity has no computed member of the name, and another one has.</summary>
     public bool IsOfNoMember { get; private init; }
 
-    /// <summary>One whose member is a column that the table keeps (116), which the index is over.</summary>
-    public static IndexComputation OfKeptMember { get; } =
-        new(null, null) { IsOfKeptMember = true };
+    /// <summary>
+    /// What the database computes of the member, where that is a column that the table keeps (116): the index is over the
+    /// column, and has no expression.
+    /// </summary>
+    public IndexComputation? KeptAs { get; private init; }
 
     /// <summary>Whether the member is a column that the table keeps.</summary>
-    public bool IsOfKeptMember { get; private init; }
+    public bool IsOfKeptMember => KeptAs is not null;
 
-    /// <summary>The members, and the parts of references, that the expression reads.</summary>
+    /// <summary>
+    /// The members, and the parts of references, that the expression reads, or that of the column: two rows that are alike
+    /// in them are alike in the member too.
+    /// </summary>
     public IEnumerable<string> NamesRead =>
-        Expression?.DescendantsAndSelf().OfType<NameExpression>().Select(x => x.Path) ?? [];
+        (KeptAs ?? this)
+            .Expression?.DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Select(x => x.Path)
+        ?? [];
 
     /// <summary>The functions that the expression calls, of the database and of the language.</summary>
     public IEnumerable<FunctionExpression> Calls =>
         Expression?.DescendantsAndSelf().OfType<FunctionExpression>() ?? [];
+
+    /// <param name="kept">What the database computes of the member.</param>
+    public static IndexComputation OfKeptMember(IndexComputation kept) =>
+        new(null, null) { KeptAs = kept };
 
     /// <param name="expression">It, whose own parentheses say nothing of the index.</param>
     public static IndexComputation Of(Expression expression) =>

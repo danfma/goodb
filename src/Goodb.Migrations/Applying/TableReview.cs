@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Applying;
 /// The tables and columns of the applied migrations that are not in a database (<c>ORM665</c>): one line for each table,
 /// which names the migration that made what is missing, and one for each column that the database computes otherwise (116).
 /// </summary>
-/// <param name="Lacking">What is missing.</param>
+/// <param name="Lacking">What is missing, or is a column that the database computes in another way.</param>
 /// <param name="Reachable">
 /// The tables that are there, without what is of a table or a column that is not: the rest of a review looks at these.
 /// </param>

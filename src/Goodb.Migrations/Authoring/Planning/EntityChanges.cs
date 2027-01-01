@@ -101,8 +101,6 @@ internal sealed class EntityChanges
         }
     }
 
-    private static ChangeLine Dropping(string member) => new($"drop {member}");
-
     // Whether the member is changed or let go of before the block of the entity.
     private bool ChangesEarly(string member) =>
         _declared.Has(member)
@@ -985,6 +983,8 @@ internal sealed class EntityChanges
         Index,
         NoOverlap,
     }
+
+    private static ChangeLine Dropping(string member) => new($"drop {member}");
 
     private readonly record struct KeptSql(KeptSqlKind Kind, string Name, bool IsPostgreSqlAlone);
 }
