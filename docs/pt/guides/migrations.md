@@ -250,12 +250,34 @@ external entity platform.Operator {
   [índice](types-and-constraints.md#índices) que a declaração externa não tinha também é escrito depois, em um
   `alter entity` que o cria. Se a tabela já o tem, escreva [`adopt`](#adotando-um-índice) no lugar daquele `add`.
 
-`apply`, `status` e `baseline` olham o banco para cada entidade externa antes de qualquer coisa ser executada: a tabela,
+`apply`, `status` e `baseline` olham o banco para cada entidade externa: a tabela,
 cada coluna declarada, o tipo dela, e um default onde o membro tem `@default` ou `@generated`. Uma diferença é `ORM436`:
 `apply` e `baseline` recusam e a citam, e o `status` a relata. Nulabilidade e constraints não são comparadas. Um domain é
 comparado como o tipo por baixo dele. Um membro com `@postgres::column_type` aceita só aquele tipo; outro `String` aceita
 `text` e `character varying` no PostgreSQL. O SQLite é comparado pela afinidade do tipo declarado. Uma tabela que uma
 migration pendente deste projeto cria, e que uma posterior declara externa, não é procurada.
+
+O `apply` pergunta antes de a primeira migration ser executada, para que nada seja aplicado quando falta alguma coisa. Há uma
+exceção: onde uma migration pendente **anterior à que a declara** tem um bloco `sql` para este banco, esse SQL pode criar a
+tabela. Nesse caso, o `apply` pergunta logo antes da migration que a declara, e uma diferença interrompe a execução ali: os
+arquivos anteriores ficam aplicados e registrados, como em qualquer outro erro, nada daquele arquivo é executado, e a
+mensagem o cita. Corrija a declaração, cujo arquivo pode ser editado enquanto não está aplicado. Ou escreva em um arquivo
+novo o SQL que falta, coloque a declaração depois dele com `goodb migration rebase --move <name>`, e aplique de novo. Um
+script pergunta o mesmo: na primeira migration dele o que o `apply` pergunta antes de tudo, e em cada migration o que
+aquela declara. Em uma `without transaction`, isso não interrompe nada em uma ferramenta que continua depois de um erro,
+então execute-o com `psql -v ON_ERROR_STOP=1`.
+
+Uma que é **declarada mais de uma vez** é perguntada a cada declaração, pela mesma regra. A última é perguntada por
+inteiro. O banco pode já ter passado de uma anterior, então aquela recusa só o que a última também recusaria: que não há
+nada ali, que o que há não é de nenhum dos dois tipos, ou que uma coluna presente nas duas não é como nenhuma delas diz. Uma
+coluna que a última não declara não é procurada, e nada é procurado quando a última dá outro nome e o banco tem o que
+se encaixa sob ele.
+
+- O SQL que derruba o que é externo e o cria de novo vai em **um** só arquivo. Em dois, uma execução que para entre eles não
+  deixa nada para encontrar, e o próximo `apply` recusa antes de qualquer coisa ser executada, já que aquilo já está
+  declarado. Então crie-o à mão, e aplique de novo.
+- Só um bloco `sql` é esperado. Um `create extension` pendente que cria uma tabela ou uma view não é: coloque a extensão no
+  banco antes, ou um bloco `sql` que a cria em um arquivo anterior à declaração.
 
 ## Views
 
@@ -408,8 +430,55 @@ adopt @table("shop_revenue") view sales.ShopRevenue {
 
 `apply`, `status` e `baseline` procuram cada view externa: que ela exista, que seja uma view, e que tenha cada coluna
 declarada com o tipo dela. Uma diferença é `ORM436`. O SQLite não dá tipo a uma coluna calculada, então só o nome dela é
-procurado. Elas são procuradas antes de a primeira migration ser executada, então em um banco novo a view já precisa
-existir. Uma sobre tabelas que essas migrations criam não tem como existir: declare-a como `view`.
+procurado. Elas são procuradas [quando uma entidade externa é](#entidades-externas): antes de a primeira migration ser
+executada, ou logo antes da que declara a view onde uma pendente anterior a ela tem um bloco `sql`.
+
+Assim, uma view que só o SQL consegue escrever, como uma sobre uma função que retorna várias linhas, leva três arquivos. O
+primeiro cria a tabela:
+
+<!-- example:goml
+create module booking;
+-->
+```goml
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool }
+```
+
+O segundo cria a função e a view, para cada banco que o projeto tem:
+
+<!-- example:goml
+create module booking;
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool };
+-->
+```goml
+postgres::sql {
+  CREATE FUNCTION booking.pending_all_fn() RETURNS TABLE (id int, room text)
+    LANGUAGE sql STABLE
+    AS $$ SELECT id, room FROM booking.booking WHERE is_pending $$;
+  CREATE VIEW booking.pending_all WITH (security_invoker = true) AS SELECT * FROM booking.pending_all_fn();
+}
+sqlite::sql {
+  CREATE VIEW "pending_all" AS SELECT id, room FROM "booking.booking" WHERE is_pending;
+}
+```
+
+E o terceiro a declara, o que o `create` escreve quando o schema tem a `external view`:
+
+<!-- example:goml
+create module booking;
+create entity booking.Booking { id: Int @primary; room: String; is_pending: Bool };
+-->
+```goml
+external @table("pending_all") view booking.Pending { id: Int; room: String }
+```
+
+- `migration create --empty --name pending_view` escreve o segundo arquivo, para ser preenchido à mão. A declaração vai em um
+  arquivo depois dele: SQL no mesmo arquivo não é esperado.
+- Uma view que uma query de GoodbQL consegue expressar fica melhor como uma [`view`](queries.md#views): ela é criada de novo
+  quando uma tabela que lê muda.
+- O PostgreSQL não vê o que uma função lê, então nem o `ORM699` nem o aviso do `status` enxergam row level security debaixo
+  de uma. Escreva essa função como `SECURITY INVOKER`, que é o padrão, para que as policies valham para quem pergunta, e não
+  coloque nenhuma view `@materialized` sobre ela.
+- O `status` olha o banco como ele está, então antes de o segundo arquivo ser executado ele diz `ORM436`.
 
 No PostgreSQL, o `status` também **avisa** quando uma view externa lê uma tabela com row level security, direta ou
 indiretamente por outras views, e a view que lê a tabela não tem `security_invoker`, ou uma no caminho é materializada:

@@ -859,7 +859,9 @@ query large_orders(least: Decimal) {
 - No PostgreSQL, toda view é criada `WITH (security_invoker = true)`, então as policies das tabelas sob ela valem para quem lê. Uma
   unit dessas precisa dos valores da sessão que precisaria sobre as tabelas, e a role precisa de `SELECT` na view e no que a
   view lê. Isso exige PostgreSQL 15: um servidor mais antigo é recusado antes de qualquer coisa ser criada (`ORM690`).
-- Uma view que outra coisa cria é uma [`external view`](custom-types-and-database-features.md#views-externas).
+- Uma view que outra coisa cria é uma [`external view`](custom-types-and-database-features.md#views-externas). Também é uma
+  a que só o SQL consegue escrever, como uma sobre uma função do projeto que retorna várias linhas:
+  [três migrations](migrations.md#views-externas) criam a tabela, depois a função e a view, e então a declaram.
 - `EnsureCreated` cria as views depois das tabelas. As [migrations](migrations.md#views) as criam, e as criam de novo quando uma tabela
   que elas leem muda.
 
