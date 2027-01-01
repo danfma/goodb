@@ -454,7 +454,8 @@ dia 11, quando ela já não vale.
   cada outubro, a primeira hora desse dia fica antes de `datetime(day, "00:00", tz)`. Onde eles pulam a meia-noite, como em São
   Paulo até 2018, o dia começa à 01:00, e `datetime` dá esse instante.
 - O fuso é [o de `in zone`](#o-dia-de-um-instante): um nome da IANA, `ORM677` para uma constante que não é um, e uma exceção ou
-  um comando que falha para um valor que não é um. As regras dos fusos vêm do mesmo lugar.
+  um comando que falha para um valor que não é um. As regras dos fusos vêm dos mesmos lugares, então os dois bancos podem dar
+  instantes diferentes onde elas diferem: nos anos antes de 1972, para alguns fusos.
 - Quando falta o dia, a hora ou o fuso, falta o resultado.
 - `DateOnly.MinValue` dá `DateTime.MinValue` e `DateOnly.MaxValue` dá `DateTime.MaxValue`, em qualquer hora e em qualquer fuso.
 - Um `LocalDateTime` é dado por suas partes, `datetime(v.at.date, v.at.time, tz)`.

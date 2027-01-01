@@ -65,8 +65,6 @@ public sealed partial class CompletionAcceptanceTests
         // ORM132: in a check, where the same member begins a comparison.
         "not a condition; compare it with",
         "is a row",
-        // ORM143: in an aggregate, where a collection is taken and a path through a reference begins with it.
-        "is one row, not a collection",
         "is a record, which is no value; write one of its members",
         // ORM687: a query of a source selects 'r.holder.id', which begins with the reference that is offered.
         "is the key of a reference; select a part of it",
@@ -462,6 +460,7 @@ public sealed partial class CompletionAcceptanceTests
                     && IsThere(x.Location.TextSpan.Start, word.Start, written)
                     && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
                     && !IsEmptyAggregate(x, item, word.Start)
+                    && !IsPathOfAnAggregate(x, item, file.Text[..word.Start])
                     && !IsEmptyCallOfAnIndex(x, item, word.Start)
                     && !IsEmptyCallOfTheLanguage(x, item, word.Start)
                     && !IsStepOfASource(x, replacement)
@@ -604,6 +603,17 @@ public sealed partial class CompletionAcceptanceTests
         return said.Contains(diagnostic.Message);
     }
 
+    // A path to a collection begins with a reference, 'count(c.buyer.orders)', and only that much of it is written.
+    private static bool IsPathOfAnAggregate(
+        DiagnosticInfo diagnostic,
+        Completion item,
+        string before
+    ) =>
+        diagnostic.Descriptor.Id == "ORM143"
+        && item.Kind == CompletionKind.Reference
+        && diagnostic.Message.EndsWith("is one row, not a collection", StringComparison.Ordinal)
+        && OpenAggregate().IsMatch(before);
+
     // As an empty aggregate: an index calls a function over a member (101), which is not written yet.
     private static bool IsEmptyCallOfAnIndex(
         DiagnosticInfo diagnostic,
@@ -672,6 +682,9 @@ public sealed partial class CompletionAcceptanceTests
             ? message.Contains('→', StringComparison.Ordinal)
             : !NotAboutTheName.Contains(code)
                 && !AboutHowItIsUsed.Any(x => message.Contains(x, StringComparison.Ordinal));
+
+    [GeneratedRegex(@"\b(count|any|all|sum|average|min|max)\(\s*[\w.?]*$")]
+    private static partial Regex OpenAggregate();
 
     [GeneratedRegex(@"(?<=^|\s)@\w")]
     private static partial Regex Annotation();

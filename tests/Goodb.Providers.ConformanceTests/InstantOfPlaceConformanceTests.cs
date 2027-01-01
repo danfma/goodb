@@ -32,6 +32,23 @@ public sealed class InstantOfPlaceConformanceTests
 
         """;
 
+    private const string Visits = """
+        module app
+
+        create module app
+
+        create entity Visit { id: Int @primary; local: LocalDateTime; zone: String; at: DateTime? }
+        """;
+
+    private const string VisitInstants = """
+        module app
+
+        insert Visit v { v.id = 1; v.local = "2026-03-08T02:30"; v.zone = "America/New_York" }
+        insert Visit v { v.id = 2; v.local = "2000-01-01T00:00"; v.zone = "America/Sao_Paulo" }
+        update Visit v where v.id == 1 set { v.at = datetime(v.local.date, v.local.time, v.zone) }
+        update Visit v where v.at is null set { v.at = datetime("2026-07-01", "00:00", "America/Sao_Paulo") }
+        """;
+
     private static readonly string[] EdgeZones = ["Etc/GMT+12", "UTC", "Etc/GMT-14"];
 
     // What the specification found on PostgreSQL, by the day, the time, the zone and the instant.
@@ -118,6 +135,7 @@ public sealed class InstantOfPlaceConformanceTests
                 ]);
 
                 var one = (await session.Computed(1, null, true, NewYork)).Single();
+
                 var other = (
                     await session.Computed(2, Date("2026-01-01"), false, NewYork)
                 ).Single();
@@ -230,12 +248,15 @@ public sealed class InstantOfPlaceConformanceTests
             async session =>
             {
                 await session.AddTenant(1, SaoPaulo);
+
                 await session.AddPass(
                     1,
                     1,
                     DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc)
                 );
+
                 await session.AddPass(2, 1, Utc(2026));
+
                 await session.AddPass(
                     3,
                     1,
@@ -552,23 +573,6 @@ public sealed class InstantOfPlaceConformanceTests
             )
             .IsEqualTo("2026-03-08 07:30:00.000000\n2026-07-01 03:00:00.000000");
     }
-
-    private const string Visits = """
-        module app
-
-        create module app
-
-        create entity Visit { id: Int @primary; local: LocalDateTime; zone: String; at: DateTime? }
-        """;
-
-    private const string VisitInstants = """
-        module app
-
-        insert Visit v { v.id = 1; v.local = "2026-03-08T02:30"; v.zone = "America/New_York" }
-        insert Visit v { v.id = 2; v.local = "2000-01-01T00:00"; v.zone = "America/Sao_Paulo" }
-        update Visit v where v.id == 1 set { v.at = datetime(v.local.date, v.local.time, v.zone) }
-        update Visit v where v.at is null set { v.at = datetime("2026-07-01", "00:00", "America/Sao_Paulo") }
-        """;
 
     // The times that the clocks show on both sides of a change, and those that they skip or show twice.
     private static IEnumerable<NewProbe> AroundChanges(string name)

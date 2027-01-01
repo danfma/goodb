@@ -40,14 +40,15 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
             );
         }
 
-        // An index has told a call of the language from one of the module before, so that this is of a default.
         if (
             declared is null
             && !call.UsesColons
-            && call.Name == LanguageFunctions.InstantOfPlace.Name
+            && LanguageFunctions.Find(call.Name) is { FollowsRulesOfZones: true }
         )
         {
-            return Refused($"'{call.Name}' gives no default; {ReasonsOfNoCall.StoreTheInstant}");
+            return Refused(
+                $"'{call.Name}' is not called here, since the rules of the time zones change what it gives; {ReasonsOfNoCall.StoreTheInstant}"
+            );
         }
 
         // 'postgres' and 'sqlite' name a database, which no module is.

@@ -119,7 +119,7 @@ internal static class SchemaCallReader
                 ? LanguageFunctions.Unknown(call.Name)
                 : $"'{call.Written}' gives no default; of the functions of the language only '{MemberDefault.Clock}' does"
                     + (
-                        call.Name == LanguageFunctions.InstantOfPlace.Name
+                        LanguageFunctions.Find(call.Name) is { FollowsRulesOfZones: true }
                             ? "; " + ReasonsOfNoCall.StoreTheInstant
                             : string.Empty
                     )

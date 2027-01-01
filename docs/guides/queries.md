@@ -455,7 +455,8 @@ on the 11th too, when it no longer holds.
   first hour of that day is before `datetime(day, "00:00", tz)`. Where they skip midnight, as São Paulo did until 2018, the day
   begins at 01:00 and `datetime` gives that instant.
 - The zone is [that of `in zone`](#the-day-of-an-instant): a name of IANA, `ORM677` for a constant that is none, and an exception
-  or a statement that fails for a value that is none. The rules of the zones come from the same place.
+  or a statement that fails for a value that is none. The rules of the zones come from the same places, so the two databases
+  may give different instants where these differ: in the years before 1972 for some zones.
 - Where the day, the time or the zone is missing, so is the result.
 - `DateOnly.MinValue` gives `DateTime.MinValue` and `DateOnly.MaxValue` gives `DateTime.MaxValue`, at any time and in any zone.
 - A `LocalDateTime` is given by its parts, `datetime(v.at.date, v.at.time, tz)`.

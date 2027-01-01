@@ -268,9 +268,9 @@ public sealed class InstantOfPlaceTests
     }
 
     [Test]
-    [Arguments("datetime(\"2026-01-01\", \"00:00\", \"UTC\")")]
-    [Arguments("std.datetime(\"2026-01-01\", \"00:00\", \"UTC\")")]
-    public async Task A_default_takes_none(string call)
+    [Arguments("datetime(\"2026-01-01\", \"00:00\", \"UTC\")", "is not called here")]
+    [Arguments("std.datetime(\"2026-01-01\", \"00:00\", \"UTC\")", "gives no default")]
+    public async Task A_default_takes_none(string call, string reason)
     {
         var result = Run($"entity Visit {{ id: Int @primary; until: DateTime @default({call}) }}");
 
@@ -278,7 +278,7 @@ public sealed class InstantOfPlaceTests
 
         await Assert
             .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
-            .Contains("gives no default");
+            .Contains(reason);
 
         await Assert
             .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))

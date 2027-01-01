@@ -2152,7 +2152,7 @@ internal sealed class ExpressionParser(
         var isAlone = Next.Kind == TokenKind.LeftParen;
         var name = isAlone ? first : tokens[Position + 2];
 
-        if (name.Text == LanguageFunctions.InstantOfPlace.Name)
+        if (LanguageFunctions.Find(name.Text) is { FollowsRulesOfZones: true })
         {
             return Fail(first, ReasonsOfNoCall.RulesOfZonesChange(name.Text));
         }

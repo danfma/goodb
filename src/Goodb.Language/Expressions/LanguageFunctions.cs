@@ -31,6 +31,12 @@ internal sealed record LanguageFunction(
     /// <summary>Whether an index may have it as a key without a declaration of it.</summary>
     public bool MayBeIndexKey { get; init; }
 
+    /// <summary>
+    /// Whether what it gives changes with the rules of the time zones (109), so that no rule of a schema and no default
+    /// takes it.
+    /// </summary>
+    public bool FollowsRulesOfZones { get; init; }
+
     /// <summary>The name that is always its own, also where the module has a function of the same name.</summary>
     public string Qualified => LanguageFunctions.Library + "." + Name;
 
@@ -94,7 +100,10 @@ internal static class LanguageFunctions
             [new("day", "Date"), new("time", "Time"), new("zone", "String")],
             GoodbType.DateTime,
             "The instant at which the clocks of a time zone show a date and a time. One that they skip, or show twice, is the later of the two instants."
-        );
+        )
+        {
+            FollowsRulesOfZones = true,
+        };
 
     public static IReadOnlyList<LanguageFunction> All { get; } =
     [

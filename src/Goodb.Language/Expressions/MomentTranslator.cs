@@ -74,8 +74,8 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
     /// <summary>The instant at which the clocks of a zone show a date and a time; missing where any of them is (109).</summary>
     public Operand? InstantOfPlace(FunctionExpression call)
     {
-        var day = Part(call, 0, MethodCatalog.MomentMember("date")!);
-        var time = Part(call, 1, MethodCatalog.MomentMember("time")!);
+        var day = Part(call, 0, "date");
+        var time = Part(call, 1, "time");
         var zone = Zone(call.Arguments[2]);
 
         if (day is null || time is null || zone is null)
@@ -92,11 +92,11 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
         };
     }
 
-    // The day or the time, which has the type of the member of a LocalDateTime that gives it.
-    private Operand? Part(FunctionExpression call, int place, MethodShape member)
+    // The day or the time, which the member of a LocalDateTime gives.
+    private Operand? Part(FunctionExpression call, int place, string member)
     {
         var written = call.Arguments[place];
-        var type = GoodbType.From(member.Result!);
+        var type = GoodbType.From(LanguageFunctions.InstantOfPlace.Parameters[place].Type!);
 
         // It stays in the SQL, which then says its type.
         if (InText(written, type) is { } sql)
@@ -117,8 +117,8 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
         var advice = value.Type.Name switch
         {
             "DateTime" =>
-                $"; write '({PathOf(written)} in zone tz).{member.Name}', with the zone that is meant",
-            "LocalDateTime" => $"; write '.{member.Name}' after it",
+                $"; write '({PathOf(written)} in zone tz).{member}', with the zone that is meant",
+            "LocalDateTime" => $"; write '.{member}' after it",
             _ => string.Empty,
         };
 
@@ -129,22 +129,6 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
 
         return null;
     }
-
-    private static SqlExpr? InText(Expression written, GoodbType type) =>
-        written.Unwrapped is not LiteralExpression { Kind: LiteralKind.Text } literal ? null
-        : type.Name == "Date"
-            ? DateLiteral.TryParse(literal.Text, out var date) ? new DateExpr(date)
-                : null
-        : TimeLiteral.TryParse(literal.Text, out var ticks) ? new TimeExpr(ticks)
-        : null;
-
-    private static string PathOf(Expression written) =>
-        written.Unwrapped switch
-        {
-            NameExpression name => name.Path,
-            ParameterExpression parameter => parameter.Name,
-            _ => "…",
-        };
 
     // A constant is already held to the names of IANA.
     private bool IsJudged(Operand zone) =>
@@ -177,4 +161,20 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
 
         return zone;
     }
+
+    private static SqlExpr? InText(Expression written, GoodbType type) =>
+        written.Unwrapped is not LiteralExpression { Kind: LiteralKind.Text } literal ? null
+        : type.Name == "Date"
+            ? DateLiteral.TryParse(literal.Text, out var date) ? new DateExpr(date)
+                : null
+        : TimeLiteral.TryParse(literal.Text, out var ticks) ? new TimeExpr(ticks)
+        : null;
+
+    private static string PathOf(Expression written) =>
+        written.Unwrapped switch
+        {
+            NameExpression name => name.Path,
+            ParameterExpression parameter => parameter.Name,
+            _ => "…",
+        };
 }

@@ -171,7 +171,7 @@ public sealed class CompletionRepositoryTests
     }
 
     // An argument is offered what gives its type (105), and not what a choice there has as its condition:
-    // 'lower(ends_with(a, b) ? a : b)'.
+    // 'ends_with(x, ends_with(a, b) ? a : b)'.
     private static bool IsConditionOfAnArgument(Name name, string text)
     {
         var span = name.Location.TextSpan;

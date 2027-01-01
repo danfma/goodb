@@ -118,7 +118,7 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
             return Refused(LanguageFunctions.Unknown(call.Name));
         }
 
-        if (function == LanguageFunctions.InstantOfPlace)
+        if (function.FollowsRulesOfZones)
         {
             return Refused(ReasonsOfNoCall.RulesOfZonesChange(call.Written));
         }
