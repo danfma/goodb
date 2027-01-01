@@ -56,6 +56,30 @@ public sealed class AskedAggregateConformanceTests
             .IsEqualTo((2.0, 2.0, 2.0));
     }
 
+    // One 1 and nine 0: the product of the average is not the average of the product, which is 0.3.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_product_takes_the_average_that_was_divided(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Add(session, 1, 1, 1, 1f);
+
+        for (var id = 2; id <= 10; id++)
+        {
+            await Add(session, id, 0, 0, 0f);
+        }
+
+        var product = (await session.MultipliedAverages()).Single();
+        const double Expected = 0.30000000000000004;
+
+        await Assert
+            .That((product.Asked, product.Grouped, product.Plain, product.Before))
+            .IsEqualTo((Expected, Expected, Expected, Expected));
+    }
+
     private static async Task Add(ISession session, int id, int whole, long big, float single) =>
         await session.AddCastNumber(
             id,

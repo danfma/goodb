@@ -106,14 +106,19 @@
 
 - `count(…) as Long` was made an `integer` first on PostgreSQL, and failed over 2,147,483,647 rows. It is `count(*)` now. So `sum` of an
   `Int`, a `Short` or a `Byte` `as Long`, `sum` of a `Long` `as Decimal`, and `sum` and `average` of a `Float` `as Double` are
-  computed in the asked type, on both databases. Without `as`, the SQL is the one that it was.
+  computed in the asked type, on both databases. Without `as`, the SQL is the one that it was, but for an average on the right of
+  `/` or `*`, which the third point is about.
 - On PostgreSQL, `adopt view`, `status` and `baseline` take a view that differs from the declared one in its aliases alone for that view.
   They said `ORM691`, or warned. All else is still a difference.
 - An average that the SQL writes as a sum over a count divided twice on the right of a division: `6.0 / average(…)` gave a wrong value,
-  without an error, on both databases. It has parentheses now, also on the right of `*` and `%`. A query or a view that has one of
-  these forms has another SQL, and one that divides by an average gives another value, the right one.
+  without an error, on both databases. It has parentheses now, also on the right of `*`. A query or a view that has one of
+  these forms has another SQL. One that divides by an average gives another value, the right one. A product may change in its last
+  digit: `3.0 * average(…)` of a 1 and nine 0 was `0.3` and is `0.30000000000000004`, as `average(…) * 3.0` was already.
 - A view that has such an aggregate or such an average has another SQL now: a database that has the old one gets the warning of another
   query from `status` and `baseline`, and on SQLite from `apply` too, until the view is made again.
+  **A view that divides by an average gives the wrong value until then**, and nothing makes it again by itself: its text is the same, so
+  `migration create` finds no change, and on PostgreSQL `apply` does not compare it. Drop it, and run the `CREATE VIEW` that
+  `goodb migration script` writes for it. Give back the grants that it had.
 
 ### Language — a computed member of a group is one value under an operator (#355)
 

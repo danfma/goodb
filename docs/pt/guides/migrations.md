@@ -484,6 +484,22 @@ No PostgreSQL, o `status` também **avisa** quando uma view externa lê uma tabe
 indiretamente por outras views, e a view que lê a tabela não tem `security_invoker`, ou uma no caminho é materializada:
 ela então mostra linhas que a policy esconde de quem pergunta. A mensagem cita a view, e o que o dono dela pode fazer.
 
+### Uma view que não é o que as migrations criaram
+
+Uma view das migrations aplicadas que não existe, é uma tabela ou, no PostgreSQL, não tem uma coluna ou o
+`security_invoker` é `Diverged` (`ORM691`), com o que a corrige. O `baseline` recusa quando uma não existe, e anota o
+resto. Uma view com outra query é um aviso do `status` e do `baseline`; das views que já
+foram aplicadas, o `apply` compara as queries só no SQLite, e a de [uma que uma migration adota](#views-externas) nos dois
+bancos. Pede-se ao PostgreSQL que escreva as duas queries, a partir de uma view temporária em uma transação que sofre rollback; onde a role
+não pode criar nenhuma, o aviso diz que elas não foram comparadas. Lá, duas queries que diferem só nos aliases são a mesma.
+
+O `baseline` registra mesmo assim uma view com outra query, e o `status --strict` termina com 1 até que as duas concordem:
+
+- Onde os arquivos estão certos, remova a view, e execute o `CREATE VIEW` que o `goodb migration script` escreve para ela.
+  Devolva os grants que ela tinha.
+- Onde o banco está certo, escreva a query dele na `view` do schema, e execute `goodb migration create`: ele escreve um
+  `alter view`, e o `apply` cria a view de novo a partir dele.
+
 ## Referências por chave e partes compartilhadas
 
 Uma migration escreve uma referência por chave e as partes compartilhadas dela como o schema escreve,
@@ -1284,21 +1300,9 @@ A conferência do `Goodb.Abstractions` compara as versões com a parte de pré-l
 distinguidos, então instale a ferramenta de novo quando atualizar o código-fonte. Um assembly construído antes de o schema
 levar o texto `.goql` dele é recusado: faça o build dele de novo.
 
-Uma view das migrations aplicadas que não existe, é uma tabela ou, no PostgreSQL, não tem uma coluna ou o
-`security_invoker` é `Diverged` (`ORM691`), com o que a corrige. O `baseline` recusa quando uma não existe, e anota o
-resto. Uma view com outra query é um aviso do `status` e do `baseline`; o `apply` compara queries só no SQLite. Pede-se ao
-PostgreSQL que escreva as duas queries, a partir de uma view temporária em uma transação que sofre rollback; onde a role
-não pode criar nenhuma, o aviso diz que elas não foram comparadas. Lá, duas queries que diferem só nos aliases são a mesma.
-
-O `baseline` registra mesmo assim uma view com outra query, e o `status --strict` termina com 1 até que as duas concordem:
-
-- Onde os arquivos estão certos, remova a view, e execute o `CREATE VIEW` que o `goodb migration script` escreve para ela.
-  Devolva os grants que ela tinha.
-- Onde o banco está certo, escreva a query dele na `view` do schema, e execute `goodb migration create`: ele escreve um
-  `alter view`, e o `apply` cria a view de novo a partir dele.
-
 ## Limites
 
 - Não há down migrations.
-- O `baseline` compara nomes, não tipos.
+- O `baseline` compara as tabelas e colunas que as migrations criam pelo nome, não pelo tipo. As de
+  [entidades externas](#entidades-externas) e de [views externas](#views-externas) são comparadas pelo tipo também.
 - Um script não consegue reconstruir uma tabela do SQLite, nem remover uma constraint pelo nome no SQLite.

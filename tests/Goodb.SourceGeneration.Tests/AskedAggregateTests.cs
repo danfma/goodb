@@ -61,6 +61,18 @@ public sealed class AskedAggregateTests
         await Assert.That(generated).Contains(expected);
     }
 
+    // It is no 'count(column)' of SQL, which leaves out the rows with no value.
+    [Test]
+    [Arguments("count(from x in g select x.rating)", "CAST(count(*) AS integer)")]
+    [Arguments(
+        "count(from x in g where x.rating is not null)",
+        "CAST(count(*) FILTER (WHERE \"a\".\"rating\" IS NOT NULL) AS integer)"
+    )]
+    public async Task A_count_is_of_rows_whatever_they_select(string value, string expected)
+    {
+        await Assert.That(Grouped(value)).Contains(expected);
+    }
+
     [Test]
     [Arguments("6.0 / average(from x in g select x.words)")]
     [Arguments("2.0 * average(from x in g select x.words)")]

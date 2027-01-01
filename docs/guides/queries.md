@@ -571,6 +571,16 @@ A cast to the type that the value has already is `ORM669`. `as` is not taken in 
 migration (`ORM674`), and the item of a `Map` is cast in parentheses: `(p.labels["size"]) as Int`. The item is of the base of a scalar, as the C# type of
 the map is.
 
+**`count` counts rows, whatever they select.** `count(from x in g select x.used_at)` counts those where `used_at` is null too: it is
+no `count(column)` of SQL. To count only the rows that have a value, say so with `where x.used_at is not null`:
+
+| GoodbQL | SQL on PostgreSQL |
+| --- | --- |
+| `count(from x in g select x.used_at)` | `CAST(count(*) AS integer)` |
+| `count(from x in g where x.used_at is not null)` | `CAST(count(*) FILTER (WHERE "c"."used_at" IS NOT NULL) AS integer)` |
+
+SQLite gets the same without the `CAST`.
+
 **Some aggregates are computed in the type that is asked for.** `count(…)` is an `Int`, and fails beyond 2,147,483,647 rows;
 `count(…) as Long` does not. So are `sum` of an `Int`, a `Short` or a `Byte` `as Long`, `sum` of a `Long` `as Decimal`, and `sum` and
 `average` of a `Float` `as Double`. Another type still goes through the aggregate's own first: a `sum` of an `Int` `as Decimal` can

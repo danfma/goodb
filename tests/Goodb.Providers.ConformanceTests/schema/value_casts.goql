@@ -220,6 +220,17 @@ query divided_averages() {
   }
 }
 
+query multiplied_averages() {
+  from n in CastNumber
+  group n by n.tiny into g
+  select {
+    asked = 3.0 * average(from x in g select x.single) as Double
+    grouped = 3.0 * (average(from x in g select x.single)) as Double
+    plain = 3.0 * average(from x in g select x.whole)
+    before = average(from x in g select x.whole) * 3.0
+  }
+}
+
 query texts_above(minimum: Decimal) {
   from t in CastText
   where t.content as Decimal > minimum
