@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 
 namespace Goodb.Abstractions.Providers;
 
@@ -16,7 +17,7 @@ namespace Goodb.Abstractions.Providers;
 /// </para>
 /// <para>
 /// A session over a connection of the application (051) leaves that connection open when it is disposed. In a
-/// transaction of the application, what <see cref="BeginAsync"/> begins is a savepoint:
+/// transaction of the application, what <see cref="BeginAsync(CancellationToken)"/> begins is a savepoint:
 /// <see cref="CommitAsync"/> releases it and <see cref="RollbackAsync"/> rolls back to it, and the transaction goes on.
 /// A savepoint that cannot be rolled back, as PostgreSQL takes no rollback while a reader of the application runs, is
 /// never left for a commit to keep: the provider ends the whole transaction with nothing saved, by closing the
@@ -36,7 +37,7 @@ public interface IDbSession : IAsyncDisposable
     bool HoldsPolicies { get; }
 
     /// <summary>
-    /// Whether the session runs in a transaction that the application began and ends (051). <see cref="BeginAsync"/> then
+    /// Whether the session runs in a transaction that the application began and ends (051). <see cref="BeginAsync(CancellationToken)"/> then
     /// sets a savepoint in it, and what is not begun runs in it too.
     /// </summary>
     bool InCallersTransaction { get; }
@@ -46,7 +47,22 @@ public interface IDbSession : IAsyncDisposable
     /// <returns>A task that completes when the transaction has begun.</returns>
     ValueTask BeginAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Sets a savepoint inside the transaction, or the savepoint, that <see cref="BeginAsync"/> began.</summary>
+    /// <summary>
+    /// Begins a transaction as <see cref="BeginAsync(CancellationToken)"/> does, with what the options ask for. The
+    /// database refuses what it is told to refuse: a provider that cannot have it do so throws, and begins nothing.
+    /// </summary>
+    /// <param name="options">The isolation level, which the database has to meet or exceed, and whether writes are refused.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the transaction has begun.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The session runs in a transaction of the application, where what is begun is a savepoint.
+    /// </exception>
+    ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>Sets a savepoint inside the transaction, or the savepoint, that <see cref="BeginAsync(CancellationToken)"/> began.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>What releases it, or rolls back to it.</returns>
     /// <exception cref="InvalidOperationException">Nothing was begun.</exception>

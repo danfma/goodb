@@ -20,6 +20,11 @@ internal sealed class CountingSession(IDbSession inner) : IDbSession
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         inner.BeginAsync(cancellationToken);
 
+    public ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    ) => inner.BeginAsync(options, cancellationToken);
+
     public ValueTask<IDbCheckpoint> SetCheckpointAsync(
         CancellationToken cancellationToken = default
     ) => inner.SetCheckpointAsync(cancellationToken);

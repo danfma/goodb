@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -213,7 +214,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             provider,
             "items",
             items,
-            "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
+            "snapshot key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
         )
         && Matches(provider, "places", await Places(session), "crossed/crossed/1 crossed:1")
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
@@ -400,6 +401,20 @@ static async Task<string> Items(ISessionFactory factory)
 
     await using var session = await factory.OpenSessionAsync();
     var read = new StringBuilder();
+
+    await using (
+        var reading = await session.BeginTransactionAsync(
+            new SessionTransactionOptions
+            {
+                Isolation = IsolationLevel.RepeatableRead,
+                IsReadOnly = true,
+            }
+        )
+    )
+    {
+        read.Append(await session.GetAsync(new ItemKey(id)) is null ? "- " : "snapshot ");
+        await reading.CommitAsync();
+    }
 
     if (await session.GetAsync(new ItemKey(id)) is { } loaded && loaded.Name == name)
     {

@@ -222,6 +222,28 @@ await transaction.CommitAsync();
 - As units de um [grupo](advanced-units.md#grupos) participam como qualquer outra: `session.Todos.Create(…)` e `transaction.Session.Todos.Create(…)` rodam dentro da transação.
 - Uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha) só roda dentro de uma transação, e as mantém até ela terminar.
 
+### Várias leituras de um mesmo momento, e só leitura
+
+Passe ao `BeginTransactionAsync` as opções da transação. `IsolationLevel` é o de `System.Data`:
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync(
+    new SessionTransactionOptions { Isolation = IsolationLevel.RepeatableRead, IsReadOnly = true },
+    cancellationToken);
+
+var orders = await session.OrdersOf(customerId);
+var payments = await session.PaymentsOf(customerId); // of the same moment as the orders
+
+await transaction.CommitAsync(cancellationToken);
+```
+
+- `Isolation` é `ReadCommitted`, `RepeatableRead` ou `Serializable`; qualquer outro é uma `ArgumentException`. Sem ele, a transação tem o nível de uma sem opções.
+- **PostgreSQL**: com `ReadCommitted`, o padrão dele, cada query vê o que foi salvo antes de ela começar. A partir de `RepeatableRead`, todas veem o momento da primeira query. O nível viaja com a primeira instrução e não acrescenta nenhum round trip.
+- **SQLite**: uma transação é serializable, o que atende a cada um dos três.
+- `IsReadOnly = true` faz o banco recusar toda escrita com a exceção do driver: `PostgresException` com `SqlState` `25006`, `SqliteException` com código de erro 8. Como depois de qualquer chamada que falha, a transação não pode mais receber commit. No PostgreSQL, isso custa um round trip quando a transação começa, e recusa também uma query que [bloqueia linhas](shapes-joins-and-subqueries.md#locks-de-linha-em-uma-query-for-update); um SQL seu ainda consegue gravar em uma tabela temporária. No SQLite, uma transação dessas [não obtém o lock de escrita](#locks-e-esperas-no-sqlite).
+- Em `RepeatableRead` e `Serializable`, o PostgreSQL pode recusar uma instrução ou o commit por causa do que outra transação fez: `PostgresException` com `SqlState` `40001`. O Goodb não tenta nada de novo. Faça rollback e execute a unidade de trabalho inteira de novo.
+- Os valores da sessão, as policies, os blocos `atomic` e os savepoints funcionam como em qualquer outra transação. `JoinOrBeginTransactionAsync` não aceita opções, e uma sessão sobre [uma transação sua](#em-uma-transação-que-já-está-aberta) também não: quem a iniciou escolheu.
+
 ### Um commit que o banco recusa
 
 Uma chave estrangeira com [`@checked_at(commit)`](references-and-collections.md#chaves-estrangeiras) é verificada no commit, então um commit pode falhar depois que todas as chamadas correram bem. É igual nos dois bancos:
@@ -341,6 +363,7 @@ Um banco SQLite tem um escritor por vez, e no journal mode padrão um escritor s
 
 - Uma escrita fora de transação roda entre um `BEGIN IMMEDIATE` e um `COMMIT` próprios. Uma mutation que retorna uma linha, incluindo um `insert`, só a entrega depois do commit, então uma linha que você recebeu está armazenada. Quando a chamada lança, nada foi gravado. O Goodb reconhece uma escrita pela primeira palavra (`INSERT`, `UPDATE`, `DELETE`, `REPLACE`), como em toda instrução que ele gera; um SQL seu que começa com `WITH` ou um comentário fica por conta do driver.
 - `BeginTransactionAsync` emite `BEGIN IMMEDIATE`, então obtém o lock de escrita de imediato. Uma segunda transação espera ali, mesmo que só pretenda ler, e então lê o que a primeira salvou. No PostgreSQL, as duas começam sem esperar.
+- Com `IsReadOnly = true`, ele emite um `BEGIN` simples e não obtém o lock de escrita: a transação começa enquanto outra sessão grava, e várias leem ao mesmo tempo. O momento dela é o da sua primeira leitura. No journal mode padrão, um escritor não consegue fazer commit a partir dessa leitura até a transação terminar, então mantenha-a curta; com `PRAGMA journal_mode = WAL`, o escritor faz commit, e a transação continua vendo o que havia antes.
 - Um token cancelado encerra a espera de uma escrita, de `BeginTransactionAsync` e de `CommitAsync`. Um commit cancelado ou que estoura o tempo faz rollback da transação.
 - Uma leitura que precisa esperar, porque um escritor está fazendo commit, não olha o token até o lock ser liberado ou o tempo limite acabar.
 
@@ -362,4 +385,4 @@ As sessões costumavam iniciar uma transação ao abrir, e `ISession` tinha `Com
 | `session.RollbackAsync()` | Inicie uma transação e faça o dispose sem commit, ou chame `transaction.RollbackAsync()`. |
 | Escritas sem commit, para descartá-las | **Nenhum erro de compilação, e agora elas são mantidas.** Inicie uma transação e não faça o commit. |
 | `GetAsync` repetido para a mesma chave, contando com a instância em cache | **Nenhum erro de compilação, e agora cada chamada lê o banco.** Guarde a primeira instância. |
-| Várias leituras que precisam de um mesmo snapshot | No isolamento padrão do PostgreSQL, cada instrução já tinha o próprio snapshot, então nada muda. No SQLite, a transação dava uma visão única: inicie uma explicitamente. |
+| Várias leituras que precisam de um mesmo snapshot | No isolamento padrão do PostgreSQL, cada instrução já tinha o próprio snapshot, então nada muda. No SQLite, a transação dava uma visão única. Inicie uma com [`Isolation = IsolationLevel.RepeatableRead`](#várias-leituras-de-um-mesmo-momento-e-só-leitura), que dá uma visão única nos dois. |

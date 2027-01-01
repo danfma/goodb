@@ -288,6 +288,38 @@ await transaction.CommitAsync();
   `transaction.Session.Todos.Create(…)` both run inside the transaction.
 - A query that [locks rows](shapes-joins-and-subqueries.md#row-locks) runs only inside a transaction, and holds them until it ends.
 
+### Several Reads Of One Moment, And Reading Alone
+
+Give `BeginTransactionAsync` the options of the transaction. `IsolationLevel` is that of `System.Data`:
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync(
+    new SessionTransactionOptions { Isolation = IsolationLevel.RepeatableRead, IsReadOnly = true },
+    cancellationToken);
+
+var orders = await session.OrdersOf(customerId);
+var payments = await session.PaymentsOf(customerId); // of the same moment as the orders
+
+await transaction.CommitAsync(cancellationToken);
+```
+
+- `Isolation` is `ReadCommitted`, `RepeatableRead` or `Serializable`; any other is an `ArgumentException`. Left out, the
+  transaction has the level of one without options.
+- **PostgreSQL**: with `ReadCommitted`, its default, each query sees what was committed before it began. From `RepeatableRead` on, all see the
+  moment of the first query. The level travels with the first statement and adds no round trip.
+- **SQLite**: a transaction is serializable, which meets each of the three.
+- `IsReadOnly = true` has the database refuse every write with the exception of the driver: `PostgresException` with `SqlState`
+  `25006`, `SqliteException` with error code 8. As after any call that fails, the transaction cannot be committed then. On
+  PostgreSQL it costs one round trip when the transaction begins, and refuses a query that
+  [locks rows](shapes-joins-and-subqueries.md#row-locks) too; SQL of your own can still write a temporary table. On SQLite such a transaction
+  [does not take the write lock](#locks-and-waiting-on-sqlite).
+- Under `RepeatableRead` and `Serializable`, PostgreSQL may refuse a statement or the commit because of what another
+  transaction did: `PostgresException` with `SqlState` `40001`. Goodb tries nothing again. Roll back and run the whole unit of
+  work again.
+- Session values, policies, `atomic` blocks and savepoints work as in any other transaction. `JoinOrBeginTransactionAsync`
+  takes no options, and neither does a session over [a transaction of yours](#in-a-transaction-that-is-already-open): who
+  began it chose.
+
 ### A Commit That The Database Refuses
 
 A foreign key with [`@checked_at(commit)`](references-and-collections.md#foreign-keys) is checked by the commit, so a
@@ -490,6 +522,10 @@ the token.
   generates; SQL of your own that begins with `WITH` or a comment is left to the driver.
 - `BeginTransactionAsync` issues `BEGIN IMMEDIATE`, so it takes the write lock at once. A second transaction waits there, even
   if it only means to read, and then reads what the first one committed. On PostgreSQL both begin without waiting.
+- With `IsReadOnly = true` it issues a plain `BEGIN` and takes no write lock: it begins while another session writes, and
+  several read at once. Its moment is that of its first read. In the default journal mode a writer cannot commit from that
+  read until the transaction ends, so keep it short; with `PRAGMA journal_mode = WAL` the writer commits, and the
+  transaction goes on seeing what was there before.
 - A cancelled token ends the wait of a write, of `BeginTransactionAsync` and of `CommitAsync`. A commit that is cancelled
   or times out rolls the transaction back.
 - A read that has to wait, because a writer is committing, does not look at the token until the lock is free or the timeout
@@ -517,4 +553,4 @@ every old call site fails to compile. Choose for each one:
 | `session.RollbackAsync()` | Begin a transaction and dispose it without committing, or call `transaction.RollbackAsync()`. |
 | Writes with no commit, to discard them | **No compile error, and they are now kept.** Begin a transaction and do not commit it. |
 | `GetAsync` repeated for the same key, relying on the cached instance | **No compile error, and each call now reads the database.** Keep the first instance. |
-| Several reads that need one snapshot | Under PostgreSQL's default isolation each statement already had its own snapshot, so nothing changes. On SQLite the transaction did give one view: begin one explicitly. |
+| Several reads that need one snapshot | Under PostgreSQL's default isolation each statement already had its own snapshot, so nothing changes. On SQLite the transaction did give one view. Begin one with [`Isolation = IsolationLevel.RepeatableRead`](#several-reads-of-one-moment-and-reading-alone), which gives one view on both. |

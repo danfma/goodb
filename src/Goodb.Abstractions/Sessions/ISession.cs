@@ -11,7 +11,7 @@ namespace Goodb.Abstractions.Sessions;
 /// </summary>
 /// <remarks>
 /// Outside a transaction each unit commits on its own as soon as it completes. To group several units, call
-/// <see cref="BeginTransactionAsync"/>: every call on the session then runs inside that transaction until it
+/// <see cref="BeginTransactionAsync(CancellationToken)"/>: every call on the session then runs inside that transaction until it
 /// is committed, rolled back or disposed. A session has at most one active transaction; open another session
 /// for an independent one.
 /// <para>
@@ -141,6 +141,22 @@ public interface ISession : IAsyncDisposable
     /// The session already has an active transaction, or was created with a transaction of the application.
     /// </exception>
     ValueTask<ISessionTransaction> BeginTransactionAsync(
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>
+    /// Begins an explicit transaction with an isolation level, for reading alone, or both, that every following call on
+    /// this session runs inside.
+    /// </summary>
+    /// <param name="options">What the transaction is asked for.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The transaction; dispose it without committing to roll it back.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The session already has an active transaction, or was created with a transaction of the application, which chose
+    /// these itself.
+    /// </exception>
+    ValueTask<ISessionTransaction> BeginTransactionAsync(
+        SessionTransactionOptions options,
         CancellationToken cancellationToken = default
     );
 

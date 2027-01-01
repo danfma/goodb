@@ -139,26 +139,22 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        // Joining it would be a promise that cannot be kept: nothing stops the caller from committing a part that was
-        // left without commit.
-        if (db.InCallersTransaction)
-        {
-            throw new InvalidOperationException(
-                "The session already has the transaction that it was created with, which its creator commits or rolls "
-                    + "back. For several calls that succeed or fail together inside it, use "
-                    + "JoinOrBeginTransactionAsync."
-            );
-        }
-
-        if (_transaction is not null)
-        {
-            throw new InvalidOperationException(
-                "The session already has an active transaction. Commit or dispose it first, or open another "
-                    + "session for an independent transaction."
-            );
-        }
+        RequireNoTransaction();
 
         return await BeginAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<ISessionTransaction> BeginTransactionAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        RequireNoTransaction();
+
+        await db.BeginAsync(options, cancellationToken).ConfigureAwait(false);
+
+        return TrackTransaction();
     }
 
     public ValueTask<ISessionTransaction> JoinOrBeginTransactionAsync(
@@ -270,9 +266,33 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     private async ValueTask<ISessionTransaction> BeginAsync(CancellationToken cancellationToken)
     {
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+        return TrackTransaction();
+    }
+
+    private SessionTransaction TrackTransaction() =>
         _transaction = new SessionTransaction(this, db);
 
-        return _transaction;
+    private void RequireNoTransaction()
+    {
+        // Joining it would be a promise that cannot be kept: nothing stops the caller from committing a part that was
+        // left without commit.
+        if (db.InCallersTransaction)
+        {
+            throw new InvalidOperationException(
+                "The session already has the transaction that it was created with, which its creator commits or rolls "
+                    + "back. For several calls that succeed or fail together inside it, use "
+                    + "JoinOrBeginTransactionAsync."
+            );
+        }
+
+        if (_transaction is not null)
+        {
+            throw new InvalidOperationException(
+                "The session already has an active transaction. Commit or dispose it first, or open another "
+                    + "session for an independent transaction."
+            );
+        }
     }
 
     private async ValueTask<TRow?> FirstOrDefaultAsync<TRow>(

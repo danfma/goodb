@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -20,6 +21,11 @@ internal sealed class UngatedSession(IDbSession session) : IDbSession
 
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         session.BeginAsync(cancellationToken);
+
+    public ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    ) => session.BeginAsync(options, cancellationToken);
 
     public ValueTask<IDbCheckpoint> SetCheckpointAsync(
         CancellationToken cancellationToken = default

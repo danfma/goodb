@@ -194,6 +194,65 @@ internal readonly struct GuardedConnection
     }
 
     /// <summary>
+    /// Begins a transaction in which SQLite refuses every write. It is deferred, which is safe where nothing writes: it
+    /// takes no lock before it reads, and never asks for that of a writer.
+    /// </summary>
+    /// <param name="turnedWritesOff">
+    /// Set when it is this that made the connection refuse them, for <see cref="AllowWrites"/> to undo.
+    /// </param>
+    public void BeginReading(ref bool turnedWritesOff)
+    {
+        using var held = Hold();
+        var refusedWrites = RefusesWrites();
+        Execute("BEGIN");
+        _callers?.UnitBegun();
+
+        if (refusedWrites)
+        {
+            return;
+        }
+
+        try
+        {
+            Execute("PRAGMA query_only = ON");
+            turnedWritesOff = true;
+        }
+        catch
+        {
+            RollBack();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Leaves the connection as it was before <see cref="BeginReading"/>: the setting is of the connection and not of the
+    /// transaction, so the next session of the pool, or the application, would find it.
+    /// </summary>
+    public void AllowWrites(ref bool turnedWritesOff)
+    {
+        lock (_use)
+        {
+            if (!turnedWritesOff)
+            {
+                return;
+            }
+
+            turnedWritesOff = false;
+
+            var isUndone =
+                IsOpen
+                && raw.sqlite3_exec(_connection.Handle, "PRAGMA query_only = OFF") == raw.SQLITE_OK;
+
+            // An application that closed its connection first has given it back to the pool as it was, and nothing
+            // reaches it there.
+            if (!isUndone)
+            {
+                SqliteConnection.ClearPool(_connection);
+            }
+        }
+    }
+
+    /// <summary>
     /// Forgets what was begun here once SQLite ended it by itself, so that a transaction that the application begins
     /// afterwards is not taken for it.
     /// </summary>
@@ -382,6 +441,15 @@ internal readonly struct GuardedConnection
         }
     }
 
+    private bool RefusesWrites()
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "PRAGMA query_only";
+        using var reader = command.ExecuteReader();
+
+        return reader.Read() && reader.GetBoolean(0);
+    }
+
     private void Execute(string sql)
     {
         var code = raw.sqlite3_exec(_connection.Handle, sql);
@@ -436,8 +504,9 @@ internal readonly struct GuardedConnection
 
     /// <summary>Rolls back and closes, with no other use in between.</summary>
     /// <param name="inTransaction">What the session remembers of its transaction, which ends here.</param>
+    /// <param name="turnedWritesOff">As for <see cref="AllowWrites"/>.</param>
     /// <returns>As <see cref="RollBack"/>.</returns>
-    public InvalidOperationException? Close(ref bool inTransaction)
+    public InvalidOperationException? Close(ref bool inTransaction, ref bool turnedWritesOff)
     {
         // The driver closes on the calling thread, so nothing is given up by not awaiting it.
         lock (_use)
@@ -467,6 +536,8 @@ internal readonly struct GuardedConnection
             }
             finally
             {
+                AllowWrites(ref turnedWritesOff);
+
                 if (_callers is null)
                 {
                     _connection.Dispose();

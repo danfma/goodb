@@ -551,6 +551,11 @@ public sealed class ListInsertConformanceTests
             public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
                 session.BeginAsync(cancellationToken);
 
+            public ValueTask BeginAsync(
+                SessionTransactionOptions options,
+                CancellationToken cancellationToken = default
+            ) => session.BeginAsync(options, cancellationToken);
+
             public ValueTask<IDbCheckpoint> SetCheckpointAsync(
                 CancellationToken cancellationToken = default
             ) => session.SetCheckpointAsync(cancellationToken);

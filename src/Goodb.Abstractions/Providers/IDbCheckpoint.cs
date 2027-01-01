@@ -1,6 +1,6 @@
 namespace Goodb.Abstractions.Providers;
 
-/// <summary>Driver port: a savepoint inside what <see cref="IDbSession.BeginAsync"/> began (070).</summary>
+/// <summary>Driver port: a savepoint inside what <see cref="IDbSession.BeginAsync(CancellationToken)"/> began (070).</summary>
 public interface IDbCheckpoint
 {
     /// <summary>Releases the savepoint, which keeps what was done since it for the transaction to decide.</summary>

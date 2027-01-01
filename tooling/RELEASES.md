@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Sessions — a transaction with an isolation level, and for reading alone (119, #424)
+
+- `session.BeginTransactionAsync(new SessionTransactionOptions { Isolation = IsolationLevel.RepeatableRead, IsReadOnly = true })`
+  reads several queries of one moment. Before, the application had to open the transaction with the driver and make a session over it.
+- `Isolation` is `ReadCommitted`, `RepeatableRead` or `Serializable`, and any other is an `ArgumentException`. A transaction of SQLite is
+  serializable, which meets each. A conflict is the exception of the driver (`40001`), and nothing is tried again.
+- `IsReadOnly` has the database refuse every write, with one round trip on PostgreSQL. On SQLite such a transaction does not take
+  the write lock, and begins while another session writes.
+- Without options nothing changes. `JoinOrBeginTransactionAsync` takes none, and neither does a session over a transaction of the
+  application.
+- **Who wraps `ISession` or writes a provider** has a member more to forward: `ISession.BeginTransactionAsync` and
+  `IDbSession.BeginAsync`, each with the options.
+
 ### Fixed — SQL of your own on PostgreSQL binds each parameter by its number (#429)
 
 - `parameters.Write(2, …)` before `parameters.Write(1, …)` exchanged the two values on PostgreSQL, and nothing said so: the number was not read,

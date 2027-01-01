@@ -19,7 +19,7 @@ public static class GoodbPostgres
     /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction,
     /// but for a unit that cannot be rolled back alone, as one left while a reader of the application runs: the
     /// connection is then closed, with nothing of the transaction saved. In a transaction,
-    /// <see cref="ISession.BeginTransactionAsync"/> throws, and <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a
+    /// <see cref="ISession.BeginTransactionAsync(CancellationToken)"/> throws, and <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a
     /// savepoint. Give the transaction that the connection is in: the driver runs every command in it, and Goodb cannot ask
     /// for it.
     /// </summary>

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 using Goodb.Provider.Sqlite.Io;
 using Goodb.Provider.Sqlite.Locking;
 using Microsoft.Data.Sqlite;
@@ -20,6 +21,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     private readonly SessionWriteTurn _writeTurn = new(typeof(SqliteSession));
 
     private bool _inTransaction;
+    private bool _turnedWritesOff;
     private int _exclusiveCallRunning;
 
     public DialectId Dialect => DialectId.Sqlite;
@@ -41,12 +43,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             ThrowIfUnusable();
 
-            if (_inTransaction)
-            {
-                throw new InvalidOperationException(
-                    "The session is already in a transaction. Commit or roll it back before beginning another."
-                );
-            }
+            ThrowIfInTransaction();
 
             var wait = new LockWait(_connection);
             await wait.AcquireTurnAsync(_writeTurn, cancellationToken).ConfigureAwait(false);
@@ -70,6 +67,32 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             LeaveExclusiveCall();
         }
+    }
+
+    // Each of the three levels is met by a transaction of SQLite, which is serializable.
+    public async ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (InCallersTransaction)
+        {
+            throw new InvalidOperationException(
+                "The session is in a transaction of the application, where it begins a savepoint, which takes no options."
+            );
+        }
+
+        if (!options.IsReadOnly)
+        {
+            await BeginAsync(cancellationToken).ConfigureAwait(false);
+
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        BeginReading();
     }
 
     public ValueTask<IDbCheckpoint> SetCheckpointAsync(
@@ -313,13 +336,45 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         // pool with its lock. Release the write turn only after the connection has rolled back and closed.
         try
         {
-            return _connection.Close(ref _inTransaction) is { } lost
+            return _connection.Close(ref _inTransaction, ref _turnedWritesOff) is { } lost
                 ? ValueTask.FromException(lost)
                 : ValueTask.CompletedTask;
         }
         finally
         {
             _writeTurn.Close();
+        }
+    }
+
+    // It waits for no lock: the first read does.
+    private void BeginReading()
+    {
+        EnterExclusiveCall();
+
+        try
+        {
+            ThrowIfUnusable();
+            ThrowIfInTransaction();
+
+            using (_connection.Hold())
+            {
+                _connection.BeginReading(ref _turnedWritesOff);
+                _inTransaction = true;
+            }
+        }
+        finally
+        {
+            LeaveExclusiveCall();
+        }
+    }
+
+    private void ThrowIfInTransaction()
+    {
+        if (_inTransaction)
+        {
+            throw new InvalidOperationException(
+                "The session is already in a transaction. Commit or roll it back before beginning another."
+            );
         }
     }
 
@@ -333,6 +388,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
         finally
         {
+            _connection.AllowWrites(ref _turnedWritesOff);
             _writeTurn.Release();
         }
     }

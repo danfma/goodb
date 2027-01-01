@@ -62,7 +62,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
 | The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/types-and-constraints.md#bytes). |
 | SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/advanced-units.md#sql-of-your-own). |
-| Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
+| Sessions and explicit transactions | **Implemented** | With an isolation level, and for reading alone, where asked for. See [sessions and transactions](guides/sessions-and-transactions.md). |
 | `atomic` blocks, as a transaction or a checkpoint | **Implemented** | Several commands are not all or nothing without one. See [all or nothing](guides/sessions-and-transactions.md#all-or-nothing-atomic). |
 | The statements of a mutation in one round trip | **Partial** | PostgreSQL, for the statements that need no value from the database between them; SQLite runs them one by one. See [sessions and transactions](guides/sessions-and-transactions.md). |
 | Functions of the database with PostgreSQL column types | **Implemented** | `@postgres::column_type` on parameters and result. See [the schema guide](guides/custom-types-and-database-features.md#column-types-of-a-function). |

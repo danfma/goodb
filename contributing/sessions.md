@@ -9,6 +9,14 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 - Logging is only in `src/Goodb.Core/Persistence/Logging`, around the provider, which knows nothing of it. Values of
   parameters are private: they are logged only with `LogParameterValues` ([050](../specs/050-sql-logging/spec.md)).
 
+## Transactions
+
+- A provider meets the level of `SessionTransactionOptions` or a stricter one, and has the database refuse the writes: the
+  session looks at no SQL to tell a write ([119](../specs/119-transaction-options/spec.md)).
+- On SQLite what refuses a write is `PRAGMA query_only`, which is of the connection and not of the transaction. It is
+  turned off at each end of the transaction (`GuardedConnection.AllowWrites`), or the next session of the pool cannot
+  write, and only where the session turned it on; where it cannot be, the pool is cleared. `BEGIN IMMEDIATE` fails under it, so the transaction is deferred.
+
 ## Values of the session
 
 - The values go in front of each statement, in the same round trip (`StatementEnvelope`), and are never left on the

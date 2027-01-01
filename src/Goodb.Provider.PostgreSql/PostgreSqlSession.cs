@@ -27,6 +27,8 @@ internal sealed class PostgreSqlSession(
 {
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
+    private const string ReadOnly = "SET TRANSACTION READ ONLY";
+
     private RunningCall _running;
 
     private IPostgreSqlUnit? _unit;
@@ -63,6 +65,43 @@ internal sealed class PostgreSqlSession(
             : new OwnTransaction(
                 await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
             );
+    }
+
+    // The level travels with BEGIN. What forbids writes has a round trip of its own, so the call is marked as running.
+    public async ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (InCallersTransaction)
+        {
+            throw new InvalidOperationException(
+                "The session is in a transaction of the application, where it begins a savepoint, which takes no options."
+            );
+        }
+
+        var owns = _running.Enter();
+
+        try
+        {
+            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
+            _unit = new OwnTransaction(
+                await BeginTransactionAsync(options.Isolation, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+
+            if (options.IsReadOnly)
+            {
+                await ForbidWritesAsync(owns, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask<IDbCheckpoint> SetCheckpointAsync(
@@ -596,6 +635,30 @@ internal sealed class PostgreSqlSession(
         catch (Exception exception) when (callers is not null)
         {
             await callers.CloseOverUnitAsync(exception).ConfigureAwait(false);
+        }
+    }
+
+    // Without a level, the call is the one of a transaction without options.
+    private ValueTask<NpgsqlTransaction> BeginTransactionAsync(
+        IsolationLevel? isolation,
+        CancellationToken cancellationToken
+    ) =>
+        isolation is { } level
+            ? connection.BeginTransactionAsync(level, cancellationToken)
+            : connection.BeginTransactionAsync(cancellationToken);
+
+    // A transaction that could still write is not left begun.
+    private async ValueTask ForbidWritesAsync(bool owns, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var command = CreateCommand(new SqlStatement(ReadOnly));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await IgnoreFailureAsync(DiscardTransactionAsync(owns)).ConfigureAwait(false);
+            throw;
         }
     }
 

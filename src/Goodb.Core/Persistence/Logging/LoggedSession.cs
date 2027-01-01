@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace Goodb.Core.Persistence.Logging;
@@ -32,6 +33,19 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
                 cancellationToken
             )
             : session.BeginAsync(cancellationToken);
+
+    public ValueTask BeginAsync(
+        SessionTransactionOptions options,
+        CancellationToken cancellationToken = default
+    ) =>
+        log.IsListening
+            ? ObserveAsync(
+                token => session.BeginAsync(options, token),
+                "begin",
+                SqlLogMessages.TransactionBegun,
+                cancellationToken
+            )
+            : session.BeginAsync(options, cancellationToken);
 
     public async ValueTask<IDbCheckpoint> SetCheckpointAsync(
         CancellationToken cancellationToken = default
