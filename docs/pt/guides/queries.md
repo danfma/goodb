@@ -890,6 +890,11 @@ query large_orders(least: Decimal) {
 - A query dela não aceita parâmetros nem valor da sessão, nem `into`. Cada coisa que ela seleciona tem um nome, e é um valor ou
   uma referência: sem objeto aninhado, sem coleção. Um `order by` precisa de um `take` ou um `pick` depois dele. O que quebra uma regra é `ORM688`.
 - Uma view pode ler outras views, inclusive de outros módulos, e nunca a si mesma.
+- Um [`let` antes do `from` dela](shapes-joins-and-subqueries.md#let) é um valor para todas as linhas. Um que não chama nenhuma
+  função do banco é escrito em cada lugar que o lê, também quando ele lê linhas: o PostgreSQL então funde a view na query que a
+  lê, e dois lugares podem calculá-lo duas vezes. Um que chama uma função é calculado uma vez para cada lugar de um comando que
+  lê a view, e de novo no comando seguinte. O PostgreSQL não funde uma view dessas, então um join para poucas linhas lê todas as
+  linhas da view.
 - Ela não tem chave nem tabela. Não se grava nela, e nenhum membro de uma entidade a referencia (`ORM689`).
 - No PostgreSQL, toda view é criada `WITH (security_invoker = true)`, então as policies das tabelas sob ela valem para quem lê. Uma
   unit dessas precisa dos valores da sessão que precisaria sobre as tabelas, e a role precisa de `SELECT` na view e no que a
@@ -940,6 +945,8 @@ mutation refresh_customer_totals() {
   security que o schema não declara antes de a view ser criada, no fim de cada migration, e quando o `EnsureCreated`
   encontra a view lá (`ORM699`).
 - Ela não aceita `std::now()`, que seria o horário do último `refresh`.
+- Um `let` antes do `from` dela que chama uma função do banco tem o valor do último `refresh`. No SQLite ele é outro em cada
+  comando.
 - Ela é criada com as linhas, o que leva tanto tempo quanto a query dela.
 
 ## Listas e streams explícitos (`stream query`)

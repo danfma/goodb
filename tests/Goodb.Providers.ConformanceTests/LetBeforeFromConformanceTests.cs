@@ -451,6 +451,46 @@ public sealed class LetBeforeFromConformanceTests
         await Assert.That(third[0].Mark).IsNotEqualTo(second[0].Mark);
     }
 
+    // What is before the 'from' has none of the rows that are locked.
+    [Test]
+    public async Task The_rows_are_locked_when_an_aggregate_is_before_them()
+    {
+        await using var database = await NumberedDatabase.CreateAsync("postgres");
+        await using var session = await database.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+
+        var rows = await session.LockedUnderTheMost();
+
+        await Assert
+            .That(rows.Select(x => (x.Id, x.N)))
+            .IsEquivalentTo([(1, 1L), (2, 1), (3, 1), (4, 1)]);
+    }
+
+    // The query reaches its rows through a reference of the row around.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Rows_that_a_reference_of_the_row_around_leads_to_are_held(string provider)
+    {
+        await using var database = await NumberedDatabase.CreateAsync(provider);
+        await using var session = await database.OpenSessionAsync();
+
+        var rows = await session.TaggedOfTheOwnerOfEachItem();
+
+        await Assert
+            .That(rows.Select(x => (x.Id, x.Rows.Count, x.N, x.Name)))
+            .IsEquivalentTo([
+                (1, 2, 2, "a"),
+                (2, 2, 2, "a"),
+                (3, 1, 1, "a"),
+                (4, 1, 1, "b"),
+                (5, 1, 1, "b"),
+            ]);
+
+        await AssertDistinctAsync(rows.SelectMany(x => x.Rows).Select(x => x.Tag), 7);
+        await AssertCallsAsync(database, session, 7);
+    }
+
     // Twenty thousand items, of which only those that are asked for are read.
     [Test]
     [Arguments("postgres", "item_pkey", "Aggregate")]
@@ -562,7 +602,9 @@ public sealed class LetBeforeFromConformanceTests
             raw,
             [3, 1]
         );
+
         await session.AddKept(2, 10m, 1.0 / 3, at, day, key, note, false, long.MinValue, null, []);
+
         await session.AddKept(3, 100.5m, double.MaxValue, at, day, key, "", true, 0, "null", [7]);
     }
 

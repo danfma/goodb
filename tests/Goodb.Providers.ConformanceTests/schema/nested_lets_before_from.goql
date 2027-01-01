@@ -39,9 +39,9 @@ query after_group() {
   let total = sum(from i in Item select i.id)
   from i in Item
   group i by owner = i.owner.id into g
-  where sum(g.each.id) < total
+  where sum(from x in g select x.id) < total
   order by g.owner
-  select { g.owner; n; part = sum(g.each.id); total }
+  select { g.owner; n; part = sum(from x in g select x.id); total }
 }
 
 query after_page_and_pick() {
@@ -142,7 +142,7 @@ query rows_read_once() {
 
 query rows_without_from() {
   let rows = (from i in Item select { i.id; tag = next_number() })
-  select { rows; again = rows; most = max(rows.each.tag); n = count(rows) }
+  select { rows; again = rows; most = max(from x in rows select x.tag); n = count(rows) }
 }
 
 query rows_of_a_page() {
@@ -161,7 +161,7 @@ query rows_of_one_value() {
 query rows_of_an_entity() {
   let late = (from i in Item order by next_after(i.id) descending take 2 select i)
   from o in Owner
-  select { o.id; n = count(late); ids = sum(late.each.id) }
+  select { o.id; n = count(late); ids = sum(from x in late select x.id) }
 }
 
 # What a view keeps.
@@ -245,6 +245,23 @@ query tagged_after_a_page() {
   take 3
   let rows = (from i in Item select { i.id; tag = next_number() })
   select { o.id; rows; again = rows }
+}
+
+query tagged_of_the_owner_of_each_item() {
+  from i in Item
+  let rows = (from o in i.owner.items select { o.id; tag = next_number() })
+  order by i.id
+  select { i.id; rows; n = count(rows); name = i.owner.name }
+}
+
+query locked_under_the_most() {
+  let n = next_number()
+  let most = max(from i in Item select i.id)
+  from i in Item
+  where i.id < most
+  order by i.id
+  for update
+  select { i.id; n }
 }
 
 query tagged_groups_of_each_owner() {

@@ -128,6 +128,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Whether what is read now is computed again for each row of a query (107).</summary>
     public bool IsInLoop => Loop is not null || LoopsAround.Count > 0;
 
+    /// <summary>What computes a value once for each row of the loop that is read, where what is read has a place for it (107).</summary>
+    public ComputedValues? ValuesOfTheLoop =>
+        IsSkippable || Guards.Count > 0 || IsInsideGroupAggregate ? null : Loop?.Values;
+
     /// <summary>Whether what is read now is only checked, and the statement has nothing of it.</summary>
     public bool IsReadApart => _readsApart > 0;
 
@@ -2007,10 +2011,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 Sql = new GroupExpr(value.Sql),
             };
     }
-
-    /// <summary>What computes a value once for each row of the loop that is read, where what is read has a place for it (107).</summary>
-    public ComputedValues? ValuesOfTheLoop =>
-        IsSkippable || Guards.Count > 0 || IsInsideGroupAggregate ? null : Loop?.Values;
 
     private Operand? HeldInLoop(LetClause let, Operand value, IReadOnlyList<SqlJoin> joins)
     {

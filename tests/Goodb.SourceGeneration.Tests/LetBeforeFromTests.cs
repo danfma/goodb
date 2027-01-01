@@ -390,6 +390,29 @@ public sealed class LetBeforeFromTests
             .IsEmpty();
     }
 
+    [Test]
+    public async Task An_aggregate_before_from_is_none_of_the_rows_that_are_locked()
+    {
+        var unit =
+            "query q() { let most = max(from s in Sale select s.id); from s in Sale where s.id < most for update select { s.id; most } }";
+
+        await Assert.That(string.Join("\n", Said(unit))).IsEmpty();
+        await Assert
+            .That(Statements(unit))
+            .Contains(x => x.EndsWith("FOR UPDATE OF \"s\"", System.StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_row_of_its_own_with_the_name_of_one_below_is_its_own() =>
+        await Assert
+            .That(
+                Said(
+                        "query q() { let n = sum(from s in Sale select count(s.amount)); from s in Sale select { s.id; n } }"
+                    )
+                    .Select(x => x.Id)
+            )
+            .DoesNotContain("ORM022");
+
     // Each is written wherever it is read, so they double.
     [Test]
     [Arguments(

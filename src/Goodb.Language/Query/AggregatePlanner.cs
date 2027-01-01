@@ -426,7 +426,11 @@ internal sealed class AggregatePlanner(
                 return null;
             }
 
-            if (scope.RowsBelow.Contains(path.Segments[0].Text))
+            if (
+                scope.RowsBelow.Contains(path.Segments[0].Text)
+                && scope.Row(path.Segments[0].Text) is null
+                && scope.Let(path.Segments[0].Text) is null
+            )
             {
                 scope.ReportUndeclared(path.Segments[0]);
 

@@ -31,8 +31,10 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             Refuse(clause.Location, "its rows are those of other queries, and none of a table");
         }
 
+        // One in a 'let' before the 'from' (107) is none of these rows.
         var aggregate = query
-            .Body.Expressions.OfType<AggregateCallExpression>()
+            .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
+            .OfType<AggregateCallExpression>()
             .FirstOrDefault(scope.IsRowAggregate);
 
         if (aggregate is not null)

@@ -433,33 +433,7 @@ assim como todas as formas desta seção em um `check`.
 
 ## Let
 
-`let name = value` dá nome a um valor que toda cláusula posterior, e o resultado, podem ler. Um valor lido uma única vez é
-escrito onde é lido. Um valor lido duas vezes ou mais é calculado uma vez para cada linha: `let id = new_id()`, que chama uma
-função do banco e não cita nenhuma linha, é outro em cada linha, e o mesmo onde quer que a linha o leia. Uma leitura em
-uma agregação, em uma query entre parênteses ou no `order by` antes de um `skip`, `take` ou `pick` conta como duas, e o
-mesmo vale para um argumento que o corpo de uma função lê duas vezes.
-
-Um valor que é calculado uma vez é calculado antes que qualquer `? :`, `??`, `&&` ou `||` que o leia seja avaliado. Então
-uma chamada que pode falhar, como a raiz quadrada de um número que pode ser negativo, deve ficar dentro do ramo, e não no
-`let`. Depois de um `group` sem nenhum `skip`, `take` ou `pick` entre ele e o `let`, um `let` é escrito onde é lido, então
-`new_id()` seria outro em cada lugar.
-
-Isso tem um custo onde o valor chama uma função do banco e não cita nenhuma linha, como `let t = lower(text)` faz com um
-parâmetro `text`. `where o.name == t || o.note == t` não consegue fazer busca pelo índice de `name`. E uma query entre
-parênteses que não lê nada da linha externa roda de novo para cada linha externa, e não uma única vez. Escreva
-`lower(text)` na própria condição, ou passe o valor já pronto como parâmetro.
-
-Em uma query entre parênteses, um `let` que é lido duas vezes ou mais, chama uma função do banco e não cita nenhuma linha
-é outro para cada uma das linhas dela e para cada linha das queries ao redor: dez clientes com cinco linhas cada têm
-cinquenta. Um `let` de uma query interna que lê um grupo ao redor dela só por `count(g)` ou `any(g)` conta como um que não
-cita nenhuma linha. Um que cita uma linha, daquela query ou de uma ao redor, não fica preso às outras linhas. Um que cita
-outro `let` que é calculado uma vez conta como um que cita uma linha. Então uma função que dá um valor novo a cada vez
-pode dar o mesmo para várias linhas externas, ou outro. O mesmo vale para um `let` que é lido uma única vez, e ali um
-índice sobre a função atende à condição. Uma função dessas também pode se repetir entre linhas externas onde o `let` vem
-depois de um `group` nos parênteses sem nenhum `skip`, `take` ou `pick` entre eles, como em
-`(from o in Order group o by o.day into g let m = new_id() select { g.day; m })`, e onde ela é chamada sem `let`.
-
-Um `let` de uma coleção ou de uma query entre parênteses dá nome à query, que é lida onde é usada.
+Um `let` depois de `from` é um valor para cada linha. Um `let` antes de `from` é um valor para a query inteira.
 
 <!-- example:define customer_orders goql
 entity Customer {
@@ -490,6 +464,69 @@ query spent_within_limit() {
   select { name = c.name; left = c.limit - spent }
 }
 ```
+
+<!-- example:uses customer_orders -->
+```goql
+query share_of_the_day(day: Date) {
+  let total = sum(from o in Order where o.day == day select o.total)
+  from o in Order
+  where o.day == day
+  order by o.id
+  select { o.id; share = o.total / total }
+}
+```
+
+### Antes de `from`
+
+O valor é um parâmetro, um valor da sessão, um literal, uma chamada, uma agregação sobre uma query própria, um `let` anterior
+ou uma expressão feita deles. Ele não lê nenhuma linha do `from` abaixo dele. Toda cláusula e toda query interna podem lê-lo,
+menos `skip` e `take`, que precisam de um parâmetro ou de um número. As linhas de uma query não são um valor: escreva
+`max(from o in Order select o.day)`.
+
+- Uma função do banco é chamada no máximo uma vez, e nenhuma quando nada lê o valor. Com `let t = unaccent(text)` e uma
+  `function unaccent` declarada, `where o.name == t` consegue fazer busca pelo índice de `name`.
+- Sem nenhuma linha, `count` e `sum` são 0. `average`, `min` e `max` ficam ausentes, então uma comparação com um deles não
+  mantém nenhuma linha.
+- **Entre parênteses**, como em `(let n = new_id() from o in c.orders select { o.id; n })`, é um valor para cada linha ao redor
+  dos parênteses, quer a query leia essa linha ou não. O mesmo vale em `count(let n = … from …)`.
+- Não há lugar para calcular uma chamada uma vez para cada linha ao redor em uma mutation, depois de um `group`, no `on` de um
+  `join`, em uma cláusula com `when` ou em um lado de `? :`, `??`, `&&` ou `||` que nem sempre é calculado. Ali é `ORM703`.
+  Dê nome ao valor com um `let` depois do `from` ao redor, ou passe-o como parâmetro.
+
+Um `let` de uma query entre parênteses dá nome às linhas dela. Elas são lidas onde o nome é usado, com o SQL que a query teria
+ali. Uma query que chama uma função do banco e é lida mais de uma vez tem as linhas dela uma única vez, então um
+`tag = new_id()` dela é o mesmo em todo lugar. Isso tem um custo: um filtro fora da query com nome lê todas as linhas dela, sem
+índice. Escreva o filtro dentro dos parênteses.
+
+- Em um laço, como depois do `from` externo, ela tem as linhas dela uma vez para cada linha ao redor, quer leia essa linha ou
+  não. Todas as linhas da query ficam em um só valor da linha ao redor, então uma query longa custa memória para cada uma.
+- É `ORM703` onde uma chamada não tem lugar no laço, e onde a query seleciona um `Bytes`. Dê nome a ela antes do `from`
+  principal, ou leia-a uma única vez.
+- Ela seleciona valores, ou a linha inteira de uma entidade. Uma que seleciona uma referência, como `o.customer`, é `ORM703`
+  quando é lida mais de uma vez. Selecione cada valor como um membro, ou leia-a uma única vez.
+
+No SQLite, um `now()` dentro de uma query com nome ou de uma agregação que é calculada uma vez pode ser alguns milissegundos
+posterior a outro `now()` do comando. `let at = now()` é o mesmo em todo lugar.
+
+### Depois de `from`
+
+Um valor lido uma única vez é escrito onde é lido. Um que é lido duas vezes ou mais é calculado uma vez para cada linha:
+`let id = new_id()` é outro em cada linha, e o mesmo onde quer que a linha o leia. Uma leitura em uma agregação, em uma query
+entre parênteses ou no `order by` antes de um `skip`, `take` ou `pick` conta como duas, e o mesmo vale para um argumento que o
+corpo de uma função lê duas vezes.
+
+- Ele é calculado antes que qualquer `? :`, `??`, `&&` ou `||` que o leia seja avaliado. Então uma chamada que pode falhar,
+  como a raiz quadrada de um número que pode ser negativo, deve ficar dentro do ramo, e não no `let`.
+- Uma chamada que não cita nenhuma linha, como `unaccent(text)`, é feita de novo para cada linha, e nenhum índice atende a uma
+  condição com ela. Escreva esse `let` antes de `from`.
+- Depois de um `group` sem nenhum `skip`, `take` ou `pick` entre ele e o `let`, ele é escrito onde é lido, então `new_id()`
+  seria outro em cada lugar.
+- Em uma query entre parênteses, um que é lido duas vezes ou mais, chama uma função do banco e não cita nenhuma linha é outro
+  para cada uma das linhas dela e para cada linha das queries ao redor: dez clientes com cinco linhas cada têm cinquenta. Um
+  que lê um grupo ao redor dela só por `count(g)` ou `any(g)` conta como um que não cita nenhuma linha.
+- Um que cita uma linha, ou outro `let` que é calculado uma vez, não fica preso às outras linhas. Então uma função que dá um
+  valor novo a cada vez pode dar o mesmo para várias linhas externas. O mesmo vale para um `let` que é lido uma única vez, para
+  um que vem depois de um `group` nos parênteses sem nenhum `skip`, `take` ou `pick` entre eles, e para uma chamada sem `let`.
 
 ## Queries entre parênteses
 
@@ -600,7 +637,7 @@ precisam ser uma só, escreva duas queries.
 onde um nome dela é lido. Uma fonte une no máximo 64 queries, e as de uma unit são no máximo 256. As linhas não são de tabela nenhuma, então
 não são bloqueadas (`ORM491`).
 
-Um `let` antes de `from` dá um nome a uma query, e nada mais é escrito ali. O SQL é o mesmo:
+Um `let` antes de `from` pode dar um nome a cada query, e o SQL é o mesmo:
 
 <!-- example:uses payments -->
 ```goql
