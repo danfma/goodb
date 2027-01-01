@@ -479,6 +479,8 @@ FROM "job" "j" LEFT JOIN "step" "s" ON "s"."job_id" = "j"."id" AND "s"."minutes"
 - O `on` é para o que a relação não diz. Um `on` que a diz de novo é um erro, que mostra o caminho a escrever (`ORM711`).
 - Depois de `join o in j.owner`, `j.owner` é a linha de `o`, e a tabela é juntada uma vez só: `j.owner.name` e `select j { owner: { name } }` também leem essa linha. Depois de um `left join`
   com `on`, ou de uma referência que não é opcional, as duas podem diferir, e a tabela é juntada duas vezes.
+- Depois de `join b in j.backup`, `j.backup.company` e `b.company` são dois joins, e não a mesma coisa: onde a empresa falta ou uma política a esconde, o primeiro é nulo e mantém
+  a linha, e o segundo tira a linha do resultado.
 - Uma coleção de valores, uma com `table:` e uma coleção nomeada por um `let` não são seguidas (`ORM140`).
 
 Ainda não são suportados, e são informados como tal (`ORM140`): agrupamento, janelas, travessia, um segundo `from`, um parâmetro de lista ou uma coleção

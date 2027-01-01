@@ -479,6 +479,8 @@ FROM "job" "j" LEFT JOIN "step" "s" ON "s"."job_id" = "j"."id" AND "s"."minutes"
 - `on` is for what the relation does not say. An `on` that says it again is an error, which shows the path to write (`ORM711`).
 - After `join o in j.owner`, `j.owner` is the row of `o`, and the table is joined once: `j.owner.name` and `select j { owner: { name } }` read it too. After a `left join`
   with an `on`, or of a reference that is not optional, the two may differ, and the table is joined twice.
+- After `join b in j.backup`, `j.backup.company` and `b.company` are two joins and not the same: where the company is missing or a policy hides it, the first is null and keeps
+  the row, and the second takes the row away.
 - A collection of values, one with `table:`, and a collection named by a `let` are not followed (`ORM140`).
 
 Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
