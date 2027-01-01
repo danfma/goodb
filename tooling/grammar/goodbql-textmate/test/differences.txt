@@ -87,6 +87,7 @@ tests/Goodb.UserTypes.Persistence/absence.goql:who:value:variable:1
 # name is a `let` value.
 tests/Goodb.Providers.ConformanceTests/schema/conflict_keep.goql:row:variable:parameter:5
 tests/Goodb.Providers.ConformanceTests/schema/key_parts.goql:item:variable:parameter:1
+tests/Goodb.Providers.ConformanceTests/schema/deliveries.goql:i:variable:parameter:1
 tests/Goodb.Providers.ConformanceTests/schema/guarded_decimals.goql:row:variable:parameter:1
 tests/Goodb.Providers.ConformanceTests/schema/matched_by.goql:row:variable:parameter:3
 tests/Goodb.Providers.ConformanceTests/schema/ordered_insert.goql:row:variable:parameter:20
