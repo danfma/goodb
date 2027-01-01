@@ -13,6 +13,7 @@ public sealed class ReturningValueTests
     [Test]
     [Arguments("{ a.id; n = a.words - 1 }")]
     [Arguments("{ n = a.words; a.id }")]
+    [Arguments("n = a.words - 1")]
     [Arguments("{\n a.id\n n = 1\n }")]
     public async Task A_value_with_a_name_is_told_what_returning_takes(string returning)
     {
