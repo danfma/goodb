@@ -48,6 +48,9 @@ internal sealed partial class UnitScope
         {
             case GroupExpr group:
                 return group with { Inner = Limited(group.Inner, limit) };
+            // A choice in a query is fitted there (112); what is computed in it stays the database's.
+            case FitExpr fit:
+                return fit with { Operand = Limited(fit.Operand, limit) };
             case CoalesceExpr coalesce:
                 return coalesce with
                 {
@@ -62,12 +65,22 @@ internal sealed partial class UnitScope
                 };
             case ParamExpr parameter:
                 return parameter with { Index = LimitedParameter(parameter.Index, limit) };
+            case ScalarExpr scalar:
+                return scalar with { Block = LimitedItem(scalar.Block, 0, limit) };
+            case AggregateExpr { Function: AggregateFunction.Min or AggregateFunction.Max } extreme:
+                return extreme with { Value = Limited(extreme.Value!, limit) };
+            case GuardedExpr guarded:
+                return guarded with { Value = Limited(guarded.Value, limit) };
             case RowValueExpr row:
                 LimitRows(row.Column, limit);
 
                 return value;
             case ColumnExpr column when ProposedPath(column) is { } path:
                 LimitRows(_rowBinds.FindIndex(x => PathOf(x) == path), limit);
+
+                return value;
+            case ColumnExpr column:
+                LimitColumn(column, limit);
 
                 return value;
             default:

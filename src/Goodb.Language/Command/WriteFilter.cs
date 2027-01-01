@@ -40,11 +40,11 @@ internal static class WriteFilter
         var related = new List<SqlExpr>();
         var isWhole = true;
 
-        var existence = command.Filters.Any(x => HoldsQuery(x.Condition))
-            ? new ExistenceQueries(scope, command, terminal, diagnostics)
+        var queries = command.Filters.Any(x => WriteQueries.AreIn(x.Condition))
+            ? new WriteQueries(scope, command, terminal, AggregateFunctions.OfAFilter, diagnostics)
             : null;
 
-        scope.Existence = existence;
+        scope.WriteQueries = queries;
 
         foreach (var clause in command.Filters)
         {
@@ -53,7 +53,7 @@ internal static class WriteFilter
 
             foreach (var condition in clause.Condition.Conjuncts())
             {
-                var holdsQuery = HoldsQuery(condition);
+                var holdsQuery = WriteQueries.AreIn(condition);
                 var navigates = !holdsQuery && scope.Navigates(condition);
 
                 // Next to a joined source, or inside a query, a bare column name could mean either row.
@@ -78,15 +78,12 @@ internal static class WriteFilter
         }
 
         scope.QualifiesRoot = false;
-        scope.Existence = null;
+        scope.WriteQueries = null;
 
-        if (existence is not null)
+        if (queries is not null)
         {
-            nonNegative.AddRange(
-                existence.NonNegative.Where(x => nonNegative.All(y => y.Name != x.Name))
-            );
-
-            isWhole &= !existence.IsUnreadable;
+            queries.AddNonNegativeTo(nonNegative);
+            isWhole &= !queries.IsUnreadable;
         }
 
         if (!isWhole)
@@ -103,9 +100,6 @@ internal static class WriteFilter
 
         return SharedPartGuards.WithoutNeedless(own, []);
     }
-
-    private static bool HoldsQuery(Expression condition) =>
-        condition.DescendantsAndSelf().Any(x => x is SubqueryExpression);
 
     private static bool ReadsJoin(SqlExpr condition, UnitScope scope)
     {

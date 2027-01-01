@@ -237,6 +237,16 @@ public sealed class ViewMigrationConformanceTests
         );
 
         await Assert.That(report.Refusal?.Message).Contains(lost);
+
+        // What Goodb asks the database is no help to who reads it (112).
+        await Assert
+            .That(report.Refusal!.Message)
+            .Contains("P0001: The view \"sales\".\"paid_sale\" has to be made again")
+            .And.Contains("remove it in a 'sql' block before")
+            .And.DoesNotContain("SQL:")
+            .And.DoesNotContain("pg_class");
+
+        await Assert.That(report.Refusal.Message.Split('\n').Length).IsLessThanOrEqualTo(4);
         await Assert.That(await database.RowsAsync(Big)).IsEquivalentTo(["2|20"]);
     }
 

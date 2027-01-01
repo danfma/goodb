@@ -43,6 +43,31 @@
 - The guides say that PostgreSQL does not search an index over a call, as `index(tenant_id, lower(email))`, by that call for a role that a
   policy holds, and what to do: keep the normalized value in a member, and index that. Nothing changed in the SQL.
 
+### Language — the `set` of an update takes an aggregate over a query (112, #340)
+
+```goql
+mutation close_case(id: Uuid) {
+  update Case c
+  where c.id == id
+  set { c.closed_at = max(from e in Entry where e.case.id == c.id select e.recorded_at) }
+}
+```
+
+- It was `ORM612`. Each of the seven is taken, alone or in a larger value, after `=`, `+=`, `-=` and `??=`, and in an update with `take`.
+  On both databases the query sees the rows as they were before the statement, and the policies hold.
+- `max`, `min` and `average` of no rows are null, which a required member refuses: write `?? value`.
+- `update … matched by`, `else update`, `insert`, a collection by its name, a `when` inside the query, and the data statements of
+  migrations stay `ORM612`. Completion offers the seven in `set`.
+- An `update` with `take` whose value reads a member behind a reference that its `where` read too (`set { a.title = a.writer.name }`) is
+  `ORM065`, as without `take`. It gave SQL that the database refuses.
+- `x in (from …)` is still `ORM001`, and its message now writes the `any(from …)` that says the same.
+
+### Migrations — a view that would lose something is refused in a few lines (#340)
+
+- The error of a view that has to be made again, and would lose a trigger, a default or an option such as `security_barrier`, printed the SQL by
+  which Goodb looks for them. It says what would be lost and what to do.
+- The guide says how a check goes from SQL to the language [without running anything](../docs/guides/migrations.md#checks-written-in-sql).
+
 ### Language, migrations — `postgres::no_overlap`, periods that do not overlap (108, #293)
 
 - `postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)` in `rules` refuses two rows of one room whose periods

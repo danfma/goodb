@@ -681,8 +681,8 @@ that does not fit its type fails. On a column-stored collection of values, only 
 The seven aggregate names are not reserved (members, aliases, parameters, and `let` bindings may still use them), but a
 schema `function` cannot have one of these names (`ORM614`). Invalid arguments, incompatible value types, and aggregates in
 disallowed places (`@check`, policies, `index(…, where:)`, `@default`, mutations) are `ORM610`–`ORM612`. A mutation takes
-`any(from …)` and `all(from …)` alone, in the `where` of an `update` and of a `delete`; see
-[mutations](mutations.md#rows-with-others-and-without).
+`any(from …)` and `all(from …)` in the `where` of an `update` and of a `delete`, and each aggregate over a query in the `set` of an
+`update`; see [mutations](mutations.md#rows-with-others-and-without).
 
 ### One Member Of Each Item
 

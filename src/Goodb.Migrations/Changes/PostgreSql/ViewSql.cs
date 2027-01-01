@@ -13,6 +13,9 @@ namespace Goodb.Migrations.Changes.PostgreSql;
 /// </summary>
 internal static class ViewSql
 {
+    // The SQLSTATE of a 'RAISE EXCEPTION' that names none.
+    private const string RaisedException = "P0001";
+
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
     // Without a 'CASCADE': a view that no file knows stops the migration, with its name.
@@ -22,7 +25,10 @@ internal static class ViewSql
 
         if (change.Note is { } note)
         {
-            yield return new ChangeSql(Noting(view, change.Made, note), source);
+            yield return new ChangeSql(Noting(view, change.Made, note), source)
+            {
+                RefusesWith = RaisedException,
+            };
         }
 
         yield return new ChangeSql($"DROP {KindOf(change.Made)} {view}", source);

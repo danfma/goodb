@@ -18,9 +18,14 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
 
 - `WriteFilter` gives null, and no command is planned, when a condition was not translated. What is wrong may have been said with
   the schema alone, so do not go by whether something was reported: a condition left out writes more rows.
-- `any(from …)` and `all(from …)` are planned as those of a query, by `ExistenceQueries`
+- `any(from …)` and `all(from …)` are planned as those of a query, by `WriteQueries`
   ([104](../specs/104-any-in-mutations/spec.md)). The planners of a query are in the scope only while one is read, so that nothing
   else of a mutation reads a collection. The row then needs its alias, and its columns in that condition are written with it.
+- The aggregates in the `set` of an update go the same way, through `WriteAssignments`
+  ([112](../specs/112-aggregates-in-set/spec.md)), which gives null for the same reason.
+- SQLite computes the `SET` of a row after it wrote the rows before it, so a query there would read what the statement itself wrote.
+  An `UPDATE … FROM` computes every value first. That is why `RenderUpdate` adds a `FROM (SELECT 1)` there. An `UPDATE` with a
+  query in its `SET` is never written for SQLite without a `FROM`.
 
 ## Transactions
 

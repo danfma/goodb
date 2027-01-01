@@ -111,9 +111,9 @@ verdadeiro, então `all(from item in BatchItem where item.batch.id == b.id selec
   instrução: um `delete` das linhas que têm uma igual apaga as duas.
 - **Sem `when` dentro dela** (`ORM612`), e portanto sem `or where`: escreva `||`. Um filtro que é deixado de fora
   gravaria mais linhas.
-- Só `any(from …)` e `all(from …)`, e só ali. Uma coleção pelo nome (`any(b.items)`), `count` e as outras agregações, e
-  qualquer uma delas em `set`, em um `insert` ou em um `if`, são `ORM612`. Dentro da query, tudo o que uma query entre
-  parênteses aceita é aceito, menos `when`.
+- Só `any(from …)` e `all(from …)`. Uma coleção pelo nome (`any(b.items)`), `count` e as outras agregações ali, e qualquer
+  uma delas em um `insert` ou em um `if`, são `ORM612`. O `set` de um `update` [aceita todas elas](#um-valor-de-outras-linhas).
+  Dentro da query, tudo o que uma query entre parênteses aceita é aceito, menos `when`.
 - Com `order by` e `take` de um `update`, as linhas são escolhidas entre as que passam pelo `where` inteiro.
 
 **Outra transação pode acrescentar um item nesse meio tempo.** No PostgreSQL, uma que faz commit entre o que o `any` lê e
@@ -126,6 +126,52 @@ o fim da sua transação não é vista, e um batch com um item é cancelado. Ond
   ela tenha `@when_deleted(delete)`, que apaga o item novo também.
 
 O SQLite tem um escritor por vez, então nada é gravado entre os dois.
+
+### Um valor de outras linhas
+
+O `set` de um `update` aceita uma agregação sobre uma query: `count`, `any`, `all`, `sum`, `average`, `min` ou `max`, sozinha ou
+em um valor maior. Ela dá um valor para cada linha que é atualizada, e pode ler os membros dessa linha:
+
+<!-- example:goql
+entity Case {
+  id: Uuid @primary;
+  owner_id: Uuid;
+  entries: Int;
+  closed_at: DateTime?;
+}
+entity Entry {
+  id: Uuid @primary;
+  case: Case;
+  recorded_at: DateTime;
+}
+-->
+```goql
+mutation close_case(id: Uuid) {
+  update Case c
+  where c.id == id
+  set { c.closed_at = max(from e in Entry where e.case.id == c.id select e.recorded_at) }
+}
+
+mutation count_entries(owner_id: Uuid) {
+  update Case c
+  where c.owner_id == owner_id
+  set { c.entries = count(from e in Entry where e.case.id == c.id) }
+}
+```
+
+- **O que pode faltar.** `min`, `max` e `average` de nenhuma linha são null, então um membro obrigatório os recusa: dê um valor
+  com `??`, como em `max(from … select e.recorded_at) ?? now()`. `count` e `sum` de nenhuma linha são 0.
+- **O que a query enxerga** é o que [enxerga](#linhas-com-outras-e-sem-outras) uma no `where`: as policies valem, e as linhas
+  são as de antes da instrução, nos dois bancos, também onde ela lê a tabela que é gravada.
+- **Outra transação pode alterar uma entrada nesse meio tempo**, e o valor gravado não a considera. Em uma transação, leia antes
+  o caso com `for update`, o que segura entradas novas que se referem a ele. Onde as entradas também mudam, ou são apagadas,
+  leia-as com `for update` também. Nenhuma chave estrangeira ajuda aqui. O SQLite tem um escritor por vez.
+- `+=`, `-=` e `??=` também aceitam uma, assim como um `update` com `order by` e `take`, para as linhas que ele escolheu.
+- **Só em `set`, e só sobre uma query.** `update … matched by`, `else update` e `insert` não aceitam nenhuma. Também não há coleção
+  pelo nome (`count(c.entries)`; escreva `count(from e in c.entries)`) nem `when` dentro da query: tudo isso é `ORM612`.
+- Um item de um `Set`, `List`, `Bag` ou `Map` é um parâmetro, um literal ou um binding de `with`, então não aceita nenhuma
+  (`ORM065`). A query não parte de uma coleção atrás de uma referência (`from e in c.owner.entries`): escreva a entidade, com
+  um `where`.
 
 Nenhum parâmetro de uma mutation tem default (`ORM062`): um argumento esquecido ampliaria as linhas que ela altera, ou gravaria um valor que ninguém informou.
 

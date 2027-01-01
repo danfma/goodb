@@ -171,9 +171,9 @@ internal sealed partial class UnitParser
     private bool _inQuery;
     private bool _withoutFrom;
 
-    // The write whose 'where' is being read, which takes 'any(from …)' and 'all(from …)' (104), and whether one is.
-    private FilteredWrite? _filtered;
-    private bool _isInExistence;
+    // The write whose 'where' (104) or 'set' (112) is being read, which takes aggregates over a query, and whether one is.
+    private WriteWithQueries? _write;
+    private bool _isInQueryOfWrite;
     private bool _isInMutation;
     private int _parentheses;
 
@@ -2989,7 +2989,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        isWhole = ParseAssignmentBlock(row.Text, assignments, RowMemberUse.Update);
+        isWhole = ParseAssignmentsOfUpdate(row, assignments);
 
         return true;
     }
@@ -4438,7 +4438,7 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
-        RefuseWhenInExistence();
+        RefuseWhenInQueryOfWrite();
 
         do
         {
@@ -5857,6 +5857,22 @@ internal sealed partial class UnitParser
             return (true, null, false);
         }
 
+        // The key of an item is of the caller, so no query is read in it (112).
+        var write = _write;
+        _write = null;
+
+        try
+        {
+            return ParseKeysInBrackets();
+        }
+        finally
+        {
+            _write = write;
+        }
+    }
+
+    private (bool IsRead, CommandValue? Key, bool HasChainedKeys) ParseKeysInBrackets()
+    {
         // The same reading as the item a query reads.
         var parser = NewExpressionParser();
         var written = parser.ParseItemKey();
@@ -5965,7 +5981,8 @@ internal sealed partial class UnitParser
             AggregateRefusalReason = _isOfAMigration
                 ? AggregateRefusal.OutsideAQuery
                 : AggregateRefusal.InAMutation,
-            ParseExistence = _filtered is not null && !_inQuery ? ParseExistence : null,
+            ParseQueryOfWrite = _write is not null && !_inQuery ? ParseQueryOfWrite : null,
+            AggregatesOfWrite = _write is { } write && !_inQuery ? write.Aggregates : [],
             TypeNames = _moduleNames,
             TakesUnknownModules = _isOfAMigration && _viewName is not null,
             IsOfAMigration = _isOfAMigration,

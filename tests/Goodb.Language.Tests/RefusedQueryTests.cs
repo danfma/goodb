@@ -63,7 +63,11 @@ public sealed class RefusedQueryTests
     public async Task An_aggregate_of_a_query_tells_one_error(string assignment, string function)
     {
         await Assert
-            .That(ErrorsOf($"{Update}{assignment} }}"))
+            .That(
+                ErrorsOf(
+                    $"update Holder h matched by h.id == 1 {{ {assignment} }} else insert {{ h.name = \"a\"; h.count = 1 }}"
+                )
+            )
             .IsEquivalentTo([$"ORM612 at '{function}'"]);
     }
 
@@ -171,7 +175,11 @@ public sealed class RefusedQueryTests
     [Test]
     [Arguments($"{Update}h.name = ", "ORM140 at 'from'", Query)]
     [Arguments($"{Update}h.note ??= ", "ORM140 at 'from'", Query)]
-    [Arguments($"{Update}h.count = count", "ORM612 at 'count'", "(from p in Payment select p.id)")]
+    [Arguments(
+        "update Holder h matched by h.id == 1 { h.count = count",
+        "ORM612 at 'count'",
+        "(from p in Payment select p.id)"
+    )]
     [Arguments("insert Holder h { h.name = ", "ORM140 at 'from'", Query)]
     [Arguments("insert Holder h matched by h.id { h.name = ", "ORM140 at 'from'", Query)]
     [Arguments("update Holder h matched by h.id == 1 { h.name = ", "ORM140 at 'from'", Query)]

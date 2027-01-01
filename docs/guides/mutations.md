@@ -112,9 +112,9 @@ It is one statement, with an `EXISTS` for each query, and gives the number of ro
   the table that is written, under another name, and on both databases it sees the rows as they were before the statement: a
   `delete` of the rows that have an equal one deletes both.
 - **No `when` inside it** (`ORM612`), and so no `or where`: write `||`. A filter that is left out would write more rows.
-- Only `any(from …)` and `all(from …)`, and only there. A collection by its name (`any(b.items)`), `count` and the other
-  aggregates, and any of them in `set`, in an `insert` or in an `if`, are `ORM612`. Inside the query, everything that a query in
-  parentheses takes is taken, but for `when`.
+- Only `any(from …)` and `all(from …)`. A collection by its name (`any(b.items)`), `count` and the other aggregates there, and any of
+  them in an `insert` or in an `if`, are `ORM612`. The `set` of an `update` [takes each of them](#a-value-from-other-rows). Inside
+  the query, everything that a query in parentheses takes is taken, but for `when`.
 - With `order by` and `take` of an `update`, the rows are chosen among those that pass the whole `where`.
 
 **Another transaction may add an item meanwhile.** On PostgreSQL, one that commits between what `any` reads and the end of your
@@ -127,6 +127,51 @@ transaction is not seen, and a batch with an item is cancelled. Where that matte
   `@when_deleted(delete)`, which deletes the new item too.
 
 SQLite has one writer at a time, so nothing is written between the two.
+
+### A Value From Other Rows
+
+The `set` of an `update` takes an aggregate over a query: `count`, `any`, `all`, `sum`, `average`, `min` or `max`, alone or in a larger
+value. It gives one value for each row that is updated, and may read the members of that row:
+
+<!-- example:goql
+entity Case {
+  id: Uuid @primary;
+  owner_id: Uuid;
+  entries: Int;
+  closed_at: DateTime?;
+}
+entity Entry {
+  id: Uuid @primary;
+  case: Case;
+  recorded_at: DateTime;
+}
+-->
+```goql
+mutation close_case(id: Uuid) {
+  update Case c
+  where c.id == id
+  set { c.closed_at = max(from e in Entry where e.case.id == c.id select e.recorded_at) }
+}
+
+mutation count_entries(owner_id: Uuid) {
+  update Case c
+  where c.owner_id == owner_id
+  set { c.entries = count(from e in Entry where e.case.id == c.id) }
+}
+```
+
+- **What may be missing.** `min`, `max` and `average` of no rows are null, so a required member refuses them: give a value with `??`, as
+  `max(from … select e.recorded_at) ?? now()`. `count` and `sum` of no rows are 0.
+- **What the query sees** is what one in the `where` [sees](#rows-with-others-and-without): the policies hold, and the rows are those from
+  before the statement, on both databases, also where it reads the table that is written.
+- **Another transaction may change an entry meanwhile**, and the value that is written does not count it. In a transaction, read the case
+  with `for update` first, which holds back new entries that refer to it. Where entries also change, or are deleted, read them with
+  `for update` too. No foreign key helps here. SQLite has one writer at a time.
+- `+=`, `-=` and `??=` take one too, and so does an `update` with `order by` and `take`, for the rows that it chose.
+- **Only in `set`, and only over a query.** `update … matched by`, `else update` and `insert` take none, nor is there a
+  collection by its name (`count(c.entries)`; write `count(from e in c.entries)`) or a `when` inside the query: all are `ORM612`.
+- An item of a `Set`, `List`, `Bag` or `Map` is a parameter, a literal or a `with` binding, so it takes none (`ORM065`). The
+  query does not start from a collection behind a reference (`from e in c.owner.entries`): write the entity, with a `where`.
 
 No parameter of a mutation has a default (`ORM062`): an argument that is forgotten would widen the rows it changes, or write
 a value that nobody said.

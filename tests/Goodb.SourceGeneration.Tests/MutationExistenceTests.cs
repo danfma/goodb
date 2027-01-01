@@ -48,10 +48,9 @@ public sealed class MutationExistenceTests
     [Test]
     [Arguments("delete Article a where count(from t in a.tags) == 0", "count")]
     [Arguments("delete Article a where a.words > max(from b in Article select b.words)", "max")]
-    [Arguments("update Article a where a.words == 1 set { a.done = any(from t in a.tags) }", "any")]
     [Arguments(
-        "insert Tag t { t.id = id; t.label = name; t.article.id = id } returning t.id; update Article a where a.id == id set { a.done = all(from t in a.tags select t.label == name) }",
-        "all"
+        "insert Article a { a.id = id; a.done = any(from t in Tag where t.label == name) }",
+        "any"
     )]
     [Arguments("delete Article a where any(a.tags)", "any(a.tags)")]
     public async Task Elsewhere_and_other_aggregates_stay_refused(string write, string at)

@@ -123,10 +123,13 @@ internal sealed class ExpressionParser(
     public string AggregateRefusalReason { get; init; } = AggregateRefusal.OutsideAQuery;
 
     /// <summary>
-    /// What reads the query of <c>any(from …)</c> and <c>all(from …)</c> where no other query may be, as in the
-    /// <c>where</c> of a write (104).
+    /// What reads the query of one of <see cref="AggregatesOfWrite"/>, where no other query may be: in the <c>where</c> of
+    /// a write (104), and in the <c>set</c> of an update (112).
     /// </summary>
-    public SubqueryParser? ParseExistence { get; init; }
+    public SubqueryParser? ParseQueryOfWrite { get; init; }
+
+    /// <summary>The aggregates that take such a query.</summary>
+    public IReadOnlyList<AggregateKind> AggregatesOfWrite { get; init; } = [];
 
     /// <summary>Whether a value of the session may be read here, for the one who asks; the body of a function has none.</summary>
     public bool HasSession { get; init; } = true;
@@ -495,17 +498,23 @@ internal sealed class ExpressionParser(
             );
         }
 
-        return ParseList() is { } items
+        return ParseList(negated) is { } items
             ? ReportAfterMembership(
                 new MembershipExpression(operand, null, items, negated, location)
             )
             : null;
     }
 
-    private EquatableArray<LiteralExpression>? ParseList()
+    private EquatableArray<LiteralExpression>? ParseList(bool negated)
     {
         if (Current.Kind != TokenKind.LeftBracket)
         {
+            if (WritesQuery())
+            {
+                Fail(Current, QueryAfterIn(negated));
+                return null;
+            }
+
             Fail(Current, "'in' takes a list in brackets, such as '[1, 2]', or a list parameter");
             return null;
         }
@@ -522,6 +531,20 @@ internal sealed class ExpressionParser(
         Position++;
 
         return new EquatableArray<LiteralExpression>([.. items]);
+    }
+
+    // Whether a query in parentheses begins here, where 'any' over one may be written (112).
+    private bool WritesQuery() =>
+        QueryReaderOf(AggregateKind.Any) is not null
+        && Current.Kind == TokenKind.LeftParen
+        && Next is { Kind: TokenKind.Identifier, Text: "from" };
+
+    private static string QueryAfterIn(bool negated)
+    {
+        var (word, any) = negated ? ("not in", "!any") : ("in", "any");
+
+        return $"'{word}' takes no query; write '{any}(from …)', as in "
+            + $"'{any}(from x in (from b in Book … take 10 select b {{ id }}) where x.id == m.id)' for 'm.id {word} (from b in Book … take 10 select b.id)'";
     }
 
     // The cursor, a parenthesis, or the start of a call or of a qualified name.
@@ -1718,7 +1741,7 @@ internal sealed class ExpressionParser(
 
     // What reads a query written directly inside the function, or null where it takes none.
     private SubqueryParser? QueryReaderOf(AggregateKind kind) =>
-        parseSubquery ?? (AggregateFunctions.IsOfWrites(kind) ? ParseExistence : null);
+        parseSubquery ?? (AggregatesOfWrite.Contains(kind) ? ParseQueryOfWrite : null);
 
     private void RefuseAggregateQuery(Token nameToken)
     {
@@ -2516,7 +2539,7 @@ internal sealed class ExpressionParser(
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
-                AllowsExistence = ParseExistence is not null,
+                AggregatesOfWrite = AggregatesOfWrite,
                 HasSession = HasSession,
                 ComparedWith = OtherSide(),
                 VariesByRow = Place.VariesByRow && Position == _start && EndsAfterCursor(),

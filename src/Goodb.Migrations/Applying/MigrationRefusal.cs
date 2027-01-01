@@ -224,7 +224,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
                 + $" with {failure.SqlState ?? "no SQLSTATE"}: {Said(failure)}"
         );
 
-        if (statement is not null)
+        if (statement is not null && !RefusesByItself(statement, failure))
         {
             parts.Add("SQL: " + statement.Sql);
             cited.Add(statement.Sql);
@@ -276,6 +276,9 @@ internal sealed record MigrationRefusal(string Code, string Message)
             Cited = cited,
         };
     }
+
+    private static bool RefusesByItself(ChangeSql statement, DbException failure) =>
+        statement.RefusesWith is { } state && failure.SqlState == state;
 
     // Npgsql starts its message with the SQLSTATE, which is said already.
     private static string Said(DbException failure) =>

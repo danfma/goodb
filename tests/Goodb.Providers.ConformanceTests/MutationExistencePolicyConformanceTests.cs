@@ -64,6 +64,20 @@ public sealed class MutationExistencePolicyConformanceTests
         await Assert.That(await LeftAsync(harness)).IsEqualTo("2 New, 3 New");
     }
 
+    // The entry that names ward 1 is of the other tenant (112).
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_value_is_read_of_the_rows_of_the_tenant(bool isOwner)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var factory = await HeldAsync(harness, isOwner);
+        await using var north = await OpenAsync(factory, North);
+
+        await Assert.That(await north.CountWardEntries()).IsEqualTo(2);
+        await Assert.That(await LeftAsync(harness)).IsEqualTo("1 None, 2 Some, 3 New");
+    }
+
     [Test]
     public async Task A_role_that_no_policy_holds_is_refused_before_anything_is_written()
     {
@@ -76,6 +90,31 @@ public sealed class MutationExistencePolicyConformanceTests
             .Throws<InvalidOperationException>();
 
         await Assert.That(await LeftAsync(harness)).IsEqualTo("1 New, 2 New, 3 New");
+    }
+
+    [Test]
+    public async Task A_role_that_no_policy_holds_is_refused_for_what_a_value_alone_reads()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await harness.ExecuteAsync(Seed);
+
+        await harness.ExecuteAsync(
+            "INSERT INTO \"pruning_wards\".\"ward_tally\" (ward, entries) VALUES (1, 7)"
+        );
+
+        await using var session = await OpenAsync(harness.Factory, North);
+
+        await Assert
+            .That(async () => await session.TallyWardEntries())
+            .Throws<InvalidOperationException>();
+
+        await Assert
+            .That(
+                await harness.RowsAsync(
+                    "SELECT entries::text FROM \"pruning_wards\".\"ward_tally\""
+                )
+            )
+            .IsEquivalentTo(["7"]);
     }
 
     // SQLite has no policies, so there the unit names the tenant.

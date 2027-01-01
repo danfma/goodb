@@ -130,9 +130,11 @@ internal static class CommandStatements
             };
         }
 
-        // A subquery in the condition is correlated with the row through its alias.
+        // A subquery, in a condition or in a value, is correlated with the row through its alias.
         var rowAlias =
-            translated.Selection is not null || translated.Where.Any(SqlInspect.ContainsSubquery)
+            translated.Selection is not null
+            || translated.Where.Any(SqlInspect.ContainsSubquery)
+            || translated.Assignments.Any(x => SqlInspect.ContainsSubquery(x.Value))
                 ? cmd.Alias
                 : null;
 

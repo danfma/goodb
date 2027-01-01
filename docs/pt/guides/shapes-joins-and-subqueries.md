@@ -683,7 +683,8 @@ que não cabe no seu tipo falha. Em uma coleção de valores armazenada em colun
 Os sete nomes de agregação não são reservados (membros, aliases, parâmetros e bindings de `let` ainda podem usá-los), mas uma
 `function` do schema não pode ter um desses nomes (`ORM614`). Argumentos inválidos, tipos de valor incompatíveis e agregações em
 lugares não permitidos (`@check`, policies, `index(…, where:)`, `@default`, mutations) são `ORM610`–`ORM612`. Uma mutation
-aceita só `any(from …)` e `all(from …)`, no `where` de um `update` e de um `delete`; veja
+aceita `any(from …)` e `all(from …)` no `where` de um `update` e de um `delete`, e cada agregação sobre uma query no `set` de um
+`update`; veja
 [mutations](mutations.md#linhas-com-outras-e-sem-outras).
 
 ### Um membro de cada item

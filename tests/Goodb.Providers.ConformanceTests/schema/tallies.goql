@@ -1,0 +1,212 @@
+# Feature 112: an aggregate over a query in the 'set' of an update.
+module tallies
+
+entity Region {
+  id: Int @primary
+  factor: Int
+}
+
+entity Account {
+  id: Int @primary
+  owner: Int
+  region: Region?
+  balance: Int
+  entries: Int
+  price: Decimal(18, 2)
+  peak: Double?
+  settled: Bool
+  label: String
+  closed_at: DateTime?
+  tags: Set<String>(table: "account_tags")
+}
+
+entity Entry {
+  id: Int @primary
+  account: Account
+  amount: Int
+  cost: Decimal
+  label: String
+  done: Bool
+  recorded_at: DateTime
+}
+
+# Reads the table of the accounts under another name.
+view AccountTotal {
+  from a in Account
+  select { a.id; a.owner; a.balance }
+}
+
+mutation add_region(id: Int, factor: Int) {
+  insert Region r { r.id = id; r.factor = factor }
+}
+
+mutation add_account(id: Int, owner: Int, region: Int?, balance: Int) {
+  insert Account a {
+    a.id = id; a.owner = owner; a.region.id = region; a.balance = balance; a.entries = 0
+    a.price = 1; a.settled = false; a.label = "none"
+  }
+}
+
+mutation add_entry(id: Int, account: Int, amount: Int, cost: Decimal, label: String, done: Bool, at: DateTime) {
+  insert Entry e {
+    e.id = id; e.account.id = account; e.amount = amount; e.cost = cost
+    e.label = label; e.done = done; e.recorded_at = at
+  }
+}
+
+query accounts_left() {
+  from a in Account
+  order by a.id
+  select a
+}
+
+mutation close_account(id: Int) {
+  update Account a
+  where a.id == id
+  set { a.closed_at = max(from e in Entry where e.account.id == a.id select e.recorded_at) }
+}
+
+mutation tally(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set {
+    a.entries = count(from e in Entry where e.account.id == a.id)
+    a.balance += sum(from e in Entry where e.account.id == a.id select e.amount)
+    a.price = sum(from e in Entry where e.account.id == a.id select e.cost)
+    a.peak = average(from e in Entry where e.account.id == a.id select e.amount)
+    a.settled = any(from e in Entry where e.account.id == a.id) && all(from e in Entry where e.account.id == a.id select e.done)
+    a.label = min(from e in Entry where e.account.id == a.id select e.label) ?? "empty"
+  }
+}
+
+mutation fill_closed(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.closed_at ??= max(from e in Entry where e.account.id == a.id select e.recorded_at) }
+}
+
+# Each row that is written changes what the query would read for the next one.
+mutation level(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.balance = sum(from o in Account where o.owner == a.owner select o.balance) }
+}
+
+mutation level_by_view(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.balance = sum(from o in AccountTotal where o.owner == a.owner select o.balance) }
+}
+
+mutation level_and_tell(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.balance = sum(from o in Account where o.owner == a.owner select o.balance) }
+  returning { a.id; a.balance }
+}
+
+mutation level_largest(owner: Int, size: Int) {
+  update Account a
+  where a.owner == owner
+  order by a.balance descending, a.id
+  take size
+  set { a.balance = sum(from o in Account where o.owner == a.owner select o.balance) }
+}
+
+mutation level_with_entries(owner: Int) {
+  update Account a
+  where a.owner == owner && any(from e in Entry where e.account.id == a.id)
+  set { a.balance = sum(from o in Account where o.owner == a.owner select o.balance) }
+}
+
+# What the updated row refers to is read inside the query.
+mutation weigh(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.balance = sum(from e in Entry where e.account.id == a.id select e.amount * (a.region.factor ?? 1)) }
+}
+
+# Reads nothing of its own rows, which SQL would take for an aggregate of the update.
+mutation multiply(owner: Int) {
+  update Account a
+  where a.owner == owner
+  set { a.balance = sum(from e in Entry where e.account.id == a.id select a.balance) }
+}
+
+mutation tally_largest(id: Int, size: Int) {
+  update Account a
+  where a.id == id
+  set { a.balance = sum(from x in (from e in Entry where e.account.id == a.id order by e.amount descending take size select e { amount }) select x.amount) }
+}
+
+mutation add_and_tally(id: Int, account: Int, at: DateTime) {
+  with added = (insert Entry e { e.id = id; e.account.id = account; e.amount = 7; e.cost = 1; e.label = "z"; e.done = true; e.recorded_at = at } returning e.id)
+  update Account a
+  where any(from e in Entry where e.id == added && e.account.id == a.id)
+  set { a.entries = count(from e in Entry where e.account.id == a.id) }
+}
+
+mutation tag_and_tally(id: Int, tags: Set<String>) {
+  update Account a
+  where a.id == id
+  set { a.tags = tags; a.entries = count(from e in Entry where e.account.id == a.id) }
+}
+
+query tags_of(id: Int) {
+  from a in Account
+  where a.id == id
+  select { held = count(a.tags) }
+}
+
+# A decimal of the caller that the query gives back as it is.
+mutation price_by(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from e in Entry where e.account.id == a.id select asked) ?? 0 }
+}
+
+mutation price_at_least(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = min(from e in Entry where e.account.id == a.id select e.cost < asked ? asked : e.cost) ?? 0 }
+}
+
+# The 'where' has read the region already, which the update itself does not join.
+mutation count_of_region(factor: Int) {
+  update Account a
+  where a.region.factor == factor
+  order by a.id
+  take 2
+  set { a.balance = count(from x in Account where x.id <= a.region.factor) }
+}
+
+mutation price_of_page(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from x in (from e in Entry order by e.id take 2 select { p = e.cost < asked ? asked : e.cost }) select x.p) ?? 0 }
+}
+
+mutation price_of_let(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from e in Entry let p = e.cost < asked ? asked : e.cost where p > 0 && p < 100 select p) ?? 0 }
+}
+
+mutation price_of_choice(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from x in (from e in Entry order by e.id take 2 select { p = asked }) select x.p > 0 ? (x.p) : 0) ?? 0 }
+}
+
+mutation price_of_groups(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from x in (from e in Entry group e by e.done into g select { p = max(from e in g select e.cost < asked ? asked : e.cost) ?? 0 }) select x.p) ?? 0 }
+}
+
+# What is only compared is rounded nowhere.
+mutation price_under(id: Int, asked: Decimal) {
+  update Account a
+  where a.id == id
+  set { a.price = max(from e in Entry where e.cost < asked select e.cost) ?? 0 }
+}

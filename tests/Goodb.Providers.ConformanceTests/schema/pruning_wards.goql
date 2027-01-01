@@ -55,3 +55,22 @@ mutation delete_empty_wards_of_tenant() {
   where w.tenant_id == session.tenant_id
     && !any(from e in WardEntry where e.ward == w.id && e.tenant_id == session.tenant_id)
 }
+
+# Feature 112: the query of a value reads the rows of the tenant alone.
+mutation count_ward_entries() {
+  update Ward w
+  where w.id > 0
+  set { w.status = count(from e in WardEntry where e.ward == w.id) == 0 ? "None" : "Some" }
+}
+
+# Feature 112: no policy holds it, so what is refused for a count is the table that the value reads.
+entity WardTally {
+  ward: Int @primary
+  entries: Int
+}
+
+mutation tally_ward_entries() {
+  update WardTally t
+  where t.ward > 0
+  set { t.entries = count(from e in WardEntry where e.ward == t.ward) }
+}

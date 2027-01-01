@@ -319,8 +319,7 @@ internal static class UnitItems
     private static IEnumerable<Completion> Aggregates(ExpectedValue expected) =>
         AggregateFunctions
             .All.Where(x =>
-                expected.AllowsAggregates
-                || (expected.AllowsExistence && AggregateFunctions.IsOfWrites(x.Kind))
+                expected.AllowsAggregates || expected.AggregatesOfWrite.Contains(x.Kind)
             )
             .Select(x => new Completion(x.Name, CompletionKind.Function)
             {

@@ -60,7 +60,7 @@ public sealed class CompletionAggregateTests
     // Their names are offered to a query alone: a value of a mutation, a check, a default and a policy are offered none.
     [Test]
     [Arguments("mutation m() { insert Order o { o.total = | } }")]
-    [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = | } }")]
+    [Arguments("mutation m() { update Order o matched by o.id == 1 { o.total = | } }")]
     [Arguments("entity E { id: Int @primary; n: Int @check(|) }")]
     [Arguments("entity E { id: Int @primary; n: Int; rules { check(|) } }")]
     [Arguments("entity E { id: Int @primary; made: DateTime @default(|) }")]
@@ -89,6 +89,22 @@ public sealed class CompletionAggregateTests
         var labels = Asked.Labels(Schema + written);
 
         await Assert.That(labels.Intersect(Aggregates)).IsEquivalentTo(["any", "all"]);
+    }
+
+    // The 'set' of an update takes each of them, over a query alone (112).
+    [Test]
+    [Arguments("o.total = |")]
+    [Arguments("o.total += |")]
+    [Arguments("o.total ??= |")]
+    [Arguments("o.total = 1 + |")]
+    public async Task The_set_of_an_update_offers_all_seven(string assignment)
+    {
+        const string Prefix = Schema + "mutation m() { update Order o where o.id == 1 set { ";
+        var labels = Asked.Labels($"{Prefix}{assignment} }} }}");
+
+        await Assert.That(labels.Intersect(Aggregates)).IsEquivalentTo(Aggregates);
+
+        await Assert.That(Asked.Labels($"{Prefix}o.total = sum(|) }} }}")).IsEquivalentTo(["from"]);
     }
 
     [Test]

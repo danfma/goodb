@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
@@ -6,11 +7,13 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
-/// <c>any(from …)</c> and <c>all(from …)</c> in the <c>where</c> of an update and of a delete (104), which are translated
-/// as those of a query are. Nothing else of the mutation reads a collection.
+/// The aggregates over a query of a write, which are translated as those of a query are: <c>any(from …)</c> and
+/// <c>all(from …)</c> in the <c>where</c> of an update and of a delete (104), and each of them in the <c>set</c> of an
+/// update (112). Nothing else of the mutation reads a collection.
 /// </summary>
-internal sealed class ExistenceQueries
+internal sealed class WriteQueries
 {
+    private readonly IReadOnlyList<AggregateKind> _taken;
     private readonly UnitScope _scope;
     private readonly PlanningContext _context;
     private readonly CollectionPlanner _collections;
@@ -19,11 +22,13 @@ internal sealed class ExistenceQueries
     /// <param name="scope">The names of the command.</param>
     /// <param name="command">The update or the delete.</param>
     /// <param name="terminal">The last command of the mutation, which has its name and its parameters.</param>
+    /// <param name="taken">The aggregates that the clause takes.</param>
     /// <param name="diagnostics">Where a query that cannot be written is reported.</param>
-    public ExistenceQueries(
+    public WriteQueries(
         UnitScope scope,
         CommandModel command,
         CommandModel terminal,
+        IReadOnlyList<AggregateKind> taken,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -48,6 +53,7 @@ internal sealed class ExistenceQueries
             Unfinished = terminal.Unfinished,
         };
 
+        _taken = taken;
         _scope = scope;
 
         _context = new PlanningContext(
@@ -68,18 +74,22 @@ internal sealed class ExistenceQueries
     }
 
     /// <summary>The caller's values that must not be negative, as those of a <c>take</c> inside.</summary>
-    public IReadOnlyList<QueryParameter> NonNegative => _context.NonNegative;
+    private IReadOnlyList<QueryParameter> NonNegative => _context.NonNegative;
 
     /// <summary>Whether a query reads what cannot be read, which is reported with the schema.</summary>
     public bool IsUnreadable => _context.IsUnreadable;
 
-    /// <summary>Whether <paramref name="call"/> is one that a write takes: over a query, written in full.</summary>
-    public static bool Takes(AggregateCallExpression call) =>
-        AggregateFunctions.IsOfWrites(call.Kind)
+    /// <summary>Adds the values of <see cref="NonNegative"/> that are not in <paramref name="all"/> yet.</summary>
+    public void AddNonNegativeTo(List<QueryParameter> all) =>
+        all.AddRange(NonNegative.Where(x => all.All(y => y.Name != x.Name)));
+
+    /// <summary>Whether <paramref name="call"/> is one that the clause takes: over a query, written in full.</summary>
+    public bool Takes(AggregateCallExpression call) =>
+        _taken.Contains(call.Kind)
         && call.Each is null
         && call.Argument is SubqueryExpression { IsOfAggregate: true };
 
-    /// <summary>The condition, or null after reporting why there is none.</summary>
+    /// <summary>The value, or null after reporting why there is none.</summary>
     public Operand? Read(AggregateCallExpression call)
     {
         _scope.Collections = _collections;
@@ -97,4 +107,8 @@ internal sealed class ExistenceQueries
             _scope.Loop = null;
         }
     }
+
+    /// <summary>Whether <paramref name="written"/> holds a query, which is read here alone.</summary>
+    public static bool AreIn(Expression? written) =>
+        written?.DescendantsAndSelf().Any(x => x is SubqueryExpression) == true;
 }

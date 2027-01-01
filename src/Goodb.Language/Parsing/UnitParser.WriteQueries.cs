@@ -1,17 +1,23 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <content><c>any(from …)</c> and <c>all(from …)</c> in the <c>where</c> of an update and of a delete (104).</content>
+/// <content>
+/// <c>any(from …)</c> and <c>all(from …)</c> in the <c>where</c> of an update and of a delete (104), and every aggregate
+/// over a query in the <c>set</c> of an update (112).
+/// </content>
 internal sealed partial class UnitParser
 {
     // The clauses of an update or of a delete, joined by '&&' (FR-026).
     private bool ParseFiltersOfWrite(CommandKind kind, ScopedName row, List<WhereClause> filters)
     {
         // The data statements of a migration take no query (031).
-        _filtered = _isOfAMigration ? null : new FilteredWrite(kind, row);
+        _write = _isOfAMigration
+            ? null
+            : new WriteWithQueries(kind, row, AggregateFunctions.OfAFilter);
 
         try
         {
@@ -27,12 +33,32 @@ internal sealed partial class UnitParser
         }
         finally
         {
-            _filtered = null;
+            _write = null;
+        }
+    }
+
+    private bool ParseAssignmentsOfUpdate(ScopedName row, List<Assignment> assignments)
+    {
+        // The data statements of a migration take no query (031).
+        _write = _isOfAMigration
+            ? null
+            : new WriteWithQueries(CommandKind.Update, row, AggregateFunctions.OfAnAssignment)
+            {
+                IsOfAssignments = true,
+            };
+
+        try
+        {
+            return ParseAssignmentBlock(row.Text, assignments, RowMemberUse.Update);
+        }
+        finally
+        {
+            _write = null;
         }
     }
 
     // Reads the query as one of a 'query' is read, among the names of the row that is written.
-    private (QueryBlockModel? Query, int Position) ParseExistence(
+    private (QueryBlockModel? Query, int Position) ParseQueryOfWrite(
         int position,
         int nesting,
         SubqueryRole role
@@ -40,10 +66,10 @@ internal sealed partial class UnitParser
     {
         var mark = _names.Mark;
         var (commandRow, inQuery) = (_commandRow, _inQuery);
-        _names.Introduce(_filtered!.Row);
+        _names.Introduce(_write!.Row);
         _commandRow = null;
         _inQuery = true;
-        _isInExistence = true;
+        _isInQueryOfWrite = true;
 
         try
         {
@@ -69,7 +95,7 @@ internal sealed partial class UnitParser
         }
         finally
         {
-            _isInExistence = false;
+            _isInQueryOfWrite = false;
             _inQuery = inQuery;
             _commandRow = commandRow;
             _names.ForgetSince(mark);
@@ -79,16 +105,16 @@ internal sealed partial class UnitParser
     // Offers what leaves a filter out, which nothing inside a write takes.
     private void ExpectClauseLeftOut(string word)
     {
-        if (!_isInExistence)
+        if (!_isInQueryOfWrite)
         {
             ExpectAtCursor(word);
         }
     }
 
     // The 'when' was just read. What follows it is read on, so that nothing else is said of it.
-    private void RefuseWhenInExistence()
+    private void RefuseWhenInQueryOfWrite()
     {
-        if (!_isInExistence)
+        if (!_isInQueryOfWrite)
         {
             return;
         }
@@ -97,16 +123,32 @@ internal sealed partial class UnitParser
             LocationOf(_tokens[_pos - 1]),
             DiagnosticDescriptors.AggregateNotAllowedHere,
             "when",
-            $"a query in the 'where' of {_filtered!.Written}",
-            AggregateRefusal.OfAFilterLeftOut
+            $"a query in the {_write!.Written}",
+            _write.RefusalOfWhen
         );
     }
 
-    /// <summary>An update or a delete whose <c>where</c> is being read.</summary>
+    /// <summary>An update or a delete, one of whose clauses is being read.</summary>
     /// <param name="Kind">Which of them it is.</param>
     /// <param name="Row">The row that it writes.</param>
-    private sealed record FilteredWrite(CommandKind Kind, ScopedName Row)
+    /// <param name="Aggregates">What the clause takes over a query.</param>
+    private sealed record WriteWithQueries(
+        CommandKind Kind,
+        ScopedName Row,
+        IReadOnlyList<AggregateKind> Aggregates
+    )
     {
-        public string Written => Kind == CommandKind.Update ? "an 'update'" : "a 'delete'";
+        /// <summary>Whether the clause is the <c>set</c>, and not the <c>where</c>.</summary>
+        public bool IsOfAssignments { get; init; }
+
+        public string Written =>
+            IsOfAssignments ? "'set' of an 'update'"
+            : Kind == CommandKind.Update ? "'where' of an 'update'"
+            : "'where' of a 'delete'";
+
+        public string RefusalOfWhen =>
+            IsOfAssignments
+                ? AggregateRefusal.OfAFilterLeftOutOfAValue
+                : AggregateRefusal.OfAFilterLeftOut;
     }
 }

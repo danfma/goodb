@@ -343,8 +343,8 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>Whether built-in aggregate functions (<c>count</c>, <c>sum</c>, …) may be called here (087).</summary>
     public bool AllowsAggregates { get; init; }
 
-    /// <summary>Whether <c>any</c> and <c>all</c> may be called here where no other of them may (104).</summary>
-    public bool AllowsExistence { get; init; }
+    /// <summary>Those that may be called here over a query alone, where a write is read (104, 112).</summary>
+    public IReadOnlyList<AggregateKind> AggregatesOfWrite { get; init; } = [];
 
     /// <summary>Whether a value of the session may be written.</summary>
     public bool HasSession { get; init; } = true;

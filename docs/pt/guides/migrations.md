@@ -679,6 +679,43 @@ O PostgreSQL segue sem essa alteração. O SQLite também, até que uma migratio
 ele então recusa: a tabela tem uma constraint que nenhuma migration declara. Uma migration que só muda o SQL, antes
 daquela, deixa-a rodar. Um banco novo, ou um check acrescentado de novo mais tarde, recebe o texto antigo e falha nele.
 
+**Um check que passa de SQL para a linguagem**, com a mesma regra e o mesmo nome, não precisa de nada do banco. O `create`
+escreve o `remove` e o `add`, que fazem a constraint de novo e leem todas as linhas. Coloque os dois em um `declare` com um
+`run` vazio, e as migrations conhecem a forma nova enquanto nada é executado:
+
+<!-- example:goml
+create module app;
+
+create entity Booking {
+  id: Long @primary;
+  starts_on: Date;
+  ends_on: Date;
+
+  rules {
+    check("starts_on <= ends_on", language: "sql", name: "booking_dates");
+  }
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+declare {
+  alter entity Booking {
+    remove check(name: "booking_dates")
+    add check(starts_on <= ends_on, name: "booking_dates")
+  }
+} run {}
+```
+
+- O Goodb não compara as duas regras: saber que são a mesma cabe a você. Onde elas diferem, deixe o que o `create` escreveu.
+- O SQLite compara o texto da constraint quando uma migration posterior constrói a tabela de novo. Maiúsculas, espaços e aspas em
+  nomes não contam, mas `ends_on >= starts_on` é um texto diferente de `starts_on <= ends_on`, e essa migration é então recusada.
+  Mantenha o que o `create` escreveu para um check assim.
+- Um check que um [bloco `sql`](#blocos-sql) criou não está em nenhuma migration, então não tem `remove`: o `declare` só o acrescenta.
+
 ## Instruções de dados
 
 Uma migration grava linhas com o `insert`, o `update` e o `delete` de uma

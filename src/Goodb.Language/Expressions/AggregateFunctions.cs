@@ -114,6 +114,19 @@ internal static class AggregateFunctions
         x => x
     );
 
+    /// <summary>Those that the <c>where</c> of an update and of a delete takes, over a query written in full (104).</summary>
+    public static readonly IReadOnlyList<AggregateKind> OfAFilter =
+    [
+        AggregateKind.Any,
+        AggregateKind.All,
+    ];
+
+    /// <summary>Those that the <c>set</c> of an update takes, over a query written in full (112).</summary>
+    public static readonly IReadOnlyList<AggregateKind> OfAnAssignment =
+    [
+        .. All.Select(x => x.Kind),
+    ];
+
     public static AggregateKind? Find(string name) =>
         ByName.TryGetValue(name, out var shape) ? shape.Kind : null;
 
@@ -125,12 +138,6 @@ internal static class AggregateFunctions
     public static bool IsName(string name) => ByName.ContainsKey(name);
 
     public static string NameOf(AggregateKind kind) => ShapeOf(kind).Name;
-
-    /// <summary>
-    /// Whether the <c>where</c> of an update and of a delete takes the function, over a query written in full (104).
-    /// </summary>
-    public static bool IsOfWrites(AggregateKind kind) =>
-        kind is AggregateKind.Any or AggregateKind.All;
 
     /// <summary>Maps a removed PascalCase collection aggregate method name (026) to its function kind.</summary>
     public static AggregateKind? FromRemovedMethod(string method) =>

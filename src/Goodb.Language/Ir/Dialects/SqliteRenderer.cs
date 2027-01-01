@@ -300,6 +300,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override bool LocksRows => false;
 
+    protected override bool ComputesAssignmentsRowByRow => true;
+
     // SQLite accepts OFFSET only after LIMIT.
     protected override string UnboundedLimit => " LIMIT -1";
 

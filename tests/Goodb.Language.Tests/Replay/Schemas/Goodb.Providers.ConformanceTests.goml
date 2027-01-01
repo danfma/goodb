@@ -3028,6 +3028,7 @@ create entity WardEntry {
     postgres::policy(tenant_id == session.tenant_id, force: true)
   }
 }
+create entity WardTally { ward: Int @primary; entries: Int }
 
 // A view that keeps its rows (099).
 create module takings
@@ -3118,3 +3119,35 @@ create @materialized view MarkedOnce {
   rules { primary(id) }
 }
 create entity Kept { id: Int @primary; amount: Decimal; exact: Double; at: DateTime; day: Date; key: Uuid; note: String?; is_open: Bool; far: Long; raw: JsonText?; marks: List<Int> }
+
+create module tallies
+create entity Region {
+  id: Int @primary
+  factor: Int
+}
+create entity Account {
+  id: Int @primary
+  owner: Int
+  region: Region?
+  balance: Int
+  entries: Int
+  price: Decimal(18, 2)
+  peak: Double?
+  settled: Bool
+  label: String
+  closed_at: DateTime?
+  tags: Set<String>(table: "account_tags")
+}
+create entity Entry {
+  id: Int @primary
+  account: Account
+  amount: Int
+  cost: Decimal
+  label: String
+  done: Bool
+  recorded_at: DateTime
+}
+create view AccountTotal {
+  from a in Account
+  select { a.id; a.owner; a.balance }
+}

@@ -109,6 +109,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool KeepsRowsOfViews { get; }
 
+    /// <summary>
+    /// Whether the values of an update are computed for a row after the rows before it were written, so that a query among
+    /// them would read what the statement itself wrote (112).
+    /// </summary>
+    protected virtual bool ComputesAssignmentsRowByRow => false;
+
     public abstract string ViewExists(TableRef view, bool isMaterialized);
 
     public abstract string RefuseRowSecurityUnder(KeptRows view);
@@ -2397,6 +2403,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         AppendAlias(sb, update.Alias);
         sb.Append(" SET ");
         sb.Append(RenderAssignments(update.Assignments));
+
+        if (
+            ComputesAssignmentsRowByRow
+            && update.Assignments.Any(x => SqlInspect.ContainsSubquery(x.Value))
+        )
+        {
+            // The values of an update with a 'FROM' are computed for every row before one is written.
+            sb.Append(" FROM (SELECT 1) AS ")
+                .Append(Quote(update.Alias == "__once" ? "__one" : "__once"));
+        }
+
         AppendWhere(sb, update.Where, update.Table, update.Alias);
         AppendReturning(sb, update.Returning);
         return sb.ToString();

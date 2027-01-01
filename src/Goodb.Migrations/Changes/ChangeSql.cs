@@ -18,6 +18,12 @@ internal record ChangeSql(
     public virtual string? Unscriptable => null;
 
     /// <summary>
+    /// The SQLSTATE of the failure by which it refuses in words of its own, which its SQL would add nothing to (112); null
+    /// for a statement that has none.
+    /// </summary>
+    public string? RefusesWith { get; init; }
+
+    /// <summary>
     /// The constraints that it removes where they are there, which <see cref="Sql"/> does not say: the database decides.
     /// </summary>
     public virtual IReadOnlyList<RemovalByName> RemovedByName => [];

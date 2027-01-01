@@ -180,7 +180,7 @@ internal static class MutationPlanner
         var bindingLocations = BindingLocationsOf(terminal, names);
 
         var steps = Steps(terminal).ToList();
-        var isFiltered = true;
+        var isWhole = true;
 
         for (var i = 0; i < steps.Count; i++)
         {
@@ -246,7 +246,7 @@ internal static class MutationPlanner
                 scope
             );
 
-            var (assignments, collections, filter, selection) = TranslateStepBody(
+            var (values, collections, filter, selection) = TranslateStepBody(
                 command,
                 terminal,
                 root,
@@ -258,8 +258,9 @@ internal static class MutationPlanner
                 diagnostics
             );
 
-            // A write whose filter is not whole is never planned, whether or not something was reported here.
-            isFiltered &= filter is not null;
+            // A write whose values or filter are not whole is never planned, whether or not something was reported here.
+            isWhole &= values is not null && filter is not null;
+            var assignments = values ?? [];
             var where = filter ?? [];
 
             // Bound after the values of the insert, which the statement writes first.
@@ -363,7 +364,7 @@ internal static class MutationPlanner
             EndBlock(bindings, steps, i, module, entities);
         }
 
-        return isFiltered && ErrorCount(diagnostics) == errorsBefore ? statements : null;
+        return isWhole && ErrorCount(diagnostics) == errorsBefore ? statements : null;
     }
 
     // What only the values that were read tell of an insert from a list.
@@ -468,7 +469,7 @@ internal static class MutationPlanner
     // A bounded update selects its rows in a leading CTE (WHERE, ORDER BY, LIMIT), then assigns in UPDATE SET.
     // Plain updates keep numbering SET before WHERE.
     private static (
-        List<SqlAssignment> Assignments,
+        List<SqlAssignment>? Assignments,
         List<CollectionWrite> Collections,
         IReadOnlyList<SqlExpr>? Where,
         TranslatedUpdateSelection? Selection
@@ -504,26 +505,33 @@ internal static class MutationPlanner
                 diagnostics
             );
 
-            var assignments = command
-                .Assignments.Where(x => TableCollectionOf(root, x) is null)
-                .SelectMany(translator.Translate)
-                .ToList();
+            // The rows are chosen in a query of their own, so what the 'where' joined is not there for a value (112).
+            scope.Joins = [];
+            var assignments = TranslateValues();
 
             var collections = TranslateCollections(command, root, entities, convention, scope);
 
             return (assignments, collections, where, selection);
         }
 
-        var plainAssignments = command
-            .Assignments.Where(x => TableCollectionOf(root, x) is null)
-            .SelectMany(translator.Translate)
-            .ToList();
+        var plainAssignments = TranslateValues();
 
         var plainCollections = TranslateCollections(command, root, entities, convention, scope);
 
         var plainWhere = WriteFilter.Translate(command, terminal, scope, nonNegative, diagnostics);
 
         return (plainAssignments, plainCollections, plainWhere, null);
+
+        List<SqlAssignment>? TranslateValues() =>
+            WriteAssignments.Translate(
+                command,
+                terminal,
+                [.. command.Assignments.Where(x => TableCollectionOf(root, x) is null)],
+                scope,
+                translator,
+                nonNegative,
+                diagnostics
+            );
     }
 
     private static TranslatedUpdateSelection? TranslateUpdateSelection(

@@ -28,6 +28,21 @@ internal static class SqlInspect
     /// <summary>Whether <paramref name="expr"/> contains a scalar or existence subquery.</summary>
     public static bool ContainsSubquery(SqlExpr expr) => Any(expr, IsSubqueryNode);
 
+    /// <summary>Whether what is computed for <paramref name="value"/> contains such a subquery (112).</summary>
+    public static bool ContainsSubquery(SqlValue value) =>
+        value switch
+        {
+            ComputedValue x => ContainsSubquery(x.Expr),
+            SharedPartValue x => ContainsSubquery(x.Value)
+                || x.Tests.Any(t => ContainsSubquery(t.Claimed) || ContainsSubquery(t.Held)),
+            ParamValue or FilledValue => false,
+            // It reads its own table in a query.
+            NextPositionValue => true,
+            _ => throw new System.NotSupportedException(
+                $"Unsupported value for a subquery: {value.GetType().Name}"
+            ),
+        };
+
     /// <summary>
     /// Whether <paramref name="expr"/> contains a dialect-neutral subquery that reads an aggregate over
     /// <paramref name="groupAlias"/> (087).

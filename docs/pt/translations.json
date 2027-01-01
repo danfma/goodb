@@ -32,8 +32,8 @@
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
-    "source": "affbf57bb6e80464834153d98c22e2b483e9cdaea8c0df82f846b1abf3a8a587",
-    "code": "434f5de4426131fe023b88dadf0bacf3a38ae06f9d142533033dc33fef3f1ed5"
+    "source": "c331be2c9f7bffbceda9261697197d08c63c87050c7e22d8ec71badd173b4143",
+    "code": "a94384912e7ce4075e46818e993170dd0d005daf83a0c11606a834c947d40c13"
   },
   "guides/naming-and-generated-code.md": {
     "source": "e70401ddafde8d9c751ff15f00e427f5aea82c5525c2459a1ae95c149c910091",
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "50d535e858e18cc683b88fb715b223ee603a7601c28a89526b5b7f21113817da",
+    "source": "2d4f0ad04eed0c0279dadac42bd447343a1046c4ba3c6d8ecbcb1fd78592f8d5",
     "code": "e014dab9737bf10c299d335b556338ef259ef82b5328c5b1415ae4d9d13e5e30"
   },
   "guides/testing.md": {
