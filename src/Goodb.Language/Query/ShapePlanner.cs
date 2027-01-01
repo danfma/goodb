@@ -1040,20 +1040,27 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var mayBeAbsent = owner.MayBeAbsent || !reference.IsRequired;
         var held = HeldBy(owner, reference);
         var readsRowAlone = held.Holds(node.Children, target, Entities);
+        var joined = owner.Key is null ? scope.Following(owner.Alias, reference.Name) : null;
 
-        var child = readsRowAlone
-            ? owner with
-            {
-                Entity = target,
-                IsRoot = false,
-                MayBeAbsent = mayBeAbsent,
-                Path = path,
-                Collection = null,
-                Key = held,
-            }
+        var child =
+            readsRowAlone
+                ? owner with
+                {
+                    Entity = target,
+                    IsRoot = false,
+                    MayBeAbsent = mayBeAbsent,
+                    Path = path,
+                    Collection = null,
+                    Key = held,
+                }
+            : joined is not null
+                ? new Owner(target, joined.SqlAlias, IsRoot: false, joined.IsOptional)
+                {
+                    Path = path,
+                }
             : new Owner(target, alias, IsRoot: false, mayBeAbsent) { Path = path };
 
-        if (!readsRowAlone)
+        if (!readsRowAlone && joined is null)
         {
             var join = ReferenceJoin.Create(
                 Entities.ColumnsOf(owner.Entity, reference, Convention),

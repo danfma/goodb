@@ -313,6 +313,13 @@ internal static class GoodbCompletions
             return EachItems.After(path, receiver, kind, types, subject);
         }
 
+        if (expected.IsOfJoin)
+        {
+            return receiver is ReceiverType.OfRow joined
+                ? MemberItems.Joined(joined.Entity, subject)
+                : [];
+        }
+
         // Only what leads to a collection of rows is on the way to a source.
         return !expected.IsOfSource
                 ? UnitItems.WithoutOtherTime(

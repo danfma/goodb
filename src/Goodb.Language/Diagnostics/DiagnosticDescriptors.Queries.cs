@@ -501,4 +501,14 @@ internal static partial class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM711 — an <c>on</c> that says again what a reference or a collection says (120).</summary>
+    public static readonly DiagnosticDescriptor RepeatedRelation = new(
+        id: "ORM711",
+        title: "'on' that says a relation again",
+        messageFormat: "Query '{0}': '{1}' already says how the two are joined; write '{2}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

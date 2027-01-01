@@ -429,6 +429,58 @@ The `on` condition compares a member of the joined row with names read before it
 members are read with `?.` (`ORM141`), and `?.` is written nowhere else (`ORM142`). `where p is null` keeps the rows without a
 match. Its collections are written the same way, as in `(from l in p?.lines select l.id)`, and are empty where there is no row. Select the members of a joined row; the row as a whole is not selected.
 
+A `join` follows a reference or a collection of a row before it, and needs no `on`: the reference already says how the two are joined.
+
+<!-- example:goql
+entity Owner {
+  id: Int @primary;
+  name: String;
+}
+
+entity Job {
+  id: Int @primary;
+  title: String;
+  owner: Owner;
+  backup: Owner?;
+  steps: Bag<Step>;
+}
+
+entity Step {
+  id: Int @primary;
+  job: Job;
+  minutes: Int;
+}
+-->
+```goql
+query jobs_of(name: String) {
+  from j in Job
+  join o in j.owner
+  where o.name == name
+  order by j.id
+  select { j.title; owner = o.name }
+}
+
+query long_steps() {
+  from j in Job
+  left join s in j.steps on s.minutes > 60
+  order by j.id
+  select { j.title; minutes = s?.minutes }
+}
+```
+
+```sql
+FROM "job" "j" INNER JOIN "owner" "o" ON "j"."owner_id" = "o"."id"
+FROM "job" "j" LEFT JOIN "step" "s" ON "s"."job_id" = "j"."id" AND "s"."minutes" > $1
+```
+
+- The path begins at a row that is read before it, and may go through references, as in `join c in j.owner.company`. It is written with `.`, also after
+  the alias of a `left join`. A key of several members is joined whole.
+- `join` leaves out the rows that have no such row, as where an optional reference is empty. `left join` keeps them.
+- `on` is for what the relation does not say. An `on` that says it again is an error, which shows the path to write (`ORM711`).
+- After `join o in j.owner`, `j.owner` is the row of `o`, and the table is joined once: `j.owner.name` and `select j { owner: { name } }` read it too. After a `left join`
+  with an `on`, or of a reference that is not optional, the two may differ, and the table is joined twice.
+- A collection of values, one with `table:`, and a collection named by a `let` are not followed (`ORM140`).
+
 Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
 as the source of the outer query. A mutation reads no collection (`ORM140`, or `ORM065` for one named alone); `let` and `join` are syntax errors there (`ORM001`),
 as is every form of this section in a `check`.
@@ -773,7 +825,7 @@ query sales_by_shop(since: Date) {
 
 query weighted_by_shop() {
   from o in Order
-  join c in Currency on c.code == o.currency.code
+  join c in o.currency
   let net = o.total * c.rate
   group { o.total; c.rate; net } by shop = o.shop.name into g
   order by g.shop

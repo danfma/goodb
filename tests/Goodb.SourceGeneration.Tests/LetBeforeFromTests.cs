@@ -165,7 +165,7 @@ public sealed class LetBeforeFromTests
         "\"c\".\"id\" IS NULL OR TRUE"
     )]
     [Arguments(
-        "query q() { from c in Customer join s in Sale on s.customer.id == c.id select { c.id; rows = (let v = new_id() from o in c.sales select { o.id; v }) } }",
+        "query q() { from c in Customer join s in c.sales select { c.id; rows = (let v = new_id() from o in c.sales select { o.id; v }) } }",
         "\"c\".\"id\" IS NULL OR \"s\".\"id\" IS NULL OR TRUE"
     )]
     public async Task In_parentheses_a_call_is_made_for_each_row_around_them(
@@ -276,7 +276,7 @@ public sealed class LetBeforeFromTests
         "written after that 'from'"
     )]
     [Arguments(
-        "let x = c.id; from s in Sale join c in Customer on c.id == s.customer.id select { s.id; x }",
+        "let x = c.id; from s in Sale join c in s.customer select { s.id; x }",
         "ORM022",
         "c",
         "written after that 'from'"

@@ -280,7 +280,7 @@ internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expect
     /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
     public bool IsAggregate { get; init; }
 
-    /// <summary>Whether it is what <c>join</c> takes, which is an entity and no query.</summary>
+    /// <summary>Whether it is what <c>join</c> takes: an entity, or a path that begins at a row (120), and no query.</summary>
     public bool IsJoined { get; init; }
 }
 
@@ -289,6 +289,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 {
     /// <summary>Whether it is on the way to the collection that a query reads.</summary>
     public bool IsOfSource { get; init; }
+
+    /// <summary>Whether it is on the way to the reference or the collection that a <c>join</c> follows (120).</summary>
+    public bool IsOfJoin { get; init; }
 
     /// <summary>The other side of the comparison that the member is one side of, as far as it is written.</summary>
     public Expression? ComparedWith { get; init; }

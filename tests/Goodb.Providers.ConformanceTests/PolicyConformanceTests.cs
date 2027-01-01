@@ -218,6 +218,53 @@ public sealed class PolicyConformanceTests
     }
 
     [Test]
+    public async Task A_join_along_a_path_sees_what_the_policies_let_through()
+    {
+        await using var school = await SeededAsync();
+
+        await using (var high = await school.OpenAsync(North, clearance: 3))
+        {
+            await high.IsolatedAddClue(1, secret: 1, hint: 2);
+            await high.IsolatedAddClue(2, secret: 2, hint: 1);
+            await high.IsolatedAddClue(3, secret: 1, hint: null);
+        }
+
+        await using (var low = await school.OpenAsync(North, clearance: 1))
+        {
+            await Assert
+                .That(await low.IsolatedCluesJoined())
+                .IsEquivalentTo([
+                    new IsolatedCluesJoinedResult(1, "open", "open"),
+                    new IsolatedCluesJoinedResult(3, "open", "open"),
+                ]);
+
+            await Assert
+                .That(await low.IsolatedCluesLeft())
+                .IsEquivalentTo([
+                    new IsolatedCluesLeftResult(1, "open"),
+                    new IsolatedCluesLeftResult(2, null),
+                    new IsolatedCluesLeftResult(3, "open"),
+                ]);
+
+            await Assert
+                .That(await low.IsolatedHintsLeft())
+                .IsEquivalentTo([
+                    new IsolatedHintsLeftResult(1, null, null),
+                    new IsolatedHintsLeftResult(2, "open", "open"),
+                    new IsolatedHintsLeftResult(3, null, null),
+                ]);
+        }
+
+        await using var south = await school.OpenAsync(South, clearance: 3);
+
+        await Assert.That(await south.IsolatedCluesLeft()).IsEmpty();
+
+        await Assert
+            .That(await south.IsolatedMarksOfPupils())
+            .IsEquivalentTo([new IsolatedMarksOfPupilsResult(101, "pupil 101", "lesson 101")]);
+    }
+
+    [Test]
     public async Task A_second_policy_narrows_the_first()
     {
         await using var school = await SeededAsync();

@@ -61,7 +61,7 @@ FROM "order" "o" LEFT JOIN "order_line" "l" ON "l"."order_id" = "o"."id" AND "l"
 
 - **FR-016**: The reference is on the left of `=`, as where a path is followed, and the element of a collection is. A hand-written
   `on o.id == j.owner.id` gave the two sides the other way round. Nothing else of a converted query changes, save for a `JOIN` that is no
-  longer made twice. A view that is converted has another text, so `migration create` writes an `alter view` for it where the sides change.
+  longer made twice. A view that is converted has another text, so `migration create` writes an `alter view` for it.
 
 ## Conversion
 

@@ -84,7 +84,7 @@ public sealed class CompletionGroupByTests
         var items = Asked
             .At(
                 Schema
-                    + "query q() { from o in Order join c in Currency on c.code == o.currency.code "
+                    + "query q() { from o in Order join c in o.currency "
                     + "let net = o.total * c.rate; "
                     + "group { o.total; c.rate; net } by o.shop into g "
                     + "select { g.shop; s = sum(from x in g select x.|) } }"

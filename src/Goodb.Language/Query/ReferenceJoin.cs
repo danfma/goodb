@@ -28,13 +28,21 @@ internal static class ReferenceJoin
         new(
             new TableSource(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
-            KeyMatch.Equal(
-                columns.Select(x =>
-                    (
-                        (SqlExpr)new ColumnExpr(ownerAlias, x.Column, x.Stored),
-                        (SqlExpr)new ColumnExpr(alias, x.Referenced, x.Stored),
-                        x.Stored.Value
-                    )
+            Condition(columns, ownerAlias, alias)
+        );
+
+    /// <summary>What ties the target, under <paramref name="alias"/>, to the row of its owner.</summary>
+    public static SqlExpr Condition(
+        IReadOnlyList<ReferenceColumn> columns,
+        string ownerAlias,
+        string alias
+    ) =>
+        KeyMatch.Equal(
+            columns.Select(x =>
+                (
+                    (SqlExpr)new ColumnExpr(ownerAlias, x.Column, x.Stored),
+                    (SqlExpr)new ColumnExpr(alias, x.Referenced, x.Stored),
+                    x.Stored.Value
                 )
             )
         );

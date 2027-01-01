@@ -174,3 +174,50 @@ create @materialized view sales.ShopRevenue {
           (argument
             (expression
               (identifier))))))))
+
+==================
+The query of a view that joins along a reference
+==================
+
+module shop
+
+create view SaleLine {
+  from s in Sale
+  join h in s.shop
+  select { s.id; h.name }
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (declare_view
+    (entity_name
+      (identifier))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (qualified_identifier
+          (identifier)
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))

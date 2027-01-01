@@ -94,6 +94,44 @@ public sealed class CompletionPlaceTests
             "Line",
             "String"
         );
+        // Feature 120: a 'join' follows a reference or a collection of a row before it, and no value.
+        yield return (
+            "query q() { from o in Order join l in ~ select o }",
+            "Line",
+            "Line,o.lines,o.buyer",
+            "o.total,String"
+        );
+        yield return (
+            "query q() { from o in Order join l in o.~ select o }",
+            "lines",
+            "lines,buyer",
+            "total,id"
+        );
+        yield return (
+            "query q() { from o in Order left join c in o.lines join x in c.~ select o }",
+            "order",
+            "order",
+            "quantity,id"
+        );
+        yield return (
+            "query q() { from o in Order join c in o.buyer where c.~ select o }",
+            "name",
+            "name",
+            "total"
+        );
+        yield return (
+            "query q() { from o in Order join l in o.lines where l.~ select o }",
+            "order",
+            "order",
+            "total"
+        );
+        yield return (
+            "query q() { from o in Order join l in o.lines ~ }",
+            "on",
+            "on,where,select",
+            "in"
+        );
+        yield return ("query q() { from o in Order join l in Line ~ }", "on", "on", "where");
         // Feature 070: the commands of a mutation and the block 'atomic'.
         yield return (
             "mutation m() { ~ }",

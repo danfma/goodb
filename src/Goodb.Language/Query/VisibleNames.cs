@@ -36,6 +36,10 @@ internal sealed record VisibleNames(
     /// </summary>
     public ImmutableHashSet<string> Shown { get; init; } = ImmutableHashSet<string>.Empty;
 
+    /// <summary>The row of a <c>join</c> that each reference of a row leads to, by the alias of its owner (120).</summary>
+    public ImmutableDictionary<ReferenceOfRow, RowSymbol> Followed { get; init; } =
+        ImmutableDictionary<ReferenceOfRow, RowSymbol>.Empty;
+
     public static VisibleNames Empty { get; } = new(NoRows, NoLets, NoGroups, NoGroupShapes);
 
     public static VisibleNames Of(RowSymbol root) =>
@@ -50,6 +54,14 @@ internal sealed record VisibleNames(
         GroupShapes.TryGetValue(name, out var row) ? row : null;
 
     public VisibleNames With(RowSymbol row) => this with { Rows = Rows.SetItem(row.Name, row) };
+
+    public VisibleNames WithFollowed(ReferenceOfRow reference, RowSymbol row) =>
+        Followed.ContainsKey(reference)
+            ? this
+            : this with
+            {
+                Followed = Followed.Add(reference, row),
+            };
 
     public VisibleNames With(string name, LetSymbol let) =>
         this with
@@ -69,3 +81,6 @@ internal sealed record VisibleNames(
             GroupShapes = GroupShapes.SetItem(row.Name, row),
         };
 }
+
+/// <summary>A reference of the row under an alias of the statement.</summary>
+internal readonly record struct ReferenceOfRow(string OwnerAlias, string Reference);

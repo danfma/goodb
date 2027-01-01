@@ -54,6 +54,7 @@ entity Secret extending TenantOwned {
   text: String
 
   rules {
+    unique(tenant_id, id)
     postgres::policy(level <= session.clearance)
   }
 }
@@ -141,6 +142,12 @@ stream query isolated_report() {
   from p in Pupil
   order by p.id
   select p { name; marks: { id; grade; lesson: { title } } }
+}
+# What a reference leads to may be a row that the session does not see (120).
+entity Clue extending TenantOwned {
+  id: Int @primary
+  secret: Secret by (tenant_id shared, id)
+  hint: Secret? by (tenant_id shared, id)
 }
 
 stream query isolated_marks() {
@@ -991,4 +998,40 @@ mutation reach_note_parcels(note: String) {
 
 mutation reach_drop_parcels() {
   delete Parcel p where p.id > 0 returning p.crate.tenant_id
+}
+
+mutation isolated_add_clue(id: Int, secret: Int, hint: Int?) {
+  insert Clue c {
+    c.id = id
+    c.secret.id = secret
+    c.hint.id = hint
+  }
+}
+
+query isolated_clues_joined() {
+  from c in Clue
+  join s in c.secret
+  order by c.id
+  select { c.id; s.text; same = c.secret.text }
+}
+
+query isolated_clues_left() {
+  from c in Clue
+  left join s in c.secret
+  order by c.id
+  select { c.id; s?.text }
+}
+
+query isolated_hints_left() {
+  from c in Clue
+  left join h in c.hint
+  order by c.id
+  select { c.id; h?.text; same = c.hint.text }
+}
+
+query isolated_marks_of_pupils() {
+  from p in Pupil
+  join m in p.marks
+  order by m.id
+  select { m.id; p.name; lesson = m.lesson.title }
 }

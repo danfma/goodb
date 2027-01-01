@@ -225,9 +225,10 @@
   (#match? @type "^[A-Z]"))
 ((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
   (#match? @type "^[A-Z]"))
-(join_clause "in" . (identifier) @type)
-(join_clause "." . (identifier) @type)
-(join_clause module: (identifier) @property)
+(join_clause "in" . (qualified_identifier . (identifier) @type .))
+; 'in module.Entity' and 'in row.reference' (120) are told apart in the same way.
+((join_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
 (shape_field . (expression (identifier) @property) .)
 (shape_field member: (qualified_identifier (identifier) @property))
 (shape_field name: (identifier) @property)

@@ -65,7 +65,7 @@ public sealed class TypedKeyFeatureTests
         "query q(owner: User) { from f in Folder where any(from d in f.documents where d.owner == owner) select f }"
     )]
     [Arguments(
-        "query q(owner: User) { from f in Folder join d in Document on d.folder.id == f.id && d.owner == owner select f }"
+        "query q(owner: User) { from f in Folder join d in f.documents on d.owner == owner select f }"
     )]
     [Arguments(
         "query q(owner: User) { from f in Folder left join d in Document on d.owner == owner select { id = f.id; title = d?.title } }"

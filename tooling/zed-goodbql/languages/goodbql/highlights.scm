@@ -227,9 +227,10 @@
 ; 'in module.Entity' and 'in row.collection' are written alike: an entity starts with a capital letter.
 ((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
   (#match? @type "^[A-Z]"))
-(join_clause "in" . (identifier) @type)
-(join_clause "." . (identifier) @type)
-(join_clause module: (identifier) @property)
+(join_clause "in" . (qualified_identifier . (identifier) @type .))
+; 'in module.Entity' and 'in row.reference' (120) are told apart in the same way.
+((join_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
 (insert_statement "insert" . (identifier) @type)
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)

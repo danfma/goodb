@@ -95,6 +95,13 @@ internal static class MemberItems
         CompletionSubject subject
     ) => Of(entity.Model.References.Where(x => LeadsToCollection(entity, x, subject)), subject);
 
+    /// <summary>The references and the collections of an entity that a <c>join</c> follows (120).</summary>
+    public static IEnumerable<Completion> Joined(CatalogEntity entity, CompletionSubject subject) =>
+        Of(
+            entity.Model.References.Where(x => x is { Storage: null, CollectionTable: null }),
+            subject
+        );
+
     private static bool LeadsToCollection(
         CatalogEntity owner,
         ReferenceModel reference,

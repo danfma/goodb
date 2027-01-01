@@ -127,17 +127,15 @@ public sealed class OneRowTests
         "from b in Book group b by b.year into g order by g.year take 1 select one { g.year; n = count(g) }"
     )]
     [Arguments(
-        "from b in Book order by b.id take 1 join a in Author on a.id == b.author.id select one { b.id; a.name }"
+        "from b in Book order by b.id take 1 join a in b.author select one { b.id; a.name }"
     )]
     // Joins that find one row at most.
+    [Arguments("from b in Book join a in b.author where b.id == order select one { b.id; a.name }")]
     [Arguments(
-        "from b in Book join a in Author on a.id == b.author.id where b.id == order select one { b.id; a.name }"
+        "from b in Book left join a in b.author where b.id == order select one { b.id; a?.name }"
     )]
     [Arguments(
-        "from b in Book left join a in Author on a.id == b.author.id where b.id == order select one { b.id; a?.name }"
-    )]
-    [Arguments(
-        "from a in Author join b in Book on b.author.id == a.id && b.year == year where a.id == id select one { b.id; a.name }"
+        "from a in Author join b in a.books on b.year == year where a.id == id select one { b.id; a.name }"
     )]
     [Arguments(
         "from n in Note join b in Book on b.id == n.id where b.id == order select one { n.text; b.title }"
@@ -319,27 +317,27 @@ public sealed class OneRowTests
         "compare a key"
     )]
     [Arguments(
-        "from a in Author join b in Book on b.author.id == a.id where a.id == id select one { b.id; a.name }",
+        "from a in Author join b in a.books where a.id == id select one { b.id; a.name }",
         "rows of 'Book'",
         "in the 'on' of 'b'"
     )]
     [Arguments(
-        "from a in Author left join b in Book on b.author.id == a.id where a.id == id select one { b?.id; a.name }",
+        "from a in Author left join b in a.books where a.id == id select one { b?.id; a.name }",
         "rows of 'Book'",
         "in the 'on' of 'b'"
     )]
     [Arguments(
-        "from b in Book left join a in Author on a.id == b.author.id && b.id == order select one { b.id; a?.name }",
+        "from b in Book left join a in b.author on b.id == order select one { b.id; a?.name }",
         "rows of 'Book'",
         "compare a key"
     )]
     [Arguments(
-        "from b in Book join a in Author on a.id == b.author.id select one { b.id; a.name }",
+        "from b in Book join a in b.author select one { b.id; a.name }",
         "rows of 'Book'",
         "compare a key"
     )]
     [Arguments(
-        "from a in Author order by a.born take 1 join b in Book on b.author.id == a.id select one { b.id; a.name }",
+        "from a in Author order by a.born take 1 join b in a.books select one { b.id; a.name }",
         "rows of 'Book'",
         "in the 'on' of 'b'"
     )]

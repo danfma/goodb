@@ -80,7 +80,7 @@ stream query orders_before_now() {
 
 stream query latest_clock_of_orders() {
   from c in Customer
-  join o in Order on o.customer.id == c.id && now() > "2000-01-01T00:00:00Z"
+  join o in c.orders on now() > "2000-01-01T00:00:00Z"
   order by c.id, o.id
   select {
     c.id
@@ -377,7 +377,7 @@ stream query unpriced() {
 
 stream query spent_on_priced(take: Int) {
   from c in Customer
-  join o in Order on o.customer.id == c.id
+  join o in c.orders
   left join p in Product on p.code == o.code
   let price = p?.price ?? 0
   where price > 1
@@ -405,7 +405,7 @@ stream query guarded_after_a_nested_where(least: Int? = null) {
 
 stream query named_like_references(minimum: Decimal) {
   from o in Order
-  join customer in Customer on customer.id == o.customer.id
+  join customer in o.customer
   where customer.limit >= minimum && o.customer.name == customer.name
   order by o.id
   select { id = o.id; a = customer.name; b = o.customer.name; others = count(customer.orders) }
@@ -440,7 +440,7 @@ stream query any_of_a_page(take: Int) {
 
 stream query join_then_children(take: Int) {
   from o in Order
-  join c in Customer on c.id == o.customer.id
+  join c in o.customer
   let owner = c.name
   let n = count(c.orders)
   order by n, owner, o.id

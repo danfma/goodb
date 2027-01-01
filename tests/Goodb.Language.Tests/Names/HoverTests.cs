@@ -544,7 +544,7 @@ public sealed class HoverTests
             module shop
             query q() {
                 from o in Order
-                join c in Customer on c.id == o.buyer.id
+                join c in o.buyer
                 order by o.id
                 lock c to delete skip locked lock o to delete skip locked
                 select o
@@ -553,6 +553,29 @@ public sealed class HoverTests
 
         await Assert.That(HoverOn(units, "c to delete").Type).IsEqualTo("Customer");
         await Assert.That(HoverOn(units, "o to delete").Declaration).IsEqualTo("o in Order");
+    }
+
+    [Test]
+    public async Task A_row_that_a_join_reaches_by_a_path_shows_its_entity()
+    {
+        const string units = """
+            module shop
+            query q() {
+                from o in Order
+                left join c in o.buyer on c.email != "a"
+                select { o.id; c?.email }
+            }
+            """;
+
+        var row = HoverOn(units, "c?.email");
+        var start = HoverOn(units, "o.buyer on");
+        var reference = HoverOn(units, "o.buyer on", 0, "buyer");
+
+        await Assert.That(row.Type).IsEqualTo("Customer");
+        await Assert.That(row.Declaration).IsEqualTo("left join c in o.buyer on c.email != \"a\"");
+        await Assert.That(start.Type).IsEqualTo("Order");
+        await Assert.That(reference.Kind).IsEqualTo(NameKind.Member);
+        await Assert.That(reference.Declaration).IsEqualTo("buyer: Customer");
     }
 
     [Test]

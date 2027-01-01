@@ -27,7 +27,7 @@ public sealed class RowLockEmitTests
     public async Task Locks_that_differ_in_the_row_alone_are_one_clause_after_the_page()
     {
         var generated = Generated(
-            "from a in Article join w in Author on w.id == a.writer.id order by a.title take 2 lock w to delete lock a to delete select a"
+            "from a in Article join w in a.writer order by a.title take 2 lock w to delete lock a to delete select a"
         );
 
         await Assert.That(generated).Contains("LIMIT 2 FOR UPDATE OF \"w\", \"a\"\n");
@@ -65,6 +65,22 @@ public sealed class RowLockEmitTests
 
         await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
         await Assert.That(generated).Contains("FOR KEY SHARE OF \"writer\"");
+    }
+
+    // A reference that a 'join' follows leads to the row of that 'join' (120).
+    [Test]
+    [Arguments("lock a.writer to keep select { a.id; w.name; same = a.writer.name }")]
+    [Arguments("lock w to keep select { a.id; w.name; same = a.writer.name }")]
+    [Arguments("lock a.writer to keep select a { id; writer: { name } }")]
+    [Arguments(
+        "where a.writer.name == \"x\" order by a.writer.name take 1 lock a.writer to keep select a { id; writer: { name }; tags: { id } }"
+    )]
+    public async Task The_path_that_a_join_follows_is_locked_as_the_row_of_the_join(string body)
+    {
+        var generated = Generated("from a in Article join w in a.writer " + body);
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR KEY SHARE OF \"w\"");
     }
 
     [Test]

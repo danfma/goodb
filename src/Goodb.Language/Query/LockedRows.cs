@@ -8,8 +8,7 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
 /// Tells whether two aliases of a query are one row, whatever the data: two joins that are held to one key of one row, as
-/// that of <c>join o in Owner on o.id == j.owner.id</c> and the one that the path <c>j.owner</c> makes, or one held to the
-/// key of the other (121).
+/// those of <c>join o in j.owner</c> and <c>join p in j.owner</c>, or one held to the key of the other (121).
 /// </summary>
 internal sealed class LockedRows(
     UnitScope scope,

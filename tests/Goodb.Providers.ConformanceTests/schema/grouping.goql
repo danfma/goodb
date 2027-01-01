@@ -468,7 +468,7 @@ query deliveries_by_shop() {
 # Shape of two aliases and a pre-group let.
 query weighted_by_shop() {
   from s in Sale
-  join c in Currency on c.code == s.currency.code
+  join c in s.currency
   let net = s.total * s.quantity
   group { s.total; c.rate; net } by shop = s.shop.name into g
   order by g.shop

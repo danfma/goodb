@@ -29,8 +29,8 @@ query search(statuses: List<String>, size: Int, text: String? = null, offset: In
 # Joins: of a related row, and of one that may not be there.
 query ordered_books(country: String) {
   from o in Order
-  join b in Book on b.id == o.book.id
-  left join r in Review on r.book.id == b.id
+  join b in o.book
+  left join r in b.reviews
   let stars = r?.rating ?? 0
   where starts_with(o.customer.name, "A") && b.author.country == country
   order by o.placed_at, stars descending

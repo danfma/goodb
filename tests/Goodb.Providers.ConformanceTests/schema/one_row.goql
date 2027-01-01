@@ -64,7 +64,7 @@ query badge_by_email(email: String) {
 
 query order_of_day(member: Member, day: Int) {
   from o in Order
-  join m in Member on m.id == o.member.id
+  join m in o.member
   where o.member == member && o.day == day
   select one { o.id; who = m.name }
 }

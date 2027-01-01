@@ -34,7 +34,7 @@ public sealed class RepeatedSelectNameTests
         ),
         (
             "nested with a join",
-            "query q() { from c in Customer select { c.id; list = (from o in Order join l in Line on l.order.id == o.id where o.customer.id == c.id select { $ }) } }",
+            "query q() { from c in Customer select { c.id; list = (from o in Order join l in o.lines where o.customer.id == c.id select { $ }) } }",
             "ORM028"
         ),
         (

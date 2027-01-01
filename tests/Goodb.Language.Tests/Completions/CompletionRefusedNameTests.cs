@@ -135,11 +135,7 @@ public sealed class CompletionRefusedNameTests
     [Arguments(Named + "from r in a join s in | on s.id == r.id select { r.id } }", "b", "ORM140")]
     // The result of a query is its row.
     [Arguments("query q() { from s in Sale let t = s.amount select | }", "t", "ORM022")]
-    [Arguments(
-        "query q() { from s in Sale join h in Shop on h.id == s.shop.id select | }",
-        "h",
-        "ORM022"
-    )]
+    [Arguments("query q() { from s in Sale join h in s.shop select | }", "h", "ORM022")]
     // What is looked for is of the type of what is looked in.
     [Arguments(
         "query q(n: Int) { from s in Sale where contains(s.code, |) select s }",

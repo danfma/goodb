@@ -18,6 +18,7 @@ internal sealed class ClausePlanner(
 )
 {
     private readonly GroupPlanner _groups = new(scope, context);
+    private readonly JoinPlanner _joins = new(scope, context, stages);
     private bool _isOrdered = stages.HasOrder;
     private bool _isReportedUnordered;
 
@@ -89,7 +90,7 @@ internal sealed class ClausePlanner(
                 Let(x);
                 break;
             case JoinClause x:
-                Join(x);
+                _joins.Read(x);
                 break;
             case GroupClause x:
                 Group(x);
@@ -434,84 +435,6 @@ internal sealed class ClausePlanner(
     private ComputedValues Computed => new(scope, context, stages, RowAlias, Source);
 
     private string? RowAlias => Source is null ? null : RootAlias;
-
-    private void Join(JoinClause clause)
-    {
-        if (context.Entity(clause.Entity.Text, clause.Entity.Location) is not { } entity)
-        {
-            return;
-        }
-
-        var alias = context.Alias(clause.Alias, scope.Aliases);
-        var row = new RowSymbol(clause.Alias, alias, entity) { Declaration = clause.Location };
-        scope.Declare(row);
-
-        var joins = new List<SqlJoin>();
-        scope.Joins = joins;
-        var errorsBefore = context.Errors;
-
-        // A query in the condition is computed for each pair of rows.
-        stages.Current.JoinedKeys.AddRange(RowKey.Of(entity, alias, context));
-        var on = new PredicateTranslator(scope).Condition(clause.On);
-
-        // Later clauses and the result may find no row.
-        scope.Declare(row with { IsOptional = clause.IsLeft });
-
-        if (on is null || context.Errors > errorsBefore)
-        {
-            return;
-        }
-
-        CheckCondition(clause);
-
-        // The reference of the joined row would have to be joined before the row is.
-        if (joins.Any(x => SqlRewriter.Reads(x.On).Contains(alias)))
-        {
-            scope.Report(
-                DiagnosticDescriptors.UnsupportedForm,
-                clause.On.Location,
-                $"'on' does not follow a reference of '{clause.Alias}'; compare a member of it"
-            );
-
-            return;
-        }
-
-        var table = EntityTables.Of(entity.Model, entity.DefaultSchema, context.Convention);
-
-        stages.Current.Steps.AddRange(joins);
-
-        stages.Current.JoinedRows.Add(
-            new ReadRow(alias, entity) { On = on, IsLeft = clause.IsLeft }
-        );
-
-        stages.Current.Steps.Add(
-            new SqlJoin(
-                new TableSource(table, alias),
-                clause.IsLeft ? JoinKind.Left : JoinKind.Inner,
-                on
-            )
-        );
-    }
-
-    private void CheckCondition(JoinClause clause)
-    {
-        var readsJoined = clause
-            .On.DescendantsAndSelf()
-            .OfType<NameExpression>()
-            .Any(x => x.ReadsMemberOf(clause.Alias));
-
-        if (!readsJoined)
-        {
-            scope.Report(
-                DiagnosticDescriptors.ConditionWithoutMember,
-                clause.On.Location,
-                context.Query.Name,
-                clause.Alias,
-                clause.OnText,
-                $"{clause.Alias}.id == …"
-            );
-        }
-    }
 
     private SqlLimit? Limit(PageBound bound, string keyword)
     {

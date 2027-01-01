@@ -81,7 +81,7 @@ stream query filtered_collections(since: Date? = null, least: Int? = null, skipp
 
 stream query filtered_join(since: Date? = null, coded: String? = null) {
   from c in Customer
-  join o in Order on o.customer.id == c.id && any(
+  join o in c.orders on any(
     from x in c.orders
     where x.day >= since when since
     where x.code == coded when coded
@@ -222,7 +222,7 @@ stream query either_inside(quantity: Int, size: Int, coded: String? = null, sinc
 # What joins the rows is no part of a filter.
 stream query either_beside_a_join(coded: String? = null, name: String? = null) {
   from c in Customer
-  join o in Order on o.customer.id == c.id
+  join o in c.orders
   where o.code == coded when coded
   or where c.name == name when name
   order by o.id

@@ -358,7 +358,8 @@ query unreserved_group_and_by() {
     (query_statement
       (join_clause
         (identifier)
-        (identifier)
+        (qualified_identifier
+          (identifier))
         (expression
           (binary_expression
             (expression

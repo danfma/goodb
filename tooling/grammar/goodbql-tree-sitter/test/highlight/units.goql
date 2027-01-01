@@ -76,6 +76,18 @@ group users {
   }
 }
 
+query followed() {
+  from a in Article
+  join w in a.writer
+#      ^ variable
+#           ^ variable
+#             ^ property
+  left join p in shop.Person on p.id == a.id
+#                ^ property
+#                     ^ type
+  select a { title }
+}
+
 query members(minimum: Int) {
   from a in Article
   join w in Writer on a.writer_id == w.id

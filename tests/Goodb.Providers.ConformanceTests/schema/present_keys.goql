@@ -132,14 +132,14 @@ query since_if(since: DateTime? = null) {
 
 query shops_with_since(since: DateTime) {
   from s in Shop
-  left join i in Item on i.shop.id == s.id && i.published_at >= since
+  left join i in s.items on i.published_at >= since
   order by i?.published_at descending, s.id, i?.id
   select { s.id; item = i?.id }
 }
 
 query shops_with_published() {
   from s in Shop
-  left join i in Item on i.shop.id == s.id
+  left join i in s.items
   where i?.published_at is not null
   order by i?.published_at descending, s.id, i?.id
   select { s.id; item = i?.id }

@@ -46,7 +46,7 @@ view BigRevenue {
 
 view SaleLine {
   from s in Sale
-  join h in Shop on s.shop.id == h.id
+  join h in s.shop
   select { s.id; shop_name = h.name; s.amount; s.sold; s.code; s.gift; s.note }
 }
 
@@ -109,7 +109,7 @@ query revenue_lines(from_time: DateTime, code: Uuid) {
 
 query revenue_latest() {
   from l in LatestSale
-  join h in Shop on l.shop.id == h.id
+  join h in l.shop
   order by h.id
   select { l.id; h.name }
 }
@@ -122,7 +122,7 @@ query revenue_shops_with_sales() {
 
 query revenue_open(least: Decimal, code: Uuid) {
   from o in OpenSale
-  join h in Shop on o.shop.id == h.id
+  join h in o.shop
   where o.amount > least && o.code == code && o.gift
   order by o.sold
   select { o.id; shop = o.shop.name; o.amount; o.sold; o.code; o.remark }

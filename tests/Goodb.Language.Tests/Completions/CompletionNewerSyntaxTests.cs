@@ -163,7 +163,8 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book lock b to | select b")]
     [Arguments("from b in Book lock b to delete | select b")]
     [Arguments("from b in Book lock b.| to delete select b")]
-    [Arguments("from b in Book join w in Writer on w.id == b.writer.id lock | to keep select b")]
+    [Arguments("from b in Book join w in b.writer lock | to keep select b")]
+    [Arguments("from c in Chapter join b in c.book lock b.| to keep select c")]
     public async Task What_is_offered_of_a_row_lock_is_accepted(string body)
     {
         var offered = Asked
@@ -188,8 +189,7 @@ public sealed class CompletionNewerSyntaxTests
     public async Task A_row_lock_names_the_rows_that_surely_exist()
     {
         const string Joined =
-            "from b in Book join w in Writer on w.id == b.writer.id "
-            + "left join o in Writer on o.id == b.id ";
+            "from b in Book join w in b.writer " + "left join o in Writer on o.id == b.id ";
 
         var first = Query(Joined + "lock | select b");
         var second = Query(Joined + "lock w to update lock | select b");

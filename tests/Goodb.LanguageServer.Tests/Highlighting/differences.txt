@@ -72,6 +72,7 @@ tests/Goodb.Providers.ConformanceTests/schema/stored_member_rows.goql | g | vari
 tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/joining.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/present_keys.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | g | variable | variable.special

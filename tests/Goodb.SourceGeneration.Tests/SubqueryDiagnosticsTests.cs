@@ -14,7 +14,10 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments("from a in Article traverse a.tags select a", "ORM140")]
     [Arguments("from a in Article from t in a.tags select a", "ORM140")]
     [Arguments("from x in ids select x", "ORM140")]
-    [Arguments("from a in Article join t in a.tags on t.id == a.id select a", "ORM140")]
+    [Arguments(
+        "from a in Article let k = a.tags; join t in k.label on t.id == a.id select a",
+        "ORM140"
+    )]
     [Arguments(
         "from a in Article let k = a.tags; select { n = (from x in k select x.label) }",
         "ORM140"
@@ -344,9 +347,7 @@ public sealed class SubqueryDiagnosticsTests
     [Test]
     [Arguments("from a in Article let n = now(); where a.created < n select { x = n; y = n }")]
     [Arguments("from a in Article select { n = max(from t in a.tags select now()) }")]
-    [Arguments(
-        "from a in Article join t in Tag on t.article.id == a.id && a.created < now() select a"
-    )]
+    [Arguments("from a in Article join t in a.tags on a.created < now() select a")]
     public async Task The_clock_of_the_database_is_read_through_names_and_collections(string body)
     {
         var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");

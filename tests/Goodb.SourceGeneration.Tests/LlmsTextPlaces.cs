@@ -180,7 +180,7 @@ internal static class LlmsTextPlaces
             ] = [SelectOfGroups],
             ["`select { r.rating }` — `r` of a `left join`"] =
             [
-                Units("query q() { from b in Book left join r in Review on r.book.id == b.id $ }"),
+                Units("query q() { from b in Book left join r in b.reviews $ }"),
             ],
             ["`take 5` — without `order by`"] = [OfBooks],
             ["`take 1 per b.author`, `pick 1 per b.author` — without `order by`"] =

@@ -25,7 +25,7 @@ public sealed class CompletionGroupedRowsTests
     private const string Lets = """
         query q() {
             from o in Order
-            join c in Customer on c.id == o.customer.id
+            join c in o.customer
             let doubled = o.total * 2
             let buyer = o.customer
             let whole = o
@@ -75,8 +75,8 @@ public sealed class CompletionGroupedRowsTests
 
     // A row of another source than an entity is a row too, and what is offered is taken with no error at all.
     [Test]
-    [Arguments("from r in Order join c in Customer on c.id == r.customer.id group ", "r")]
-    [Arguments("from r in Order join c in Customer on c.id == r.customer.id group ", "c")]
+    [Arguments("from r in Order join c in r.customer group ", "r")]
+    [Arguments("from r in Order join c in r.customer group ", "c")]
     [Arguments("let q = (from x in Order select { x.id }) from r in q group ", "r")]
     [Arguments("from r in (from x in Order select { x.id }) group ", "r")]
     public async Task An_offered_row_is_taken(string before, string row)

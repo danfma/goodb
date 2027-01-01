@@ -214,18 +214,49 @@ internal sealed record LetClause(string Name, Expression Value, LocationInfo Loc
     public override IEnumerable<Expression> Expressions => [Value];
 }
 
-/// <summary><c>join alias in Entity on condition</c>, or <c>left join</c>.</summary>
+/// <summary>
+/// <c>join alias in Entity on condition</c> or <c>join alias in row.reference</c> (120), or <c>left join</c>.
+/// </summary>
+/// <param name="Alias">The name of the row that is joined.</param>
+/// <param name="Source">The entity alone, or the path that begins at a row.</param>
+/// <param name="IsLeft">Whether a row stays where none is joined to it.</param>
+/// <param name="On">The condition, which only a path may leave out.</param>
+/// <param name="Location">Where the name is.</param>
 internal sealed record JoinClause(
     string Alias,
-    NameSegment Entity,
+    EquatableArray<NameSegment> Source,
     bool IsLeft,
-    Expression On,
-    string OnText,
+    JoinCondition? On,
     LocationInfo Location
 ) : QueryClause
 {
-    public override IEnumerable<Expression> Expressions => [On];
+    /// <summary>The entity that is named, or null where a path is followed.</summary>
+    public NameSegment? Entity => Source.Count == 1 ? Source[0] : null;
+
+    /// <summary>The path to a reference or to a collection, or null where an entity is named.</summary>
+    public NameExpression? Path =>
+        Source.Count > 1 ? new NameExpression(Source, Source[0].Location) : null;
+
+    /// <summary>
+    /// Whether it is of a migration, which a database may have run as it is, so that no other way to write it is asked for.
+    /// </summary>
+    public bool IsOfAMigration { get; init; }
+
+    public override IEnumerable<Expression> Expressions =>
+        new Expression?[] { Path, On?.Condition }.OfType<Expression>();
 }
+
+/// <summary>What follows the <c>on</c> of a <c>join</c>.</summary>
+/// <param name="Condition">The condition.</param>
+/// <param name="Text">Its text.</param>
+/// <param name="Parts">The texts that its outermost <c>&amp;&amp;</c> join, without parentheses around them all.</param>
+/// <param name="Location">All of it.</param>
+internal sealed record JoinCondition(
+    Expression Condition,
+    string Text,
+    EquatableArray<string> Parts,
+    LocationInfo Location
+);
 
 /// <summary><c>order by</c> with its keys.</summary>
 internal sealed record OrderClause(EquatableArray<OrderTerm> Terms) : QueryClause

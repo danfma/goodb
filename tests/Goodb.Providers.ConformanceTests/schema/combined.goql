@@ -423,7 +423,7 @@ query combined_picked() {
 query combined_joined_pick_first() {
   from e in (
     from p in Payment
-    join h in Holder on h.id == p.holder.id
+    join h in p.holder
     order by p.amount descending
     pick 1 per h.id
     select { p.id; h.name }
@@ -435,7 +435,7 @@ query combined_joined_pick_first() {
 query combined_joined_pick_second() {
   from e in (from r in Refund select { r.id; name = r.code }) also (
     from p in Payment
-    join h in Holder on h.id == p.holder.id
+    join h in p.holder
     order by p.amount descending
     pick 1 per h.id
     select { p.id; h.name }
@@ -447,7 +447,7 @@ query combined_joined_pick_second() {
 query combined_joined_after_page() {
   from e in (
     from p in Payment
-    join h in Holder on h.id == p.holder.id
+    join h in p.holder
     order by p.id
     take 2
     where p.id > 1

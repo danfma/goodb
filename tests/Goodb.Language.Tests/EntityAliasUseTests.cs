@@ -39,7 +39,7 @@ public sealed class EntityAliasUseTests
         var body = Units().Queries.Single(x => x.Name == "through_alias").Body;
 
         var source = body.SourceSegments[0];
-        var joined = body.Clauses.OfType<JoinClause>().Single().Entity;
+        var joined = body.Clauses.OfType<JoinClause>().Single().Entity!;
 
         await Assert.That(source.Text).IsEqualTo("Customer");
         await Assert.That(source.AliasName).IsEqualTo("Buyer");

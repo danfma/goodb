@@ -18,9 +18,7 @@ public sealed class ViewTests
     [Arguments("from a in Article select a { title; words }")]
     [Arguments("from a in Article where a.words > 3 && a.title == \"x\" select { a.title }")]
     [Arguments("from a in Article select { a.title; a.writer; a.editor }")]
-    [Arguments(
-        "from a in Article join w in Author on a.writer.id == w.id select { a.title; w.name }"
-    )]
+    [Arguments("from a in Article join w in a.writer select { a.title; w.name }")]
     [Arguments("from a in Article order by a.words take 3 select { a.title }")]
     [Arguments("from a in Article order by a.words pick 1 per a.writer select { a.title }")]
     [Arguments("from a in Article where a.created < now() select { a.title }")]

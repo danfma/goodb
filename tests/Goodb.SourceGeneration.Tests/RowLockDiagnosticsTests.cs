@@ -49,9 +49,7 @@ public sealed class RowLockDiagnosticsTests
     )]
     public async Task The_form_of_before_writes_the_new_lines(string clause, string told)
     {
-        var diagnostics = Diagnose(
-            $"from a in Article join w in Author on w.id == a.writer.id {clause} select a"
-        );
+        var diagnostics = Diagnose($"from a in Article join w in a.writer {clause} select a");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM105 ");
@@ -153,9 +151,9 @@ public sealed class RowLockDiagnosticsTests
             entity Piece { id: Int @primary; title: String; words: Int; writer: Writer; tags: Set<Mark> }
             query q() {
               from a in Piece
-              join w in Writer on (w.id == a.writer.id) && w.name != a.title
-              join v in Writer on v.id == a.writer.id
-              join same in Piece on same.id == a.id
+              join w in a.writer on w.name != a.title
+              join v in a.writer
+              join same in Piece on (same.id == a.id)
               left join e in Writer on e.name == a.title
               let n = a.words
               {{locks}}

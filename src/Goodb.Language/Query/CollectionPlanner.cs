@@ -897,6 +897,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var owner = row.Entity;
         var alias = row.SqlAlias;
+        var from = alias;
         var mayBeAbsent = row.IsOptional;
 
         for (var i = 1; i < segments.Count; i++)
@@ -944,6 +945,16 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 return Elements(reference, segment, owner, alias, target);
             }
 
+            if (scope.Following(alias, reference.Name) is { } joined)
+            {
+                owner = target;
+                alias = joined.SqlAlias;
+                from = alias;
+                mayBeAbsent = joined.IsOptional;
+
+                continue;
+            }
+
             mayBeAbsent |= !reference.IsRequired;
             var next = SourceAlias.Of(
                 segment.Text,
@@ -973,7 +984,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 context.Convention
             );
 
-            if (!scope.TryAddJoin(join, scope.JoinTargetDepth(row.SqlAlias), segment.Location))
+            if (!scope.TryAddJoin(join, scope.JoinTargetDepth(from), segment.Location))
             {
                 return null;
             }
@@ -985,7 +996,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return null;
     }
 
-    private OwnedCollection? Elements(
+    /// <summary>
+    /// The elements of the collection of a row, or null after reporting why they cannot be read.
+    /// </summary>
+    public OwnedCollection? Elements(
         ReferenceModel collection,
         NameSegment segment,
         CatalogEntity owner,

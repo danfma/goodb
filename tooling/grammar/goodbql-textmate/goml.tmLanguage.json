@@ -1756,31 +1756,8 @@
           "include": "#value-receiver"
         },
         {
-          "match": "\\b(join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\s+([A-Za-z_][A-Za-z0-9_]*)(\\.)([A-Za-z_][A-Za-z0-9_]*)",
-          "captures": {
-            "1": {
-              "name": "keyword.control.goodbql"
-            },
-            "2": {
-              "name": "variable.other.goodbql"
-            },
-            "3": {
-              "name": "keyword.control.goodbql"
-            },
-            "4": {
-              "name": "entity.name.namespace.goodbql"
-            },
-            "5": {
-              "name": "punctuation.separator.goodbql"
-            },
-            "6": {
-              "name": "entity.name.type.goodbql"
-            }
-          }
-        },
-        {
-          "comment": "`in module.Entity` and `in row.collection` are written alike: an entity starts with a capital letter (049).",
-          "match": "\\b(from)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\s+([A-Za-z_][A-Za-z0-9_]*)(\\.)([A-Z][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.)",
+          "comment": "`in module.Entity`, `in row.collection` and `in row.reference` (120) are written alike: an entity starts with a capital letter (049).",
+          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\s+([A-Za-z_][A-Za-z0-9_]*)(\\.)([A-Z][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.)",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

@@ -356,3 +356,4 @@ ORM707  | GoodbQL | Error    | 'one' of what may be several rows
 ORM708  | GoodbQL | Error    | 'one' where there is no choice
 ORM709  | GoodbQL | Error    | 'one' that is also a name
 ORM710  | GoodbQL | Error    | Computed member that the database cannot keep
+ORM711  | GoodbQL | Error    | 'on' that says a relation again

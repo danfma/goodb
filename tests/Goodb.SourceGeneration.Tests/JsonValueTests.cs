@@ -72,7 +72,7 @@ public sealed class JsonValueTests
               let doc = n.event.payload
               let parsed_city = doc["customer"]["city"] as String
               join e in Event on n.event.payload["ref_id"] as Int == e.code
-              left join opt in Event on n.parent.id == opt.id
+              left join opt in n.parent
               where parsed_city == city
                 && n.parent.payload["flag"] as Bool is not null
                 && opt?.payload["kind"] as String is not null

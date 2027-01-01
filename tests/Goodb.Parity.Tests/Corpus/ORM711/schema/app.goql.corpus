@@ -1,0 +1,4 @@
+module app
+entity Owner { id: Int @primary; name: String }
+entity Job { id: Int @primary; owner: Owner }
+query q() { from j in Job join o in Owner on o.id == j.owner.id select { j.id; o.name } }

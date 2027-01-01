@@ -2,7 +2,7 @@ module store
 
 stream query spent(take: Int) {
   from c in Customer
-  join o in Order on o.customer.id == c.id
+  join o in c.orders
   left join p in Product on p.code == o.code
   let price = p?.price ?? 0
   where price > 1 && any(from x in c.orders where x.total > price)

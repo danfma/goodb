@@ -231,7 +231,7 @@ query one_source_lines() {
 
 query joined_lines() {
   from t in Till
-  left join l in Line on l.till.id == t.id && l.net > 2
+  left join l in t.lines on l.net > 2
   order by t.id, l?.net, l?.id
   take 5
   select { t.id; line = l?.id; net = l?.net; size = l?.size; of_parent = l?.parent.net }
@@ -494,7 +494,7 @@ query one_source_plain_lines() {
 
 query joined_plain_lines() {
   from t in Till
-  left join l in PlainLine on l.till.id == t.id && l.net > 2
+  left join l in t.plain_lines on l.net > 2
   order by t.id, l?.net, l?.id
   take 5
   select { t.id; line = l?.id; net = l?.net; size = l?.size; of_parent = l?.parent.net }

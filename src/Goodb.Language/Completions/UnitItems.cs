@@ -437,17 +437,17 @@ internal static class UnitItems
 
         var sources = entities.Concat(aliases);
 
-        if (expected.IsJoined)
-        {
-            return sources;
-        }
-
-        if (!expected.IsNested)
+        if (!expected.IsNested && !expected.IsJoined)
         {
             return sources.Concat(queries);
         }
 
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (expected.IsJoined)
+        {
+            return sources.Concat(JoinedOfRows(expected.Scope, types, subject));
+        }
 
         var rowCollections = CollectionsOfRows(
             expected.Scope,
@@ -577,6 +577,24 @@ internal static class UnitItems
                 Snippet = $"{reference.Label}: {{ {stop} }}",
             };
     }
+
+    private static IEnumerable<Completion> JoinedOfRows(
+        CursorScope scope,
+        ScopeTypes types,
+        CompletionSubject subject
+    ) =>
+        RowsInScope(scope, types)
+            .SelectMany(x =>
+                MemberItems
+                    .Joined(x.Entity, subject)
+                    .Select(item =>
+                        item with
+                        {
+                            Label = $"{x.Row.Text}.{item.Label}",
+                            Rank = CompletionRank.Likely,
+                        }
+                    )
+            );
 
     private static IEnumerable<Completion> CollectionsOfRows(
         CursorScope scope,

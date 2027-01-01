@@ -75,7 +75,8 @@ internal sealed class ViewOrder(Func<string, string, DeclaredView?> meant)
     private static IEnumerable<string> NamesIn(QueryBlockModel block) =>
         block
             .Clauses.OfType<JoinClause>()
-            .Select(x => x.Entity.Text)
+            .Select(x => x.Entity?.Text)
+            .OfType<string>()
             .Prepend(block.Source)
             .Concat(
                 block.Expressions.OfType<SubqueryExpression>().SelectMany(x => NamesIn(x.Query))

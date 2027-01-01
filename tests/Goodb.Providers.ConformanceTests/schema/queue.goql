@@ -126,7 +126,7 @@ stream query worker_of_chore(id: Int) {
 
 stream query chore_and_worker_locked(id: Int) {
   from c in Chore
-  join w in Worker on w.id == c.worker.id
+  join w in c.worker
   where c.id == id
   lock c to delete nowait
   lock w to delete nowait
@@ -135,7 +135,7 @@ stream query chore_and_worker_locked(id: Int) {
 
 stream query worker_of_chore_locked(id: Int) {
   from c in Chore
-  join w in Worker on w.id == c.worker.id
+  join w in c.worker
   where c.id == id
   lock w to delete nowait
   select { chore = c.id; name = w.name }
@@ -188,6 +188,26 @@ stream query chore_kept_with_worker_waiting(id: Int) {
   where c.id == id
   lock c.worker to read
   select { chore = c.id; name = c.worker.name }
+}
+
+# A 'join' follows the reference (120), whose path is then the row of the 'join'.
+stream query chores_with_joined_worker(count: Int) {
+  from c in Chore
+  join w in c.worker
+  where c.taken_by is null
+  order by w.name, c.id
+  take count
+  lock c to update skip locked
+  lock c.worker to keep skip locked
+  select c { id; worker: { id; name }; steps: { id } }
+}
+
+stream query chore_with_joined_worker_waiting(id: Int) {
+  from c in Chore
+  join w in c.worker
+  where c.id == id
+  lock c.worker to read
+  select { chore = c.id; name = w.name; by_path = c.worker.name }
 }
 
 mutation rename_worker(id: Int, name: String) {

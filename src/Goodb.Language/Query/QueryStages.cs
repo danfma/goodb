@@ -56,6 +56,9 @@ internal sealed class Stage(int number)
     /// <summary>The rows that each <c>join</c> adds.</summary>
     public List<ReadRow> JoinedRows { get; } = [];
 
+    /// <summary>The aliases of the rows of <c>join</c> that the path of a reference leads to (120).</summary>
+    public HashSet<string> Followed { get; } = [];
+
     /// <summary>What <c>pick</c> numbers the rows of this stage by, for the next one to keep the first (094).</summary>
     public PickedPlace? Pick { get; set; }
 
@@ -398,7 +401,11 @@ internal sealed class QueryStages
             .OfType<ComputeJoin>()
             .ToDictionary(x => x.Alias, x => x.Value);
 
-        var held = HeldKeys(selection.Joins);
+        var followed = Current
+            .Steps.OfType<SqlJoin>()
+            .Where(x => x.Target.Alias is { } alias && Current.Followed.Contains(alias));
+
+        var held = HeldKeys(selection.Joins.Concat<SqlJoinClause>(followed));
         var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, computed, held));
         var ownKeys = Current.Keys;
 

@@ -92,6 +92,10 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   searches the index by a held value that is read as it is (#406). `SqliteRenderer.LowerHeld` writes one that reads `now()` back in its place.
 - `LetUses` counts the places that read a name, once for each place of the SQL. A place inside a loop which the `let` is outside of
   counts as two.
+- A `join` along a relation ([120](../specs/120-join-by-path/spec.md)) gives its alias to the path, so that `j.owner` reads the row of `o`
+  (`VisibleNames.Followed`), only where the two are surely one row. A `left join` with an `on`, or of a reference that is not optional, is
+  not such a place: the alias may be missing where the path has a row, or where a policy hides it, and the path is joined by itself. What reads a path goes through
+  `UnitScope.Follow` and never makes a `JOIN` of its own.
 
 ## Columns, types and casts
 

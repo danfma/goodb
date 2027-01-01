@@ -179,4 +179,28 @@ public class CreateViewTests
         await Assert.That(text).Contains("status");
         await Assert.That(text).Contains("alter view PaidSale {");
     }
+
+    // Feature 120: a file that a database ran keeps the 'on' that says the relation again, and no error stops it.
+    [Test]
+    public async Task A_view_whose_join_follows_the_reference_now_is_altered_once()
+    {
+        const string tables =
+            "module sales\nentity Shop { id: Int @primary; name: String }\n"
+            + "entity Sale { id: Int @primary; shop: Shop }\n";
+
+        const string converted =
+            tables + "view Sold { from s in Sale join h in s.shop select { s.id; h.name } }";
+
+        var before =
+            "create module sales\n\n"
+            + "create entity Shop { id: Int @primary; name: String }\n"
+            + "create entity Sale { id: Int @primary; shop: Shop }\n"
+            + "create view Sold { from s in Sale join h in Shop on h.id == s.shop.id select { s.id; h.name } }\n";
+
+        var text = Schemas.Created([before], converted);
+
+        await Assert.That(text).Contains("alter view Sold {");
+        await Assert.That(text).Contains("join h in s.shop");
+        await Assert.That(text).DoesNotContain("drop");
+    }
 }

@@ -57,11 +57,11 @@ public sealed class GroupedRowNameTests
     )]
     // Nothing that is read through the name is a value of that row.
     [Arguments(
-        "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = count(from r in g); m = count(from x in g where x.pages > 1) }",
+        "from a in Loan join r in a.reader group a by a.kind into g select { g.kind; n = count(from r in g); m = count(from x in g where x.pages > 1) }",
         "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; r.… } by … into g'"
     )]
     [Arguments(
-        "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = sum(from r in g select r.pages) }",
+        "from a in Loan join r in a.reader group a by a.kind into g select { g.kind; n = sum(from r in g select r.pages) }",
         "ORM617 'r' was another row before 'group', and 'g' holds the rows of 'a'; use a new name, or group what you need of both, as in 'group { a.…; r.… } by … into g'"
     )]
     [Arguments(
@@ -164,7 +164,7 @@ public sealed class GroupedRowNameTests
         "ORM617 'b' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { a.…; b?.returned_at } by … into g', or make it a key of 'by'"
     )]
     [Arguments(
-        "from a in Loan join r in Reader on r.id == a.reader.id group a by a.kind into g select { g.kind; n = count(r.loans) }",
+        "from a in Loan join r in a.reader group a by a.kind into g select { g.kind; n = count(r.loans) }",
         "ORM617 'r' was before 'group', and 'g' holds the rows of 'a'; group what you need of both, as in 'group { a.…; r.… } by … into g', or make it a key of 'by'"
     )]
     [Arguments(

@@ -429,6 +429,58 @@ A condição `on` compara um membro da linha juntada com nomes lidos antes dela.
 membros dele são lidos com `?.` (`ORM141`), e `?.` não é escrito em nenhum outro lugar (`ORM142`). `where p is null` mantém as linhas sem
 correspondência. As coleções dele são escritas do mesmo jeito, como em `(from l in p?.lines select l.id)`, e são vazias onde não há linha. Selecione os membros de uma linha juntada; a linha como um todo não é selecionada.
 
+Um `join` segue uma referência ou uma coleção de uma linha lida antes dele, e não precisa de `on`: a referência já diz como as duas são juntadas.
+
+<!-- example:goql
+entity Owner {
+  id: Int @primary;
+  name: String;
+}
+
+entity Job {
+  id: Int @primary;
+  title: String;
+  owner: Owner;
+  backup: Owner?;
+  steps: Bag<Step>;
+}
+
+entity Step {
+  id: Int @primary;
+  job: Job;
+  minutes: Int;
+}
+-->
+```goql
+query jobs_of(name: String) {
+  from j in Job
+  join o in j.owner
+  where o.name == name
+  order by j.id
+  select { j.title; owner = o.name }
+}
+
+query long_steps() {
+  from j in Job
+  left join s in j.steps on s.minutes > 60
+  order by j.id
+  select { j.title; minutes = s?.minutes }
+}
+```
+
+```sql
+FROM "job" "j" INNER JOIN "owner" "o" ON "j"."owner_id" = "o"."id"
+FROM "job" "j" LEFT JOIN "step" "s" ON "s"."job_id" = "j"."id" AND "s"."minutes" > $1
+```
+
+- O caminho começa em uma linha lida antes dele e pode passar por referências, como em `join c in j.owner.company`. Ele é escrito com `.`, também depois
+  do alias de um `left join`. Uma chave de vários membros é juntada inteira.
+- `join` deixa de fora as linhas que não têm a outra, como onde uma referência opcional está vazia. `left join` mantém essas linhas.
+- O `on` é para o que a relação não diz. Um `on` que a diz de novo é um erro, que mostra o caminho a escrever (`ORM711`).
+- Depois de `join o in j.owner`, `j.owner` é a linha de `o`, e a tabela é juntada uma vez só: `j.owner.name` e `select j { owner: { name } }` também leem essa linha. Depois de um `left join`
+  com `on`, ou de uma referência que não é opcional, as duas podem diferir, e a tabela é juntada duas vezes.
+- Uma coleção de valores, uma com `table:` e uma coleção nomeada por um `let` não são seguidas (`ORM140`).
+
 Ainda não são suportados, e são informados como tal (`ORM140`): agrupamento, janelas, travessia, um segundo `from`, um parâmetro de lista ou uma coleção
 como fonte da query externa. Uma mutation não lê coleção (`ORM140`, ou `ORM065` para uma citada sozinha); `let` e `join` são erros de sintaxe ali (`ORM001`),
 assim como todas as formas desta seção em um `check`.
@@ -776,7 +828,7 @@ query sales_by_shop(since: Date) {
 
 query weighted_by_shop() {
   from o in Order
-  join c in Currency on c.code == o.currency.code
+  join c in o.currency
   let net = o.total * c.rate
   group { o.total; c.rate; net } by shop = o.shop.name into g
   order by g.shop

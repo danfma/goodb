@@ -13,6 +13,7 @@
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --one-row <file or directory> …
+//   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --join-paths <file or directory> …
 //
 // Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, and that of a Markdown page or an `llms.txt`:
 // its code blocks, and the code between backticks of its tables. The methods of a text, `std::` and `session::` (105), and
@@ -20,7 +21,8 @@
 // in the `<!-- example:… -->` comments of the guides. With `--explicit-streams` (081), adds `stream` before each query
 // with `from` and `returning <alias>` on each plain `insert` that ends a mutation without one. With `--one-row` (114),
 // adds `one` to the `returning` of each `update` and `delete` that gave one row; run it once, before you write a
-// `returning` that gives every row. What cannot be converted
+// `returning` that gives every row. With `--join-paths` (120), writes the path of a reference or of a collection for each
+// `join` whose `on` says it again, as the entities of the project declare it; migrations keep theirs. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Globalization;
@@ -34,6 +36,7 @@ var mode = args is [var option, ..]
     {
         "--explicit-streams" => ConversionMode.ExplicitStreams,
         "--one-row" => OneRowFile.Mode,
+        JoinPathsFile.Option => JoinPathsFile.Mode([]),
         _ => ConversionMode.Annotations,
     }
     : ConversionMode.Annotations;
@@ -43,12 +46,13 @@ var targets = ReferenceEquals(mode, ConversionMode.Annotations) ? args : args[1.
 if (targets.Length == 0)
 {
     Console.Error.WriteLine(
-        "usage: convert-annotations [--explicit-streams | --one-row] <file or directory> …"
+        "usage: convert-annotations [--explicit-streams | --one-row | --join-paths] <file or directory> …"
     );
 
     return 2;
 }
 
+var convertsJoins = args[0] == JoinPathsFile.Option;
 var left = 0;
 var goqlCatalogCache = new Dictionary<string, EntityKeyCatalog>(StringComparer.Ordinal);
 
@@ -72,26 +76,30 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
     var extension = Path.GetExtension(path).ToLowerInvariant();
     var naming = ProjectNaming.Of(path, extension);
 
+    var fileMode = convertsJoins
+        ? JoinPathsFile.Mode(JoinPathsFile.TextsAround(path, extension, text))
+        : mode;
+
     var converted = extension switch
     {
-        ".cs" => mode.ConvertCSharp(text, notes, naming),
-        ".md" or ".txt" => MarkdownFile.Convert(text, notes, mode),
+        ".cs" => fileMode.ConvertCSharp(text, notes, naming),
+        ".md" or ".txt" => MarkdownFile.Convert(text, notes, fileMode),
         // A recorded migration keeps what it says, which still replays (079).
-        ".goml" => mode.ConvertGoml(
+        ".goml" => fileMode.ConvertGoml(
             text,
             notes,
             naming,
-            mode.IncludesMigrations ? MigrationCatalogBefore(path) : null
+            fileMode.IncludesMigrations ? MigrationCatalogBefore(path) : null
         ),
-        _ => mode.ConvertGoql(
+        _ => fileMode.ConvertGoql(
             text,
             notes,
             naming,
-            mode.IncludesMigrations ? SchemaDirectoryCatalog(path, goqlCatalogCache) : null
+            fileMode.IncludesMigrations ? SchemaDirectoryCatalog(path, goqlCatalogCache) : null
         ),
     };
 
-    if (mode.IncludesMigrations)
+    if (fileMode.IncludesMigrations)
     {
         converted = OneSyntaxFile.Convert(path, extension, converted, notes);
         converted = DistinctNullsFile.Convert(extension, converted, notes);
@@ -16921,7 +16929,7 @@ internal static class OneSyntaxFile
     }
 
     // What is in the blocks of a page, those of its comments too, which say what an example stands on.
-    private static List<string> ExamplesOf(string text)
+    public static List<string> ExamplesOf(string text)
     {
         var examples = new List<string>();
 
@@ -18009,17 +18017,31 @@ internal static class SchemaFiles
     /// <summary>What the project of the file declares, read once: no conversion changes what a file declares.</summary>
     public static DeclaredSchema OfProject(string path)
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        var project = ProjectDirectoryOf(directory);
-        var root = project ?? directory;
+        var (root, isProject) = RootOf(path);
 
         if (!SchemasByRoot.TryGetValue(root, out var schema))
         {
-            var files = SchemasIn(root, isProject: project is not null);
+            var files = SchemasIn(root, isProject);
             SchemasByRoot[root] = schema = DeclaredSchema.OfTexts(files.Select(File.ReadAllText));
         }
 
         return schema;
+    }
+
+    /// <summary>The texts of the schema files of the project of the file.</summary>
+    public static IReadOnlyList<string> TextsOfProject(string path)
+    {
+        var (root, isProject) = RootOf(path);
+
+        return [.. SchemasIn(root, isProject).Select(File.ReadAllText)];
+    }
+
+    private static (string Root, bool IsProject) RootOf(string path)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var project = ProjectDirectoryOf(directory);
+
+        return (project ?? directory, project is not null);
     }
 
     /// <summary>The migration with those before it, in the order in which they are applied.</summary>
@@ -20002,5 +20024,721 @@ internal static class RowLocksFile
         }
 
         return null;
+    }
+}
+
+/// <summary>
+/// Writes the path of a reference or of a collection (120) for each <c>join</c> whose <c>on</c> says it again. It is sure of
+/// a comparison of every member of the key, each by <c>==</c>, and leaves the rest as it is: the build says what to write.
+/// </summary>
+internal static class JoinPathsFile
+{
+    public const string Option = "--join-paths";
+
+    private static readonly string[] ClauseWords =
+    [
+        "where",
+        "let",
+        "join",
+        "left",
+        "group",
+        "order",
+        "skip",
+        "take",
+        "pick",
+        "select",
+        "for",
+        "or",
+        "also",
+        "rules",
+        "insert",
+        "update",
+        "delete",
+        "returning",
+    ];
+
+    /// <summary>A mode of its own, as what a <c>join</c> says again is told by the entities of other files.</summary>
+    /// <param name="around">The texts that declare what the one that is converted does not.</param>
+    public static ConversionMode Mode(IReadOnlyList<string> around)
+    {
+        var relations = new DeclaredRelations(around);
+
+        return new ConversionMode(
+            IncludesMigrations: false,
+            (x, notes, _, _) => Written(x, notes, relations),
+            (x, _, _, _) => x,
+            (x, notes) => Written(x, notes, relations),
+            (x, notes) => Written(x, notes, relations),
+            (x, notes, _) =>
+                CSharpFile.ConvertCalls(x, notes, (text, found) => Edits(text, found, relations))
+        )
+        {
+            ReadsProse = true,
+        };
+    }
+
+    public static IReadOnlyList<string> TextsAround(string path, string extension, string text) =>
+        extension switch
+        {
+            ".cs" => [.. CSharpFile.TextsOf(text)],
+            ".md" or ".txt" => OneSyntaxFile.ExamplesOf(text),
+            _ => SchemaFiles.TextsOfProject(path),
+        };
+
+    private static string Written(string text, List<Note> notes, DeclaredRelations around) =>
+        Edit.Apply(text, Edits(text, notes, around));
+
+    private static List<Edit> Edits(string text, List<Note> notes, DeclaredRelations around)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var relations = new DeclaredRelations([text], around);
+        var rows = new Dictionary<string, RelatedEntity?>(StringComparer.Ordinal);
+        var edits = new List<Edit>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            // The names of a unit are its own.
+            if (code.Is(i, "query") || code.Is(i, "mutation") || code.Is(i, "view"))
+            {
+                rows.Clear();
+            }
+
+            if (code.Is(i - 1, ".") || !code.Word(i) || !code.Word(i + 1))
+            {
+                continue;
+            }
+
+            if (code.Is(i, "from") && code.Is(i + 2, "in"))
+            {
+                rows[code[i + 1].Value] = SourceAt(code, i + 3, rows, relations).Entity;
+            }
+            else if (code.Is(i, "update") || code.Is(i, "delete"))
+            {
+                var (entity, end) = SourceAt(code, i + 1, rows, relations);
+
+                if (code.Word(end))
+                {
+                    rows[code[end].Value] = entity;
+                }
+            }
+            else if (code.Is(i, "join") && code.Is(i + 2, "in"))
+            {
+                var (joined, end) = SourceAt(code, i + 3, rows, relations);
+
+                if (joined is not null && code.Is(end, "on"))
+                {
+                    var join = new WrittenJoin(code[i + 1].Value, joined, i + 3, end);
+                    edits.AddRange(EditsOf(text, code, join, rows, relations, notes));
+                }
+
+                rows[code[i + 1].Value] = joined;
+            }
+        }
+
+        return edits;
+    }
+
+    /// <param name="Alias">The name of the row that is joined.</param>
+    /// <param name="Entity">What it is of.</param>
+    /// <param name="Source">The token that the source starts at.</param>
+    /// <param name="On">The token <c>on</c>.</param>
+    private sealed record WrittenJoin(string Alias, RelatedEntity Entity, int Source, int On);
+
+    private static IEnumerable<Edit> EditsOf(
+        string text,
+        GoqlCode code,
+        WrittenJoin join,
+        Dictionary<string, RelatedEntity?> rows,
+        DeclaredRelations relations,
+        List<Note> notes
+    )
+    {
+        // 'x in row.reference on …' is written as it is to be.
+        if (rows.ContainsKey(code[join.Source].Value) && join.On > join.Source + 1)
+        {
+            return [];
+        }
+
+        var end = EndOfCondition(code, join.On + 1);
+        var parts = PartsOf(code, join.On + 1, end);
+
+        if (parts.Count == 0)
+        {
+            return [];
+        }
+
+        var said = parts.Select(x => ComparedIn(code, x, join.Alias)).ToList();
+
+        if (RelationSaidBy(said, join.Entity, rows, relations) is not var (path, pairs))
+        {
+            return [];
+        }
+
+        var first = code[join.Source].Start;
+
+        if (GoqlTokens.Of(text[first..code[end - 1].End]).Any(x => x.Kind == Lexeme.Comment))
+        {
+            notes.Add(
+                new Note(
+                    Lines.NumberOf(text, first),
+                    $"the 'on' has a comment; write 'join {join.Alias} in {path}' by hand"
+                )
+            );
+
+            return [];
+        }
+
+        var kept = parts.Where((_, i) => said[i] is not { } pair || !pairs.Contains(pair)).ToList();
+
+        return EditsKeeping(code, parts, kept, join.On)
+            .Prepend(new Edit(first, code[join.On - 1].End, path));
+    }
+
+    // The one path that the comparisons say whole, or null where none or more than one may be meant.
+    private static (string Path, List<Compared> Pairs)? RelationSaidBy(
+        List<Compared?> said,
+        RelatedEntity joined,
+        Dictionary<string, RelatedEntity?> rows,
+        DeclaredRelations relations
+    )
+    {
+        var found = said.OfType<Compared>()
+            .Select(x => x.Other)
+            .SelectMany(x => PathsOf(x, joined, rows, relations))
+            .DistinctBy(x => x.Path)
+            .Where(x => x.Pairs.Count > 0 && x.Pairs.All(said.Contains))
+            .Take(2)
+            .ToList();
+
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    // Takes out the parts that do not stay, and the 'on' where none does.
+    private static IEnumerable<Edit> EditsKeeping(
+        GoqlCode code,
+        List<(int Start, int End)> parts,
+        List<(int Start, int End)> kept,
+        int on
+    )
+    {
+        var end = parts[^1].End;
+        var last = code[end - 1].End;
+
+        if (kept.Count == 0)
+        {
+            return [new Edit(code[on - 1].End, last, string.Empty)];
+        }
+
+        // What goes before a part that stays takes the '&&' after it. What goes at the end is one edit, with the one before.
+        var lastKept = kept[^1];
+
+        var edits = parts
+            .Except(kept)
+            .Where(x => x.Start < lastKept.Start)
+            .Select(x => new Edit(code[x.Start].Start, code[x.End + 1].Start, string.Empty));
+
+        return lastKept.End == end
+            ? edits
+            : edits.Append(new Edit(code[lastKept.End - 1].End, last, string.Empty));
+    }
+
+    // The paths that a name leads through, and the references and collections of the rows there that are of the entity.
+    private static IEnumerable<(string Path, List<Compared> Pairs)> PathsOf(
+        string other,
+        RelatedEntity joined,
+        Dictionary<string, RelatedEntity?> rows,
+        DeclaredRelations relations
+    )
+    {
+        var names = other.Split('.');
+        var path = names[0];
+        var at = rows.GetValueOrDefault(path);
+
+        for (var i = 1; at is not null; i++)
+        {
+            foreach (var relation in at.Relations)
+            {
+                // A reference holds the key of its row, and a collection of that row would have the row joined for nothing.
+                if (
+                    !(relation.IsCollection && i > 1)
+                    && relations.TargetOf(at, relation) is { } target
+                    && ReferenceEquals(target, joined)
+                    && relations.PairsOf(at, relation, target) is { } pairs
+                )
+                {
+                    yield return (
+                        $"{path}.{relation.Name}",
+                        [.. pairs.Select(x => new Compared(x.Joined, $"{path}.{x.Owner}"))]
+                    );
+                }
+            }
+
+            if (i >= names.Length || at.Find(names[i]) is not { IsCollection: false } step)
+            {
+                yield break;
+            }
+
+            at = relations.TargetOf(at, step);
+            path += "." + names[i];
+        }
+    }
+
+    /// <summary>A member of the joined row, and the path that it is compared with.</summary>
+    private sealed record Compared(string Joined, string Other);
+
+    private static Compared? ComparedIn(GoqlCode code, (int Start, int End) part, string alias)
+    {
+        var (left, middle) = PathAt(code, part.Start);
+
+        if (!code.Is(middle, "=="))
+        {
+            return null;
+        }
+
+        var (right, end) = PathAt(code, middle + 1);
+
+        if (end != part.End)
+        {
+            return null;
+        }
+
+        var start = alias + ".";
+
+        return left.StartsWith(start, StringComparison.Ordinal)
+            && !right.StartsWith(start, StringComparison.Ordinal)
+                ? new Compared(left[start.Length..], right)
+            : right.StartsWith(start, StringComparison.Ordinal)
+            && !left.StartsWith(start, StringComparison.Ordinal)
+                ? new Compared(right[start.Length..], left)
+            : null;
+    }
+
+    // 'a.b?.c' as 'a.b.c', and the token after it; an empty path where there is none.
+    private static (string Path, int End) PathAt(GoqlCode code, int i)
+    {
+        if (!code.Word(i))
+        {
+            return (string.Empty, i);
+        }
+
+        var path = code[i].Value;
+        i++;
+
+        while (true)
+        {
+            var dot = code.Is(i, "?") ? i + 1 : i;
+
+            if (!code.Is(dot, ".") || !code.Word(dot + 1))
+            {
+                return (path, i);
+            }
+
+            path += "." + code[dot + 1].Value;
+            i = dot + 2;
+        }
+    }
+
+    private static (RelatedEntity? Entity, int End) SourceAt(
+        GoqlCode code,
+        int i,
+        Dictionary<string, RelatedEntity?> rows,
+        DeclaredRelations relations
+    )
+    {
+        var (path, end) = PathAt(code, i);
+        var names = path.Split('.');
+
+        if (!rows.TryGetValue(names[0], out var at) || names.Length == 1)
+        {
+            var module = names.Length > 1 ? names[^2] : DeclaredRelations.ModuleAt(code, i);
+
+            return (relations.Find(names[^1], module), end);
+        }
+
+        foreach (var name in names.Skip(1))
+        {
+            at = at?.Find(name) is { } step ? relations.TargetOf(at, step) : null;
+        }
+
+        return (at, end);
+    }
+
+    private static List<(int Start, int End)> PartsOf(GoqlCode code, int start, int end)
+    {
+        var parts = new List<(int Start, int End)>();
+        var first = start;
+
+        for (var i = start; i < end; i = After(code, i))
+        {
+            if (code.Is(i, "||"))
+            {
+                return [];
+            }
+
+            if (code.Is(i, "&&"))
+            {
+                parts.Add((first, i));
+                first = i + 1;
+            }
+        }
+
+        parts.Add((first, end));
+
+        return parts;
+    }
+
+    private static int EndOfCondition(GoqlCode code, int start)
+    {
+        var i = start;
+
+        while (i < code.Count && !Closes(code, i) && !StartsClause(code, i, start))
+        {
+            i = After(code, i);
+        }
+
+        return i;
+    }
+
+    private static bool Closes(GoqlCode code, int i) =>
+        code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]") || code.Is(i, ";");
+
+    // A name may be that of a clause: an operator or a '.' is beside it, and a clause has neither.
+    private static bool StartsClause(GoqlCode code, int i, int start) =>
+        i > start
+        && (ClauseWords.Any(x => code.Is(i, x)) || RowLock.At(code, i) is not null)
+        && (code.Word(i - 1) || Closes(code, i - 1) || code[i - 1].Kind != Lexeme.Punctuation)
+        && !code.Is(i - 1, "in");
+
+    private static int After(GoqlCode code, int i)
+    {
+        var depth = 0;
+
+        do
+        {
+            depth +=
+                code.Is(i, "(") || code.Is(i, "[") || code.Is(i, "{") ? 1
+                : Closes(code, i) && !code.Is(i, ";") ? -1
+                : 0;
+
+            i++;
+        } while (depth > 0 && i < code.Count);
+
+        return i;
+    }
+}
+
+/// <summary>A reference or a collection that an entity declares.</summary>
+/// <param name="Name">The member.</param>
+/// <param name="Target">The name of what it is of, as it is written.</param>
+/// <param name="IsCollection">Whether it is a collection.</param>
+/// <param name="Owner">What <c>owner:</c> names.</param>
+/// <param name="Key">The members that <c>by (…)</c> names, each with that of the owner that it shares, or null.</param>
+internal sealed record DeclaredRelation(
+    string Name,
+    string Target,
+    bool IsCollection,
+    string? Owner,
+    IReadOnlyList<(string Member, string? Shared)> Key
+);
+
+internal sealed class RelatedEntity(string module, string name)
+{
+    public string Module { get; } = module;
+
+    public string Name { get; } = name;
+
+    public List<string> Key { get; } = [];
+
+    public List<string> Bases { get; } = [];
+
+    public List<DeclaredRelation> Relations { get; } = [];
+
+    public DeclaredRelation? Find(string member) => Relations.Find(x => x.Name == member);
+}
+
+/// <summary>The entities of some texts, and how each refers to the others (120).</summary>
+internal sealed class DeclaredRelations
+{
+    private static readonly string[] Collections = ["Set", "List", "Bag", "Map"];
+
+    private readonly List<RelatedEntity> _entities = [];
+    private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
+    private readonly DeclaredRelations? _around;
+
+    public DeclaredRelations(IReadOnlyList<string> texts, DeclaredRelations? around = null)
+    {
+        _around = around;
+
+        foreach (var text in texts)
+        {
+            Read(new GoqlCode(SqlBlocks.Blanked(text)));
+        }
+
+        foreach (var entity in _entities)
+        {
+            foreach (var inherited in entity.Bases.Select(x => Find(x, entity.Module)))
+            {
+                entity.Relations.AddRange(
+                    inherited?.Relations.Where(x => entity.Find(x.Name) is null).ToList() ?? []
+                );
+
+                if (entity.Key.Count == 0)
+                {
+                    entity.Key.AddRange(inherited?.Key ?? []);
+                }
+            }
+        }
+    }
+
+    /// <summary>The module that the text is of at a token.</summary>
+    public static string ModuleAt(GoqlCode code, int token)
+    {
+        for (var i = token; i >= 0; i--)
+        {
+            if (code.Is(i, "module") && code.Word(i + 1))
+            {
+                return code[i + 1].Value;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>The entity of that name, or null where none or more than one may be meant.</summary>
+    public RelatedEntity? Find(string name, string module)
+    {
+        var meant = _aliases.GetValueOrDefault(name, name);
+        var named = _entities.FindAll(x => x.Name == meant);
+
+        return named.Count switch
+        {
+            0 => _around?.Find(meant, module),
+            1 => named[0],
+            _ => named.FindAll(x => x.Module == module) is [var own] ? own : null,
+        };
+    }
+
+    public RelatedEntity? TargetOf(RelatedEntity owner, DeclaredRelation relation) =>
+        Find(relation.Target, owner.Module);
+
+    /// <summary>
+    /// The members of the one that is joined and of its owner that are equal by the relation, or null where that is not sure.
+    /// </summary>
+    public List<(string Joined, string Owner)>? PairsOf(
+        RelatedEntity owner,
+        DeclaredRelation relation,
+        RelatedEntity target
+    )
+    {
+        if (!relation.IsCollection)
+        {
+            return KeyOf(relation, target);
+        }
+
+        var back = target.Relations.FindAll(x =>
+            !x.IsCollection
+            && (relation.Owner is null || relation.Owner == x.Name)
+            && ReferenceEquals(TargetOf(target, x), owner)
+        );
+
+        return back.Count == 1 && KeyOf(back[0], owner) is { } key
+            ? [.. key.Select(x => (x.Owner, x.Joined))]
+            : null;
+    }
+
+    // Each member of the key of the target, with the path of the one that refers to it.
+    private static List<(string Joined, string Owner)>? KeyOf(
+        DeclaredRelation reference,
+        RelatedEntity target
+    ) =>
+        reference.Key.Count > 0
+            ? [.. reference.Key.Select(x => (x.Member, x.Shared ?? $"{reference.Name}.{x.Member}"))]
+        : target.Key.Count > 0 ? [.. target.Key.Select(x => (x, $"{reference.Name}.{x}"))]
+        : null;
+
+    private void Read(GoqlCode code)
+    {
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.Is(i, "alias") && code.Word(i + 1) && code.Is(i + 2, "=") && code.Word(i + 3))
+            {
+                _aliases[code[i + 1].Value] = WordAt(code, code.Is(i + 4, ".") ? i + 5 : i + 3);
+            }
+
+            if (!(code.Is(i, "entity") || code.Is(i, "trait")) || !code.Word(i + 1))
+            {
+                continue;
+            }
+
+            var open = i + 2;
+            var entity = new RelatedEntity(ModuleAt(code, i), code[i + 1].Value);
+
+            while (open < code.Count && !code.Is(open, "{"))
+            {
+                if (code.Is(open, "("))
+                {
+                    open = code.ClosingOf(open);
+                }
+                else if (code.Word(open) && !code.Is(open, "extending") && !code.Is(open - 1, "@"))
+                {
+                    entity.Bases.Add(code[open].Value);
+                }
+
+                open++;
+            }
+
+            var close = code.ClosingBraceOf(open);
+
+            if (close < 0)
+            {
+                continue;
+            }
+
+            ReadMembers(code, open + 1, close, entity);
+            _entities.Add(entity);
+            i = close;
+        }
+    }
+
+    private static void ReadMembers(GoqlCode code, int start, int end, RelatedEntity entity)
+    {
+        var member = string.Empty;
+
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "rules") && code.Is(i + 1, "{"))
+            {
+                ReadKey(code, i + 2, end, entity);
+
+                return;
+            }
+
+            if (code.Is(i, "@") && code.Is(i + 1, "primary"))
+            {
+                entity.Key.Add(member);
+            }
+
+            if (code.Is(i, "(") || code.Is(i, "{"))
+            {
+                i = code.Is(i, "(") ? code.ClosingOf(i) : code.ClosingBraceOf(i);
+
+                continue;
+            }
+
+            if (code.Word(i) && code.Is(i + 1, ":") && code.Word(i + 2))
+            {
+                member = code[i].Value;
+                entity.Relations.Add(RelationAt(code, i));
+                i += 2;
+            }
+        }
+    }
+
+    private static void ReadKey(GoqlCode code, int start, int end, RelatedEntity entity)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "primary") && code.Is(i + 1, "("))
+            {
+                var words = Enumerable.Range(i + 2, code.ClosingOf(i + 1) - i - 2).ToList();
+
+                // A member of a reference, as 'room.id', is a key that is not read here.
+                if (!words.Exists(x => code.Is(x, ".")))
+                {
+                    entity.Key.AddRange(words.Where(code.Word).Select(x => code[x].Value));
+                }
+
+                return;
+            }
+        }
+    }
+
+    // Of a member of any type: one of a value names no entity, so nothing is found by it.
+    private static DeclaredRelation RelationAt(GoqlCode code, int name)
+    {
+        var type = name + 2;
+        var isCollection = Collections.Any(x => code.Is(type, x)) && code.Is(type + 1, "<");
+
+        if (isCollection)
+        {
+            type += 2;
+
+            while (!code.Is(type + 1, ">") && type < code.Count)
+            {
+                type++;
+            }
+        }
+        else if (code.Is(type + 1, ".") && code.Word(type + 2))
+        {
+            type += 2;
+        }
+
+        var after = type + (isCollection ? 2 : 1);
+
+        return new DeclaredRelation(
+            code[name].Value,
+            OptionAt(code, after, "table") is null ? WordAt(code, type) : string.Empty,
+            isCollection,
+            isCollection ? OptionAt(code, after, "owner") : null,
+            isCollection ? [] : KeyAt(code, code.Is(after, "?") ? after + 1 : after)
+        );
+    }
+
+    // A text may end in the middle of a declaration, as an example of an error does.
+    private static string WordAt(GoqlCode code, int i) =>
+        code.Word(i) ? code[i].Value : string.Empty;
+
+    private static string? OptionAt(GoqlCode code, int open, string option)
+    {
+        if (!code.Is(open, "("))
+        {
+            return null;
+        }
+
+        for (var i = open; i < code.ClosingOf(open); i++)
+        {
+            if (code.Is(i, option) && code.Is(i + 1, ":"))
+            {
+                return WordAt(code, i + 2);
+            }
+        }
+
+        return null;
+    }
+
+    // 'by (room shared, number, code shared with room_code)'.
+    private static List<(string Member, string? Shared)> KeyAt(GoqlCode code, int by)
+    {
+        var key = new List<(string Member, string? Shared)>();
+
+        if (!code.Is(by, "by") || !code.Is(by + 1, "("))
+        {
+            return key;
+        }
+
+        var close = code.ClosingOf(by + 1);
+
+        for (var i = by + 2; i < close; i++)
+        {
+            var member = code[i].Value;
+            var isShared = code.Is(i + 1, "shared");
+            var isNamed = isShared && code.Is(i + 2, "with");
+
+            key.Add(
+                (
+                    member,
+                    isNamed ? WordAt(code, i + 3)
+                    : isShared ? member
+                    : null
+                )
+            );
+
+            while (i < close && !code.Is(i, ","))
+            {
+                i++;
+            }
+        }
+
+        return key;
     }
 }

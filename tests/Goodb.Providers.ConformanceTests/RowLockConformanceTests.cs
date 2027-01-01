@@ -357,6 +357,51 @@ public sealed class RowLockConformanceTests
         await Assert.That(row.Name).IsEqualTo("Grace");
     }
 
+    // The reference that a 'join' follows is the row of that 'join' (120), so both names read what is locked.
+    [Test]
+    public async Task A_path_that_a_join_follows_locks_and_reads_the_row_of_the_join()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWithJoinedWorkerWaiting(1));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.RenameWorker(1, "Grace");
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.Name).IsEqualTo("Grace");
+        await Assert.That(row.ByPath).IsEqualTo("Grace");
+    }
+
+    [Test]
+    public async Task Two_workers_take_two_jobs_whose_owner_a_join_reads()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var mine = await ListAsync(first.ChoresWithJoinedWorker(1));
+        var theirs = await ListAsync(second.ChoresWithJoinedWorker(1));
+
+        await Assert.That(mine.Select(x => x.Id)).IsEquivalentTo(Ids(1));
+        await Assert.That(mine[0].Worker.Name).IsEqualTo("Ada");
+        await Assert.That(mine[0].Steps.Count).IsEqualTo(2);
+        await Assert.That(theirs.Select(x => x.Id)).IsEquivalentTo(Ids(2));
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WorkerForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
     [Test]
     public async Task The_rows_that_joins_and_navigations_read_are_not_locked()
     {

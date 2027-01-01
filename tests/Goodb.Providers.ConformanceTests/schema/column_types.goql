@@ -168,7 +168,7 @@ stream query notes_of_account(email: String) {
 
 stream query notes_joined() {
   from n in Note
-  join a in Account on n.account.id == a.id
+  join a in n.account
   order by n.label
   select { note = n.id; account = a.id; email = a.email }
 }
@@ -486,7 +486,7 @@ stream query items_in_a_collection(code: Uuid) {
 # Feature 059: rows that are found by columns of another type, and locked.
 stream query account_of_note_locked(mail: String) {
   from n in Note
-  join a in Account on a.id == n.account.id
+  join a in n.account
   where a.email == mail
   order by n.id
   lock n to delete nowait

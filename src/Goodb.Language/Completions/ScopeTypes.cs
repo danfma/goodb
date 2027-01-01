@@ -328,8 +328,9 @@ internal sealed partial class ScopeTypes(
             else if (clause is JoinClause join)
             {
                 innerNames.Add(
-                    new(join.Alias, NameOrigin.Row, Entity: join.Entity.Text)
+                    new(join.Alias, NameOrigin.Row, Entity: join.Entity?.Text)
                     {
+                        Over = join.Path,
                         MayHaveNoRow = join.IsLeft,
                     }
                 );
@@ -416,7 +417,7 @@ internal sealed partial class ScopeTypes(
             NameOrigin.Let => OfLet(name),
             NameOrigin.Item => RecordNamed(name.Entity),
             NameOrigin.Group => OfGroup(name),
-            _ => name.Over is { } over ? ElementOf(Of(over)) : null,
+            _ => name.Over is { } over ? RowOfPath(Of(over)) : null,
         };
 
     private ReceiverType.OfGroup? OfGroup(ScopedName name)
@@ -752,6 +753,10 @@ internal sealed partial class ScopeTypes(
             ReceiverType.OfReadValues values => values.Element,
             _ => null,
         };
+
+    // A 'join' follows a reference too (120), which leads to the row itself.
+    private static ReceiverType? RowOfPath(ReceiverType? over) =>
+        over is ReceiverType.OfRow row ? new ReceiverType.OfRow(row.Entity) : ElementOf(over);
 
     /// <summary>
     /// The element type of a collection of rows or values, as read by an item access or an aggregate query.

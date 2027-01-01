@@ -136,7 +136,7 @@ public sealed class GroupByTests
         const string Units = """
             query joined_shape() {
               from o in Order
-              join c in Customer on c.id == o.customer.id
+              join c in o.customer
               let net = o.total - o.tax
               group { o.total; c.rate; net } by o.shop into g
               select {
@@ -273,7 +273,7 @@ public sealed class GroupByTests
     )]
     [Arguments("from o in Order group { } by o.shop into g select { g.shop }", "ORM615")]
     [Arguments(
-        "from o in Order join c in Customer on c.id == o.customer.id group { o.id; c.id } by o.shop into g select { g.shop }",
+        "from o in Order join c in o.customer group { o.id; c.id } by o.shop into g select { g.shop }",
         "ORM615"
     )]
     public async Task Invalid_group_clause_reports_ORM615(string body, string expectedId)

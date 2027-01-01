@@ -110,8 +110,9 @@ query held() {
     (query_statement
       (join_clause
         (identifier)
-        (identifier)
-        (identifier)
+        (qualified_identifier
+          (identifier)
+          (identifier))
         (expression
           (binary_expression
             (expression
@@ -128,6 +129,82 @@ query held() {
                       (identifier))
                     (identifier)))
                 (identifier)))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+A join follows a reference or a collection of a row
+==================
+
+module kitchen;
+
+query held() {
+  from p in Page
+  join o in p.owner
+  left join t in p.tags on t.label == p.title
+  join c in p.owner.company where p.id > 1
+  select p
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (qualified_identifier
+          (identifier)
+          (identifier))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (qualified_identifier
+          (identifier)
+          (identifier))
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (qualified_identifier
+          (identifier)
+          (identifier)
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (number_literal))))))
     (query_statement
       (select_clause
         (expression

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Language — a `join` follows a reference or a collection (120, #459)
+
+- `join o in j.owner`, `left join b in j.backup` and `join l in o.lines` need no `on`: the relation says how the rows are joined, a key of several
+  members too. `on` is then for what the relation does not say, as in `left join l in o.lines on l.quantity > 1`. The path may go through references, as in
+  `join c in j.owner.company`.
+- After `join o in j.owner`, what reads `j.owner` reads the row of `o`, and the table is joined once. It was joined twice.
+- **Breaking**: an `on` that says a relation again is `ORM711`, and the message has the line to write. Where an `on` compares a part of the
+  key alone, or two references would say the same, nothing changes.
+- **To convert**: `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --join-paths <files>` writes the path in `.goql` files, in C# and
+  in Markdown, with the entities of the project. It leaves what it cannot tell, as a reference that a view has or an entity of another project, and `ORM711` says what
+  to write there. The SQL is the same but for the order of the two sides of `=`, and a `JOIN` less where there were two.
+- A view that is converted has another text, so the next `migration create` writes an `alter view` for it. The `.goml` files that you have stay as they are, and
+  no `on` of theirs is an error.
+
 ### Language — **Breaking**: a lock says what the row is for (121, #426)
 
 - `for update` and the other three are written as `lock <row> to delete`, `to update`, `to read` or `to keep`, a line for each row. The old

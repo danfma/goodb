@@ -486,12 +486,13 @@ module.exports = grammar({
       repeat(';'),
     ),
 
-    // `let name = value`, `[left] join alias in Entity on condition` (026, 090), and `group <rows> by <key>, … into <alias>`
+    // `let name = value`, `[left] join alias in Entity on condition` (026, 090) or `… in row.reference` (120), whose
+    // `on` may be left out, and `group <rows> by <key>, … into <alias>`
     // (087). A clause may follow a `let` on its line; the build refuses another `let` there without a ';', which is not
     // told here.
     let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression),
     join_clause: $ => seq(
-      optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
+      optional('left'), 'join', $.identifier, 'in', $.qualified_identifier, optional(seq('on', $.expression)),
     ),
     group_clause: $ => seq(
       'group',

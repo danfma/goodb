@@ -424,6 +424,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         DeclareAlias(row.SqlAlias);
     }
 
+    /// <summary>
+    /// Says that the reference of the row under <paramref name="ownerAlias"/> leads to <paramref name="row"/>, which a
+    /// <c>join</c> read (120). The first that is said stays.
+    /// </summary>
+    public void Follow(string ownerAlias, string reference, RowSymbol row) =>
+        _names = _names.WithFollowed(new ReferenceOfRow(ownerAlias, reference), row);
+
+    /// <summary>The row of a <c>join</c> that a reference leads to, or null where it is joined on its own.</summary>
+    public RowSymbol? Following(string ownerAlias, string reference) =>
+        _names.Followed.TryGetValue(new ReferenceOfRow(ownerAlias, reference), out var row)
+            ? row
+            : null;
+
     public void Declare(string name, LetSymbol let)
     {
         unit.Names?.Declare(let.Declaration, name, NameKind.Let);
@@ -1170,10 +1183,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         LocationInfo location
     )
     {
-        var (alias, built) = JoinPath.Build(hops, row, unit.Convention);
-        var depth = JoinTargetDepth(row.SqlAlias);
+        var path = JoinPath.Build(hops, row, this, unit.Convention);
+        var depth = JoinTargetDepth(path.From);
 
-        foreach (var join in built)
+        foreach (var join in path.Joins)
         {
             if (!TryAddJoin(join, depth, location))
             {
@@ -1181,7 +1194,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             }
         }
 
-        return alias;
+        return path.Alias;
     }
 
     private EquatableArray<ColumnExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>

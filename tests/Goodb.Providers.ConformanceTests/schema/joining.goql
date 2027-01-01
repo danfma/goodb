@@ -1,0 +1,198 @@
+# A 'join' that follows a reference or a collection (120).
+module joining
+
+entity Firm {
+  id: Int @primary
+  name: String
+}
+
+entity Owner {
+  id: Int @primary
+  name: String
+  firm: Firm
+  works: Bag<Work>(owner: owner)
+}
+
+entity Bench {
+  room: Int
+  number: Int
+  label: String
+
+  rules {
+    primary(room, number)
+  }
+}
+
+entity Work {
+  id: Int @primary
+  title: String
+  owner: Owner
+  backup: Owner?
+  room: Int
+  bench: Bench? by (room shared, number)
+  parts: Bag<Part>
+}
+
+entity Part {
+  id: Int @primary
+  work: Work
+  quantity: Int
+}
+
+mutation add_firm(id: Int, name: String) {
+  insert Firm f { f.id = id; f.name = name }
+}
+
+mutation add_owner(id: Int, name: String, firm: Int) {
+  insert Owner o { o.id = id; o.name = name; o.firm.id = firm }
+}
+
+mutation add_bench(room: Int, number: Int, label: String) {
+  insert Bench b { b.room = room; b.number = number; b.label = label }
+}
+
+mutation add_work(id: Int, title: String, owner: Int, backup: Int?, room: Int, number: Int?) {
+  insert Work w {
+    w.id = id
+    w.title = title
+    w.owner.id = owner
+    w.backup.id = backup
+    w.room = room
+    w.bench.number = number
+  }
+}
+
+mutation add_part(id: Int, work: Int, quantity: Int) {
+  insert Part p { p.id = id; p.work.id = work; p.quantity = quantity }
+}
+
+query works_of(name: String) {
+  from w in Work
+  join o in w.owner
+  where o.name == name
+  order by w.id
+  select { w.id; o.name; same = w.owner.name; firm = w.owner.firm.name }
+}
+
+query works_with_backup() {
+  from w in Work
+  join b in w.backup
+  order by w.id
+  select { w.id; b.name; same = w.backup.name }
+}
+
+query works_and_backup() {
+  from w in Work
+  left join b in w.backup
+  order by w.id
+  select { w.id; b?.name; same = w.backup.name; firm = b?.firm.name }
+}
+
+# The owner and the backup of every row, whatever the 'on' finds.
+query works_and_filtered(name: String) {
+  from w in Work
+  left join o in w.owner on o.name == name
+  left join b in w.backup on b.name == name
+  order by w.id
+  select { w.id; o = o?.name; owner = w.owner.name; b = b?.name; backup = w.backup.name }
+}
+
+query works_shaped() {
+  from w in Work
+  left join b in w.backup
+  order by w.id
+  select w { id; owner: { name; firm: { name } }; backup: { name; firm: { name } } }
+}
+
+query works_at_bench() {
+  from w in Work
+  join b in w.bench
+  order by w.id
+  select { w.id; b.label }
+}
+
+query works_and_parts(least: Int) {
+  from w in Work
+  left join p in w.parts on p.quantity >= least
+  order by w.id, p?.id
+  select { w.id; part = p?.id }
+}
+
+query works_of_firm(firm: Int) {
+  from w in Work
+  join f in w.owner.firm
+  where f.id == firm
+  order by w.id
+  select { w.id; f.name }
+}
+
+query one_work(id: Int) {
+  from w in Work
+  join o in w.owner
+  where w.id == id
+  select one { w.title; o.name }
+}
+
+query works_by_owner() {
+  from w in Work
+  join o in w.owner
+  group w by o.name into g
+  order by g.name
+  select { g.name; works = count(g) }
+}
+
+query greatest_part_of_each() {
+  from w in Work
+  join p in w.parts
+  order by p.quantity descending, p.id
+  pick 1 per w.id
+  select { w.id; part = p.id; owner = w.owner.name }
+}
+
+query after_a_page() {
+  from w in Work
+  order by w.id
+  take 2
+  join o in w.owner
+  select { w.id; o.name; firm = w.owner.firm.name }
+}
+
+query before_a_page() {
+  from w in Work
+  join o in w.owner
+  order by w.id
+  take 2
+  where w.owner.name == o.name
+  select { w.id; firm = w.owner.firm.name }
+}
+
+query owners_of_works() {
+  from w in Work
+  join o in w.owner
+  order by w.owner.id
+  select distinct { o.id; o.name }
+}
+
+query owners_and_backups() {
+  from e in (
+    from w in Work
+    join o in w.owner
+    select { w.id; o.name }
+  ) also (
+    from w in Work
+    join b in w.backup
+    select { w.id; b.name }
+  )
+  order by e.id, e.name
+  select e
+}
+
+query works_of_owners() {
+  from o in Owner
+  order by o.id
+  select {
+    o.id
+    firms = (from w in o.works join f in w.owner.firm order by w.id select f.name)
+    backups = (from w in o.works join b in w.backup order by w.id select { w.id; b.name; firm = w.backup.firm.name })
+  }
+}
