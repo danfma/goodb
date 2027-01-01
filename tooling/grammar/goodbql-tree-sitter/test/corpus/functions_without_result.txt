@@ -1,0 +1,88 @@
+================================================================================
+Functions that give nothing, and their calls as commands
+================================================================================
+
+module app
+
+function lock_key(key: Long) = postgres::"pg_catalog.pg_advisory_xact_lock", sqlite::"lock_key"
+
+function notify(channel: String) = "pg_notify"
+
+mutation charge(id: Long) {
+  atomic {
+    lock_key(id)
+    delete Account a where a.id == id
+  }
+  app.notify("charged"); notify("again")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_declaration
+    (identifier))
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (function_target
+      (identifier)
+      (string_literal))
+    (function_target
+      (identifier)
+      (string_literal)))
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (function_target
+      (string_literal)))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (atomic_block
+        (mutation_statement
+          (call_statement
+            (function_call
+              (identifier)
+              (expression
+                (identifier)))))
+        (mutation_statement
+          (delete_statement
+            (identifier)
+            (identifier)
+            (where_clause
+              (expression
+                (binary_expression
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier)))
+                  (binary_operator)
+                  (expression
+                    (identifier)))))))))
+    (mutation_statement
+      (call_statement
+        (call_expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (string_literal)))))
+    (mutation_statement
+      (call_statement
+        (function_call
+          (identifier)
+          (expression
+            (string_literal)))))))

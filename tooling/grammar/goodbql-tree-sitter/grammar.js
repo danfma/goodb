@@ -323,7 +323,8 @@ module.exports = grammar({
 
     // A function of the database (042): `function name(value: String?): String? = "schema.name"`, or one name for each
     // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062). One with
-    // a body in place of the name is written in GoodbQL (103), and its result may have no type.
+    // a body in place of the name is written in GoodbQL (103), and its result may have no type. Without a type before '='
+    // it gives nothing (110).
     function_definition: $ => seq(
       'function',
       field('name', $.identifier),
@@ -332,7 +333,7 @@ module.exports = grammar({
       ')',
       choice(
         seq(
-          $._function_result,
+          optional($._function_result),
           '=',
           $.function_target,
           repeat(seq(',', $.function_target)),
@@ -485,6 +486,7 @@ module.exports = grammar({
           $.update_statement,
           $.delete_statement,
           $.refresh_statement,
+          $.call_statement,
           $.returning_clause,
         ),
         $._command_item_end,
@@ -671,6 +673,9 @@ module.exports = grammar({
 
     // `refresh View` and `refresh View concurrently` (099). Both words are names elsewhere.
     refresh_statement: $ => seq('refresh', $._type_name, optional('concurrently')),
+
+    // The call of a function that gives nothing (110): `name(…)`, or `module.name(…)` of another module.
+    call_statement: $ => choice($.function_call, $.call_expression),
 
     with_clause: $ => seq(
       'with',
