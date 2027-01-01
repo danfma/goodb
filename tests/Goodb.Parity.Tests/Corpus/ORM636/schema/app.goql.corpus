@@ -24,3 +24,23 @@ mutation create_booking(id: Uuid, tenant_id: Uuid, code: String) {
     b.room.code = code
   }
 }
+
+entity Seat {
+  row: Int
+  col: Int
+
+  rules {
+    primary(row, col)
+  }
+}
+
+entity Ticket {
+  id: Uuid @primary
+  seat: Seat?
+}
+
+mutation half_a_seat(id: Uuid, col: Int) {
+  update Ticket t
+  where t.id == id
+  set { t.seat.row = null; t.seat.col = col }
+}

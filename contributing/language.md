@@ -139,7 +139,8 @@ front end reaches the generator, the tool and the language server is in [the arc
   ([097](../specs/097-checked-at/spec.md)).
   In units and records, every reference is a typed key: parameters and records accept `Entity` or `Entity by (parts)`
   (`KeyParameters`, `RecordReferenceRules`, `ORM633`), comparisons require matching key types (`ORM634`/`ORM635`),
-  mutations write whole keys or own parts via `alias.ref.part = value` (`ReferenceAssignmentShape`, `ORM636`), and
+  mutations write whole keys or own parts via `alias.ref.part = value` (`ReferenceAssignmentShape`, `ORM636`; a `null` beside
+  a value is told by `WrittenReferenceParts` once the block is translated, as only then it is known that a value is never null), and
   an `insert` `with` binding holds the primary key (`BoundValue`, `WithBindingValidator`, `ORM637`)
   ([086](../specs/086-relations/spec.md)).
 - Ask `GoodbType` what a type can do (`CanIdentify`, `IsComparable`, `IsSortable`, `IsSmall`), and never compare its
