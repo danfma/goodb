@@ -115,6 +115,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
   [049](../specs/049-module-references/spec.md)). An `external view` is checked there too: it is an `EntityModel` with
   `IsExternalView`, among the entities of its module and not among its `Views`, which are those with a query (099).
+- A view has no identity as an entity has. Who follows one over the statements keeps its `ViewName`, and asks it for the name
+  that it has after a `rename module`.
 - Tables and views have one space of names, so a view over the name of an entity with a table is a `todo`, and `keep` does not make
   room for it. `ViewSuccession` has the order (#308): an entity gives its name up after what refers to it, a view comes after
   those that it reads, and `adopt view` is resolved where it stands. An external view that lets go of a reference comes

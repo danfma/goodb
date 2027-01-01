@@ -24,7 +24,7 @@ internal sealed class ViewsInDatabase(
     private readonly List<MadeView> _made = [];
 
     // What was noted of those that this migration dropped, by their names.
-    private Dictionary<string, ViewNote> _notes = new(StringComparer.Ordinal);
+    private Dictionary<ViewName, ViewNote> _notes = [];
 
     private int _noted;
 
@@ -145,7 +145,7 @@ internal sealed class ViewsInDatabase(
 
         var changes = TakeTo(unit.Before);
 
-        if (_made.RemoveAll(x => x.Name == NameOf(view.Module!, view.Name)) == 0)
+        if (_made.RemoveAll(x => x.Name == ViewName.Of(view)) == 0)
         {
             problem =
                 $"the view '{view.Name}' does not read what there is here, so it cannot be made before it is left; "
@@ -170,11 +170,11 @@ internal sealed class ViewsInDatabase(
             switch (statement)
             {
                 case RenameModule rename:
-                    Rename(rename.From.Name, rename.To.Name);
+                    Follow(rename);
                     break;
 
                 case DeclareView { IsAdopted: true } adopt:
-                    if (Adopt(unit.After, NameOf(adopt.View.Module!, adopt.View.Name)) is { } view)
+                    if (Adopt(unit.After, ViewName.Of(adopt.View)) is { } view)
                     {
                         changes.Add(new StatedView(view));
                     }
@@ -189,8 +189,8 @@ internal sealed class ViewsInDatabase(
 
                 // At its place, as what follows may take its name. A later view of that name takes nothing of it.
                 case DropViewStatement drop:
-                    _notes.Remove(NameOf(drop.View.Module!, drop.View.Name));
-                    changes.AddRange(DropForGood(NameOf(drop.View.Module!, drop.View.Name)));
+                    _notes.Remove(ViewName.Of(drop.View));
+                    changes.AddRange(DropForGood(ViewName.Of(drop.View)));
                     break;
             }
         }
@@ -210,7 +210,7 @@ internal sealed class ViewsInDatabase(
         }
 
         var views = ReplayedViewRules.ViewsOf(state, convention);
-        var wanted = views.ToDictionary(x => NameOf(x.Module, x.Model.Name));
+        var wanted = views.ToDictionary(ViewName.Of);
 
         var changes = Drop(x =>
                 !wanted.TryGetValue(x.Name, out var view)
@@ -220,7 +220,7 @@ internal sealed class ViewsInDatabase(
 
         foreach (var view in views)
         {
-            var name = NameOf(view.Module, view.Model.Name);
+            var name = ViewName.Of(view);
             var at = _made.FindIndex(x => x.Name == name);
 
             // Its rows stay where they are when its rules alone say something else.
@@ -267,10 +267,10 @@ internal sealed class ViewsInDatabase(
     }
 
     // What reads the adopted one was made while it was external, and is read again: from here on it goes before it.
-    private ResolvedView? Adopt(SchemaState state, string name)
+    private ResolvedView? Adopt(SchemaState state, ViewName name)
     {
         var views = ReplayedViewRules.ViewsOf(state, convention);
-        var adopted = views.FirstOrDefault(x => NameOf(x.Module, x.Model.Name) == name);
+        var adopted = views.FirstOrDefault(x => ViewName.Of(x) == name);
 
         if (adopted is null)
         {
@@ -330,20 +330,17 @@ internal sealed class ViewsInDatabase(
         return changes;
     }
 
-    private void Rename(string from, string to)
+    private void Follow(RenameModule rename)
     {
-        string Now(string name) =>
-            name.StartsWith(from + ".", StringComparison.Ordinal) ? to + name[from.Length..] : name;
-
         for (var i = 0; i < _made.Count; i++)
         {
-            _made[i] = _made[i] with { Name = Now(_made[i].Name) };
+            _made[i] = _made[i] with { Name = _made[i].Name.After(rename) };
         }
 
-        _notes = _notes.ToDictionary(x => Now(x.Key), x => x.Value, StringComparer.Ordinal);
+        _notes = _notes.ToDictionary(x => x.Key.After(rename), x => x.Value);
     }
 
-    private List<DatabaseChange> DropForGood(string name)
+    private List<DatabaseChange> DropForGood(ViewName name)
     {
         var at = _made.FindIndex(x => x.Name == name);
 
@@ -357,12 +354,10 @@ internal sealed class ViewsInDatabase(
         return Drop(x => x.IsForgotten);
     }
 
-    private static string NameOf(string module, string view) => $"{module}.{view}";
-
     // One whose text is the same is what the migration says of it, and another one is still what was made.
     private MadeView? MadeAs(ResolvedView view)
     {
-        if (_made.Find(x => x.Name == NameOf(view.Module, view.Model.Name)) is not { } made)
+        if (_made.Find(x => x.Name == ViewName.Of(view)) is not { } made)
         {
             return null;
         }
@@ -389,7 +384,7 @@ internal sealed class ViewsInDatabase(
 
     // The name is the one that it has now, and the view as it was made. One that a statement drops is
     // forgotten: nothing of it comes back.
-    private sealed record MadeView(string Name, ResolvedView View, bool IsForgotten = false)
+    private sealed record MadeView(ViewName Name, ResolvedView View, bool IsForgotten = false)
     {
         public RowsKept Rows { get; init; } = RowsKept.BeforeTheMigration;
     }

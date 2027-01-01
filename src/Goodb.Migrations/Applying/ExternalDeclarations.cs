@@ -70,7 +70,7 @@ internal sealed class ExternalDeclarations
             .ToHashSet();
 
         // By the names that they have where the run stops, which a later file may change.
-        var made = ViewsLeftBy(steps);
+        var made = ViewsLeftBy(steps).Select(x => x.ToString()).ToHashSet();
 
         var madeHere = LeftBy(stop)
             .Where(x => made.Contains(x.Table.Declared.Entity!))
@@ -221,30 +221,22 @@ internal sealed class ExternalDeclarations
 
     // The views that these steps make, under the names that they have after them: one that is declared external
     // afterwards is not there before them. A view has no identity, so its name is followed.
-    private static HashSet<string> ViewsLeftBy(IEnumerable<ReplayStep> steps)
+    private static HashSet<ViewName> ViewsLeftBy(IEnumerable<ReplayStep> steps)
     {
-        var made = new HashSet<string>();
+        var made = new HashSet<ViewName>();
 
         foreach (var step in steps)
         {
             switch (step.Statement)
             {
                 case RenameModule rename:
-                    made =
-                    [
-                        .. made.Select(x =>
-                            x.StartsWith($"{rename.From.Name}.", StringComparison.Ordinal)
-                                ? rename.To.Name + x[rename.From.Name.Length..]
-                                : x
-                        ),
-                    ];
-
+                    made = [.. made.Select(x => x.After(rename))];
                     break;
                 case DeclareView { IsNew: true } view:
-                    made.Add($"{view.View.Module}.{view.View.Name}");
+                    made.Add(ViewName.Of(view.View));
                     break;
                 case DropView drop:
-                    made.Remove($"{drop.View.Module}.{drop.View.Name}");
+                    made.Remove(ViewName.Of(drop.View));
                     break;
             }
         }
