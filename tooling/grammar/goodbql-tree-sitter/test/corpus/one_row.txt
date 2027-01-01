@@ -1,0 +1,309 @@
+================================================================================
+One row of a query
+================================================================================
+
+query q(id: Uuid) {
+  from u in User
+  where u.id == id
+  select one u
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+================================================================================
+One value, one object, and one row of a query in parentheses
+================================================================================
+
+query a() { from u in User order by u.id take 1 select one u.email }
+query b() { from u in User order by u.id take 1 select one { u.id } }
+query c() {
+  from u in User
+  select {
+    last = (from o in u.orders order by o.day take 1 select one o { id })
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (take_clause
+        (page_bound
+          (number_literal))))
+    (query_statement
+      (select_clause
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (query_statement
+      (take_clause
+        (page_bound
+          (number_literal))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (subquery_expression
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (order_by_clause
+                    (order_term
+                      (expression
+                        (member_expression
+                          (expression
+                            (identifier))
+                          (identifier))))))
+                (query_statement
+                  (take_clause
+                    (page_bound
+                      (number_literal))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (identifier))
+                    (shape_expression
+                      (shape_field
+                        (expression
+                          (identifier))))))))))))))
+
+================================================================================
+One row of a write
+================================================================================
+
+mutation m(id: Uuid) {
+  atomic {
+    with name = (update User u where u.id == id set { u.name = "a" } returning one u.name)
+    delete User u where u.id == id returning one { u.id }
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (atomic_block
+        (mutation_statement
+          (with_clause
+            (identifier)
+            (update_statement
+              (identifier)
+              (identifier)
+              (where_clause
+                (expression
+                  (binary_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (binary_operator)
+                    (expression
+                      (identifier)))))
+              (assignment
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))
+                (expression
+                  (string_literal))))
+            (returning_clause
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))))))
+        (mutation_statement
+          (delete_statement
+            (identifier)
+            (identifier)
+            (where_clause
+              (expression
+                (binary_expression
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier)))
+                  (binary_operator)
+                  (expression
+                    (identifier)))))))
+        (mutation_statement
+          (returning_clause
+            (shape_expression
+              (shape_field
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))))))))
+
+================================================================================
+A row and a value named one
+================================================================================
+
+query a() { from one in User select one.id }
+query b(one: Int) { select one }
+query c() { from one in User select one one }
+mutation d() { delete User one where one.id == 1 returning one.id }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))))))
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier)))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier)))))
+  (mutation_definition
+    (identifier)
+    (parameter_list)
+    (mutation_statement
+      (delete_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (number_literal)))))))
+    (mutation_statement
+      (returning_clause
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier)))))))

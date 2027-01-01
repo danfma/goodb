@@ -578,15 +578,31 @@ module.exports = grammar({
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).
+    // `select one …` gives one row at most (114).
     select_clause: $ => seq(
       'select',
       optional('distinct'),
       choice(
-        $.shape_expression,
-        seq($.expression, optional($.shape_expression)),
+        seq(
+          optional('one'),
+          choice(
+            $.shape_expression,
+            seq($.expression, optional($.shape_expression)),
+          ),
+        ),
+        $._value_named_one,
       ),
       optional($.into_clause),
     ),
+
+    // `one` is a word only before what it takes: a row, a `let` or a parameter may have the name.
+    _value_named_one: $ => choice(
+      alias($._one_as_a_name, $.expression),
+      alias($._value_of_a_row_named_one, $.expression),
+    ),
+    _one_as_a_name: $ => alias('one', $.identifier),
+    _value_of_a_row_named_one: $ => alias($._member_of_one, $.member_expression),
+    _member_of_one: $ => seq(alias($._one_as_a_name, $.expression), '.', $.identifier),
 
     into_clause: $ => seq('into', $.qualified_identifier),
     qualified_identifier: $ => seq($.identifier, repeat(seq('.', $.identifier))),
@@ -722,7 +738,13 @@ module.exports = grammar({
       ')',
     ),
 
-    returning_clause: $ => seq('returning', choice($.shape_expression, $.expression)),
+    returning_clause: $ => seq(
+      'returning',
+      choice(
+        seq(optional('one'), choice($.shape_expression, $.expression)),
+        $._value_named_one,
+      ),
+    ),
 
     // Fields are separated by new lines or ';' (090); commas between items inside '{ … }' are rejected.
     shape_expression: $ => seq('{', repeat(seq($.shape_field, $._item_end)), '}'),

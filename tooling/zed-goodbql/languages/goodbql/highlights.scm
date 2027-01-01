@@ -88,6 +88,7 @@
   "join"
   "left"
   "distinct"
+  "one"
   ; 098: one more query of a source
   "also"
   ; 012: schema vocabulary

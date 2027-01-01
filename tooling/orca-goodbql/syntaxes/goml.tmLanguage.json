@@ -1341,6 +1341,17 @@
           }
         },
         {
+          "match": "\\b(select|returning)\\s+(one)\\b(?=\\s*\\{|\\s+(?!(?:is|in|like|not|into)\\b)[A-Za-z_(0-9\"])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
           "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|:))",
           "captures": {
             "1": {
@@ -2108,6 +2119,17 @@
         },
         {
           "match": "\\b(select|returning)\\s+(distinct)\\b(?=\\s*[A-Za-z_{(])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(select|returning)\\s+(one)\\b(?=\\s*\\{|\\s+(?!(?:is|in|like|not|into)\\b)[A-Za-z_(0-9\"])",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
