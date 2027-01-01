@@ -1,0 +1,3 @@
+module app
+entity Payment { id: Uuid @primary; created_at: DateTime }
+extension Payment { is_late @stored { this.created_at < now() } }
