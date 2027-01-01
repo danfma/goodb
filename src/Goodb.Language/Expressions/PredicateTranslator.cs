@@ -457,7 +457,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         Hinted(expression, expected) is { } value ? Alone(expression, value) : null;
 
     /// <summary>
-    /// The value that is assigned to a member. It alone takes <c>null</c> as a branch of its <c>? :</c> (052).
+    /// The value that is assigned to a member, which types each branch of a <c>? :</c> that has a <c>null</c> (052).
     /// </summary>
     public Operand? Assigned(Expression expression, GoodbType expected) =>
         expression switch
@@ -685,61 +685,53 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         };
     }
 
-    // The two values of a '?:'. A 'null' is of the type of the other value, and may only be where one is assigned.
+    // The two values of a '?:'. A 'null' is of the type of the other value (113); where the choice is the value assigned,
+    // the member types both (052).
     private (Operand? Then, Operand? Otherwise) Branches(
         ChoiceExpression choice,
         GoodbType? expected,
         bool isAssigned
     )
     {
-        var thenNull = choice.Then.Unwrapped as NullExpression;
-        var otherwiseNull = choice.Otherwise.Unwrapped as NullExpression;
+        var isThenNull = choice.Then.Unwrapped is NullExpression;
+        var isOtherwiseNull = choice.Otherwise.Unwrapped is NullExpression;
 
-        if (!isAssigned)
-        {
-            if ((thenNull ?? otherwiseNull) is not { } misplaced)
-            {
-                return Pair(choice.Then, choice.Otherwise, expected);
-            }
-
-            scope.Report(
-                DiagnosticDescriptors.SyntaxError,
-                misplaced.Location,
-                "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'; this "
-                    + "'? :' is not the value assigned"
-            );
-
-            return default;
-        }
-
-        if (thenNull is not null && otherwiseNull is not null)
+        if (isThenNull && isOtherwiseNull)
         {
             scope.Invalid(
                 choice.Location,
-                "both values of this '? :' are 'null', which leaves nothing to choose; assign 'null' itself"
+                "both values of this '? :' are 'null', which leaves nothing to choose; "
+                    + (
+                        isAssigned
+                            ? "assign 'null' itself"
+                            : "write a value in one of them, which gives the other its type"
+                    )
             );
 
             return default;
         }
 
-        var type = expected!.Value;
-
-        if (thenNull is not null)
+        if (isThenNull)
         {
-            var present = Assigned(choice.Otherwise, type);
+            var present = Branch(choice.Otherwise, expected, isAssigned);
 
             return (MissingAs(present), present);
         }
 
-        if (otherwiseNull is not null)
+        if (isOtherwiseNull)
         {
-            var present = Assigned(choice.Then, type);
+            var present = Branch(choice.Then, expected, isAssigned);
 
             return (present, MissingAs(present));
         }
 
-        return (Assigned(choice.Then, type), Assigned(choice.Otherwise, type));
+        return isAssigned
+            ? (Branch(choice.Then, expected, true), Branch(choice.Otherwise, expected, true))
+            : Pair(choice.Then, choice.Otherwise, expected);
     }
+
+    private Operand? Branch(Expression value, GoodbType? expected, bool isAssigned) =>
+        isAssigned ? Assigned(value, expected!.Value) : Typed(value, expected);
 
     // NULL as a value of the type of the other branch, from which it also takes its type of C#.
     private static Operand? MissingAs(Operand? present) =>

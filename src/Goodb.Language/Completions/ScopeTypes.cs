@@ -172,8 +172,9 @@ internal sealed partial class ScopeTypes(
         var other = Of(second);
 
         var scalar =
-            first.Unwrapped is LiteralExpression ? ScalarOf(other)
-            : second.Unwrapped is LiteralExpression || ScalarOf(one) == ScalarOf(other)
+            first.Unwrapped is LiteralExpression or NullExpression ? ScalarOf(other)
+            : second.Unwrapped is LiteralExpression or NullExpression
+            || ScalarOf(one) == ScalarOf(other)
                 ? ScalarOf(one)
             : null;
 
@@ -477,6 +478,7 @@ internal sealed partial class ScopeTypes(
         {
             return expression switch
             {
+                NullExpression => true,
                 GroupedExpression grouped => IsNullable(grouped.Inner),
                 JsonValueExpression { Keys.Count: 0 } cast => IsNullable(cast.Document)
                     || (

@@ -4,7 +4,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary>052: <c>null</c> in a branch of a <c>? :</c> that is the value assigned.</summary>
+/// <summary>052: <c>null</c> in a branch of a <c>? :</c> that is the value assigned. 113 has it elsewhere.</summary>
 public sealed class MissingBranchTests
 {
     [Test]
@@ -90,33 +90,6 @@ public sealed class MissingBranchTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).Contains(expected);
-    }
-
-    [Test]
-    [Arguments("query q(keep: Bool) { from a in Author select { n = keep ? a.name : null } }")]
-    [Arguments(
-        "query q(keep: Bool) { from a in Author where a.name == (keep ? \"x\" : null) select a }"
-    )]
-    [Arguments(
-        "query q(keep: Bool) { from a in Author where keep ? null : a.id == a.id select a }"
-    )]
-    [Arguments("query q(keep: Bool) { from a in Author let n = keep ? a.name : null; select a }")]
-    [Arguments(
-        "mutation m(id: Uuid, keep: Bool) { update Author a where a.id == id set { a.nick = (keep ? a.name : null) ?? \"x\" } }"
-    )]
-    [Arguments(
-        "mutation m(id: Uuid, keep: Bool) { update Author a where a.id == id set { a.nick = (keep ? a.name : null) + \"x\" } }"
-    )]
-    [Arguments(
-        "mutation m(id: Uuid, keep: Bool) { delete Author a where a.nick == (keep ? \"x\" : null) }"
-    )]
-    public async Task Elsewhere_it_is_refused_and_told_where_it_can_be(string unit)
-    {
-        var diagnostics = UnitRun.Diagnostics(unit);
-
-        await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).Contains("'null'");
-        await Assert.That(diagnostics[0]).Contains("'? :'");
     }
 
     [Test]

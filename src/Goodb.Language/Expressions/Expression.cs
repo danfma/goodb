@@ -437,12 +437,12 @@ internal sealed record LikeExpression(Expression Operand, Expression Pattern, Lo
         };
 }
 
-/// <summary><c>null</c> as a branch of a <c>? :</c>, which is a value only where one is assigned (052).</summary>
+/// <summary><c>null</c> as a branch of a <c>? :</c>, which takes its type from the other one (052, 113).</summary>
 internal sealed record NullExpression(LocationInfo Location) : Expression(Location)
 {
     /// <summary>What is said of one that stands where no value is assigned.</summary>
     public const string Misplaced =
-        "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'";
+        "'null' is a value only where one is assigned, or as a branch of a '? :'";
 
     public override bool YieldsNull => true;
 

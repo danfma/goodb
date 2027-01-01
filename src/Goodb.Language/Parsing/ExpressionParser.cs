@@ -168,7 +168,7 @@ internal sealed class ExpressionParser(
 
     /// <summary>
     /// The value that <c>member ??= …</c> assigns: <c>member ?? fallback</c>, where the fallback is all that follows, read
-    /// as in parentheses, which takes no <c>null</c> in a branch.
+    /// as in parentheses.
     /// </summary>
     public Expression? ParseCoalescedValue(Expression member, LocationInfo location) =>
         Bounded(() => Coalesced(member, ParseOtherChoice(), location));
@@ -181,8 +181,8 @@ internal sealed class ExpressionParser(
             $"the chain of operations is too long: an expression is at most {MaxHeight} levels deep"
         );
 
-    // 'isWholeValue' is that of the expression as a whole and of the branches of its '?:', where a value that is assigned
-    // may have a 'null' (052). Whether it is assigned is for the translator to say.
+    // 'isWholeValue' is that of the expression as a whole and of the branches of its '?:', where a 'null' is offered to who
+    // assigns the value (052). It is read in any branch (113).
     private Expression? ParseChoice(bool isWholeValue = false)
     {
         var condition = ParseCoalesce();
@@ -221,7 +221,7 @@ internal sealed class ExpressionParser(
 
     private Expression? ParseOtherChoice() => ParseChoice();
 
-    // A branch may be the word 'null', alone (052).
+    // A branch may be the word 'null', alone (052, 113).
     private Expression? ParseBranch(bool isWholeValue, bool isLast)
     {
         if (isWholeValue && assignedNull is not null && Current.Kind == TokenKind.Cursor)
