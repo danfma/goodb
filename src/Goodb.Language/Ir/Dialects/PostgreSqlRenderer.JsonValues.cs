@@ -56,7 +56,7 @@ internal sealed partial class PostgreSqlRenderer
             ),
         };
 
-        return $"(SELECT {extracted} FROM (SELECT {path} AS \"__v\") AS \"__json\")";
+        return $"(SELECT {extracted} FROM {Named(json.Document, path, "\"__v\"")} AS \"__json\")";
     }
 
     private static string JsonIntegerExtraction(string min, string max, string sqlType) =>

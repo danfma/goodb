@@ -247,3 +247,10 @@ mutation upsert_if_newer(id: Int, label: String, doc: Json, next_version: Int) {
     e.city = doc["customer"]["city"] as String
   }
 }
+
+# The document that is read from is chosen by a query, which runs once for each row (#369).
+query chosen_document() {
+  from e in JsonEvent
+  order by e.id
+  select { e.id; value = (any(from c in JsonChild where c.ev.id == e.id) ? e.payload : e.payload)["v"] as Int }
+}

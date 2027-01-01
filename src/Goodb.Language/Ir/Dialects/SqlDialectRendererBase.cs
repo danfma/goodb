@@ -1981,7 +1981,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderAsText(c.Operand, numbered),
                 c.Value is null ? string.Empty : RenderAsText(c.Value, numbered)
             ),
-            FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
+            FitExpr f => RenderFit(f, RenderExpr(f.Operand, numbered)),
             ByteRangeExpr b => RenderByteRange(RenderExpr(b.Operand, numbered)),
             LikeExpr l => "(" + RenderLike(RenderAsText(l.Text, numbered), l.Pattern) + ")",
             CaseExpr c => "CASE WHEN "
@@ -2188,7 +2188,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected static string TextLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
     /// <summary>Rounds a computed Decimal to what a <c>decimal</c> holds.</summary>
-    protected abstract string RenderFit(string sql);
+    protected abstract string RenderFit(FitExpr fit, string operand);
 
     /// <summary>
     /// Writes a number that a <c>Byte</c> takes. A dialect that can make the statement fail for one outside 0 to 255

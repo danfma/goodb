@@ -867,12 +867,21 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     // The driver cannot read a numeric with more digits than a decimal holds, and numeric keeps every one. The
     // subqueries name the value and the places it can keep, so the expression is written once.
-    protected override string RenderFit(string sql) =>
+    protected override string RenderFit(FitExpr fit, string operand) =>
         "(SELECT CASE WHEN scale(\"v\") > \"s\" THEN round(\"v\", \"s\") ELSE \"v\" END FROM (SELECT \"v\", "
         + "CASE WHEN abs(\"v\") < 1 THEN 28 ELSE greatest(0, 28 - length(trunc(abs(\"v\"))::text)) END AS \"s\" "
-        + "FROM (SELECT "
+        + "FROM "
+        + Named(fit.Operand, operand, "\"v\"")
+        + " AS \"__value\") AS \"__fit\")";
+
+    // A value that is read more than once, under a name. PostgreSQL pulls such a subquery up and copies the value to each
+    // place that reads the name, so a query in it would run for each of them (#369). OFFSET 0 keeps the subquery as it is.
+    private static string Named(SqlExpr value, string sql, string name) =>
+        "(SELECT "
         + sql
-        + " AS \"v\") AS \"__value\") AS \"__fit\")";
+        + " AS "
+        + name
+        + (SqlInspect.ContainsSubquery(value) ? " OFFSET 0)" : ")");
 
     // A Byte is a smallint. Moved to be around zero and multiplied by 256, only a number from 0 to 255 is still a
     // smallint; the others raise "smallint out of range".

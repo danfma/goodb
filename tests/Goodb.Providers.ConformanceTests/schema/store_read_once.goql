@@ -1,0 +1,76 @@
+# What the SQL names in a subquery to read it more than once, where a query stands in it (#369): it runs once for each row.
+module store
+
+query customers_with_sum() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = sum(from o in Order where o.customer.id == c.id select o.total * o.total) }
+}
+
+query customers_with_average() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from o in Order where o.customer.id == c.id select o.total) }
+}
+
+query customers_with_rest() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = c.limit - sum(from o in Order where o.customer.id == c.id select o.total) }
+}
+
+query customers_with_choice() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = any(from o in Order where o.customer.id == c.id) ? c.limit + c.limit : c.limit }
+}
+
+query customers_with_whole_read() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = max(from o in Order where o.customer.id == c.id select o.code) as Int }
+}
+
+query customers_with_real_read() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = max(from o in Order where o.customer.id == c.id select o.code) as Double }
+}
+
+query customers_with_decimal_read() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = max(from o in Order where o.customer.id == c.id select o.code) as Decimal }
+}
+
+query customers_with_date_read() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = max(from o in Order where o.customer.id == c.id select o.code) as Date }
+}
+
+query customers_with_suffix() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = ends_with(c.name, max(from o in Order where o.customer.id == c.id select o.code) ?? c.name) }
+}
+
+query customers_with_sum_read_twice() {
+  from c in Customer
+  let due = sum(from o in Order where o.customer.id == c.id select o.total)
+  order by due, c.id
+  select { c.id; value = due; rest = c.limit - due }
+}
+
+query zz_derived() {
+  from e in (from c in Customer select { c.id; due = sum(from o in Order where o.customer.id == c.id select o.total) })
+  order by e.id
+  select { e.id; value = e.due + e.due }
+}
+
+# No query stands in the value, so its SQL is what it was.
+query customers_with_double_limit() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = c.limit + c.limit }
+}

@@ -737,7 +737,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite holds no column to a range, so it stores the number and reading it as a byte fails, as the guide says.
     protected override string RenderByteRange(string sql) => sql;
 
-    protected override string RenderFit(string sql) => "goodb_decimal_fit(" + sql + ")";
+    protected override string RenderFit(FitExpr fit, string operand) =>
+        "goodb_decimal_fit(" + operand + ")";
 
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
         to == GoodbType.Decimal ? "CAST(" + sql + " AS TEXT)"

@@ -58,7 +58,7 @@ internal sealed partial class PostgreSqlRenderer
 
         var text = StoredColumn.Of(cast.Operand)?.ColumnType is null ? operand : AsText(operand);
 
-        return $"(SELECT {value} FROM (SELECT {text} AS {Text}) AS \"__text\")";
+        return $"(SELECT {value} FROM {Named(cast.Operand, text, Text)} AS \"__text\")";
     }
 
     private static string TextAsWhole(string min, string max, string sqlType) =>
