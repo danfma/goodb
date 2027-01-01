@@ -44,7 +44,8 @@ front end reaches the generator, the tool and the language server is in [the arc
 - **A new continuation**, which is what goes on with an item from the next line, is read by the parser of that item before it asks for
   the end: an operator in `ExpressionParser`, an annotation or `by (` in the reader of members, a clause in `UnitParser`. The grammars cannot
   do that, as their scanner decides at the new line: add it to `is_operator_continuation`, `starts_word_operator_continuation` or
-  `starts_command_continuation`, or to the marks under `MEMBER_LINE_END`, in the `src/scanner.c` of **both** grammars.
+  `starts_command_continuation`, or to the marks under `MEMBER_LINE_END`, in `tooling/grammar/goodbql-tree-sitter/src/scanner.c`
+  and in the `scanner.c` of the other grammar too.
 - Each form is a case of `tests/Goodb.Language.Tests/LineEnds/line-end-cases.json`: a text with another that means the same, or with the code
   that refuses it. The tests of the compiler and `tooling/grammar/validate-grammar.sh` read the one list. `"grammars": "take"`
   is for what the grammars read on purpose and the compiler refuses.
