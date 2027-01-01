@@ -13,11 +13,13 @@
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --one-row <file or directory> …
 //
-// Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, inside Markdown code blocks and in the inline
-// code of Markdown tables. With `--explicit-streams` (081), adds `stream` before each query with `from` and
-// `returning <alias>` on each plain `insert` that ends a mutation without one. With `--one-row` (114), adds `one` to the
-// `returning` of each `update` and `delete` that gave one row; run it once, before you write a `returning` that gives
-// every row. What cannot be converted
+// Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, and that of a Markdown page or an `llms.txt`:
+// its code blocks, and the code between backticks of its tables. The methods of a text, `std::` and `session::` (105), and
+// `nulls: same` (101) are written anew between backticks everywhere else too, as in a paragraph, a list or a heading, and
+// in the `<!-- example:… -->` comments of the guides. With `--explicit-streams` (081), adds `stream` before each query
+// with `from` and `returning <alias>` on each plain `insert` that ends a mutation without one. With `--one-row` (114),
+// adds `one` to the `returning` of each `update` and `delete` that gave one row; run it once, before you write a
+// `returning` that gives every row. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Globalization;
