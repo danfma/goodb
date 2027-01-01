@@ -108,7 +108,8 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
 
         return "The program refuses to run over a table without its policy: run the statements of the policies in the "
             + $"script of {string.Join(" and ", commands)}, after dropping one of that name if it is there. Those of a "
-            + "table that 'adopt' took are in comments there.";
+            + "table that 'adopt' took are in comments there. To exchange a policy that the application wrote, one for "
+            + "a role too, see 'A Table Whose Policy Is For A Role' in the guide Existing Databases.";
     }
 
     // SQL of a person, in a 'declare', gave the table another name, and its policy went with it.

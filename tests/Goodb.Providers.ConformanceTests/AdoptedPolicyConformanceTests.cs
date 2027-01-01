@@ -222,6 +222,68 @@ public sealed class AdoptedPolicyConformanceTests
         await SaysWhatIsMissing(string.Join('\n', report.Notes));
     }
 
+    // #417, as the guide has it: the policy of before is of the role of the application, and that of Goodb is for every one.
+    [Test]
+    public async Task A_policy_of_a_role_is_exchanged_after_a_baseline_and_the_role_reads_the_same()
+    {
+        const string first =
+            "create module app; create "
+            + Session
+            + " create @table(\"brand\") entity Brand { "
+            + Members
+            + " rules { primary(tenant_id, id); "
+            + Policy
+            + " } }";
+
+        await using var database = await TableOfTheApplicationAsync();
+
+        await database.ExecuteAsync(
+            DropOld
+                + $"CREATE POLICY tenant ON app.brand TO {Role} "
+                + "USING (tenant_id = current_setting('app.tenant_id')::uuid);"
+        );
+
+        var recorded = await new MigrationRecorder(
+            Directory(first),
+            database.DataSource,
+            "1"
+        ).BaselineAsync(through: 1);
+
+        await Assert.That(recorded.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(string.Join('\n', recorded.Notes))
+            .Contains($"\"tenant\" for \"{Role}\"")
+            .And.Contains("'A Table Whose Policy Is For A Role'");
+
+        var diverged = await StatusAsync(database, first);
+
+        await Assert.That(diverged.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM554"]);
+        await Assert.That(await RefusalOfTheProgramAsync(database)).IsNotNull();
+        await ReadsItsOwnRowsAsync(database);
+
+        var statements = MigrationScript
+            .Write(Directory(first).Sequence, "1")
+            .Script!.Split("\nCREATE SCHEMA ")[^1] // The record of the history has them too, as text.
+            .Split('\n')
+            .Where(x =>
+                x.StartsWith("ALTER TABLE \"app\"", StringComparison.Ordinal)
+                || x.StartsWith("CREATE POLICY", StringComparison.Ordinal)
+                || x.StartsWith("COMMENT ON POLICY", StringComparison.Ordinal)
+            )
+            .ToList();
+
+        await database.ExecuteAsync(
+            $"BEGIN; DROP POLICY tenant ON app.brand; {string.Join('\n', statements)} COMMIT;"
+        );
+
+        var status = await StatusAsync(database, first);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(status.Warnings).IsEmpty();
+        await IsHeldAsync(database);
+    }
+
     // The statements of the script are those of the policy: out of their comments, they are all that is missing.
     [Test]
     public async Task The_script_has_the_statements_of_the_policy_in_comments()
@@ -440,6 +502,12 @@ public sealed class AdoptedPolicyConformanceTests
     // A role of its own sees the rows of the value that its session gives, and no others, and the program lets it in.
     private static async Task IsHeldAsync(AppliedDatabase database)
     {
+        await ReadsItsOwnRowsAsync(database);
+        await Assert.That(await RefusalOfTheProgramAsync(database)).IsNull();
+    }
+
+    private static async Task ReadsItsOwnRowsAsync(AppliedDatabase database)
+    {
         await database.ExecuteAsync(Grants);
 
         var seen = await database.RunWithPsqlAsync(
@@ -449,7 +517,6 @@ public sealed class AdoptedPolicyConformanceTests
         );
 
         await Assert.That(seen).Contains("sees red").And.DoesNotContain("blue");
-        await Assert.That(await RefusalOfTheProgramAsync(database)).IsNull();
     }
 
     // What the first unit of a program of this schema is told, as that role.

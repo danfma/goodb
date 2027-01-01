@@ -323,7 +323,7 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   that policy that `goodb migration script` gives, after dropping one of that name if it is there. It also names the other
   permissive policies of the table, which widen that of the schema, with the roles they are for. Whether one of them
   applies to the role of the program is what the program asks, when it starts to use the table. See
-  [multi-tenancy](multi-tenancy.md#migrations).
+  [a table whose policy is for a role](#a-table-whose-policy-is-for-a-role) and [multi-tenancy](multi-tenancy.md#migrations).
 - It **lists** too, without refusing, each index of the recorded migrations that is not in the database, or is another one,
   with what differs and the statement that makes it. `status` goes on saying it (`ORM574`) until the database has it. The
   condition of a partial index is compared too, and one that differs is listed with both
@@ -356,6 +356,61 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 
 After it, `status` and `apply` go on from the next migration.
+
+### A Table Whose Policy Is For A Role
+
+The application wrote the policy, and for its own role alone:
+
+```sql
+CREATE TABLE app.note (id uuid NOT NULL PRIMARY KEY, tenant_id uuid NOT NULL, body text NOT NULL);
+ALTER TABLE app.note ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON app.note TO app USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+Write the entity with the policy **without `to:`**:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+entity Note {
+  id: Uuid @primary
+  tenant_id: Uuid
+  body: String
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+```
+
+`baseline` records the first migration, says that the table is not held by `note_policy`, and names `"tenant" for "app"`.
+`status` is then `Diverged` (`ORM554`), and the program refuses the table. The database goes on holding the role `app` to
+the policy of before.
+
+**Exchange the two policies in one transaction**, as the owner of the table, so that no connection sees it without either. The
+three statements after the `DROP` are those of `goodb migration script --provider postgres --from 1 --to 1`:
+
+```sql
+BEGIN;
+DROP POLICY tenant ON app.note;
+ALTER TABLE "app"."note" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "note_policy" ON "app"."note" USING ("tenant_id" = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)) WITH CHECK ("tenant_id" = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid));
+COMMENT ON POLICY "note_policy" ON "app"."note" IS 'goodb: "tenant_id" = (SELECT NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)';
+COMMIT;
+```
+
+`status --strict` then says `State: UpToDate` and ends with 0. A session of the role `app` reads the rows of its tenant, the
+same as before, and the program accepts the table.
+
+**Why it is for every role.** A policy with `to:` adds rows for its role. With one of them alone, every other role with a
+grant reads no row, and nothing says so, so an entity needs a policy without `to:` (`ORM521`). It says which rows a session
+has, whoever connects. What changes is for the other roles: one that has `SELECT` on the table read nothing before, and now
+reads the rows of the tenant that it sets. Look at the grants of the table before the exchange. A role that needs more than
+its tenant has [a policy with `to:` beside it](multi-tenancy.md#a-role-that-serves-every-tenant).
+
+Where the policy of before reads another setting, name it: `session tenant_id: Uuid @setting("my.tenant")`.
 
 ### A Check That Has Another Name
 

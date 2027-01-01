@@ -322,7 +322,7 @@ O baseline grava apenas o histórico: `"goodb"."migration_history"` no PostgreSQ
   daquela policy que o `goodb migration script` dá, depois de descartar uma com o mesmo nome, se houver. Ele também cita as outras
   policies permissivas da tabela, que ampliam a do schema, com as roles a que se destinam. Se alguma delas
   se aplica à role do programa é o que o programa pergunta, quando começa a usar a tabela. Veja
-  [multi-tenancy](multi-tenancy.md#migrations).
+  [uma tabela cuja policy é de uma role](#uma-tabela-cuja-policy-é-de-uma-role) e [multi-tenancy](multi-tenancy.md#migrations).
 - Ele **lista** também, sem recusar, cada índice das migrations registradas que não está no banco, ou é outro,
   com o que difere e a instrução que o cria. O `status` continua dizendo isso (`ORM574`) até o banco tê-lo. A
   condição de um índice parcial também é comparada, e uma que difere é listada com as duas
@@ -355,6 +355,62 @@ O baseline grava apenas o histórico: `"goodb"."migration_history"` no PostgreSQ
 - Linhas não são lidas, e `sql` e instruções de dados dos arquivos registrados não são executados.
 
 Depois dele, `status` e `apply` seguem a partir da próxima migration.
+
+### Uma tabela cuja policy é de uma role
+
+A aplicação escreveu a policy, e só para a sua própria role:
+
+```sql
+CREATE TABLE app.note (id uuid NOT NULL PRIMARY KEY, tenant_id uuid NOT NULL, body text NOT NULL);
+ALTER TABLE app.note ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON app.note TO app USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+Escreva a entidade com a policy **sem `to:`**:
+
+```goql
+module app
+
+session tenant_id: Uuid
+
+entity Note {
+  id: Uuid @primary
+  tenant_id: Uuid
+  body: String
+
+  rules {
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+```
+
+O `baseline` registra a primeira migration, diz que a tabela não é protegida por `note_policy` e cita `"tenant" for "app"`.
+O `status` fica então `Diverged` (`ORM554`), e o programa recusa a tabela. O banco continua prendendo a role `app` à policy
+de antes.
+
+**Troque as duas policies em uma única transação**, como o dono da tabela, para que nenhuma conexão a veja sem uma delas. As
+três instruções depois do `DROP` são as de `goodb migration script --provider postgres --from 1 --to 1`:
+
+```sql
+BEGIN;
+DROP POLICY tenant ON app.note;
+ALTER TABLE "app"."note" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "note_policy" ON "app"."note" USING ("tenant_id" = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)) WITH CHECK ("tenant_id" = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid));
+COMMENT ON POLICY "note_policy" ON "app"."note" IS 'goodb: "tenant_id" = (SELECT NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)';
+COMMIT;
+```
+
+O `status --strict` diz então `State: UpToDate` e termina com 0. Uma sessão da role `app` lê as linhas do seu tenant, as
+mesmas de antes, e o programa aceita a tabela.
+
+**Por que ela é para todas as roles.** Uma policy com `to:` acrescenta linhas para a sua role. Só com uma dessas, qualquer
+outra role com um grant não lê nenhuma linha, e nada diz isso, então uma entidade precisa de uma policy sem `to:`
+(`ORM521`). Ela diz quais linhas uma sessão tem, seja quem for que conecta. O que muda é para as outras roles: uma que tem
+`SELECT` na tabela não lia nada antes, e agora lê as linhas do tenant que ela define. Veja os grants da tabela antes da
+troca. Uma role que precisa de mais que o seu tenant tem
+[uma policy com `to:` ao lado](multi-tenancy.md#uma-role-que-atende-todos-os-tenants).
+
+Onde a policy de antes lê outra configuração, dê o nome dela: `session tenant_id: Uuid @setting("my.tenant")`.
 
 ### Um check que tem outro nome
 
