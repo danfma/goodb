@@ -156,7 +156,7 @@ public sealed class NullBranchTests
         );
 
         // 'lower' also warns of what it does on SQLite.
-        var refused = diagnostics.Where(x => !x.StartsWith("ORM066"));
+        var refused = diagnostics.Where(x => !x.Contains("ORM066"));
 
         await Assert.That(refused.Single()).Contains("a missing value meets no row");
     }
