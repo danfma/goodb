@@ -164,8 +164,9 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     {
         // A NULL finds no row, which is not another tenant.
         var mayBeNull =
-            value.Input is BindingInput { Part: null } binding
-            && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
+            value.Input is BindingInput { MayBeMissing: true }
+            || value.Input is BindingInput { Part: null } binding
+                && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
 
         // The conflict key gives its columns without comparing them, so the type of the column is asked here too.
         return value.Type == claim.Type && !claim.Stored.MayEqualAnotherText && !mayBeNull;

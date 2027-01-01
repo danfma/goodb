@@ -27,6 +27,7 @@ entity Delivery {
   bay: Bay by (tenant_id shared, row, seat)
   spare: Bay? by (tenant_id shared, row, seat)
   weight: Int
+  labels: Set<String>(table: "delivery_labels")
 }
 
 mutation add_depot(id: Int, name: String, code: String) {
@@ -167,5 +168,31 @@ mutation copy_references(source: Int, target: Int) {
     where d.id == target
     set { d.fallback = held; d.depot.id = depot; d.spare = spare }
     returning one { d.fallback; d.depot; d.spare }
+  }
+}
+
+mutation label_delivery(id: Int, label: String) {
+  update Delivery d where d.id == id set { d.labels += label } returning one { d.spare; d.fallback; d.named.code }
+}
+
+mutation keep_deliveries(items: List<NewDelivery>) {
+  insert Delivery d from i in items matched by d.id {
+    d.id = i.id
+    d.tenant_id = i.tenant_id
+    d.depot = i.depot
+    d.fallback = i.fallback
+    d.named.code = i.code
+    d.bay.row = i.row
+    d.bay.seat = i.seat
+    d.weight = 1
+  }
+  else keep
+  returning { d.spare; d.fallback; d.bay; d.id }
+}
+
+mutation move_spares(source: Int, spare: Bay) {
+  atomic {
+    with held = (update Delivery d where d.id == source set { d.weight = 7 } returning one d.spare)
+    update Delivery d where d.bay == held set { d.spare = spare }
   }
 }

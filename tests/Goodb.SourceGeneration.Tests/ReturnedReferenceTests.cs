@@ -19,18 +19,6 @@ public sealed class ReturnedReferenceTests
 
         """;
 
-    private static string[] Diagnostics(string returning) =>
-        UnitRun.Diagnostics(
-            Schema
-                + $"mutation m() {{ update Order o where o.id == 1 set {{ o.total = 1 }} returning {returning} }}"
-        );
-
-    private static string[] WithBinding(string returning, string next) =>
-        UnitRun.Diagnostics(
-            Schema
-                + $"mutation m() {{ atomic {{\n with s = (update Order o where o.id == 1 set {{ o.total = 1 }} returning {returning})\n {next}\n }} }}"
-        );
-
     [Test]
     [Arguments("o.shop")]
     [Arguments("o.shop.id")]
@@ -137,4 +125,16 @@ public sealed class ReturnedReferenceTests
                     .Single()
             )
             .Contains("leading-dot");
+
+    private static string[] Diagnostics(string returning) =>
+        UnitRun.Diagnostics(
+            Schema
+                + $"mutation m() {{ update Order o where o.id == 1 set {{ o.total = 1 }} returning {returning} }}"
+        );
+
+    private static string[] WithBinding(string returning, string next) =>
+        UnitRun.Diagnostics(
+            Schema
+                + $"mutation m() {{ atomic {{\n with s = (update Order o where o.id == 1 set {{ o.total = 1 }} returning {returning})\n {next}\n }} }}"
+        );
 }

@@ -434,7 +434,7 @@ internal static class MutationPlanner
 
         if (names is not null)
         {
-            members.Problems(names);
+            members.TellNames(names);
         }
 
         return members.Plan();

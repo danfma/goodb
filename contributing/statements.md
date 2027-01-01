@@ -46,7 +46,7 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
   null ([114](../specs/114-one-row/spec.md)). Nothing takes the first of several: `OneRowProof` refuses a `one` that it cannot prove, and a new
   clause that may repeat a row has to be told there.
 - What a `returning` names of a reference is planned as a `select` of the same members, by `ReturnedMembers` with `ShapePlanner`, and is refused where
-  that needs a join. `ReturnedRow` then asks the statement for each column once: the renderers of a `RETURNING` take plain and distinct columns,
+  that needs a join. `ReturnedColumns` then asks the statement for each column once: the renderers of a `RETURNING` take plain and distinct columns,
   so the condition on the shared part of an optional reference is asked in C#. A list of plain members does not go this way.
 - `returning` promises no order without `order by row` ([080](../specs/080-insert-results/spec.md)). PostgreSQL joins
   the rows back by position or key in one statement; SQLite inserts one item at a time.

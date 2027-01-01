@@ -47,13 +47,7 @@ internal sealed class WithBindingValidator(
             }
 
             if (
-                BoundValue.Of(
-                    preceding.Command,
-                    boundRoot,
-                    moduleName,
-                    entities,
-                    entities.Naming
-                ) is
+                BoundValue.Of(preceding.Command, boundRoot, moduleName, entities, convention) is
                 { } value
             )
             {

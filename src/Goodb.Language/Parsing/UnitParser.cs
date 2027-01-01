@@ -5539,6 +5539,7 @@ internal sealed partial class UnitParser
             }
 
             var member = ParseReturnedMember(alias);
+
             return member is null
                 ? null
                 : new ReturningShape(

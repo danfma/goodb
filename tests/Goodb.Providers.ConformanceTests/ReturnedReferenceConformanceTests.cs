@@ -13,23 +13,6 @@ public sealed class ReturnedReferenceConformanceTests
 
     private static readonly DepotKey Second = new(2);
 
-    private static async Task<ISession> SeededAsync(ProviderHarness harness)
-    {
-        var session = await harness.Factory.OpenSessionAsync();
-        await session.AddDepot(1, "first", "one");
-        await session.AddDepot(2, "second", "two");
-
-        foreach (var (row, seat) in new[] { (3, 4), (5, 6) })
-        {
-            await session.AddBay(7, row, seat);
-        }
-
-        await session.AddDelivery(10, 7, First, Second, "two", 3, 4, 5, 6);
-        await session.AddDelivery(11, 7, Second, null, "one", 5, 6, null, null);
-
-        return session;
-    }
-
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
@@ -215,6 +198,65 @@ public sealed class ReturnedReferenceConformanceTests
             .IsEqualTo(new CopyReferencesResult(null, Second, null));
     }
 
+    // The key that is missing meets no row, and so no row has a tenant that the other key is not of.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_binding_without_a_key_meets_no_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await Assert.That(await session.MoveSpares(11, new BayKey(7, 3, 4))).IsEqualTo(0);
+        await Assert.That(await session.MoveSpares(10, new BayKey(7, 3, 4))).IsEqualTo(1);
+
+        await Assert
+            .That(async () => await session.MoveSpares(10, new BayKey(8, 3, 4)))
+            .Throws<SharedPartMismatchException>();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_write_of_a_collection_with_a_table_gives_them(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await Assert
+            .That(await session.LabelDelivery(10, "fragile"))
+            .IsEqualTo(new LabelDeliveryResult(new BayKey(7, 5, 6), Second, "two"));
+
+        await Assert
+            .That(await session.LabelDelivery(11, "fragile"))
+            .IsEqualTo(new LabelDeliveryResult(null, null, "one"));
+
+        await Assert.That(await session.LabelDelivery(99, "fragile")).IsNull();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_that_keeps_what_is_there_gives_them_of_every_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        var rows = await session.KeepDeliveries([
+            new NewDelivery(10, 7, Second, null, "one", 5, 6),
+            new NewDelivery(11, 7, First, First, "two", 3, 4),
+            new NewDelivery(40, 7, First, First, "two", 3, 4),
+        ]);
+
+        await Assert
+            .That(rows)
+            .IsEquivalentTo([
+                new KeepDeliveriesResult(new BayKey(7, 5, 6), Second, new BayKey(7, 3, 4), 10),
+                new KeepDeliveriesResult(null, null, new BayKey(7, 5, 6), 11),
+                new KeepDeliveriesResult(null, First, new BayKey(7, 3, 4), 40),
+            ]);
+    }
+
     [Test]
     public async Task Under_a_policy_it_gives_those_of_the_tenant_alone()
     {
@@ -223,6 +265,7 @@ public sealed class ReturnedReferenceConformanceTests
         foreach (var (tenant, id) in new[] { (IsolatedSchool.North, 1), (IsolatedSchool.South, 2) })
         {
             await using var session = await school.OpenAsync(tenant);
+
             await session.ReachAddCrate(
                 tenant,
                 3,
@@ -232,6 +275,7 @@ public sealed class ReturnedReferenceConformanceTests
                 new HashSet<string>(),
                 new Dictionary<string, decimal>()
             );
+
             await session.ReachAddParcel(id, 3, new CrateKey(tenant, 3, 4), "new");
         }
 
@@ -242,8 +286,26 @@ public sealed class ReturnedReferenceConformanceTests
             .IsEqualTo(new ReachNoteParcelsResult(1, new CrateKey(IsolatedSchool.North, 3, 4)));
 
         await Assert.That(await north.ReachDropParcels()).IsEquivalentTo([IsolatedSchool.North]);
+
         await Assert
             .That(await school.RowsAsOwnerAsync("SELECT id::text FROM isolation.parcel"))
             .IsEquivalentTo(["2"]);
+    }
+
+    private static async Task<ISession> SeededAsync(ProviderHarness harness)
+    {
+        var session = await harness.Factory.OpenSessionAsync();
+        await session.AddDepot(1, "first", "one");
+        await session.AddDepot(2, "second", "two");
+
+        foreach (var (row, seat) in new[] { (3, 4), (5, 6) })
+        {
+            await session.AddBay(7, row, seat);
+        }
+
+        await session.AddDelivery(10, 7, First, Second, "two", 3, 4, 5, 6);
+        await session.AddDelivery(11, 7, Second, null, "one", 5, 6, null, null);
+
+        return session;
     }
 }

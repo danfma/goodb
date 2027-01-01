@@ -100,6 +100,22 @@ public sealed class NameIndexTests
             .EndsWith("b:RowAlias owner:Member id:Member b:RowAlias owner:Member");
     }
 
+    // A binding holds no projection, and the editor reads the unit all the same.
+    [Test]
+    public async Task The_names_of_a_refused_binding_of_a_reference_are_told()
+    {
+        var names = Index(
+            """
+            mutation drop(key: Uuid) {
+              with gone = (update Book b where b.id == key set { b.code = "a" } returning one { b.owner.id; b.owner })
+              delete Book c where c.id == key
+            }
+            """
+        );
+
+        await Assert.That(names).StartsWith("drop:Mutation").And.Contains("gone:Binding");
+    }
+
     [Test]
     public async Task The_names_of_a_query_without_from_are_resolved()
     {
