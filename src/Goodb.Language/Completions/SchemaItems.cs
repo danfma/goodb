@@ -251,8 +251,12 @@ internal static class SchemaItems
                 : expected.ReadsParts ? PartItems.OfReferences(entity, subject)
                 : []
             )
-            // An index is over them as it is over a call, and 'include:' keeps the columns of members alone.
-            .Concat(expected.TakesCall ? MemberItems.Computed(entity, subject) : [])
+            // An index is over them as it is over a call, and 'include:' keeps columns alone.
+            .Concat(
+                expected.TakesCall ? MemberItems.Computed(entity, subject)
+                : expected.IsIncluded ? MemberItems.Kept(entity, subject)
+                : []
+            )
             .Where(x => !IsWritten(x.Label, expected) && !brought.Contains(x.Label))
             .Concat(
                 expected.TakesCall

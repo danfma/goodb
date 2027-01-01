@@ -369,6 +369,23 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task The_annotation_of_a_member_that_the_table_keeps_says_what_it_does()
+    {
+        const string units = """
+            module shop
+            extension Order { size @stored { 1 } }
+            query q() { from o in Order select { o.size } }
+            """;
+
+        var annotation = HoverOn(units, "stored");
+
+        await Assert.That(annotation.Declaration).IsEqualTo("@stored");
+        await Assert.That(annotation.Comment).Contains("GENERATED ALWAYS AS (...) STORED");
+
+        await Assert.That(HoverOn(units, "size }").Declaration).Contains("size @stored");
+    }
+
+    [Test]
     public async Task A_function_that_a_default_calls_shows_its_declaration()
     {
         var units = """

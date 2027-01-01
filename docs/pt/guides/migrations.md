@@ -956,6 +956,52 @@ alter entity Sale {
   membro que é removido leva o índice com ele.
 - `status` e `adopt` comparam a expressão como fazem com [uma chamada na chave](#o-que-é-comparado-em-um-índice).
 
+### Membros calculados que a tabela guarda
+
+Um membro calculado com [`@stored`](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda) está em uma migration como um
+membro, com o tipo dele e com a expressão que ele tinha, que lê os membros da linha pelos nomes:
+
+<!-- example:goml
+create module app;
+
+create entity Payment {
+  id: Int @primary;
+  created_at: DateTime;
+  paid_at: DateTime?;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Payment {
+  // The database computes it for each row: the table is written again, and is locked meanwhile.
+  add moment: DateTime @stored(paid_at ?? created_at)
+}
+```
+
+- **`add` e outro corpo escrevem a tabela inteira de novo**, e ninguém a lê nem a escreve enquanto isso. O `create` diz isso acima do
+  comando. Para uma tabela grande, escolha a hora.
+- Quando o corpo muda, o `create` escreve `alter moment: DateTime @stored(…)`. Nenhum banco muda aquilo de que uma coluna é calculada,
+  então a coluna e os índices sobre ela são criados de novo. Nada se perde: os valores vêm da linha.
+- `@stored` posto em um membro é um `add`, e tirado é um `drop`, que não é destrutivo. Um índice sobre o membro é removido e adicionado junto,
+  já que ele está sobre uma expressão sem `@stored` e sobre uma coluna com ele.
+- Ele acompanha a renomeação de um membro que lê. `drop` e `keep` de um membro desses são recusados enquanto a coluna o lê: o `create`
+  escreve antes o que a coluna passa a ser. Uma mudança do tipo de um membro desses cria a coluna de novo em volta dela.
+- Ele não aceita `= valor`, e as linhas que existem têm o delas na hora. O SQLite não adiciona uma coluna dessas a uma tabela que existe,
+  então lá a tabela é criada de novo, o que um script não consegue fazer.
+- Um membro com valores que alguém escreveu só vira um calculado pela sua mão: o `create` escreve um `todo` com o `drop`, que é
+  destrutivo, e o `add`.
+- `status` e `baseline` perguntam ao banco o que ele calcula, e comparam isso como fazem com a expressão de
+  [um índice](#o-que-é-comparado-em-um-índice). Uma coluna de outra expressão é `ORM665`, com a coluna como ela deve ser.
+
+`adopt moment: DateTime @stored(…)` em `alter entity` assume uma coluna que o banco já calcula: o `apply` compara o tipo e a expressão
+dela antes de qualquer coisa rodar, e então só a registra. Uma coluna que não é guardada (`VIRTUAL`), que alguém escreve, ou que é
+calculada de outro jeito é `ORM575`. Vale o que é dito de [adotar um índice](#adotando-um-índice): as migrations antes dela deixam a
+coluna como está, e o arquivo é travado de novo depois da edição.
+
 ### Adotando um índice
 
 O `create` não olha nenhum banco, então para um índice que o banco já tem ele escreve `add index(…)` (ou
@@ -1446,6 +1492,7 @@ levar o texto `.goql` dele é recusado: faça o build dele de novo.
 ## Limites
 
 - Não há down migrations.
-- O `baseline` compara as tabelas e colunas que as migrations criam pelo nome, não pelo tipo. As de
+- O `baseline` compara as tabelas e colunas que as migrations criam pelo nome, não pelo tipo, exceto uma coluna que
+  [o banco calcula](#membros-calculados-que-a-tabela-guarda). As de
   [entidades externas](#entidades-externas) e de [views externas](#views-externas) são comparadas pelo tipo também.
 - Um script não consegue reconstruir uma tabela do SQLite, nem remover uma constraint pelo nome no SQLite.

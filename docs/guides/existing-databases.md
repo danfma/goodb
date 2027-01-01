@@ -279,6 +279,15 @@ An index that the database has, and that the schema declares after the history b
 `add index(…)`. Write `adopt` in place of `add`: `apply` checks that the index is that one and runs nothing
 ([adopting an index](migrations.md#adopting-an-index)). `baseline` is only for a database without history.
 
+### Taking Over A Computed Column
+
+A column that is `GENERATED ALWAYS AS (…) STORED` in the database is a
+[computed member with `@stored`](types-and-constraints.md#a-computed-member-that-the-table-keeps), with the same computation in GoodbQL
+and `@column("…")` where the name is another one. `baseline` compares what it computes. With a history already begun, write
+`adopt` in place of the `add` of `create`
+([in migrations](migrations.md#computed-members-that-the-table-keeps)). One that is `VIRTUAL` is not taken: leave it out of the schema, or
+make it `STORED`.
+
 ## Migrations: The Baseline
 
 A first migration creates every table. On a database that already has them, record it as applied instead of running it.

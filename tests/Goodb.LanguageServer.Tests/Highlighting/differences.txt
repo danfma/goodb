@@ -123,6 +123,7 @@ tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | weight | vari
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | property
 tests/Goodb.Providers.ConformanceTests/schema/row_members.goql | each | variable | property
+tests/Goodb.Providers.ConformanceTests/schema/stored_members.goql | each | variable | property
 
 # A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable

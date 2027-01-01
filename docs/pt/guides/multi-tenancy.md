@@ -384,7 +384,7 @@ Para uma role que uma policy restringe, o PostgreSQL avalia a policy antes de qu
 
 `??` não parece uma chamada e está no mesmo caso: com `index(tenant_id, moment)` sobre um [membro calculado](types-and-constraints.md#um-índice-sobre-um-membro-calculado) `moment { this.sent_at ?? this.created_at }`, nem `where p.moment in moments` nem `where p.moment >= day` é pesquisado por `moment` para essa role. Os dois leem todas as linhas do tenant. O índice continua dando `order by p.moment`: com um `take`, só as primeiras linhas são lidas.
 
-Guarde o valor já normalizado em um membro próprio, e crie o índice sobre ele:
+Deixe a tabela guardar o valor, com [`@stored`](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda), e crie o índice sobre esse membro. Ele é uma coluna, então a policy e a busca estão as duas no índice, e só as linhas que ela encontra são lidas:
 
 <!-- example:uses tenant_owned -->
 <!-- example:allow-warning ORM066 -->
@@ -392,15 +392,18 @@ Guarde o valor já normalizado em um membro próprio, e crie o índice sobre ele
 entity Account extending TenantOwned {
   id: Uuid @primary
   email: String
-  email_key: String
 
   rules {
     unique(tenant_id, email_key)
   }
 }
 
+extension Account {
+  email_key @stored { lower(this.email) }
+}
+
 mutation add_account(id: Uuid, email: String) {
-  insert Account a { a.id = id; a.email = email; a.email_key = lower(email) }
+  insert Account a { a.id = id; a.email = email }
 }
 
 query account_by_email(email: String) {
@@ -410,7 +413,7 @@ query account_by_email(email: String) {
 }
 ```
 
-Toda mutation que escreve `email` precisa escrever também `email_key`. Um fallback vai para um membro próprio do mesmo modo.
+Onde o banco não consegue calcular uma coluna a partir do valor, como com uma função que não é `IMMUTABLE`, faça de `email_key` um membro da entidade. Toda mutation que escreve `email` precisa então escrevê-lo também.
 
 ## Migrations
 

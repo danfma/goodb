@@ -33,6 +33,13 @@ internal static class AnnotationTelling
                     + "'refresh', and 'rules' gives it a key and indexes. It has no row security, so it is refused over "
                     + "a table with a policy. On SQLite it is a view as any other, whose rows are the present ones."
             ),
+            AnnotationCatalog.Stored => (
+                "@stored",
+                "The table keeps the computed member in a column that the database computes when the row is written: "
+                    + "GENERATED ALWAYS AS (...) STORED. What reads the member reads the column, so an index over it serves a "
+                    + "role that a policy holds too. Nobody writes it, and no unit gives another result. A change of the "
+                    + "body makes the column again, which writes the table again and locks it meanwhile."
+            ),
             AnnotationCatalog.Pure => (
                 "@pure",
                 "In one statement, two calls of the function with the same arguments give the same result, and a call "

@@ -50,6 +50,7 @@ public sealed class CompletionTenantAndValuesTests
             "module shop\n@|\nfunction tax(amount: Int): Int = \"tax\"",
             "module shop\nentity Product { id: Int @primary; rules { | } }",
             "module shop\nentity Product { id: Int @| }",
+            "module shop\nentity Product { id: Int @primary }\nextension Product { next @| { this.id + 1 } }",
             "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @| }",
         ];
 

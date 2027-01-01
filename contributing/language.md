@@ -137,6 +137,10 @@ front end reaches the generator, the tool and the language server is in [the arc
   `.goml` before the SQL is written, so that the schema and the replay make one text. Its parentheses are `ExpressionGroups`'s and not
   those that were written. `unique(net)` is read as a constraint and becomes an index there
   ([106](../specs/106-extensions/spec.md)).
+- "Kept" has two meanings. `PropertyModel.Kept` and `ColumnDef.Kept` are what the database computes of a member with `@stored`
+  ([116](../specs/116-stored-members/spec.md)); `KeptColumn` and `KeptEntity` are what `keep` of a migration set aside (059). In the
+  authoring of migrations the first is `Computed`. A member of an entity with `Kept` is in the table and in no list of columns that a
+  statement writes or an entity reads.
 - A `postgres::no_overlap` is an `IndexModel` too (`IsNoOverlap`, with `Per`, `Start` and `End`), as its members, condition, name
   and removal are those of an index. In SQL it is an `IndexDef` with a `Period`, and a constraint: what writes the indexes of a
   table leaves it out or writes it as one. `NoOverlapRules` judges it ([108](../specs/108-no-overlap/spec.md),

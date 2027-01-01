@@ -150,6 +150,9 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether it is a member of an <c>index(…)</c>, which may be a part of one too (096).</summary>
     public bool IsOfIndex { get; init; }
 
+    /// <summary>Whether it is what the <c>include:</c> of an index keeps beside the key, which is a column.</summary>
+    public bool IsIncluded { get; init; }
+
     /// <summary>Whether the call of a function may stand there, as a member of an index (101).</summary>
     public bool TakesCall { get; init; }
 

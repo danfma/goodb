@@ -60,6 +60,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 | `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint; a least over the most is `ORM118`, and so is `@length(n)` |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
 | `@column("…")` | a member or a to-one reference | The name of its column |
+| `@stored` | a member of an `extension` of a row | The table [keeps the computed member](#a-computed-member-that-the-table-keeps) in a column |
 | `@foreign_key(name: "…")` | a to-one reference | The [name of its foreign key](references-and-collections.md#foreign-keys) |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
 | `@schema("…")` | `module` | The database schema of its tables |
@@ -393,12 +394,68 @@ with the literals of the body in it, so PostgreSQL searches the index under a ge
   `this.net > 50`, and `ends_with`, which SQLite computes in a query of its own: write `postgres::index(…)` where PostgreSQL alone needs it, or store the value in a member.
 - A `unique` over one is an index and **not a constraint**, as one over a call: no reference, `Map` key or `GetAsync` relies on it, and
   `matched by` does not name it. `else discard` without `matched by` meets it.
-- `primary`, `include:`, `where:` and the `rules` of a materialized view name stored members alone.
+- `primary`, `where:` and the `rules` of a materialized view name no computed member. `include:` takes one that the table
+  [keeps](#a-computed-member-that-the-table-keeps).
 - As with a call, PostgreSQL may not search it for a role that a policy holds: see
-  [an index over a call and a policy](multi-tenancy.md#an-index-over-a-call).
+  [an index over a call and a policy](multi-tenancy.md#an-index-over-a-call). It does where the table keeps the member.
 - **A change of the body needs a migration**, which makes the index again:
   [Indexes Over Computed Members](migrations.md#indexes-over-computed-members). Until it is applied the rows are right, and the index is
   not searched.
+
+### A Computed Member That The Table Keeps
+
+`@stored` after the name of a computed member, or after its type, makes it a column that the database computes when the row is
+written:
+
+```goql
+entity Payment {
+  id: Int @primary
+  created_at: DateTime
+  paid_at: DateTime?
+
+  rules {
+    index(moment desc, id)
+  }
+}
+
+extension Payment {
+  moment @stored { this.paid_at ?? this.created_at }
+}
+
+query payments_since(start: DateTime) {
+  from p in Payment
+  where p.moment >= start
+  order by p.moment descending
+  select p { id; moment }
+}
+```
+
+```sql
+"moment" timestamp with time zone GENERATED ALWAYS AS (COALESCE("paid_at", "created_at")) STORED NOT NULL
+```
+
+It is the same member. To put `@stored` on it or to take it away changes no unit and no result: what reads the member reads the
+column. `select p` does not bring it, the C# type does not have it, and no statement writes it. What changes is where the work is done.
+Without it each read computes the value; with it the table is larger, and a write computes it once. Use it where
+
+- an index over the member has to serve a role that a [policy](multi-tenancy.md#an-index-over-a-call) holds;
+- `postgres::index(…, include: moment)` is to give the value without reading the table;
+- the member costs much to compute and is read often.
+
+What it takes:
+
+- **The extension is of an entity, an `abstract entity` or a `trait`**, and every table that gets the column is of the module that
+  writes the extension. Over a `view`, a `record`, a value type or an external entity it is `ORM710`.
+- **The body is one that [an index](#an-index-over-a-computed-member) takes**, by the same rules: no `now()`, no session value, no
+  other row, no time zone. What one database of the project cannot keep is `ORM710`, which names the database. It may read another
+  member that is kept.
+- The column has the type of the member, and is `NOT NULL` where the member always has a value. `@column("…")` beside `@stored` gives
+  it a name.
+- A `check`, a `policy`, a key, `matched by` and `returning` take no computed member, with `@stored` or without it.
+
+Another body makes the column again, which writes the whole table: see
+[Computed Members That The Table Keeps](migrations.md#computed-members-that-the-table-keeps). A computed column that is not kept
+(`VIRTUAL`) cannot be said.
 
 ### Nulls That Are The Same
 

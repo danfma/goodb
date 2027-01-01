@@ -430,7 +430,8 @@ query large_sales(least: Decimal) {
 above holds, and this too:
 
 - **It is no column.** `select s` does not bring it and the C# type does not have it: name it in a list or a shape, as `net` here, and
-  the result has it. `insert`, `set` and `returning` refuse it (`ORM374`): read it in a query.
+  the result has it. `insert`, `set` and `returning` refuse it (`ORM374`): read it in a query. With `@stored` after its name the table
+  [keeps it in a column](types-and-constraints.md#a-computed-member-that-the-table-keeps), and all that is said here is the same.
 - `this` is the row, and the body reads what the row itself holds: its members, the key of a reference (`this.customer.id`), and its
   other computed members. `this.customer.first` would be a join that the query does not show, and a collection or a query would be
   another one (`ORM700`): read those in the query, where `s.customer.full_name` makes the join that `s.customer.first` makes.

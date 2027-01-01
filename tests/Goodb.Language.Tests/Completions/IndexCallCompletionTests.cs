@@ -84,6 +84,40 @@ public sealed class IndexCallCompletionTests
         await Assert.That(labels.Contains("initial")).IsEqualTo(isOffered);
     }
 
+    // One that the table keeps (116) is a column, which 'include:' takes.
+    [Test]
+    [Arguments("index(|);", true)]
+    [Arguments("postgres::index(name, include: |);", true)]
+    [Arguments("postgres::index(name, include: (shop, |));", true)]
+    [Arguments("primary(|);", false)]
+    public async Task A_member_that_the_table_keeps_is_offered_where_a_column_is_taken(
+        string rule,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            WithRule(rule) + " extension User { initial @stored { this.name } }"
+        );
+
+        await Assert.That(labels.Contains("initial")).IsEqualTo(isOffered);
+    }
+
+    [Test]
+    [Arguments("initial @| { this.name }", true)]
+    [Arguments("initial: String @| { this.name }", true)]
+    [Arguments("initial @st|", true)]
+    public async Task The_annotation_is_offered_after_a_member_of_a_row(
+        string member,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(WithRule("index(name);") + $" extension User {{ {member} }}");
+
+        await Assert.That(labels.Contains("stored")).IsEqualTo(isOffered);
+        await Assert.That(labels).DoesNotContain("primary");
+        await Assert.That(labels).DoesNotContain("default");
+    }
+
     private static string WithRule(string rule) =>
         Schema
         + $"entity User {{ id: Int @primary; name: String; shop: Shop; rules {{ {rule} }} }}";

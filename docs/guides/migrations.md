@@ -921,6 +921,52 @@ alter entity Sale {
   member, and a member that is dropped takes the index with it.
 - `status` and `adopt` compare the expression as they do [a call in the key](#what-is-compared-of-an-index).
 
+### Computed Members That The Table Keeps
+
+A computed member with [`@stored`](types-and-constraints.md#a-computed-member-that-the-table-keeps) is in a migration as a member,
+with its type and with the expression that it had, which reads the members of the row by their names:
+
+<!-- example:goml
+create module app;
+
+create entity Payment {
+  id: Int @primary;
+  created_at: DateTime;
+  paid_at: DateTime?;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Payment {
+  // The database computes it for each row: the table is written again, and is locked meanwhile.
+  add moment: DateTime @stored(paid_at ?? created_at)
+}
+```
+
+- **`add` and another body write the whole table again**, and nobody reads or writes it meanwhile. `create` says so above
+  the statement. For a large table, choose the hour.
+- When the body changes, `create` writes `alter moment: DateTime @stored(…)`. No database changes what a column is computed from, so
+  the column and the indexes over it are made again. Nothing is lost: the values come from the row.
+- `@stored` put on a member is an `add`, and taken off a `drop`, which is not destructive. An index over the member is removed and added
+  with it, since it is over an expression without `@stored` and over a column with it.
+- It follows the rename of a member that it reads. `drop` and `keep` of such a member are refused while the column reads it: `create`
+  writes first what the column becomes. A change of the type of such a member makes the column again around it.
+- It takes no `= value`, and the rows that exist have theirs at once. SQLite adds no such column to a table that exists, so the table is
+  made again there, which a script cannot do.
+- A member with values that somebody wrote becomes a computed one only by your hand: `create` writes a `todo` with the `drop`, which is
+  destructive, and the `add`.
+- `status` and `baseline` ask the database what it computes, and compare it as they do the expression of
+  [an index](#what-is-compared-of-an-index). A column of another expression is `ORM665`, with the column as it has to be.
+
+`adopt moment: DateTime @stored(…)` in `alter entity` takes a column that the database computes already: `apply` compares its type and
+its expression before anything runs, and then only records it. A column that is not kept (`VIRTUAL`), that somebody writes, or that is
+computed in another way is `ORM575`. What is said of [adopting an index](#adopting-an-index) holds: the migrations before it leave
+the column as it is, and the file is locked again after the edit.
+
 ### Adopting An Index
 
 `create` looks at no database, so for an index that the database already has it writes `add index(…)` (or `rules { index(…) }` in `create entity`),
@@ -1400,6 +1446,7 @@ text is refused: build it again.
 ## Limits
 
 - There are no down migrations.
-- `baseline` compares the tables and columns that the migrations make by name, not by type. Those of
+- `baseline` compares the tables and columns that the migrations make by name, not by type, except a column that
+  [the database computes](#computed-members-that-the-table-keeps). Those of
   [external entities](#external-entities) and [external views](#external-views) are held to their types too.
 - A script cannot rebuild a SQLite table, nor remove a constraint by name on SQLite.

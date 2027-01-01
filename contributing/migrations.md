@@ -123,6 +123,12 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - A `COALESCE` inside another is the one of its values before two texts are compared, of the catalog, of `sqlite_schema` or of the
   history: an older version wrote a chain of `??` so (#409). `CoalesceText` is that rule, and no comparison has one of its own.
   PostgreSQL reads what it gives again, over the copy of the table or as a temporary view.
+- What a generated column computes is compared as the call in a key is, over the same copy (`PostgreSqlTableProbe`). On SQLite the text of
+  the table says it, and that it is `STORED`: `table_info` hides such a column. A `VIRTUAL` one is taken for no kept member
+  ([116](../specs/116-stored-members/spec.md)).
+- PostgreSQL changes no type of a column that a generated one reads, drops none without `CASCADE`, and before 17 changes no expression.
+  So the generated column goes first and comes back last, and its indexes with it. A migration says the one statement, and the
+  translation of each database does the rest (116).
 - The rule of a period (108) is looked for as an index and is told as a constraint: `PostgreSqlPeriodLookup` finds it, and
   `IndexReview.DifferingRules` has what differs (`ORM645`), a condition too. `TableElements` leaves it out, as a migration
   adds it after the check, by a statement of its own: together, PostgreSQL answers a wrong row with `22000`.

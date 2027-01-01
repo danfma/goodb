@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Language — a computed member that the table keeps (116, #410)
+
+- `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:
+
+  ```goql
+  extension Payment {
+    moment @stored { this.paid_at ?? this.created_at }
+  }
+  ```
+
+  ```sql
+  "moment" timestamp with time zone GENERATED ALWAYS AS (COALESCE("paid_at", "created_at")) STORED NOT NULL
+  ```
+
+  It is the same member, and no unit changes with it or without it. What reads the member reads the column, `include:` of an index
+  takes it, and nobody writes it. Under a policy PostgreSQL searches an index over a column, as `index(tenant_id, moment)`, and not
+  one over what the body computes.
+- The body is one that an index over a computed member takes. It is of an entity, an `abstract entity` or a `trait` whose tables are of
+  the module of the extension. Elsewhere, and for what a database cannot keep, it is the new error `ORM710`.
+- **Migrations**: `add moment: DateTime @stored(paid_at ?? created_at)`, `alter` for another body, `drop`, `rename`, and `adopt` for a
+  column that the database has. `create` writes them, and says that `add` and `alter` write the table again and lock it meanwhile.
+  `status` and `baseline` compare what the database computes. A column that is `VIRTUAL` is not taken for one.
+- A schema without `@stored` has the same SQL, C# and migrations as before.
+
 ### Provider of PostgreSQL — a session over your own connection makes no round trip of its own (067, #433)
 
 - `GoodbPostgres.CreateSession(connection, transaction, values)` asked the server whether your transaction has the values of the

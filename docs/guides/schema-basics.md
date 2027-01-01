@@ -261,7 +261,8 @@ entity Order {
 a `serial` column and either kind of identity work, `overwrite` included. A migration creates such a column with a new
 table; for a member that gains or loses `@generated` in an existing table, `create` writes a `declare` with a `todo`, and
 you write the SQL. A `Uuid`
-key, a computed column and a value from a trigger are not supported.
+key and a value from a trigger are not supported. A column that the database computes is a
+[computed member with `@stored`](types-and-constraints.md#a-computed-member-that-the-table-keeps).
 
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are,
 `now()` for a `DateTime`, or a [function of the database](#a-default-that-a-function-gives). The member of the [`index`](references-and-collections.md#list-with-an-index) of a `List` is filled too, by the next

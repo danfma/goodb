@@ -253,6 +253,15 @@ internal static class MemberItems
         CompletionSubject subject
     ) => Computed(subject.Entities.Functions.Written.RowMembers.Of(entity), subject);
 
+    /// <summary>Those of them that the table keeps in a column (116).</summary>
+    public static IEnumerable<Completion> Kept(CatalogEntity entity, CompletionSubject subject) =>
+        Computed(
+            subject
+                .Entities.Functions.Written.RowMembers.Of(entity)
+                .Where(x => x.Function.Kept is not null),
+            subject
+        );
+
     // The members that the extensions of the project compute of a value (106).
     private static IEnumerable<Completion> Computed(
         string type,

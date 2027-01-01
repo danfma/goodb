@@ -490,7 +490,8 @@ does not warn about it.
 `where p.moment >= day` is searched by `moment` for such a role. Both read all the rows of the tenant. The index still gives
 `order by p.moment`: with a `take`, only the first rows are read.
 
-Keep the value already normalized in a member of its own, and index that one:
+Let the table keep the value, with [`@stored`](types-and-constraints.md#a-computed-member-that-the-table-keeps), and index that
+member. It is a column, so the policy and the search are both in the index, and only the rows that it finds are read:
 
 <!-- example:uses tenant_owned -->
 <!-- example:allow-warning ORM066 -->
@@ -498,15 +499,18 @@ Keep the value already normalized in a member of its own, and index that one:
 entity Account extending TenantOwned {
   id: Uuid @primary
   email: String
-  email_key: String
 
   rules {
     unique(tenant_id, email_key)
   }
 }
 
+extension Account {
+  email_key @stored { lower(this.email) }
+}
+
 mutation add_account(id: Uuid, email: String) {
-  insert Account a { a.id = id; a.email = email; a.email_key = lower(email) }
+  insert Account a { a.id = id; a.email = email }
 }
 
 query account_by_email(email: String) {
@@ -516,7 +520,8 @@ query account_by_email(email: String) {
 }
 ```
 
-Every mutation that writes `email` has to write `email_key` too. A fallback goes into a member of its own in the same way.
+Where the database computes no column from the value, as with a function that is not `IMMUTABLE`, make `email_key` a member of the
+entity. Every mutation that writes `email` has to write it too.
 
 ## Migrations
 

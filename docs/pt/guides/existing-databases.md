@@ -279,6 +279,14 @@ Um índice que o banco tem, e que o schema declara depois que o histórico come�
 `add index(…)`. Escreva `adopt` no lugar de `add`: o `apply` confere que o índice é aquele e não executa nada
 ([adotando um índice](migrations.md#adotando-um-índice)). `baseline` é só para um banco sem histórico.
 
+### Assumindo uma coluna calculada
+
+Uma coluna que é `GENERATED ALWAYS AS (…) STORED` no banco é um
+[membro calculado com `@stored`](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda), com o mesmo cálculo em GoodbQL e
+`@column("…")` onde o nome é outro. O `baseline` compara o que ela calcula. Com um histórico já começado, escreva `adopt` no lugar do
+`add` do `create` ([em migrations](migrations.md#membros-calculados-que-a-tabela-guarda)). Uma que é `VIRTUAL` não é assumida: deixe-a fora
+do schema, ou faça dela `STORED`.
+
 ## Migrations: o baseline
 
 Uma primeira migration cria todas as tabelas. Em um banco que já as tem, registre-a como aplicada em vez de executá-la.

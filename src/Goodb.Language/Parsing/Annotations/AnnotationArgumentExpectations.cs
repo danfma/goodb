@@ -327,6 +327,7 @@ internal static class AnnotationArgumentExpectations
                     new ExpectedMemberName(entity)
                     {
                         Written = annotation.OtherMembers,
+                        IsIncluded = argumentName == AnnotationArguments.Include,
                         Brought =
                             argumentName == AnnotationArguments.Include
                                 ? annotation.OtherMembers

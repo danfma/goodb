@@ -364,7 +364,7 @@ query large_sales(least: Decimal) {
 
 `s.net` é `total - coalesce(discount, 0)` no SQL, e por isso as duas queries, a do membro e a escrita à mão, são a mesma. Vale o que foi dito acima, e também:
 
-- **Ele não é uma coluna.** `select s` não o traz e o tipo em C# não o tem: nomeie-o em uma lista ou em um shape, como `net` aqui, e o resultado o terá. `insert`, `set` e `returning` o recusam (`ORM374`): leia-o em uma query.
+- **Ele não é uma coluna.** `select s` não o traz e o tipo em C# não o tem: nomeie-o em uma lista ou em um shape, como `net` aqui, e o resultado o terá. `insert`, `set` e `returning` o recusam (`ORM374`): leia-o em uma query. Com `@stored` depois do nome, a tabela [o guarda em uma coluna](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda), e tudo o que é dito aqui continua igual.
 - `this` é a linha, e o corpo lê o que a própria linha guarda: os membros dela, a chave de uma referência (`this.customer.id`) e os outros membros calculados dela. `this.customer.first` seria um join que a query não mostra, e uma coleção ou uma query seria outro (`ORM700`): leia isso na query, onde `s.customer.full_name` faz o join que `s.customer.first` faz.
 - Por uma referência que pode faltar ele é nulo onde a linha falta, seja qual for o valor que o corpo daria. O alias de um `left join` é lido com `?.`, como para uma coluna.
 - Ele é lido onde uma função com corpo é chamada: `where`, `order by`, `group by`, `let`, uma agregação, um shape, uma query nomeada, o `where` de um `update` ou `delete`, e o valor de um `set`. Um `check`, uma `policy`, o `where:` de um `unique` e a query de uma `view` não leem nenhum (`ORM374`). Uma `view` pode ser ela mesma estendida.

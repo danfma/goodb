@@ -64,6 +64,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 | `@length(min, max)` | um membro ou scalar | Os dois limites do comprimento, como uma só constraint; um mínimo acima do máximo é `ORM118`, e `@length(n)` também |
 | `@regex("…")` | um membro ou scalar | Um padrão (PostgreSQL) |
 | `@column("…")` | um membro ou uma referência para um | O nome da coluna dele |
+| `@stored` | um membro de uma `extension` de uma linha | A tabela [guarda o membro calculado](#um-membro-calculado-que-a-tabela-guarda) em uma coluna |
 | `@foreign_key(name: "…")` | uma referência para um | O [nome da chave estrangeira dela](references-and-collections.md#chaves-estrangeiras) |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | uma entidade | O nome da tabela e do schema dela |
 | `@schema("…")` | `module` | O schema do banco das tabelas dele |
@@ -406,12 +407,67 @@ literais do corpo nele, então o PostgreSQL busca pelo índice também sob um pl
   `this.net > 50`, e `ends_with`, que o SQLite calcula em uma consulta própria: escreva `postgres::index(…)` onde só o PostgreSQL precisa dele, ou guarde o valor em um membro.
 - Um `unique` sobre um deles é um índice e **não uma constraint**, como um sobre uma chamada: nenhuma referência, chave de `Map` ou
   `GetAsync` se apoia nele, e `matched by` não o cita. `else discard` sem `matched by` o encontra.
-- `primary`, `include:`, `where:` e as `rules` de uma view materializada citam só membros armazenados.
+- `primary`, `where:` e as `rules` de uma view materializada não citam membros calculados. `include:` aceita um que a tabela
+  [guarda](#um-membro-calculado-que-a-tabela-guarda).
 - Como com uma chamada, o PostgreSQL pode não buscar por ele para um role que uma policy restringe: veja
-  [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sobre-uma-chamada).
+  [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sobre-uma-chamada). Ele busca quando a tabela guarda o membro.
 - **Uma mudança do corpo precisa de uma migration**, que cria o índice de novo:
   [Índices sobre membros calculados](migrations.md#índices-sobre-membros-calculados). Até ela ser aplicada as linhas estão certas, e o
   índice não é usado na busca.
+
+### Um membro calculado que a tabela guarda
+
+`@stored` depois do nome de um membro calculado, ou depois do tipo dele, faz dele uma coluna que o banco calcula quando a linha é
+escrita:
+
+```goql
+entity Payment {
+  id: Int @primary
+  created_at: DateTime
+  paid_at: DateTime?
+
+  rules {
+    index(moment desc, id)
+  }
+}
+
+extension Payment {
+  moment @stored { this.paid_at ?? this.created_at }
+}
+
+query payments_since(start: DateTime) {
+  from p in Payment
+  where p.moment >= start
+  order by p.moment descending
+  select p { id; moment }
+}
+```
+
+```sql
+"moment" timestamp with time zone GENERATED ALWAYS AS (COALESCE("paid_at", "created_at")) STORED NOT NULL
+```
+
+É o mesmo membro. Pôr ou tirar o `@stored` não muda nenhuma unit e nenhum resultado: o que lê o membro lê a coluna. `select p` não o
+traz, o tipo em C# não o tem, e nenhum comando o escreve. O que muda é onde o trabalho é feito. Sem ele, cada leitura calcula o valor;
+com ele, a tabela é maior, e uma escrita o calcula uma vez. Use-o onde
+
+- um índice sobre o membro precisa servir a uma role que uma [policy](multi-tenancy.md#um-índice-sobre-uma-chamada) restringe;
+- `postgres::index(…, include: moment)` deve dar o valor sem ler a tabela;
+- o membro é caro de calcular e é lido com frequência.
+
+O que ele aceita:
+
+- **A extension é de uma entidade, de uma `abstract entity` ou de um `trait`**, e toda tabela que ganha a coluna é do módulo que escreve a
+  extension. Sobre uma `view`, um `record`, um tipo de valor ou uma entidade externa é `ORM710`.
+- **O corpo é um que [um índice](#um-índice-sobre-um-membro-calculado) aceita**, pelas mesmas regras: sem `now()`, sem valor de sessão,
+  sem outra linha, sem fuso horário. O que um banco do projeto não consegue guardar é `ORM710`, que diz qual banco. Ele pode ler outro
+  membro que a tabela guarda.
+- A coluna tem o tipo do membro, e é `NOT NULL` onde o membro sempre tem um valor. `@column("…")` ao lado de `@stored` dá um nome a ela.
+- Um `check`, uma `policy`, uma chave, `matched by` e `returning` não aceitam membros calculados, com ou sem `@stored`.
+
+Outro corpo cria a coluna de novo, o que escreve a tabela inteira: veja
+[Membros calculados que a tabela guarda](migrations.md#membros-calculados-que-a-tabela-guarda). Uma coluna calculada que não é guardada
+(`VIRTUAL`) não pode ser dita.
 
 ### Nulos que são iguais
 
