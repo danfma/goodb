@@ -348,9 +348,13 @@ alter @materialized view shop.StatusTotal {
   ele tenha, com um comando para todas as views materializadas que o schema teve em algum momento do arquivo: onde row
   level security passou a existir por baixo de uma, pelo arquivo ou à mão desde então, o arquivo inteiro é recusado.
   Derrube a view, ou remova `@materialized`, naquele arquivo. O `status` avisa de uma que ganhou isso fora das
-  migrations.
-- Um arquivo `without transaction` é perguntado depois do último comando. O que rodou fica, e o arquivo não é registrado:
-  derrube a view em uma migration antes dele, ou desligue o row level security de novo, e aplique mais uma vez.
+  migrations, também quando a view difere do que elas criaram.
+- Um arquivo `without transaction` também é perguntado antes do primeiro comando, e ali é recusado sem nada feito, mesmo
+  quando ele próprio desligaria o row level security: isso deve ficar em uma migration antes dele. Para isso, um script
+  precisa de uma ferramenta que pare no primeiro erro (`psql -v ON_ERROR_STOP=1`). Quando o próprio arquivo liga o row
+  level security, a pergunta no fim dele o encontra: o que rodou fica, e o arquivo não é registrado. Derrube a view em uma
+  migration antes dele, ou desligue o row level security de novo, e aplique mais uma vez. O arquivo então roda desde o
+  primeiro comando, por isso, depois de uma recusa no fim, cada comando precisa suportar ser executado duas vezes.
 - Uma view que um arquivo anterior deixou a cargo de outra coisa (`external view`) pertence a quem a tem agora, e não se
   pergunta sobre ela.
 
@@ -372,10 +376,15 @@ external @table("shop_revenue") view sales.ShopRevenue {
 
 - O `create` a escreve quando a view é nova ou mudou, e quando uma `external entity` ou uma `view` daquele nome vira uma.
   Uma view que as migrations criaram fica no banco, e elas deixam de gerenciá-la.
-- Uma `entity` do projeto que vira uma tem uma tabela com linhas, então o `create` escreve um `todo` que pede o
-  `drop entity` dela.
+- Uma `entity` do projeto que vira uma tem uma tabela com linhas, ativa ou mantida, então o `create` escreve um `todo` que
+  pede o `drop entity` dela. Ele faz o mesmo para uma que vira uma `view`: uma tabela e uma view não podem ter o mesmo
+  nome.
 - `drop view` de uma view externa a esquece, e não executa nada.
-- Uma view externa que **vira uma `view`** é escrita como `adopt view`, com a query dela. Ele não cria nada:
+- Uma view externa que **vira uma `view`** é escrita como `adopt view`, com a query dela, e também uma `external entity`
+  que nomeava uma view. Uma que tem um `@table` diferente do da view é esquecida com `drop entity`, e a view é criada.
+  `@table("revenue")` e nenhum `@table` são o mesmo nome só no PostgreSQL: dê à view o `@table` da entidade onde o projeto
+  também roda no SQLite. De duas que se referem uma à outra, uma é declarada primeiro sem as referências dela. O
+  `adopt view` não cria nada:
 
 <!-- example:goml
 create module sales;
@@ -458,23 +467,24 @@ alter entity Booking {
 }
 ```
 
-- A coluna é `room_code` antes e depois, então só a foreign key é criada. Quando o nome é outro, a coluna é renomeada e os
+- A coluna é `room_code` antes e depois, então só a chave estrangeira é criada. Quando o nome é outro, a coluna é renomeada e os
   dados ficam: só `alter room: Room by (tenant_id shared, code)`, sobre `room: String`, faz de `room` a coluna `room_code`.
-- A volta é `rename room to room_code` e `alter room_code: String`: a foreign key sai e a coluna fica.
-- Uma linha que não se refere a nada para a migration, e nada dela fica. No SQLite a tabela é refeita, então o `script`
+- A volta é `rename room to room_code` e `alter room_code: String`: a chave estrangeira sai e a coluna fica.
+- Uma linha que não se refere a nada interrompe a migration, e nada dela fica. No SQLite a tabela é refeita, então o `script`
   recusa a mudança ali (`ORM243`): use o `apply`.
 - Um índice, um `unique`, um `check`, uma chave primária de vários membros e um `by (…)` de outra entidade que citam o membro
   continuam citando a coluna dele, que passa a ser `room.code`. Escreva-os assim no schema. Uma view que lê o membro é
   alterada no mesmo arquivo.
 - Crie a entidade a que a relação se refere antes do `alter`. Quando ela vem depois no arquivo, o que cita o membro cita
   todas as colunas da relação, também as compartilhadas. O mesmo vale dentro de um `declare`.
-- Uma referência que foi mantida antes de o membro a que ela se refere virar relação é restaurada em um `declare`.
+- Uma referência que foi mantida antes de o membro pelo qual ela se refere virar relação é restaurada em um `declare`.
 - O `create` escreve a mudança quando tem certeza: o membro tem o mesmo nome, ou a mesma coluna, e a parte tem o mesmo tipo
   e tamanho. Senão, escreve o que escreve para dois membros quaisquer.
 
 A relação tem uma só coluna própria, cujo tipo o `alter` pode dar ao membro; qualquer outra coisa é `ORM236`. Também é
-`ORM236` um membro que é a chave primária inteira, que outra relação compartilha, ou que uma policy ou um índice com chamada lê. Deixe esses membros como
-estão e adicione uma relação que os compartilha: `add room: Room by (tenant_id shared, code shared with room_code)`.
+`ORM236` um membro que é a chave primária inteira, que outra relação compartilha, ou que uma policy ou um índice com
+chamada lê. Deixe esses membros como estão e adicione uma relação que os compartilha:
+`add room: Room by (tenant_id shared, code shared with room_code)`.
 
 ## Coleções com tabela própria
 
@@ -918,11 +928,11 @@ que toda linha é alcançada, uma falha faz rollback com a tabela ainda forçada
 um não dono que executa a migration com `BYPASSRLS` e grants não falha com "must be owner". O SQLite ignora
 `postgres::policy` (com ou sem `force: true`), e recusa a migration que traz uma `policy`.
 
-## Funções que defaults e índices chamam
+## Funções que defaults, índices e views chamam
 
 Um [default dado por uma função](schema-basics.md#um-default-dado-por-uma-função) está em uma migration com a declaração da
 função dele, que o `create` escreve antes do que a chama, e também um
-[índice sobre uma função](types-and-constraints.md#um-índice-sobre-uma-função):
+[índice sobre uma função](types-and-constraints.md#um-índice-sobre-uma-função), e uma `view` cuja query chama uma:
 
 <!-- example:goml
 create module app;
@@ -941,19 +951,30 @@ create entity Product { id: Uuid @primary @default(uuidv7()) }
 | Comando | O que faz |
 | --- | --- |
 | `create function f(…): T = "name"` | Declara a função, escrita como em um schema. Não executa nada no banco |
-| `alter function f(…): T = "name"` | Declara de novo, inteira; as colunas que a chamam são definidas de novo, e um índice que a chama é criado de novo |
-| `drop function f` | Remove a função, quando nenhum default e nenhum índice a chama |
+| `alter function f(…): T = "name"` | Declara de novo, inteira; as colunas que a chamam são definidas de novo, e um índice ou uma view que a chama é criado de novo |
+| `drop function f` | Remove a função, quando nenhum default, nenhum índice e nenhuma view a chama |
 
 Um default de uma migration cita o módulo da função dele quando não é o da entidade, já que uma migration não tem traits:
 `@default(platform.uuidv7())`. `create function` vem antes do que a chama, `alter function` e `drop function` respondem aos
 chamadores de todos os módulos, e `rename module` muda as chamadas junto com o módulo.
+Uma view responde pelo que chama no fim da migration, então `alter function` e `alter view` podem estar em um mesmo
+arquivo. Como acontece com as entidades que ela lê, uma view que cita a função de um módulo renomeado é alterada na mesma
+migration.
 
-O `create` escreve uma função junto com o primeiro default ou índice que a chama, e deixa o `drop function` para você, como
-comentário. Uma que mudou para outro módulo do schema, a mesma função no banco, é a exceção: o `create` escreve
-`drop function` para a declaração antiga quando nenhum default e nenhum índice a chama.
+O `create` escreve uma função junto com o primeiro default, índice ou view que a chama, e deixa o `drop function` para
+você, como comentário. Uma que mudou para outro módulo do schema, a mesma função no banco, é a exceção: o `create` escreve
+`drop function` para a declaração antiga quando nenhum default, nenhum índice e nenhuma view a chama.
 A migration que tira o último membro dela, deixando só o que foi mantido para chamá-la, pergunta com `todo`; onde só o que
 foi mantido já a chamava, o `create` não escreve nada até que nada mais chame. Uma assinatura nova de uma função que um
 default chama é também um comentário: ordene-a junto com a mudança do default.
+Uma que só views chamam é escrita, com as views que mudam.
+
+`select distinct (…)` em uma view é a chamada de uma `function distinct` onde o módulo tem uma naquele comando, como no
+build, e valores distintos nos outros lugares. Assim, um schema que passa a declará-la recebe um `alter view`, mesmo que o
+texto da view seja o mesmo. Para um que não a declara mais enquanto as migrations ainda a têm, o `create` não grava nenhum
+arquivo e diz isso sobre a view (`ORM688`): escreva `select distinct x`, sem os parênteses, e execute o `create` de novo.
+Uma view que as migrations criaram recebe um `alter view`, que mantém o dono, os privilégios e os comentários dela, e o
+`drop function distinct` pode vir em seguida.
 
 A própria função precisa estar no banco antes da coluna: coloque o bloco `sql` que a cria acima do comando que a usa, no
 mesmo arquivo ou em um anterior. Um membro obrigatório com um default assim é acrescentado a uma tabela com linhas sem
