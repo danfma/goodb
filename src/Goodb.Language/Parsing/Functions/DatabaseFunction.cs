@@ -48,11 +48,8 @@ internal sealed record DatabaseFunction(
     /// A function of the same name in another schema is one of the user.
     /// </summary>
     public bool LocksUntilTheTransactionEnds =>
-        NameIn(DatabaseName.PostgreSql)
-            is {
-                Schema: null or "pg_catalog",
-                Name: "pg_advisory_xact_lock" or "pg_advisory_xact_lock_shared"
-            };
+        NameIn(DatabaseName.PostgreSql) is { Schema: null or "pg_catalog", Name: var name }
+        && name is ("pg_advisory_xact_lock" or "pg_advisory_xact_lock_shared");
 
     /// <summary>The PostgreSQL type that <c>@postgres::column_type</c> gives the result (062), or null.</summary>
     public DatabaseColumnType? ResultColumnType { get; init; }
