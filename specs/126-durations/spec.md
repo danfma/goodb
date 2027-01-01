@@ -23,7 +23,7 @@ It is the sister of [117](../117-days-of-a-date/spec.md), the days of a `Date`, 
 - **FR-004**: The result is missing where the instant or `n` is, and its type has `?` when one of them has.
 - **FR-005**: `l.until += minutes(n)` and `-=` are `l.until = l.until + minutes(n)` and `-`.
 - **FR-006**: A function of the module named `seconds`, `minutes` or `hours` wins over that of the language, which is then `std.minutes(n)`
-  (105).
+  (105). In an index of a migration too, so that a file from before keeps what it means.
 - **FR-007**: An hour of a `LocalDateTime` is one of the clock on the wall, which skips none.
 
 ## The ends of the calendar
@@ -64,7 +64,7 @@ goodb_add_seconds(strftime(…), - (@p1))
 
 On a real server a `CHECK` takes a STABLE expression, and an index, its `WHERE` and a generated column refuse it.
 
-- **FR-012**: In a computed member and in a `check`, the sum of a `DateTime` is made on the clock of UTC, which gives the same instant and is
+- **FR-012**: In a computed member, one that is `@stored` (116) among them, and in a `check`, the sum of a `DateTime` is made on the clock of UTC, which gives the same instant and is
   IMMUTABLE: `((until AT TIME ZONE 'UTC') + make_interval(mins => 30)) AT TIME ZONE 'UTC'`. So an index over a computed member holds it, and
   a query that reads the member has the same expression, which the index serves. Anywhere else the SQL is the short one.
 - **FR-013**: The `where:` of an index and a policy take no call, a duration included (`ORM374`), as before.

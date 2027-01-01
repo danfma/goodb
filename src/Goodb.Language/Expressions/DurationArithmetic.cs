@@ -38,7 +38,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
             );
         }
 
-        var hint = expected is { } type && HasDuration(type) ? expected : null;
+        var hint = expected is { } type && TakesDuration(type) ? expected : null;
 
         return expressions.Hinted(written.Left, hint) is { } instant
             ? Moved(
@@ -131,7 +131,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
             return $"'{symbol}' does not take a duration, which is only added to a DateTime or a LocalDateTime, or taken from one; compute the number inside it, as in '{duration.Written}({CountOf(duration)} {symbol} 2)'";
         }
 
-        return HasDuration(instant.Type)
+        return TakesDuration(instant.Type)
             ? ProblemOfDays(instant.Type, text, symbol, duration)
             : ProblemOfInstant(instant, text, symbol, duration);
     }
@@ -192,7 +192,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
 
         var text = DateArithmetic.TextOf(written.Right);
 
-        return HasDuration(other.Type)
+        return TakesDuration(other.Type)
             ? Refused(
                 written.Location,
                 written.Operator == ArithmeticOperator.Add
@@ -225,7 +225,7 @@ internal sealed class DurationArithmetic(PredicateScope scope, PredicateTranslat
             || call is { Library: null, UsesColons: false } && !scope.DeclaresFunction(Days)
         );
 
-    private static bool HasDuration(GoodbType type) =>
+    private static bool TakesDuration(GoodbType type) =>
         type == GoodbType.DateTime || type == GoodbType.LocalDateTime;
 
     private static string Symbol(ArithmeticExpression written) =>
