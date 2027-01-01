@@ -1,0 +1,84 @@
+# #409: a chain of '??' is one COALESCE, whatever its parentheses, and has the value that the nested one had.
+module coalesce_chains
+
+scalar Label extending String(20)
+
+entity Visit {
+  id: Int @primary
+  planned: Int?
+  started: Int?
+  created: Int
+  big: Long?
+  ratio: Double?
+  single: Float?
+  price: Decimal(10, 2)?
+  exact: Decimal(10, 4)?
+  label: Label?
+  note: String?
+  mail: String? @postgres::column_type("public.citext")
+  other_mail: String? @postgres::column_type("public.citext")
+
+  rules {
+    index(moment)
+    check((big ?? planned ?? started ?? 0) < 9000000000, name: "visit_chain")
+    check(((ratio ?? planned) ?? 1.5) / 2 < 90000000.0, name: "visit_real_chain")
+  }
+}
+
+extension Visit {
+  moment: Int { this.planned ?? this.started ?? this.created }
+}
+
+mutation add_visit(id: Int, planned: Int?, started: Int?, created: Int, big: Long?, ratio: Double?, single: Float?) {
+  insert Visit v {
+    v.id = id; v.planned = planned; v.started = started; v.created = created; v.big = big; v.ratio = ratio
+    v.single = single
+  }
+}
+
+mutation describe_visit(id: Int, price: Decimal?, exact: Decimal?, label: Label?, note: String?, mail: String?, other_mail: String?) {
+  update Visit v where v.id == id set {
+    v.price = price; v.exact = exact; v.label = label; v.note = note; v.mail = mail; v.other_mail = other_mail
+  }
+}
+
+mutation fill_visit(id: Int, first: Int?, second: Int?) {
+  insert Visit v matched by v.id { v.id = id; v.created = 0 }
+  else update { v.planned ??= first ?? second ?? v.created }
+}
+
+query visits_in_order() {
+  from v in Visit
+  order by v.planned ?? v.started ?? v.created
+  select { v.id }
+}
+
+query visits_in_grouped_order() {
+  from v in Visit
+  order by (v.planned ?? v.started) ?? v.created
+  select { v.id }
+}
+
+query visits_at(moment: Int) {
+  from v in Visit
+  where v.moment == moment
+  select { v.id }
+}
+
+query visit_values(whole: Int?, amount: Decimal?, text: String?) {
+  from v in Visit
+  order by v.id
+  select {
+    v.id
+    widened = v.big ?? v.planned ?? v.started ?? 7
+    grouped = (v.planned ?? v.started) ?? v.big
+    halved = (v.ratio ?? v.planned ?? 3) / 2
+    through_single = v.ratio ?? v.planned ?? v.single
+    decimal = v.price ?? v.exact ?? amount
+    divided = (v.price ?? v.planned ?? 1) / 4
+    bound = v.planned ?? whole ?? v.created
+    labelled = v.label ?? v.note ?? "none"
+    of_column_type = v.mail ?? v.other_mail ?? text
+    into_column_type = v.mail ?? v.note ?? text
+  }
+}

@@ -3266,3 +3266,15 @@ create view OpenOrder {
   where !o.is_paid
   select { o.id; o.total; o.note; o.client }
 }
+
+create module coalesce_chains
+create scalar Label extending String(20)
+create entity Visit {
+  id: Int @primary; planned: Int?; started: Int?; created: Int; big: Long?; ratio: Double?; single: Float?; price: Decimal(10, 2)?; exact: Decimal(10, 4)?; label: Label?; note: String?
+  mail: String? @postgres::column_type("public.citext"); other_mail: String? @postgres::column_type("public.citext")
+  rules {
+    index((planned ?? started ?? created), name: "visit_moment_idx")
+    check((big ?? planned ?? started ?? 0) < 9000000000, name: "visit_chain")
+    check(((ratio ?? planned) ?? 1.5) / 2 < 90000000.0, name: "visit_real_chain")
+  }
+}
