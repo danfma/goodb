@@ -16,3 +16,18 @@ stream query spent(take: Int) {
     archived = (from r in next?.orders order by r.id select r.id)
   }
 }
+
+# A `let` before `from` is one value for the whole query, and in parentheses one for each row around them (107).
+query share_of_the_day(day: Date) {
+  let batch = new_id()
+  let total = sum(from o in Order where o.day == day select o.total)
+  from o in Order
+  where o.day == day
+  select {
+    o.id
+    batch
+    share = o.total / total
+    rows = (let tag = new_id() from i in o.items select { i.id; tag })
+    late = count(let limit = o.day + 3; let most = 5 from i in o.items where i.day > limit)
+  }
+}

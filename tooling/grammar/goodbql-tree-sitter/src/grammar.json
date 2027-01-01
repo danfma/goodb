@@ -4622,8 +4622,17 @@
       ]
     },
     "_first_statement": {
-      "type": "SYMBOL",
-      "name": "from_clause"
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "from_clause"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "let_clause"
+        }
+      ]
     },
     "parenthesized_expression": {
       "type": "SEQ",

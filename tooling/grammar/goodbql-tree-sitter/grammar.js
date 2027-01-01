@@ -755,14 +755,15 @@ module.exports = grammar({
     ),
 
     // A query in parentheses (026).
-    // It begins with `from`: any other word of a query may be the name of a parameter, as in `(order)`.
+    // It begins with `from`, or with a `let` before it (107): any other word of a query may be the name of a parameter,
+    // as in `(order)`.
     subquery_expression: $ => seq(
       '(',
       alias($._first_statement, $.query_statement),
       repeat($.query_statement),
       ')',
     ),
-    _first_statement: $ => $.from_clause,
+    _first_statement: $ => choice($.from_clause, $.let_clause),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 

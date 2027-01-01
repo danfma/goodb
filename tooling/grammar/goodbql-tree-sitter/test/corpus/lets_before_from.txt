@@ -1,0 +1,84 @@
+==================
+A let before from, and in parentheses (107)
+==================
+
+module a
+
+query q() {
+  let total = count(from o in Order)
+  from o in Order
+  select { total; rows = (let tag = new_id() from i in o.items select { tag }); n = count(let a = 1; let b = a from i in Item) }
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (let_clause
+        (identifier)
+        (expression
+          (function_call
+            (identifier)
+            (query_statement
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier))))))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (identifier)))
+          (shape_field
+            (identifier)
+            (expression
+              (subquery_expression
+                (query_statement
+                  (let_clause
+                    (identifier)
+                    (expression
+                      (function_call
+                        (identifier)))))
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (shape_expression
+                      (shape_field
+                        (expression
+                          (identifier)))))))))
+          (shape_field
+            (identifier)
+            (expression
+              (function_call
+                (identifier)
+                (query_statement
+                  (let_clause
+                    (identifier)
+                    (expression
+                      (number_literal))))
+                (query_statement
+                  (let_clause
+                    (identifier)
+                    (expression
+                      (identifier))))
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier))))))))))))
