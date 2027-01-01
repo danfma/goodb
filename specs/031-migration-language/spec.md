@@ -1037,12 +1037,14 @@ this database's order, since a statement's SQL depends on what stands before it.
 `dry-run` is replaced by `script`.
 
 `mark --converted` (#134) writes the hash of every applied migration whose file has another one, in one transaction
-under the lock of `apply`, and nothing else of the record. It does so only where the SQL of the history is the SQL of the
+under the lock of `apply`, and nothing else of the record but for what `--accept` names. It does so only where the SQL of the history is the SQL of the
 file for that database, a CRLF read as a LF. Where SQLite decides what runs (a rebuild), the files are run on an empty
 database in memory that attaches no file, and the number that a rebuilt table had given is left out of the comparison. It
 refuses, with nothing written: a history that is not there or has no migration; a record without its file (`ORM241`);
-SQL that differs; a record without SQL, unless `--accept` names it; a removal by name that the SQL of the record does not
-show; and what it cannot run to compare (`ORM250`). What makes no SQL on that database is not compared.
+SQL that differs, or a record without SQL, unless `--accept` names it; a removal by name that the SQL of the record does not
+show; and what it cannot run to compare (`ORM250`). What makes no SQL on that database is not compared. Of an accepted
+migration with other SQL the record holds the SQL of the file from then on (#408), and a name that needs no acceptance is
+refused.
 
 `status` compares the database's history with the files, not the live tables with the replay, so `sql` that changed the
 structure goes unseen (Q10).

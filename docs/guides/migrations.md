@@ -1242,8 +1242,8 @@ runs on the database, the order and the dates of the history stay, and no migrat
 are written in one transaction, under the lock that `apply` takes, or none.
 
 It first shows that nothing changed: the history keeps the SQL that each migration ran, and the SQL of the converted
-file, for the same database, has to be that one. When one differs, nothing is recorded, and the message names the
-migration and the first statement that differs. Where SQLite rebuilds a table, what ran was decided by the database, so
+file, for the same database, has to be that one. When one differs, nothing is recorded until you
+[accept it by its name](#other-sql-in-this-version), and the message shows the statements that differ. Where SQLite rebuilds a table, what ran was decided by the database, so
 the files are run on an empty database in memory, which can attach no file, and what that run writes is compared (the
 highest number that a rebuilt table had given is left out). A CRLF is read as a LF, as in the hash, so another checkout
 is no change.
@@ -1256,17 +1256,38 @@ It refuses, and writes nothing, when:
 - there is no history where it looks, or the history has no migration: look at the connection and `--history-schema`;
 - a record has no file (`ORM241`);
 - a migration was recorded without SQL, by `mark --applied` or `baseline`. Look at what changed in its file, and then
-  take it as it is by name: `--accept init,add_email`;
+  take it as it is by name: `--accept init,add_email`. The history still has no SQL of it, so the next
+  `mark --converted` asks again;
+- the SQL of a file is not the one that ran: [look at the two, and accept it by name](#other-sql-in-this-version);
 - a rebuild cannot be reproduced on an empty database: a `sql` block fails there or needs what only your database has,
   the database has an index or a trigger that no migration makes, or a column with a computed default was added to a
   table with rows. A `VACUUM` in a `sql` block before the rebuild fails there too;
 - a migration removes a constraint by its name and the SQL that ran does not show that `DROP CONSTRAINT` of that table:
-  it was not there, the table was rebuilt, or the line is new in the file;
-- this version of the tool writes the SQL of a statement otherwise than the one that applied it.
+  it was not there, the table was rebuilt, or the line is new in the file.
+
+`--accept` makes up for none of the others, and a name that needs no acceptance is an error.
+
+#### Other SQL In This Version
+
+A newer version may write other SQL for the same file, as for a view whose sum is computed once now. `mark --converted`
+cannot tell that from a change of yours, so it shows each statement that differs, as applied and of the file now, and the
+command that accepts the migration:
+
+```sh
+goodb migration mark --converted --accept add_totals --connection "…"
+```
+
+Where the file has a change of yours, restore it, and write a new migration. Where only the version differs, accept it.
+The differences are shown again, and the history holds the SQL of this version from then on, so that the next
+`mark --converted` needs no `--accept` for it. The other migrations are still compared. When several need it, for this or
+because they have no SQL, the command names them all: look at each before you run it.
+
+It runs nothing in the database. A view, an index or a check that was made with the old SQL stays as it is, and
+`goodb migration status` tells whether it is still what the schema says.
 
 #### By Hand
 
-For what `mark --converted` refuses, when you know that nothing changed, record the history again one by one, which
+For what `mark --converted` refuses and `--accept` does not take, when you know that nothing changed, record the history again one by one, which
 touches no table and no row. Do not begin while `status` gives `ORM241` for a record without its file:
 `mark --applied` cannot record that one again.
 

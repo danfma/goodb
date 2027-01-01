@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Migrations — `mark --converted --accept` takes a migration with other SQL (#408)
+
+- Where this version writes other SQL for a converted file than the one that ran, as for a view whose sum is computed once (#369),
+  `goodb migration mark --converted --accept <name>` records it. Before, the way was to forget it and all the later ones, and to mark
+  them again, which left the history without the SQL of any. The history holds the SQL of this version then, the others are
+  still compared, and the next `mark --converted` does not ask again.
+- Without `--accept` it is refused as before (`ORM250`). The message has every statement that differs, of every such migration,
+  tells them from those recorded without SQL, and gives one command that names all.
+- It runs nothing: a view, an index or a check made with the old SQL stays, and `status` tells whether it is what the schema says.
+
 ### Language — half of an optional reference is refused by the build (086, #116)
 
 - A literal `null` beside a value in the own parts of one optional reference, as `b.seat.row = null; b.seat.col = 1`, is `ORM636` at the
@@ -132,7 +142,8 @@
 - A view that holds such a value has another SQL now. One that an older version made stays in the database, with the right values and
   the old cost: `migration create` writes nothing for it, and `apply` says nothing. `status` and `baseline` warn of another
   query until the view is made again, as the warning says.
-- `migration mark --converted` refuses (`ORM250`) a converted file that made such a view before, as the SQL that ran is not the one of the file.
+- `migration mark --converted` refuses (`ORM250`) a converted file that made such a view before, as the SQL that ran is not the one of the file, until
+  `--accept` names it (#408).
 
 ### Language — what `returning` takes, and an index over a call under a policy (#370)
 
@@ -371,7 +382,7 @@ whole text to write. The converter writes them all: see the table of the entry a
 - `std`, `session` and `pg` name no module, entity, row, binding, parameter or function (`ORM064`). A member may be called
   `session`.
 - `(a ?? b) in row.tags` no longer writes in the SQL the parentheses that `in` asks for. A view or a data statement of an applied
-  migration that had this form already gives another SQL, and `mark --converted` refuses it: record that one by hand.
+  migration that had this form already gives another SQL, and `mark --converted` refuses it: take it by its name with `--accept` (#408).
 - Functions are nested up to 128 deep.
 - Editors: completion and hover know the functions, and the grammars color them. The Zed extension is version 0.45.0, and the
   plugin of Orca 0.2.2.

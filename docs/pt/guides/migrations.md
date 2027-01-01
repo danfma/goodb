@@ -1278,8 +1278,8 @@ executado no banco, a ordem e as datas do histórico ficam, e nenhuma migration 
 gravados em uma só transação, sob o lock que o `apply` obtém, ou nenhum.
 
 Antes, ele demonstra que nada mudou: o histórico guarda o SQL que cada migration executou, e o SQL do arquivo convertido,
-para o mesmo banco, precisa ser esse. Quando um difere, nada é registrado, e a mensagem cita a migration e o primeiro
-comando que difere. Onde o SQLite reconstrói uma tabela, o que rodou foi decidido pelo banco, então os arquivos são
+para o mesmo banco, precisa ser esse. Quando um difere, nada é registrado até que você
+[a aceite pelo nome](#outro-sql-nesta-versão), e a mensagem mostra os comandos que diferem. Onde o SQLite reconstrói uma tabela, o que rodou foi decidido pelo banco, então os arquivos são
 executados em um banco vazio em memória, que não consegue anexar nenhum arquivo, e o que essa execução grava é comparado
 (o maior número que uma tabela reconstruída tinha dado fica de fora). Um CRLF é lido como um LF, como no hash, então outro
 checkout não é uma mudança.
@@ -1292,17 +1292,38 @@ Ele recusa, e não grava nada, quando:
 - não há histórico onde ele procura, ou o histórico não tem migration: confira a conexão e `--history-schema`;
 - um registro não tem arquivo (`ORM241`);
 - uma migration foi registrada sem SQL, por `mark --applied` ou `baseline`. Veja o que mudou no arquivo dela, e então
-  aceite-a como está, pelo nome: `--accept init,add_email`;
+  aceite-a como está, pelo nome: `--accept init,add_email`. O histórico continua sem o SQL dela, então o próximo
+  `mark --converted` pergunta de novo;
+- o SQL de um arquivo não é o que rodou: [olhe os dois, e aceite-a pelo nome](#outro-sql-nesta-versão);
 - uma reconstrução não pode ser reproduzida em um banco vazio: um bloco `sql` falha ali ou precisa do que só o seu banco
   tem, o banco tem um índice ou um trigger que nenhuma migration cria, ou uma coluna com um default calculado foi
   acrescentada a uma tabela com linhas. Um `VACUUM` em um bloco `sql` antes da reconstrução também falha ali;
 - uma migration remove uma constraint pelo nome e o SQL que rodou não mostra aquele `DROP CONSTRAINT` daquela tabela: ela
-  não estava lá, a tabela foi reconstruída, ou a linha é nova no arquivo;
-- esta versão da ferramenta escreve o SQL de um comando de outro jeito que a que o aplicou.
+  não estava lá, a tabela foi reconstruída, ou a linha é nova no arquivo.
+
+O `--accept` não resolve nenhum dos outros casos, e um nome que não precisa ser aceito é um erro.
+
+#### Outro SQL nesta versão
+
+Uma versão mais nova pode escrever outro SQL para o mesmo arquivo, como para uma view cuja soma agora é calculada uma só
+vez. O `mark --converted` não consegue distinguir isso de uma mudança sua, então mostra cada comando que difere, como foi
+aplicado e como é no arquivo agora, e o comando que aceita a migration:
+
+```sh
+goodb migration mark --converted --accept add_totals --connection "…"
+```
+
+Onde o arquivo tem uma mudança sua, restaure-o, e escreva uma migration nova. Onde só a versão difere, aceite-a. As
+diferenças são mostradas de novo, e o histórico guarda o SQL desta versão dali em diante, então o próximo
+`mark --converted` não precisa de `--accept` para ela. As outras migrations continuam sendo comparadas. Quando várias
+precisam, por isso ou por não terem SQL, o comando cita todas: olhe cada uma antes de executá-lo.
+
+Ele não executa nada no banco. Uma view, um índice ou um check feito com o SQL antigo fica como está, e
+`goodb migration status` diz se ele ainda é o que o schema diz.
 
 #### À mão
 
-Para o que o `mark --converted` recusa, quando você sabe que nada mudou, registre de novo o histórico, uma migration por vez, o que
+Para o que o `mark --converted` recusa e o `--accept` não aceita, quando você sabe que nada mudou, registre de novo o histórico, uma migration por vez, o que
 não toca em nenhuma tabela e em nenhuma linha. Não comece enquanto o `status` der `ORM241` para um registro sem arquivo: o
 `mark --applied` não consegue registrar esse de novo.
 

@@ -84,6 +84,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   both are written by the same code: `apply` and the proof run each statement by `MigrationStatements`. A new statement
   whose run does what its text does not say has to tell the proof, as `ChangeSql.RemovedByName` does, or a changed file
   is taken for a converted one.
+- What `--accept` writes into the record is what a run by this version would (`DifferingSql.Sql`): on SQLite the SQL of the run
+  on the empty database, and not that of the file, or the next `mark --converted` would ask again. Nothing but the proof
+  reads the SQL of the history.
 - `apply` and `script` say the same steps in two ways. What is added to one is added to the other (`IScriptText`).
 - SQLite cannot turn foreign keys off inside a transaction. `SqliteStatementExecution` turns them off before it, checks
   them before the commit and turns them on again. A rebuild (`SqliteRebuild`) drops the old table, which with foreign
