@@ -177,6 +177,36 @@ public sealed class CompletionMatchedByTests
         await Assert.That(string.Join(",", offered.Order())).IsEqualTo(expected);
     }
 
+    // What 'matched by' names is written by it, and the build refuses a part of it again (ORM028, ORM636).
+    [Test]
+    [Arguments("l.code == code", "no")]
+    [Arguments("l.order == order, l.number == number", "")]
+    [Arguments("l.order.no == no, l.number == number", "")]
+    public async Task Else_insert_offers_the_parts_of_a_reference_of_the_primary_key(
+        string matched,
+        string expected
+    )
+    {
+        var offered = Labels(
+            $$"""
+            module app
+            entity Order { no: Int @primary }
+            entity Line {
+              order: Order
+              number: Int
+              code: String @unique
+              note: String
+              rules { primary(order, number) }
+            }
+            mutation put(order: Order, no: Int, number: Int, code: String, note: String) {
+              update Line l matched by {{matched}} { l.note = note } else insert { l.order.| }
+            }
+            """
+        );
+
+        await Assert.That(string.Join(",", offered)).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task Insert_from_list_offers_matched_after_row_source()
     {

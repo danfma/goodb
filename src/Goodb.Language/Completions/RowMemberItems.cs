@@ -99,6 +99,12 @@ internal static class RowMemberItems
             return [];
         }
 
+        // One written whole, as by 'matched by' before an insert, is not written by parts too (ORM636).
+        if (expected.Written.Contains(reference.Name))
+        {
+            return [];
+        }
+
         var naming = subject.Catalog.Naming;
 
         if (expected.Key is { } key)

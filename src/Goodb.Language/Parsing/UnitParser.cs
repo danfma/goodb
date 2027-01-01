@@ -5596,9 +5596,12 @@ internal sealed partial class UnitParser
         var written = WrittenSoFar();
         written?.UnionWith(notAssigned ?? []);
 
+        // An insert writes the key; only an update after a conflict keeps it from being written.
+        var keyNotUpdated = use == RowMemberUse.ConflictUpdate ? notAssigned : null;
+
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (ExpectsRowMember(alias, use, written, key: notAssigned))
+            if (ExpectsRowMember(alias, use, written, key: keyNotUpdated))
             {
                 isWhole = false;
 
@@ -5642,7 +5645,7 @@ internal sealed partial class UnitParser
                 alias,
                 column,
                 written,
-                notAssigned
+                keyNotUpdated
             );
 
             if (!partRead)
@@ -5655,7 +5658,11 @@ internal sealed partial class UnitParser
             var writtenTarget =
                 partPath.Count == 0 ? column : $"{column}.{string.Join(".", partPath)}";
 
-            written?.Add(writtenTarget);
+            // The reference whose part is at the cursor is not written whole by that.
+            if (partIsWhole || partPath.Count > 0)
+            {
+                written?.Add(writtenTarget);
+            }
 
             if (Current.Kind == TokenKind.Assign)
             {
