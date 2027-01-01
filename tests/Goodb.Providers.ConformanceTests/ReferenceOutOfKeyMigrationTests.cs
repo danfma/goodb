@@ -403,19 +403,7 @@ public sealed class ReferenceOutOfKeyMigrationTests
         );
 
         await story.ExecuteAsync("INSERT INTO {m.hotel} (id) VALUES (9)");
-
-        if (seats.Length > 0)
-        {
-            await story.ExecuteAsync("INSERT INTO {m.seat} (room_id, n) VALUES (1, 4)");
-            await story.ExecuteAsync(
-                "INSERT INTO {m.stay} (id, seat_room_id, seat_n) VALUES (5, 1, 4)"
-            );
-        }
-        else
-        {
-            await story.ExecuteAsync("INSERT INTO {m.stay} (id, room_id) VALUES (5, 1)");
-        }
-
+        await FillStayAsync(story, hasSeats: seats.Length > 0);
         await story.ExecuteAsync("INSERT INTO {m.bill} (id, of_id) VALUES (3, 5)");
 
         // An adopted one, or one that stays external under the key of another.
@@ -457,6 +445,22 @@ public sealed class ReferenceOutOfKeyMigrationTests
         );
 
         await story.HasAsync($"SELECT id, {column} FROM {{m.stay}}", "5|1");
+    }
+
+    private static async Task FillStayAsync(Story story, bool hasSeats)
+    {
+        if (!hasSeats)
+        {
+            await story.ExecuteAsync("INSERT INTO {m.stay} (id, room_id) VALUES (5, 1)");
+
+            return;
+        }
+
+        await story.ExecuteAsync("INSERT INTO {m.seat} (room_id, n) VALUES (1, 4)");
+
+        await story.ExecuteAsync(
+            "INSERT INTO {m.stay} (id, seat_room_id, seat_n) VALUES (5, 1, 4)"
+        );
     }
 
     // As the file says: the 'todo' of the key that waits is taken away.

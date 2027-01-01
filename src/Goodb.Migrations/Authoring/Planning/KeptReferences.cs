@@ -1,7 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Matching;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -37,14 +41,14 @@ internal sealed class KeptReferences
     public IReadOnlyList<KeptColumn> LostIn(SchemaState after)
     {
         var references = after
-            .Columns.Select(x => (Entity: IdOf(x, after), Kept: x))
+            .Columns.Where(x => x.Target is not null)
+            .Select(x => (Entity: IdOf(x, after), Kept: x))
             .Concat(
                 after.Entities.SelectMany(
                     x => x.References,
                     (x, kept) => (Entity: x.Id, Kept: kept)
                 )
             )
-            .Where(x => x.Kept.Target is not null)
             .ToList();
 
         if (references.Count == 0)
@@ -52,45 +56,72 @@ internal sealed class KeptReferences
             return [];
         }
 
-        var retyped = RetypedByADeclaration();
+        var externals = after
+            .Modules.SelectMany(
+                x => x.Entities.Where(y => y.IsExternal),
+                (module, entity) => QualifiedEntityName.From(module.ModuleName, entity.Name)
+            )
+            .ToList();
+
+        var retyped = RetypedInTheReplayAlone();
 
         return
         [
             .. references
                 .Where(x =>
-                    !HasItsColumns(x.Kept)
-                    || x.Kept.Held.Any(y => retyped.Contains((x.Entity, y.Column)))
+                    x.Kept.Target is { } target
+                    && (
+                        !HasItsColumns(x.Kept, externals.Any(target.HasNameOf))
+                        || x.Kept.Held.Any(y => retyped.Contains((x.Entity, y.Column)))
+                    )
                 )
                 .Select(x => x.Kept),
         ];
     }
 
-    // One that came back before it left took the types of the key, by the rules of 'alter', and the columns that refer to a
-    // table of the project follow its key.
-    private bool HasItsColumns(KeptColumn kept) =>
-        (KeptBefore(kept)?.Held ?? LiveBefore(kept)) is not { } columns
-        || ColumnAlteration.AllowsAll(columns, kept.Held);
+    private bool HasItsColumns(KeptColumn kept, bool isOfAnExternalEntity)
+    {
+        var earlier = KeptBefore(kept)?.Held;
 
-    // The columns that take another type where an entity is declared whole, 'external' or 'adopt', which runs nothing. They
-    // are of what refers to it, also through the keys of others.
-    private HashSet<(int Entity, string Column)> RetypedByADeclaration() =>
+        if ((earlier ?? LiveBefore(kept)) is not { } columns)
+        {
+            return true;
+        }
+
+        // One that came back before it left took the types of the key, by the rules of 'alter', and the columns that
+        // refer to a table of the project follow its key. Nothing alters those that refer to another table.
+        return earlier is null && isOfAnExternalEntity
+            ? columns.Count == kept.Held.Count
+                && columns.Select(Stored).All(kept.Held.Select(Stored).Contains)
+            : ColumnAlteration.AllowsAll(columns, kept.Held);
+    }
+
+    // A statement that says what a table is, 'external' or 'adopt', runs nothing. So the columns to which it gives another
+    // type keep theirs in the database: those of what refers to the entity, also through the keys of others.
+    private HashSet<(int Entity, string Column)> RetypedInTheReplayAlone() =>
         [
             .. _migration
                 .Index()
-                .Where(x => x.Item.Statement is CreateEntity { Origin: not EntityOrigin.Created })
+                .Where(x => x.Item.Statement is CreateEntity { MakesTheTable: false })
                 .SelectMany(x => RetypedIn(TablesAroundStep.Of(_migration, x.Index, _convention))),
         ];
 
-    private static IEnumerable<(int Entity, string Column)> RetypedIn(TablesAroundStep tables) =>
+    private IEnumerable<(int Entity, string Column)> RetypedIn(TablesAroundStep tables) =>
         from after in tables.After
         join before in tables.Before on after.Id equals before.Id
         from column in after.Columns
         where
             before.Columns.Any(x =>
                 x.Definition.Name == column.Definition.Name
-                && x.Definition.Stored != column.Definition.Stored
+                && IsOfAnotherType(x.Definition, column.Definition)
             )
         select (after.Id, column.Definition.Name);
+
+    // In a database of the project: an 'Int' and a 'Long' are one type of SQLite.
+    private bool IsOfAnotherType(ColumnDef before, ColumnDef after) =>
+        DialectRenderers
+            .Of(_before.Target)
+            .Any(x => x.ColumnTypeName(before) != x.ColumnTypeName(after));
 
     // The entity that the column is of, live or kept.
     private static int IdOf(KeptColumn kept, SchemaState after) =>
@@ -123,4 +154,7 @@ internal sealed class KeptReferences
             ? entity.Targets.ColumnsOf(entity.Model, reference, _convention)
             : null;
     }
+
+    private static (string, StoredType, TypeSize?) Stored(ReferenceColumn column) =>
+        (column.Column, column.Stored, column.Size);
 }

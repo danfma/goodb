@@ -529,7 +529,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Empty for a database without policies.</summary>
     protected virtual string RenderAddPolicy(AddPolicyStatement add) => string.Empty;
 
-    /// <summary>The type a column is created with.</summary>
     public virtual string ColumnTypeName(ColumnDef column) => TypeName(column.DslType);
 
     /// <summary>

@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Emit;
+
 namespace Goodb.Migrations.Tests.Authoring;
 
 /// <summary>
@@ -541,14 +543,13 @@ public class CreateReferenceOutOfKeyTests
             .IsEmpty();
     }
 
-    // #389: 'alter' takes the columns that refer to a key of the project along, also through the key of an external entity.
+    // #389: 'alter' takes the columns that refer to a key of the project along, also where an external entity stands between.
     [Test]
     [Arguments(
         "external " + OneKey + Seats,
         "Seat",
         "external " + OneKey + "entity Seat { room: Room; n: Long; rules { primary(room, n) } } "
     )]
-    [Arguments(Mid + RoomOfMid, "Room", "entity Mid { id: Long @primary } " + RoomOfMid)]
     [Arguments(
         Mid + RoomOfMid + Seats,
         "Seat",
@@ -572,6 +573,35 @@ public class CreateReferenceOutOfKeyTests
             .And.DoesNotContain("waits for");
 
         await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
+    }
+
+    // #389: both are an INTEGER there, so that the column has the type that is recorded.
+    [Test]
+    [Arguments("", "Room", "entity Room { id: Long @primary; b: Int } ")]
+    [Arguments(Seats, "Seat", Widening + Seats)]
+    public async Task A_key_that_becomes_wider_waits_for_nothing_on_sqlite_alone(
+        string others,
+        string target,
+        string after
+    )
+    {
+        var first = Schemas.CreatedFor(
+            TargetDatabase.Sqlite,
+            [],
+            Module("external " + OneKey + others + Billed("Stay") + Stay(target))
+        );
+
+        var second = Schemas.CreatedFor(
+            TargetDatabase.Sqlite,
+            [first],
+            Module(after + Billed("Hotel"))
+        );
+
+        await Assert
+            .That(second)
+            .Contains("entity Room")
+            .And.Contains("keep entity Stay")
+            .And.DoesNotContain("waits for");
     }
 
     // #389: the new entity cannot wait, as a reference that stays goes to it now.

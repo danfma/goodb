@@ -9,8 +9,8 @@
   refers to what leaves until later in the migration: an external entity that is **adopted** with a wider key, and a reference to an
   entity of the project **whose own key holds a reference** to the external one.
 - It writes two migrations now, as for the other new keys of an external entity (#287): first what leaves, and then the key. Where the
-  key cannot wait it refuses, and says to take what leaves out of the schema first.
-- It no longer refuses a reference to an external entity whose key holds one of the project that becomes wider: that column is altered.
+  key cannot wait it refuses, and says to take what leaves out of the schema first. A project on SQLite alone, where an `Int` and a `Long` are
+  one type, gets one file as before.
 - A file that is there already stays as it is. If it kept such a reference, compare the type of the column with that of the key before you
   restore it.
 

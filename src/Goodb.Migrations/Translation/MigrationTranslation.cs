@@ -101,7 +101,7 @@ internal sealed class MigrationTranslation
 
                 migration.Add(extension, changes, _tables, _tables);
             }
-            else if (units[i].Statement is CreateEntity { Origin: not EntityOrigin.Created } stated)
+            else if (units[i].Statement is CreateEntity { MakesTheTable: false } stated)
             {
                 if (stated.IsView)
                 {
@@ -259,7 +259,7 @@ internal sealed class MigrationTranslation
         );
 
     private static bool CanBeJoined(ReplayUnit unit) =>
-        !unit.IsRun && unit.Statement is not CreateEntity { Origin: not EntityOrigin.Created };
+        !unit.IsRun && unit.Statement is not CreateEntity { MakesTheTable: false };
 
     private IReadOnlyList<AdoptedIndex> Change(
         Translating migration,

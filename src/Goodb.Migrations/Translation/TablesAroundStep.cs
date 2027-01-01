@@ -1,10 +1,7 @@
-using System.Collections.Generic;
-using System.Linq;
-using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Translation;
 
 /// <summary>The tables of the project on both sides of one step of a migration.</summary>
 /// <param name="Before">Those that the step finds.</param>

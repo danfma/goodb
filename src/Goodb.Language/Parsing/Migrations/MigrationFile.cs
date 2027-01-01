@@ -96,6 +96,11 @@ internal sealed record CreateEntity(
     EntityOrigin Origin = EntityOrigin.Created
 ) : StructuralStatement(Location)
 {
+    /// <summary>
+    /// Whether it makes the table. What is external or adopted is there already, and the statement runs nothing (049).
+    /// </summary>
+    public bool MakesTheTable => Origin == EntityOrigin.Created;
+
     /// <summary>Whether it is <c>external view</c> (099), whose members are columns and which has no rule.</summary>
     public bool IsView { get; init; }
 
