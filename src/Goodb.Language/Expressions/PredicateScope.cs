@@ -375,6 +375,55 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public virtual bool AcceptsUnread(System.Func<Operand?> read) => read() is not null;
 
     /// <summary>
+    /// What <paramref name="read"/> gives. Where it gives nothing and <paramref name="isMeant"/> holds,
+    /// <paramref name="message"/> is told in place of what it told (#434): what is right is read once, and is never asked.
+    /// </summary>
+    public Operand? ReadOr(
+        System.Func<Operand?> read,
+        System.Func<bool> isMeant,
+        LocationInfo location,
+        string message
+    )
+    {
+        var before = Diagnostics.Count;
+
+        if (read() is { } operand)
+        {
+            return operand;
+        }
+
+        var told = Diagnostics.Skip(before).ToList();
+        var holds = HoldsUnread(isMeant);
+        Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+
+        if (holds)
+        {
+            Invalid(location, message);
+        }
+        else
+        {
+            Diagnostics.AddRange(told);
+        }
+
+        return null;
+    }
+
+    // False where nothing is asked of what is not read, as in the body of a function that was judged before.
+    private bool HoldsUnread(System.Func<bool> isMeant)
+    {
+        var holds = false;
+
+        AcceptsUnread(() =>
+        {
+            holds = isMeant();
+
+            return null;
+        });
+
+        return holds;
+    }
+
+    /// <summary>
     /// Whether the module declares a function of the name, which then comes before that of the language (105). The parser
     /// of a unit knows it, and that of a migration does not: there what is declared depends on the line.
     /// </summary>

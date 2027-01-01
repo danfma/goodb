@@ -33,6 +33,7 @@ internal static class ExpressionText
                 + string.Join(", ", x.Items.Select(Of))
                 + "]",
             NameExpression x => x.Path,
+            ParameterExpression x => x.Name,
             SessionExpression x => SessionExpression.Prefix + x.Name,
             LiteralExpression { Kind: LiteralKind.Text } x => TextLiteral.QuoteSchema(x.Text),
             LiteralExpression x => x.Text,
@@ -41,30 +42,44 @@ internal static class ExpressionText
 
     /// <summary>Whether <see cref="Of"/> has a form for it and for all that is in it.</summary>
     public static bool IsWritable(Expression expression) =>
+        expression.DescendantsAndSelf().All(HasForm);
+
+    /// <summary>The expression as a message shows it in a unit, or <c>…</c> where a part of it has no form here.</summary>
+    public static string Shown(Expression expression) =>
+        expression.DescendantsAndSelf().All(IsShown) ? Of(expression) : "…";
+
+    private static bool IsShown(Expression expression) =>
+        expression switch
+        {
+            ParameterExpression or SessionExpression => true,
+            LiteralExpression { Kind: LiteralKind.Text } x => !HasEscape(x.Text),
+            _ => HasForm(expression),
+        };
+
+    private static bool HasForm(Expression expression) =>
         expression
-            .DescendantsAndSelf()
-            .All(x =>
-                x
-                    is LogicalExpression
-                        or ComparisonExpression
-                        or ArithmeticExpression
-                        or BitExpression
-                        or CoalesceExpression
-                        or GroupedExpression
-                        or NotExpression
-                        or NegationExpression
-                        or PrefixExpression
-                        or NullTestExpression
-                        or MembershipExpression { Parameter: null }
-                        or NameExpression
-                        or LiteralExpression
-                        or FunctionExpression
-                        or ChoiceExpression
-                        or PropertyExpression
-                        or LikeExpression
-                        or JsonValueExpression { Keys.Count: 0 }
-                        or NullExpression
-            );
+            is LogicalExpression
+                or ComparisonExpression
+                or ArithmeticExpression
+                or BitExpression
+                or CoalesceExpression
+                or GroupedExpression
+                or NotExpression
+                or NegationExpression
+                or PrefixExpression
+                or NullTestExpression
+                or MembershipExpression { Parameter: null }
+                or NameExpression
+                or LiteralExpression
+                or FunctionExpression
+                or ChoiceExpression
+                or PropertyExpression
+                or LikeExpression
+                or JsonValueExpression { Keys.Count: 0 }
+                or NullExpression;
+
+    // A text of a unit has the escapes of C#, and one of a schema only that of a quote.
+    private static bool HasEscape(string text) => text.Any(x => x == '\\' || char.IsControl(x));
 
     // What only the expression of an index holds (106).
     private static string OfComputed(Expression expression) =>

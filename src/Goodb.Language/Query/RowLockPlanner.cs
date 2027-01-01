@@ -39,7 +39,12 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
 
         if (aggregate is not null)
         {
-            Refuse(aggregate.Location, $"it has the aggregate '{aggregate.Name}'");
+            Refuse(
+                aggregate.Location,
+                IsOfWhere(aggregate)
+                    ? $"it has a query in its 'where' ('{aggregate.Name}')"
+                    : $"it has the aggregate '{aggregate.Name}'"
+            );
         }
 
         foreach (var refusal in RowLockRefusals.Of(query.Body.Clauses))
@@ -129,6 +134,13 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             ? "it is named twice"
             : null;
     }
+
+    private bool IsOfWhere(AggregateCallExpression aggregate) =>
+        query
+            .Body.Clauses.OfType<WhereClause>()
+            .SelectMany(x => x.Expressions)
+            .SelectMany(x => x.DescendantsAndSelf())
+            .Any(x => ReferenceEquals(x, aggregate));
 
     private void Refuse(LocationInfo location, string problem) =>
         context.Report(DiagnosticDescriptors.QueryCannotLock, location, problem);

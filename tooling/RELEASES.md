@@ -60,6 +60,12 @@
   `goodb migration mark --converted`. The SQL of the view is the same with the new name, and nothing runs.
 - `ORM617` for a name that is read after the group no longer leads to `from b in g` where `g` holds no row of `b`. It shows the shape.
 
+### Language — three errors lead to the correction (#434)
+
+- The codes are the same, and what is refused too. `x.tags = ["a"]` in a mutation is still `ORM001`, and tells to declare a parameter and to assign it.
+- `m.name == m.nick ?? other` is `ORM065`, which says that `==` is read before `??` and writes `m.name == (m.nick ?? other)`.
+- `ORM491` for `any(…)` in the `where` of a query that locks says that there is a query in its `where`, in place of an aggregate.
+
 ### Language — what a condition has shown to be there is read as there (#423)
 
 - A `Type?` parameter is compared and searched for (`==`, `<`, `in`, `like`, `contains`, `map[p]`) where a condition has shown that it is

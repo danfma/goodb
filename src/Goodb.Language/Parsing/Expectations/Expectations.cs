@@ -413,6 +413,9 @@ internal sealed record AssignedMember(string Alias, string Member)
     /// <summary>Whether the operator is <c>-=</c>, which takes the key of an item of a <c>Map</c>.</summary>
     public bool IsTakenAway { get; init; }
 
+    /// <summary>The operator, or null where not the whole member is assigned: a part, an item, or what <c>??=</c> fills.</summary>
+    public AssignmentOperator? WholeBy { get; init; }
+
     /// <summary>Key part path when assigning a part of a to-one reference, as <c>b.room.code = …</c> (086).</summary>
     public EquatableArray<string> PartPath { get; init; }
 }

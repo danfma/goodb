@@ -5762,6 +5762,10 @@ internal sealed partial class UnitParser
             var assignedTo = new AssignedMember(alias, column)
             {
                 IsTakenAway = operation == AssignmentOperator.Subtract,
+                WholeBy =
+                    key is null && partPath.Count == 0 && !coalesces
+                        ? operation
+                        : (AssignmentOperator?)null,
                 PartPath = partPath,
             };
 

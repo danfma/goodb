@@ -786,7 +786,17 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 Absence = present.Absence | Absence.Written,
             };
 
-    private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
+    private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected) =>
+        ComparedFallback.Of(coalesce) is { } compared
+            ? scope.ReadOr(
+                () => CoalesceAsWritten(coalesce, expected),
+                () => IsMeantBy(compared),
+                compared.Location,
+                $"'{compared.Operator}' is read before '??': write '{compared.Text}'"
+            )
+            : CoalesceAsWritten(coalesce, expected);
+
+    private Operand? CoalesceAsWritten(CoalesceExpression coalesce, GoodbType? expected)
     {
         var (value, fallback) = Pair(
             coalesce.Left,
@@ -856,6 +866,19 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             IsLiteral = value.IsLiteral && fallback.IsLiteral,
         };
     }
+
+    // Whether the parentheses make one type of what has none without them (#434).
+    private bool IsMeantBy(ComparedFallback compared) =>
+        Read(compared.Value) is { } value
+        && (value.CanBeNull || value.Type == GoodbType.String)
+        && scope.TakesFallbackOf(value.Type)
+        && Typed(compared.Fallback, value.Type) is { } fallback
+        && IsOfOneType(value, fallback)
+        && Typed(compared.Other, value.Type) is { } other
+        && IsOfOneType(value, other);
+
+    private static bool IsOfOneType(Operand first, Operand second) =>
+        first.Type.ConvertsTo(second.Type) || second.Type.ConvertsTo(first.Type);
 
     // Two values of 'whole' that have to be of one type: a literal takes it from the other one.
     private (Operand? First, Operand? Second) Pair(

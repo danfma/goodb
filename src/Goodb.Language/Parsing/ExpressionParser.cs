@@ -1503,6 +1503,11 @@ internal sealed class ExpressionParser(
                 return Removed(
                     "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
                 );
+            case TokenKind.LeftBracket
+                when Position == _start
+                    && ListInText.Refusal(tokens, Position, AssignedTo, parameterNames)
+                        is { } refusal:
+                return Fail(token, refusal);
             default:
                 return Fail(
                     token,
