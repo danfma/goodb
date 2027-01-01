@@ -1056,7 +1056,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             ? owner with
             {
                 Entity = target,
-                Row = new PathRow(owner.Alias, IsRoot: false, next.MayBeAbsent),
+                Row = owner.Row with
+                {
+                    IsRoot = false,
+                    MayBeAbsent = owner.Row.MayLackRowAfter(reference),
+                },
                 Path = path,
                 Collection = null,
                 Key = held,

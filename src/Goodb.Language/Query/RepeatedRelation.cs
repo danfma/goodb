@@ -157,7 +157,7 @@ internal sealed class RepeatedRelation(
 
             yield return new RowOnPath(
                 path,
-                JoinPath.Build(hops, row, scope, convention).Alias,
+                JoinPath.Build(hops, row, scope, convention).End.Alias,
                 owner
             );
         }

@@ -425,13 +425,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     /// <summary>
-    /// Says that the reference of the row under <paramref name="ownerAlias"/> leads to <paramref name="row"/>, which a
-    /// <c>join</c> read (120). The first that is said stays.
+    /// Says that the reference of <paramref name="owner"/> leads to <paramref name="row"/>, which a <c>join</c> read
+    /// (120). The first that is said stays.
     /// </summary>
-    public void Follow(string ownerAlias, string reference, RowSymbol row)
+    public void Follow(PathRow owner, ReferenceModel reference, RowSymbol row)
     {
         _names = _names.WithFollowed(
-            new ReferenceOfRow(ownerAlias, reference, MayBeAbsent: true),
+            new ReferenceOfRow(owner.Alias, reference.Name, MayBeAbsent: true),
             row
         );
 
@@ -439,7 +439,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         if (!row.IsOptional)
         {
             _names = _names.WithFollowed(
-                new ReferenceOfRow(ownerAlias, reference, MayBeAbsent: false),
+                new ReferenceOfRow(owner.Alias, reference.Name, MayBeAbsent: false),
                 row
             );
         }
@@ -1213,7 +1213,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             }
         }
 
-        return path.Alias;
+        return path.End.Alias;
     }
 
     private EquatableArray<ColumnExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>

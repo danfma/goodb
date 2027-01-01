@@ -67,7 +67,7 @@ internal sealed class JoinPlanner(UnitScope scope, PlanningContext context, Quer
 
         if (relation?.Reference is { } reference && IsReadByPath(clause, relation))
         {
-            scope.Follow(relation.OwnerAlias, reference, joined);
+            scope.Follow(relation.Owner, reference, joined);
             stages.Current.Followed.Add(alias);
         }
     }
@@ -242,8 +242,9 @@ internal sealed class JoinPlanner(UnitScope scope, PlanningContext context, Quer
         ReferenceModel collection,
         CatalogEntity target
     ) =>
-        JoinedOwner(row, hops, segment) is var (holder, _)
-        && scope.Collections?.Elements(collection, segment, owner, holder, target) is { } elements
+        JoinedOwner(row, hops, segment) is { } holder
+        && scope.Collections?.Elements(collection, segment, owner, holder.Alias, target)
+            is { } elements
             ? new JoinedRelation(target, holder, elements.Correlation)
             : null;
 
@@ -255,23 +256,19 @@ internal sealed class JoinPlanner(UnitScope scope, PlanningContext context, Quer
         CatalogEntity target,
         IReadOnlyList<ReferenceColumn> columns
     ) =>
-        JoinedOwner(row, hops, segment) is var (holder, mayBeAbsent)
+        JoinedOwner(row, hops, segment) is { } holder
             ? new JoinedRelation(
                 target,
                 holder,
-                alias => ReferenceJoin.Condition(columns, holder, alias)
+                alias => ReferenceJoin.Condition(columns, holder.Alias, alias)
             )
             {
-                Reference = reference.Name,
-                MayBeAbsent = mayBeAbsent || !reference.IsRequired,
+                Reference = reference,
+                MayBeAbsent = holder.MayLackRowAfter(reference),
             }
             : null;
 
-    private (string Alias, bool MayBeAbsent)? JoinedOwner(
-        RowSymbol row,
-        List<NavigationHop> hops,
-        NameSegment segment
-    )
+    private PathRow? JoinedOwner(RowSymbol row, List<NavigationHop> hops, NameSegment segment)
     {
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
@@ -287,7 +284,7 @@ internal sealed class JoinPlanner(UnitScope scope, PlanningContext context, Quer
 
         stages.Current.Steps.AddRange(joins);
 
-        return (built.Alias, built.MayBeAbsent);
+        return built.End;
     }
 
     private (ReferenceModel Reference, CatalogEntity Target)? ReferenceAt(
@@ -360,16 +357,16 @@ internal sealed class JoinPlanner(UnitScope scope, PlanningContext context, Quer
 
 /// <summary>What the path of a <c>join</c> leads to (120).</summary>
 /// <param name="Target">What the rows that are joined are of.</param>
-/// <param name="OwnerAlias">The alias of the row that the last part of the path is a member of.</param>
+/// <param name="Owner">The row that the last part of the path is a member of.</param>
 /// <param name="On">What ties the row under an alias to that one.</param>
 internal sealed record JoinedRelation(
     CatalogEntity Target,
-    string OwnerAlias,
+    PathRow Owner,
     System.Func<string, SqlExpr> On
 )
 {
     /// <summary>The reference that is followed, or null for a collection, whose elements no path reads.</summary>
-    public string? Reference { get; init; }
+    public ReferenceModel? Reference { get; init; }
 
     /// <summary>Whether what reads the path expects that there may be no row.</summary>
     public bool MayBeAbsent { get; init; }

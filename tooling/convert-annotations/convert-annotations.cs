@@ -20240,7 +20240,7 @@ internal static class JoinPathsFile
         }
 
         var start = parts[0].Start;
-        var opened = new Edit(code[clause.On].End, code[start].Start, " ");
+        var withoutOpeningParentheses = new Edit(code[clause.On].End, code[start].Start, " ");
 
         // What goes before a part that stays takes the '&&' after it. What goes at the end is one edit, with the one before.
         var lastKept = kept[^1];
@@ -20249,7 +20249,7 @@ internal static class JoinPathsFile
             .Except(kept)
             .Where(x => x.Start < lastKept.Start)
             .Select(x => new Edit(code[x.Start].Start, code[x.End + 1].Start, string.Empty))
-            .Concat(start > clause.On + 1 ? [opened] : []);
+            .Concat(start > clause.On + 1 ? [withoutOpeningParentheses] : []);
 
         return lastKept.End == clause.End
             ? edits

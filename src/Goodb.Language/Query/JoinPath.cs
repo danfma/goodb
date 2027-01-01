@@ -6,16 +6,10 @@ using Goodb.SourceGeneration.Ir;
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>The joins of the references of a path, once each.</summary>
-/// <param name="Alias">The alias of the row that the path leads to.</param>
+/// <param name="End">The row that the path leads to.</param>
 /// <param name="From">The alias of the row that the first of the joins starts at.</param>
 /// <param name="Joins">The joins that the path needs.</param>
-/// <param name="MayBeAbsent">Whether the path may lead to no row.</param>
-internal sealed record JoinPath(
-    string Alias,
-    string From,
-    IReadOnlyList<SqlJoin> Joins,
-    bool MayBeAbsent
-)
+internal sealed record JoinPath(PathRow End, string From, IReadOnlyList<SqlJoin> Joins)
 {
     /// <summary>
     /// Builds the joins needed for <paramref name="hops"/> starting from <paramref name="row"/>. A reference that a
@@ -59,6 +53,6 @@ internal sealed record JoinPath(
             at = next;
         }
 
-        return new JoinPath(at.Alias, from, built, at.MayBeAbsent);
+        return new JoinPath(at, from, built);
     }
 }

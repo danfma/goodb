@@ -22,11 +22,9 @@ internal readonly record struct PathRow(string Alias, bool IsRoot, bool MayBeAbs
     /// </summary>
     public PathRow Next(ReferenceModel reference) =>
         new(
-            SourceAlias.Of(
-                reference.Name,
-                IsJoined && reference.IsRequired ? Alias + "?" : Alias,
-                IsRoot
-            ),
+            IsJoined && reference.IsRequired
+                ? SourceAlias.OfOptionalPath(reference.Name, Alias)
+                : SourceAlias.Of(reference.Name, Alias, IsRoot),
             IsRoot: false,
             MayLackRowAfter(reference)
         );
