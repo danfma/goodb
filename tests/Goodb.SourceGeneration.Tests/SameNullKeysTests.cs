@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Feature 101, #339: <c>matched by</c> over a <c>unique</c> whose nulls are the same.</summary>
 public sealed class SameNullKeysTests
 {
-    private const string Same = "unique(room_id, week, nulls: same);";
+    private const string Same = "unique(room_id, week, distinct_nulls: false);";
 
     private const string Keep =
         "mutation keep(id: Int, room_id: Int?, week: Int) { insert Menu m matched by m.room_id, m.week "
@@ -55,7 +55,7 @@ public sealed class SameNullKeysTests
     public async Task The_kept_row_is_read_by_a_decimal_as_the_index_of_SQLite_holds_it()
     {
         var sql = Generated(
-            "unique(price, week, nulls: same);",
+            "unique(price, week, distinct_nulls: false);",
             "mutation keep(id: Int, price: Decimal?, week: Int) { insert Menu m matched by m.price, m.week "
                 + "{ m.id = id; m.price = price; m.week = week } else keep returning m.id }"
         );
@@ -80,7 +80,7 @@ public sealed class SameNullKeysTests
         var alone = Generated(other, Keep);
 
         var beside = Generated(
-            other + " unique(room_id, week, nulls: same, name: \"beside\");",
+            other + " unique(room_id, week, distinct_nulls: false, name: \"beside\");",
             Keep
         );
 
@@ -93,7 +93,7 @@ public sealed class SameNullKeysTests
     public async Task Where_picks_the_one_with_that_condition()
     {
         var sql = Generated(
-            "unique(room_id, week, where: active); unique(room_id, week, nulls: same, where: week > 1, name: \"b\");",
+            "unique(room_id, week, where: active); unique(room_id, week, distinct_nulls: false, where: week > 1, name: \"b\");",
             Keep.Replace("m.week {", "m.week where m.week > 1 {")
         );
 
@@ -118,7 +118,7 @@ public sealed class SameNullKeysTests
         "ORM582"
     )]
     [Arguments(
-        "unique(room_id, week, nulls: same, where: active);",
+        "unique(room_id, week, distinct_nulls: false, where: active);",
         "record R { id: Int; week: Int } mutation f(rows: List<R>) { insert Menu m from r in rows matched by m.room_id, m.week { m.id = r.id; m.room_id = null; m.week = r.week } else keep returning m }",
         "ORM582"
     )]
@@ -128,12 +128,12 @@ public sealed class SameNullKeysTests
         "ORM514"
     )]
     [Arguments(
-        "unique(room_id, id, nulls: same);",
+        "unique(room_id, id, distinct_nulls: false);",
         "mutation f(id: Int, week: Int) { insert Menu m matched by m.room_id, m.id { m.id = id; m.week = week } else discard }",
         "ORM093"
     )]
     [Arguments(
-        "unique(fold(room_id), week, nulls: same);",
+        "unique(fold(room_id), week, distinct_nulls: false);",
         "mutation f(id: Int, week: Int) { insert Menu m matched by m.room_id, m.week { m.id = id; m.week = week } else discard }",
         "ORM090"
     )]

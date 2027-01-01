@@ -101,7 +101,7 @@ public sealed class MaterializedViewMigrationTests
     public async Task Its_key_may_take_nulls_for_the_same(bool byScript)
     {
         const string noted =
-            "module sales\ncreate @materialized view Daily { from s in Sale where s.id < 3 select { s.shop; s.note } rules { unique(note, nulls: same) } }";
+            "module sales\ncreate @materialized view Daily { from s in Sale where s.id < 3 select { s.shop; s.note } rules { unique(note, distinct_nulls: false) } }";
 
         await using var database = await GivenAsync(
             byScript,

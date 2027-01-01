@@ -14,7 +14,7 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>
 /// 105, FR-024: the files of a history that the version before 105 applied, converted to the one syntax, are recorded again with
 /// <c>mark --converted</c>, and nothing is left to do. The SQL here is what that version wrote for <c>std::now()</c>,
-/// <c>session::tenant_id</c> and the methods of a text, and no change of a renderer may be answered by changing it.
+/// <c>session::tenant_id</c>, the methods of a text and <c>nulls: same</c> (101), and no change of a renderer may be answered by changing it.
 /// </summary>
 public sealed class OneSyntaxHistoryTests
 {
@@ -51,6 +51,11 @@ public sealed class OneSyntaxHistoryTests
             }
             create view Long { from m in Mark where length(m.name) > 3 select { m.id } }
             """,
+        """
+            module app
+            create entity Shelf { id: Int @primary; shop: Int; code: String?; rules { unique(shop, code, distinct_nulls: false) } }
+            alter entity Post { add unique(note, distinct_nulls: false, where: id > 1, name: "one_note") }
+            """,
     ];
 
     private static readonly string[] RanOnPostgreSql =
@@ -71,6 +76,11 @@ public sealed class OneSyntaxHistoryTests
             CREATE VIEW "app"."found" ("id", "size", "low") WITH (security_invoker = true) AS SELECT "m"."id", length("m"."name"), lower("m"."name") FROM "app"."mark" "m" WHERE starts_with(upper(btrim("m"."name", E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000')), 'A'::text) AND NOT (strpos("m"."name", 'z'::text) > 0) AND starts_with(reverse("m"."name"), reverse('b'::text)) AND "m"."at" < now();
             CREATE VIEW "app"."long" ("id") WITH (security_invoker = true) AS SELECT "m"."id" FROM "app"."mark" "m" WHERE length("m"."name") > '3'::integer;
             """,
+        """
+            CREATE TABLE "app"."shelf" ("id" integer NOT NULL PRIMARY KEY, "shop" integer NOT NULL, "code" text);
+            CREATE UNIQUE INDEX "shelf_shop_code_key" ON "app"."shelf" ("shop", "code") NULLS NOT DISTINCT;
+            CREATE UNIQUE INDEX "one_note" ON "app"."post" ("note") NULLS NOT DISTINCT WHERE "id" > 1;
+            """,
     ];
 
     private static readonly string[] RanOnSqlite =
@@ -88,6 +98,11 @@ public sealed class OneSyntaxHistoryTests
             SELECT "id", "size", "low" FROM "app.found" LIMIT 0;
             CREATE VIEW "app.long" ("id") AS SELECT "m"."id" FROM "app.mark" "m" WHERE length("m"."name") > 3;
             SELECT "id" FROM "app.long" LIMIT 0;
+            """,
+        """
+            CREATE TABLE "app.shelf" ("id" INTEGER NOT NULL PRIMARY KEY, "shop" INTEGER NOT NULL, "code" TEXT);
+            CREATE UNIQUE INDEX "app.shelf_shop_code_key" ON "app.shelf" ("shop", ifnull("code", ''), "code" IS NULL);
+            CREATE UNIQUE INDEX "one_note" ON "app.post" (ifnull("note", ''), "note" IS NULL) WHERE "id" > 1;
             """,
     ];
 
@@ -125,7 +140,7 @@ public sealed class OneSyntaxHistoryTests
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Message).IsNull();
-        await Assert.That(report.Migrations).IsEquivalentTo(["0001_m1", "0002_m2"]);
+        await Assert.That(report.Migrations).IsEquivalentTo(["0001_m1", "0002_m2", "0003_m3"]);
 
         var status = await new MigrationStatusReader(
             directory.Directory,
@@ -162,7 +177,7 @@ public sealed class OneSyntaxHistoryTests
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Message).IsNull();
-        await Assert.That(report.Migrations).IsEquivalentTo(["0001_m1", "0002_m2"]);
+        await Assert.That(report.Migrations).IsEquivalentTo(["0001_m1", "0002_m2", "0003_m3"]);
 
         var status = await new MigrationStatusReader(
             directory.Directory,

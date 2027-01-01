@@ -396,7 +396,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 
 - **Key (`matched by`)**: names the primary key, one unique constraint, or the members of a
   [partial unique index](types-and-constraints.md#partial-unique-indexes) or of a `unique` with
-  [`nulls: same`](#a-key-that-may-be-missing), in any order; a reference stands for its foreign key, and
+  [`distinct_nulls: false`](#a-key-that-may-be-missing), in any order; a reference stands for its foreign key, and
   `s.room.id` for the column of that part
   (`ORM090`). `matched by` is written also for the primary key. Only `else discard` goes without it, and then means any
   unique key; `else keep` or `else update` without `matched by`, and `matched by` without `else`, are `ORM590`.
@@ -410,7 +410,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
   foreign keys still fail.
 - **`else keep`**: leaves the existing row untouched and returns it (the second statement of the batch, in the same round
   trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. Over a list, optional
-  target members (unless the `unique` says `nulls: same`) and partial unique indexes are refused (`ORM582`).
+  target members (unless the `unique` says `distinct_nulls: false`) and partial unique indexes are refused (`ORM582`).
 - **`else update`**: every block is whole. Write `same` to copy the `insert` assignments (excluding primary key members,
   `matched by` members, and `overwrite` assignments); an assignment in `{ … }` wins over the copied one, and
   `except alias.member, …` leaves a copied member out (`ORM591` for a member not copied or assigned in the block). Neither
@@ -435,7 +435,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 
 ### A Key That May Be Missing
 
-A [`unique` with `nulls: same`](types-and-constraints.md#nulls-that-are-the-same) takes two missing values for one, and
+A [`unique` with `distinct_nulls: false`](types-and-constraints.md#nulls-that-are-the-same) takes two missing values for one, and
 `matched by` follows it: a missing value meets the row whose member is missing.
 
 ```goql
@@ -448,7 +448,7 @@ entity Menu {
   meals: String
 
   rules {
-    unique(room_id, week, nulls: same)
+    unique(room_id, week, distinct_nulls: false)
   }
 }
 
@@ -467,10 +467,10 @@ mutation save_menu(id: Uuid, room_id: Uuid?, week: Date, meals: String) {
   [one key twice](#a-key-twice-in-a-list). A list with `else update` or `else keep` has to assign every member of the key:
   write `m.room_id = null` for none (`ORM582`).
 - Only `matched by` does so. In a `where`, `m.room_id == room_id` with a missing value matches no row, and over a `unique`
-  without `nulls: same` a missing value meets none.
+  without `distinct_nulls: false` a missing value meets none.
 - Declare no other key over the same members. `matched by` names that one, the constraint or the partial index without
-  `nulls: same`, and a missing value then depends on the database: an `insert` meets the row without one on PostgreSQL,
-  and is refused by the index with `nulls: same` on SQLite. `where` picks between partial ones.
+  `distinct_nulls: false`, and a missing value then depends on the database: an `insert` meets the row without one on PostgreSQL,
+  and is refused by the index with `distinct_nulls: false` on SQLite. `where` picks between partial ones.
 
 ### What may meet none (`update … matched by … else insert`)
 
@@ -478,7 +478,7 @@ mutation save_menu(id: Uuid, room_id: Uuid?, week: Date, meals: String) {
   new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`. So is a
   key value that may be missing (`null`, a `name: Type?`, an optional member of a record, an optional `with` value): a
   missing value meets no row, and each call would insert one more. Over a `unique` with
-  [`nulls: same`](#a-key-that-may-be-missing) the value of an optional member may be missing. A computed value (`a ?? b`, a function) is not judged.
+  [`distinct_nulls: false`](#a-key-that-may-be-missing) the value of an optional member may be missing. A computed value (`a ?? b`, a function) is not judged.
 - A reference in the key is compared whole with its key (`m.team == team`, with `team: Team`) or by the own parts that
   the key has (`m.team.id == team_id`; `t.seat.zone == zone, t.seat.number == number`). A part that the key leaves out,
   as in `unique(seat.zone)`, is assigned in `else insert`.
@@ -634,7 +634,7 @@ every row is written or none.
   and a reference that shares members of the row is not read (`ORM445`). One key twice in the list with `else update`
   throws [`DuplicateKeyInListException`](#a-key-twice-in-a-list) on both databases and writes nothing — with `if` too,
   because the statement checks items per key itself. With `else keep`, or with `else update` and `order by row`, a
-  target with an optional member (unless the `unique` says `nulls: same`) or a partial unique index is refused (`ORM582`).
+  target with an optional member (unless the `unique` says `distinct_nulls: false`) or a partial unique index is refused (`ORM582`).
 - After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
   command of a mutation, what the list returns is dropped.
 - `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is

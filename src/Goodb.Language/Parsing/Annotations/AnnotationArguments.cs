@@ -13,10 +13,9 @@ internal static class AnnotationArguments
     public const string Using = "using";
     public const string Include = "include";
     public const string Where = "where";
-    public const string Nulls = "nulls";
 
-    /// <summary>What <c>nulls:</c> takes: two nulls are one value (101).</summary>
-    public const string SameNulls = "same";
+    /// <summary>Whether two nulls are two values to a <c>unique</c>, as they are without it (101).</summary>
+    public const string DistinctNulls = "distinct_nulls";
 
     /// <summary>The argument of a column type that takes it outside of the table of types (079).</summary>
     public const string Force = "force";
@@ -34,7 +33,7 @@ internal static class AnnotationArguments
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
     private static readonly string[] OfColumnType = [Force];
-    private static readonly string[] OfUnique = [Where, Nulls, Name];
+    private static readonly string[] OfUnique = [Where, DistinctNulls, Name];
 
     private static readonly string[] OfIndex =
     [
@@ -46,7 +45,7 @@ internal static class AnnotationArguments
     ];
 
     // A 'unique' that is an index alone says what its nulls are.
-    private static readonly string[] OfUniqueIndex = [.. OfIndex, Nulls];
+    private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
 
@@ -89,13 +88,13 @@ internal static class AnnotationArguments
 
     /// <summary>
     /// Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>, with the call of a
-    /// function or with <c>nulls:</c> (101).
+    /// function or with <c>distinct_nulls: false</c> (101).
     /// </summary>
     public static bool IsIndex(AnnotationDefinition definition, Annotation annotation) =>
         definition.Name == AnnotationCatalog.Index
         || (
             definition.Name == AnnotationCatalog.Unique
-            && (annotation.IsConditional || annotation.HasCall || annotation.SaysNulls)
+            && (annotation.IsConditional || annotation.HasCall || annotation.AreNullsSame)
         );
 
     /// <summary>Whether a <c>@unique</c> that is a constraint takes what only an index takes (063).</summary>
@@ -170,16 +169,6 @@ internal static class AnnotationArguments
                 continue;
             }
 
-            if (argument.Name == Nulls)
-            {
-                if (argument.Kind != TokenKind.Identifier || argument.Value != SameNulls)
-                {
-                    return $"'nulls:' takes '{SameNulls}', which makes two nulls one value; without it they are apart";
-                }
-
-                continue;
-            }
-
             if (
                 argument.Name == CheckLanguage.Argument
                 && IsIndex(definition, annotation)
@@ -199,14 +188,14 @@ internal static class AnnotationArguments
                 continue;
             }
 
-            if (argument.Name == Force)
+            if (argument.Name is Force or DistinctNulls)
             {
                 if (
                     argument.Kind != TokenKind.Identifier
                     || argument.Value is not ("true" or "false")
                 )
                 {
-                    return "'force:' takes true or false";
+                    return $"'{argument.Name}:' takes true or false";
                 }
 
                 continue;

@@ -148,6 +148,7 @@ fica como está.
 | `@check(a < b, name: "ordered") entity E { … }` | `entity E { … rules { check(a < b, name: "ordered") } }` |
 | `@postgres::policy(…) entity E { … }` | `entity E { … rules { postgres::policy(…) } }` |
 | `select a { id, title }` | `select a { id; title }` (ou em linhas separadas) |
+| `unique(a, b, nulls: same)` | `unique(a, b, distinct_nulls: false)` |
 
 ## Check constraints
 
@@ -345,7 +346,7 @@ query usa o índice quando escreve a mesma chamada, `where lower(a.email) == low
   referência, uma coleção de entidades, um tipo errado e uma chamada que não lê nenhum membro são `ORM508`.
 - Um membro que pode ser nulo precisa de um parâmetro com `?`, como
   `function lower_of(value: String?): String? = "lower"`. Dois nulos são dois valores, a menos que o índice diga
-  [`nulls: same`](#nulos-que-são-iguais).
+  [`distinct_nulls: false`](#nulos-que-são-iguais).
 - Um `unique` sobre uma chamada é um índice, e **não uma constraint**, como um com `where:`: nenhuma referência, chave
   de `Map` ou `GetAsync` se apoia nele, e `matched by` não o cita. Só `else discard` o encontra.
 - **A função precisa dar o mesmo resultado para o mesmo valor**, e o build não tem como saber se ela faz isso. O
@@ -363,7 +364,7 @@ query usa o índice quando escreve a mesma chamada, `where lower(a.email) == low
 
 ### Nulos que são iguais
 
-Dois nulos são dois valores para um `unique`, então ele aceita qualquer quantidade de linhas sem o membro. `nulls: same`
+Dois nulos são dois valores para um `unique`, então ele aceita qualquer quantidade de linhas sem o membro. `distinct_nulls: false`
 faz deles um só:
 
 ```goql
@@ -373,7 +374,7 @@ entity Product {
   code: String?
 
   rules {
-    unique(shop, code, nulls: same)
+    unique(shop, code, distinct_nulls: false)
   }
 }
 ```
@@ -390,6 +391,8 @@ do texto vazio.
   (`ORM510`).
 - Ele fica ao lado de `where:`, de `name:` e da chamada de uma função, cujo nulo também é um valor só. `index(…)` não o
   aceita.
+- `distinct_nulls: true` diz o que um `unique` é sem ele, e não muda nada. Mesmo sobre um único membro ele é escrito em
+  `rules`, e não no `@unique` do membro (`ORM624`).
 - É um índice, e **não uma constraint**, nos dois bancos, como um com `where:`: nenhuma referência, chave de `Map` ou
   `GetAsync` se apoia nele.
 - Um [upsert](mutations.md#upsert-matched-by--else) cita um que não tenha a chamada de uma função: `matched by p.shop, p.code` encontra a linha sem código quando

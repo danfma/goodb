@@ -143,6 +143,7 @@ is.
 | `@check(a < b, name: "ordered") entity E { … }` | `entity E { … rules { check(a < b, name: "ordered") } }` |
 | `@postgres::policy(…) entity E { … }` | `entity E { … rules { postgres::policy(…) } }` |
 | `select a { id, title }` | `select a { id; title }` (or separate lines) |
+| `unique(a, b, nulls: same)` | `unique(a, b, distinct_nulls: false)` |
 
 ## Check Constraints
 
@@ -333,7 +334,7 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
   `function first_of(a: DateTime?, b: DateTime): DateTime = postgres::"public.first_of", sqlite::"coalesce"`. A reference, a collection of
   entities, a wrong type and a call that reads no member are `ORM508`.
 - A member that can be null needs a parameter with `?` where the function is declared, as in
-  `function initials_of(name: String?): String? = "initials"`. Those of the language take it as it is. Two nulls are two values, unless the index says [`nulls: same`](#nulls-that-are-the-same).
+  `function initials_of(name: String?): String? = "initials"`. Those of the language take it as it is. Two nulls are two values, unless the index says [`distinct_nulls: false`](#nulls-that-are-the-same).
 - A `unique` over a call is an index and **not a constraint**, as one with `where:`: no reference, `Map` key or `GetAsync`
   relies on it, and `matched by` does not name it. `else discard` alone meets it.
 - **The function has to give the same for the same value**, and the build cannot know whether it does. PostgreSQL refuses,
@@ -352,7 +353,7 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
 
 ### Nulls That Are The Same
 
-Two nulls are two values to a `unique`, so it takes any number of rows without the member. `nulls: same` makes them one:
+Two nulls are two values to a `unique`, so it takes any number of rows without the member. `distinct_nulls: false` makes them one:
 
 ```goql
 entity Product {
@@ -361,7 +362,7 @@ entity Product {
   code: String?
 
   rules {
-    unique(shop, code, nulls: same)
+    unique(shop, code, distinct_nulls: false)
   }
 }
 ```
@@ -376,6 +377,8 @@ included.
 - One member of the key at least has to be optional: over members that all have a value it changes nothing, and is an error
   (`ORM510`).
 - It stands beside `where:`, `name:` and the call of a function, whose null is one value too. `index(…)` does not take it.
+- `distinct_nulls: true` says what a `unique` is without it, and changes nothing. Also over one member alone it is written in
+  `rules`, and not in the `@unique` of the member (`ORM624`).
 - It is an index and **not a constraint** on both databases, as one with `where:`: no reference, `Map` key or `GetAsync`
   relies on it.
 - An [upsert](mutations.md#upsert-matched-by--else) names one without the call of a function: `matched by p.shop, p.code` meets the row without a code when

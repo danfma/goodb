@@ -860,7 +860,7 @@ not part of `declare`.
 
 The index is looked for by its name, and what the catalog of the database says of it is compared: its table, its columns in
 order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
-`NULLS NOT DISTINCT` (which [`nulls: same`](types-and-constraints.md#nulls-that-are-the-same) says), whether it is valid, and whether it has a condition.
+`NULLS NOT DISTINCT` (which [`distinct_nulls: false`](types-and-constraints.md#nulls-that-are-the-same) says), whether it is valid, and whether it has a condition.
 The index of a `DEFERRABLE` constraint is another one, whatever its `INITIALLY` says: `on conflict` does not take it, and
 it can hold two equal rows until the commit.
 
@@ -892,7 +892,7 @@ or a call by another than it has by itself, as `lower(name COLLATE pg_c_utf8)`, 
 collation. GoodbQL has no form for it, so such an index stays in a [`sql` block](#sql-blocks), under a name that no
 declared index has.
 
-On PostgreSQL, `adopt unique(shop, code, nulls: same, name: "…")` takes the index of a constraint `UNIQUE NULLS NOT DISTINCT`
+On PostgreSQL, `adopt unique(shop, code, distinct_nulls: false, name: "…")` takes the index of a constraint `UNIQUE NULLS NOT DISTINCT`
 too, and `remove index(name: "…")` removes that constraint. On SQLite the key has to be the one that Goodb makes:
 `(shop, ifnull(code, ''), code IS NULL)`.
 

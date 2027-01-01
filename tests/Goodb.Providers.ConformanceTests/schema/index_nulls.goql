@@ -9,8 +9,8 @@ entity Tag {
   parent: Tag?
 
   rules {
-    unique(shop, code, nulls: same)
-    unique(price, parent, nulls: same, where: shop > 1)
+    unique(shop, code, distinct_nulls: false)
+    unique(price, parent, distinct_nulls: false, where: shop > 1)
   }
 }
 

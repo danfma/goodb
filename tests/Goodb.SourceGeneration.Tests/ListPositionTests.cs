@@ -257,7 +257,7 @@ public sealed class ListPositionTests
     [Test]
     [Arguments("unique(owner, position);")]
     [Arguments("unique(owner, position, where: text != \"\");")]
-    [Arguments("unique(optional, position, nulls: same);")]
+    [Arguments("unique(optional, position, distinct_nulls: false);")]
     [Arguments("unique(size(position));")]
     public async Task Ignore_of_any_key_is_refused_where_a_key_is_over_a_position_left_out(
         string key

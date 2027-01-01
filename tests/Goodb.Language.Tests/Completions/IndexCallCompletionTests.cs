@@ -57,12 +57,12 @@ public sealed class IndexCallCompletionTests
     [Test]
     public async Task A_unique_is_offered_what_its_nulls_are()
     {
-        await Assert.That(Asked.Labels(WithRule("unique(name, |);"))).Contains("nulls");
+        await Assert.That(Asked.Labels(WithRule("unique(name, |);"))).Contains("distinct_nulls");
         await Assert.That(Asked.Labels(WithRule("index(name, |);"))).DoesNotContain("nulls");
 
         await Assert
-            .That(Asked.Labels(WithRule("unique(name, nulls: |);")))
-            .IsEquivalentTo(["same"]);
+            .That(Asked.Labels(WithRule("unique(name, distinct_nulls: |);")))
+            .IsEquivalentTo(["true", "false"]);
     }
 
     private static string WithRule(string rule) =>

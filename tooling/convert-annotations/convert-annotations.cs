@@ -5,8 +5,8 @@
 // rewrites `on conflict` to `matched by … else` (083); moves multi-member rules into `rules { … }` (085); rewrites
 // shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
 // to aggregate functions (087); writes `name: optional Type` of a query as `name: Type? = null` (100); and writes the
-// methods of a text, `std::` and `session::` as functions of the language and `session.` (105). The body of a `sql` block
-// is never touched.
+// methods of a text, `std::` and `session::` as functions of the language and `session.` (105); and writes `nulls: same` of
+// a `unique` as `distinct_nulls: false` (101). The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -84,6 +84,7 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
     if (mode.IncludesMigrations)
     {
         converted = OneSyntaxFile.Convert(path, extension, converted, notes);
+        converted = DistinctNullsFile.Convert(extension, converted, notes);
     }
 
     // An applied migration is known by its hash, and one with its ';' still reads.
@@ -6500,7 +6501,11 @@ internal sealed class EntityRulesRewriter
             }
             else if (
                 depth == 0
-                && (_code.Is(i, "where") || (ann.Name == "index" && _code.Is(i, "include")))
+                && (
+                    _code.Is(i, "where")
+                    || (ann.Name == "index" && _code.Is(i, "include"))
+                    || (ann.Name == "unique" && DistinctNullsFile.IsName(_code[i]))
+                )
                 && _code.Is(i + 1, ":")
             )
             {
@@ -6555,7 +6560,11 @@ internal sealed class EntityRulesRewriter
         {
             if (aStart + 1 <= aEnd && _code.Word(aStart) && _code.Is(aStart + 1, ":"))
             {
-                if (_code[aStart].Value is "where" or "include")
+                // They stand in 'rules' alone, also over one member.
+                if (
+                    _code[aStart].Value is "where" or "include"
+                    || DistinctNullsFile.IsName(_code[aStart])
+                )
                 {
                     return null;
                 }
@@ -19409,5 +19418,91 @@ internal sealed class OneSyntaxRewriter
         {
             pieces.Add(new Piece(start, end, null));
         }
+    }
+}
+
+/// <summary>Writes <c>nulls: same</c>, an argument of a <c>unique</c>, as <c>distinct_nulls: false</c> (101).</summary>
+internal static class DistinctNullsFile
+{
+    private const string Removed = "nulls";
+    private const string Name = "distinct_nulls";
+
+    private static readonly ConversionMode OfMarkdown = new(
+        IncludesMigrations: true,
+        (x, _, _, _) => Written(x),
+        (x, _, _, _) => Written(x),
+        (x, _) => Written(x),
+        (x, _) => Written(x),
+        (x, notes, _) => WrittenInCSharp(x, notes)
+    )
+    {
+        ReadsProse = true,
+    };
+
+    /// <summary>Whether it is the name of the argument, the one of before or the one of now.</summary>
+    public static bool IsName(Token token) => token.Is(Removed) || token.Is(Name);
+
+    public static string Convert(string extension, string text, List<Note> notes)
+    {
+        if (!text.Contains(Removed, StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        return extension switch
+        {
+            ".cs" => WrittenInCSharp(text, notes),
+            ".md" or ".txt" => MarkdownFile.Convert(text, notes, OfMarkdown),
+            _ => Written(text),
+        };
+    }
+
+    private static string Written(string text) => Edit.Apply(text, Edits(text));
+
+    private static string WrittenInCSharp(string text, List<Note> notes) =>
+        CSharpFile.ConvertCalls(text, notes, (x, _) => Edits(x));
+
+    private static List<Edit> Edits(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var edits = new List<Edit>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (IsArgument(code, i) && IsOfUnique(code, i))
+            {
+                edits.Add(new Edit(code[i].Start, code[i].End, Name));
+                edits.Add(new Edit(code[i + 2].Start, code[i + 2].End, "false"));
+            }
+        }
+
+        return edits;
+    }
+
+    private static bool IsArgument(GoqlCode code, int i) =>
+        code.Is(i, Removed)
+        && code.Is(i + 1, ":")
+        && code.Is(i + 2, "same")
+        && (code.Is(i - 1, "(") || code.Is(i - 1, ","))
+        && (code.Is(i + 3, ")") || code.Is(i + 3, ","));
+
+    // Whether the parentheses that it stands in, and not others inside of them, are those of a 'unique'.
+    private static bool IsOfUnique(GoqlCode code, int argument)
+    {
+        var closed = 0;
+
+        for (var i = argument - 1; i >= 0; i--)
+        {
+            if (code.Is(i, ")"))
+            {
+                closed++;
+            }
+            else if (code.Is(i, "(") && closed-- == 0)
+            {
+                return code.Is(i - 1, "unique");
+            }
+        }
+
+        return false;
     }
 }

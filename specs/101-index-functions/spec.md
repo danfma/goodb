@@ -63,12 +63,13 @@ entity User {
 ## 2. Nulls that are the same
 
 ```goql
-rules { unique(shop, code, nulls: same) }
+rules { unique(shop, code, distinct_nulls: false) }
 ```
 
-- **FR-030**: `nulls: same` in a `unique(…)` of `rules` makes two nulls one value; null stays apart from every value, an empty
-  text and a zero included. It stands beside `where:`, `name:` and calls. `same` is the one value that it takes, and `index`
-  does not take it (`ORM109`).
+- **FR-030**: `distinct_nulls: false` in a `unique(…)` of `rules` makes two nulls one value; null stays apart from every value, an empty
+  text and a zero included. It stands beside `where:`, `name:` and calls. `index` does not take it (`ORM109`).
+  `distinct_nulls: true` says what holds without it: the `unique` stays the constraint or the index that it is, and
+  `migration create` does not write it.
 - **FR-031**: A column of the key has to be of an optional member or reference, or of an optional member that a call reads.
   Else it changes nothing, and is `ORM510`.
 - **FR-032**: PostgreSQL has `CREATE UNIQUE INDEX … (shop, code) NULLS NOT DISTINCT`. SQLite has
@@ -89,7 +90,7 @@ update Menu m matched by m.room_id == room_id, m.week == week { m.meals = meals 
 else insert same { m.id = id }
 ```
 
-- **FR-040**: `matched by` takes the members of a `unique(…, nulls: same)` without a call, also with `where:`. A missing value
+- **FR-040**: `matched by` takes the members of a `unique(…, distinct_nulls: false)` without a call, also with `where:`. A missing value
   then meets the row whose member is missing, as the `unique` says. `==` in a `where`, and `matched by` over any other key, do
   not change.
 - **FR-041**: Every form takes it: `insert … matched by … else keep | update | discard`, `if`, `returning`, a list, `atomic`, and
@@ -119,8 +120,8 @@ else insert same { m.id = id }
   there, and PostgreSQL has a hash for it, which it does not for `IS NOT DISTINCT FROM`.
 - **FR-045**: Two items of a list without the member are one key twice: `DuplicateKeyInListException` on both databases.
 - **FR-046**: What named a key before names the same one: a primary key or constraint over the members first, then a partial index
-  without `nulls: same`. Only then, or where `where` picks it, is it one with `nulls: same`. Its SQL does not change, so
-  neither does what it does with a missing value beside a `nulls: same`: PostgreSQL infers both indexes from the columns
+  without `distinct_nulls: false`. Only then, or where `where` picks it, is it one with `distinct_nulls: false`. Its SQL does not change, so
+  neither does what it does with a missing value beside a `distinct_nulls: false`: PostgreSQL infers both indexes from the columns
   and meets the row, SQLite infers the one named and the other refuses the row.
 - **FR-047**: Refused, with codes that are there: a list with `else keep` or `order by row` over one with `where:`, as over any
   partial index, and a list with `else update` or `else keep` that leaves a member of the key out (`ORM582`: write `= null`); on
@@ -130,6 +131,11 @@ else insert same { m.id = id }
 
 - The issue shows `UNIQUE NULLS NOT DISTINCT (shop, code)`, the constraint. It is an index on PostgreSQL too: it refuses the
   same rows with the same error, takes `where:` and a call, and is one thing in both databases.
+- It was `nulls: same` in 0.1.0-alpha.5, which read as one more member of the key. The owner gave it its name (#348). `nulls:` is
+  `ORM105`, which says what to write, and `tooling/convert-annotations` rewrites it, in applied migrations too: the SQL is the
+  same, so `migration mark --converted` records them.
+- `distinct_nulls: true` over one member stands in `rules` alone, as `false` does (`ORM624` on the member): one rule for the
+  argument, whatever its value. It is not `ORM510` over members that all have a value, since it asks for nothing.
 - A function that gives `T?` over members that all have a value does not count as an optional member: the issue asks for one
   among the names.
 

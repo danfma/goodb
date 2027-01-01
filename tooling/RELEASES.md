@@ -2,9 +2,21 @@
 
 ## Unreleased
 
-### Language — `matched by` takes a `unique` with `nulls: same` (101, #339)
+### Break — `distinct_nulls: false` of a `unique`, in place of `nulls: same` (101, #348)
 
-- `matched by` named no `unique(…, nulls: same)` (`ORM090`). It does now, in every form, and there **a missing value meets the row whose
+- `unique(shop, code, distinct_nulls: false)` is what `unique(shop, code, nulls: same)` was: two nulls are one value. The SQL of both
+  databases, `ORM510` and what `adopt` takes do not change.
+- `distinct_nulls: true` says what a `unique` is without it, and changes nothing. `migration create` writes only `false`.
+- `nulls:` is `ORM105`, which says what to write. `tooling/convert-annotations` writes it in `.goql` and `.goml` files, in C# strings and in
+  Markdown, wherever it stands inside of a `unique(…)`. A text of C# that has `nulls: same` with no `unique(` before it is yours to change.
+- **Migrations that were applied are converted too**, in the order that the entry of 105 gives: convert, `goodb migration lock`, and then
+  `goodb migration mark --converted` on each database, before `apply`. Nothing runs, and `create` finds no change.
+- The converter no longer moves a `unique` over one member to the member when it has this argument, which stands in `rules` alone.
+- Completion offers `distinct_nulls:` with `true` and `false`. The Tree-sitter grammars no longer read a name after `name:`.
+
+### Language — `matched by` takes a `unique` with `distinct_nulls: false` (101, #339)
+
+- `matched by` named no `unique(…, distinct_nulls: false)` (`ORM090`). It does now, in every form, and there **a missing value meets the row whose
   member is missing**: `update Menu m matched by m.room_id == room_id, … else insert same` saves the one menu without a room.
 - `==` in a `where` does not change, nor does `matched by` over any other key. A reference, a `Map` key and `GetAsync` go on not relying on it.
 - A list with `else update` or `else keep` that leaves a member of such a key out is `ORM582`; write `= null`.

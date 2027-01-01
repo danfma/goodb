@@ -22,20 +22,21 @@ public sealed class IndexNullsConformanceTests
     private const string Bare =
         "create module shop; create entity Sale { id: Int @primary; shop: Int; code: String? }";
 
-    private const string Added = "alter entity Sale { add unique(shop, code, nulls: same) }";
+    private const string Added =
+        "alter entity Sale { add unique(shop, code, distinct_nulls: false) }";
 
     private const string Adopted =
-        "alter entity Sale { adopt unique(shop, code, nulls: same, name: \"by_code\") }";
+        "alter entity Sale { adopt unique(shop, code, distinct_nulls: false, name: \"by_code\") }";
 
     private const string Priced =
         "create module shop; create function lower(value: String?): String? = \"lower\"; "
         + "create entity Sale { id: Int @primary; code: String?; price: Decimal? }";
 
     private const string OverPrice =
-        "alter entity Sale { add unique(lower(code), price, nulls: same) }";
+        "alter entity Sale { add unique(lower(code), price, distinct_nulls: false) }";
 
     private const string AdoptedOverPrice =
-        "alter entity Sale { adopt unique(lower(code), price, nulls: same, name: \"by_code\") }";
+        "alter entity Sale { adopt unique(lower(code), price, distinct_nulls: false, name: \"by_code\") }";
 
     private const string PostgreSqlKeys =
         "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i WHERE i.indrelid = 'shop.sale'::regclass "
@@ -94,7 +95,7 @@ public sealed class IndexNullsConformanceTests
             Bare,
             "alter entity Sale { add unique(shop, code) }",
             // One name, which a constraint had and an index takes.
-            "alter entity Sale { remove unique(shop, code); add unique(shop, code, nulls: same) }",
+            "alter entity Sale { remove unique(shop, code); add unique(shop, code, distinct_nulls: false) }",
             // The place that a member takes in the key of SQLite follows its '?'.
             "alter entity Sale { alter shop: Int? }",
             "alter entity Sale { rename code to label }",
@@ -267,7 +268,7 @@ public sealed class IndexNullsConformanceTests
         string[] texts =
         [
             Bare,
-            "alter entity Sale { add unique(shop, code, nulls: same, name: \"by_code\") }",
+            "alter entity Sale { add unique(shop, code, distinct_nulls: false, name: \"by_code\") }",
         ];
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -327,7 +328,7 @@ public sealed class IndexNullsConformanceTests
         await AppliesAsync(
             database,
             Bare,
-            "alter entity Sale { add unique(shop, code, nulls: same, name: \"by_code\"); add check(shop > 0, name: \"by_code\") }",
+            "alter entity Sale { add unique(shop, code, distinct_nulls: false, name: \"by_code\"); add check(shop > 0, name: \"by_code\") }",
             "alter entity Sale { remove index(name: \"by_code\") }"
         );
 

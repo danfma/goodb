@@ -72,7 +72,7 @@ internal abstract record ConflictTarget
 
         var whole = indexes.FirstOrDefault(x => !IsPartial(x));
 
-        // One whose nulls are apart is found first: it is what the members named before 'nulls: same' did (101).
+        // One whose nulls are apart is found first: it is what the members named before 'distinct_nulls: false' did (101).
         var partials = indexes.Where(IsPartial).OrderBy(x => x.AreNullsSame).ToList();
 
         if (partials.Count == 0 && (whole is null || conflict.Condition is not null))

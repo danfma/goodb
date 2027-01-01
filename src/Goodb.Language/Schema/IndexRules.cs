@@ -69,7 +69,7 @@ internal static class IndexRules
                     diagnostics.Add(
                         Refused(
                             index.Location,
-                            $"'nulls: same' changes nothing in an index of '{entity.Name}' whose members all have a value; "
+                            $"'distinct_nulls: false' changes nothing in an index of '{entity.Name}' whose members all have a value; "
                                 + "leave it out, or name an optional member"
                         )
                     );

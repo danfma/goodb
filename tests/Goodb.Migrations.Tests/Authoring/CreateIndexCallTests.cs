@@ -28,8 +28,8 @@ public sealed class CreateIndexCallTests
         "unique(lower(name));",
         "index(fold(email), lower(name));",
         "unique(name, nick);",
-        "unique(name, nick, nulls: same);",
-        "unique(name, nick, nulls: same, where: id > 0);",
+        "unique(name, nick, distinct_nulls: false);",
+        "unique(name, nick, distinct_nulls: false, where: id > 0);",
     ];
 
     [Test]
@@ -121,13 +121,24 @@ public sealed class CreateIndexCallTests
         var first = Created([], Schema("unique(name, nick);"));
 
         await Assert
-            .That(Created([first], Schema("unique(name, nick, nulls: same);")))
-            .Contains("add unique(name, nick, nulls: same)");
+            .That(Created([first], Schema("unique(name, nick, distinct_nulls: false);")))
+            .Contains("add unique(name, nick, distinct_nulls: false)");
+    }
+
+    [Test]
+    public async Task Distinct_nulls_are_no_change_and_are_not_written()
+    {
+        var said = Schema("unique(name, nick, distinct_nulls: true);");
+        var first = Created([], said);
+
+        await Assert.That(first).DoesNotContain("distinct_nulls");
+        await Assert.That(Created([first], said)).IsEqualTo(string.Empty);
+        await Assert.That(Created([first], Schema("unique(name, nick);"))).IsEqualTo(string.Empty);
     }
 
     // Every row that is there has the same null.
     [Test]
-    [Arguments("unique(nick, mark, nulls: same)", true)]
+    [Arguments("unique(nick, mark, distinct_nulls: false)", true)]
     [Arguments("unique(nick, mark)", false)]
     public async Task It_may_fail_over_members_that_are_new_and_optional(string rule, bool mayFail)
     {
@@ -148,7 +159,7 @@ public sealed class CreateIndexCallTests
     [Test]
     public async Task It_comes_and_goes_with_the_optional_member()
     {
-        var optional = Schema("unique(name, nick, nulls: same);");
+        var optional = Schema("unique(name, nick, distinct_nulls: false);");
 
         var required = Schema("unique(name, nick);")
             .Replace("nick: String?", "nick: String", StringComparison.Ordinal);

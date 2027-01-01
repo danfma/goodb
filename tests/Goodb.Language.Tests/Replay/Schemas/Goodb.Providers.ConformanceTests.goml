@@ -1619,7 +1619,7 @@ create function lower_of(value: String?): String? = "lower"
 create entity Account { id: Int @primary; email: String; name: String; nick: String?; day: Int; is_closed: Bool; rules { unique(lower(email)); index(lower(name) desc, day); unique(lower_of(nick), where: is_closed == false) } }
 
 create module index_nulls
-create entity Tag { id: Int @primary; shop: Int; code: String?; price: Decimal?; parent: Tag?; rules { unique(shop, code, nulls: same); unique(price, parent, nulls: same, where: shop > 1) } }
+create entity Tag { id: Int @primary; shop: Int; code: String?; price: Decimal?; parent: Tag?; rules { unique(shop, code, distinct_nulls: false); unique(price, parent, distinct_nulls: false, where: shop > 1) } }
 
 create module same_null_keys
 create session tenant: Int
@@ -1633,7 +1633,7 @@ create entity HouseMenu {
   meals: String
   version: Int
   rules {
-    unique(room, week, price, nulls: same)
+    unique(room, week, price, distinct_nulls: false)
   }
 }
 create entity Shift {
@@ -1643,7 +1643,7 @@ create entity Shift {
   active: Bool
   note: String
   rules {
-    unique(code, day, nulls: same, where: active)
+    unique(code, day, distinct_nulls: false, where: active)
   }
 }
 create entity HiddenNote {
@@ -1655,7 +1655,7 @@ create entity HiddenNote {
   rules {
     postgres::policy(tenant_id == session.tenant)
     postgres::policy(level <= session.clearance)
-    unique(tenant_id, code, nulls: same)
+    unique(tenant_id, code, distinct_nulls: false)
   }
 }
 create entity HallLocker {
@@ -1665,7 +1665,7 @@ create entity HallLocker {
   note: String
   rules {
     unique(hall, code)
-    unique(hall, code, nulls: same, name: "locker_one_without_code")
+    unique(hall, code, distinct_nulls: false, name: "locker_one_without_code")
   }
 }
 

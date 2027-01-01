@@ -472,6 +472,13 @@ internal static class DeclarationAnnotations
             return null;
         }
 
+        if (definition.Name == AnnotationCatalog.Unique && RemovedNullsArgument.Is(annotation))
+        {
+            RemovedNullsArgument.Refuse(tokens, annotation);
+
+            return null;
+        }
+
         if (AnnotationArguments.IsOfAnIndexOnAConstraint(definition, annotation))
         {
             tokens.Report(
@@ -789,7 +796,7 @@ internal static class DeclarationAnnotations
             annotation.Location
         )
         {
-            AreNullsSame = annotation.SaysNulls,
+            AreNullsSame = annotation.AreNullsSame,
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),

@@ -892,7 +892,7 @@ parte de `declare`.
 
 O índice é procurado pelo nome, e o que o catálogo do banco diz sobre ele é comparado: a tabela, as colunas em ordem, com
 a direção e o lugar do NULL, se é unique, o método de acesso e o `include:` (PostgreSQL), `NULLS NOT DISTINCT` (que
-[`nulls: same`](types-and-constraints.md#nulos-que-são-iguais) diz), se é válido, e se tem uma condição.
+[`distinct_nulls: false`](types-and-constraints.md#nulos-que-são-iguais) diz), se é válido, e se tem uma condição.
 O índice de uma constraint `DEFERRABLE` é outro, não importa o que o `INITIALLY` dela diga: o `on conflict` não o aceita,
 e ele pode guardar duas linhas iguais até o commit.
 
@@ -927,7 +927,7 @@ como `(name COLLATE "C")`, ou uma chamada por uma collation diferente da que ela
 `lower(name COLLATE pg_c_utf8)`, é outro índice. A mensagem cita a collation. O GoodbQL não tem forma para isso, então um
 índice assim fica em um [bloco `sql`](#blocos-sql), com um nome que nenhum índice declarado tem.
 
-No PostgreSQL, `adopt unique(shop, code, nulls: same, name: "…")` aceita também o índice de uma constraint
+No PostgreSQL, `adopt unique(shop, code, distinct_nulls: false, name: "…")` aceita também o índice de uma constraint
 `UNIQUE NULLS NOT DISTINCT`, e `remove index(name: "…")` remove essa constraint. No SQLite, a chave precisa ser a que o
 Goodb cria: `(shop, ifnull(code, ''), code IS NULL)`.
 

@@ -292,12 +292,12 @@ internal static class AnnotationArgumentExpectations
         }
 
         if (
-            argumentName == AnnotationArguments.Nulls
+            argumentName == AnnotationArguments.DistinctNulls
             && definition.Name == AnnotationCatalog.Unique
             && AllowsEntityIndexOptions(annotation, target)
         )
         {
-            return new ExpectedWords([AnnotationArguments.SameNulls]);
+            return new ExpectedWords(["true", "false"]);
         }
 
         if (AnnotationArguments.IsIndex(definition, annotation) && annotation.Database is not null)
@@ -406,7 +406,7 @@ internal static class AnnotationArgumentExpectations
                 && AllowsEntityIndexOptions(annotation, target),
             CheckLanguage.Argument => definition.Constraint == ConstraintKind.Check
                 || AllowsEntityIndexOptions(annotation, target),
-            AnnotationArguments.Nulls => AllowsEntityIndexOptions(annotation, target),
+            AnnotationArguments.DistinctNulls => AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.Using => annotation.Database is not null,
             AnnotationArguments.Include => annotation.Database is not null
                 && AllowsEntityIndexOptions(annotation, target),

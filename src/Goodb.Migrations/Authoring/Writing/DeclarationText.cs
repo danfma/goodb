@@ -97,7 +97,7 @@ internal static class DeclarationText
 
         if (index.AreNullsSame)
         {
-            arguments.Add($"{AnnotationArguments.Nulls}: {AnnotationArguments.SameNulls}");
+            arguments.Add($"{AnnotationArguments.DistinctNulls}: false");
         }
 
         if (index.SqlName is { } name)

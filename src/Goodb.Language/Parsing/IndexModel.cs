@@ -115,7 +115,7 @@ internal sealed record IndexModel(
     /// <summary>The condition that is written in SQL, or null.</summary>
     public CheckSql? Sql { get; init; }
 
-    /// <summary>Whether two nulls are one value to it, as <c>nulls: same</c> says (101).</summary>
+    /// <summary>Whether two nulls are one value to it, as <c>distinct_nulls: false</c> says (101).</summary>
     public bool AreNullsSame { get; init; }
 
     /// <summary>Whether it was written <c>@postgres::index</c>, which SQLite creates nothing for.</summary>
@@ -148,7 +148,7 @@ internal sealed record IndexModel(
 
     /// <summary>
     /// Whether rows that lack a member are apart from every other row to it, as they are to a constraint: neither a call
-    /// nor <c>nulls: same</c> (101) says otherwise.
+    /// nor <c>distinct_nulls: false</c> (101) says otherwise.
     /// </summary>
     public bool HoldsNullsApart => !HasCall && !AreNullsSame;
 
