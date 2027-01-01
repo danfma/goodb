@@ -100,7 +100,7 @@
     "constant": {
       "patterns": [
         {
-          "match": "\\b(true|false)\\b(?!\\s*:)",
+          "match": "\\b(true|false)\\b(?!\\s*(?::|=(?!=)))",
           "name": "constant.language.boolean.goodbql"
         },
         {

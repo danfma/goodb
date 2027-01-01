@@ -254,6 +254,45 @@ if command -v tree-sitter >/dev/null 2>&1; then
       || fail "goml $query.scm query failed to compile against the grammar"
   done
 
+  # Where an item ends is decided by the compiler (ItemEnd) and by the scanner of each grammar. Their examples are listed
+  # once, beside the tests of the compiler: a text has the tree of what it means, and one that is refused has an error.
+  if command -v jq >/dev/null 2>&1; then
+    line_ends="$REPO_ROOT/tests/Goodb.Language.Tests/LineEnds/line-end-cases.json"
+    count="$(jq length "$line_ends")" || fail "the cases of line ends are not valid: $line_ends"
+    [ "$count" -gt 0 ] || fail "no case of line ends was found in $line_ends"
+
+    # Field $2 of case $1, without the new line that '$(…)' would take away.
+    of_case() { jq -j --argjson i "$1" --arg field "$2" '.[$i][$field] // ""' "$line_ends"; }
+
+    # The tree of file $1, without places. It fails where the tree has an error.
+    tree_of() {
+      case "$1" in
+        *.goml) ( cd goml-tree-sitter && tree-sitter parse --no-ranges "$1" 2>/dev/null ) ;;
+        *) ( cd goodbql-tree-sitter && tree-sitter parse --no-ranges "$1" 2>/dev/null ) ;;
+      esac
+    }
+
+    for ((i = 0; i < count; i++)); do
+      name="$(of_case "$i" name)"
+      text="$scratch/text.$(of_case "$i" language)"
+      means="$scratch/means.$(of_case "$i" language)"
+      of_case "$i" text > "$text"
+      of_case "$i" means > "$means"
+
+      if [ -s "$means" ]; then
+        tree_of "$text" > "$scratch/text.tree" || fail "line ends: parse errors in '$name'"
+        tree_of "$means" > "$scratch/means.tree" || fail "line ends: parse errors in what '$name' means"
+        cmp -s "$scratch/text.tree" "$scratch/means.tree" || fail "line ends: '$name' is not read as what it means"
+      elif [ "$(of_case "$i" grammars)" = take ]; then
+        tree_of "$text" >/dev/null || fail "line ends: parse errors in '$name', which the grammars take"
+      else
+        ! tree_of "$text" >/dev/null || fail "line ends: no parse error in '$name', which the compiler refuses"
+      fi
+    done
+
+    echo "  ✓ both grammars end an item as the compiler does ($count cases)"
+  fi
+
   # The two kinds of grammar agree on what each word of every .goql and .goml file is.
   if "$has_node"; then
     node "$textmate_tests/parity.mjs" || fail "the TextMate and tree-sitter grammars disagree"

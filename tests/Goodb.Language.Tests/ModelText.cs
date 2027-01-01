@@ -64,8 +64,16 @@ internal static class ModelText
 
         foreach (var property in properties)
         {
+            var held = property.GetValue(value);
+
+            // What a value gives as itself, as an expression without parentheses does, says nothing more.
+            if (ReferenceEquals(held, value))
+            {
+                continue;
+            }
+
             text.Append(property.Name).Append('=');
-            Write(property.GetValue(value), text);
+            Write(held, text);
             text.Append(';');
         }
 

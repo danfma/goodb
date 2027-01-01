@@ -19,8 +19,9 @@
     <PackageReference Include="TUnit" />
   </ItemGroup>
 
-  <!-- Read by the scanner tests, and by tooling/grammar/validate-grammar.sh. -->
+  <!-- Read by the scanner tests and those of the line ends, and by tooling/grammar/validate-grammar.sh. -->
   <ItemGroup>
+    <None Include="LineEnds/line-end-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Migrations/sql-block-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

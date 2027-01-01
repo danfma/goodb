@@ -362,7 +362,7 @@ static bool is_ident_char(int32_t c) {
 
 static bool is_operator_continuation(int32_t c) {
   return c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '&' || c == '|' || c == '=' || c == '!' ||
-         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{';
+         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{' || c == ':';
 }
 
 static bool starts_command_continuation(TSLexer *lexer) {
@@ -650,7 +650,7 @@ bool tree_sitter_goml_external_scanner_scan(void *payload, TSLexer *lexer, const
     }
 
     if (saw_newline) {
-      if (next == '@' || next == '?' || next == '(' || next == '=') {
+      if (next == '@' || next == '?' || next == '(' || next == '=' || next == ':') {
         return false;
       }
 

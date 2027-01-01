@@ -354,7 +354,9 @@ module.exports = grammar({
     ),
 
     // What a function that is written in GoodbQL gives (103): any number of `let`, and one expression.
-    function_body: $ => seq('{', repeat($.let_clause), $.expression, optional(';'), '}'),
+    function_body: $ => seq(
+      '{', repeat(seq($.let_clause, optional(';'))), $.expression, optional(';'), '}',
+    ),
 
     // The members that a module computes of a type (106): `extension Date { quarter: Int { (this.month + 2) / 3 } }`. The
     // word is not reserved, and neither is `this`.
@@ -463,25 +465,29 @@ module.exports = grammar({
       seq(optional('-'), $.number_literal),
     ),
 
-    query_statement: $ => choice(
-      $.from_clause,
-      seq($.where_clause, repeat($.or_where_clause)),
-      $.select_clause,
-      $.order_by_clause,
-      $.skip_clause,
-      $.take_clause,
-      $.pick_clause,
-      $.lock_clause,
-      $.with_clause,
-      $.let_clause,
-      $.join_clause,
-      $.group_clause,
+    // A ';' may follow any clause of a query, and more than one is read as one (090).
+    query_statement: $ => seq(
+      choice(
+        $.from_clause,
+        seq($.where_clause, repeat($.or_where_clause)),
+        $.select_clause,
+        $.order_by_clause,
+        $.skip_clause,
+        $.take_clause,
+        $.pick_clause,
+        $.lock_clause,
+        $.with_clause,
+        $.let_clause,
+        $.join_clause,
+        $.group_clause,
+      ),
+      repeat(';'),
     ),
 
     // `let name = value`, `[left] join alias in Entity on condition` (026, 090), and `group <rows> by <key>, … into <alias>`
     // (087). A clause may follow a `let` on its line; the build refuses another `let` there without a ';', which is not
     // told here.
-    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression, optional(';')),
+    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression),
     join_clause: $ => seq(
       optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
     ),
@@ -495,26 +501,30 @@ module.exports = grammar({
       field('alias', $.identifier),
     ),
     group_key: $ => choice(
-      seq(field('name', $.identifier), '=', $.expression),
+      seq(field('name', $._field_name), '=', $.expression),
       $.expression,
     ),
 
-    mutation_statement: $ => choice(
-      seq(
-        choice(
-          $.insert_statement,
-          $.update_statement,
-          $.delete_statement,
-          $.refresh_statement,
-          $.call_statement,
-          $.returning_clause,
+    // More than one ';' after a command is read as one, as after a clause of a query (090).
+    mutation_statement: $ => seq(
+      choice(
+        seq(
+          choice(
+            $.insert_statement,
+            $.update_statement,
+            $.delete_statement,
+            $.refresh_statement,
+            $.call_statement,
+            $.returning_clause,
+          ),
+          $._command_item_end,
         ),
-        $._command_item_end,
+        seq(
+          choice(alias($.binding_of_commands, $.with_clause), $.order_by_clause, $.atomic_block),
+          $._item_end,
+        ),
       ),
-      seq(
-        choice(alias($.binding_of_commands, $.with_clause), $.order_by_clause, $.atomic_block),
-        $._item_end,
-      ),
+      repeat(';'),
     ),
 
     // `atomic { … }` and `atomic(mode: "…") { … }`: commands that are all or nothing (070). A word of its own only here.
@@ -719,7 +729,7 @@ module.exports = grammar({
     shape_field: $ => choice(
       // free composition: x = path. One item of a map may take a shape, and the type it builds (047).
       seq(
-        field('name', $.identifier),
+        field('name', $._field_name),
         '=',
         choice(
           seq($.expression, optional(seq($.shape_expression, optional($.into_clause)))),
@@ -728,10 +738,17 @@ module.exports = grammar({
         ),
       ),
       // nested shape: writer: { … }, which may name the type that it builds (046).
-      seq(field('name', $.identifier), ':', $.shape_expression, optional($.into_clause)),
+      seq(field('name', $._field_name), ':', $.shape_expression, optional($.into_clause)),
       // One member of each element instead of an object (034): `titles: text`, `ids: writer.id`.
-      seq(field('name', $.identifier), ':', field('member', $.qualified_identifier)),
+      seq(field('name', $._field_name), ':', field('member', $.qualified_identifier)),
       $.expression,                                               // bare column or path: title / u.id
+    ),
+
+    // A field may be named as a value is: what follows says which, as in `true = w.set`.
+    _field_name: $ => choice(
+      $.identifier,
+      alias('true', $.identifier),
+      alias('false', $.identifier),
     ),
 
     // The word in front of an assignment is `overwrite` (029). It is read as a name, so that a member, a parameter and
@@ -783,7 +800,7 @@ module.exports = grammar({
       repeat($.query_statement),
       ')',
     ),
-    _first_statement: $ => choice($.from_clause, $.let_clause),
+    _first_statement: $ => seq(choice($.from_clause, $.let_clause), repeat(';')),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 

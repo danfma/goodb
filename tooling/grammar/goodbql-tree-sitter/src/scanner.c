@@ -144,7 +144,7 @@ static bool starts_by_paren(TSLexer *lexer) {
 // Punctuation that continues an expression or declaration across a line break (Rule 5).
 static bool is_operator_continuation(int32_t c) {
   return c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '&' || c == '|' || c == '=' || c == '!' ||
-         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{';
+         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{' || c == ':';
 }
 
 // Keyword operators (`is`, `in`, `not`, `like`, `as`) that continue an expression across a line break (Rule 5),
@@ -255,7 +255,7 @@ bool tree_sitter_goodbql_external_scanner_scan(void *payload, TSLexer *lexer, co
     }
 
     if (saw_newline) {
-      if (next == '@' || next == '?' || next == '(' || next == '=') {
+      if (next == '@' || next == '?' || next == '(' || next == '=' || next == ':') {
         return false;
       }
 

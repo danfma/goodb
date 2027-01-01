@@ -33,3 +33,14 @@ entity Item {
 #          ^ variable.other.property
   }
 }
+
+query values() {
+  from w in Widget;
+  select w {
+    a = w.id; true = w.set
+#             ^ variable.other.property
+    false = w.set == true
+#   ^ variable.other.property
+#                    ^ constant.language.boolean
+  }
+}
