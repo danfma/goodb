@@ -341,6 +341,19 @@ whole text to write. The converter writes them all: see the table of the entry a
   `select` of a unit. So was, there and in a shape, a member with the name of the record that `into` leaves out. Only a
   repeated name (`ORM028`) and one that leaves no C# name, as `_`, are refused.
 
+### Migrations — a reference that leaves while a key changes (#287)
+
+- `migration create` refused its own text (`ORM236`) where a reference left the primary key of its own entity. The key is now
+  removed before the `keep`, and both before the key of the target changes.
+- The new key of an `external entity` waits in a `todo` where something that leaves cannot go before it: a reference in the
+  primary key of its entity, a kept entity that comes back without the reference, and an entity that leaves while an
+  external entity or a reference with a new target refers to it. The last was written, and a later `drop` of what was
+  kept failed on PostgreSQL with `column "…" of relation "…" does not exist`. Run `create` once more for the key,
+  with which new references to that entity come. Where nothing can wait, as for a reference that now goes to a new entity over
+  that key, `create` refuses (`ORM236`) in place of writing such a file.
+- A kept entity that comes back without a reference, over a key that changed while it was kept, gives a `todo` with the `drop`
+  that has to go first. No column is dropped by itself.
+
 ### Migrations — a deferrable `unique` or primary key is not the declared one (#298)
 
 On PostgreSQL, `status` says `ORM645`, and `apply` and `baseline` warn, of a primary key or `unique` that the database

@@ -1,0 +1,571 @@
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>
+/// #287: what <c>create</c> writes where a reference goes while a key changes: that of its own entity, or that of its target.
+/// </summary>
+public class CreateReferenceOutOfKeyTests
+{
+    private const string OneKey = "entity Room { id: Int @primary; b: Int } ";
+    private const string TwoKeys = "entity Room { id: Int; b: Int; rules { primary(b, id) } } ";
+
+    private const string InKey =
+        "entity Slot { room: Room; id: Int; day: Int; rules { primary(room, day) } } ";
+
+    private const string OutOfKey =
+        "entity Slot { id: Int; day: Int; rules { primary(id, day) } } ";
+
+    private const string Plain = "entity Slot { id: Int @primary } ";
+    private const string Referring = "entity Slot { id: Int @primary; room: Room } ";
+
+    // The last one has a key that another reference is in, and two that are not.
+    [Test]
+    [Arguments(OneKey + InKey, OneKey + OutOfKey)]
+    [Arguments(OneKey + InKey, OneKey + "entity Slot { id: Int @primary; day: Int }")]
+    [Arguments(OneKey + InKey, OutOfKey)]
+    [Arguments(OneKey + InKey, TwoKeys + OutOfKey)]
+    [Arguments(OneKey + InKey, TwoKeys + InKey)]
+    [Arguments(TwoKeys + InKey, TwoKeys + OutOfKey)]
+    [Arguments("external " + OneKey + InKey, "external " + OneKey + OutOfKey)]
+    [Arguments(
+        TwoKeys
+            + "entity Slot { b: Int; room: Room by (b shared, id); id: Int; rules { primary(b, room.id) } }",
+        TwoKeys + "entity Slot { b: Int; id: Int; rules { primary(b, id) } }"
+    )]
+    [Arguments(
+        OneKey
+            + "entity Slot { room: Room; id: Int; day: Int; up: Slot?; rules { primary(room, day) } }",
+        OneKey + OutOfKey
+    )]
+    [Arguments(
+        OneKey
+            + InKey
+            + "entity Seat { slot: Slot; id: Int; n: Int; rules { primary(slot, n) } } entity Note { id: Int @primary; slot: Slot; other: Slot }",
+        TwoKeys
+            + OutOfKey
+            + "entity Seat { id: Int; n: Int; rules { primary(id, n) } } entity Note { id: Int @primary; other: Slot }"
+    )]
+    [Arguments(
+        OneKey + InKey + "entity Seat { slot: Slot; n: Int; rules { primary(slot, n) } }",
+        TwoKeys + OutOfKey + "entity Seat { slot: Slot; n: Int; rules { primary(slot, n) } }"
+    )]
+    [Arguments(OneKey + InKey + "entity Note { id: Int @primary; slot: Slot }", TwoKeys + OutOfKey)]
+    public async Task A_reference_leaves_the_key_in_one_file(string before, string after)
+    {
+        var first = Schemas.Created([], Module(before));
+
+        var second = Schemas.Created([first], Module(after));
+
+        await Assert.That(second).DoesNotContain("waits for");
+        await Assert.That(Schemas.Created([first, Completed(second)], Module(after))).IsEmpty();
+    }
+
+    [Test]
+    public async Task The_key_goes_before_the_reference_and_both_before_the_key_of_the_target()
+    {
+        var first = Schemas.Created([], Module(OneKey + InKey));
+
+        var second = Schemas.Created([first], Module(TwoKeys + OutOfKey));
+
+        await Assert.That(PlaceOf("remove primary(room, day)")).IsLessThan(PlaceOf("keep room"));
+        await Assert.That(PlaceOf("keep room")).IsLessThan(PlaceOf("add primary(b, id)"));
+        await Assert
+            .That(PlaceOf("add primary(b, id)"))
+            .IsLessThan(PlaceOf("add primary(id, day)"));
+
+        int PlaceOf(string change)
+        {
+            var place = second.IndexOf(change, StringComparison.Ordinal);
+
+            return place >= 0 ? place : throw new InvalidOperationException(second);
+        }
+    }
+
+    // The key of an external entity is declared before every 'declare', so it waits for what cannot go before that.
+    [Test]
+    [Arguments(OneKey + InKey, TwoKeys + OutOfKey, "`Slot.room`")]
+    [Arguments(
+        OneKey + InKey + "entity Note { id: Int @primary; room: Room }",
+        TwoKeys + OutOfKey + "entity Note { id: Int @primary; room: Room }",
+        "`Slot.room`"
+    )]
+    [Arguments(
+        OneKey + Referring + "external entity Visit { id: Int @primary; slot: Slot }",
+        TwoKeys + "external entity Visit { id: Int @primary }",
+        "`Slot`"
+    )]
+    [Arguments(
+        OneKey
+            + Referring
+            + "entity Hall { id: Int @primary } entity Note { id: Int @primary; of: Slot }",
+        TwoKeys + "entity Hall { id: Int @primary } entity Note { id: Int @primary; of: Hall }",
+        "`Slot`"
+    )]
+    public async Task An_external_key_waits_for_what_reads_the_one_before(
+        string before,
+        string after,
+        string waitedFor
+    )
+    {
+        var schema = Module("external " + after);
+        var first = Schemas.Created([], Module("external " + before));
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert.That(second).Contains($"The key of `Room` waits for {waitedFor}");
+        await Assert.That(second).DoesNotContain("external entity Room");
+
+        await Assert.That(third).Contains("external entity Room").And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task An_external_key_waits_for_a_kept_entity_that_comes_back_without_its_reference()
+    {
+        var schema = Module("external " + TwoKeys + Plain);
+        var first = Schemas.Created([], Module("external " + OneKey + Referring));
+        var kept = Schemas.Created([first], Module("external " + OneKey));
+
+        var third = Schemas.Created([first, kept], schema);
+        var fourth = Schemas.Created([first, kept, Completed(third)], schema);
+
+        await Assert.That(third).Contains("restore entity Slot").And.Contains("waits for");
+        await Assert.That(fourth).Contains("external entity Room");
+        await Assert
+            .That(Schemas.Created([first, kept, Completed(third), fourth], schema))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments(OneKey, TwoKeys)]
+    [Arguments(OneKey, "entity Room { id: Uuid @primary; b: Int } ")]
+    [Arguments(TwoKeys, "entity Room { id: Uuid; b: Int; rules { primary(b, id) } } ")]
+    [Arguments(TwoKeys, "entity Room { id: Int; c: Int; rules { primary(c, id) } } ")]
+    public async Task A_reference_that_was_kept_over_another_key_goes_first(
+        string room,
+        string later
+    )
+    {
+        var schema = Module("external " + later + Plain);
+        var first = Schemas.Created([], Module("external " + room + Referring));
+        var kept = Schemas.Created([first], Module("external " + later));
+
+        var third = Schemas.Created([first, kept], schema);
+
+        await Assert
+            .That(third)
+            .Contains("to go first")
+            .And.Contains("// alter entity Slot { drop room }")
+            .And.DoesNotContain("restore");
+
+        var dropped = "module m\n\nalter entity Slot { drop room }\n";
+        var fourth = Schemas.Created([first, kept, dropped], schema);
+
+        await Assert.That(fourth).Contains("restore entity Slot");
+        await Assert.That(Schemas.Created([first, kept, dropped, fourth], schema)).IsEmpty();
+    }
+
+    // #345: 'restore' takes a key that only becomes wider, so nothing waits.
+    [Test]
+    [Arguments("id: Int @primary", "id: Long @primary")]
+    [Arguments(
+        "id: Int; b: Int; rules { primary(b, id) }",
+        "id: Long; b: Int; rules { primary(b, id) }"
+    )]
+    public async Task An_external_key_that_becomes_wider_is_written_with_the_entity_that_comes_back(
+        string key,
+        string wider
+    )
+    {
+        var schema = Module($"external entity Room {{ {wider} }} " + Plain);
+        var room = $"external entity Room {{ {key} }} ";
+        var first = Schemas.Created([], Module(room + Referring));
+        var kept = Schemas.Created([first], Module(room));
+
+        var third = Schemas.Created([first, kept], schema);
+
+        await Assert
+            .That(third)
+            .Contains("external entity Room")
+            .And.Contains("restore entity Slot")
+            .And.Contains("keep room")
+            .And.DoesNotContain("todo");
+
+        await Assert.That(Schemas.Created([first, kept, third], schema)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(
+        InKey,
+        "entity Slot { main: Room?; id: Int; day: Int; rules { primary(id, day) } }",
+        "keep room",
+        "`Slot.main`"
+    )]
+    [Arguments(
+        InKey,
+        "entity Slot { main: Room?; id: Int; day: Int; rules { primary(id, day); index(main, day); unique(main.b, id) } }",
+        "keep room",
+        "`Slot.main`"
+    )]
+    [Arguments(
+        "entity Hotel { id: Int @primary } entity Stay { id: Int @primary; room: Room } entity Bill { id: Int @primary; of: Stay }",
+        "entity Hotel { id: Int @primary } entity Bill { id: Int @primary; of: Hotel; room: Room? }",
+        "keep entity Stay",
+        "`Bill.room`"
+    )]
+    [Arguments(
+        InKey,
+        OutOfKey
+            + "entity Visit { id: Int @primary; room: Room } entity Fee { id: Int @primary; of: Visit }",
+        "keep room",
+        "`Visit`"
+    )]
+    public async Task What_leaves_is_written_and_only_the_new_reference_waits(
+        string before,
+        string after,
+        string written,
+        string waiting
+    )
+    {
+        var schema = Module("external " + TwoKeys + after);
+        var first = Schemas.Created([], Module("external " + OneKey + before));
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert.That(second).Contains(written).And.Contains("The key of `Room` waits for");
+        await Assert.That(second).Contains(waiting + " is new, and comes with the key.");
+        await Assert.That(third).Contains("external entity Room").And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    // One that the key of its entity needs is added over the key that there is, and follows it with the others.
+    [Test]
+    public async Task A_new_reference_in_the_key_does_not_wait()
+    {
+        const string after =
+            "entity Slot { main: Room; id: Int; day: Int; rules { primary(main, day) } }";
+
+        var schema = Module("external " + TwoKeys + after);
+        var first = Schemas.Created([], Module("external " + OneKey + InKey));
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert.That(second).Contains("keep room").And.Contains("add primary(main, day)");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("room: Room", "")]
+    [Arguments("room: Room", "rules { index(room.b) }")]
+    public async Task A_reference_that_stays_is_declared_with_the_key_and_not_before(
+        string reference,
+        string rules
+    )
+    {
+        const string note = "entity Note { id: Int @primary; ";
+        var schema = Module("external " + TwoKeys + OutOfKey + note + $"room: Room; {rules} }}");
+
+        var first = Schemas.Created(
+            [],
+            Module("external " + OneKey + InKey + note + reference + " }")
+        );
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert.That(second).Contains("keep room").And.DoesNotContain("entity Note");
+        await Assert.That(third).Contains("alter room: Room");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task One_in_the_key_that_was_kept_over_another_goes_by_a_declare()
+    {
+        var schema = Module("external " + TwoKeys + Plain);
+
+        var first = Schemas.Created(
+            [],
+            Module(
+                "external "
+                    + OneKey
+                    + "entity Slot { id: Int; room: Room; rules { primary(room, id) } }"
+            )
+        );
+
+        var kept = Schemas.Created([first], Module("external " + TwoKeys));
+
+        var third = Schemas.Created([first, kept], schema);
+
+        const string advice = "declare { alter entity Slot { drop room } } run { todo }";
+        await Assert.That(third).Contains("// " + advice);
+
+        var dropped = "module m\n\n" + advice.Replace(" todo ", " ") + "\n";
+        var fourth = Schemas.Created([first, kept, dropped], schema);
+
+        await Assert.That(fourth).Contains("restore entity Slot");
+
+        await Assert
+            .That(Schemas.Created([first, kept, dropped, Completed(fourth)], schema))
+            .IsEmpty();
+    }
+
+    // A key that holds the values of the one before takes the kept column back.
+    [Test]
+    [Arguments(OneKey, "entity Room { id: Int @primary; b: Int; c: Int? } ")]
+    [Arguments(OneKey, "entity Room { id: Long @primary; b: Int } ")]
+    [Arguments(TwoKeys, "entity Room { id: Long; b: Int; rules { primary(b, id) } } ")]
+    public async Task A_reference_that_was_kept_over_a_key_that_holds_it_stays_kept(
+        string room,
+        string later
+    )
+    {
+        var schema = Module(later + Plain);
+        var first = Schemas.Created([], Module(room + Referring));
+        var kept = Schemas.Created([first], Module(room));
+        var changed = Completed(Schemas.Created([first, kept], Module(later)));
+
+        var fourth = Schemas.Created([first, kept, changed], schema);
+
+        await Assert.That(fourth).Contains("restore entity Slot").And.Contains("keep room");
+        await Assert.That(Schemas.Created([first, kept, changed, fourth], schema)).IsEmpty();
+    }
+
+    private const string Widening = "external entity Room { id: Long @primary; b: Int } ";
+
+    private const string Visited =
+        "entity Slot { visit: Visit?; id: Int; day: Int; rules { primary(id, day) } } ";
+
+    private const string Visit = "entity Visit { id: Int @primary; room: Room } ";
+
+    private const string LastVisited =
+        "external entity Room { id: Int @primary; b: Int; last: Slot? } ";
+
+    // #345: a key that went and came back while the entity was kept is the one of its columns.
+    [Test]
+    [Arguments("external " + TwoKeys)]
+    [Arguments(Widening)]
+    public async Task A_key_that_came_back_while_an_entity_was_kept_asks_for_nothing(string other)
+    {
+        const string room = "external " + OneKey;
+        var history = new List<string> { Schemas.Created([], Module(room + Referring)) };
+
+        foreach (var schema in (string[])[room, other])
+        {
+            history.Add(Schemas.Created(history, Module(schema)));
+        }
+
+        var last = Schemas.Created(history, Module(room + Plain));
+
+        await Assert
+            .That(last)
+            .Contains("external entity Room")
+            .And.Contains("restore entity Slot")
+            .And.Contains("keep room")
+            .And.DoesNotContain("todo");
+
+        await Assert.That(Schemas.Created([.. history, last], Module(room + Plain))).IsEmpty();
+    }
+
+    // #345: what is new comes with the key, and with what it refers to; what the external entity loses does not.
+    [Test]
+    [Arguments(LastVisited + Referring, "external " + TwoKeys)]
+    [Arguments("external " + OneKey + InKey, "external " + TwoKeys + Visited + Visit)]
+    [Arguments(
+        LastVisited + InKey,
+        "external entity Room { id: Int; b: Int; last: Slot?; rules { primary(b, id) } } "
+            + OutOfKey
+    )]
+    [Arguments(
+        "external " + OneKey + InKey,
+        "external "
+            + TwoKeys
+            + OutOfKey
+            + "entity Visit { id: Int @primary; room: Room; rules { index(room.b) } }"
+    )]
+    public async Task A_second_create_has_the_key_that_waited(string before, string after)
+    {
+        var first = Schemas.Created([], Module(before));
+
+        var second = Schemas.Created([first], Module(after));
+        var third = Schemas.Created([first, Completed(second)], Module(after));
+
+        await Assert.That(second).Contains("The key of `Room` waits for");
+        await Assert.That(third).Contains("primary(b, id)").And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], Module(after)))
+            .IsEmpty();
+    }
+
+    // #345: 'create' writes no such change, with or without what leaves, and says that and nothing of its own doing.
+    [Test]
+    [Arguments("", "")]
+    [Arguments(InKey, OutOfKey)]
+    public async Task What_no_order_helps_is_refused_for_its_own_reason(string before, string after)
+    {
+        const string note = "entity Note { id: Int @primary; b: Int; room: Room";
+
+        var first = Schemas.Created([], Module("external " + OneKey + before + note + " }"));
+        var schema = Module("external " + TwoKeys + after + note + " by (b shared, id) }");
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            Schemas.Created([first], schema)
+        );
+
+        await Assert
+            .That(refused.Message)
+            .EndsWith(
+                "Note.room would be held by other columns than it is; write it with 'declare'."
+            );
+    }
+
+    // The reference cannot wait, nor the entity that it goes to. 'Stay.room' would be kept with columns that nothing made.
+    [Test]
+    public async Task What_would_be_kept_with_other_columns_is_refused()
+    {
+        var first = Schemas.Created(
+            [],
+            Module(
+                "external "
+                    + OneKey
+                    + "entity Stay { id: Int @primary; room: Room } entity Bill { id: Int @primary; of: Stay? }"
+            )
+        );
+
+        var schema = Module(
+            "external " + TwoKeys + Visit + "entity Bill { id: Int @primary; of: Visit? }"
+        );
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            Schemas.Created([first], schema)
+        );
+
+        await Assert
+            .That(refused.Message)
+            .Contains("'Stay.room' leaves while the key of 'Room' changes");
+
+        // As the message says.
+        var leaving = Schemas.Created(
+            [first],
+            Module("external " + OneKey + "entity Bill { id: Int @primary }")
+        );
+
+        var second = Schemas.Created([first, leaving], schema);
+
+        await Assert.That(second).Contains("create entity Visit");
+        await Assert.That(Schemas.Created([first, leaving, Completed(second)], schema)).IsEmpty();
+    }
+
+    // #345: what leaves reads the keys of both, and what is new that of one.
+    [Test]
+    public async Task Two_external_keys_wait_together()
+    {
+        const string desk = "entity Desk { id: Int @primary; b: Int } ";
+        const string desks = "entity Desk { id: Int; b: Int; rules { primary(b, id) } } ";
+        const string both =
+            "entity Slot { room: Room; desk: Desk; id: Int; rules { primary(room, desk) } }";
+
+        var first = Schemas.Created([], Module("external " + OneKey + "external " + desk + both));
+
+        var schema = Module(
+            "external "
+                + TwoKeys
+                + "external "
+                + desks
+                + "entity Slot { id: Int @primary } entity Visit { id: Int @primary; desk: Desk }"
+        );
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert
+            .That(second)
+            .Contains("The key of `Room` waits for `Slot.room`")
+            .And.Contains("The key of `Desk` waits for `Slot.desk`")
+            .And.DoesNotContain("create entity Visit");
+
+        await Assert.That(third).Contains("create entity Visit").And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    // A view is as it was, or not there yet, while what it reads waits.
+    [Test]
+    [Arguments(
+        "",
+        OutOfKey + Visit + "view Shown { from v in Visit select { v.id } }",
+        "create view Shown"
+    )]
+    [Arguments(
+        "view Shown { from s in Slot select { s.id } } view Last { from x in Shown select { x.id } }",
+        "entity Slot { main: Room?; id: Int; day: Int; rules { primary(id, day) } } view Shown { from s in Slot select { s.id; n = s.main.b } } view Last { from x in Shown select { x.id } }",
+        "s.main.b"
+    )]
+    public async Task A_view_over_what_waits_comes_with_the_key(
+        string view,
+        string after,
+        string written
+    )
+    {
+        var first = Schemas.Created([], Module("external " + OneKey + InKey + view));
+        var schema = Module("external " + TwoKeys + after);
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert.That(second).DoesNotContain(written);
+        await Assert.That(second).Contains("The view `Shown` comes with the key.");
+        await Assert.That(third).Contains(written).And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    // The new entity cannot wait, as a reference that stays goes to it now. So nothing can, and no file is written that
+    // records other columns of 'Slot.room' than the table has.
+    [Test]
+    public async Task What_can_neither_wait_nor_leave_in_one_file_is_refused()
+    {
+        const string bill = "entity Bill { id: Int @primary; of: ";
+
+        var first = Schemas.Created(
+            [],
+            Module(
+                "external " + OneKey + InKey + "entity Hall { id: Int @primary } " + bill + "Hall }"
+            )
+        );
+
+        var schema = Module("external " + TwoKeys + OutOfKey + Visit + bill + "Visit }");
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            Schemas.Created([first], schema)
+        );
+
+        await Assert
+            .That(refused.Message)
+            .Contains("Slot.room is part of the primary key and cannot be kept");
+    }
+
+    private static string Module(string entities) => "module m; " + entities;
+
+    // What a person leaves of a file: no 'todo', be it in a 'run' or of what waits.
+    private static string Completed(string text) =>
+        string.Join('\n', text.Split('\n').Where(x => x.Trim() != "todo"));
+}

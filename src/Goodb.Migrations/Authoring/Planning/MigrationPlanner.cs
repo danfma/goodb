@@ -40,6 +40,7 @@ internal sealed class MigrationPlanner
     private readonly IReadOnlyList<string> _retyped;
     private readonly ViewLines _views;
     private readonly ViewSuccession _succession;
+    private readonly IReadOnlyList<WaitingKeys> _waiting;
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -47,17 +48,19 @@ internal sealed class MigrationPlanner
         NamingConvention convention,
         ExtensionLines extensions,
         IReadOnlyList<string> retyped,
-        bool externalReadersWait,
-        WrittenStatements opening
+        PlanOrder order,
+        WrittenStatements opening,
+        IReadOnlyList<WaitingKeys> waiting
     )
     {
         _migration = new MigrationText(opening);
+        _waiting = waiting;
         _retyped = retyped;
         _convention = convention;
         _extensions = extensions;
         _replayed = replayed;
         _project = project;
-        (_match, _blockage) = BlockedEntities.Of(replayed, project, externalReadersWait);
+        (_match, _blockage) = BlockedEntities.Of(replayed, project, order);
 
         _views = new ViewLines(
             replayed.Live.Views,
@@ -86,8 +89,7 @@ internal sealed class MigrationPlanner
         );
     }
 
-    private IEnumerable<EntityPair> Writable =>
-        _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName) && !x.IsDeclaredWhole);
+    private IEnumerable<EntityPair> Writable => _blockage.WritableOf(_match);
 
     private IReadOnlyList<EntityShape> DeclaredExternals =>
         [.. _externals.BeforeReferrers.Concat(_externals.BeforeDeclare).Select(x => x.Entity)];
@@ -109,7 +111,7 @@ internal sealed class MigrationPlanner
     /// <param name="extensions">The extensions that the project declares.</param>
     /// <param name="target">The databases that the project says its schema runs on (077).</param>
     /// <param name="retyped">The columns that the SQL of a <c>declare</c> gives another type.</param>
-    /// <param name="externalReadersWait">Whether what reads an external view over a table waits for it.</param>
+    /// <param name="order">What waits for a later migration.</param>
     /// <param name="opening">What the migration starts with; nothing where it is null.</param>
     public static MigrationPlan Plan(
         SchemaState state,
@@ -118,20 +120,22 @@ internal sealed class MigrationPlanner
         IReadOnlyList<DatabaseExtension> extensions,
         TargetDatabase target = TargetDatabase.Every,
         IReadOnlyList<string>? retyped = null,
-        bool externalReadersWait = false,
+        PlanOrder order = default,
         WrittenStatements? opening = null
     )
     {
         var replayed = new ReplayedSchema(state, convention, target);
+        var schema = SchemaBeforeKeys.Of(replayed, state, project, order, convention, target);
 
         var planner = new MigrationPlanner(
             replayed,
-            project.Beside(replayed.FunctionsOf),
+            schema.Project.Beside(replayed.FunctionsOf),
             convention,
             new ExtensionLines(state.Extensions, extensions),
             retyped ?? [],
-            externalReadersWait,
-            opening ?? WrittenStatements.None
+            order,
+            opening ?? WrittenStatements.None,
+            schema.Waiting
         );
 
         planner.WriteAll();
@@ -150,12 +154,14 @@ internal sealed class MigrationPlanner
             MovedFunctions = planner._moved,
             HasDeclare = !planner._declare.IsEmpty,
             LeftReadersToATable = planner._match.LeftReadersToATable,
+            HasKeysThatWait = schema.Waiting.Count > 0,
         };
     }
 
     private HashSet<QualifiedEntityName> Unwritten() =>
         [
             .. _blockage.Entities.Keys,
+            .. _waiting.SelectMany(x => x.Unwritten),
             .. _match.GoneEntities.Except(_leaving).Select(x => x.QualifiedName),
         ];
 
@@ -246,7 +252,14 @@ internal sealed class MigrationPlanner
         foreach (var (pair, members) in pairs)
         {
             var before = declared.TakeWhile(x => x.QualifiedName != pair.QualifiedName).ToList();
-            var places = new RemovalPlaces(pair, externals, before, declared, _departures);
+            var places = new RemovalPlaces(
+                pair,
+                externals,
+                before,
+                declared,
+                _departures,
+                _convention
+            );
 
             _changed.Add((pair, EntityChanges.Of(pair, members, places, _project, _convention)));
         }
@@ -749,13 +762,7 @@ internal sealed class MigrationPlanner
             _declare.Alter(pair.QualifiedName, changes.Ahead);
         }
 
-        foreach (var entity in Kept().Where(IsReferrerOfRedefined))
-        {
-            _declare.Add(
-                entity.QualifiedName,
-                name => new ChangeLine($"keep entity {name}", Aside: $"drop entity {name}")
-            );
-        }
+        DeclareLostKeysAndKept();
 
         foreach (var entity in created)
         {
@@ -768,6 +775,34 @@ internal sealed class MigrationPlanner
         }
 
         _declare.WriteTo(_migration, _retyped, _replayed.Target);
+    }
+
+    private void DeclareLostKeysAndKept()
+    {
+        // A key that loses a reference goes after all that refers to its entity, and before what that reference is to.
+        var losingKeys = _changed
+            .Where(x => x.Changes.WithOwnKey.Count > 0)
+            .ToDictionary(x => x.Pair.Source, x => x.Changes.WithOwnKey);
+
+        foreach (
+            var entity in KeepOrder.ReferrersFirst([
+                .. Kept().Where(IsReferrerOfRedefined),
+                .. losingKeys.Keys,
+            ])
+        )
+        {
+            if (losingKeys.TryGetValue(entity, out var changes))
+            {
+                _declare.Alter(entity.QualifiedName, changes);
+            }
+            else
+            {
+                _declare.Add(
+                    entity.QualifiedName,
+                    name => new ChangeLine($"keep entity {name}", Aside: $"drop entity {name}")
+                );
+            }
+        }
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.
@@ -800,6 +835,11 @@ internal sealed class MigrationPlanner
         foreach (var (module, comments) in _blockage.Modules)
         {
             _migration.Add(module, new ChangeLine("todo", comments));
+        }
+
+        foreach (var keys in _waiting)
+        {
+            _migration.Add(keys.Externals[0].Module, new ChangeLine("todo", keys.Comments));
         }
 
         var written = new HashSet<string>();

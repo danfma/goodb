@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration;
@@ -20,6 +21,18 @@ internal static class ColumnAlteration
                     && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
                     && TypeSize.Holds(to.Size, from.Size)
         );
+
+    /// <summary>Whether a column of a reference may take the type of the other one, with its values.</summary>
+    public static bool Allows(ReferenceColumn from, ReferenceColumn to) =>
+        TypeWidening.Allows(from.DslType, to.DslType)
+        && ColumnTypeChange.Allows(to.DslType, from.ColumnType, to.ColumnType)
+        && TypeSize.Holds(to.Size, from.Size);
+
+    /// <summary>Whether all the columns of a reference may take the types of the others: the same names, and no more.</summary>
+    public static bool AllowsAll(
+        IReadOnlyList<ReferenceColumn> from,
+        IReadOnlyList<ReferenceColumn> to
+    ) => from.Count == to.Count && from.All(x => to.Any(y => x.Column == y.Column && Allows(x, y)));
 
     /// <summary>Whether <c>restore</c> may bring a kept column back as that member.</summary>
     /// <param name="kept">The column.</param>

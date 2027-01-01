@@ -1,5 +1,8 @@
+using System.Linq;
 using Goodb.Migrations.Authoring.Matching;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
@@ -24,6 +27,15 @@ internal static class KeptReferenceAdvice
 
         blockage.Block(pair.QualifiedName, $"`{pair.Name}.{column.Member}` {reason}: {goes}");
 
-        blockage.Block(pair.QualifiedName, $"alter entity {pair.Name} {{ drop {column.Member} }}");
+        var dropping = $"alter entity {pair.Name} {{ drop {column.Member} }}";
+
+        // Its SQL takes the key away with the column.
+        blockage.Block(
+            pair.QualifiedName,
+            pair.Kept is { } kept
+            && EntityColumns.KeyMemberNames(kept.Entity).Contains(column.Member)
+                ? $"declare {{ {dropping} }} run {{ todo }}"
+                : dropping
+        );
     }
 }

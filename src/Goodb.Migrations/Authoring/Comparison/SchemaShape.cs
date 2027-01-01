@@ -11,7 +11,12 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.Migrations.Authoring.Comparison;
 
 /// <summary>A schema as the database that it is: its modules and the shapes of its entities.</summary>
-internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
+/// <param name="Modules">The modules.</param>
+/// <param name="Models">What they are the shapes of, before they are linked to each other. Only a shape that <see cref="Of"/> made has those of its modules.</param>
+internal sealed record SchemaShape(
+    IReadOnlyList<ModuleShape> Modules,
+    IReadOnlyList<SchemaModel> Models
+)
 {
     public IEnumerable<EntityShape> Entities => Modules.SelectMany(x => x.Entities);
 
@@ -61,14 +66,15 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
         TargetDatabase target = TargetDatabase.Every
     )
     {
-        var linked = SchemaLinker.Link([.. modules], convention, target);
+        var models = modules.ToList();
+        var linked = SchemaLinker.Link([.. models], convention, target);
 
         var shapes = ModuleFunctions
             .Called(linked)
             .Select(x => ModuleShape.Of(x, convention, target))
             .ToList();
 
-        return new SchemaShape(shapes)
+        return new SchemaShape(shapes, models)
         {
             // One that something else makes reads nothing that is known, and may be what the others read.
             Views =

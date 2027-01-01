@@ -39,6 +39,14 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   refers to an entity that leaves, and each check or index in SQL of the table, which may read the column.
 - The rule of the three: a statement stands where the keys that it reads are those of the columns that the table has. What
   goes away reads the keys before, what comes reads the new ones, and the new key of an external entity stands between.
+- What leaves and cannot go before the external entity needs a migration of its own (#287). `ClosedPlan` decides it by replays, and no rule foresees
+  it: the plan that writes all stands where it replays and every kept reference has the columns of its table
+  (`KeptReferences`). Else the plan for `SchemaBeforeKeys` is tried, the project without the new keys that `HeldExternalKeys` names
+  and without what is new and refers to them. It is given only where it replays and the next plan has the key. Else the
+  first one is, whose replay says what is in the way, or which is refused (`ORM236`) where it replays but would record
+  columns that the table does not have.
+- A reference in the primary key of its own entity goes with that key (`RemovalPlace.WithOwnKey`), after all that refers to the
+  entity and before the key of its target.
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on
   the names. Before `create` takes one for the other it asks what the old names are of in the project
   (`EntityShape.HasOneMeaningFor`), and of an index that is declared twice it asks it of each (`ComparedIndex.Repeats`).

@@ -15,7 +15,7 @@ internal static class BlockedEntities
     public static (SchemaMatch Match, Blockage Blockage) Of(
         ReplayedSchema replayed,
         SchemaShape project,
-        bool externalReadersWait
+        PlanOrder order
     )
     {
         var blockage = new Blockage();
@@ -38,6 +38,11 @@ internal static class BlockedEntities
         DroppedTargetRule.Apply(match, blockage);
         KeylessTargetRule.Apply(match, replayed, blockage);
 
+        if (order.ExternalKeysWait)
+        {
+            ReplacedKeyRule.Apply(match, blockage);
+        }
+
         // What one of these blocks holds names and keys, which may block another.
         var known = -1;
 
@@ -53,6 +58,6 @@ internal static class BlockedEntities
         return (match, blockage);
 
         SchemaMatch Matched(IReadOnlySet<string> stationary) =>
-            SchemaMatch.Between(replayed, project, stationary, externalReadersWait);
+            SchemaMatch.Between(replayed, project, stationary, order.ExternalReadersWait);
     }
 }

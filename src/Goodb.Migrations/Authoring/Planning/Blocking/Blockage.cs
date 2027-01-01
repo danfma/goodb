@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Matching;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
@@ -21,6 +23,10 @@ internal sealed class Blockage
     public IReadOnlySet<string> UnmovedModules => _unmovedModules;
 
     public bool Holds(QualifiedEntityName entity) => _entities.ContainsKey(entity);
+
+    /// <summary>The entities of both sides whose changes are written now, member by member.</summary>
+    public IEnumerable<EntityPair> WritableOf(SchemaMatch match) =>
+        match.Pairs.Where(x => !Holds(x.QualifiedName) && !x.IsDeclaredWhole);
 
     public void Block(QualifiedEntityName entity, string comment) =>
         Add(_entities, entity, comment);

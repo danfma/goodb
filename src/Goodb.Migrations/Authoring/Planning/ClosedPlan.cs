@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
@@ -18,6 +20,9 @@ internal sealed class ClosedPlan
 {
     // Only the replay of it is read, in which this name tells the steps of the planned migration from the others.
     private const string Planned = "planned.goml";
+
+    // The name of a migration that is planned before another one.
+    private const string Before = "before.goml";
 
     private readonly IReadOnlyList<MigrationFile> _history;
     private readonly SchemaShape _project;
@@ -90,19 +95,7 @@ internal sealed class ClosedPlan
     // The migration that starts with the opening, over the state that the opening leaves.
     private MigrationPlan Over(SchemaState state, WrittenStatements opening)
     {
-        var written = PlanOf(opening, state, externalReadersWait: false);
-
-        // What reads an external view over a table reads the table until a person drops it. Where that does not replay,
-        // it waits for the view; where that does not either, the first is given, whose message says why.
-        if (written.LeftReadersToATable && written.Refused.Count == 0 && !Replays(written))
-        {
-            var waiting = PlanOf(opening, state, externalReadersWait: true);
-
-            if (waiting.Refused.Count == 0 && Replays(waiting))
-            {
-                written = waiting;
-            }
-        }
+        var written = WithTheColumnsOfTheTables(Ordered(opening, state), opening, state);
 
         if (written.Refused.Count > 0)
         {
@@ -119,16 +112,94 @@ internal sealed class ClosedPlan
         return MovedFunctionClosing.Of(written, after, _convention, _target);
     }
 
-    private MigrationPlan PlanOf(
+    // The plan, where all that it keeps has the columns of its table. Otherwise the one in which a key waits, or the plan
+    // again where that helps nobody: its replay says what is in the way, or it is refused for what it would record.
+    private MigrationPlan WithTheColumnsOfTheTables(
+        MigrationPlan plan,
         WrittenStatements opening,
-        SchemaState state,
-        bool externalReadersWait
+        SchemaState state
     )
     {
-        var plan = Following(opening, state, externalReadersWait);
+        if (plan.Refused.Count > 0 || plan.Text.Length == 0)
+        {
+            return plan;
+        }
+
+        var replay = ReplayOf(plan.Text);
+        var lost = Replays(replay) ? LostIn(replay, state) : [];
+
+        if (Replays(replay) && lost.Count == 0)
+        {
+            return plan;
+        }
+
+        return WithKeysThatWait(opening, state)
+            ?? plan with
+            {
+                Refused = [.. lost.Select(KeptWithOtherColumns)],
+            };
+    }
+
+    // The plan that leaves a new key of an external entity to the next one, or null where that does not replay either, or
+    // the next one would leave the key again.
+    private MigrationPlan? WithKeysThatWait(WrittenStatements opening, SchemaState state)
+    {
+        var plan = PlanOf(opening, state, new PlanOrder { ExternalKeysWait = true });
+
+        return
+            plan.Refused.Count == 0
+            && KeepsColumns(plan, state)
+            && (!plan.HasKeysThatWait || IsFollowed(plan))
+            ? plan
+            : null;
+    }
+
+    // Whether the next migration, which is asked for once this one is done, has the key.
+    private bool IsFollowed(MigrationPlan plan)
+    {
+        var history = _history.Append(MigrationParser.Parse(Before, plan.Text)).ToList();
+
+        var state = MigrationReplay.Run(history, _convention, _target).Final;
+        var later = new ClosedPlan(history, _project, _convention, _extensions, _target);
+        var next = later.Ordered(WrittenStatements.None, state);
+
+        return next.Refused.Count == 0 && later.KeepsColumns(next, state);
+    }
+
+    private bool KeepsColumns(MigrationPlan plan, SchemaState state)
+    {
+        var replay = ReplayOf(plan.Text);
+
+        return Replays(replay) && LostIn(replay, state).Count == 0;
+    }
+
+    private IReadOnlyList<KeptColumn> LostIn(ReplayResult replay, SchemaState before) =>
+        new KeptReferences(new ReplayedSchema(before, _convention, _target), _convention).LostIn(
+            replay.Final
+        );
+
+    private MigrationPlan Ordered(WrittenStatements opening, SchemaState state)
+    {
+        var written = PlanOf(opening, state, default);
+
+        // What reads an external view over a table reads the table until a person drops it. Where that does not replay,
+        // it waits for the view; where that does not either, the first is given, whose message says why.
+        if (!written.LeftReadersToATable || written.Refused.Count > 0 || Replays(written))
+        {
+            return written;
+        }
+
+        var waiting = PlanOf(opening, state, new PlanOrder { ExternalReadersWait = true });
+
+        return waiting.Refused.Count == 0 && Replays(waiting) ? waiting : written;
+    }
+
+    private MigrationPlan PlanOf(WrittenStatements opening, SchemaState state, PlanOrder order)
+    {
+        var plan = Following(opening, state, order);
 
         return plan.Refused.Count == 0 && plan.HasDeclare
-            ? WithRetypedColumns(plan, opening, state, externalReadersWait)
+            ? WithRetypedColumns(plan, opening, state, order)
             : plan;
     }
 
@@ -137,7 +208,7 @@ internal sealed class ClosedPlan
         MigrationPlan plan,
         WrittenStatements opening,
         SchemaState state,
-        bool externalReadersWait
+        PlanOrder order
     )
     {
         var replay = ReplayOf(plan.Text);
@@ -147,7 +218,7 @@ internal sealed class ClosedPlan
             ? Following(
                 opening,
                 state,
-                externalReadersWait,
+                order,
                 RetypedColumns.Of(replay.Steps, Planned, _convention, _target)
             )
             : plan;
@@ -156,7 +227,7 @@ internal sealed class ClosedPlan
     private MigrationPlan Following(
         WrittenStatements opening,
         SchemaState state,
-        bool externalReadersWait,
+        PlanOrder order,
         IReadOnlyList<string>? retyped = null
     ) =>
         MigrationPlanner.Plan(
@@ -166,7 +237,7 @@ internal sealed class ClosedPlan
             _extensions,
             _target,
             retyped,
-            externalReadersWait,
+            order,
             opening
         );
 
@@ -181,4 +252,13 @@ internal sealed class ClosedPlan
 
     private static bool Replays(ReplayResult replay) =>
         !replay.Diagnostics.Any(x => x.IsErrorBesidesTodo);
+
+    private static DiagnosticInfo KeptWithOtherColumns(KeptColumn kept) =>
+        new(
+            DiagnosticDescriptors.StatementDoesNotFit,
+            Location: null,
+            new EquatableArray<string>([
+                $"'{kept.Entity}.{kept.Member}' leaves while the key of '{kept.Target!.Name}' changes, and would be kept with the columns of the new key, which its table does not have. Make two migrations: take what leaves out of the schema first, with the key as it was, and run 'goodb migration create' again once the key has changed",
+            ])
+        );
 }

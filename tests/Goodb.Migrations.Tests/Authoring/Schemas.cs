@@ -66,20 +66,27 @@ internal static class Schemas
         // What 'create' would refuse is no history to plan over.
         var given = ReplayedFor(target, [.. before]);
 
-        var text = ClosedPlan
-            .Of(
-                [
-                    .. before.Select(
-                        (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", x)
-                    ),
-                ],
-                given,
-                SchemaShape.Of(project.Modules, NamingConvention.SnakeCase, target),
-                NamingConvention.SnakeCase,
-                project.Extensions,
-                target
-            )
-            .Text;
+        var plan = ClosedPlan.Of(
+            [
+                .. before.Select(
+                    (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", x)
+                ),
+            ],
+            given,
+            SchemaShape.Of(project.Modules, NamingConvention.SnakeCase, target),
+            NamingConvention.SnakeCase,
+            project.Extensions,
+            target
+        );
+
+        if (plan.Refused.Count > 0)
+        {
+            throw new InvalidOperationException(
+                string.Join("\n", plan.Refused.Select(x => x.Message))
+            );
+        }
+
+        var text = plan.Text;
 
         var errors = MigrationReplay
             .Run(

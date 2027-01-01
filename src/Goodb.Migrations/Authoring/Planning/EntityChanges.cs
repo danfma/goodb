@@ -99,7 +99,13 @@ internal sealed class EntityChanges
             Keep(member);
         }
 
-        Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+        Constrain(
+            constraints,
+            staged,
+            [.. added, .. restored, .. altered],
+            gone.Any(x => !_policies.Holds(x.Name) && PlaceOfKeeping(x) == RemovalPlace.WithOwnKey)
+        );
+
         Index([.. gone.Select(x => x.Name)]);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
@@ -579,14 +585,15 @@ internal sealed class EntityChanges
         else
         {
             var isDeclared = _declared.Has(member.Name);
-            _changes.Keep(_places.OfKeeping(member, isDeclared), line, isDeclared);
+            _changes.Keep(PlaceOfKeeping(member), line, isDeclared);
         }
     }
 
     private void Constrain(
         ConstraintChanges constraints,
         IReadOnlyList<MemberShape> staged,
-        IReadOnlyList<MemberShape> written
+        IReadOnlyList<MemberShape> written,
+        bool isKeyOfOneThatLeaves
     )
     {
         var losesOwnKey = constraints.Removed.Any(x => x.Role == ConstraintRole.PrimaryKey);
@@ -600,14 +607,13 @@ internal sealed class EntityChanges
                     x.DatabaseName == constraint.DatabaseName && _declared.Touches(x)
                 );
 
-            var place = constraints.IsRemovedByName(constraint)
-                ? _places.Of(
-                    x => [constraints.NameWith(constraint, x)],
-                    isDeclared,
-                    isSql: constraint.Declaration?.Sql is not null,
-                    losesOwnKey
-                )
-                : RemovalPlace.OwnBlock;
+            var place = PlaceOf(
+                constraint,
+                constraints,
+                isDeclared,
+                losesOwnKey,
+                isKeyOfOneThatLeaves
+            );
 
             var name = NameAt(place, constraint.DatabaseName, constraints.NameOf(constraint));
 
@@ -643,6 +649,42 @@ internal sealed class EntityChanges
             }
         }
     }
+
+    private RemovalPlace PlaceOf(
+        ComparedConstraint constraint,
+        ConstraintChanges constraints,
+        bool isDeclared,
+        bool losesOwnKey,
+        bool isKeyOfOneThatLeaves
+    )
+    {
+        var place = constraints.IsRemovedByName(constraint)
+            ? _places.Of(
+                x => [constraints.NameWith(constraint, x)],
+                isDeclared,
+                isSql: constraint.Declaration?.Sql is not null,
+                losesOwnKey
+            )
+            : RemovalPlace.OwnBlock;
+
+        // A reference that leaves the key early takes the key with it.
+        return
+            place == RemovalPlace.OwnBlock
+            && constraint.Role == ConstraintRole.PrimaryKey
+            && isKeyOfOneThatLeaves
+            ? RemovalPlace.WithOwnKey
+            : place;
+    }
+
+    private RemovalPlace PlaceOfKeeping(MemberShape member) =>
+        _places.OfKeeping(
+            member,
+            _declared.Has(member.Name),
+            losesTarget: member.IsReference && !IsOfTheProject(Source.TargetOf(member))
+        );
+
+    private bool IsOfTheProject(QualifiedEntityName entity) =>
+        _project.Entity(entity.Module, entity.Entity) is not null;
 
     private void Index(IReadOnlyList<string> gone)
     {

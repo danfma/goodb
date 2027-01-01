@@ -41,6 +41,11 @@ internal sealed class CreateRounds
         var target = SchemaShape.Of(project.Modules, NamingConvention.SnakeCase);
         var plan = Planned(target);
 
+        if (plan.Refused.Count > 0)
+        {
+            return "Refused: " + string.Join("\n", plan.Refused.Select(x => x.Message));
+        }
+
         if (plan.Text.Length == 0)
         {
             return Left(project, target, plan);

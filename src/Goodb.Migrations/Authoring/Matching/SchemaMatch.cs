@@ -44,11 +44,15 @@ internal sealed record SchemaMatch(
         var added = new List<EntityShape>();
 
         // A module that moves takes its tables with it before anything else is written.
-        var live = new SchemaShape([
-            .. replayed.Live.Modules.Select(x =>
-                stationary.Contains(x.Name) ? x : replayed.Moved(x, project.Module(x.Name))
-            ),
-        ]);
+        var live = replayed.Live with
+        {
+            Modules =
+            [
+                .. replayed.Live.Modules.Select(x =>
+                    stationary.Contains(x.Name) ? x : replayed.Moved(x, project.Module(x.Name))
+                ),
+            ],
+        };
 
         foreach (var target in project.Entities)
         {

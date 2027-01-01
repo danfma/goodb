@@ -30,6 +30,9 @@ internal sealed record MigrationPlan(
     /// </summary>
     public bool LeftReadersToATable { get; init; }
 
+    /// <summary>Whether a new key of an external entity waits for the next migration (#287).</summary>
+    public bool HasKeysThatWait { get; init; }
+
     /// <summary>Those that <see cref="MovedFunctionClosing"/> still has to close.</summary>
     public IReadOnlyList<MovedFunction> MovedFunctions { get; init; } = [];
 }

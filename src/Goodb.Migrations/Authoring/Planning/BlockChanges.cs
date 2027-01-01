@@ -25,6 +25,8 @@ internal sealed class BlockChanges
     private readonly List<ChangeLine> _aheadOfExternals = [];
     private readonly List<ChangeLine> _aheadOfKeys = [];
     private readonly List<ChangeLine> _unlinked = [];
+    private readonly List<ChangeLine> _ownKey = [];
+    private readonly List<ChangeLine> _unlinkedFromOwnKey = [];
     private readonly List<ChangeLine> _unlinkedAheadOfExternals = [];
     private readonly List<IReadOnlyList<string>> _undecided = [];
     private readonly List<DiagnosticInfo> _refused = [];
@@ -38,6 +40,11 @@ internal sealed class BlockChanges
     /// columns, and the references that it lets go of, since keeping one reads the key of its target.
     /// </summary>
     public IReadOnlyList<ChangeLine> Ahead => [.. _aheadOfKeys, .. _unlinked];
+
+    /// <summary>
+    /// What <c>declare</c> says next of an entity whose primary key loses a reference: the key goes, and then the reference.
+    /// </summary>
+    public IReadOnlyList<ChangeLine> WithOwnKey => [.. _ownKey, .. _unlinkedFromOwnKey];
 
     /// <summary>What is removed or let go of before an external entity has another key, for the same reasons.</summary>
     public IReadOnlyList<ChangeLine> AheadOfExternals =>
@@ -93,6 +100,9 @@ internal sealed class BlockChanges
             case RemovalPlace.AheadOfKeys:
                 _unlinked.Add(line);
                 break;
+            case RemovalPlace.WithOwnKey:
+                _unlinkedFromOwnKey.Add(line);
+                break;
             default:
                 Add(BlockPosition.Keeping, line, isDeclared);
                 break;
@@ -108,6 +118,9 @@ internal sealed class BlockChanges
                 break;
             case RemovalPlace.AheadOfKeys:
                 _aheadOfKeys.Add(line);
+                break;
+            case RemovalPlace.WithOwnKey:
+                _ownKey.Add(line);
                 break;
             default:
                 Add(BlockPosition.Removal, line, isDeclared);

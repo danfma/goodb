@@ -58,7 +58,7 @@ internal sealed class EarlyDepartures
 
             departures._references.UnionWith(
                 pair.Difference.GoneMembers.Where(x =>
-                        CanLeaveEarly(pair, x) && HasOtherColumns(pair.Source, x, after, convention)
+                        CanLeaveEarly(pair, x) && after.ChangeColumnsOf(pair.Source, x, convention)
                     )
                     .Select(x => (pair.QualifiedName, x.Name))
             );
@@ -70,7 +70,7 @@ internal sealed class EarlyDepartures
 
             if (
                 entity.Members.Any(x =>
-                    x.IsReference && HasOtherColumns(entity, x, after, convention)
+                    x.IsReference && after.ChangeColumnsOf(entity, x, convention)
                 )
             )
             {
@@ -138,23 +138,4 @@ internal sealed class EarlyDepartures
         && pair.Target.Member(member.Name) is null
         && !pair.Source.Key.Contains(member.Name)
         && !PolicyLines.Between(pair.Source.Model, pair.Target.Model).Holds(member.Name);
-
-    private static bool HasOtherColumns(
-        EntityShape entity,
-        MemberShape reference,
-        ReferenceTargets after,
-        NamingConvention convention
-    )
-    {
-        var toOne = EntityColumns.ToOne(entity.Model).First(x => x.Name == reference.Name);
-
-        // The key may also lose a part that the 'by (…)' of the reference says.
-        return after.SharedProblemOf(entity.Model, toOne, convention) is not null
-            || !ColumnsWith(entity.Targets).SequenceEqual(ColumnsWith(after));
-
-        IEnumerable<(string, StoredType, TypeSize?)> ColumnsWith(ReferenceTargets targets) =>
-            targets
-                .ColumnsOf(entity.Model, toOne, convention)
-                .Select(x => (x.Column, x.Stored, x.Size));
-    }
 }

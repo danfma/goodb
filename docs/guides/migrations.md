@@ -231,8 +231,14 @@ external entity platform.Operator {
 - One whose **key changes** is written right before the `declare` that gives the references to it their new columns. Write
   no other statement between the two: it would make the foreign keys before their columns are there.
 - A reference to it that leaves in the same migration, or an entity that has one, is written **before** the external
-  entity: `keep` and `drop` take the columns of the key that is declared at that point. Where `create` cannot do so,
-  because something else still refers to the entity until later, write two migrations: first what leaves, then the key.
+  entity: `keep` and `drop` take the columns of the key that is declared at that point. Where `create` cannot do so, as for a
+  reference in the primary key of its own entity, or an entity that something else refers to until later, it takes two migrations.
+  It writes what leaves, and a `todo` in place of the new key: take the `todo` away, and run `create` again for the key. References
+  to that entity which are new, or stay, come with its key. Where that is not possible either, `create` refuses: take what
+  leaves out of the schema first, run `create`, and then change the key.
+- A **kept** entity that comes back **without a reference** whose target has other key columns by now cannot be restored over
+  them. `create` says so in a `todo`: write `alter entity X { drop reference }`, which deletes the kept column, or bring it
+  back with the reference. One in the primary key of the entity is dropped in a `declare`, whose SQL takes the key away with it.
 - An entity that **becomes external** is written the same way. The table stays, and the migrations no longer manage it.
 - A **kept** entity that comes back as external needs no `restore entity`: the statement brings it back and runs nothing.
 - `drop entity` of an external entity forgets it, and needs no `--allow-destructive`.

@@ -4,6 +4,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -19,6 +20,12 @@ internal enum RemovalPlace
     /// <summary>At the start of the <c>declare</c>, before a key changes.</summary>
     AheadOfKeys,
 
+    /// <summary>
+    /// With the removal of the primary key of its entity, which holds it: after what reads that key, and before the key of
+    /// a target changes.
+    /// </summary>
+    WithOwnKey,
+
     /// <summary>Before the external entities are declared anew, which comes before every <c>declare</c>.</summary>
     AheadOfExternals,
 }
@@ -30,6 +37,7 @@ internal enum RemovalPlace
 internal sealed class RemovalPlaces
 {
     private readonly EntityPair _pair;
+    private readonly NamingConvention _convention;
     private readonly EarlyDepartures _departures;
     private readonly ReferenceTargets _given;
     private readonly ReferenceTargets _afterExternals;
@@ -44,15 +52,18 @@ internal sealed class RemovalPlaces
     /// </param>
     /// <param name="declared">All those that it changes.</param>
     /// <param name="departures">What leaves before the external entities are declared.</param>
+    /// <param name="convention">The naming convention.</param>
     public RemovalPlaces(
         EntityPair pair,
         IReadOnlyList<EntityShape> externals,
         IReadOnlyList<EntityShape> declaredBefore,
         IReadOnlyList<EntityShape> declared,
-        EarlyDepartures departures
+        EarlyDepartures departures,
+        NamingConvention convention
     )
     {
         _pair = pair;
+        _convention = convention;
         _departures = departures;
         _given = pair.Source.Targets;
         _afterExternals = LaterTargets.Of(pair, externals);
@@ -104,10 +115,19 @@ internal sealed class RemovalPlaces
     /// <summary>Where the 'keep' of a member stands, or its 'drop'.</summary>
     /// <param name="member">The member.</param>
     /// <param name="isDeclared">Whether only <c>declare</c> can say it.</param>
-    public RemovalPlace OfKeeping(MemberShape member, bool isDeclared) =>
+    /// <param name="losesTarget">Whether what it refers to leaves too.</param>
+    public RemovalPlace OfKeeping(MemberShape member, bool isDeclared, bool losesTarget) =>
         _departures.Has(_pair, member.Name) ? RemovalPlace.AheadOfExternals
-        : isDeclared && member.IsReference ? RemovalPlace.AheadOfKeys
+        : !isDeclared || !member.IsReference ? RemovalPlace.OwnBlock
+        : !_pair.Source.Key.Contains(member.Name) || HasNoPlace(member) ? RemovalPlace.AheadOfKeys
+        : losesTarget || _afterDeclare.ChangeColumnsOf(_pair.Source, member, _convention)
+            ? RemovalPlace.WithOwnKey
         : RemovalPlace.OwnBlock;
+
+    // One in the key that leaves over the new key of an external entity is right nowhere in one migration. It stays ahead
+    // of the key, where the replay refuses it.
+    private bool HasNoPlace(MemberShape member) =>
+        _afterExternals.ChangeColumnsOf(_pair.Source, member, _convention);
 
     // A reference to the entity itself has no column of a key that 'remove primary' took away.
     private static ReferenceTargets WithoutKeyOf(EntityPair pair) =>
