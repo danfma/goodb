@@ -1333,6 +1333,17 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     public SqlExpr? Matches(Operand column, Operand key, LocationInfo location) =>
         Compare(column, key, ComparisonOperator.Equal, location);
 
+    /// <summary>
+    /// The comparison that tells whether <paramref name="key"/> comes before or after <paramref name="value"/>, or null
+    /// after reporting why the two are not compared.
+    /// </summary>
+    public ComparisonExpr? Places(
+        Operand key,
+        ComparisonOperator side,
+        Operand value,
+        LocationInfo location
+    ) => Compare(key, value, side, location);
+
     private ComparisonExpr? Compare(
         Operand left,
         Operand right,

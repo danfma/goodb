@@ -768,6 +768,21 @@ internal sealed record ComparisonExpr(
     GoodbType Type
 ) : SqlExpr;
 
+/// <summary>
+/// Whether a row of values comes before or after another one, as <c>(a, b) &lt; (x, y)</c>: by the first values that differ
+/// (122). An index over the values finds where the rows begin.
+/// </summary>
+/// <remarks>It is a condition of a <c>WHERE</c>, and stands inside no other expression.</remarks>
+/// <param name="Pairs">The values of the one row beside those of the other, two or more.</param>
+/// <param name="Operator"><c>&lt;</c> or <c>&gt;</c>.</param>
+internal sealed record RowComparisonExpr(
+    EquatableArray<ComparedPair> Pairs,
+    ComparisonOperator Operator
+) : SqlExpr;
+
+/// <summary>Two values in the same place of two rows that are compared, and the type that they are compared as.</summary>
+internal sealed record ComparedPair(SqlExpr Left, SqlExpr Right, GoodbType Type);
+
 internal sealed record LogicalExpr(LogicalOperator Operator, SqlExpr Left, SqlExpr Right) : SqlExpr;
 
 internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;

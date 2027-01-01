@@ -1662,10 +1662,13 @@ internal sealed partial class UnitParser
     private bool ParseOrder(BlockBody body)
     {
         StartClause("order by", body);
-        _pos++;
-        var terms = new List<OrderTerm>();
-        ParseOrderBy(terms);
-        body.Clauses.Add(new OrderClause(new EquatableArray<OrderTerm>([.. terms])));
+
+        if (ParseOrderClause() is not { } clause)
+        {
+            return false;
+        }
+
+        body.Clauses.Add(clause);
 
         return true;
     }
@@ -3134,7 +3137,7 @@ internal sealed partial class UnitParser
 
         var terms = new List<OrderTerm>();
         var errorsBefore = _diagnostics.Count;
-        ParseOrderBy(terms);
+        ParseOrderBy(terms, RefuseAfter);
 
         if (terms.Count == 0 || _diagnostics.Count > errorsBefore)
         {
@@ -4771,8 +4774,9 @@ internal sealed partial class UnitParser
         }
     }
 
-    // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
-    private void ParseOrderBy(List<OrderTerm> terms)
+    // order by := 'order' 'by' term (',' term)* ; term := member ('ascending'|'descending')? ('after' value)?
+    // What may follow the direction of a key is read by 'readRest', which gives null after reporting what is wrong.
+    private void ParseOrderBy(List<OrderTerm> terms, Func<OrderTerm, OrderTerm?> readRest)
     {
         if (!ExpectKeyword("by"))
         {
@@ -4801,7 +4805,12 @@ internal sealed partial class UnitParser
                 _pos++;
             }
 
-            terms.Add(new OrderTerm(key, descending));
+            if (readRest(new OrderTerm(key, descending)) is not { } term)
+            {
+                break;
+            }
+
+            terms.Add(term);
 
             if (Current.Kind == TokenKind.Comma)
             {

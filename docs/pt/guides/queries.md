@@ -1046,6 +1046,75 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
 
 O método retorna `ValueTask<OrderPageResult>` (veja [Vários resultados sem `from`](shapes-joins-and-subqueries.md#vários-resultados-sem-from)).
 
+### A página depois de uma linha (`after`)
+
+`skip` lê as linhas que pula, e uma linha incluída ou apagada nesse meio-tempo desloca as páginas. Escreva `after` ao lado de cada chave do
+`order by` para começar depois da última linha da página anterior, cujos valores quem chama passa de volta:
+
+<!-- example:goql
+entity Member {
+  id: Uuid @primary
+  name: String
+  created_at: DateTime
+
+  rules { index(created_at desc, id desc) }
+}
+-->
+```goql
+query members_page(at: DateTime?, last: Uuid?) {
+  from m in Member
+  order by m.created_at descending after at,
+           m.id descending after last
+           when at && last
+  take 20
+  select m { id; name; created_at }
+}
+```
+
+`after` fica depois da direção da sua chave e significa mais adiante nessa ordem, qualquer que seja a direção. Os valores são uma única posição:
+
+```sql
+… WHERE ("created_at", "id") < ($1, $2) ORDER BY "created_at" DESC, "id" DESC LIMIT 20
+```
+
+Chaves com direções diferentes também funcionam, como em `order by m.created_at descending after at, m.id after last`, que é
+`"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. Um índice que começa com as chaves nessas direções encontra onde a página
+começa, e não lê nenhuma linha antes dela, exceto as que empatam com a posição na primeira chave, quando as direções diferem ou
+a segunda chave é a chave primária `Int` ou `Long` no SQLite. A linha dessa posição não precisa existir mais.
+
+- **A primeira página** não tem posição: o único `when`, depois da última chave, a omite por inteiro e mantém a ordem. Um parâmetro `Type?` precisa dele.
+- **Toda chave tem o seu `after`, ou nenhuma tem**, e as chaves distinguem quaisquer duas linhas: termine com a chave primária, ou com um `unique`
+  cujos membros estejam presentes. Um membro que o `where` compara com um único valor também conta. Onde um `join` repete uma linha, a outra
+  linha também precisa da sua chave.
+- **Uma chave que pode faltar** é recusada, a menos que o `where` mostre que ela está presente, como faz `where m.seen_at is not null`.
+- **O valor** é um parâmetro do tipo da chave, ou um `let` antes do `from`. Uma referência não é chave aqui: escreva as suas partes, como
+  `m.team.id after team`.
+- **Ao lado de outras cláusulas**: `skip` é recusado, e `group` também. Um `pick` vem antes do `order by` com `after`. Locks de linha e
+  `select distinct` são aceitos. As linhas de uma query entre parênteses podem ter a sua própria posição.
+
+O que falta a uma posição é `ORM712`. `update` e `delete` não têm páginas (`ORM650`).
+
+Quem guarda só a chave pode deixar a query ler o resto. O valor de um `let` não pode faltar, então `??` diz onde a página começa quando
+essa linha não existe:
+
+<!-- example:goql
+entity Member {
+  id: Uuid @primary
+  name: String
+  created_at: DateTime
+}
+-->
+```goql
+query members_after(last: Uuid) {
+  let at = max(from m in Member where m.id == last select m.created_at) ?? now()
+
+  from m in Member
+  order by m.created_at descending after at, m.id descending after last
+  take 20
+  select m { id; name; created_at }
+}
+```
+
 ## As primeiras linhas de cada chave
 
 `take` corta o resultado; `pick` escolhe linhas de cada chave. `pick n per key` mantém, das linhas de cada chave, as primeiras `n` na

@@ -256,6 +256,15 @@ internal static class StatementTables
                 VisitExpr(c.Right, tables);
                 break;
 
+            case RowComparisonExpr r:
+                foreach (var pair in r.Pairs)
+                {
+                    VisitExpr(pair.Left, tables);
+                    VisitExpr(pair.Right, tables);
+                }
+
+                break;
+
             case ComparedWholeExpr c:
                 VisitExpr(c.Operand, tables);
                 break;

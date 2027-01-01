@@ -202,6 +202,7 @@ internal static class SqlInspect
         expr switch
         {
             ComparisonExpr c => visit(c.Left) || visit(c.Right),
+            RowComparisonExpr r => r.Pairs.Any(x => visit(x.Left) || visit(x.Right)),
             ComparedWholeExpr c => visit(c.Operand),
             LogicalExpr l => visit(l.Left) || visit(l.Right),
             NotExpr n => visit(n.Operand),

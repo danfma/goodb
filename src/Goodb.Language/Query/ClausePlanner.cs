@@ -39,7 +39,13 @@ internal sealed class ClausePlanner(
         {
             Read(clause);
         }
+
+        // Every 'where' and 'join' of a stage was read, those after its 'order by' too.
+        PositionsOfStages().Judge();
     }
+
+    private PagePositions PositionsOfStages() =>
+        new(scope, context, stages, OuterNames, RootAlias, Source);
 
     private void Read(QueryClause clause)
     {
@@ -98,6 +104,7 @@ internal sealed class ClausePlanner(
                 Order(x);
                 break;
             case SkipClause x:
+                PositionsOfStages().RefuseBeside(x.Bound.Location, PagePositions.WithSkip);
                 stages.Current.Skip = Limit(x.Bound, "skip");
                 break;
             case TakeClause x:
@@ -120,6 +127,8 @@ internal sealed class ClausePlanner(
                 context.Query.Name
             );
         }
+
+        PositionsOfStages().RefuseBeside(clause.Bound.Location, PagePositions.WithPick);
 
         // The groups are made first, so that their aggregates are columns of the rows that are numbered.
         if (stages.Current.IsGrouped)
@@ -239,12 +248,16 @@ internal sealed class ClausePlanner(
         _isOrdered = true;
         scope.Joins = stages.Current.OrderJoins;
 
-        var translated = RowSelectionClauses.TranslateOrderBy(
+        var errorsBefore = context.Errors;
+
+        var keys = RowSelectionClauses.ReadKeys(
             context.Query.Name,
             clause.Terms,
             scope,
             context.Diagnostics
         );
+
+        var translated = RowSelectionClauses.Ordered(keys);
 
         if (
             stages.Current.IsGrouped
@@ -260,6 +273,11 @@ internal sealed class ClausePlanner(
             );
 
             return;
+        }
+
+        if (context.Errors == errorsBefore)
+        {
+            PositionsOfStages().Read(clause, keys);
         }
 
         stages.Current.OrderBy.AddRange(translated);

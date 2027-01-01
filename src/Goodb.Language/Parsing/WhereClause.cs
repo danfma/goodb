@@ -22,4 +22,6 @@ internal sealed record WhereClause(
 
     public override IEnumerable<Expression> Expressions =>
         [Condition, .. Alternatives.SelectMany(x => x.Expressions)];
+
+    public override IEnumerable<Expression> ExpressionsWithoutWhen => [];
 }

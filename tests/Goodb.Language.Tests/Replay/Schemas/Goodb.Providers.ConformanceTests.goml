@@ -3322,3 +3322,31 @@ create entity Item {
     index(shop, published_at desc, id desc)
   }
 }
+
+create module page_positions
+
+create entity Writer { id: Int @primary; name: String }
+
+create entity Post {
+  id: Int @primary
+  code: Uuid @unique
+  at: DateTime
+  day: Date
+  wall: LocalDateTime
+  size: Int
+  rate: Double
+  price: Decimal
+  name: String
+  label: String(40)
+  done: Bool
+  seen_at: DateTime?
+  author: Writer
+
+  rules {
+    index(at, id)
+    index(at desc, size)
+    index(price, id)
+    index(day, code)
+    index(length(name), id)
+  }
+}

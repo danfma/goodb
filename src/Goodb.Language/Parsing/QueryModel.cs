@@ -188,7 +188,7 @@ internal sealed record QueryBlockModel(
         LetsBefore
             .Select(x => x.Value)
             .Concat(SourceQueries)
-            .Concat(Clauses.Where(x => x is not WhereClause).SelectMany(x => x.Expressions))
+            .Concat(Clauses.SelectMany(x => x.ExpressionsWithoutWhen))
             .Concat(Select.Expressions);
 
     /// <summary>Those expressions and every part of them.</summary>
@@ -200,6 +200,9 @@ internal abstract record QueryClause
 {
     /// <summary>The expressions the clause is made of.</summary>
     public abstract IEnumerable<Expression> Expressions { get; }
+
+    /// <summary>Those that no <c>when</c> of the clause may leave out.</summary>
+    public virtual IEnumerable<Expression> ExpressionsWithoutWhen => Expressions;
 }
 
 /// <summary><c>let name = value</c>.</summary>
@@ -230,7 +233,22 @@ internal sealed record JoinClause(
 /// <summary><c>order by</c> with its keys.</summary>
 internal sealed record OrderClause(EquatableArray<OrderTerm> Terms) : QueryClause
 {
-    public override IEnumerable<Expression> Expressions => Terms.Select(x => x.Key);
+    /// <summary>The parameters of the <c>when</c> that leaves the position out (122); empty where it always applies.</summary>
+    public EquatableArray<ParameterExpression> When { get; init; } = new([]);
+
+    /// <summary>The clause as it is written, without its <c>when</c>.</summary>
+    public string Text { get; init; } = string.Empty;
+
+    /// <summary>Whether it says what row its page begins after (122).</summary>
+    public bool HasPosition => Terms.Any(x => x.After is not null);
+
+    public override IEnumerable<Expression> Expressions =>
+        Keys.Concat(Terms.Select(x => x.After).OfType<Expression>());
+
+    public override IEnumerable<Expression> ExpressionsWithoutWhen => Keys;
+
+    /// <summary>What the rows are sorted by, which no <c>when</c> leaves out.</summary>
+    private IEnumerable<Expression> Keys => Terms.Select(x => x.Key);
 }
 
 /// <summary><c>skip</c>.</summary>
@@ -511,7 +529,11 @@ internal sealed record QueryParameter(
 /// <summary>An order-by term.</summary>
 /// <param name="Key">What the rows are sorted by.</param>
 /// <param name="Descending">Whether the term is descending.</param>
-internal sealed record OrderTerm(Expression Key, bool Descending);
+internal sealed record OrderTerm(Expression Key, bool Descending)
+{
+    /// <summary>The value of this key in the row that the page begins after (122), or null without one.</summary>
+    public Expression? After { get; init; }
+}
 
 /// <summary>A <c>skip</c> or <c>take</c>: an integer literal or a parameter.</summary>
 /// <param name="Parameter">The parameter, or null for a literal.</param>

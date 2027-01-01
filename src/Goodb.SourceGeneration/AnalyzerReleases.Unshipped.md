@@ -355,3 +355,4 @@ ORM699  | GoodbQL | Error    | Materialized view over a table with row level sec
 ORM707  | GoodbQL | Error    | 'one' of what may be several rows
 ORM708  | GoodbQL | Error    | 'one' where there is no choice
 ORM709  | GoodbQL | Error    | 'one' that is also a name
+ORM712  | GoodbQL | Error    | Invalid 'after' in an 'order by'

@@ -115,6 +115,13 @@ internal sealed class SqlRewriter(
             ColumnExpr { Alias: null } c => ReplacesColumnsOfNoSource ? replace(c) : c,
             ColumnExpr c => own.Contains(c.Alias!) ? c : replace(c),
             ComparisonExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
+            RowComparisonExpr r => r with
+            {
+                Pairs =
+                [
+                    .. r.Pairs.Select(x => x with { Left = Next(x.Left), Right = Next(x.Right) }),
+                ],
+            },
             ComparedWholeExpr c => c with { Operand = Next(c.Operand) },
             NotExpr n => n with { Operand = Next(n.Operand) },
             ConditionalExpr c => c with { Condition = Next(c.Condition) },

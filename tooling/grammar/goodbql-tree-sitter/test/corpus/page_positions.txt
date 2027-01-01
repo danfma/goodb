@@ -1,0 +1,56 @@
+==================
+The row that a page begins after, and the word as a name
+==================
+
+query q(at: DateTime?, after: Uuid?) {
+  from after in Member
+  order by after.created_at descending after at,
+           after.id after after
+           when at && after
+  select after
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier)))
+          (expression
+            (identifier)))
+        (order_term
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier)))
+          (expression
+            (identifier)))
+        (when_clause
+          (identifier)
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

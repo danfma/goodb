@@ -134,6 +134,9 @@ internal static class ListUpsertDuplicates
         {
             DatabaseCallExpr or ScalarExpr => true,
             ComparisonExpr c => HasCallOrScalar(c.Left) || HasCallOrScalar(c.Right),
+            RowComparisonExpr r => r.Pairs.Any(x =>
+                HasCallOrScalar(x.Left) || HasCallOrScalar(x.Right)
+            ),
             ComparedWholeExpr c => HasCallOrScalar(c.Operand),
             LogicalExpr l => HasCallOrScalar(l.Left) || HasCallOrScalar(l.Right),
             NotExpr n => HasCallOrScalar(n.Operand),
