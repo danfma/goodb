@@ -1,5 +1,7 @@
 module app
 create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7"
+create @pure function tax(amount: Int): Int = "tax"
+alter @pure function tax(amount: Int): Int = "other"
 create function next_code(prefix: String, width: Int): String = postgres::"public.next_code", sqlite::"next_code"
 alter function next_code(prefix: String, width: Int): String = "other"
 drop function uuidv7

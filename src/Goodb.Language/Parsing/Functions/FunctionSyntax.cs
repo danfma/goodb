@@ -40,6 +40,8 @@ internal sealed class FunctionSyntax
 
     private string? BodyRefusal { get; init; }
 
+    private Token? Start { get; init; }
+
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
     /// is refused is still given, marked as broken.
@@ -51,16 +53,19 @@ internal sealed class FunctionSyntax
     /// Whether a migration says it. One that was applied is not written again, so it may keep a name that a schema is refused (#338).
     /// </param>
     /// <param name="bodyRefusal">Why a body is not written here, or null where it is.</param>
+    /// <param name="start">Where its declaration starts, if an annotation stands before the word (111).</param>
     public static FunctionDeclaration? Read(
         TokenStream tokens,
         ModuleNames names,
         bool inBlock = false,
         bool isMigration = false,
-        string? bodyRefusal = null
+        string? bodyRefusal = null,
+        Token? start = null
     ) =>
         new FunctionSyntax(tokens, names, inBlock, isMigration)
         {
             BodyRefusal = bodyRefusal,
+            Start = start,
         }.Read();
 
     private FunctionDeclaration? Read()
@@ -108,7 +113,7 @@ internal sealed class FunctionSyntax
             declaration.Written is null ? NameKind.DatabaseFunction : NameKind.WrittenFunction
         );
 
-        _tokens.Covered(nameToken, first);
+        _tokens.Covered(nameToken, Start ?? first);
         _tokens.Said?.EndUnit();
 
         return declaration;

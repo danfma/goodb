@@ -363,3 +363,35 @@ query valid(day: Date) {
       (select_clause
         (expression
           (identifier))))))
+
+==================
+A pure function, with the annotation on the line above and on the same one
+==================
+
+@pure
+function tax(amount: Int): Int = "tax"
+@pure function base(): Int = "base"
+
+---
+
+(source_file
+  (function_definition
+    (annotation
+      (identifier))
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_target
+      (string_literal)))
+  (function_definition
+    (annotation
+      (identifier))
+    (identifier)
+    (type_expression
+      (primitive_type))
+    (function_target
+      (string_literal))))

@@ -354,6 +354,21 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_pure_function_shows_that_it_is()
+    {
+        var units = """
+            module shop
+            @pure
+            function folded(value: String): String = "lower"
+            query q(text: String) { select folded(text) }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "folded(text)").Declaration)
+            .IsEqualTo("@pure\nfunction folded(value: String): String = \"lower\"");
+    }
+
+    [Test]
     public async Task A_function_that_a_default_calls_shows_its_declaration()
     {
         var units = """

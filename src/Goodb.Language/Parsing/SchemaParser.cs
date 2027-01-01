@@ -690,7 +690,7 @@ internal sealed class SchemaParser
             allowsArguments: false
         );
 
-        if (FunctionSyntax.Read(_tokens, _names) is not { } declaration)
+        if (FunctionSyntax.Read(_tokens, _names, start: _declarationStart) is not { } declaration)
         {
             return;
         }

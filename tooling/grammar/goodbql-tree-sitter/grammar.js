@@ -325,7 +325,9 @@ module.exports = grammar({
     // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062). One with
     // a body in place of the name is written in GoodbQL (103), and its result may have no type. Without a type before '='
     // it gives nothing (110).
+    // `@pure` stands before the word (111).
     function_definition: $ => seq(
+      optional($._annotations),
       'function',
       field('name', $.identifier),
       '(',

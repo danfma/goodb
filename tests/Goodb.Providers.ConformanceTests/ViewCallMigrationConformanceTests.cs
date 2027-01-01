@@ -101,6 +101,69 @@ public sealed class ViewCallMigrationConformanceTests
         }
     }
 
+    // Feature 111: the value of the view is held without '@pure', and written in its place with it.
+    [Test]
+    public async Task Pure_is_written_as_an_alter_and_makes_the_view_again()
+    {
+        const string schema = """
+            module shop
+            function size(value: Int): Int = "abs"
+            entity Sale { id: Int @primary; code: String; at: Int @default(size(-3)) }
+            view Sized { let five = size(-5) from s in Sale select { s.id; five; rest = five - s.id } }
+            """;
+
+        const string rows = "module shop\ninsert Sale s { s.id = 1; s.code = \"a\"; s.at = 1 }";
+        const string query = "SELECT id, five, rest FROM shop.sized";
+
+        var made = Created([], schema);
+        var pure = schema.Replace("function size", "@pure function size", StringComparison.Ordinal);
+        var altered = Created([made, rows], pure);
+
+        await Assert.That(altered).Contains("alter @pure function size(value: Int): Int = \"abs\"");
+
+        await Assert.That(Created([made, rows, altered], pure)).DoesNotContain("size");
+        await Assert.That(Created([], pure)).Contains("create @pure function size(");
+
+        // It goes as it came.
+        await Assert
+            .That(Created([made, rows, altered], schema))
+            .Contains("alter function size(value: Int): Int = \"abs\"");
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        const string definition = "SELECT pg_get_viewdef('shop.sized'::regclass)";
+
+        await AppliesAsync(postgres, made, rows);
+        await sqlite.AppliesAsync(made, rows);
+
+        await Assert
+            .That(string.Join("\n", await postgres.RowsAsync(definition)))
+            .Contains("MATERIALIZED");
+
+        await Assert.That(await postgres.RowsAsync(query)).IsEquivalentTo(["1|5|4"]);
+
+        await AppliesAsync(postgres, made, rows, altered);
+        await sqlite.AppliesAsync(made, rows, altered);
+
+        await Assert
+            .That(string.Join("\n", await postgres.RowsAsync(definition)))
+            .DoesNotContain("MATERIALIZED");
+
+        await Assert.That(await postgres.RowsAsync(query)).IsEquivalentTo(["1|5|4"]);
+
+        foreach (
+            var status in new[]
+            {
+                await IndexDrift.StatusAsync(postgres, made, rows, altered),
+                await IndexDrift.StatusAsync(sqlite, made, rows, altered),
+            }
+        )
+        {
+            await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+            await Assert.That(status.Warnings).IsEmpty();
+        }
+    }
+
     [Test]
     public async Task A_script_makes_the_views_that_apply_makes()
     {

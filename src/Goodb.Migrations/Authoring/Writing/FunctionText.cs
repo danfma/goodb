@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Authoring.Writing;
 internal static class FunctionText
 {
     public static string Of(DatabaseFunction function) =>
-        $"function {function.Name}{InDatabase(function)}";
+        $"{(function.IsPure ? "@pure " : string.Empty)}function {function.Name}{InDatabase(function)}";
 
     /// <summary>What the function is to the database, whatever name the schema gives it.</summary>
     public static string InDatabase(DatabaseFunction function)
