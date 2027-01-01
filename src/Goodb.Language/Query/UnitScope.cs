@@ -2319,7 +2319,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Reports a name that is no parameter and no binding, with what was most likely meant.</summary>
     public void ReportUnknown(string name, LocationInfo location)
     {
-        if (_names.Rows.ContainsKey(name))
+        if (_names.Rows.ContainsKey(name) || GroupShape(name) is not null)
         {
             Invalid(location, $"'{name}' is a row; compare one of its members");
         }

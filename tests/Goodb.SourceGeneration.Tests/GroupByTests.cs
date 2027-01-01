@@ -418,6 +418,21 @@ public sealed class GroupByTests
     }
 
     [Test]
+    [Arguments("o")]
+    [Arguments("{ o.total }")]
+    public async Task A_grouped_row_alone_in_a_list_is_a_row_whatever_was_grouped(string rows)
+    {
+        var body =
+            $"from o in Order group {rows} by o.shop into g select {{ n = count(from x in g where x.total in x) }}";
+
+        var diagnostics = Filled.Diagnostics(Schema, $"query q() {{ {body} }}").ToList();
+
+        await Assert.That(diagnostics.Count).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM065");
+        await Assert.That(diagnostics[0]).Contains("'x' is a row; compare one of its members");
+    }
+
+    [Test]
     public async Task Group_with_row_lock_reports_ORM491()
     {
         var diagnostics = Filled.Diagnostics(
