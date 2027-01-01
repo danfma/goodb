@@ -18,8 +18,8 @@ internal sealed record RunStep(string? Binding, PlannedCommand Step)
 /// needs a value that the database produces in it, none follows one that may give no row, one that compares a key
 /// of a binding comes first in its run, and none holds statements of a block 'atomic' (070) and others. One that writes
 /// collections with a table (048) is a run by itself: the rows it gives are what the statements over the items are run
-/// for. So is an insert from a list (055) that returns its rows, since a batch reads one row of a statement; one that
-/// counts them travels with the others.
+/// for. So is an insert from a list (055) that returns its rows, which it may have to put in the order of the list; one
+/// that counts them travels with the others.
 /// </summary>
 internal static class StatementRuns
 {
@@ -45,7 +45,9 @@ internal static class StatementRuns
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
             var isByItself =
-                step.Collections.Count > 0 || step.ReturnsRowList || step.Kept is not null;
+                step.Collections.Count > 0
+                || step.ReturnsRowsFromList
+                || step.Kept is not null;
 
             var crossesBlock =
                 runs.Count > 0 && step.Command.Block != BlockOf(runs[runs.Count - 1]);

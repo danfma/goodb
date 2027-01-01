@@ -205,7 +205,7 @@ public sealed class WithBindingTypeTests
     // The main statement gives a missing value and no row alike.
     [Arguments(
         "with a = (insert Article x { x.id = id; x.title = name; x.writer = id; x.hits = 1 } returning x.id)",
-        "update Author r where r.id == a set { r.name = name } returning r.nickname",
+        "update Author r where r.id == a set { r.name = name } returning one r.nickname",
         "1: ORM635, 2: ORM150"
     )]
     // The value of a binding is not judged in a main statement that is refused, as by a member that does not exist.

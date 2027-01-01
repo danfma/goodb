@@ -11,10 +11,13 @@
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …
+//   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --one-row <file or directory> …
 //
 // Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, inside Markdown code blocks and in the inline
 // code of Markdown tables. With `--explicit-streams` (081), adds `stream` before each query with `from` and
-// `returning <alias>` on each plain `insert` that ends a mutation without one. What cannot be converted
+// `returning <alias>` on each plain `insert` that ends a mutation without one. With `--one-row` (114), adds `one` to the
+// `returning` of each `update` and `delete` that gave one row; run it once, before you write a `returning` that gives
+// every row. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Globalization;
@@ -23,17 +26,21 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
-var mode =
-    args.Length > 0 && args[0] == "--explicit-streams"
-        ? ConversionMode.ExplicitStreams
-        : ConversionMode.Annotations;
+var mode = args is [var option, ..]
+    ? option switch
+    {
+        "--explicit-streams" => ConversionMode.ExplicitStreams,
+        "--one-row" => OneRowFile.Mode,
+        _ => ConversionMode.Annotations,
+    }
+    : ConversionMode.Annotations;
 
-var targets = ReferenceEquals(mode, ConversionMode.ExplicitStreams) ? args[1..] : args;
+var targets = ReferenceEquals(mode, ConversionMode.Annotations) ? args : args[1..];
 
 if (targets.Length == 0)
 {
     Console.Error.WriteLine(
-        "usage: convert-annotations [--explicit-streams] <file or directory> …"
+        "usage: convert-annotations [--explicit-streams | --one-row] <file or directory> …"
     );
 
     return 2;
@@ -19515,4 +19522,103 @@ internal static class DistinctNullsFile
 
         return false;
     }
+}
+
+/// <summary>
+/// Adds the <c>one</c> (114) to the <c>returning</c> of each <c>update</c> and <c>delete</c> that gave one row: one with
+/// a <c>take</c> gave a list already, and one with <c>matched by</c> writes one row and takes no <c>one</c>.
+/// </summary>
+internal static class OneRowFile
+{
+    private const string Returning = "returning";
+    private const string One = "one";
+
+    private static readonly string[] Commands = ["insert", "update", "delete", "refresh", "atomic"];
+
+    /// <summary>A mode of its own: a <c>returning</c> without the word is still read, and gives every row.</summary>
+    public static ConversionMode Mode { get; } =
+        new(
+            IncludesMigrations: false,
+            (x, _, _, _) => Written(x),
+            (x, _, _, _) => x,
+            (x, _) => Written(x),
+            (x, _) => Written(x),
+            (x, notes, _) => CSharpFile.ConvertCalls(x, notes, (text, _) => Edits(text))
+        )
+        {
+            ReadsProse = true,
+        };
+
+    private static string Written(string text) => Edit.Apply(text, Edits(text));
+
+    private static List<Edit> Edits(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
+        var edits = new List<Edit>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (StartsWrite(code, i) && ReturningOf(code, i + 1) is { } returning)
+            {
+                edits.Add(new Edit(code[returning].End, code[returning].End, " " + One));
+            }
+        }
+
+        return edits;
+    }
+
+    // 'update Item i' or 'delete shop.Item i', and not the 'else update' of an insert.
+    private static bool StartsWrite(GoqlCode code, int i)
+    {
+        if (!(code.Is(i, "update") || code.Is(i, "delete")) || code.Is(i - 1, "else"))
+        {
+            return false;
+        }
+
+        var alias = code.Is(i + 2, ".") ? i + 4 : i + 2;
+
+        return code.Word(i + 1) && code.Word(alias) && !code.Is(alias, "matched");
+    }
+
+    // The 'returning' of the statement that goes on at 'start', or null where it has none that gave one row.
+    private static int? ReturningOf(GoqlCode code, int start)
+    {
+        var depth = 0;
+
+        for (var i = start; i < code.Count; i++)
+        {
+            if (code.Is(i, "{") || code.Is(i, "("))
+            {
+                depth++;
+            }
+            else if (code.Is(i, "}") || code.Is(i, ")"))
+            {
+                if (depth-- == 0)
+                {
+                    return null;
+                }
+            }
+            else if (depth == 0 && !code.Is(i - 1, "."))
+            {
+                if (code.Is(i, Returning))
+                {
+                    return SaysOne(code, i + 1) ? null : i;
+                }
+
+                if (code.Is(i, "take") || code.Is(i, "matched") || StartsCommand(code, i))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool StartsCommand(GoqlCode code, int i) =>
+        Commands.Any(x => code.Is(i, x)) || code.Is(i, "with") && code.Is(i + 2, "=");
+
+    // 'one' before what is returned, and not a row of that name.
+    private static bool SaysOne(GoqlCode code, int i) =>
+        code.Is(i, One) && (code.Word(i + 1) || code.Is(i + 1, "{"));
 }

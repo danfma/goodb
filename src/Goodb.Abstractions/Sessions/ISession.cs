@@ -62,8 +62,8 @@ public interface ISession : IAsyncDisposable
     );
 
     /// <summary>
-    /// Executes a statement that may give no result: a query expecting at most one, or a write with <c>RETURNING</c>,
-    /// which may change several rows and gives the first.
+    /// Executes a statement that gives one result at most, as a <c>select one</c> or a <c>returning one</c>, which the
+    /// build proves. Of several rows it reads the first and stops.
     /// </summary>
     /// <typeparam name="TResult">The result type.</typeparam>
     /// <param name="query">The compiled query.</param>

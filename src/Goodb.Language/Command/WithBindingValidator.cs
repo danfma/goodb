@@ -56,7 +56,8 @@ internal sealed class WithBindingValidator(
                     DiagnosticDescriptors.WithBindingNotAValue,
                     preceding.NameLocation!,
                     name,
-                    Returned(preceding.Command)
+                    Returned(preceding.Command),
+                    Advised(preceding.Command)
                 );
             }
         }
@@ -397,7 +398,7 @@ internal sealed class WithBindingValidator(
         $"a reference to '{reference.TypeName}{(reference.IsRequired ? string.Empty : "?")}' ('{keyType.Name}')";
 
     private static string Returned(CommandModel command) =>
-        command.Take is not null
+        command.ReturnsRowList
             ? "a list of rows"
             : command.Returning?.Kind switch
             {
@@ -405,4 +406,16 @@ internal sealed class WithBindingValidator(
                 ReturningKind.Projection => "a projection",
                 _ => "a new row without a primary key",
             };
+
+    private static string Advised(CommandModel command)
+    {
+        var word = command.Kind == CommandKind.Insert ? "returning" : "returning one";
+
+        var member =
+            command.Returning is { Kind: ReturningKind.Scalar } returning
+                ? returning.Members[0].Name
+                : "<member>";
+
+        return $"{word} {command.Alias}.{member}";
+    }
 }

@@ -383,6 +383,8 @@ internal static class StatementSequenceEmitter
 
             var added =
                 step.Run.Step.Result is null ? $"{batch}.AddCount({statement})"
+                : step.Run.Step.ReturnsRowList
+                    ? $"{batch}.AddRows<{step.Result.Clr}>({statement}, {step.Result.Materializer})"
                 : mayGiveNoRow
                     ? $"{batch}.AddRow<{step.Result.Clr}?>({statement}, {step.Result.Materializer}, mayGiveNoRow: true)"
                 : $"{batch}.AddRow<{step.Result.Clr}>({statement}, {step.Result.Materializer})";
@@ -405,7 +407,10 @@ internal static class StatementSequenceEmitter
 
         foreach (var step in steps)
         {
-            var value = step.Run.Step.Result is null ? ".RowsAffected" : ".Value";
+            var value =
+                step.Run.Step.Result is null ? ".RowsAffected"
+                : step.Run.Step.ReturnsRowList ? string.Empty
+                : ".Value";
 
             if (step.IsLast)
             {
@@ -444,7 +449,7 @@ internal static class StatementSequenceEmitter
         // A command that may give no row, and whose result no name holds, is read as a query, which gives null without one.
         var call =
             planned.ReturnsRowList ? ReadList(w, step, cancellationToken)
-            : binding is null && planned.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
+            : binding is null && planned.MayReturnNoRow ? RowOrNull(w, step, cancellationToken)
             : planned.Result is null ? Write(statement, cancellationToken)
             : Command(w, step, cancellationToken);
 
@@ -469,7 +474,7 @@ internal static class StatementSequenceEmitter
         return $"await {UnitWriter.SessionName}.QueryListAsync({query}, {cancellationToken}).ConfigureAwait(false)";
     }
 
-    private static string FirstRow(SourceWriter w, StepToWrite step, string cancellationToken)
+    private static string RowOrNull(SourceWriter w, StepToWrite step, string cancellationToken)
     {
         var query = MethodScope.Query + step.Suffix;
 
@@ -477,7 +482,7 @@ internal static class StatementSequenceEmitter
             $"var {query} = new {Abs}.Querying.CompiledQuery<{step.Result.Clr}?>({MethodScope.Statement + step.Suffix}, {step.Result.Materializer});"
         );
 
-        return MutationMethods.FirstRow(query, cancellationToken);
+        return MutationMethods.RowOrNull(query, cancellationToken);
     }
 
     // The count of the rows that the statement changed.

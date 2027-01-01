@@ -26,6 +26,7 @@ internal static class UnitSignature
         var returned =
             query.WithoutFrom ? $"async global::System.Threading.Tasks.ValueTask<{result}>"
             : query.IsStream ? $"global::System.Collections.Generic.IAsyncEnumerable<{result}>"
+            : query.GivesOneRow ? $"global::System.Threading.Tasks.ValueTask<{result}?>"
             : $"global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<{result}>>";
 
         return Declaration(
@@ -79,6 +80,11 @@ internal static class UnitSignature
         if (plan.Shape is not null)
         {
             return query.IntoType is { } into ? "global::" + into : projection;
+        }
+
+        if (query.SelectsOneValue)
+        {
+            return root!.Model.Properties.First(x => x.Name == query.ProjectionFields[0].Name).ClrType;
         }
 
         return query.IsProjection ? projection : root!.ClrName;

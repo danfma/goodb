@@ -1055,6 +1055,14 @@ internal sealed partial class UnitParser
             Error($"query '{name}' is missing a 'select' clause");
         }
 
+        if (streamToken is not null && block.Select.One is { } one)
+        {
+            RefuseOne(
+                one,
+                "a 'stream query' gives its rows as they are read; leave 'stream' or 'one' out"
+            );
+        }
+
         // What a name or a page nests is measured here, before anything recurses over it.
         if (QueryLimits.Of(block, nameLocation) is var (location, message))
         {
@@ -1077,6 +1085,7 @@ internal sealed partial class UnitParser
         )
         {
             IsStream = streamToken is not null,
+            SelectsOneValue = block.Select.IsMemberAlone,
             Unfinished = Unfinished(),
         };
     }
@@ -1258,6 +1267,16 @@ internal sealed partial class UnitParser
         {
             RefuseRowless(name, LocationOf(Current), "'distinct' belongs to a query with 'from'");
             return null;
+        }
+
+        if (!TakeOneOfSelect(alias: string.Empty, isNested: true, out var one))
+        {
+            return null;
+        }
+
+        if (one is not null)
+        {
+            RefuseOne(one, "a query without 'from' gives one result already");
         }
 
         if (ParseRowlessSelection() is not var (select, isOneValue))
@@ -1952,7 +1971,7 @@ internal sealed partial class UnitParser
         return _readsDistinctAsCall || _names.IsFunction(DistinctFunction);
     }
 
-    // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
+    // select := 'distinct'? 'one'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
     private SelectModel? ParseSelectClause(string alias, bool isNested, BlockBody body)
     {
         var isLocked = body.Lock is not null;
@@ -1980,10 +1999,27 @@ internal sealed partial class UnitParser
             _pos++;
         }
 
+        if (RefusalOfOne(isNested, isDistinct) is null)
+        {
+            ExpectAtCursor(OneWord);
+        }
+
+        if (!TakeOneOfSelect(alias, isNested, out var one))
+        {
+            return null;
+        }
+
+        // The rest is read all the same, and the unit is left out for the error.
+        if (one is not null && RefusalOfOne(isNested, isDistinct) is { } refusal)
+        {
+            RefuseOne(one, refusal);
+        }
+
         if (
             ParseSelect(
                 alias,
                 isNested,
+                one is not null,
                 group,
                 ProjectionUseOf(body.Projects, isDistinct && !body.IgnoresDistinct)
             )
@@ -1993,7 +2029,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        select = select with { Distinct = isDistinct };
+        select = select with { Distinct = isDistinct, One = one };
 
         // 009 US3: optional `into <Type>` binds what is selected to a user-owned type; 046: also in parentheses.
         if (TakesInto(select, isNested))
@@ -2528,6 +2564,8 @@ internal sealed partial class UnitParser
 
         // Optional `returning` clause shapes the result (FR-017).
         ReturningShape? returning = null;
+        var one = default(LocationInfo);
+
         if (IsKeyword("returning"))
         {
             if (_isOfAMigration)
@@ -2545,11 +2583,26 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            if (kind != CommandKind.Insert)
+            {
+                ExpectAtCursor(OneWord);
+            }
+
+            if (!TakeOneOfReturning(alias, out one))
+            {
+                return null;
+            }
+
+            if (one is not null && kind == CommandKind.Insert)
+            {
+                RefuseOne(one, WhyInsertHasNoOne(conflict, rows));
+            }
+
             returning = ParseReturning(
                 alias,
                 mayGiveNoRow: kind == CommandKind.Insert
                     ? rows is null && conflict is { MayDiscard: true }
-                    : selection.Take is null && _cursor is not null && GivesTheResult()
+                    : one is not null && _cursor is not null && GivesTheResult()
             );
 
             if (returning is null)
@@ -2607,6 +2660,7 @@ internal sealed partial class UnitParser
             RootLocation = root.Location,
             AliasLocation = LocationOf(aliasToken),
             RootAliasName = root.AliasName,
+            One = one,
             LeavesAssignmentsOut = !isWhole,
         };
     }
@@ -4764,6 +4818,7 @@ internal sealed partial class UnitParser
     private SelectModel? ParseSelect(
         string alias,
         bool isNested,
+        bool isOne,
         GroupClause? group,
         RowMemberUse projects
     )
@@ -4854,6 +4909,17 @@ internal sealed partial class UnitParser
                 {
                     Value = value,
                 };
+        }
+
+        if (isOne && group is null && IsMemberAlone(alias))
+        {
+            return ParseSelectedMember(alias) is { } member
+                ? whole with
+                {
+                    Projection = new EquatableArray<SelectedMember>([member]),
+                    IsMemberAlone = true,
+                }
+                : null;
         }
 
         if (
@@ -5098,7 +5164,12 @@ internal sealed partial class UnitParser
     private void ReportValueAlone()
     {
         var start = Current;
-        var select = _tokens[_pos - 1].Text == "distinct" ? "select distinct" : "select";
+        var select = _tokens[_pos - 1].Text switch
+        {
+            "distinct" => "select distinct",
+            OneWord => "select one",
+            _ => "select",
+        };
 
         if (ParseExpression() is not { } value)
         {
@@ -5115,6 +5186,18 @@ internal sealed partial class UnitParser
             )
         );
     }
+
+    // 'u.email' and no longer path, which is a value of another row.
+    private bool IsMemberAlone(string alias) =>
+        Current.Kind == TokenKind.Identifier
+        && Current.Text == alias
+        && Peek().Kind == TokenKind.Dot
+        && PeekAt(2).Kind is TokenKind.Identifier or TokenKind.Cursor
+        && PeekAt(3).Kind
+            is TokenKind.Identifier
+                or TokenKind.RightBrace
+                or TokenKind.Semicolon
+                or TokenKind.EndOfFile;
 
     // A name alone where the row is expected may be a member without its alias.
     private void ReportNotTheRow(Token token, string alias) =>

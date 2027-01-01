@@ -351,3 +351,6 @@ ORM703  | GoodbQL | Error    | Value that would be computed more than once
 ORM704  | GoodbQL | Error    | Function call that becomes too large
 ORM705  | GoodbQL | Warning  | 'unique' with and without 'distinct_nulls: false' over the same members
 ORM699  | GoodbQL | Error    | Materialized view over a table with row level security
+ORM707  | GoodbQL | Error    | 'one' of what may be several rows
+ORM708  | GoodbQL | Error    | 'one' where there is no choice
+ORM709  | GoodbQL | Error    | 'one' that is also a name

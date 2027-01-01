@@ -9,7 +9,8 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
 /// The computed members of a row (106) that a <c>select</c> lists by their names: they are values that the unit computes, so
-/// the list is planned as one that names its values.
+/// the list is planned as one that names its values. So is a member that <c>select one</c> gives by itself (114) and that is no
+/// column of one value.
 /// </summary>
 internal static class ComputedSelection
 {
@@ -18,7 +19,12 @@ internal static class ComputedSelection
     {
         var select = query.Body.Select;
 
-        if (query.ProjectionFields.Any(x => members.Find(root, x.Name) is not null))
+        if (
+            query.ProjectionFields.Any(x =>
+                members.Find(root, x.Name) is not null
+                || (query.SelectsOneValue && IsOfSeveralParts(root, x.Name))
+            )
+        )
         {
             return With(
                 query,
@@ -87,6 +93,10 @@ internal static class ComputedSelection
             ]),
             location
         );
+
+    private static bool IsOfSeveralParts(CatalogEntity root, string member) =>
+        root.Model.StorageOf(member) is { IsReadByRows: true }
+        || root.Model.References.Any(x => x.Kind == ReferenceKind.Ref && x.Name == member);
 
     private static CompositionMember Listed(SelectedMember member, QueryBlockModel query)
     {

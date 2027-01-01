@@ -49,9 +49,8 @@ internal sealed record PlannedCommand(
     /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
     public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
 
-    /// <summary>Whether this step returns a list of rows (an insert from a list or a bounded update with returning).</summary>
-    public bool ReturnsRowList =>
-        (Command.Rows is not null || Command.Take is not null) && Result is not null;
+    /// <summary>Whether this step returns a list of rows: an insert from a list, or an update or delete without <c>one</c>.</summary>
+    public bool ReturnsRowList => Result is not null && Command.ReturnsRowList;
 
     /// <summary>Whether this step returns a single row that may be absent (nullable result when terminal).</summary>
     public bool MayReturnNoRow => Result is not null && !ReturnsRowList && Command.MayWriteNoRow;

@@ -89,6 +89,8 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         planner.Read(clauses.Skip(last + 1));
 
+        CheckOne(stages, scope, shape);
+
         var rowLock = query.Body.Lock is { } written
             ? new RowLockPlanner(scope, context).Plan(written)
             : null;
@@ -215,9 +217,53 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         return query.IsShaped ? planner.Shape(ResultType(), query, root)
             : ProjectsShape ? planner.Projection(ResultType(), query, root)
+            : query is { SelectsOneValue: true, IsComposed: true }
+                ? planner.SingleValue(ResultType(), query)
             : query.IsComposed ? planner.Composition(ResultType(), query)
             : null;
     }
+
+    // Once every clause is read, and only where each of them was: what was not says nothing of how many rows there are.
+    private void CheckOne(QueryStages stages, UnitScope scope, ShapePlan? shape)
+    {
+        if (query.Body.Select.One is not { } one || scope.Errors > 0)
+        {
+            return;
+        }
+
+        var proof = new OneRowProof(context.Entities, context.Convention, scope.Binds, around: []);
+
+        var source = new ReadRow(query.Alias, query.Body.ReadsQueries ? null : root);
+
+        if (proof.OfQuery(stages, source) is { } several)
+        {
+            context.Diagnostics.Add(several.At(one, $"Query '{query.Name}'"));
+        }
+
+        if (query.SelectsOneValue && MayGiveNull(shape))
+        {
+            context.Diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.ReturningCannotTellNoRow,
+                    one,
+                    new EquatableArray<string>([
+                        $"Query '{query.Name}'",
+                        "select one",
+                        $"{query.Alias}.{MemberAlone}",
+                    ])
+                )
+            );
+        }
+    }
+
+    private string MemberAlone =>
+        query.Composition is { } composed
+            ? composed.Members[0].Name
+            : query.ProjectionFields[0].Name;
+
+    private bool MayGiveNull(ShapePlan? shape) =>
+        shape?.ValueType?.IsNullable
+        ?? root.Model.Properties.Any(x => x.Name == MemberAlone && x.IsNullable);
 
     // A projection that names a collection of values (047) or a to-one reference key (086) reads it as a shape does.
     private bool ProjectsShape =>
@@ -305,6 +351,12 @@ internal sealed class QueryPlanner(PlanningContext context)
     // The members of the record a composition or a projection returns; ShapeValidator has those of a shape.
     private IEnumerable<DiagnosticInfo> ResultMemberProblems()
     {
+        // One value has no record.
+        if (query.SelectsOneValue)
+        {
+            return [];
+        }
+
         var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'")
         {
             IsOfTheUser = query.IntoType is not null,

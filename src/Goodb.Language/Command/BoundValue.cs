@@ -32,13 +32,13 @@ internal sealed record BoundValue(
 
     /// <summary>
     /// The value of a binding that runs <paramref name="command"/> on <paramref name="root"/>, or null when it
-    /// returns a whole entity or a projection, which is not a value.
+    /// returns a list, a whole entity or a projection, which is not a value.
     /// </summary>
     public static BoundValue? Of(CommandModel command, CatalogEntity root)
     {
         if (command.Returning is { } returning)
         {
-            return command.Take is null && returning.Kind == ReturningKind.Scalar
+            return !command.ReturnsRowList && returning.Kind == ReturningKind.Scalar
                 ? OfMember(root, returning.Members[0].Name)
                 : null;
         }

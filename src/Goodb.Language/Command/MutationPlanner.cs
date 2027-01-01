@@ -371,6 +371,24 @@ internal static class MutationPlanner
             };
 
             ReportUnwritableList(command, translated, diagnostics);
+
+            if (command.One is { } one && isWhole)
+            {
+                var proof = new OneRowProof(entities, convention, scope.Binds, []);
+
+                var several = proof.OfWrite(
+                    new ReadRow(command.Alias, root),
+                    where,
+                    selection?.Take,
+                    takesPage: command.Kind == CommandKind.Update
+                );
+
+                if (several is not null)
+                {
+                    diagnostics.Add(several.At(one, $"Mutation '{terminal.Name}'"));
+                }
+            }
+
             statements.Add(command, translated);
 
             if (name is not null)

@@ -479,7 +479,10 @@ internal sealed class ClausePlanner(
         var table = EntityTables.Of(entity.Model, entity.DefaultSchema, context.Convention);
 
         stages.Current.Steps.AddRange(joins);
-        stages.Current.MayRepeatRows = true;
+
+        stages.Current.JoinedRows.Add(
+            new ReadRow(alias, entity) { On = on, IsLeft = clause.IsLeft }
+        );
 
         stages.Current.Steps.Add(
             new SqlJoin(

@@ -58,8 +58,14 @@ internal sealed record QueryModel(
     /// </summary>
     public IEnumerable<QueryParameter> DeclaredParameters => Parameters.Concat(Unfinished.Untyped);
 
-    /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042, 056).</summary>
+    /// <summary>
+    /// Whether a query without <c>from</c> selects one value rather than named ones (042, 056), or one with it the value of
+    /// one member (114).
+    /// </summary>
     public bool SelectsOneValue { get; init; }
+
+    /// <summary>Whether the query gives one row or none, as <c>select one</c> says (114), and no list.</summary>
+    public bool GivesOneRow => Body.Select.One is not null;
 
     /// <summary>Whether the query has no <c>from</c> clause, and so answers one row (042, 056).</summary>
     public bool WithoutFrom => Body.Alias.Length == 0;
@@ -291,6 +297,12 @@ internal sealed record SelectModel(
     bool Distinct = false
 )
 {
+    /// <summary>Where <c>one</c> stands, which asks for one row at most (114); null without the word.</summary>
+    public LocationInfo? One { get; init; }
+
+    /// <summary>Whether <see cref="Projection"/> is a member that <c>select one u.email</c> gives by itself (114).</summary>
+    public bool IsMemberAlone { get; init; }
+
     /// <summary>Whether it names members, so that it is neither the row nor one value.</summary>
     public bool HasMembers => Composition is not null || Shape is not null || Projection.Count > 0;
 

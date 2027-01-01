@@ -51,7 +51,10 @@ internal sealed class Stage(int number)
     public bool IsClosed { get; set; }
 
     /// <summary>Whether a <c>join</c> may give a row of the source more than once.</summary>
-    public bool MayRepeatRows { get; set; }
+    public bool MayRepeatRows => JoinedRows.Count > 0;
+
+    /// <summary>The rows that each <c>join</c> adds.</summary>
+    public List<ReadRow> JoinedRows { get; } = [];
 
     /// <summary>What <c>pick</c> numbers the rows of this stage by, for the next one to keep the first (094).</summary>
     public PickedPlace? Pick { get; set; }
@@ -157,18 +160,20 @@ internal sealed class QueryStages
     public IReadOnlyList<SqlOrderExpr> SourceOrder { get; set; } = [];
 
     /// <summary>Whether any stage so far carries an explicit <c>order by</c> clause.</summary>
-    public bool HasOrder => All.Any(x => x.OrderBy.Count > 0);
+    public bool HasOrder => InOrder.Any(x => x.OrderBy.Count > 0);
 
     /// <summary>Whether any stage so far makes groups: the rows are then no rows of a table, and have no column of one.</summary>
-    public bool HasGroup => All.Any(x => x.IsGrouped);
+    public bool HasGroup => InOrder.Any(x => x.IsGrouped);
 
-    private IEnumerable<Stage> All => _closed.Append(Current);
+    /// <summary>The stages so far, the first one first.</summary>
+    public IEnumerable<Stage> InOrder => _closed.Append(Current);
 
     /// <summary>The columns that tell the rows of the current stage apart: the keys of the groups, once there are any.</summary>
     /// <param name="source">Those of the rows of the source.</param>
     public EquatableArray<ColumnExpr> KeyOfTheRows(IEnumerable<ColumnExpr> source) =>
         [
-            .. All.Aggregate(
+            .. InOrder
+                .Aggregate(
                     source,
                     (keys, stage) =>
                         stage.IsGrouped
@@ -180,7 +185,7 @@ internal sealed class QueryStages
 
     /// <summary>Whether the alias is that of a row that is joined, or of a value that is computed.</summary>
     public bool Has(string alias) =>
-        All.Any(x =>
+        InOrder.Any(x =>
             x.JoinedKeys.Any(key => key.Alias == alias) || x.Steps.Any(y => AliasOf(y) == alias)
         );
 
@@ -189,9 +194,9 @@ internal sealed class QueryStages
     /// to. Null where it is a row of its own, or is not of any stage so far (103).
     /// </summary>
     public IEnumerable<string>? Behind(string alias) =>
-        All.Any(x => x.JoinedKeys.Any(key => key.Alias == alias))
+        InOrder.Any(x => x.JoinedKeys.Any(key => key.Alias == alias))
             ? null
-            : All.SelectMany(x => x.Steps).FirstOrDefault(x => AliasOf(x) == alias) switch
+            : InOrder.SelectMany(x => x.Steps).FirstOrDefault(x => AliasOf(x) == alias) switch
             {
                 ComputeJoin x => SqlRewriter
                     .Reads(x.Value)
@@ -239,7 +244,7 @@ internal sealed class QueryStages
         var seen = false;
         var aliases = new HashSet<string>(System.StringComparer.Ordinal);
 
-        foreach (var candidate in All)
+        foreach (var candidate in InOrder)
         {
             if (ReferenceEquals(candidate, stage))
             {
@@ -296,7 +301,7 @@ internal sealed class QueryStages
             Distinct = selection.Distinct,
             Lock = selection.Lock,
             // A row that a join gives twice has one place in the order of the source and two among the rows.
-            IsOrderTotal = SourceOrder.Count > 0 && !All.Any(x => x.MayRepeatRows),
+            IsOrderTotal = SourceOrder.Count > 0 && !InOrder.Any(x => x.MayRepeatRows),
         };
 
         if (
@@ -385,7 +390,8 @@ internal sealed class QueryStages
     // and is not selected says nothing of the result where it has keys of its own. A key is written as it is selected.
     private List<SqlOrderExpr> OrderOfDistinct(List<SqlOrderExpr> order, Selection selection)
     {
-        var computed = All.SelectMany(x => x.Steps)
+        var computed = InOrder
+            .SelectMany(x => x.Steps)
             .OfType<ComputeJoin>()
             .ToDictionary(x => x.Alias, x => x.Value);
 

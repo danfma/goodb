@@ -113,6 +113,14 @@ internal static class QueryEmitter
             materializer = ShapeWriter.Materializer(shape);
             helpers = ShapeWriter.Declarations(shape);
         }
+        else if (query.SelectsOneValue)
+        {
+            records = [];
+            var member = root!.Model.Properties.First(x =>
+                x.Name == query.ProjectionFields[0].Name
+            );
+            materializer = $"static reader => {ReadOf(member, ordinal: 0)}";
+        }
         else if (query.IsProjection)
         {
             records = [BuildProjectionRecord(resultType, query, root!.Model)];
@@ -169,8 +177,11 @@ internal static class QueryEmitter
             readsValues: SessionRequirements.ReadsValues([plan.Binds])
         );
 
+        // Of a value type, no row is null and not its default.
+        var rowType = query.GivesOneRow ? resultType + "?" : resultType;
+
         writer.Line(
-            $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{resultType}>({MethodScope.Statement}, {materializer});"
+            $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{rowType}>({MethodScope.Statement}, {materializer});"
         );
 
         WriteQueryExecution(writer, query, resultType, cancellationToken);
@@ -187,7 +198,10 @@ internal static class QueryEmitter
     {
         if (!query.WithoutFrom)
         {
-            var call = query.IsStream ? "QueryAsync" : "QueryListAsync";
+            var call =
+                query.IsStream ? "QueryAsync"
+                : query.GivesOneRow ? "QuerySingleOrDefaultAsync"
+                : "QueryListAsync";
 
             writer
                 .Line(
@@ -245,20 +259,15 @@ internal static class QueryEmitter
     )
     {
         var args = query.ProjectionFields.Select(
-            (field, i) =>
-            {
-                var property = entity.Properties.First(p => p.Name == field.Name);
-
-                var read = ColumnRead.FromRow(
-                    property.DslType,
-                    property.ClrType,
-                    i,
-                    property.CSharp
-                );
-
-                return property.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
-            }
+            (field, i) => ReadOf(entity.Properties.First(p => p.Name == field.Name), i)
         );
         return $"static reader => new {resultType}({string.Join(", ", args)})";
+    }
+
+    private static string ReadOf(PropertyModel property, int ordinal)
+    {
+        var read = ColumnRead.FromRow(property.DslType, property.ClrType, ordinal, property.CSharp);
+
+        return property.IsNullable ? $"reader.IsNull({ordinal}) ? null : {read}" : read;
     }
 }

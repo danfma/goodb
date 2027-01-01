@@ -47,6 +47,6 @@ internal static class MutationMethods
         );
 
     // Null when no row came back.
-    internal static string FirstRow(string query, string cancellationToken) =>
+    internal static string RowOrNull(string query, string cancellationToken) =>
         $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";
 }

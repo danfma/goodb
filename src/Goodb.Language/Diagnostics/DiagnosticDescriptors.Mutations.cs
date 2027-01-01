@@ -34,11 +34,11 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>with</c> binding returns a whole entity or a projection.</summary>
+    /// <summary>A <c>with</c> binding returns a whole entity, a projection or a list.</summary>
     public static readonly DiagnosticDescriptor WithBindingNotAValue = new(
         id: "ORM045",
         title: "With binding that is not one value",
-        messageFormat: "Mutation '{0}' binds '{1}' to {2}, but a binding holds one value; write 'returning x.<member>'",
+        messageFormat: "Mutation '{0}' binds '{1}' to {2}, but a binding holds one value; write '{3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -104,11 +104,14 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An update or a delete returns one optional member, so null would have two meanings (003 FR-017).</summary>
+    /// <summary>
+    /// ORM150 — one optional member is all that is given of a row that may not be there, so null would have two meanings
+    /// (003 FR-017, 114).
+    /// </summary>
     public static readonly DiagnosticDescriptor ReturningCannotTellNoRow = new(
         id: "ORM150",
         title: "Returning that cannot tell a missing row",
-        messageFormat: "Mutation '{0}': 'returning {1}.{2}' of an optional member could not tell a missing value from a row that was not found; write 'returning {{ {1}.{2} }}'",
+        messageFormat: "{0}: '{1} {2}' of an optional member could not tell a missing value from a row that was not found; write '{1} {{ {2} }}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

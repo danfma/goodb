@@ -162,6 +162,16 @@ internal sealed record CommandModel(
                 .Where(x => !x.IsCopied)
                 .Concat(Conflict.Assignments.Where(x => !x.IsCopied));
 
+    /// <summary>Where the <c>one</c> of its <c>returning</c> stands, which asks for one row at most (114), or null.</summary>
+    public LocationInfo? One { get; init; }
+
+    /// <summary>
+    /// Whether what it returns is a list: the rows of an insert from a list (055), or every row that an update or a
+    /// delete changed, unless it says <c>one</c> (114).
+    /// </summary>
+    public bool ReturnsRowList =>
+        Returning is not null && (Rows is not null || Kind != CommandKind.Insert && One is null);
+
     /// <summary>
     /// Whether the command may write no row: an insert from a list or that may discard a conflict, or an update or
     /// delete whose condition may match none.

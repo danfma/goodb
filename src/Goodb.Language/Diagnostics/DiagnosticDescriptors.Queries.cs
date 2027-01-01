@@ -471,4 +471,34 @@ internal static partial class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM707 — nothing proves that a <c>select one</c> or a <c>returning one</c> is of one row (114).</summary>
+    public static readonly DiagnosticDescriptor OneWithoutProof = new(
+        id: "ORM707",
+        title: "'one' of what may be several rows",
+        messageFormat: "{0} may give several {1}, and 'one' takes one at most; {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM708 — <c>one</c> where the number of rows is not its to say (114).</summary>
+    public static readonly DiagnosticDescriptor OneWithoutChoice = new(
+        id: "ORM708",
+        title: "'one' where there is no choice",
+        messageFormat: "'one' has no place here: {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM709 — <c>select one</c> is also of a row or of a value named <c>one</c> (114).</summary>
+    public static readonly DiagnosticDescriptor OneOfTwoReadings = new(
+        id: "ORM709",
+        title: "'one' that is also a name",
+        messageFormat: "'{0} one' asks for one row at most, and 'one' is also the name of a {1} here; give the {1} another name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

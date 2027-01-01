@@ -186,6 +186,13 @@ internal sealed class CollectionWriteEmitter(
             return;
         }
 
+        if (step.ReturnsRowList)
+        {
+            writer.Line($"{target} = {Owners}.ConvertAll(static x => x.Row);");
+
+            return;
+        }
+
         var otherwise = mayReturnNoRow
             ? $"default({clr}?)"
             : "throw new global::System.InvalidOperationException(\"Goodb: the command returned no row.\")";
