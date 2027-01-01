@@ -473,7 +473,7 @@ Alguns nomes que parecem funções são só sintaxe do PostgreSQL, e um nome ent
 | `current_role`, `user`, `current_catalog` | as funções `postgres::"current_user"` e `postgres::"current_database"` |
 | `current_time`, `localtime`, `grouping`, `merge_action`, `treat`, e as formas `xml…` e `json_…` | nada |
 
-`extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` e `xmlexists` também são funções, chamadas com vírgulas e sem palavras: `position` é `"position"(texto, parte)`. Uma função sua pode ter qualquer nome, com o seu schema: `postgres::"public.coalesce"`. O SQLite tem funções com alguns desses nomes, então `sqlite::"coalesce"` é aceito, e também `"coalesce"` em um projeto só de SQLite. Uma migration escrita antes continua a ser lida com um nome desses.
+`extract`, `json_object`, `normalize`, `overlay`, `position`, `substring` e `xmlexists` também são funções, chamadas com vírgulas e sem palavras: `position` é `"position"(texto, parte)`. Uma função sua pode ter qualquer nome, com o seu schema: `postgres::"public.coalesce"`. O SQLite tem funções com alguns desses nomes, então `sqlite::"coalesce"` é aceito, e também `"coalesce"` em um projeto só de SQLite. Para uma que o SQLite não tem, como `sqlite::"greatest"`, o seu programa [registra a função](#no-sqlite). Uma migration escrita antes continua a ser lida com um nome desses.
 
 Uma função com um corpo entre chaves não é uma função do banco: ela é [escrita em GoodbQL](advanced-units.md#funções-com-corpo), e o banco nunca a tem.
 
